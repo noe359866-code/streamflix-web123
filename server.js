@@ -42,13 +42,16 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'OPTIONS') { res.writeHead(204, headers); res.end(); return; }
       if (!['GET', 'HEAD'].includes(req.method)) { res.writeHead(405, headers); res.end(); return; }
       if (token && !config) { res.writeHead(400, { ...headers, 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ error: 'Configuración inválida' })); return; }
-      let body = token ? { ...manifest, behaviorHints: { configurable: true, configurationRequired: false } } : manifest;
+      const forwardedProtocol = req.headers['x-forwarded-proto']?.split(',')[0].trim();
+      const protocol = forwardedProtocol === 'https' ? 'https:' : 'http:';
+      const logo = `${protocol}//${url.host}/images/torrent-pro-icon.png`;
+      let body = { ...manifest, logo, ...(token ? { behaviorHints: { ...manifest.behaviorHints, configurationRequired: false } } : {}) };
       if (resource !== 'manifest.json') {
         let id;
         try { id = decodeURIComponent(rawId); } catch { id = ''; }
         body = { streams: await getStreams(type, id, fetch, config) };
       }
-      res.writeHead(200, headers);
+      res.writeHead(200, resource !== 'manifest.json' ? { ...headers, 'Cache-Control': 'no-store' } : headers);
       res.end(req.method === 'HEAD' ? undefined : JSON.stringify(body));
       return;
     }
@@ -97,7 +100,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/') pathname = '/index.html';
-    if (pathname === '/configure' || /^\/[A-Za-z0-9_-]+\/configure$/.test(pathname)) pathname = '/addon.html';
+    if (/^\/(?:[A-Za-z0-9_-]+\/)?configure\/?$/.test(pathname)) pathname = '/addon.html';
 
     const filePath = path.resolve(PUBLIC_DIR, `.${pathname}`);
 

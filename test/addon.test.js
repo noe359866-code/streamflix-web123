@@ -4,6 +4,7 @@ import { getStreams, manifest, matches } from '../addon/index.js';
 const hash = '0123456789abcdef0123456789abcdef01234567';
 const response = data => ({ ok: true, json: async () => data });
 test('manifest declara streams IMDb sin catálogos', () => {
+  assert.equal(manifest.name, 'Torrent Pro');
   assert.deepEqual(manifest.resources, ['stream']);
   assert.deepEqual(manifest.catalogs, []);
 });
@@ -22,7 +23,7 @@ test('combina fuentes, tolera errores y deduplica hashes', async () => {
     throw Error('unexpected');
   };
   const streams = await getStreams('movie', 'tt123', fetcher);
-  assert.equal(streams.length, 1); assert.equal(streams[0].infoHash, hash);
+  assert.equal(streams.length, 1); assert.equal(streams[0].infoHash, hash); assert.equal(streams[0].name, 'Torrent Pro');
 });
 test('series solo entrega el episodio solicitado', async () => {
   const fetcher = async url => {
@@ -57,7 +58,7 @@ test('valida configuración en la URL', async () => {
   const { parseConfig } = await import('../addon/index.js');
   const encode = x => Buffer.from(JSON.stringify(x)).toString('base64url');
   const valid = { providers: ['knaben'], qualities: ['720p'], sort: 'seeders', limit: 10 };
-  assert.deepEqual(parseConfig(encode(valid)), { ...valid, languages: ['latino', 'castellano', 'espanol', 'ingles', 'unknown'] });
+  assert.deepEqual(parseConfig(encode(valid)), { ...valid, direct: [], formats: ['hls', 'mp4'], languages: ['latino', 'castellano', 'espanol', 'ingles', 'unknown'] });
   assert.equal(parseConfig(encode({ ...valid, providers: [] })), null);
   assert.equal(parseConfig(encode({ ...valid, limit: 1000 })), null);
   assert.equal(parseConfig('!'), null);
@@ -70,7 +71,7 @@ test('idioma explícito y filtro sin asumir que el desconocido es inglés', asyn
   assert.deepEqual(languagesOf('Example 1080p'), ['unknown']);
   const base = { providers: ['knaben'], qualities: ['1080p'], languages: ['latino'], sort: 'seeders', limit: 10 };
   const token = Buffer.from(JSON.stringify(base)).toString('base64url');
-  assert.deepEqual(parseConfig(token), base);
+  assert.deepEqual(parseConfig(token), { ...base, direct: [], formats: ['hls', 'mp4'] });
   assert.equal(parseConfig(Buffer.from(JSON.stringify({ ...base, languages: [] })).toString('base64url')), null);
   const fetcher = async url => url.includes('cinemeta') ? response({ meta: { name: 'Example' } }) : response({ hits: [
     { title: 'Example 1080p Latino', hash },
@@ -106,4 +107,28 @@ test('enlaces antiguos ignoran fuentes retiradas sin consultar sus API', async (
   assert.deepEqual(retiredOnly.providers, []);
   const fetcher = async url => { if (url.includes('cinemeta')) return response({ meta: { name: 'Example' } }); throw Error('No se deben consultar fuentes retiradas'); };
   assert.deepEqual(await getStreams('movie', 'tt123', fetcher, retiredOnly), []);
+});
+
+
+test('torrents activados por defecto y vídeo directo opcional', async () => {
+  const { defaults, parseConfig } = await import('../addon/index.js');
+  assert.deepEqual(defaults.providers, ['knaben', 'blackhole']); assert.deepEqual(defaults.direct, []);
+  const cfg = { providers: ['knaben'], direct: ['vimeus'], formats: ['hls'], limit: 10 };
+  assert.deepEqual(parseConfig(Buffer.from(JSON.stringify(cfg)).toString('base64url')).direct, ['vimeus']);
+});
+
+test('fallo del catálogo no impide vídeo directo y limita cantidad total', async () => {
+  const { defaults } = await import('../addon/index.js');
+  const config = { ...defaults, direct: ['vimeus'], formats: ['hls'], limit: 1 };
+  const oldKey = process.env.VIMEUS_VIEW_KEY;
+  process.env.VIMEUS_VIEW_KEY = 'test';
+  try {
+    const fetcher = async url => {
+      if (String(url).includes('cinemeta')) throw Error('no disponible');
+      if (String(url).includes('vimeus.net')) return new Response('file: "https://cdn.example/master.m3u8"');
+      throw Error('no esperado');
+    };
+    const streams = await getStreams('movie', 'tt123', fetcher, config);
+    assert.equal(streams.length, 1); assert.equal(streams[0].url, 'https://cdn.example/master.m3u8');
+  } finally { if (oldKey === undefined) delete process.env.VIMEUS_VIEW_KEY; else process.env.VIMEUS_VIEW_KEY = oldKey; }
 });

@@ -1,7 +1,8 @@
+import { getDirectStreams } from './direct.js';
 const manifest = {
-  id: 'org.streamflix.torrents', version: '1.0.0', name: 'StreamFlix Torrents',
-  description: 'Streams torrent de Knaben y The Black Hole Bay.',
-  behaviorHints: { configurable: true },
+  id: 'org.streamflix.torrents', version: '1.2.0', name: 'Torrent Pro',
+  description: 'Torrents y vídeo directo opcional en HLS y MP4.',
+  behaviorHints: { configurable: true, p2p: true },
   resources: ['stream'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: []
 };
 
@@ -67,19 +68,22 @@ function stream(item) {
   const size = Number(item.size);
   const details = [item.name, Number.isFinite(Number(item.seeders)) ? `👤 ${Number(item.seeders)}` : '', size > 0 ? `💾 ${(size / 1073741824).toFixed(2)} GB` : ''].filter(Boolean).join('\n');
   const sources = trackers(item.magnet);
-  return { name: `StreamFlix · ${item.source}`, title: details, infoHash, ...(sources.length ? { sources } : {}) };
+  return { name: 'Torrent Pro', title: details, infoHash, ...(sources.length ? { sources } : {}) };
 }
-export const defaults = { languages: ['latino', 'castellano', 'espanol', 'ingles', 'unknown'], providers: ['knaben', 'blackhole'], sort: 'seeders', qualities: ['2160p', '1080p', '720p', 'other'], limit: 30 };
+export const defaults = { providers: ['knaben', 'blackhole'], direct: [], formats: ['hls', 'mp4'], languages: ['latino', 'castellano', 'espanol', 'ingles', 'unknown'], qualities: ['2160p', '1080p', '720p', 'other'], sort: 'seeders', limit: 30 };
 export function parseConfig(token) {
   if (!token || token.length > 1024 || !/^[A-Za-z0-9_-]+$/.test(token)) return null;
   try {
     const c = JSON.parse(Buffer.from(token, 'base64url').toString('utf8'));
-    if (!c || !Array.isArray(c.providers) || !c.providers.length || c.providers.some(x => !['yts', 'solid', ...defaults.providers].includes(x)) || new Set(c.providers).size !== c.providers.length || !Array.isArray(c.qualities) || !c.qualities.length || c.qualities.some(x => !defaults.qualities.includes(x)) || new Set(c.qualities).size !== c.qualities.length || !['seeders', 'quality'].includes(c.sort) || !Number.isInteger(c.limit) || c.limit < 1 || c.limit > 100) return null;
-    // Los enlaces antiguos siguen funcionando; las fuentes retiradas ya no se consultan.
-    c.providers = c.providers.filter(p => defaults.providers.includes(p));
-    if (c.languages === undefined) c.languages = [...defaults.languages];
-    if (!Array.isArray(c.languages) || !c.languages.length || c.languages.some(x => !defaults.languages.includes(x)) || new Set(c.languages).size !== c.languages.length) return null;
-    return c;
+    if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
+    const providers = c.providers === undefined ? (Array.isArray(c.direct) && c.direct.length ? [] : [...defaults.providers]) : c.providers;
+    const direct = c.direct ?? [], formats = c.formats ?? defaults.formats;
+    const qualities = c.qualities ?? defaults.qualities, languages = c.languages ?? defaults.languages, sort = c.sort ?? defaults.sort;
+    const validList = (list, allowed, empty = false) => Array.isArray(list) && (empty || list.length > 0) && list.every(x => allowed.includes(x)) && new Set(list).size === list.length;
+    if (!validList(providers, [...defaults.providers, 'yts', 'solid'], true) || !validList(direct, ['videoapp', 'vimeus'], true) || !validList(formats, defaults.formats, !direct.length) || !validList(qualities, defaults.qualities) || !validList(languages, defaults.languages) || !['seeders', 'quality'].includes(sort) || !Number.isInteger(c.limit) || c.limit < 1 || c.limit > 100) return null;
+    const activeProviders = providers.filter(p => defaults.providers.includes(p));
+    if (!activeProviders.length && !direct.length && !providers.some(p => p === 'yts' || p === 'solid')) return null;
+    return { providers: activeProviders, direct, formats, qualities, languages, sort, limit: c.limit };
   } catch { return null; }
 }
 // Solo etiquetas explícitas del release; no se asume idioma a partir del país o proveedor.
@@ -120,15 +124,26 @@ async function sources(fetcher, type, imdb, meta, season, episode, config) {
   return items.map(stream).filter(s => s && !seen.has(s.infoHash) && seen.add(s.infoHash)).slice(0, config.limit);
 }
 export async function getStreams(type, id, fetcher = fetch, config = defaults) {
-  const match = id.match(/^(tt\d+)(?::(\d+):(\d+))?$/);
-  if (!match || !['movie', 'series'].includes(type) || (type === 'series' && (!match[2] || !match[3] || +match[2] > 999 || +match[3] > 999)) || (type === 'movie' && match[2])) return [];
-  let meta;
-  try {
-    const data = await json(fetcher, `https://v3-cinemeta.strem.io/meta/${type}/${match[1]}.json`);
-    meta = data.meta;
-    if (!meta?.name) return [];
-    meta.year = Number(meta.year || String(meta.releaseInfo || '').match(/\d{4}/)?.[0]) || undefined;
-  } catch { return []; }
-  return sources(fetcher, type, match[1], meta, Number(match[2]), Number(match[3]), config);
+  const match = String(id).match(/^(tt\d+)(?::(\d+):(\d+))?$/);
+  if (!match || !['movie', 'series'].includes(type) || (type === 'series' && (!match[2] || !match[3] || +match[2] > 999 || +match[3] > 999 || +match[3] < 1)) || (type === 'movie' && match[2])) return [];
+  const season = Number(match[2]), episode = Number(match[3]);
+  const direct = getDirectStreams(type, match[1], season, episode, config, fetcher);
+  const torrents = (async () => {
+    if (!config.providers.length) return [];
+    try {
+      const data = await json(fetcher, `https://v3-cinemeta.strem.io/meta/${type}/${match[1]}.json`);
+      const meta = data.meta;
+      if (!meta?.name) return [];
+      meta.year = Number(meta.year || String(meta.releaseInfo || '').match(/\d{4}/)?.[0]) || undefined;
+      return await sources(fetcher, type, match[1], meta, season, episode, config);
+    } catch { return []; }
+  })();
+  const [torrentStreams, directStreams] = await Promise.all([torrents, direct]);
+  // Reserve room for both kinds when a user enables direct video.
+  const combined = [...torrentStreams, ...directStreams];
+  if (torrentStreams.length && directStreams.length && config.limit > 1 && torrentStreams.length >= config.limit) {
+    return [...torrentStreams.slice(0, config.limit - 1), directStreams[0]];
+  }
+  return combined.slice(0, config.limit);
 }
 export { manifest, matches };
