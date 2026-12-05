@@ -42,6 +42,8 @@ test('configuración desde la página hasta streams y reapertura', async () => {
     change('[name="direct"][value="vimeus"]', 'checked', false);
     change('[name="providers"][value="knaben"]', 'checked', false);
     change('[name="providers"][value="blackhole"]', 'checked', false);
+    change('[name="providers"][value="torrentscsv"]', 'checked', false);
+    change('[name="providers"][value="apibay"]', 'checked', false);
     assert.equal(document.querySelector('#copy').disabled, true);
     assert.equal(document.querySelector('#install').hasAttribute('href'), false);
     assert.match(document.querySelector('#status').textContent, /Selecciona/);

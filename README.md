@@ -78,7 +78,7 @@ StreamFlix no aloja, sube ni distribuye contenido. Es un índice de reproductore
 
 ## Torrent Pro para Stremio
 
-Torrent Pro entrega **torrents por defecto** y ofrece enlaces directos HLS (.m3u8) y MP4 como opción adicional, desactivada por defecto. Requiere Node.js 22. Ejecuta `npm install` y `npm start` y abre `/configure`. En Render, despliega con `render.yaml` y abre `https://TU-SERVICIO.onrender.com/configure`.
+Torrent Pro entrega **torrents por defecto** y ofrece enlaces directos HLS (.m3u8) y MP4 como opción adicional, desactivada por defecto. Las fuentes de torrents predeterminadas son **Knaben, Black Hole Bay, Torrents-CSV y ApiBay**. Se consultan en paralelo; si una falla, las demás pueden seguir respondiendo. Los resultados se normalizan, filtran y deduplican por hash. La disponibilidad y la cobertura varían según el proveedor. Requiere Node.js 22. Ejecuta `npm install` y `npm start` y abre `/configure`. En Render, despliega con `render.yaml` y abre `https://TU-SERVICIO.onrender.com/configure`.
 
 En las variables de entorno del servidor configura `TMDB_API_KEY` para la fuente 1 (VideoApp usa ID de TMDB y se convierte desde IMDb) y `VIMEUS_VIEW_KEY` para la fuente 2. No incluyas estas claves en el enlace de configuración ni las compartas en Git. Sin la clave de una fuente, esa fuente no devolverá resultados. Los ajustes de fuentes, idioma y calidad de torrents, formatos de vídeo directo y límite total se guardan en el enlace de instalación. Los filtros de idioma y calidad solo afectan a los torrents; el idioma y la calidad de los vídeos directos son desconocidos. Reinstala el addon tras cambiar ajustes. Los enlaces antiguos conservan sus fuentes de torrents cuando están disponibles.
 

@@ -25,6 +25,41 @@ test('combina fuentes, tolera errores y deduplica hashes', async () => {
   const streams = await getStreams('movie', 'tt123', fetcher);
   assert.equal(streams.length, 1); assert.equal(streams[0].infoHash, hash); assert.equal(streams[0].name, 'Torrent Pro');
 });
+
+test('Torrents-CSV y ApiBay normalizan resultados, filtran y deduplican', async () => {
+  const requested = [];
+  const secondHash = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+  const fetcher = async url => {
+    requested.push(String(url));
+    if (String(url).includes('cinemeta')) return response({ meta: { name: 'Example', releaseInfo: '2020' } });
+    if (String(url).startsWith('https://torrents-csv.com/')) {
+      const parsed = new URL(String(url));
+      assert.equal(parsed.searchParams.get('q'), 'Example');
+      assert.equal(parsed.searchParams.get('size'), '100');
+      return response({ torrents: [
+        { name: 'Example 2020 1080p', infohash: hash, size_bytes: 2147483648, seeders: 12 },
+        { name: 'Example 2019 1080p', infohash: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', seeders: 99 }
+      ] });
+    }
+    if (String(url).startsWith('https://apibay.org/q.php')) {
+      const parsed = new URL(String(url));
+      assert.equal(parsed.searchParams.get('q'), 'Example');
+      assert.equal(parsed.searchParams.get('cat'), '200');
+      return response([
+        { name: 'Example 2020 1080p', info_hash: hash, size: '2147483648', seeders: '7' },
+        { name: 'Example 2020 1080p', info_hash: secondHash, size: '1073741824', seeders: '5' },
+        { name: 'No results returned', info_hash: '0', seeders: '0' }
+      ]);
+    }
+    throw Error(`unexpected URL: ${url}`);
+  };
+  const config = { providers: ['torrentscsv', 'apibay'], qualities: ['1080p'], languages: ['unknown'], sort: 'seeders', limit: 10 };
+  const streams = await getStreams('movie', 'tt123', fetcher, config);
+  assert.equal(requested.length, 3);
+  assert.deepEqual(streams.map(item => item.infoHash), [hash, secondHash]);
+  assert.match(streams[0].title, /12/);
+  assert.match(streams[0].title, /2\.00 GB/);
+});
 test('series solo entrega el episodio solicitado', async () => {
   const fetcher = async url => {
     if (url.includes('cinemeta')) return response({ meta: { name: 'Example' } });
@@ -59,6 +94,7 @@ test('valida configuración en la URL', async () => {
   const encode = x => Buffer.from(JSON.stringify(x)).toString('base64url');
   const valid = { providers: ['knaben'], qualities: ['720p'], sort: 'seeders', limit: 10 };
   assert.deepEqual(parseConfig(encode(valid)), { ...valid, direct: [], formats: ['hls', 'mp4'], languages: ['latino', 'castellano', 'espanol', 'ingles', 'unknown'] });
+  assert.deepEqual(parseConfig(encode({ ...valid, providers: ['torrentscsv', 'apibay'] })).providers, ['torrentscsv', 'apibay']);
   assert.equal(parseConfig(encode({ ...valid, providers: [] })), null);
   assert.equal(parseConfig(encode({ ...valid, limit: 1000 })), null);
   assert.equal(parseConfig('!'), null);
@@ -112,7 +148,7 @@ test('enlaces antiguos ignoran fuentes retiradas sin consultar sus API', async (
 
 test('torrents activados por defecto y vídeo directo opcional', async () => {
   const { defaults, parseConfig } = await import('../addon/index.js');
-  assert.deepEqual(defaults.providers, ['knaben', 'blackhole']); assert.deepEqual(defaults.direct, []);
+  assert.deepEqual(defaults.providers, ['knaben', 'blackhole', 'torrentscsv', 'apibay']); assert.deepEqual(defaults.direct, []);
   const cfg = { providers: ['knaben'], direct: ['vimeus'], formats: ['hls'], limit: 10 };
   assert.deepEqual(parseConfig(Buffer.from(JSON.stringify(cfg)).toString('base64url')).direct, ['vimeus']);
 });

@@ -18,7 +18,8 @@ try {
     const res = await fetch(origin + route);
     assert.equal(res.status, 200); assert.match(res.headers.get('content-type'), /text\/html/);
     const html = await res.text(); assert.match(html, /Vídeo directo opcional/);
-    assert.match(html, /Torrent Pro/); assert.doesNotMatch(html, />\s*(?:Knaben|The Black Hole Bay)\s*</i);
+    assert.match(html, /Torrent Pro/);
+    for (const provider of ['knaben', 'blackhole', 'torrentscsv', 'apibay']) assert.match(html, new RegExp(`name="providers" value="${provider}"`));
   }
   for (const route of ['/manifest.json', `/${token}/manifest.json`]) {
     const res = await fetch(origin + route);

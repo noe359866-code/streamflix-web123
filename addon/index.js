@@ -1,6 +1,6 @@
 import { getDirectStreams } from './direct.js';
 const manifest = {
-  id: 'org.streamflix.torrents', version: '1.2.0', name: 'Torrent Pro',
+  id: 'org.streamflix.torrents', version: '1.3.0', name: 'Torrent Pro',
   description: 'Torrents y vídeo directo opcional en HLS y MP4.',
   behaviorHints: { configurable: true, p2p: true },
   resources: ['stream'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: []
@@ -8,7 +8,9 @@ const manifest = {
 
 const endpoints = {
   knaben: 'https://api.knaben.org/v1',
-  blackhole: 'https://theblackholebay.lol/api/search'
+  blackhole: 'https://theblackholebay.lol/api/search',
+  torrentscsv: 'https://torrents-csv.com/service/search',
+  apibay: 'https://apibay.org/q.php'
 };
 
 async function json(fetcher, url, options = {}) {
@@ -70,7 +72,7 @@ function stream(item) {
   const sources = trackers(item.magnet);
   return { name: 'Torrent Pro', title: details, infoHash, ...(sources.length ? { sources } : {}) };
 }
-export const defaults = { providers: ['knaben', 'blackhole'], direct: [], formats: ['hls', 'mp4'], languages: ['latino', 'castellano', 'espanol', 'ingles', 'unknown'], qualities: ['2160p', '1080p', '720p', 'other'], sort: 'seeders', limit: 30 };
+export const defaults = { providers: ['knaben', 'blackhole', 'torrentscsv', 'apibay'], direct: [], formats: ['hls', 'mp4'], languages: ['latino', 'castellano', 'espanol', 'ingles', 'unknown'], qualities: ['2160p', '1080p', '720p', 'other'], sort: 'seeders', limit: 30 };
 export function parseConfig(token) {
   if (!token || token.length > 1024 || !/^[A-Za-z0-9_-]+$/.test(token)) return null;
   try {
@@ -108,11 +110,25 @@ async function sources(fetcher, type, imdb, meta, season, episode, config) {
   const providers = {
     knaben: async () => {
       const data = await json(fetcher, endpoints.knaben, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, search_type: '100%', search_field: 'title', order_by: 'seeders', order_direction: 'desc', size: 100, hide_unsafe: true, hide_xxx: true }) });
-      return (data.hits || []).map(t => ({ source: 'Knaben', name: t.title, hash: t.hash, magnet: t.magnetUrl, size: t.bytes, seeders: t.liveSeeders || t.seeders }));
+      return (data.hits || []).map(t => ({ source: 'Knaben', name: t.title, hash: t.hash, magnet: t.magnetUrl, size: t.bytes, seeders: t.liveSeeders ?? t.seeders }));
     },
     blackhole: async () => {
       const data = await json(fetcher, urlWith(endpoints.blackhole, { q: query, category: '200' }));
       return (data.results || []).map(t => ({ source: 'Black Hole Bay', name: t.name, hash: t.info_hash, magnet: t.magnet, size: t.size, seeders: t.seeders }));
+    },
+    torrentscsv: async () => {
+      const data = await json(fetcher, urlWith(endpoints.torrentscsv, { q: query, size: 100 }));
+      return (Array.isArray(data.torrents) ? data.torrents : []).slice(0, 100).map(t => ({
+        source: 'Torrents-CSV', name: t.name, hash: t.infohash || t.info_hash || t.hash,
+        magnet: t.magnet, size: t.size_bytes ?? t.size, seeders: t.seeders ?? t.seeds
+      }));
+    },
+    apibay: async () => {
+      const data = await json(fetcher, urlWith(endpoints.apibay, { q: query, cat: 200 }));
+      return (Array.isArray(data) ? data : []).slice(0, 100).map(t => ({
+        source: 'APiBay', name: t.name, hash: t.info_hash || t.infohash || t.hash,
+        magnet: t.magnet || t.magnet_url, size: t.size_bytes ?? t.size, seeders: t.seeders ?? t.seeds
+      }));
     }
   };
   const results = await Promise.allSettled(config.providers.map(p => providers[p]()));
