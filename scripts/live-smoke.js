@@ -24,3 +24,14 @@ try {
   console.log(`::notice title=Flujo completo::${streams.length} streams de película`);
 } catch (err) { failed = true; console.error(`::error title=Flujo completo::${err.message}`); }
 if (failed) process.exitCode = 1;
+
+// A valid schema alone does not prove that a provider yields usable streams.
+for (const provider of ['yts', 'solid', 'knaben', 'blackhole']) {
+  for (const [type, id] of provider === 'yts' ? [['movie', 'tt0111161']] : [['movie', 'tt0111161'], ['series', 'tt0903747:1:1']]) {
+    try {
+      const streams = await getStreams(type, id, fetch, { providers: [provider], qualities: ['2160p', '1080p', '720p', 'other'], languages: ['latino', 'castellano', 'espanol', 'ingles', 'unknown'], sort: 'seeders', limit: 100 });
+      const level = streams.length ? 'notice' : 'warning';
+      console.log(`::${level} title=${provider} ${type}::${streams.length} streams utilizables para el título de prueba; cero puede indicar falta de resultados o fallo del proveedor`);
+    } catch (err) { console.error(`::warning title=${provider} ${type}::${err.message}`); }
+  }
+}
