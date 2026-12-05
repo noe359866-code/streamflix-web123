@@ -1,6 +1,6 @@
 import { getDirectStreams } from './direct.js';
 const manifest = {
-  id: 'org.streamflix.torrents', version: '1.3.0', name: 'Torrent Pro',
+  id: 'org.streamflix.torrents', version: '1.4.0', name: 'Torrent Pro',
   description: 'Torrents y vídeo directo opcional en HLS y MP4.',
   behaviorHints: { configurable: true, p2p: true },
   resources: ['stream'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: []
@@ -72,7 +72,8 @@ function stream(item) {
   const sources = trackers(item.magnet);
   return { name: 'Torrent Pro', title: details, infoHash, ...(sources.length ? { sources } : {}) };
 }
-export const defaults = { providers: ['knaben', 'blackhole', 'torrentscsv', 'apibay'], direct: [], formats: ['hls', 'mp4'], languages: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino', 'unknown'], qualities: ['2160p', '1080p', '720p', 'other'], sort: 'seeders', limit: 30 };
+export const defaults = { providers: ['knaben', 'blackhole', 'torrentscsv', 'apibay'], direct: [], formats: ['hls', 'mp4'], languages: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino', 'unknown'], qualities: ['2160p', '1080p', '720p', 'other'], sort: 'seeders', limit: 30 };
+const optionalProviders = ['torznab'];
 export function parseConfig(token) {
   if (!token || token.length > 1024 || !/^[A-Za-z0-9_-]+$/.test(token)) return null;
   try {
@@ -80,10 +81,13 @@ export function parseConfig(token) {
     if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
     const providers = c.providers === undefined ? (Array.isArray(c.direct) && c.direct.length ? [] : [...defaults.providers]) : c.providers;
     const direct = c.direct ?? [], formats = c.formats ?? defaults.formats;
-    const qualities = c.qualities ?? defaults.qualities, languages = c.languages ?? defaults.languages, sort = c.sort ?? defaults.sort;
+    const qualities = c.qualities ?? defaults.qualities, sort = c.sort ?? defaults.sort;
+    let languages = c.languages ?? defaults.languages;
+    if (c.languageVersion !== undefined && c.languageVersion !== 2) return null;
+    if (c.languageVersion === undefined && languages.includes('portugues') && !languages.includes('portugues-br')) languages = [...languages, 'portugues-br'];
     const validList = (list, allowed, empty = false) => Array.isArray(list) && (empty || list.length > 0) && list.every(x => allowed.includes(x)) && new Set(list).size === list.length;
-    if (!validList(providers, [...defaults.providers, 'yts', 'solid'], true) || !validList(direct, ['videoapp', 'vimeus'], true) || !validList(formats, defaults.formats, !direct.length) || !validList(qualities, defaults.qualities) || !validList(languages, defaults.languages) || !['seeders', 'quality'].includes(sort) || !Number.isInteger(c.limit) || c.limit < 1 || c.limit > 100) return null;
-    const activeProviders = providers.filter(p => defaults.providers.includes(p));
+    if (!validList(providers, [...defaults.providers, ...optionalProviders, 'yts', 'solid'], true) || !validList(direct, ['videoapp', 'vimeus'], true) || !validList(formats, defaults.formats, !direct.length) || !validList(qualities, defaults.qualities) || !validList(languages, defaults.languages) || !['seeders', 'quality'].includes(sort) || !Number.isInteger(c.limit) || c.limit < 1 || c.limit > 100) return null;
+    const activeProviders = providers.filter(p => defaults.providers.includes(p) || optionalProviders.includes(p));
     if (!activeProviders.length && !direct.length && !providers.some(p => p === 'yts' || p === 'solid')) return null;
     return { providers: activeProviders, direct, formats, qualities, languages, sort, limit: c.limit };
   } catch { return null; }
@@ -102,7 +106,7 @@ export function languagesOf(name, mediaTitle = '') {
     .map(match => normalize((match[1] ?? match[2] ?? match[3]).replace(/[\/&]/g, ' and ')))
     .filter(Boolean)
     .join(' ');
-  const languageTerm = '(?:spanish\\s+(?:latin|latino|latina|latam)|latin\\s+spanish|espanol\\s+(?:latino|latina|latam)|es\\s+(?:la|mx|419|es)|(?:esp|spa)\\s+lat|(?:esp|spa)\\s+es|brazilian\\s+portuguese|portugues\\s+(?:brasileiro|brasileira)|french|francais|frances|portuguese|portugues|brazilian|german|deutsch|aleman|alemao|italian|italiano|italiana|japanese|japones|japonesa|korean|coreano|coreana|russian|ruso|rusa|chinese|chino|china|mandarin|cantonese|spanish|espanol|espanola|latino|latina|latam|castellano|castilian|spain|espana|english|ingles|eng|fra|fre|por|deu|ger|ita|jpn|kor|rus|zho|chi|spa|esp|fr|pt|br|de|it|ja|jp|ko|kr|ru|zh|cn)';
+  const languageTerm = '(?:spanish\\s+(?:latin|latino|latina|latam)|latin\\s+spanish|espanol\\s+(?:latino|latina|latam)|es\\s+(?:la|mx|419|es)|(?:esp|spa)\\s+lat|(?:esp|spa)\\s+es|brazilian\\s+portuguese|portuguese\\s+(?:(?:from\\s+)?brazil|(?:from\\s+)?portugal|european)|portugues\\s+(?:(?:de|do)\\s+)?(?:brasil|brazil|portugal)|portugues\\s+(?:brasileiro|brasileira|europeu|europeia)|pt\\s+(?:br|pt)|por\\s+(?:br|pt)|ptbr|porbr|ptpt|porpt|french|francais|frances|portuguese|portugues|brazilian|german|deutsch|aleman|alemao|italian|italiano|italiana|japanese|japones|japonesa|korean|coreano|coreana|russian|ruso|rusa|chinese|chino|china|mandarin|cantonese|spanish|espanol|espanola|latino|latina|latam|castellano|castilian|spain|espana|english|ingles|eng|fra|fre|por|deu|ger|ita|jpn|kor|rus|zho|chi|spa|esp|fr|pt|br|de|it|ja|jp|ko|kr|ru|zh|cn)';
   const languageList = `${languageTerm}(?:\\s+(?:and|y|or|o)\\s+${languageTerm})*`;
   const subtitleMarker = '(?:sub|subs|subbed|subtitle|subtitles|softsub|softsubs|hardsub|hardsubs|subtitulos|subtitulo|subtitulado|subtitulada)';
   const stripSubtitleLanguages = value => value
@@ -126,9 +130,15 @@ export function languagesOf(name, mediaTitle = '') {
   const french = /\b(?:french|francais|frances|fra|fre)\b/.test(text)
     || audioCode('fr|fra|fre')
     || /\b(?:fr|fra|fre)\b/.test(tags);
-  const portuguese = /\b(?:portuguese|portugues|brazilian|brasileiro|brasileira|por)\b/.test(text)
-    || audioCode('pt|por|br')
-    || /\b(?:pt|por|br)\b/.test(tags);
+  const portugueseBrazil = /\b(?:brazilian(?:\s+portuguese)?|portuguese\s+(?:(?:from\s+)?brazil)|portugues\s+(?:(?:de|do)\s+)?(?:brasil|brazil)|portugues\s+(?:brasileiro|brasileira)|pt\s+br|por\s+br|ptbr|porbr)\b/.test(text)
+    || audioCode('pt\\s+br|por\\s+br|ptbr|porbr|br|bra')
+    || /\b(?:pt\s+br|por\s+br|ptbr|porbr|br|bra)\b/.test(tags);
+  const portuguesePortugal = /\b(?:european\s+portuguese|portuguese\s+(?:(?:from\s+)?portugal|european)|portugues\s+(?:(?:de|do)\s+)?portugal|portugues\s+(?:europeu|europeia)|pt\s+pt|por\s+pt|ptpt|porpt)\b/.test(text)
+    || audioCode('pt\\s+pt|por\\s+pt|ptpt|porpt')
+    || /\b(?:pt\s+pt|por\s+pt|ptpt|porpt)\b/.test(tags);
+  const portuguese = /\b(?:portuguese|portugues|por)\b/.test(text)
+    || audioCode('pt|por')
+    || /\b(?:pt|por)\b/.test(tags);
   const german = /\b(?:german|deutsch|aleman|alemao|deu|ger)\b/.test(text)
     || audioCode('de|deu|ger')
     || /\b(?:de|deu|ger)\b/.test(tags);
@@ -153,7 +163,8 @@ export function languagesOf(name, mediaTitle = '') {
   if (spanish && !latino && !castellano) languages.push('espanol');
   if (english) languages.push('ingles');
   if (french) languages.push('frances');
-  if (portuguese) languages.push('portugues');
+  if (portuguesePortugal || (portuguese && !portugueseBrazil)) languages.push('portugues');
+  if (portugueseBrazil) languages.push('portugues-br');
   if (german) languages.push('aleman');
   if (italian) languages.push('italiano');
   if (japanese) languages.push('japones');
@@ -168,6 +179,68 @@ function quality(item) {
   if (/\b1080p\b/i.test(name)) return '1080p';
   if (/\b720p\b/i.test(name)) return '720p';
   return 'other';
+}
+function decodeXml(value) {
+  return String(value || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&#x([\da-f]+);/gi, (_, hex) => String.fromCodePoint(Number.parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, decimal) => String.fromCodePoint(Number(decimal)))
+    .replace(/&(amp|lt|gt|quot|apos);/g, (_, entity) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" })[entity]);
+}
+function xmlText(xml, tag) {
+  const match = String(xml).match(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}\\s*>`, 'i'));
+  return match ? decodeXml(match[1]).trim() : '';
+}
+function xmlAttribute(attributes, name) {
+  const match = String(attributes).match(new RegExp(`(?:^|\\s)${name}\\s*=\\s*(["'])(.*?)\\1`, 'i'));
+  return match ? decodeXml(match[2]) : '';
+}
+function parseTorznabItems(xml) {
+  const items = [];
+  for (const [, block] of String(xml).matchAll(/<item\b[^>]*>([\s\S]*?)<\/item\s*>/gi)) {
+    const attributes = [];
+    for (const [, raw] of block.matchAll(/<(?:[\w.-]+:)?attr\b([^>]*)\/?>/gi)) {
+      attributes.push({ name: xmlAttribute(raw, 'name').toLowerCase(), value: xmlAttribute(raw, 'value') });
+    }
+    const values = name => attributes.filter(attribute => attribute.name === name).map(attribute => attribute.value);
+    const link = xmlText(block, 'link');
+    const enclosure = block.match(/<enclosure\b([^>]*)\/?\s*>/i);
+    const candidates = [link, enclosure && xmlAttribute(enclosure[1], 'url'), ...values('magneturl'), ...values('download')].filter(Boolean);
+    const magnet = candidates.find(value => /^magnet:\?/i.test(value)) || '';
+    const rawHash = values('infohash')[0] || values('hash')[0] || '';
+    const hashMatch = rawHash.match(/(?:urn:btih:)?([a-f\d]{40}|[a-z2-7]{32})/i);
+    const seeders = Number(values('seeders')[0] ?? xmlText(block, 'seeders'));
+    const size = Number(xmlText(block, 'size') || values('size')[0]);
+    const name = xmlText(block, 'title');
+    if (!name || (!hashMatch && !hashOf(magnet))) continue;
+    items.push({ name, hash: hashMatch?.[1] || undefined, magnet: magnet || undefined, size, seeders, languages: values('language').map(language => `[${language}]`).join(' ') });
+    if (items.length >= 100) break;
+  }
+  return items;
+}
+async function fetchTorznab(fetcher, type, imdb, meta, season, episode) {
+  const configuredUrl = process.env.TORZNAB_URL?.trim();
+  if (!configuredUrl) return [];
+  let endpoint;
+  try { endpoint = new URL(configuredUrl); } catch { return []; }
+  if (!['http:', 'https:'].includes(endpoint.protocol) || !endpoint.hostname || endpoint.username || endpoint.password) return [];
+  const params = {
+    t: type === 'series' ? 'tvsearch' : 'movie',
+    q: meta.name,
+    imdbid: imdb,
+    limit: '100',
+    offset: '0'
+  };
+  if (meta.year) params.year = String(meta.year);
+  if (type === 'series') { params.season = String(season); params.ep = String(episode); }
+  if (process.env.TORZNAB_API_KEY) params.apikey = process.env.TORZNAB_API_KEY;
+  const response = await fetcher(urlWith(endpoint.toString(), params), {
+    signal: AbortSignal.timeout(8000),
+    headers: { Accept: 'application/xml, text/xml;q=0.9, */*;q=0.8' }
+  });
+  if (!response.ok) throw new Error(`Torznab HTTP ${response.status}`);
+  const xml = await response.text();
+  if (typeof xml !== 'string' || xml.length > 2_000_000) return [];
+  return parseTorznabItems(xml);
 }
 async function sources(fetcher, type, imdb, meta, season, episode, config) {
   const query = type === 'series' ? `${meta.name} S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}` : meta.name;
@@ -193,12 +266,13 @@ async function sources(fetcher, type, imdb, meta, season, episode, config) {
         source: 'APiBay', name: t.name, hash: t.info_hash || t.infohash || t.hash,
         magnet: t.magnet || t.magnet_url, size: t.size_bytes ?? t.size, seeders: t.seeders ?? t.seeds
       }));
-    }
+    },
+    torznab: async () => fetchTorznab(fetcher, type, imdb, meta, season, episode)
   };
   const results = await Promise.allSettled(config.providers.map(p => providers[p]()));
   const seen = new Set();
   const items = results.flatMap(r => r.status === 'fulfilled' ? r.value : [])
-    .filter(t => matches(meta.name, t.name || '', type, season, episode, meta.year) && config.qualities.includes(quality(t)) && languagesOf(t.name, meta.name).some(language => (config.languages || defaults.languages).includes(language)));
+    .filter(t => matches(meta.name, t.name || '', type, season, episode, meta.year) && config.qualities.includes(quality(t)) && languagesOf(`${t.name || ''} ${t.languages || ''}`, meta.name).some(language => (config.languages || defaults.languages).includes(language)));
   const rank = { '2160p': 3, '1080p': 2, '720p': 1, other: 0 };
   items.sort((a, b) => config.sort === 'quality' ? rank[quality(b)] - rank[quality(a)] || (Number(b.seeders) || 0) - (Number(a.seeders) || 0) : (Number(b.seeders) || 0) - (Number(a.seeders) || 0));
   return items.map(stream).filter(s => s && !seen.has(s.infoHash) && seen.add(s.infoHash)).slice(0, config.limit);

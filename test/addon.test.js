@@ -93,8 +93,11 @@ test('valida configuración en la URL', async () => {
   const { parseConfig } = await import('../addon/index.js');
   const encode = x => Buffer.from(JSON.stringify(x)).toString('base64url');
   const valid = { providers: ['knaben'], qualities: ['720p'], sort: 'seeders', limit: 10 };
-  assert.deepEqual(parseConfig(encode(valid)), { ...valid, direct: [], formats: ['hls', 'mp4'], languages: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino', 'unknown'] });
+  assert.deepEqual(parseConfig(encode(valid)), { ...valid, direct: [], formats: ['hls', 'mp4'], languages: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino', 'unknown'] });
   assert.deepEqual(parseConfig(encode({ ...valid, providers: ['torrentscsv', 'apibay'] })).providers, ['torrentscsv', 'apibay']);
+  assert.deepEqual(parseConfig(encode({ ...valid, languages: ['portugues'] })).languages, ['portugues', 'portugues-br']);
+  assert.deepEqual(parseConfig(encode({ ...valid, languages: ['portugues'], languageVersion: 2 })).languages, ['portugues']);
+  assert.equal(parseConfig(encode({ ...valid, languageVersion: 1 })), null);
   assert.equal(parseConfig(encode({ ...valid, providers: [] })), null);
   assert.equal(parseConfig(encode({ ...valid, limit: 1000 })), null);
   assert.equal(parseConfig('!'), null);
@@ -127,6 +130,9 @@ test('el filtro de idioma devuelve solo releases compatibles con el idioma selec
   const hashUnknown = 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
   const hashFrench = 'ffffffffffffffffffffffffffffffffffffffff';
   const hashFrenchSubs = '1111111111111111111111111111111111111111';
+  const hashPortuguese = '2222222222222222222222222222222222222222';
+  const hashPortugueseBr = '3333333333333333333333333333333333333333';
+  const hashPortugueseSubs = '4444444444444444444444444444444444444444';
   const fetcher = async url => {
     if (String(url).includes('cinemeta')) return response({ meta: { name: 'Example', releaseInfo: '2020' } });
     if (String(url).includes('knaben')) return response({ hits: [
@@ -136,7 +142,10 @@ test('el filtro de idioma devuelve solo releases compatibles con el idioma selec
       { title: 'Example 2020 1080p Dual Audio [ES-LA ENG]', hash: hashDual, seeders: 7 },
       { title: 'Example 2020 1080p', hash: hashUnknown, seeders: 6 },
       { title: 'Example 2020 1080p French audio', hash: hashFrench, seeders: 5 },
-      { title: 'Example 2020 1080p French subtitles', hash: hashFrenchSubs, seeders: 4 }
+      { title: 'Example 2020 1080p French subtitles', hash: hashFrenchSubs, seeders: 4 },
+      { title: 'Example 2020 1080p Portuguese (Portugal)', hash: hashPortuguese, seeders: 3 },
+      { title: 'Example 2020 1080p Brazilian Portuguese [PT-BR]', hash: hashPortugueseBr, seeders: 2 },
+      { title: 'Example 2020 1080p Portuguese subtitles', hash: hashPortugueseSubs, seeders: 1 }
     ] });
     throw Error(`unexpected URL: ${url}`);
   };
@@ -146,9 +155,13 @@ test('el filtro de idioma devuelve solo releases compatibles con el idioma selec
   const english = await getStreams('movie', 'tt123', fetcher, { ...config, languages: ['ingles'] });
   assert.deepEqual(english.map(item => item.infoHash), [hashEnglish, hashDual]);
   const unknown = await getStreams('movie', 'tt123', fetcher, { ...config, languages: ['unknown'] });
-  assert.deepEqual(unknown.map(item => item.infoHash), [hashSubtitleOnly, hashUnknown, hashFrenchSubs]);
+  assert.deepEqual(unknown.map(item => item.infoHash), [hashSubtitleOnly, hashUnknown, hashFrenchSubs, hashPortugueseSubs]);
   const french = await getStreams('movie', 'tt123', fetcher, { ...config, languages: ['frances'] });
   assert.deepEqual(french.map(item => item.infoHash), [hashFrench]);
+  const portuguese = await getStreams('movie', 'tt123', fetcher, { ...config, languages: ['portugues'] });
+  assert.deepEqual(portuguese.map(item => item.infoHash), [hashPortuguese]);
+  const portugueseBr = await getStreams('movie', 'tt123', fetcher, { ...config, languages: ['portugues-br'] });
+  assert.deepEqual(portugueseBr.map(item => item.infoHash), [hashPortugueseBr]);
 });
 
 test('reconoce alias de audio y no clasifica subtítulos como audio', async () => {
@@ -157,6 +170,9 @@ test('reconoce alias de audio y no clasifica subtítulos como audio', async () =
   assert.deepEqual(languagesOf('Example Spanish audio, English subtitles', 'Example'), ['espanol']);
   assert.deepEqual(languagesOf('Example Dual Audio [ES-LA ENG] 1080p', 'Example'), ['latino', 'ingles']);
   assert.deepEqual(languagesOf('Example [ES-ES] 1080p', 'Example'), ['castellano']);
+  assert.deepEqual(languagesOf('Example [PT-PT] 1080p', 'Example'), ['portugues']);
+  assert.deepEqual(languagesOf('Example [PT-BR] 1080p', 'Example'), ['portugues-br']);
+  assert.deepEqual(languagesOf('Example Brazilian Portuguese subtitles 1080p', 'Example'), ['unknown']);
   assert.deepEqual(languagesOf('Example Spanish subs 1080p', 'Example'), ['unknown']);
   assert.deepEqual(languagesOf('The Spanish Prisoner 1997 1080p English Dub', 'The Spanish Prisoner'), ['ingles']);
 });
@@ -165,7 +181,9 @@ test('reconoce francés y más idiomas por nombres y códigos, y valida sus filt
   const { defaults, languagesOf, parseConfig } = await import('../addon/index.js');
   const cases = [
     ['Example French 1080p', 'frances'],
-    ['Example [PT-BR] 1080p', 'portugues'],
+    ['Example [PT-BR] 1080p', 'portugues-br'],
+    ['Example Portuguese audio 1080p', 'portugues'],
+    ['Example [PT-PT] 1080p', 'portugues'],
     ['Example Deutsch 1080p', 'aleman'],
     ['Example [ITA] 1080p', 'italiano'],
     ['Example [JPN] 1080p', 'japones'],
@@ -175,9 +193,49 @@ test('reconoce francés y más idiomas por nombres y códigos, y valida sus filt
   ];
   for (const [release, language] of cases) assert.deepEqual(languagesOf(release, 'Example'), [language], release);
   for (const language of cases.map(([, language]) => language)) assert.ok(defaults.languages.includes(language));
-  const config = { providers: ['knaben'], qualities: ['1080p'], languages: cases.map(([, language]) => language), sort: 'seeders', limit: 10 };
+  const config = { providers: ['knaben'], qualities: ['1080p'], languages: [...new Set(cases.map(([, language]) => language))], sort: 'seeders', limit: 10 };
   assert.deepEqual(parseConfig(Buffer.from(JSON.stringify(config)).toString('base64url')).languages, config.languages);
   assert.equal(parseConfig(Buffer.from(JSON.stringify({ ...config, languages: ['arabic'] })).toString('base64url')), null);
+});
+
+test('conecta Torznab administrado y respeta las etiquetas Portuguese (Brazil)', async () => {
+  const { parseConfig } = await import('../addon/index.js');
+  const oldUrl = process.env.TORZNAB_URL, oldKey = process.env.TORZNAB_API_KEY;
+  process.env.TORZNAB_URL = 'http://torznab.internal:7006/torznab/brazil';
+  process.env.TORZNAB_API_KEY = 'server-only-test-key';
+  const requested = [];
+  const movieXml = `<?xml version="1.0"?><rss><channel>
+    <item><title><![CDATA[Example 2020 1080p]]></title><link>magnet:?xt=urn:btih:${hash}</link><size>2147483648</size><torznab:attr name="seeders" value="15"/><torznab:attr name="infohash" value="${hash}"/><torznab:attr name="language" value="Portuguese (Brazil)"/></item>
+    <item><title>Example 2020 1080p</title><link>magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</link><torznab:attr name="seeders" value="12"/><torznab:attr name="language" value="Portuguese (Portugal)"/></item>
+  </channel></rss>`;
+  const seriesXml = `<rss><channel><item><title>Example S01E02 1080p</title><link>magnet:?xt=urn:btih:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</link><torznab:attr name="seeders" value="8"/><torznab:attr name="language" value="Portuguese (Portugal)"/></item></channel></rss>`;
+  const fetcher = async url => {
+    const value = String(url);
+    if (value.includes('cinemeta')) return response({ meta: { name: 'Example', releaseInfo: '2020' } });
+    const parsed = new URL(value); requested.push(parsed);
+    assert.equal(parsed.searchParams.get('q'), 'Example');
+    assert.equal(parsed.searchParams.get('imdbid'), 'tt123');
+    assert.equal(parsed.searchParams.get('apikey'), 'server-only-test-key');
+    return { ok: true, text: async () => parsed.searchParams.get('t') === 'movie' ? movieXml : seriesXml };
+  };
+  try {
+    const base = { providers: ['torznab'], qualities: ['1080p'], sort: 'seeders', limit: 10 };
+    const parsed = parseConfig(Buffer.from(JSON.stringify({ ...base, languages: ['portugues-br'] })).toString('base64url'));
+    assert.deepEqual(parsed.providers, ['torznab']);
+    assert.deepEqual(parsed.languages, ['portugues-br']);
+    const brazilian = await getStreams('movie', 'tt123', fetcher, { ...base, languages: ['portugues-br'] });
+    assert.deepEqual(brazilian.map(item => item.infoHash), [hash]);
+    const portuguese = await getStreams('series', 'tt123:1:2', fetcher, { ...base, languages: ['portugues'] });
+    assert.deepEqual(portuguese.map(item => item.infoHash), ['bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb']);
+    assert.equal(requested[0].searchParams.get('t'), 'movie');
+    assert.equal(requested[1].searchParams.get('t'), 'tvsearch');
+    assert.equal(requested[1].searchParams.get('season'), '1');
+    assert.equal(requested[1].searchParams.get('ep'), '2');
+    assert.equal(JSON.stringify(parsed).includes('server-only-test-key'), false);
+  } finally {
+    if (oldUrl === undefined) delete process.env.TORZNAB_URL; else process.env.TORZNAB_URL = oldUrl;
+    if (oldKey === undefined) delete process.env.TORZNAB_API_KEY; else process.env.TORZNAB_API_KEY = oldKey;
+  }
 });
 
 test('magnet conserva trackers válidos y convierte hashes base32', async () => {

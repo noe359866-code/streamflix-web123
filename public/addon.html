@@ -95,7 +95,8 @@
     .toolbar-hint { color: var(--subtle); font-size: 10px; }
     .language-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
     .language-grid .choice { min-height: 68px; }
-    .language-note { margin: 11px 0 0; color: var(--subtle); font-size: 11px; line-height: 1.55; }
+    .language-note, .source-note { margin: 11px 0 0; color: var(--subtle); font-size: 11px; line-height: 1.55; }
+    .torznab-choice { grid-column: 1 / -1; }
     .install-panel { position: relative; overflow: hidden; border-color: #4b3e76; background: radial-gradient(ellipse at 100% 0, #46347755, transparent 55%), linear-gradient(135deg, #1b1929, #141724 72%); }
     .install-panel::after { position: absolute; right: -38px; bottom: -80px; width: 210px; height: 210px; border: 1px solid #8771d022; border-radius: 50%; box-shadow: 0 0 0 25px #8771d00b, 0 0 0 50px #8771d008; content: ""; pointer-events: none; }
     .install-copy { max-width: 590px; margin: 0 0 15px; color: var(--muted); font-size: 12px; line-height: 1.6; }
@@ -163,7 +164,7 @@
               <h2 id="sources-title">Fuentes de torrents</h2>
               <p class="section-help">Elige una o varias. Se consultan en paralelo; si una no responde, las otras pueden seguir.</p>
             </div>
-            <span class="section-meta">4 fuentes disponibles</span>
+            <span class="section-meta">4 fuentes públicas + Torznab opcional</span>
           </div>
           <fieldset class="choice-grid choice-grid--four">
             <legend class="sr-only">Seleccionar fuentes de torrents</legend>
@@ -171,7 +172,9 @@
             <label class="choice"><input type="checkbox" name="providers" value="blackhole" checked><span class="choice-copy"><strong>Black Hole Bay</strong><small>Búsqueda de vídeo</small></span></label>
             <label class="choice"><input type="checkbox" name="providers" value="torrentscsv" checked><span class="choice-copy"><strong>Torrents-CSV</strong><small>Índice colaborativo</small></span></label>
             <label class="choice"><input type="checkbox" name="providers" value="apibay" checked><span class="choice-copy"><strong>ApiBay</strong><small>Resultados de vídeo</small></span></label>
+            <label class="choice torznab-choice"><input type="checkbox" name="providers" value="torznab"><span class="choice-copy"><strong>Torznab · servidor propio</strong><small>Opcional · requiere TORZNAB_URL; TORZNAB_API_KEY se mantiene en el servidor</small></span></label>
           </fieldset>
+          <p class="source-note">Usa un endpoint Torznab que administres y cuyos resultados tengas derecho a reproducir. La URL y la clave no se incluyen en el enlace de instalación.</p>
         </section>
 
         <section class="panel" aria-labelledby="direct-title">
@@ -231,7 +234,8 @@
                 <option value="espanol">Solo español genérico</option>
                 <option value="ingles">Solo inglés</option>
                 <option value="frances">Solo francés</option>
-                <option value="portugues">Solo portugués</option>
+                <option value="portugues">Solo portugués · Portugal / genérico</option>
+                <option value="portugues-br">Solo portugués brasileño</option>
                 <option value="aleman">Solo alemán</option>
                 <option value="italiano">Solo italiano</option>
                 <option value="japones">Solo japonés</option>
@@ -251,7 +255,8 @@
             <label class="choice"><input type="checkbox" name="languages" value="espanol" checked><span class="choice-copy"><strong>Español genérico</strong><small>Sin región indicada</small></span></label>
             <label class="choice"><input type="checkbox" name="languages" value="ingles" checked><span class="choice-copy"><strong>Inglés</strong><small>English, ENG, [EN]</small></span></label>
             <label class="choice"><input type="checkbox" name="languages" value="frances" checked><span class="choice-copy"><strong>Français</strong><small>French, FR, FRA</small></span></label>
-            <label class="choice"><input type="checkbox" name="languages" value="portugues" checked><span class="choice-copy"><strong>Português</strong><small>Portuguese, PT, PT-BR</small></span></label>
+            <label class="choice"><input type="checkbox" name="languages" value="portugues" checked><span class="choice-copy"><strong>Português · Portugal / genérico</strong><small>Portuguese, PT-PT, PT</small></span></label>
+            <label class="choice"><input type="checkbox" name="languages" value="portugues-br" checked><span class="choice-copy"><strong>Português brasileiro</strong><small>Brazilian, PT-BR, Português do Brasil</small></span></label>
             <label class="choice"><input type="checkbox" name="languages" value="aleman" checked><span class="choice-copy"><strong>Deutsch · Alemán</strong><small>German, DE, GER</small></span></label>
             <label class="choice"><input type="checkbox" name="languages" value="italiano" checked><span class="choice-copy"><strong>Italiano</strong><small>Italian, IT, ITA</small></span></label>
             <label class="choice"><input type="checkbox" name="languages" value="japones" checked><span class="choice-copy"><strong>日本語 · Japonés</strong><small>Japanese, JP, JPN</small></span></label>
@@ -311,7 +316,7 @@
     const copy = document.querySelector('#copy');
     let loadError = '';
     const languagePresets = {
-      all: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino', 'unknown'],
+      all: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino', 'unknown'],
       spanish: ['latino', 'castellano', 'espanol'],
       latino: ['latino'],
       castellano: ['castellano'],
@@ -319,6 +324,7 @@
       ingles: ['ingles'],
       frances: ['frances'],
       portugues: ['portugues'],
+      'portugues-br': ['portugues-br'],
       aleman: ['aleman'],
       italiano: ['italiano'],
       japones: ['japones'],
@@ -335,8 +341,12 @@
         if (!Array.isArray(config.providers) && Array.isArray(config.direct) && config.direct.length) {
           form.querySelectorAll('[name="providers"]').forEach(el => el.checked = false);
         }
+        const savedLanguages = config.languages;
+        const restoredLanguages = config.languageVersion === undefined && Array.isArray(savedLanguages) && savedLanguages.includes('portugues') && !savedLanguages.includes('portugues-br')
+          ? [...savedLanguages, 'portugues-br'] : savedLanguages;
         for (const name of ['providers', 'direct', 'formats', 'qualities', 'languages']) {
-          if (Array.isArray(config[name])) form.querySelectorAll(`[name="${name}"]`).forEach(el => el.checked = config[name].includes(el.value));
+          const values = name === 'languages' ? restoredLanguages : config[name];
+          if (Array.isArray(values)) form.querySelectorAll(`[name="${name}"]`).forEach(el => el.checked = values.includes(el.value));
         }
         if (['seeders', 'quality'].includes(config.sort)) document.querySelector('#sort').value = config.sort;
         if (Number.isInteger(config.limit) && config.limit >= 1 && config.limit <= 100) {
@@ -366,6 +376,7 @@
         formats: selected('formats'),
         qualities: selected('qualities'),
         languages: selected('languages'),
+        languageVersion: 2,
         sort: document.querySelector('#sort').value,
         limit: Number(document.querySelector('#limit').value)
       };

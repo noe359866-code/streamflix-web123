@@ -7,8 +7,8 @@ import { JSDOM, VirtualConsole } from 'jsdom';
 // Start a real HTTP server with deterministic upstream fixtures.
 test('configuración desde la página hasta streams y reapertura', async () => {
   const port = 18984, origin = `http://127.0.0.1:${port}`;
-  const child = spawn(process.execPath, ['--import', './scripts/mock-upstreams.mjs', 'server.js'], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', VIMEUS_VIEW_KEY: 'test' }, stdio: 'ignore' });
-  let dom, restored;
+  const child = spawn(process.execPath, ['--import', './scripts/mock-upstreams.mjs', 'server.js'], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', VIMEUS_VIEW_KEY: 'test', TORZNAB_URL: '', TORZNAB_API_KEY: '' }, stdio: 'ignore' });
+  let dom, restored, legacy;
   try {
     let ready = false;
     for (let i = 0; i < 50; i++) { try { if ((await fetch(`${origin}/health`)).ok) { ready = true; break; } } catch {} await delay(100); }
@@ -19,10 +19,12 @@ test('configuración desde la página hasta streams y reapertura', async () => {
     dom = new JSDOM(html, { url: `${origin}/configure`, runScripts: 'dangerously', virtualConsole: console });
     const { document, Event } = dom.window;
     const change = (selector, prop, value) => { const el = document.querySelector(selector); el[prop] = value; el.dispatchEvent(new Event('change', { bubbles: true })); };
-    for (const language of ['frances', 'portugues', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino']) {
+    for (const language of ['frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino']) {
       assert.ok(document.querySelector(`[name="languages"][value="${language}"]`), `falta la opción ${language}`);
       assert.ok([...document.querySelector('#language-preset').options].some(option => option.value === language), `falta el filtro rápido ${language}`);
     }
+    assert.ok(document.querySelector('[name="providers"][value="torznab"]'));
+    assert.equal(document.querySelector('[name="providers"][value="torznab"]').checked, false);
     change('#language-preset', 'value', 'frances');
     assert.equal(document.querySelector('[name="languages"][value="frances"]').checked, true);
     assert.equal(document.querySelector('[name="languages"][value="ingles"]').checked, false);
@@ -30,6 +32,11 @@ test('configuración desde la página hasta streams y reapertura', async () => {
     const frenchManifestUrl = document.querySelector('#url').textContent;
     let res = await fetch(frenchManifestUrl.replace('/manifest.json', '/stream/movie/tt123.json'));
     assert.equal((await res.json()).streams.filter(stream => stream.infoHash).length, 0);
+    change('#language-preset', 'value', 'portugues-br');
+    assert.equal(document.querySelector('[name="languages"][value="portugues-br"]').checked, true);
+    assert.equal(document.querySelector('[name="languages"][value="portugues"]').checked, false);
+    assert.equal(document.querySelector('#language-preset').value, 'portugues-br');
+    change('[name="providers"][value="torznab"]', 'checked', true);
     change('#language-preset', 'value', 'latino');
     assert.equal(document.querySelector('[name="languages"][value="latino"]').checked, true);
     assert.equal(document.querySelector('[name="languages"][value="ingles"]').checked, false);
@@ -41,7 +48,11 @@ test('configuración desde la página hasta streams y reapertura', async () => {
     const manifestUrl = document.querySelector('#url').textContent;
     assert.ok(manifestUrl.startsWith(origin));
     const configToken = new URL(manifestUrl).pathname.split('/')[1];
-    assert.deepEqual(JSON.parse(Buffer.from(configToken, 'base64url').toString()).languages, ['latino']);
+    const encodedConfig = JSON.parse(Buffer.from(configToken, 'base64url').toString());
+    assert.deepEqual(encodedConfig.languages, ['latino']);
+    assert.equal(encodedConfig.languageVersion, 2);
+    assert.ok(encodedConfig.providers.includes('torznab'));
+    assert.equal(JSON.stringify(encodedConfig).includes('TORZNAB_API_KEY'), false);
     assert.equal(document.querySelector('#install').getAttribute('href'), manifestUrl.replace(/^http:/, 'stremio:'));
     res = await fetch(manifestUrl); assert.equal(res.status, 200);
     assert.equal((await res.json()).name, 'Torrent Pro');
@@ -53,19 +64,31 @@ test('configuración desde la página hasta streams y reapertura', async () => {
     const configureUrl = manifestUrl.replace('/manifest.json', '/configure');
     restored = new JSDOM(await (await fetch(configureUrl)).text(), { url: configureUrl, runScripts: 'dangerously', virtualConsole: console });
     assert.equal(restored.window.document.querySelector('[name="direct"][value="videoapp"]').checked, false);
+    assert.equal(restored.window.document.querySelector('[name="providers"][value="torznab"]').checked, true);
     assert.equal(restored.window.document.querySelector('[name="languages"][value="latino"]').checked, true);
     assert.equal(restored.window.document.querySelector('[name="languages"][value="ingles"]').checked, false);
     assert.equal(restored.window.document.querySelector('[name="formats"][value="mp4"]').checked, false);
     assert.equal(restored.window.document.querySelector('#limit').value, '10');
     assert.equal(restored.window.document.querySelector('#url').textContent, manifestUrl);
+    const legacyConfig = { providers: ['knaben'], qualities: ['1080p'], languages: ['portugues'], sort: 'seeders', limit: 10 };
+    const legacyToken = Buffer.from(JSON.stringify(legacyConfig)).toString('base64url');
+    const legacyUrl = `${origin}/${legacyToken}/configure`;
+    legacy = new JSDOM(await (await fetch(legacyUrl)).text(), { url: legacyUrl, runScripts: 'dangerously', virtualConsole: console });
+    assert.equal(legacy.window.document.querySelector('[name="languages"][value="portugues"]').checked, true);
+    assert.equal(legacy.window.document.querySelector('[name="languages"][value="portugues-br"]').checked, true);
+    const migratedToken = new URL(legacy.window.document.querySelector('#url').textContent).pathname.split('/')[1];
+    const migratedConfig = JSON.parse(Buffer.from(migratedToken, 'base64url').toString());
+    assert.deepEqual(migratedConfig.languages, ['portugues', 'portugues-br']);
+    assert.equal(migratedConfig.languageVersion, 2);
     change('[name="direct"][value="vimeus"]', 'checked', false);
     change('[name="providers"][value="knaben"]', 'checked', false);
     change('[name="providers"][value="blackhole"]', 'checked', false);
     change('[name="providers"][value="torrentscsv"]', 'checked', false);
     change('[name="providers"][value="apibay"]', 'checked', false);
+    change('[name="providers"][value="torznab"]', 'checked', false);
     assert.equal(document.querySelector('#copy').disabled, true);
     assert.equal(document.querySelector('#install').hasAttribute('href'), false);
     assert.match(document.querySelector('#status').textContent, /Elige|Selecciona/i);
     assert.deepEqual(errors, []);
-  } finally { dom?.window.close(); restored?.window.close(); child.kill(); }
+  } finally { dom?.window.close(); restored?.window.close(); legacy?.window.close(); child.kill(); }
 });
