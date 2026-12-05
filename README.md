@@ -80,7 +80,7 @@ StreamFlix no aloja, sube ni distribuye contenido. Es un índice de reproductore
 
 El mismo servidor ofrece un addon de streams independiente, sin modificar el catálogo web. Arranca con `npm start` y abre `/addon.html` para instalarlo, o añade la URL pública `https://TU-DOMINIO/manifest.json` en Stremio. Para usarlo desde otros dispositivos, despliega el servidor en una dirección HTTPS accesible; localhost solo sirve en el mismo dispositivo. El endpoint de streams es `/stream/movie/tt...json` o `/stream/series/tt...:temporada:episodio.json`.
 
-Consulta YTS (solo películas), SolidTorrents, Knaben y The Black Hole Bay en paralelo. Cinemeta aporta el nombre para buscar; se filtran por título y, para series, por episodio concreto. Se deduplican hashes y se omiten packs para evitar seleccionar un archivo incorrecto. El filtro puede excluir releases válidos y la disponibilidad o compatibilidad de las API externas puede cambiar; si una fuente falla, las demás siguen funcionando. Knaben documenta su API de búsqueda en `api.knaben.org/v1` (la URL proporcionada es la página de documentación). No se ha comprobado conectividad real a estas fuentes desde este entorno.
+Consulta Knaben y The Black Hole Bay en paralelo. Cinemeta aporta el nombre para buscar; se filtran por título y, para series, por episodio concreto. Se deduplican hashes y se omiten packs para evitar seleccionar un archivo incorrecto. El filtro puede excluir releases válidos y la disponibilidad o compatibilidad de las API externas puede cambiar; si una fuente falla, las demás siguen funcionando. Knaben documenta su API de búsqueda en `api.knaben.org/v1` (la URL proporcionada es la página de documentación). Ambas fuentes devolvieron resultados en la prueba de GitHub Actions; su disponibilidad puede cambiar.
 
 Usa únicamente contenido cuya reproducción esté autorizada. Al usar torrents tu dirección IP puede ser visible para otros participantes. Ejecuta las pruebas con `npm test`.
 
@@ -105,4 +105,6 @@ Los trackers válidos presentes en magnets se incluyen como fuentes de descubrim
 
 ### Pruebas en GitHub Actions
 
-El workflow `Pruebas del addon` ejecuta las pruebas unitarias, comprueba las rutas HTTP locales y consulta Cinemeta y las cuatro API reales desde el runner de GitHub. La comprobación en vivo falla si alguna fuente no responde o cambia de formato; la disponibilidad externa puede variar. Se puede iniciar manualmente desde **Actions → Pruebas del addon → Run workflow**.
+El workflow `Pruebas del addon` ejecuta las pruebas unitarias, comprueba las rutas HTTP locales y consulta Cinemeta y las dos API reales desde el runner de GitHub. La comprobación en vivo falla si alguna fuente no responde o cambia de formato; la disponibilidad externa puede variar. Se puede iniciar manualmente desde **Actions → Pruebas del addon → Run workflow**.
+
+YTS y SolidTorrents se retiraron tras la prueba en GitHub Actions: YTS respondió HTTP 403 y SolidTorrents no devolvió streams para los títulos probados. Los enlaces antiguos ignoran esas fuentes; si solo tenías seleccionadas fuentes retiradas, vuelve a configurar e instalar el addon.

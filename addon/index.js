@@ -1,13 +1,11 @@
 const manifest = {
   id: 'org.streamflix.torrents', version: '1.0.0', name: 'StreamFlix Torrents',
-  description: 'Streams torrent de YTS, SolidTorrents, Knaben y The Black Hole Bay.',
+  description: 'Streams torrent de Knaben y The Black Hole Bay.',
   behaviorHints: { configurable: true },
   resources: ['stream'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: []
 };
 
 const endpoints = {
-  yts: 'https://yts.ninjaproxy1.com/api/v2/list_movies.json',
-  solid: 'https://solidtorrents.eu/api/v1/search',
   knaben: 'https://api.knaben.org/v1',
   blackhole: 'https://theblackholebay.lol/api/search'
 };
@@ -71,12 +69,14 @@ function stream(item) {
   const sources = trackers(item.magnet);
   return { name: `StreamFlix · ${item.source}`, title: details, infoHash, ...(sources.length ? { sources } : {}) };
 }
-export const defaults = { languages: ['latino', 'castellano', 'espanol', 'ingles', 'unknown'], providers: ['yts', 'solid', 'knaben', 'blackhole'], sort: 'seeders', qualities: ['2160p', '1080p', '720p', 'other'], limit: 30 };
+export const defaults = { languages: ['latino', 'castellano', 'espanol', 'ingles', 'unknown'], providers: ['knaben', 'blackhole'], sort: 'seeders', qualities: ['2160p', '1080p', '720p', 'other'], limit: 30 };
 export function parseConfig(token) {
   if (!token || token.length > 1024 || !/^[A-Za-z0-9_-]+$/.test(token)) return null;
   try {
     const c = JSON.parse(Buffer.from(token, 'base64url').toString('utf8'));
-    if (!c || !Array.isArray(c.providers) || !c.providers.length || c.providers.some(x => !defaults.providers.includes(x)) || new Set(c.providers).size !== c.providers.length || !Array.isArray(c.qualities) || !c.qualities.length || c.qualities.some(x => !defaults.qualities.includes(x)) || new Set(c.qualities).size !== c.qualities.length || !['seeders', 'quality'].includes(c.sort) || !Number.isInteger(c.limit) || c.limit < 1 || c.limit > 100) return null;
+    if (!c || !Array.isArray(c.providers) || !c.providers.length || c.providers.some(x => !['yts', 'solid', ...defaults.providers].includes(x)) || new Set(c.providers).size !== c.providers.length || !Array.isArray(c.qualities) || !c.qualities.length || c.qualities.some(x => !defaults.qualities.includes(x)) || new Set(c.qualities).size !== c.qualities.length || !['seeders', 'quality'].includes(c.sort) || !Number.isInteger(c.limit) || c.limit < 1 || c.limit > 100) return null;
+    // Los enlaces antiguos siguen funcionando; las fuentes retiradas ya no se consultan.
+    c.providers = c.providers.filter(p => defaults.providers.includes(p));
     if (c.languages === undefined) c.languages = [...defaults.languages];
     if (!Array.isArray(c.languages) || !c.languages.length || c.languages.some(x => !defaults.languages.includes(x)) || new Set(c.languages).size !== c.languages.length) return null;
     return c;
@@ -102,15 +102,6 @@ function quality(item) {
 async function sources(fetcher, type, imdb, meta, season, episode, config) {
   const query = type === 'series' ? `${meta.name} S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}` : meta.name;
   const providers = {
-    yts: async () => {
-      if (type !== 'movie') return [];
-      const data = await json(fetcher, urlWith(endpoints.yts, { query_term: imdb, limit: '50' }));
-      return (data.data?.movies || []).filter(m => m.imdb_code === imdb).flatMap(m => (m.torrents || []).map(t => ({ source: 'YTS', name: `${m.title} (${m.year}) ${t.quality || ''} ${t.type || ''}`, hash: t.hash, size: t.size_bytes, seeders: t.seeds })));
-    },
-    solid: async () => {
-      const data = await json(fetcher, urlWith(endpoints.solid, { q: query, sort: 'seeders', category: 'all' }));
-      return (data.results || []).map(t => ({ source: 'SolidTorrents', name: t.title, hash: t.infoHash || t.info_hash, magnet: t.magnet, size: t.size, seeders: t.swarm?.seeders }));
-    },
     knaben: async () => {
       const data = await json(fetcher, endpoints.knaben, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, search_type: '100%', search_field: 'title', order_by: 'seeders', order_direction: 'desc', size: 100, hide_unsafe: true, hide_xxx: true }) });
       return (data.hits || []).map(t => ({ source: 'Knaben', name: t.title, hash: t.hash, magnet: t.magnetUrl, size: t.bytes, seeders: t.liveSeeders || t.seeders }));
@@ -123,7 +114,7 @@ async function sources(fetcher, type, imdb, meta, season, episode, config) {
   const results = await Promise.allSettled(config.providers.map(p => providers[p]()));
   const seen = new Set();
   const items = results.flatMap(r => r.status === 'fulfilled' ? r.value : [])
-    .filter(t => (t.source === 'YTS' || matches(meta.name, t.name || '', type, season, episode, meta.year)) && config.qualities.includes(quality(t)) && languagesOf(t.name).some(language => (config.languages || defaults.languages).includes(language)));
+    .filter(t => matches(meta.name, t.name || '', type, season, episode, meta.year) && config.qualities.includes(quality(t)) && languagesOf(t.name).some(language => (config.languages || defaults.languages).includes(language)));
   const rank = { '2160p': 3, '1080p': 2, '720p': 1, other: 0 };
   items.sort((a, b) => config.sort === 'quality' ? rank[quality(b)] - rank[quality(a)] || (Number(b.seeders) || 0) - (Number(a.seeders) || 0) : (Number(b.seeders) || 0) - (Number(a.seeders) || 0));
   return items.map(stream).filter(s => s && !seen.has(s.infoHash) && seen.add(s.infoHash)).slice(0, config.limit);

@@ -2,8 +2,6 @@ import { getStreams } from '../addon/index.js';
 
 const cases = [
   ['Cinemeta', 'https://v3-cinemeta.strem.io/meta/movie/tt0111161.json', {}, data => !!data.meta?.name],
-  ['YTS', 'https://yts.ninjaproxy1.com/api/v2/list_movies.json?query_term=tt0111161&limit=10', {}, data => Array.isArray(data.data?.movies) && data.data.movies.some(m => m.imdb_code === 'tt0111161' && m.torrents?.length)],
-  ['SolidTorrents', 'https://solidtorrents.eu/api/v1/search?q=The%20Shawshank%20Redemption&sort=seeders&category=all', {}, data => Array.isArray(data.results)],
   ['Knaben', 'https://api.knaben.org/v1', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: 'The Shawshank Redemption', search_type: '100%', search_field: 'title', size: 20, hide_unsafe: true, hide_xxx: true }) }, data => Array.isArray(data.hits)],
   ['Black Hole Bay', 'https://theblackholebay.lol/api/search?q=The%20Shawshank%20Redemption&category=200', {}, data => Array.isArray(data.results)]
 ];
@@ -26,8 +24,8 @@ try {
 if (failed) process.exitCode = 1;
 
 // A valid schema alone does not prove that a provider yields usable streams.
-for (const provider of ['yts', 'solid', 'knaben', 'blackhole']) {
-  for (const [type, id] of provider === 'yts' ? [['movie', 'tt0111161']] : [['movie', 'tt0111161'], ['series', 'tt0903747:1:1']]) {
+for (const provider of ['knaben', 'blackhole']) {
+  for (const [type, id] of [['movie', 'tt0111161'], ['series', 'tt0903747:1:1']]) {
     try {
       const streams = await getStreams(type, id, fetch, { providers: [provider], qualities: ['2160p', '1080p', '720p', 'other'], languages: ['latino', 'castellano', 'espanol', 'ingles', 'unknown'], sort: 'seeders', limit: 100 });
       const level = streams.length ? 'notice' : 'warning';

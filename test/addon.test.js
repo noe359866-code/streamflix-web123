@@ -17,19 +17,16 @@ test('filtra título, año y episodio', () => {
 test('combina fuentes, tolera errores y deduplica hashes', async () => {
   const fetcher = async url => {
     if (url.includes('cinemeta')) return response({ meta: { name: 'Example', releaseInfo: '2020' } });
-    if (url.includes('ninjaproxy')) return response({ data: { movies: [{ imdb_code: 'tt123', title: 'Example', year: 2020, torrents: [{ hash, seeds: 5 }] }] } });
-    if (url.includes('solidtorrents')) throw Error('offline');
-    if (url.includes('knaben')) return response({ hits: [{ title: 'Example 2020 1080p', hash }] });
-    if (url.includes('blackhole')) return response({ results: [{ name: 'Example 2021', info_hash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }] });
+    if (url.includes('knaben')) return response({ hits: [{ title: 'Example 2020 1080p', hash, seeders: 5 }] });
+    if (url.includes('blackhole')) return response({ results: [{ name: 'Example 2020', info_hash: hash }, { name: 'Example 2021', info_hash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }] });
     throw Error('unexpected');
   };
   const streams = await getStreams('movie', 'tt123', fetcher);
   assert.equal(streams.length, 1); assert.equal(streams[0].infoHash, hash);
 });
-test('series solo entrega el episodio solicitado y no consulta YTS', async () => {
+test('series solo entrega el episodio solicitado', async () => {
   const fetcher = async url => {
     if (url.includes('cinemeta')) return response({ meta: { name: 'Example' } });
-    if (url.includes('ninjaproxy')) throw Error('YTS no debe consultarse');
     if (url.includes('knaben')) return response({ hits: [{ title: 'Example S01E02', magnetUrl: `magnet:?xt=urn:btih:${hash}` }, { title: 'Example S01E03', hash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }] });
     return response({ results: [] });
   };
@@ -97,4 +94,16 @@ test('evita episodios múltiples y no confunde subtítulos con audio', async () 
   assert.equal(matches('Example', 'Example S01E02E03', 'series', 1, 2), false);
   assert.equal(matches('Example', 'Example S01E02-E03', 'series', 1, 2), false);
   assert.deepEqual(languagesOf('Example 1080p subs español'), ['unknown']);
+});
+
+
+test('enlaces antiguos ignoran fuentes retiradas sin consultar sus API', async () => {
+  const { parseConfig } = await import('../addon/index.js');
+  const old = { providers: ['yts', 'solid', 'knaben'], qualities: ['1080p'], sort: 'seeders', limit: 10 };
+  const config = parseConfig(Buffer.from(JSON.stringify(old)).toString('base64url'));
+  assert.deepEqual(config.providers, ['knaben']);
+  const retiredOnly = parseConfig(Buffer.from(JSON.stringify({ ...old, providers: ['yts', 'solid'] })).toString('base64url'));
+  assert.deepEqual(retiredOnly.providers, []);
+  const fetcher = async url => { if (url.includes('cinemeta')) return response({ meta: { name: 'Example' } }); throw Error('No se deben consultar fuentes retiradas'); };
+  assert.deepEqual(await getStreams('movie', 'tt123', fetcher, retiredOnly), []);
 });
