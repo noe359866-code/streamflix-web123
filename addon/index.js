@@ -72,7 +72,7 @@ function stream(item) {
   const sources = trackers(item.magnet);
   return { name: 'Torrent Pro', title: details, infoHash, ...(sources.length ? { sources } : {}) };
 }
-export const defaults = { providers: ['knaben', 'blackhole', 'torrentscsv', 'apibay'], direct: [], formats: ['hls', 'mp4'], languages: ['latino', 'castellano', 'espanol', 'ingles', 'unknown'], qualities: ['2160p', '1080p', '720p', 'other'], sort: 'seeders', limit: 30 };
+export const defaults = { providers: ['knaben', 'blackhole', 'torrentscsv', 'apibay'], direct: [], formats: ['hls', 'mp4'], languages: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino', 'unknown'], qualities: ['2160p', '1080p', '720p', 'other'], sort: 'seeders', limit: 30 };
 export function parseConfig(token) {
   if (!token || token.length > 1024 || !/^[A-Za-z0-9_-]+$/.test(token)) return null;
   try {
@@ -102,7 +102,7 @@ export function languagesOf(name, mediaTitle = '') {
     .map(match => normalize((match[1] ?? match[2] ?? match[3]).replace(/[\/&]/g, ' and ')))
     .filter(Boolean)
     .join(' ');
-  const languageTerm = '(?:spanish\\s+(?:latin|latino|latina|latam)|latin\\s+spanish|espanol\\s+(?:latino|latina|latam)|spanish|espanol|espanola|latino|latina|latam|castellano|castilian|spain|espana|english|ingles|eng|spa|esp)';
+  const languageTerm = '(?:spanish\\s+(?:latin|latino|latina|latam)|latin\\s+spanish|espanol\\s+(?:latino|latina|latam)|es\\s+(?:la|mx|419|es)|(?:esp|spa)\\s+lat|(?:esp|spa)\\s+es|brazilian\\s+portuguese|portugues\\s+(?:brasileiro|brasileira)|french|francais|frances|portuguese|portugues|brazilian|german|deutsch|aleman|alemao|italian|italiano|italiana|japanese|japones|japonesa|korean|coreano|coreana|russian|ruso|rusa|chinese|chino|china|mandarin|cantonese|spanish|espanol|espanola|latino|latina|latam|castellano|castilian|spain|espana|english|ingles|eng|fra|fre|por|deu|ger|ita|jpn|kor|rus|zho|chi|spa|esp|fr|pt|br|de|it|ja|jp|ko|kr|ru|zh|cn)';
   const languageList = `${languageTerm}(?:\\s+(?:and|y|or|o)\\s+${languageTerm})*`;
   const subtitleMarker = '(?:sub|subs|subbed|subtitle|subtitles|softsub|softsubs|hardsub|hardsubs|subtitulos|subtitulo|subtitulado|subtitulada)';
   const stripSubtitleLanguages = value => value
@@ -112,21 +112,54 @@ export function languagesOf(name, mediaTitle = '') {
     .trim();
   text = stripSubtitleLanguages(text);
   const tags = stripSubtitleLanguages(bracketText);
+  const audioCode = codes => new RegExp(`\\b(?:audio|dub|dubbed|dublado|idioma|language)\\s+(?:${codes})\\b`).test(text);
   const latino = /\b(?:latino|latina|latam|spanish\s+latin|spanish\s+latam|latin\s+spanish|espanol\s+latino|espanol\s+latam|(?:es|esp|spa)\s+(?:la|lat|latam|mx|419))\b/.test(text)
     || /\b(?:lat|latam|latino|latina|es\s+(?:la|mx|419)|(?:esp|spa)\s+lat)\b/.test(tags);
   const castellano = /\b(?:castellano|castilian|spain\s+spanish|spanish\s+spain|espanol\s+(?:de\s+)?espana|espana\s+spanish|(?:es|esp|spa)\s+es)\b/.test(text)
     || /\b(?:cast|castellano|castilian|es\s+es|(?:esp|spa)\s+es)\b/.test(tags);
   const spanish = /\b(?:spanish|espanol|espanola|spa|esp)\b/.test(text)
-    || /\b(?:audio|dub|dubbed|dublado|idioma|language)\s+(?:es|spa|esp)\b/.test(text)
+    || audioCode('es|spa|esp')
     || /\b(?:es|spa|esp)\b/.test(tags);
   const english = /\b(?:english|ingles|eng)\b/.test(text)
-    || /\b(?:audio|dub|dubbed|dublado|idioma|language)\s+en\b/.test(text)
+    || audioCode('en|eng')
     || /\b(?:en|eng)\b/.test(tags);
+  const french = /\b(?:french|francais|frances|fra|fre)\b/.test(text)
+    || audioCode('fr|fra|fre')
+    || /\b(?:fr|fra|fre)\b/.test(tags);
+  const portuguese = /\b(?:portuguese|portugues|brazilian|brasileiro|brasileira|por)\b/.test(text)
+    || audioCode('pt|por|br')
+    || /\b(?:pt|por|br)\b/.test(tags);
+  const german = /\b(?:german|deutsch|aleman|alemao|deu|ger)\b/.test(text)
+    || audioCode('de|deu|ger')
+    || /\b(?:de|deu|ger)\b/.test(tags);
+  const italian = /\b(?:italian|italiano|italiana|ita)\b/.test(text)
+    || audioCode('it|ita')
+    || /\b(?:it|ita)\b/.test(tags);
+  const japanese = /\b(?:japanese|japones|japonesa|jpn)\b/.test(text)
+    || audioCode('ja|jp|jpn')
+    || /\b(?:ja|jp|jpn)\b/.test(tags);
+  const korean = /\b(?:korean|coreano|coreana|kor)\b/.test(text)
+    || audioCode('ko|kr|kor')
+    || /\b(?:ko|kr|kor)\b/.test(tags);
+  const russian = /\b(?:russian|ruso|rusa|rus)\b/.test(text)
+    || audioCode('ru|rus')
+    || /\b(?:ru|rus)\b/.test(tags);
+  const chinese = /\b(?:chinese|chino|china|mandarin|cantonese|zho|chi)\b/.test(text)
+    || audioCode('zh|zho|chi|cn')
+    || /\b(?:zh|zho|chi|cn)\b/.test(tags);
   const languages = [];
   if (latino) languages.push('latino');
   if (castellano) languages.push('castellano');
   if (spanish && !latino && !castellano) languages.push('espanol');
   if (english) languages.push('ingles');
+  if (french) languages.push('frances');
+  if (portuguese) languages.push('portugues');
+  if (german) languages.push('aleman');
+  if (italian) languages.push('italiano');
+  if (japanese) languages.push('japones');
+  if (korean) languages.push('coreano');
+  if (russian) languages.push('ruso');
+  if (chinese) languages.push('chino');
   return languages.length ? languages : ['unknown'];
 }
 function quality(item) {

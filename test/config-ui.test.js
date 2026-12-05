@@ -19,10 +19,21 @@ test('configuración desde la página hasta streams y reapertura', async () => {
     dom = new JSDOM(html, { url: `${origin}/configure`, runScripts: 'dangerously', virtualConsole: console });
     const { document, Event } = dom.window;
     const change = (selector, prop, value) => { const el = document.querySelector(selector); el[prop] = value; el.dispatchEvent(new Event('change', { bubbles: true })); };
-    document.querySelector('[data-language-preset="latino"]').click();
+    for (const language of ['frances', 'portugues', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino']) {
+      assert.ok(document.querySelector(`[name="languages"][value="${language}"]`), `falta la opción ${language}`);
+      assert.ok([...document.querySelector('#language-preset').options].some(option => option.value === language), `falta el filtro rápido ${language}`);
+    }
+    change('#language-preset', 'value', 'frances');
+    assert.equal(document.querySelector('[name="languages"][value="frances"]').checked, true);
+    assert.equal(document.querySelector('[name="languages"][value="ingles"]').checked, false);
+    assert.equal(document.querySelector('#language-preset').value, 'frances');
+    const frenchManifestUrl = document.querySelector('#url').textContent;
+    let res = await fetch(frenchManifestUrl.replace('/manifest.json', '/stream/movie/tt123.json'));
+    assert.equal((await res.json()).streams.filter(stream => stream.infoHash).length, 0);
+    change('#language-preset', 'value', 'latino');
     assert.equal(document.querySelector('[name="languages"][value="latino"]').checked, true);
     assert.equal(document.querySelector('[name="languages"][value="ingles"]').checked, false);
-    assert.equal(document.querySelector('[data-language-preset="latino"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(document.querySelector('#language-preset').value, 'latino');
     assert.equal(document.querySelector('[name="direct"][value="vimeus"]').checked, false);
     change('[name="direct"][value="vimeus"]', 'checked', true);
     change('[name="formats"][value="mp4"]', 'checked', false);
@@ -32,7 +43,7 @@ test('configuración desde la página hasta streams y reapertura', async () => {
     const configToken = new URL(manifestUrl).pathname.split('/')[1];
     assert.deepEqual(JSON.parse(Buffer.from(configToken, 'base64url').toString()).languages, ['latino']);
     assert.equal(document.querySelector('#install').getAttribute('href'), manifestUrl.replace(/^http:/, 'stremio:'));
-    let res = await fetch(manifestUrl); assert.equal(res.status, 200);
+    res = await fetch(manifestUrl); assert.equal(res.status, 200);
     assert.equal((await res.json()).name, 'Torrent Pro');
     res = await fetch(manifestUrl.replace('/manifest.json', '/stream/movie/tt123.json'));
     const data = await res.json();

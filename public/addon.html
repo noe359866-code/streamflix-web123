@@ -89,21 +89,10 @@
     select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px #a38bff22; }
     .select-wrap::after { position: absolute; top: 50%; right: 14px; color: var(--muted); content: "⌄"; pointer-events: none; transform: translateY(-58%); }
     .field-block + .field-block { margin-top: 17px; }
-    .language-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 0 0 11px; }
-    .toolbar-label { margin-right: 2px; color: var(--subtle); font-size: 10px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
-    .preset {
-      min-height: 30px;
-      padding: 6px 10px;
-      border: 1px solid #343b50;
-      border-radius: 999px;
-      background: #171b28;
-      color: #bdc3d6;
-      font-size: 10px;
-      cursor: pointer;
-      transition: .15s ease;
-    }
-    .preset:hover { border-color: #8270cf; color: var(--text); }
-    .preset[aria-pressed="true"] { border-color: #826be0; background: #2b2443; color: #e3dcff; }
+    .language-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 11px; }
+    .toolbar-label { color: var(--subtle); font-size: 10px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+    .quick-select-wrap { flex: 0 1 290px; min-width: 210px; }
+    .toolbar-hint { color: var(--subtle); font-size: 10px; }
     .language-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
     .language-grid .choice { min-height: 68px; }
     .language-note { margin: 11px 0 0; color: var(--subtle); font-size: 11px; line-height: 1.55; }
@@ -231,14 +220,29 @@
               <p class="section-help">Selecciona solo los idiomas que quieres ver. Un resultado con varios idiomas coincide si incluye al menos uno seleccionado.</p>
             </div>
           </div>
-          <div class="language-toolbar" role="group" aria-label="Selección rápida de idioma">
-            <span class="toolbar-label">Selección rápida</span>
-            <button class="preset" type="button" data-language-preset="all" aria-pressed="true">Todos</button>
-            <button class="preset" type="button" data-language-preset="spanish" aria-pressed="false">Español · todos</button>
-            <button class="preset" type="button" data-language-preset="latino" aria-pressed="false">Solo latino</button>
-            <button class="preset" type="button" data-language-preset="castellano" aria-pressed="false">Solo castellano</button>
-            <button class="preset" type="button" data-language-preset="ingles" aria-pressed="false">Solo inglés</button>
-            <button class="preset" type="button" data-language-preset="unknown" aria-pressed="false">Sin etiqueta</button>
+          <div class="language-toolbar">
+            <label class="toolbar-label" for="language-preset">Filtro rápido</label>
+            <div class="select-wrap quick-select-wrap">
+              <select id="language-preset" aria-label="Aplicar un filtro rápido de idioma">
+                <option value="all">Todos los idiomas</option>
+                <option value="spanish">Español · todos</option>
+                <option value="latino">Solo español latino</option>
+                <option value="castellano">Solo castellano</option>
+                <option value="espanol">Solo español genérico</option>
+                <option value="ingles">Solo inglés</option>
+                <option value="frances">Solo francés</option>
+                <option value="portugues">Solo portugués</option>
+                <option value="aleman">Solo alemán</option>
+                <option value="italiano">Solo italiano</option>
+                <option value="japones">Solo japonés</option>
+                <option value="coreano">Solo coreano</option>
+                <option value="ruso">Solo ruso</option>
+                <option value="chino">Solo chino</option>
+                <option value="unknown">Solo sin etiqueta</option>
+                <option value="custom">Selección manual</option>
+              </select>
+            </div>
+            <span class="toolbar-hint">También puedes marcar varios idiomas abajo.</span>
           </div>
           <fieldset class="choice-grid language-grid">
             <legend class="sr-only">Idiomas de audio permitidos</legend>
@@ -246,6 +250,14 @@
             <label class="choice"><input type="checkbox" name="languages" value="castellano" checked><span class="choice-copy"><strong>Castellano</strong><small>España, ES-ES</small></span></label>
             <label class="choice"><input type="checkbox" name="languages" value="espanol" checked><span class="choice-copy"><strong>Español genérico</strong><small>Sin región indicada</small></span></label>
             <label class="choice"><input type="checkbox" name="languages" value="ingles" checked><span class="choice-copy"><strong>Inglés</strong><small>English, ENG, [EN]</small></span></label>
+            <label class="choice"><input type="checkbox" name="languages" value="frances" checked><span class="choice-copy"><strong>Français</strong><small>French, FR, FRA</small></span></label>
+            <label class="choice"><input type="checkbox" name="languages" value="portugues" checked><span class="choice-copy"><strong>Português</strong><small>Portuguese, PT, PT-BR</small></span></label>
+            <label class="choice"><input type="checkbox" name="languages" value="aleman" checked><span class="choice-copy"><strong>Deutsch · Alemán</strong><small>German, DE, GER</small></span></label>
+            <label class="choice"><input type="checkbox" name="languages" value="italiano" checked><span class="choice-copy"><strong>Italiano</strong><small>Italian, IT, ITA</small></span></label>
+            <label class="choice"><input type="checkbox" name="languages" value="japones" checked><span class="choice-copy"><strong>日本語 · Japonés</strong><small>Japanese, JP, JPN</small></span></label>
+            <label class="choice"><input type="checkbox" name="languages" value="coreano" checked><span class="choice-copy"><strong>한국어 · Coreano</strong><small>Korean, KO, KOR</small></span></label>
+            <label class="choice"><input type="checkbox" name="languages" value="ruso" checked><span class="choice-copy"><strong>Русский · Ruso</strong><small>Russian, RU, RUS</small></span></label>
+            <label class="choice"><input type="checkbox" name="languages" value="chino" checked><span class="choice-copy"><strong>中文 · Chino</strong><small>Chinese, ZH, Mandarin</small></span></label>
             <label class="choice"><input type="checkbox" name="languages" value="unknown" checked><span class="choice-copy"><strong>Sin etiqueta</strong><small>El release no indica audio</small></span></label>
           </fieldset>
           <p class="language-note">El filtro usa etiquetas del release, no analiza el archivo. Las menciones de subtítulos no cuentan como idioma de audio. Los enlaces de vídeo directo no se filtran por idioma.</p>
@@ -299,11 +311,20 @@
     const copy = document.querySelector('#copy');
     let loadError = '';
     const languagePresets = {
-      all: ['latino', 'castellano', 'espanol', 'ingles', 'unknown'],
+      all: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino', 'unknown'],
       spanish: ['latino', 'castellano', 'espanol'],
       latino: ['latino'],
       castellano: ['castellano'],
+      espanol: ['espanol'],
       ingles: ['ingles'],
+      frances: ['frances'],
+      portugues: ['portugues'],
+      aleman: ['aleman'],
+      italiano: ['italiano'],
+      japones: ['japones'],
+      coreano: ['coreano'],
+      ruso: ['ruso'],
+      chino: ['chino'],
       unknown: ['unknown']
     };
     const parts = location.pathname.split('/').filter(Boolean);
@@ -331,11 +352,12 @@
       return [...form.querySelectorAll(`[name="${name}"]:checked`)].map(el => el.value);
     }
     function updatePresetState(languages) {
-      for (const button of form.querySelectorAll('[data-language-preset]')) {
-        const preset = languagePresets[button.dataset.languagePreset] || [];
-        const pressed = preset.length === languages.length && preset.every(value => languages.includes(value));
-        button.setAttribute('aria-pressed', String(pressed));
-      }
+      const selectedLanguages = new Set(languages);
+      const presetName = Object.keys(languagePresets).find(name => {
+        const preset = languagePresets[name];
+        return preset.length === selectedLanguages.size && preset.every(value => selectedLanguages.has(value));
+      });
+      document.querySelector('#language-preset').value = presetName || 'custom';
     }
     function update() {
       const config = {
@@ -364,14 +386,13 @@
     }
     form.addEventListener('change', () => { loadError = ''; update(); });
     form.addEventListener('submit', event => event.preventDefault());
-    for (const button of form.querySelectorAll('[data-language-preset]')) {
-      button.addEventListener('click', () => {
-        const preset = languagePresets[button.dataset.languagePreset] || [];
-        for (const input of form.querySelectorAll('[name="languages"]')) input.checked = preset.includes(input.value);
-        loadError = '';
-        update();
-      });
-    }
+    document.querySelector('#language-preset').addEventListener('change', event => {
+      const preset = languagePresets[event.currentTarget.value];
+      if (!preset) return;
+      for (const input of form.querySelectorAll('[name="languages"]')) input.checked = preset.includes(input.value);
+      loadError = '';
+      update();
+    });
     copy.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(display.textContent);
