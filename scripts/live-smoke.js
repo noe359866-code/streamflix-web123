@@ -14,13 +14,13 @@ await Promise.all(cases.map(async ([name, url, options, validate]) => {
     if (!res.ok) throw Error(`HTTP ${res.status}`);
     const data = await res.json();
     if (!validate(data)) throw Error('Respuesta inesperada o sin película de prueba');
-    console.log(`${name}: OK (formato de respuesta)`);
-  } catch (err) { failed = true; console.error(`${name}: ERROR — ${err.message}${err.cause ? ` (${err.cause.message})` : ''}`); }
+    console.log(`::notice title=${name}::Formato de respuesta válido`);
+  } catch (err) { failed = true; console.error(`::error title=${name}::${err.message}${err.cause ? ` (${err.cause.message})` : ''}`); }
 }));
 try {
   const streams = await getStreams('movie', 'tt0111161');
   if (!streams.length) throw Error('No se obtuvieron streams para la película de prueba');
   if (streams.some(s => !/^[a-f0-9]{40}$/.test(s.infoHash))) throw Error('Hash de stream inválido');
-  console.log(`Flujo completo de película: OK (${streams.length} streams)`);
-} catch (err) { failed = true; console.error(`Flujo completo: ERROR — ${err.message}`); }
+  console.log(`::notice title=Flujo completo::${streams.length} streams de película`);
+} catch (err) { failed = true; console.error(`::error title=Flujo completo::${err.message}`); }
 if (failed) process.exitCode = 1;
