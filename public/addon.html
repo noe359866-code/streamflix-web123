@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Configurar StreamFlix Torrents</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#0b0c14;color:#f4f3fb}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 0,#282043 0,transparent 50%),#0b0c14;min-height:100vh}.wrap{max-width:760px;margin:auto;padding:42px 22px 70px}.brand{color:#a995ff;font-size:12px;letter-spacing:.2em;font-weight:800}.hero h1{font-size:clamp(32px,6vw,48px);letter-spacing:-.05em;margin:14px 0 8px}.hero p,.help{color:#a6a4b9;line-height:1.55}.hero{margin-bottom:30px}.card{background:#161620;border:1px solid #302d3e;border-radius:18px;padding:24px;margin:14px 0}.heading{display:flex;align-items:center;gap:13px;margin-bottom:6px}.num{color:#bdaaff;background:#302745;border-radius:9px;padding:7px 10px;font-size:12px;font-weight:800}h2{font-size:18px;margin:0}.help{font-size:13px;margin:8px 0 18px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.option{display:flex;align-items:center;gap:10px;background:#20202d;border:1px solid #343343;border-radius:10px;padding:13px;font-size:14px;cursor:pointer}.option:has(input:checked){border-color:#8569e8;background:#292239}input[type=checkbox]{accent-color:#9d80ff;width:17px;height:17px}select{width:100%;background:#20202d;color:white;border:1px solid #3b394a;border-radius:10px;padding:12px;font:inherit}label.field{display:block;font-size:13px;font-weight:700;margin:16px 0 8px}.buttons{display:flex;gap:10px;flex-wrap:wrap}button,a.button{border:0;border-radius:10px;background:#9575ff;color:#fff;font:700 14px system-ui;padding:13px 20px;cursor:pointer;text-decoration:none}button.secondary{background:#2d2b3c}button:disabled,a[aria-disabled=true]{opacity:.45;pointer-events:none}code{display:block;color:#c8b8ff;word-break:break-all;font-size:12px;margin-top:18px}.notice{color:#a6a4b9;font-size:12px;line-height:1.6}.status{min-height:20px;color:#ffbdba;font-size:13px}.foot{color:#777489;font-size:12px;margin-top:25px}@media(max-width:480px){.grid{grid-template-columns:1fr}.card{padding:19px}}
+</style></head><body><main class="wrap">
+<div class="brand">✦ STREAMFLIX / STREMIO</div><header class="hero"><h1>Tu addon, a tu manera.</h1><p>Configura tus fuentes y preferencias para encontrar torrents en Stremio.</p></header>
+<form id="config">
+<section class="card"><div class="heading"><span class="num">01</span><h2>Fuentes de torrents</h2></div><p class="help">Elige dónde buscar. La disponibilidad depende de cada proveedor.</p><div class="grid">
+<label class="option"><input type="checkbox" name="providers" value="knaben" checked> Knaben</label><label class="option"><input type="checkbox" name="providers" value="blackhole" checked> The Black Hole Bay</label></div></section>
+<section class="card"><div class="heading"><span class="num">02</span><h2>Calidad de vídeo</h2></div><p class="help">Incluye las calidades que quieres ver. «Otra o desconocida» incluye releases sin resolución identificable.</p><div class="grid">
+<label class="option"><input type="checkbox" name="qualities" value="2160p" checked> 4K / 2160p</label><label class="option"><input type="checkbox" name="qualities" value="1080p" checked> 1080p</label><label class="option"><input type="checkbox" name="qualities" value="720p" checked> 720p</label><label class="option"><input type="checkbox" name="qualities" value="other" checked> Otra o desconocida</label></div></section>
+<section class="card"><div class="heading"><span class="num">03</span><h2>Idioma del audio</h2></div><p class="help">El idioma se deduce de las etiquetas del nombre, no se verifica el audio. «Desconocido» incluye releases sin idioma explícito; no es necesariamente inglés.</p><div class="grid">
+<label class="option"><input type="checkbox" name="languages" value="latino" checked> Español latino</label><label class="option"><input type="checkbox" name="languages" value="castellano" checked> Castellano</label><label class="option"><input type="checkbox" name="languages" value="espanol" checked> Español sin especificar</label><label class="option"><input type="checkbox" name="languages" value="ingles" checked> Inglés</label><label class="option"><input type="checkbox" name="languages" value="unknown" checked> Idioma desconocido</label></div></section>
+<section class="card"><div class="heading"><span class="num">04</span><h2>Resultados</h2></div><label class="field" for="sort">Ordenar por</label><select id="sort"><option value="seeders">Más seeders primero</option><option value="quality">Mayor calidad primero</option></select><label class="field" for="limit">Máximo de resultados</label><select id="limit"><option>10</option><option>20</option><option selected>30</option><option>50</option><option>100</option></select></section>
+<section class="card"><div class="heading"><span class="num">05</span><h2>Instalar addon</h2></div><p class="help">Abre Stremio con tu configuración o copia el enlace del manifiesto.</p><div class="buttons"><a class="button" id="install" href="#">Instalar en Stremio ↗</a><button class="secondary" type="button" id="copy">Copiar enlace</button></div><code id="url"></code><p class="status" id="status" aria-live="polite"></p><p class="notice">Solo usa contenido que tengas derecho a reproducir. En una red torrent tu dirección IP puede ser visible para otros participantes.</p></section></form><div class="foot">STREAMFLIX TORRENTS · Las preferencias se incluyen en el enlace; no añadas información privada.</div></main>
+<script>
+const form = document.querySelector('#config'), status = document.querySelector('#status'), display = document.querySelector('#url'), install = document.querySelector('#install'), copy = document.querySelector('#copy');
+const parts = location.pathname.split('/').filter(Boolean);
+if (parts.length === 2 && parts[1] === 'configure') {
+  try {
+    const token = parts[0].replace(/-/g, '+').replace(/_/g, '/');
+    const config = JSON.parse(atob(token + '='.repeat((4 - token.length % 4) % 4)));
+    for (const name of ['providers', 'qualities', 'languages']) if (Array.isArray(config[name])) form.querySelectorAll(`[name="${name}"]`).forEach(el => el.checked = config[name].includes(el.value));
+    if (['seeders', 'quality'].includes(config.sort)) document.querySelector('#sort').value = config.sort;
+    if ([10,20,30,50,100].includes(config.limit)) document.querySelector('#limit').value = config.limit;
+  } catch { status.textContent = 'No se pudo leer la configuración anterior.'; }
+}
+function update() {
+  const selected = name => [...form.querySelectorAll(`[name="${name}"]:checked`)].map(el => el.value);
+  const config = { providers: selected('providers'), sort: document.querySelector('#sort').value, qualities: selected('qualities'), languages: selected('languages'), limit: Number(document.querySelector('#limit').value) };
+  const valid = config.providers.length && config.qualities.length && config.languages.length;
+  status.textContent = valid ? '' : 'Selecciona al menos una fuente, una calidad y un idioma.';
+  copy.disabled = !valid; install.setAttribute('aria-disabled', String(!valid));
+  if (!valid) { display.textContent = ''; install.removeAttribute('href'); return; }
+  const token = btoa(JSON.stringify(config)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const url = new URL(`/${token}/manifest.json`, location.origin).href;
+  display.textContent = url; install.href = url.replace(/^https?:/, 'stremio:');
+}
+form.addEventListener('change', update); form.addEventListener('submit', e => e.preventDefault());
+copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(display.textContent); status.textContent = 'Enlace copiado.'; } catch { status.textContent = 'No se pudo copiar; selecciona el enlace y cópialo manualmente.'; } });
+update();
+</script></body></html>

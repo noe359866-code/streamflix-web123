@@ -1,0 +1,109 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { getStreams, manifest, matches } from '../addon/index.js';
+const hash = '0123456789abcdef0123456789abcdef01234567';
+const response = data => ({ ok: true, json: async () => data });
+test('manifest declara streams IMDb sin catálogos', () => {
+  assert.deepEqual(manifest.resources, ['stream']);
+  assert.deepEqual(manifest.catalogs, []);
+});
+test('filtra título, año y episodio', () => {
+  assert.equal(matches('Example', 'Example 2020 1080p', 'movie', 0, 0, 2020), true);
+  assert.equal(matches('Example', 'Example 2021 1080p', 'movie', 0, 0, 2020), false);
+  assert.equal(matches('Example', 'Other Example S01E02', 'series', 1, 2), true);
+  assert.equal(matches('Example', 'Example S01E03', 'series', 1, 2), false);
+  assert.equal(matches('Example', 'Example S01 complete', 'series', 1, 2), false);
+});
+test('combina fuentes, tolera errores y deduplica hashes', async () => {
+  const fetcher = async url => {
+    if (url.includes('cinemeta')) return response({ meta: { name: 'Example', releaseInfo: '2020' } });
+    if (url.includes('knaben')) return response({ hits: [{ title: 'Example 2020 1080p', hash, seeders: 5 }] });
+    if (url.includes('blackhole')) return response({ results: [{ name: 'Example 2020', info_hash: hash }, { name: 'Example 2021', info_hash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }] });
+    throw Error('unexpected');
+  };
+  const streams = await getStreams('movie', 'tt123', fetcher);
+  assert.equal(streams.length, 1); assert.equal(streams[0].infoHash, hash);
+});
+test('series solo entrega el episodio solicitado', async () => {
+  const fetcher = async url => {
+    if (url.includes('cinemeta')) return response({ meta: { name: 'Example' } });
+    if (url.includes('knaben')) return response({ hits: [{ title: 'Example S01E02', magnetUrl: `magnet:?xt=urn:btih:${hash}` }, { title: 'Example S01E03', hash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }] });
+    return response({ results: [] });
+  };
+  assert.equal((await getStreams('series', 'tt123:1:2', fetcher)).length, 1);
+  assert.deepEqual(await getStreams('series', 'tt123', fetcher), []);
+});
+
+test('la configuración limita proveedores, calidad, orden y cantidad', async () => {
+  const requested = [];
+  const fetcher = async url => {
+    requested.push(url);
+    if (url.includes('cinemeta')) return response({ meta: { name: 'Example' } });
+    if (url.includes('knaben')) return response({ hits: [
+      { title: 'Example 720p', hash, seeders: 20 },
+      { title: 'Example 1080p', hash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', seeders: 1 },
+      { title: 'Example 2160p', hash: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', seeders: 2 }
+    ] });
+    throw Error('Proveedor no seleccionado');
+  };
+  const config = { providers: ['knaben'], qualities: ['1080p', '2160p'], sort: 'quality', limit: 1 };
+  const result = await getStreams('movie', 'tt123', fetcher, config);
+  assert.equal(result.length, 1);
+  assert.equal(result[0].infoHash, 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb');
+  assert.equal(requested.length, 2);
+});
+
+test('valida configuración en la URL', async () => {
+  const { parseConfig } = await import('../addon/index.js');
+  const encode = x => Buffer.from(JSON.stringify(x)).toString('base64url');
+  const valid = { providers: ['knaben'], qualities: ['720p'], sort: 'seeders', limit: 10 };
+  assert.deepEqual(parseConfig(encode(valid)), { ...valid, languages: ['latino', 'castellano', 'espanol', 'ingles', 'unknown'] });
+  assert.equal(parseConfig(encode({ ...valid, providers: [] })), null);
+  assert.equal(parseConfig(encode({ ...valid, limit: 1000 })), null);
+  assert.equal(parseConfig('!'), null);
+});
+
+test('idioma explícito y filtro sin asumir que el desconocido es inglés', async () => {
+  const { languagesOf, parseConfig } = await import('../addon/index.js');
+  assert.deepEqual(languagesOf('Example 1080p Español Latino'), ['latino']);
+  assert.deepEqual(languagesOf('Example Castellano English'), ['castellano', 'ingles']);
+  assert.deepEqual(languagesOf('Example 1080p'), ['unknown']);
+  const base = { providers: ['knaben'], qualities: ['1080p'], languages: ['latino'], sort: 'seeders', limit: 10 };
+  const token = Buffer.from(JSON.stringify(base)).toString('base64url');
+  assert.deepEqual(parseConfig(token), base);
+  assert.equal(parseConfig(Buffer.from(JSON.stringify({ ...base, languages: [] })).toString('base64url')), null);
+  const fetcher = async url => url.includes('cinemeta') ? response({ meta: { name: 'Example' } }) : response({ hits: [
+    { title: 'Example 1080p Latino', hash },
+    { title: 'Example 1080p English', hash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' },
+    { title: 'Example 1080p', hash: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' }
+  ] });
+  const results = await getStreams('movie', 'tt123', fetcher, base);
+  assert.equal(results.length, 1);
+  assert.equal(results[0].infoHash, hash);
+});
+
+test('magnet conserva trackers válidos y convierte hashes base32', async () => {
+  const fetcher = async url => url.includes('cinemeta') ? response({ meta: { name: 'Example' } }) : response({ hits: [{ title: 'Example 1080p', magnetUrl: 'magnet:?xt=urn:btih:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&tr=udp%3A%2F%2Ftracker.example%3A1337%2Fannounce&tr=javascript%3Aalert(1)' }] });
+  const result = await getStreams('movie', 'tt123', fetcher, { providers: ['knaben'], qualities: ['1080p'], sort: 'seeders', limit: 10 });
+  assert.equal(result[0].infoHash, '0000000000000000000000000000000000000000');
+  assert.deepEqual(result[0].sources, ['tracker:udp://tracker.example:1337/announce']);
+});
+
+test('evita episodios múltiples y no confunde subtítulos con audio', async () => {
+  const { languagesOf } = await import('../addon/index.js');
+  assert.equal(matches('Example', 'Example S01E02E03', 'series', 1, 2), false);
+  assert.equal(matches('Example', 'Example S01E02-E03', 'series', 1, 2), false);
+  assert.deepEqual(languagesOf('Example 1080p subs español'), ['unknown']);
+});
+
+
+test('enlaces antiguos ignoran fuentes retiradas sin consultar sus API', async () => {
+  const { parseConfig } = await import('../addon/index.js');
+  const old = { providers: ['yts', 'solid', 'knaben'], qualities: ['1080p'], sort: 'seeders', limit: 10 };
+  const config = parseConfig(Buffer.from(JSON.stringify(old)).toString('base64url'));
+  assert.deepEqual(config.providers, ['knaben']);
+  const retiredOnly = parseConfig(Buffer.from(JSON.stringify({ ...old, providers: ['yts', 'solid'] })).toString('base64url'));
+  assert.deepEqual(retiredOnly.providers, []);
+  const fetcher = async url => { if (url.includes('cinemeta')) return response({ meta: { name: 'Example' } }); throw Error('No se deben consultar fuentes retiradas'); };
+  assert.deepEqual(await getStreams('movie', 'tt123', fetcher, retiredOnly), []);
+});

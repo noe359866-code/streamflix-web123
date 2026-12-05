@@ -1,0 +1,134 @@
+const manifest = {
+  id: 'org.streamflix.torrents', version: '1.0.0', name: 'StreamFlix Torrents',
+  description: 'Streams torrent de Knaben y The Black Hole Bay.',
+  behaviorHints: { configurable: true },
+  resources: ['stream'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: []
+};
+
+const endpoints = {
+  knaben: 'https://api.knaben.org/v1',
+  blackhole: 'https://theblackholebay.lol/api/search'
+};
+
+async function json(fetcher, url, options = {}) {
+  const response = await fetcher(url, { ...options, signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json', ...options.headers } });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+}
+function urlWith(base, params) {
+  const url = new URL(base);
+  for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
+  return url.toString();
+}
+function hashOf(value) {
+  if (typeof value !== 'string') return null;
+  let hash = value.match(/^(?:[a-f\d]{40}|[a-z2-7]{32})$/i)?.[0];
+  if (!hash && value.startsWith('magnet:?')) {
+    try {
+      const xt = new URL(value).searchParams.getAll('xt').find(x => /^urn:btih:(?:[a-f\d]{40}|[a-z2-7]{32})$/i.test(x));
+      hash = xt?.slice(9);
+    } catch { return null; }
+  }
+  if (!hash) return null;
+  if (hash.length === 40) return hash.toLowerCase();
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = 0, buffer = 0, hex = '';
+  for (const c of hash.toUpperCase()) {
+    buffer = (buffer << 5) | alphabet.indexOf(c); bits += 5;
+    if (bits >= 8) { bits -= 8; hex += ((buffer >>> bits) & 255).toString(16).padStart(2, '0'); }
+  }
+  return hex;
+}
+function trackers(magnet) {
+  if (typeof magnet !== 'string' || !magnet.startsWith('magnet:?')) return [];
+  try {
+    return [...new Set(new URL(magnet).searchParams.getAll('tr').filter(tr => {
+      try { const u = new URL(tr); return ['udp:', 'http:', 'https:'].includes(u.protocol) && !!u.hostname && !u.username && !u.password && tr.length <= 512; } catch { return false; }
+    }).map(tr => `tracker:${tr}`))].slice(0, 30);
+  } catch { return []; }
+}
+function normalize(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+function matches(title, name, type, season, episode, year) {
+  const normalizedTitle = normalize(title), normalizedName = normalize(name);
+  if (!normalizedTitle || !(` ${normalizedName} `.includes(` ${normalizedTitle} `))) return false;
+  if (type === 'series') {
+    const match = name.match(/\bS(\d{1,2})E(\d{1,3})(?!\d)/i) || name.match(/\b(\d{1,2})x(\d{1,3})(?!\d)/i);
+    // No fileIdx is available: reject multi-episode releases to avoid playing the wrong file.
+    if (/\bS\d{1,2}E\d{1,3}(?:E\d{1,3}|-E?\d{1,3})/i.test(name) || /\b\d{1,2}x\d{1,3}[-x]\d{1,3}/i.test(name)) return false;
+    return !!match && Number(match[1]) === season && Number(match[2]) === episode;
+  }
+  if (/\bS\d{1,2}(?:E\d{1,3})?\b/i.test(name)) return false;
+  const years = name.match(/\b(?:19|20)\d{2}\b/g);
+  return !year || !years || years.includes(String(year));
+}
+function stream(item) {
+  const infoHash = hashOf(item.hash) || hashOf(item.magnet);
+  if (!infoHash) return null;
+  const size = Number(item.size);
+  const details = [item.name, Number.isFinite(Number(item.seeders)) ? `👤 ${Number(item.seeders)}` : '', size > 0 ? `💾 ${(size / 1073741824).toFixed(2)} GB` : ''].filter(Boolean).join('\n');
+  const sources = trackers(item.magnet);
+  return { name: `StreamFlix · ${item.source}`, title: details, infoHash, ...(sources.length ? { sources } : {}) };
+}
+export const defaults = { languages: ['latino', 'castellano', 'espanol', 'ingles', 'unknown'], providers: ['knaben', 'blackhole'], sort: 'seeders', qualities: ['2160p', '1080p', '720p', 'other'], limit: 30 };
+export function parseConfig(token) {
+  if (!token || token.length > 1024 || !/^[A-Za-z0-9_-]+$/.test(token)) return null;
+  try {
+    const c = JSON.parse(Buffer.from(token, 'base64url').toString('utf8'));
+    if (!c || !Array.isArray(c.providers) || !c.providers.length || c.providers.some(x => !['yts', 'solid', ...defaults.providers].includes(x)) || new Set(c.providers).size !== c.providers.length || !Array.isArray(c.qualities) || !c.qualities.length || c.qualities.some(x => !defaults.qualities.includes(x)) || new Set(c.qualities).size !== c.qualities.length || !['seeders', 'quality'].includes(c.sort) || !Number.isInteger(c.limit) || c.limit < 1 || c.limit > 100) return null;
+    // Los enlaces antiguos siguen funcionando; las fuentes retiradas ya no se consultan.
+    c.providers = c.providers.filter(p => defaults.providers.includes(p));
+    if (c.languages === undefined) c.languages = [...defaults.languages];
+    if (!Array.isArray(c.languages) || !c.languages.length || c.languages.some(x => !defaults.languages.includes(x)) || new Set(c.languages).size !== c.languages.length) return null;
+    return c;
+  } catch { return null; }
+}
+// Solo etiquetas explícitas del release; no se asume idioma a partir del país o proveedor.
+export function languagesOf(name) {
+  const text = normalize(name).replace(/\b(?:sub|subs|subtitle|subtitles|subtitulos|subtitulado|subtitulada) (?:en )?(?:spanish|espanol|latino|latina|castellano|english|ingles)\b/g, ' ');
+  const languages = [];
+  if (/\b(latino|latina|latam|spanish latin|espanol latino)\b/.test(text)) languages.push('latino');
+  if (/\b(castellano|castilian|spain|espana)\b/.test(text)) languages.push('castellano');
+  if (/\b(spanish|espanol)\b/.test(text) && !languages.includes('latino') && !languages.includes('castellano')) languages.push('espanol');
+  if (/\b(english|ingles)\b/.test(text)) languages.push('ingles');
+  return languages.length ? languages : ['unknown'];
+}
+function quality(item) {
+  const name = item.name || '';
+  if (/\b(2160p|4k)\b/i.test(name)) return '2160p';
+  if (/\b1080p\b/i.test(name)) return '1080p';
+  if (/\b720p\b/i.test(name)) return '720p';
+  return 'other';
+}
+async function sources(fetcher, type, imdb, meta, season, episode, config) {
+  const query = type === 'series' ? `${meta.name} S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}` : meta.name;
+  const providers = {
+    knaben: async () => {
+      const data = await json(fetcher, endpoints.knaben, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, search_type: '100%', search_field: 'title', order_by: 'seeders', order_direction: 'desc', size: 100, hide_unsafe: true, hide_xxx: true }) });
+      return (data.hits || []).map(t => ({ source: 'Knaben', name: t.title, hash: t.hash, magnet: t.magnetUrl, size: t.bytes, seeders: t.liveSeeders || t.seeders }));
+    },
+    blackhole: async () => {
+      const data = await json(fetcher, urlWith(endpoints.blackhole, { q: query, category: '200' }));
+      return (data.results || []).map(t => ({ source: 'Black Hole Bay', name: t.name, hash: t.info_hash, magnet: t.magnet, size: t.size, seeders: t.seeders }));
+    }
+  };
+  const results = await Promise.allSettled(config.providers.map(p => providers[p]()));
+  const seen = new Set();
+  const items = results.flatMap(r => r.status === 'fulfilled' ? r.value : [])
+    .filter(t => matches(meta.name, t.name || '', type, season, episode, meta.year) && config.qualities.includes(quality(t)) && languagesOf(t.name).some(language => (config.languages || defaults.languages).includes(language)));
+  const rank = { '2160p': 3, '1080p': 2, '720p': 1, other: 0 };
+  items.sort((a, b) => config.sort === 'quality' ? rank[quality(b)] - rank[quality(a)] || (Number(b.seeders) || 0) - (Number(a.seeders) || 0) : (Number(b.seeders) || 0) - (Number(a.seeders) || 0));
+  return items.map(stream).filter(s => s && !seen.has(s.infoHash) && seen.add(s.infoHash)).slice(0, config.limit);
+}
+export async function getStreams(type, id, fetcher = fetch, config = defaults) {
+  const match = id.match(/^(tt\d+)(?::(\d+):(\d+))?$/);
+  if (!match || !['movie', 'series'].includes(type) || (type === 'series' && (!match[2] || !match[3] || +match[2] > 999 || +match[3] > 999)) || (type === 'movie' && match[2])) return [];
+  let meta;
+  try {
+    const data = await json(fetcher, `https://v3-cinemeta.strem.io/meta/${type}/${match[1]}.json`);
+    meta = data.meta;
+    if (!meta?.name) return [];
+    meta.year = Number(meta.year || String(meta.releaseInfo || '').match(/\d{4}/)?.[0]) || undefined;
+  } catch { return []; }
+  return sources(fetcher, type, match[1], meta, Number(match[2]), Number(match[3]), config);
+}
+export { manifest, matches };
