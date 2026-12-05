@@ -75,3 +75,34 @@ Las plantillas admiten `{imdb}`, `{s}` (temporada) y `{e}` (episodio). Embed69 u
 ## Aviso legal
 
 StreamFlix no aloja, sube ni distribuye contenido. Es un índice de reproductores embebidos de terceros y los enlaces se generan en el navegador del usuario. Verifica la legislación de tu país antes de reproducir contenido protegido por derechos de autor.
+
+## Addon de torrents para Stremio
+
+El mismo servidor ofrece un addon de streams independiente, sin modificar el catálogo web. Arranca con `npm start` y abre `/addon.html` para instalarlo, o añade la URL pública `https://TU-DOMINIO/manifest.json` en Stremio. Para usarlo desde otros dispositivos, despliega el servidor en una dirección HTTPS accesible; localhost solo sirve en el mismo dispositivo. El endpoint de streams es `/stream/movie/tt...json` o `/stream/series/tt...:temporada:episodio.json`.
+
+Consulta YTS (solo películas), SolidTorrents, Knaben y The Black Hole Bay en paralelo. Cinemeta aporta el nombre para buscar; se filtran por título y, para series, por episodio concreto. Se deduplican hashes y se omiten packs para evitar seleccionar un archivo incorrecto. El filtro puede excluir releases válidos y la disponibilidad o compatibilidad de las API externas puede cambiar; si una fuente falla, las demás siguen funcionando. Knaben documenta su API de búsqueda en `api.knaben.org/v1` (la URL proporcionada es la página de documentación). No se ha comprobado conectividad real a estas fuentes desde este entorno.
+
+Usa únicamente contenido cuya reproducción esté autorizada. Al usar torrents tu dirección IP puede ser visible para otros participantes. Ejecuta las pruebas con `npm test`.
+
+### Desplegar en Render
+
+El archivo `render.yaml` configura un servicio web gratuito de Node.js. El servidor usa el puerto `PORT` proporcionado por Render, escucha en `0.0.0.0` y dispone de una comprobación de salud en `/health`.
+
+1. Sube esta rama a GitHub y asegúrate de que Render tenga acceso al repositorio.
+2. En Render selecciona **New → Blueprint**, conecta el repositorio y selecciona la rama que contiene estos cambios. Render leerá `render.yaml`.
+3. Crea el servicio y espera a que termine el despliegue. También puedes crear un **Web Service** manualmente con Node.js 22, build command `npm install` y start command `npm start`.
+4. Abre `https://TU-SERVICIO.onrender.com/addon.html` y pulsa **Instalar en Stremio**. También puedes copiar `https://TU-SERVICIO.onrender.com/manifest.json` y añadirlo en Stremio.
+
+No se necesitan claves de API. En el plan gratuito Render puede suspender el servicio por inactividad, por lo que la primera solicitud puede tardar. El despliegue no garantiza que las fuentes externas estén disponibles ni que acepten conexiones desde Render.
+
+### Configuración del addon
+
+Abre `/configure` (o `/addon.html`) para elegir fuentes, calidades, orden y máximo de resultados; después instala el enlace generado. La configuración viaja codificada en la URL, no es secreta ni necesita base de datos. En Stremio puedes volver a configurar el addon desde su opción de configuración; al cambiar ajustes instala el nuevo enlace y elimina la instalación anterior si aparece duplicada. Las calidades se infieren del nombre del release; «Otra o desconocida» incluye las que no se pueden identificar. Orden por calidad usa seeders como desempate. El filtro de episodios no incluye packs de temporada.
+
+En la configuración también puedes filtrar por idioma: español latino, castellano, español sin especificar, inglés o desconocido. El idioma se infiere solo de etiquetas explícitas del nombre del torrent y no garantiza el audio real; los torrents sin etiqueta se clasifican como desconocidos. Para no perder posibles resultados en español, mantén activado «Idioma desconocido». Los enlaces de configuración anteriores siguen funcionando con todos los idiomas activados.
+
+Los trackers válidos presentes en magnets se incluyen como fuentes de descubrimiento en Stremio; los hashes Base32 se convierten a hexadecimal. Se excluyen los releases con varios episodios reconocibles porque el addon no inspecciona el contenido del torrent ni determina `fileIdx`. Aun así, sin inspeccionar los archivos no es posible garantizar que Stremio elija el vídeo correcto: por defecto selecciona el archivo más grande. El emparejamiento por título y la detección de idioma son aproximados.
+
+### Pruebas en GitHub Actions
+
+El workflow `Pruebas del addon` ejecuta las pruebas unitarias, comprueba las rutas HTTP locales y consulta Cinemeta y las cuatro API reales desde el runner de GitHub. La comprobación en vivo falla si alguna fuente no responde o cambia de formato; la disponibilidad externa puede variar. Se puede iniciar manualmente desde **Actions → Pruebas del addon → Run workflow**.

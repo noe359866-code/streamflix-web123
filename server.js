@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { manifest, getStreams, parseConfig } from './addon/index.js';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,6 +32,26 @@ const MIME = {
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+
+    // Configuración codificada en la ruta: Stremio resuelve streams relativos al manifiesto.
+    const addonRoute = url.pathname.match(/^\/(?:([A-Za-z0-9_-]+)\/)?(manifest\.json|stream\/(movie|series)\/([^/]+)\.json)$/);
+    if (addonRoute) {
+      const [, token, resource, type, rawId] = addonRoute;
+      const config = token ? parseConfig(token) : undefined;
+      const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS', 'Cache-Control': 'public, max-age=300' };
+      if (req.method === 'OPTIONS') { res.writeHead(204, headers); res.end(); return; }
+      if (!['GET', 'HEAD'].includes(req.method)) { res.writeHead(405, headers); res.end(); return; }
+      if (token && !config) { res.writeHead(400, { ...headers, 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ error: 'Configuración inválida' })); return; }
+      let body = token ? { ...manifest, behaviorHints: { configurable: true, configurationRequired: false } } : manifest;
+      if (resource !== 'manifest.json') {
+        let id;
+        try { id = decodeURIComponent(rawId); } catch { id = ''; }
+        body = { streams: await getStreams(type, id, fetch, config) };
+      }
+      res.writeHead(200, headers);
+      res.end(req.method === 'HEAD' ? undefined : JSON.stringify(body));
+      return;
+    }
 
     if (url.pathname === '/health') {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -76,6 +97,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/') pathname = '/index.html';
+    if (pathname === '/configure' || /^\/[A-Za-z0-9_-]+\/configure$/.test(pathname)) pathname = '/addon.html';
 
     const filePath = path.resolve(PUBLIC_DIR, `.${pathname}`);
 
