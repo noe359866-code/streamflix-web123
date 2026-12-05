@@ -19,12 +19,18 @@ test('configuración desde la página hasta streams y reapertura', async () => {
     dom = new JSDOM(html, { url: `${origin}/configure`, runScripts: 'dangerously', virtualConsole: console });
     const { document, Event } = dom.window;
     const change = (selector, prop, value) => { const el = document.querySelector(selector); el[prop] = value; el.dispatchEvent(new Event('change', { bubbles: true })); };
+    document.querySelector('[data-language-preset="latino"]').click();
+    assert.equal(document.querySelector('[name="languages"][value="latino"]').checked, true);
+    assert.equal(document.querySelector('[name="languages"][value="ingles"]').checked, false);
+    assert.equal(document.querySelector('[data-language-preset="latino"]').getAttribute('aria-pressed'), 'true');
     assert.equal(document.querySelector('[name="direct"][value="vimeus"]').checked, false);
     change('[name="direct"][value="vimeus"]', 'checked', true);
     change('[name="formats"][value="mp4"]', 'checked', false);
     change('#limit', 'value', '10');
     const manifestUrl = document.querySelector('#url').textContent;
     assert.ok(manifestUrl.startsWith(origin));
+    const configToken = new URL(manifestUrl).pathname.split('/')[1];
+    assert.deepEqual(JSON.parse(Buffer.from(configToken, 'base64url').toString()).languages, ['latino']);
     assert.equal(document.querySelector('#install').getAttribute('href'), manifestUrl.replace(/^http:/, 'stremio:'));
     let res = await fetch(manifestUrl); assert.equal(res.status, 200);
     assert.equal((await res.json()).name, 'Torrent Pro');
@@ -36,6 +42,8 @@ test('configuración desde la página hasta streams y reapertura', async () => {
     const configureUrl = manifestUrl.replace('/manifest.json', '/configure');
     restored = new JSDOM(await (await fetch(configureUrl)).text(), { url: configureUrl, runScripts: 'dangerously', virtualConsole: console });
     assert.equal(restored.window.document.querySelector('[name="direct"][value="videoapp"]').checked, false);
+    assert.equal(restored.window.document.querySelector('[name="languages"][value="latino"]').checked, true);
+    assert.equal(restored.window.document.querySelector('[name="languages"][value="ingles"]').checked, false);
     assert.equal(restored.window.document.querySelector('[name="formats"][value="mp4"]').checked, false);
     assert.equal(restored.window.document.querySelector('#limit').value, '10');
     assert.equal(restored.window.document.querySelector('#url').textContent, manifestUrl);
@@ -46,7 +54,7 @@ test('configuración desde la página hasta streams y reapertura', async () => {
     change('[name="providers"][value="apibay"]', 'checked', false);
     assert.equal(document.querySelector('#copy').disabled, true);
     assert.equal(document.querySelector('#install').hasAttribute('href'), false);
-    assert.match(document.querySelector('#status').textContent, /Selecciona/);
+    assert.match(document.querySelector('#status').textContent, /Elige|Selecciona/i);
     assert.deepEqual(errors, []);
   } finally { dom?.window.close(); restored?.window.close(); child.kill(); }
 });

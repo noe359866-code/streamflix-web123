@@ -17,7 +17,7 @@ try {
   for (const route of ['/configure', `/${token}/configure`]) {
     const res = await fetch(origin + route);
     assert.equal(res.status, 200); assert.match(res.headers.get('content-type'), /text\/html/);
-    const html = await res.text(); assert.match(html, /Vídeo directo opcional/);
+    const html = await res.text(); assert.match(html, /Vídeo directo/);
     assert.match(html, /Torrent Pro/);
     for (const provider of ['knaben', 'blackhole', 'torrentscsv', 'apibay']) assert.match(html, new RegExp(`name="providers" value="${provider}"`));
   }

@@ -119,6 +119,42 @@ test('idioma explícito y filtro sin asumir que el desconocido es inglés', asyn
   assert.equal(results[0].infoHash, hash);
 });
 
+test('el filtro de idioma devuelve solo releases compatibles con el idioma seleccionado', async () => {
+  const hashLatino = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+  const hashEnglish = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+  const hashSubtitleOnly = 'cccccccccccccccccccccccccccccccccccccccc';
+  const hashDual = 'dddddddddddddddddddddddddddddddddddddddd';
+  const hashUnknown = 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
+  const fetcher = async url => {
+    if (String(url).includes('cinemeta')) return response({ meta: { name: 'Example', releaseInfo: '2020' } });
+    if (String(url).includes('knaben')) return response({ hits: [
+      { title: 'Example 2020 1080p Español Latino', hash: hashLatino, seeders: 10 },
+      { title: 'Example 2020 1080p English', hash: hashEnglish, seeders: 9 },
+      { title: 'Example 2020 1080p Spanish subs', hash: hashSubtitleOnly, seeders: 8 },
+      { title: 'Example 2020 1080p Dual Audio [ES-LA ENG]', hash: hashDual, seeders: 7 },
+      { title: 'Example 2020 1080p', hash: hashUnknown, seeders: 6 }
+    ] });
+    throw Error(`unexpected URL: ${url}`);
+  };
+  const config = { providers: ['knaben'], qualities: ['1080p'], languages: ['latino'], sort: 'seeders', limit: 10 };
+  const latino = await getStreams('movie', 'tt123', fetcher, config);
+  assert.deepEqual(latino.map(item => item.infoHash), [hashLatino, hashDual]);
+  const english = await getStreams('movie', 'tt123', fetcher, { ...config, languages: ['ingles'] });
+  assert.deepEqual(english.map(item => item.infoHash), [hashEnglish, hashDual]);
+  const unknown = await getStreams('movie', 'tt123', fetcher, { ...config, languages: ['unknown'] });
+  assert.deepEqual(unknown.map(item => item.infoHash), [hashSubtitleOnly, hashUnknown]);
+});
+
+test('reconoce alias de audio y no clasifica subtítulos como audio', async () => {
+  const { languagesOf } = await import('../addon/index.js');
+  assert.deepEqual(languagesOf('Example subbed in Spanish, English audio', 'Example'), ['ingles']);
+  assert.deepEqual(languagesOf('Example Spanish audio, English subtitles', 'Example'), ['espanol']);
+  assert.deepEqual(languagesOf('Example Dual Audio [ES-LA ENG] 1080p', 'Example'), ['latino', 'ingles']);
+  assert.deepEqual(languagesOf('Example [ES-ES] 1080p', 'Example'), ['castellano']);
+  assert.deepEqual(languagesOf('Example Spanish subs 1080p', 'Example'), ['unknown']);
+  assert.deepEqual(languagesOf('The Spanish Prisoner 1997 1080p English Dub', 'The Spanish Prisoner'), ['ingles']);
+});
+
 test('magnet conserva trackers válidos y convierte hashes base32', async () => {
   const fetcher = async url => url.includes('cinemeta') ? response({ meta: { name: 'Example' } }) : response({ hits: [{ title: 'Example 1080p', magnetUrl: 'magnet:?xt=urn:btih:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&tr=udp%3A%2F%2Ftracker.example%3A1337%2Fannounce&tr=javascript%3Aalert(1)' }] });
   const result = await getStreams('movie', 'tt123', fetcher, { providers: ['knaben'], qualities: ['1080p'], sort: 'seeders', limit: 10 });

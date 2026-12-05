@@ -88,14 +88,45 @@ export function parseConfig(token) {
     return { providers: activeProviders, direct, formats, qualities, languages, sort, limit: c.limit };
   } catch { return null; }
 }
-// Solo etiquetas explícitas del release; no se asume idioma a partir del país o proveedor.
-export function languagesOf(name) {
-  const text = normalize(name).replace(/\b(?:sub|subs|subtitle|subtitles|subtitulos|subtitulado|subtitulada) (?:en )?(?:spanish|espanol|latino|latina|castellano|english|ingles)\b/g, ' ');
+// Detecta etiquetas habituales sin confundir el idioma de subtítulos con el del audio.
+export function languagesOf(name, mediaTitle = '') {
+  const raw = String(name || '');
+  let text = normalize(raw.replace(/[\/&]/g, ' and '));
+  const normalizedTitle = normalize(String(mediaTitle || '').replace(/[\/&]/g, ' and '));
+  if (normalizedTitle) {
+    const titlePattern = new RegExp(`\\b${normalizedTitle.replace(/\s+/g, '\\s+')}\\b`, 'g');
+    text = text.replace(titlePattern, ' ');
+  }
+  text = text.replace(/\s+/g, ' ').trim();
+  const bracketText = [...raw.matchAll(/\[([^\]]+)\]|\(([^)]+)\)|\{([^}]+)\}/g)]
+    .map(match => normalize((match[1] ?? match[2] ?? match[3]).replace(/[\/&]/g, ' and ')))
+    .filter(Boolean)
+    .join(' ');
+  const languageTerm = '(?:spanish\\s+(?:latin|latino|latina|latam)|latin\\s+spanish|espanol\\s+(?:latino|latina|latam)|spanish|espanol|espanola|latino|latina|latam|castellano|castilian|spain|espana|english|ingles|eng|spa|esp)';
+  const languageList = `${languageTerm}(?:\\s+(?:and|y|or|o)\\s+${languageTerm})*`;
+  const subtitleMarker = '(?:sub|subs|subbed|subtitle|subtitles|softsub|softsubs|hardsub|hardsubs|subtitulos|subtitulo|subtitulado|subtitulada)';
+  const stripSubtitleLanguages = value => value
+    .replace(new RegExp(`\\b${subtitleMarker}\\b(?:\\s+(?:in|en|language))?\\s+${languageList}\\b`, 'g'), ' ')
+    .replace(new RegExp(`\\b${languageList}\\s+\\b${subtitleMarker}\\b`, 'g'), ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  text = stripSubtitleLanguages(text);
+  const tags = stripSubtitleLanguages(bracketText);
+  const latino = /\b(?:latino|latina|latam|spanish\s+latin|spanish\s+latam|latin\s+spanish|espanol\s+latino|espanol\s+latam|(?:es|esp|spa)\s+(?:la|lat|latam|mx|419))\b/.test(text)
+    || /\b(?:lat|latam|latino|latina|es\s+(?:la|mx|419)|(?:esp|spa)\s+lat)\b/.test(tags);
+  const castellano = /\b(?:castellano|castilian|spain\s+spanish|spanish\s+spain|espanol\s+(?:de\s+)?espana|espana\s+spanish|(?:es|esp|spa)\s+es)\b/.test(text)
+    || /\b(?:cast|castellano|castilian|es\s+es|(?:esp|spa)\s+es)\b/.test(tags);
+  const spanish = /\b(?:spanish|espanol|espanola|spa|esp)\b/.test(text)
+    || /\b(?:audio|dub|dubbed|dublado|idioma|language)\s+(?:es|spa|esp)\b/.test(text)
+    || /\b(?:es|spa|esp)\b/.test(tags);
+  const english = /\b(?:english|ingles|eng)\b/.test(text)
+    || /\b(?:audio|dub|dubbed|dublado|idioma|language)\s+en\b/.test(text)
+    || /\b(?:en|eng)\b/.test(tags);
   const languages = [];
-  if (/\b(latino|latina|latam|spanish latin|espanol latino)\b/.test(text)) languages.push('latino');
-  if (/\b(castellano|castilian|spain|espana)\b/.test(text)) languages.push('castellano');
-  if (/\b(spanish|espanol)\b/.test(text) && !languages.includes('latino') && !languages.includes('castellano')) languages.push('espanol');
-  if (/\b(english|ingles)\b/.test(text)) languages.push('ingles');
+  if (latino) languages.push('latino');
+  if (castellano) languages.push('castellano');
+  if (spanish && !latino && !castellano) languages.push('espanol');
+  if (english) languages.push('ingles');
   return languages.length ? languages : ['unknown'];
 }
 function quality(item) {
@@ -134,7 +165,7 @@ async function sources(fetcher, type, imdb, meta, season, episode, config) {
   const results = await Promise.allSettled(config.providers.map(p => providers[p]()));
   const seen = new Set();
   const items = results.flatMap(r => r.status === 'fulfilled' ? r.value : [])
-    .filter(t => matches(meta.name, t.name || '', type, season, episode, meta.year) && config.qualities.includes(quality(t)) && languagesOf(t.name).some(language => (config.languages || defaults.languages).includes(language)));
+    .filter(t => matches(meta.name, t.name || '', type, season, episode, meta.year) && config.qualities.includes(quality(t)) && languagesOf(t.name, meta.name).some(language => (config.languages || defaults.languages).includes(language)));
   const rank = { '2160p': 3, '1080p': 2, '720p': 1, other: 0 };
   items.sort((a, b) => config.sort === 'quality' ? rank[quality(b)] - rank[quality(a)] || (Number(b.seeders) || 0) - (Number(a.seeders) || 0) : (Number(b.seeders) || 0) - (Number(a.seeders) || 0));
   return items.map(stream).filter(s => s && !seen.has(s.infoHash) && seen.add(s.infoHash)).slice(0, config.limit);
