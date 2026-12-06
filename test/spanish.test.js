@@ -1,14 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createCipheriv, createHash } from 'node:crypto';
 import {
-  getStreams, parseTorrent, selectVideoFile, parseImdbSpanishTitles,
-  parseMejorTorrentSearch, parseMejorTorrentDetail, parseDivxTotalSearch,
-  parseDivxTotalDetail, querySpanishDirect, languagesOf
+  decryptAcortalink, getStreams, parseHackTorrentSerieHtml, parseTorrent, selectVideoFile,
+  parseImdbSpanishTitles, parseMejorTorrentSearch, parseMejorTorrentDetail,
+  parseDivxTotalSearch, parseDivxTotalDetail, parsePasateaTorrentDetail,
+  resolvePasateaTorrentUrl, querySpanishDirect, languagesOf
 } from '../addon/index.js';
 import { bencode, makeTorrent } from '../scripts/torrent-fixture.mjs';
 
-const jsonResponse = data => ({ ok: true, json: async () => data });
+const jsonResponse = data => ({
+  ok: true,
+  status: 200,
+  headers: new Headers({ 'Content-Type': 'application/json' }),
+  json: async () => data,
+  text: async () => JSON.stringify(data)
+});
 const htmlResponse = html => ({ ok: true, status: 200, headers: new Headers({ 'Content-Type': 'text/html' }), text: async () => html });
 const binaryResponse = buf => new Response(buf, { status: 200 });
 
@@ -230,4 +237,195 @@ test('reserva cupo para doblaje en español cuando hay más torrents en inglés 
   assert.ok(streams.some(s => s.infoHash === esHash), 'el doblaje latino sin seeders no queda fuera del límite');
   assert.equal(streams[0].infoHash, '0'.repeat(40));
   assert.equal(streams.some(s => '_spanishAudio' in s), false);
+});
+
+function encryptAcortalink(plainText) {
+  const password = Buffer.from('fee631d2cffda38a78b96ee6d2dfb43a', 'utf8');
+  const salt = Buffer.from('12345678', 'utf8');
+  let derived = Buffer.alloc(0);
+  let block = Buffer.alloc(0);
+  while (derived.length < 48) {
+    block = createHash('md5').update(Buffer.concat([block, password, salt])).digest();
+    derived = Buffer.concat([derived, block]);
+  }
+  const cipher = createCipheriv('aes-256-cbc', derived.subarray(0, 32), derived.subarray(32, 48));
+  const encrypted = Buffer.concat([cipher.update(plainText, 'utf8'), cipher.final()]);
+  const inner = Buffer.concat([Buffer.from('Salted__', 'ascii'), salt, encrypted]).toString('base64');
+  return Buffer.from(inner, 'ascii').toString('base64');
+}
+
+test('HackTorrent desencripta acortalink.net sin red, valida tmdb_id y resuelve películas, series y anime', async () => {
+  const epMagnet = 'magnet:?xt=urn:btih:eaa8f4e0cb57417d767372790e881646b321f4cc&dn=Materia.Oscura.S01E02.1080p-Dual-Lat&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce';
+  const encoded = encryptAcortalink(epMagnet);
+  assert.equal(decryptAcortalink(encoded), epMagnet);
+  assert.equal(decryptAcortalink(encryptAcortalink('https://evil.example/payload')), '');
+  assert.equal(decryptAcortalink('no-es-base64!'), '');
+
+  const serieHtml = `<h2>Temporada 19 Episodios</h2><table><tbody>
+    <tr><td>1</td><td>WEB-DL 1080p</td><td>3.63 GB</td><td>Sí</td><td>Latino/Inglés</td><td>08/05/2024</td><td><a href="https://acortalink.net/s.php?i=${encryptAcortalink('magnet:?xt=urn:btih:1111111111111111111111111111111111111111')}">Descargar</a><a href="https://hacktorrent.cc/serie/materia-oscura/player/1/1">Ver</a></td></tr>
+    <tr><td>2</td><td>WEB-DL 1080p</td><td>4.23 GB</td><td>Sí</td><td>Latino/Inglés</td><td>08/05/2024</td><td><a href="https://acortalink.net/s.php?i=${encoded}">Descargar</a><a href="https://hacktorrent.cc/serie/materia-oscura/player/1/2">Ver</a></td></tr>
+  </tbody></table>`;
+  const parsedRows = parseHackTorrentSerieHtml(serieHtml);
+  assert.equal(parsedRows.length, 2);
+  assert.deepEqual({ s: parsedRows[1].season, e: parsedRows[1].episode }, { s: 1, e: 2 });
+
+  const fetcher = async url => {
+    const value = String(url);
+    if (value.startsWith('https://www.imdb.com/')) {
+      return htmlResponse(imdbPage({
+        original: 'Dark Matter',
+        edges: [{ node: { country: { id: 'MX' }, language: { id: 'es' }, text: 'Materia oscura' } }]
+      }));
+    }
+    if (value.startsWith('https://hacktorrent.cc/wp-json/wpreact/v1/search')) {
+      const q = new URL(value).searchParams.get('query');
+      if (q === 'Dark Matter') return jsonResponse({ results: [] });
+      assert.equal(q, 'Materia oscura');
+      return jsonResponse({
+        results: [
+          { slug: 'otra-materia-oscura', title: 'Materia oscura', original_title: 'Dark Matter', year: '2015', tmdb_id: '62425', type: 'serie', language: 'Latino' },
+          { slug: 'materia-oscura', title: 'Materia oscura', original_title: 'Dark Matter', year: '2024', tmdb_id: '196322', type: 'serie', language: 'Latino' }
+        ]
+      });
+    }
+    if (value === 'https://hacktorrent.cc/serie/materia-oscura/') return htmlResponse(serieHtml);
+    throw new Error(`URL inesperada: ${value}`);
+  };
+  const items = await querySpanishDirect(fetcher, {
+    type: 'series',
+    imdb: 'tt19231492',
+    meta: { name: 'Dark Matter', year: 2024, moviedb_id: 196322 },
+    season: 1,
+    episode: 2,
+    providers: ['hacktorrent']
+  });
+  assert.equal(items.length, 1);
+  assert.equal(items[0].hash, 'eaa8f4e0cb57417d767372790e881646b321f4cc');
+  assert.deepEqual(languagesOf(items[0].name, 'Dark Matter'), ['latino', 'ingles']);
+
+  const movieHash = 'bcdebcdebcdebcdebcdebcdebcdebcdebcdebcde';
+  const animeHash = 'cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd';
+  const movieAnimeFetcher = async url => {
+    const value = String(url);
+    if (value.startsWith('https://www.imdb.com/')) return htmlResponse(imdbPage({ original: 'Deadpool & Wolverine' }));
+    if (value.startsWith('https://hacktorrent.cc/wp-json/wpreact/v1/search')) {
+      const q = new URL(value).searchParams.get('query');
+      if (q.includes('Deadpool')) {
+        return jsonResponse({
+          results: [{ slug: 'deadpool-y-wolverine', title: 'Deadpool y Wolverine', original_title: 'Deadpool & Wolverine', year: '2024', tmdb_id: '533535', type: 'pelicula', language: 'Latino' }]
+        });
+      }
+      return jsonResponse({
+        results: [{ slug: 'solo-leveling', title: 'Solo Leveling', original_title: 'Ore dake Level Up na Ken', year: '2024', tmdb_id: '127532', type: 'anime', language: 'Latino' }]
+      });
+    }
+    if (value === 'https://hacktorrent.cc/wp-json/wpreact/v1/movie/deadpool-y-wolverine') {
+      return jsonResponse({
+        downloads: [{
+          quality: '4K WEB-DL',
+          size: '16,5 GB',
+          language: 'Latino',
+          download_link: `magnet:?xt=urn:btih:${movieHash}&dn=Deadpool.2160p&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Ftrunc`
+        }]
+      });
+    }
+    if (value === 'https://hacktorrent.cc/wp-json/wpreact/v1/anime/solo-leveling') {
+      return jsonResponse({
+        downloads: [
+          { season: 1, episode: 1, quality: '1080p', size: '1.2 GB', language: 'Latino/Japonés', download_link: `magnet:?xt=urn:btih:${'0'.repeat(40)}&dn=Solo.Leveling.S01E01` },
+          { season: 1, episode: 2, quality: '1080p', size: '1.4 GB', language: 'Latino/Japonés', download_link: `magnet:?xt=urn:btih:${animeHash}&dn=Solo.Leveling.S01E03.typo` }
+        ]
+      });
+    }
+    throw new Error(`URL inesperada: ${value}`);
+  };
+  const movieItems = await querySpanishDirect(movieAnimeFetcher, {
+    type: 'movie',
+    imdb: 'tt6263850',
+    meta: { name: 'Deadpool & Wolverine', year: 2024, moviedb_id: 533535 },
+    providers: ['hacktorrent']
+  });
+  assert.equal(movieItems.length, 1);
+  assert.equal(movieItems[0].hash, movieHash);
+  assert.ok(!movieItems[0].magnet.includes('trunc'), 'descarta el tracker truncado y conserva trackers válidos');
+
+  const animeItems = await querySpanishDirect(movieAnimeFetcher, {
+    type: 'series',
+    imdb: 'tt21209876',
+    meta: { name: 'Solo Leveling', year: 2024, moviedb_id: 127532 },
+    season: 1,
+    episode: 2,
+    providers: ['hacktorrent']
+  });
+  assert.equal(animeItems.length, 1);
+  assert.equal(animeItems[0].hash, animeHash);
+  assert.deepEqual(languagesOf(animeItems[0].name, 'Solo Leveling'), ['latino', 'japones']);
+});
+
+test('PasateaTorrent reescribe subdominios muertos a /files/torrents/, cae al HTML de ficha en series y bloquea SSRF', async () => {
+  assert.equal(
+    resolvePasateaTorrentUrl('https://dl.grantorrent.wf/torrents/peliculas/Deadpool-y-Wolverine.torrent'),
+    'https://pasateatorrent.org/files/torrents/peliculas/Deadpool-y-Wolverine.torrent'
+  );
+  assert.equal(
+    resolvePasateaTorrentUrl('https://files.pasateatorrent.org/torrents/series/Preacher_4x01.torrent'),
+    'https://pasateatorrent.org/files/torrents/series/Preacher_4x01.torrent'
+  );
+  assert.equal(
+    resolvePasateaTorrentUrl('https://dl.grantorrent.wf/wp-content/uploads/torrents/series/Dark-1x01.torrent'),
+    'https://pasateatorrent.org/files/wp-content/uploads/torrents/series/Dark-1x01.torrent'
+  );
+  assert.equal(
+    resolvePasateaTorrentUrl('https://pasateatorrent.org/wp-content/uploads/2026/10/Ted-Lasso111.torrent'),
+    'https://pasateatorrent.org/wp-content/uploads/2026/10/Ted-Lasso111.torrent'
+  );
+  assert.equal(resolvePasateaTorrentUrl('https://evil.example/torrents/x.torrent'), null);
+
+  const epTorrent = makeTorrent({ name: 'La Plataforma - Temporada 1 [HDTV][Cap.102][Castellano].mkv', length: 900 * 1024 ** 2 });
+  const parsedDetail = parsePasateaTorrentDetail(`<h1>La Plataforma Temporada 1</h1><table><tbody>
+    <tr><td><img title="Español (Castellano)"></td><td>1&#215;02</td><td>900 mb</td><td><a href="https://dl.grantorrent.wf/torrents/series/La-Plataforma-1x02.torrent">Descargar</a></td></tr>
+  </tbody></table>`);
+  assert.equal(parsedDetail.downloads.length, 1);
+  assert.equal(parsedDetail.downloads[0].torrentUrl, 'https://pasateatorrent.org/files/torrents/series/La-Plataforma-1x02.torrent');
+  assert.deepEqual(parsedDetail.downloads[0].pairs, [{ season: 1, episode: 2 }]);
+
+  const fetcher = async url => {
+    const value = String(url);
+    if (value.startsWith('https://www.imdb.com/')) {
+      return htmlResponse(imdbPage({
+        original: 'The Rig',
+        edges: [{ node: { country: { id: 'ES' }, text: 'La Plataforma' } }]
+      }));
+    }
+    if (value.startsWith('https://pasateatorrent.org/wp-json/wp/v2/series')) {
+      return jsonResponse([{
+        id: 288687,
+        slug: 'la-plataforma-temporada-1',
+        link: 'https://pasateatorrent.org/series/la-plataforma-temporada-1/',
+        title: { rendered: 'La Plataforma Temporada 1' },
+        content: { rendered: '<p>6 episodios.</p>' }
+      }]);
+    }
+    if (value === 'https://pasateatorrent.org/series/la-plataforma-temporada-1/') {
+      return htmlResponse(`<table><tbody>
+        <tr><td><img alt="Español (Castellano)"></td><td>1x2</td><td>900 mb</td><td>Sin clave</td><td><a href="https://pasateatorrent.org/wp-content/uploads/2023/06/La-Plataforma-1x02.torrent">Descargar</a></td></tr>
+      </tbody></table>`);
+    }
+    if (value === 'https://pasateatorrent.org/wp-content/uploads/2023/06/La-Plataforma-1x02.torrent') {
+      return binaryResponse(epTorrent);
+    }
+    throw new Error(`URL inesperada: ${value}`);
+  };
+
+  const items = await querySpanishDirect(fetcher, {
+    type: 'series',
+    imdb: 'tt14273790',
+    meta: { name: 'The Rig', year: 2023 },
+    season: 1,
+    episode: 2,
+    providers: ['pasateatorrent']
+  });
+  assert.equal(items.length, 1);
+  assert.equal(items[0].hash, parseTorrent(epTorrent).infoHash);
+  assert.deepEqual(languagesOf(items[0].name, 'The Rig'), ['castellano']);
 });

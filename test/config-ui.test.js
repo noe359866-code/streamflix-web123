@@ -8,6 +8,7 @@ import { makeTorrent } from '../scripts/torrent-fixture.mjs';
 
 const mejorMovieHash = parseTorrent(makeTorrent({ name: 'Ejemplo (2020) [BluRay 1080p][Latino]', length: 2 * 1024 ** 3 })).infoHash;
 const divxMovieHash = parseTorrent(makeTorrent({ name: 'Ejemplo (2020) [Castellano].mkv', length: 1500 * 1024 ** 2 })).infoHash;
+const pasateaMovieHash = parseTorrent(makeTorrent({ name: 'Ejemplo (2020) [1080p][Castellano].mp4', length: 1800 * 1024 ** 2 })).infoHash;
 const mejorSeriesHash = parseTorrent(makeTorrent({
   name: 'Ejemplo - 1 Temporada [1080p][Castellano][Latino]',
   files: [
@@ -35,7 +36,7 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
 
     // Ningún proveedor se muestra ni se puede elegir; el enlace es válido desde el primer render.
     assert.equal(document.querySelectorAll('[name="providers"], [name="direct"]').length, 0);
-    assert.doesNotMatch(html, /knaben|black hole|torrents-csv|apibay|nyaa|tokyotosho|torznab|mejortorrent|divxtotal|videoapp|vimeus|TORZNAB_URL|TMDB_API_KEY|VIMEUS_VIEW_KEY/i);
+    assert.doesNotMatch(html, /knaben|black hole|torrents-csv|apibay|eztv|therarbg|nyaa|nekobt|tokyotosho|torznab|mejortorrent|divxtotal|hacktorrent|pasateatorrent|videoapp|vimeus|TORZNAB_URL|TMDB_API_KEY|VIMEUS_VIEW_KEY/i);
     assert.equal(document.querySelector('#copy').disabled, false);
     assert.ok(document.querySelector('#install').getAttribute('href').startsWith('stremio://'));
     const initialUrl = document.querySelector('#url').textContent;
@@ -57,10 +58,14 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     for (const expected of [
       'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', // Knaben
       'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', // Nyaa
+      'cccccccccccccccccccccccccccccccccccccccc', // HackTorrent
+      'dddddddddddddddddddddddddddddddddddddddd', // TheRARBG
+      'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', // nekoBT
       '6383139c533b515314c7bb5a6933ccc4899f0825', // TokyoTosho
       'ffffffffffffffffffffffffffffffffffffffff', // Torznab automático
       mejorMovieHash, // MejorTorrent (título traducido vía AKA IMDb)
-      divxMovieHash // DivxTotal (.torrent decodificado)
+      divxMovieHash, // DivxTotal (.torrent decodificado)
+      pasateaMovieHash // PasateaTorrent (.torrent con dominio heredado reescrito)
     ]) assert.ok(hashes.has(expected), `falta el stream ${expected}`);
     assert.ok(data.streams.some(s => s.url === 'https://cdn.example/video.m3u8'));
     assert.ok(data.streams.some(s => s.url === 'https://cdn.example/video.mp4'));
@@ -75,6 +80,7 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     assert.match(packed.title, /1\.07 GB \(pack 1\.95 GB\)/);
     assert.match(packed.title, /🇲🇽 Latino/);
     assert.match(packed.title, /🇪🇸 Castellano/);
+    assert.ok(data.streams.some(s => s.infoHash === '1212121212121212121212121212121212121212'), 'debe incluir EZTV en series');
 
     change('#language-preset', 'value', 'frances');
     assert.equal(document.querySelector('[name="languages"][value="frances"]').checked, true);
@@ -103,9 +109,13 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     const latinoHashes = new Set(data.streams.filter(s => s.infoHash).map(s => s.infoHash));
     assert.ok(latinoHashes.has('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'));
     assert.ok(latinoHashes.has('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'));
+    assert.ok(latinoHashes.has('cccccccccccccccccccccccccccccccccccccccc'));
+    assert.ok(latinoHashes.has('dddddddddddddddddddddddddddddddddddddddd'));
+    assert.ok(latinoHashes.has('eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'));
     assert.ok(latinoHashes.has('6383139c533b515314c7bb5a6933ccc4899f0825'));
     assert.ok(latinoHashes.has(mejorMovieHash));
     assert.equal(latinoHashes.has(divxMovieHash), false, 'el doblaje solo castellano no debe pasar el filtro latino');
+    assert.equal(latinoHashes.has(pasateaMovieHash), false, 'PasateaTorrent solo castellano no debe pasar el filtro latino');
     assert.ok(data.streams.some(s => s.url === 'https://cdn.example/video.m3u8'));
     assert.ok(data.streams.every(s => !s.url || !s.url.endsWith('.mp4')));
 

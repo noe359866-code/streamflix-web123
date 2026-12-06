@@ -2,7 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { getStreams, manifest, matches } from '../addon/index.js';
 const hash = '0123456789abcdef0123456789abcdef01234567';
-const allPublicProviders = ['knaben', 'blackhole', 'torrentscsv', 'apibay', 'nyaa', 'tokyotosho', 'mejortorrent', 'divxtotal'];
+const allPublicProviders = [
+  'knaben', 'blackhole', 'torrentscsv', 'apibay', 'eztv', 'therarbg',
+  'nyaa', 'nekobt', 'tokyotosho',
+  'mejortorrent', 'divxtotal', 'hacktorrent', 'pasateatorrent'
+];
 const allLanguages = ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino', 'unknown'];
 const response = data => ({ ok: true, json: async () => data });
 test('manifest declara streams IMDb sin catálogos', () => {
@@ -445,4 +449,127 @@ test('el limitador agrupa llamadas simultáneas, cachea y frena al llegar a 30 p
   assert.equal(calls, 2);
   assert.deepEqual(await gate('tercera', task), []);
   assert.equal(calls, 2);
+});
+
+test('EZTV consulta imdb_id sin prefijo tt solo en series y descarta colisiones con otro título', async () => {
+  const requested = [];
+  const otherShowHash = '9999999999999999999999999999999999999999';
+  const fetcher = async url => {
+    const value = String(url); requested.push(value);
+    if (value.includes('cinemeta')) return response({ meta: { name: 'Breaking Bad', releaseInfo: '2008' } });
+    if (value.startsWith('https://eztvx.to/api/get-torrents')) {
+      const parsed = new URL(value);
+      assert.equal(parsed.searchParams.get('imdb_id'), '0903747');
+      assert.equal(parsed.searchParams.get('limit'), '100');
+      return response({
+        torrents: [
+          { title: 'Breaking Brad S05E14 1080p WEB H264', hash: otherShowHash, magnet_url: `magnet:?xt=urn:btih:${otherShowHash}`, seeds: 50, size_bytes: 1073741824 },
+          { title: 'Breaking Bad S05E14 1080p WEB-DL x264', hash, magnet_url: `magnet:?xt=urn:btih:${hash}`, seeds: 35, size_bytes: 2147483648 }
+        ]
+      });
+    }
+    throw Error(`URL inesperada: ${value}`);
+  };
+  const cfg = { providers: ['eztv'], qualities: ['1080p'], languages: ['unknown'], sort: 'seeders', limit: 10 };
+  const seriesStreams = await getStreams('series', 'tt0903747:5:14', fetcher, cfg);
+  assert.deepEqual(seriesStreams.map(s => s.infoHash), [hash]);
+  assert.match(seriesStreams[0].title, /EZTV/);
+  assert.match(seriesStreams[0].title, /👤 35/);
+  const movieStreams = await getStreams('movie', 'tt0903747', fetcher, cfg);
+  assert.deepEqual(movieStreams, []);
+  assert.equal(requested.filter(u => u.includes('eztvx.to')).length, 1);
+});
+
+test('TheRARBG combina Torznab con packs verificados fileIdx en series y busca por imdbid en películas', async () => {
+  const packHash = '740262c2354a5cb1c8bf4a4668694a1906c8383c';
+  const wrongYearPack = '13343964f9e3043ad372dd315a0ab12536476038';
+  const singleHash = 'a4b3e4c6fddbe978c848d66e9cada4bcc2b9306d';
+  const movieHash = 'bb590e5b4618241a59b68942bd64284b2e15c975';
+  const fetcher = async url => {
+    const value = String(url);
+    if (value.includes('cinemeta')) {
+      return value.includes('/movie/')
+        ? response({ meta: { name: 'Deadpool & Wolverine', releaseInfo: '2024' } })
+        : response({ meta: { name: 'Dark Matter', releaseInfo: '2024–' } });
+    }
+    if (value.startsWith('https://therarbg.com/api/torznab')) {
+      const parsed = new URL(value);
+      if (parsed.searchParams.get('t') === 'movie') {
+        assert.equal(parsed.searchParams.get('imdbid'), 'tt6263850');
+        return {
+          ok: true,
+          text: async () => `<rss><channel><item><title>Deadpool And Wolverine 2024 1080p BluRay ENG LATINO</title><size>10737418240</size><torznab:attr name="magneturl" value="magnet:?xt=urn:btih:${movieHash}"/><torznab:attr name="seeders" value="44"/><torznab:attr name="infohash" value="${movieHash}"/></item></channel></rss>`
+        };
+      }
+      assert.equal(parsed.searchParams.get('t'), 'search');
+      assert.equal(parsed.searchParams.get('q'), 'Dark Matter S01E01');
+      return {
+        ok: true,
+        text: async () => `<rss><channel><item><title>Dark Matter 2024 S01E01 1080p WEB-DL</title><size>3758096384</size><torznab:attr name="magneturl" value="magnet:?xt=urn:btih:${singleHash}"/><torznab:attr name="seeders" value="10"/><torznab:attr name="infohash" value="${singleHash}"/></item></channel></rss>`
+      };
+    }
+    if (value.startsWith('https://therarbg.com/stremio/stream/series/')) {
+      return response({
+        streams: [
+          {
+            infoHash: packHash,
+            fileIdx: 6,
+            name: 'The RarBg\n2160p WEB-DL',
+            title: 'Dark Matter (2024) Season 1 S01 (2160p ATVP WEB-DL x265)\n👤 68  💾 17.3 GB  ⭐ 79  📦 season pack  ✔ verified',
+            sources: ['tracker:udp://tracker.opentrackr.org:1337/announce']
+          },
+          {
+            infoHash: wrongYearPack,
+            fileIdx: 0,
+            name: 'The RarBg\n1080p',
+            title: 'Dark.Matter.2015.S01.MULTi.1080p.x265-CHK\n👤 90  💾 8.1 GB  📦 season pack  ✔ verified',
+            sources: []
+          }
+        ]
+      });
+    }
+    throw Error(`URL inesperada: ${value}`);
+  };
+  const cfg = { providers: ['therarbg'], qualities: ['2160p', '1080p'], languages: ['latino', 'ingles', 'unknown'], sort: 'seeders', limit: 10 };
+  const seriesStreams = await getStreams('series', 'tt19231492:1:1', fetcher, cfg);
+  assert.deepEqual(seriesStreams.map(s => s.infoHash), [packHash, singleHash]);
+  assert.equal(seriesStreams[0].fileIdx, 6);
+  assert.equal(seriesStreams[1].fileIdx, undefined);
+  const movieStreams = await getStreams('movie', 'tt6263850', fetcher, { ...cfg, languages: ['latino'] });
+  assert.deepEqual(movieStreams.map(s => s.infoHash), [movieHash]);
+});
+
+test('nekoBT extrae pistas de audio desde {Tags:...;A=...} sin confundir subtítulos S=/F= ni pedir t=caps', async () => {
+  const { parseNekoBtTitle } = await import('../addon/index.js');
+  const multi = parseNekoBtTitle('[VARYG] Frieren Beyond Journeys End S02E09 1080p CR WEB-DL {Tags:L0;V9;C1;A=ja,en,es419,eses;S=en,frfr;}');
+  assert.equal(multi.name, '[VARYG] Frieren Beyond Journeys End S02E09 1080p CR WEB-DL');
+  assert.equal(multi.languages, '[Japanese] [English] [Latino] [Castellano]');
+
+  const requested = [];
+  const latinoHash = 'e03f7c6f1c7777fcb961aaf570c9e4c036af4288';
+  const subOnlyHash = '16d81ff1d821b280c15042e121ac9ed88eacd570';
+  const fetcher = async url => {
+    const value = String(url); requested.push(value);
+    if (value.includes('cinemeta')) return response({ meta: { name: "Frieren: Beyond Journey's End", tvdb_id: 424536, releaseInfo: '2023–' } });
+    if (value.startsWith('https://nekobt.to/api/torznab/api')) {
+      const parsed = new URL(value);
+      assert.equal(parsed.searchParams.get('t'), 'search');
+      assert.equal(parsed.searchParams.get('tvdbid'), '424536');
+      assert.equal(parsed.searchParams.get('q'), 'S02E09');
+      assert.equal(parsed.searchParams.get('batch'), 'false');
+      return {
+        ok: true,
+        text: async () => `<rss><channel>
+          <item><title><![CDATA[[VARYG] Frieren Beyond Journeys End S02E09 1080p CR WEB-DL {Tags:L0;V9;C1;A=ja,en,es419,eses;S=en,es419;}]]></title><size>1763821634</size><torznab:attr name="magneturl" value="magnet:?xt=urn:btih:${latinoHash}"/><torznab:attr name="seeders" value="9"/><torznab:attr name="infohash" value="${latinoHash}"/></item>
+          <item><title><![CDATA[[Kakumei] Frieren Beyond Journeys End S02E09 1080p [Sub. Español] {Tags:OTL;L3;V8;C2;A=ja;F=es419;}]]></title><size>2691058197</size><torznab:attr name="magneturl" value="magnet:?xt=urn:btih:${subOnlyHash}"/><torznab:attr name="seeders" value="20"/><torznab:attr name="infohash" value="${subOnlyHash}"/></item>
+        </channel></rss>`
+      };
+    }
+    throw Error(`URL inesperada: ${value}`);
+  };
+  const latino = await getStreams('series', 'tt22248376:2:9', fetcher, { providers: ['nekobt'], qualities: ['1080p'], languages: ['latino'], sort: 'seeders', limit: 10 });
+  assert.deepEqual(latino.map(s => s.infoHash), [latinoHash]);
+  const japanese = await getStreams('series', 'tt22248376:2:9', fetcher, { providers: ['nekobt'], qualities: ['1080p'], languages: ['japones'], sort: 'seeders', limit: 10 });
+  assert.deepEqual(japanese.map(s => s.infoHash), [subOnlyHash, latinoHash]);
+  assert.equal(requested.some(u => u.includes('t=caps')), false);
 });
