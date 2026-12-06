@@ -1,4 +1,6 @@
 import { getDirectStreams } from './direct.js';
+import { getArchiveStreams } from './archive.js';
+import { queryYgg } from './ygg.js';
 import { isVideoPath, readTorrent, selectVideoFile } from './torrent-file.js';
 import {
   PUBLIC_TRACKERS, createRequestGate, decodeXml, hashOf, htmlHref, htmlText, magnetUri, matches, normalize,
@@ -18,7 +20,7 @@ export {
 
 const manifest = {
   id: 'org.streamflix.torrents', version: '1.7.0', name: 'Torrent Pro',
-  description: 'Torrents en varios idiomas (incluido castellano y latino) y vídeo directo HLS/MP4 cuando el servidor lo habilita.',
+  description: 'Torrents en varios idiomas y vídeo directo de Internet Archive o del servidor cuando está disponible.',
   behaviorHints: { configurable: true, p2p: true },
   resources: ['stream'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: []
 };
@@ -30,6 +32,7 @@ const endpoints = {
   apibay: 'https://apibay.org/q.php',
   yts: ['https://movies-api.accel.li/api/v2/list_movies.json', 'https://yts.pw/api/v2/list_movies.json'],
   solid: 'https://solidtorrents.eu/api/v1/search',
+  bitsearch: 'https://bitsearch.eu/api/v1/search',
   bt4g: 'https://bt4gprx.com/search',
   torrentdownload: 'https://www.torrentdownload.info/feed',
   torrentdownloads: 'https://www.torrentdownloads.pro/rss.xml',
@@ -118,7 +121,7 @@ function stream(item) {
 
 export const defaults = {
   providers: [
-    'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid',
+    'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid', 'bitsearch', 'archive', 'yggmy',
     'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents',
     'yourbittorrent', 'torrentfunk', 'torrentela', 'rutor',
     'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip',
@@ -150,7 +153,7 @@ export function serverProviders(env = process.env) {
   return validTorznabUrl(env.TORZNAB_URL) ? [...defaults.providers, 'torznab'] : [...defaults.providers];
 }
 export function serverDirect() {
-  // getDirectStreams solo consulta VideoApp/Vimeus si existen TMDB_API_KEY / VIMEUS_VIEW_KEY en el servidor.
+  // getDirectStreams solo consulta VideoAPI/Vimeus si existen TMDB_API_KEY / VIMEUS_VIEW_KEY en el servidor.
   return ['videoapp', 'vimeus'];
 }
 export function serverConfig(env = process.env) {
@@ -333,6 +336,7 @@ const subsPleaseGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 6
 const theRarbgGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 500 });
 const eztvGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 500 });
 const ytsGate = createRequestGate({ ttlMs: 30 * 60_000, emptyTtlMs: 10 * 60_000, minIntervalMs: 400 });
+const bitsearchGate = createRequestGate({ ttlMs: 30 * 60_000, emptyTtlMs: 10 * 60_000, minIntervalMs: 2000, hourlyCap: 180, windowMs: 24 * 60 * 60_000 });
 const solidGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 500 });
 const bt4gGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500 });
 const torrentDownloadGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
@@ -931,6 +935,21 @@ async function queryYts(fetcher, type, imdb, trackHealth = false) {
   return [];
 }
 
+async function queryBitsearch(fetcher, type, query) {
+  const data = await json(fetcher, urlWith(endpoints.bitsearch, { q: query, category: type === 'movie' ? '2' : '3', limit: '100' }));
+  if (data?.success !== true || !Array.isArray(data.results)) return [];
+  return data.results.slice(0, 100).flatMap(t => {
+    const hash = hashOf(t?.infohash);
+    const name = typeof t?.title === 'string' ? t.title.trim() : '';
+    if (!hash || !name) return [];
+    const size = Number(t.size);
+    const seeders = Number(t.seeders);
+    return [{ source: 'Bitsearch', name, hash, magnet: magnetUri(hash, name, PUBLIC_TRACKERS),
+      ...(Number.isFinite(size) && size > 0 ? { size } : {}),
+      ...(t.seeders != null && Number.isFinite(seeders) && seeders >= 0 ? { seeders } : {}) }];
+  });
+}
+
 async function querySolidTorrents(fetcher, query) {
   const data = await json(fetcher, urlWith(endpoints.solid, { q: query, sort: 'seeders' }));
   const results = Array.isArray(data?.results) ? data.results : [];
@@ -1515,6 +1534,12 @@ async function sources(fetcher, type, imdb, meta, season, episode, config) {
       const task = () => queryTheRarbg(fetcher, type, imdb, meta, season, episode, query, live);
       return live ? theRarbgGate(key, task) : task();
     },
+    yggmy: () => queryYgg(fetcher, type, meta, season, episode),
+    bitsearch: () => {
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const task = () => queryBitsearch(fetcher, type, searchQ);
+      return fetcher === fetch ? bitsearchGate(`${type}:${searchQ}`, task) : task();
+    },
     bt4g: () => {
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
       const task = () => queryBt4g(fetcher, searchQ);
@@ -1634,22 +1659,30 @@ export async function getStreams(type, id, fetcher = fetch, config) {
     : serverConfig();
   const season = Number(match[2]), episode = Number(match[3]);
   const direct = getDirectStreams(type, match[1], season, episode, activeConfig, fetcher);
-  const torrents = (async () => {
-    if (!activeConfig.providers.length) return [];
+  const catalog = (async () => {
+    if (!activeConfig.providers.length) return { torrents: [], archive: [] };
     try {
       const data = await json(fetcher, `https://v3-cinemeta.strem.io/meta/${type}/${match[1]}.json`);
       const meta = data.meta;
-      if (!meta?.name) return [];
+      if (!meta?.name) return { torrents: [], archive: [] };
       meta.year = Number(meta.year || String(meta.releaseInfo || '').match(/\d{4}/)?.[0]) || undefined;
-      return await sources(fetcher, type, match[1], meta, season, episode, activeConfig);
-    } catch { return []; }
+      const [torrents, archive] = await Promise.allSettled([
+        sources(fetcher, type, match[1], meta, season, episode, activeConfig),
+        activeConfig.providers.includes('archive') ? getArchiveStreams(fetcher, type, meta, activeConfig.formats) : []
+      ]);
+      return { torrents: torrents.status === 'fulfilled' ? torrents.value : [], archive: archive.status === 'fulfilled' ? archive.value : [] };
+    } catch { return { torrents: [], archive: [] }; }
   })();
-  const [torrentStreams, directStreams] = await Promise.all([torrents, direct]);
-  // Reserve room for both kinds when direct video is available on the server.
-  const combined = [...torrentStreams, ...directStreams];
-  if (torrentStreams.length && directStreams.length && activeConfig.limit > 1 && torrentStreams.length >= activeConfig.limit) {
-    return [...torrentStreams.slice(0, activeConfig.limit - 1), directStreams[0]];
+  const [{ torrents, archive }, directStreams] = await Promise.all([catalog, direct]);
+  // Preserve at least one result from each available type when the user's limit allows it.
+  const directResults = archive.length && directStreams.length
+    ? [archive[0], directStreams[0], ...archive.slice(1), ...directStreams.slice(1)]
+    : [...archive, ...directStreams];
+  if (torrents.length && directResults.length && activeConfig.limit > 1) {
+    const reserved = Math.min(directResults.length, Math.max(1, Math.min(2, activeConfig.limit - 1)));
+    const selectedTorrents = torrents.slice(0, activeConfig.limit - reserved);
+    return [...selectedTorrents, ...directResults.slice(0, activeConfig.limit - selectedTorrents.length)];
   }
-  return combined.slice(0, activeConfig.limit);
+  return [...torrents, ...directResults].slice(0, activeConfig.limit);
 }
 export { manifest };

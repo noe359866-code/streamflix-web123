@@ -1,0 +1,20 @@
+name: Prueba de conectividad BTDig
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/btdig-smoke.yml'
+      - 'scripts/btdig-smoke.js'
+permissions:
+  contents: read
+jobs:
+  btdig:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Buscar y verificar magnets
+        run: node scripts/btdig-smoke.js

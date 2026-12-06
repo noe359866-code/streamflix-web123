@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 // Best-effort extraction of explicitly exposed media URLs; no remote scripts are executed.
 const MAX_HTML = 1024 * 1024;
 const USER_AGENT = 'Mozilla/5.0 (compatible; TorrentPro/1.0)';
@@ -36,24 +37,53 @@ function unpack(html) {
   }
   return blocks;
 }
-function mediaIn(html) {
-  const text = [html, ...unpack(html)].join('\n').replace(/\\\//g, '/').replace(/&amp;/g, '&');
-  return [...new Set(text.match(/https:\/\/[^\s"'\\<>]+\.(?:m3u8|mp4)(?:\?[^\s"'\\<>]*)?/gi) || [])]
-    .filter(raw => { try { const u = new URL(raw); return u.protocol === 'https:' && !u.username && !u.password && /\.(m3u8|mp4)$/i.test(u.pathname); } catch { return false; } }).slice(0, 10);
+// Decode only URL-relevant escapes; never execute the page's JavaScript.
+function decodeUrlText(text) {
+  return text.replace(/\\u0026/gi, '&').replace(/\\u002f/gi, '/').replace(/\\u003a/gi, ':')
+    .replace(/\\x26/gi, '&').replace(/\\x2f/gi, '/').replace(/\\x3a/gi, ':')
+    .replace(/\\\//g, '/').replace(/&amp;|&#0*38;|&#x0*26;/gi, '&');
 }
-function frameUrls(html) {
+function mediaIn(html, base) {
+  const text = decodeUrlText([html, ...unpack(html)].join('\n'));
+  // Only quoted relative URLs are resolved: arbitrary text is not a media path.
+  const absolute = text.match(/https?:\/\/[^\s"'\\<>]+\.(?:m3u8|mp4)(?:\?[^\s"'\\<>#]*)?/gi) || [];
+  const relative = [...text.matchAll(/["']((?:\/\/|\/|\.\.?\/)[^\s"'\\<>]+\.(?:m3u8|mp4)(?:\?[^\s"'\\<>#]*)?)["']/gi)].map(m => m[1]);
+  const result = [];
+  for (const raw of [...absolute, ...relative]) {
+    try {
+      const u = new URL(raw, base);
+      // Never return credentials or direct local/IP targets to clients.
+      if (u.protocol !== 'https:' || u.username || u.password || u.port || isIP(u.hostname.replace(/^\[|\]$/g, '')) ||
+          u.hostname === 'localhost' || u.hostname.endsWith('.localhost') || u.hostname.endsWith('.local') ||
+          !/\.(m3u8|mp4)$/i.test(u.pathname)) continue;
+      if (!result.includes(u.href)) result.push(u.href);
+      if (result.length === 10) break;
+    } catch {}
+  }
+  return result;
+}
+function frameUrls(html, base, allowedHost) {
   const found = [];
-  for (const match of html.matchAll(/<iframe\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)) found.push(match[1].replace(/&amp;/g, '&'));
+  for (const match of html.matchAll(/<iframe\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)) found.push(match[1]);
   const match = /<script\b[^>]*\bid\s*=\s*["']data["'][^>]*>([\s\S]*?)<\/script>/i.exec(html);
   if (match) { try { const data = JSON.parse(match[1]); for (const embed of data.embeds || []) if (typeof embed.url === 'string') found.push(embed.url); } catch {} }
-  return [...new Set(found)].filter(raw => safeUrl(raw, ['vimeos.net', 'vimeus.net'])).slice(0, 5);
+  const hosts = ['vimeos.net', 'vimeus.net', new URL(allowedHost).hostname];
+  const safe = [];
+  for (const raw of found) {
+    try {
+      const url = new URL(decodeUrlText(raw), base).href;
+      if (safeUrl(url, hosts) && !safe.includes(url)) safe.push(url);
+      if (safe.length === 5) break;
+    } catch {}
+  }
+  return safe;
 }
 async function extract(fetcher, pageUrl, allowedHost) {
   const html = await readPage(fetcher, pageUrl, `${allowedHost}/`);
-  const urls = mediaIn(html).map(url => ({ url, referer: `${allowedHost}/` }));
-  const settled = await Promise.allSettled(frameUrls(html).map(async frame => {
+  const urls = mediaIn(html, pageUrl).map(url => ({ url, referer: `${allowedHost}/` }));
+  const settled = await Promise.allSettled(frameUrls(html, pageUrl, allowedHost).map(async frame => {
     const content = await readPage(fetcher, frame, `${allowedHost}/`);
-    return mediaIn(content).map(url => ({ url, referer: `${new URL(frame).origin}/` }));
+    return mediaIn(content, frame).map(url => ({ url, referer: `${new URL(frame).origin}/` }));
   }));
   for (const item of settled) if (item.status === 'fulfilled') urls.push(...item.value);
   return urls;
@@ -77,7 +107,7 @@ export async function getDirectStreams(type, imdb, season, episode, config, fetc
       const id = (type === 'movie' ? data.movie_results : data.tv_results)?.[0]?.id;
       if (!Number.isSafeInteger(id) || id <= 0) return [];
       const path = type === 'movie' ? `movie/${id}` : `tv/${id}/${season}/${episode}`;
-      return extract(fetcher, `https://videoapp.zip/e/${path}`, 'https://videoapp.zip');
+      return extract(fetcher, `https://videoapi.la/e/${path}`, 'https://videoapi.la');
     })());
   }
   const settled = await Promise.allSettled(jobs);
