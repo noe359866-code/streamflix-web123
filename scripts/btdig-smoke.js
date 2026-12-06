@@ -14,10 +14,10 @@ for (const query of searches) {
     const magnets = [...html.matchAll(/magnet:\?xt=urn:(?:btih|btmh):[^\s"'<>]*/gi)];
     const hashes = new Set(magnets.map(m => m[0].match(/urn:btih:([a-z0-9]+)/i)?.[1]?.toLowerCase()).filter(Boolean));
     const challenge = /captcha|cloudflare|just a moment|access denied/i.test(html);
-    console.log(`${query}: HTTP ${response.status}, ${html.length} caracteres, ${magnets.length} magnets, ${hashes.size} hashes únicos${challenge ? ', posible bloqueo/desafío' : ''}`);
+    console.log(`::notice::${query}: HTTP ${response.status}, ${html.length} caracteres, ${magnets.length} magnets, ${hashes.size} hashes únicos${challenge ? ', posible bloqueo/desafío' : ''}`);
     if (response.ok && hashes.size > 0) successful++;
   } catch (error) {
-    console.log(`${query}: error de conexión: ${error.cause?.code || error.name}: ${error.message}`);
+    console.log(`::notice::${query}: error de conexión: ${error.cause?.code || error.name}: ${error.message}`);
   }
 }
 if (!successful) {
