@@ -33,6 +33,9 @@ const endpoints = {
   torrentdownload: 'https://www.torrentdownload.info/feed',
   torrentdownloads: 'https://www.torrentdownloads.pro/rss.xml',
   limetorrents: 'https://www.limetorrents.fun/searchrss',
+  yourbittorrent: 'https://yourbittorrent.com/api/search.json',
+  torrentfunk: 'https://www.torrentfunk.com/api/search.json',
+  torrentela: 'https://torrentela.com',
   rutor: ['https://rutor.info', 'https://rutor.is'],
   eztv: 'https://eztvx.to/api/get-torrents',
   therarbgBases: ['https://therarbg.com', 'https://torrentgalaxy.info'],
@@ -98,7 +101,8 @@ function stream(item) {
 export const defaults = {
   providers: [
     'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid',
-    'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents', 'rutor',
+    'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents',
+    'yourbittorrent', 'torrentfunk', 'torrentela', 'rutor',
     'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho',
     'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
   ],
@@ -251,6 +255,11 @@ const bt4gGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000,
 const torrentDownloadGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
 const torrentDownloadsGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
 const limeTorrentsGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
+// YourBittorrent y TorrentFunk piden caché de 15 min en búsquedas y 5 min en `latest`; un fallo se reintenta pronto.
+const yourBittorrentGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
+const torrentFunkGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
+// Torrentela no documenta API: se consulta su página de resultados por título con moderación.
+const torrentelaGate = createRequestGate({ ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500 });
 const rutorGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
 
 const NYAA_TRACKERS = [
@@ -802,6 +811,160 @@ async function queryLimeTorrents(fetcher, query) {
   return parseLimeTorrentsRss(xml);
 }
 
+// YourBittorrent y TorrentFunk comparten el mismo JSON público (sin clave, CORS abierto)
+// y los mismos ids de categoría: 1 = Movies, 3 = Television, 6 = Anime, 7 = Adult.
+// Se descartan música, juegos, software, libros y adultos aunque la API ya filtre por categoría.
+const SEED_JSON_VIDEO_CATEGORIES = new Set([1, 3, 6]);
+
+export function parseSeedJson(data, sourceName) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return [];
+  const results = Array.isArray(data.results) ? data.results : [];
+  const items = [];
+  for (const entry of results.slice(0, 100)) {
+    const categoryId = Number(entry?.category_id);
+    if (Number.isFinite(categoryId) && entry?.category_id !== null && entry?.category_id !== '' && !SEED_JSON_VIDEO_CATEGORIES.has(categoryId)) continue;
+    const name = String(entry?.name || '').replace(/\s+/g, ' ').trim();
+    const hash = hashOf(entry?.infohash) || hashOf(entry?.magnet);
+    if (!name || !hash) continue;
+    const rawMagnet = typeof entry?.magnet === 'string' && entry.magnet.startsWith('magnet:?') ? entry.magnet : '';
+    let magnetTrackers = [];
+    if (rawMagnet) {
+      try { magnetTrackers = new URL(rawMagnet).searchParams.getAll('tr'); } catch { /* conservar hash */ }
+    }
+    const size = Number(entry?.size_bytes) || parseSize(entry?.size);
+    // `seeds` es el nombre real del campo; `seeders` se acepta por si otra instancia usa el mismo formato.
+    const seeders = Number(entry?.seeds ?? entry?.seeders);
+    items.push({
+      source: sourceName,
+      name,
+      hash,
+      magnet: magnetUri(hash, name, [...PUBLIC_TRACKERS, ...magnetTrackers]),
+      size: Number.isSafeInteger(size) && size > 0 ? size : 0,
+      ...(Number.isFinite(seeders) ? { seeders: Math.max(0, seeders) } : {})
+    });
+    if (items.length >= 75) break;
+  }
+  return items;
+}
+
+function querySeedJson(fetcher, endpoint, type, query) {
+  const params = {
+    q: String(query || '').slice(0, 100),
+    category: type === 'series' ? 'television' : 'movies',
+    sort: 'seeds',
+    order: 'desc',
+    limit: '50',
+    page: '1'
+  };
+  return json(fetcher, urlWith(endpoint, params)).then(data => parseSeedJson(data, endpoint.includes('torrentfunk') ? 'TorrentFunk' : 'YourBittorrent'));
+}
+
+// Torrentela no publica API ni feed de búsqueda: se lee su tabla de resultados por título.
+export function parseTorrentelaSearch(html, base = 'https://torrentela.com') {
+  const source = String(html || '');
+  if (!source.trim() || isAntiBotChallenge(source)) throw new Error('HTML inválido');
+  // La página de cero resultados mantiene la maqueta pero anuncia «0 Torrents» y no trae filas.
+  if (/\b0\s+Torrents\b/i.test(source) || /No se encontraron resultados/i.test(source)) return [];
+  const items = [];
+  for (const [, row] of source.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr\s*>/gi)) {
+    const cells = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td\s*>/gi)].map(match => match[1]);
+    if (cells.length < 4) continue;
+    const detail = row.match(/href\s*=\s*(["'])([^"']*\/torrent\/\d+\/[^"']*)\1[^>]*>([\s\S]*?)<\/a\s*>/i);
+    if (!detail) continue;
+    const name = htmlText(detail[3]);
+    const size = parseSize(htmlText(cells[2]));
+    const seeders = Math.max(0, Number(htmlText(cells[3]).replace(/[^\d]/g, '')) || 0);
+    const peers = cells[4] ? Math.max(0, Number(htmlText(cells[4]).replace(/[^\d]/g, '')) || 0) : 0;
+    const uploader = cells[5] && !/^<\s*(?:img|svg|a)/i.test(cells[5].trim()) ? htmlText(cells[5]) : '';
+    // La bandera de idioma es una imagen por cada fila; el texto alternativo no siempre viene en el HTML.
+    const languageFlag = row.match(/(?:\/lang\/|images\/flags\/)([a-z]{2,3})\.(?:svg|png)/i)?.[1]?.toLowerCase() || '';
+    const languageTags = languageFlag === 'es' ? ' [Español]'
+      : languageFlag === 'e2' ? ' [Latino]'
+      : languageFlag === 'en' ? ' [English]'
+      : languageFlag === 'pt' ? ' [Portuguese]'
+      : languageFlag === 'fr' ? ' [French]'
+      : languageFlag === 'de' ? ' [German]'
+      : languageFlag === 'it' ? ' [Italian]'
+      : languageFlag === 'ru' ? ' [Russian]'
+      : languageFlag === 'jp' ? ' [Japanese]'
+      : languageFlag === 'zh' ? ' [Chinese]'
+      : '';
+    let detailHref;
+    try {
+      const url = new URL(detail[2], base);
+      if (url.protocol !== 'https:' || url.hostname !== new URL(base).hostname) continue;
+      detailHref = url.toString();
+    } catch { continue; }
+    items.push({
+      source: 'Torrentela',
+      name: `${name}${languageTags}`,
+      // No hay magnet en la tabla: el detalle expone el .torrent. Sin hash no sirve como stream de Stremio.
+      detailUrl: detailHref,
+      seeders,
+      ...(peers > 0 ? { peers } : {}),
+      ...(uploader ? { uploader } : {}),
+      size: Number.isSafeInteger(size) ? size : 0
+    });
+    if (items.length >= 75) break;
+  }
+  return items;
+}
+
+async function queryTorrentela(fetcher, type, query, trackHealth = false) {
+  const base = (process.env.TORRENTELA_BASE_URL?.trim() || endpoints.torrentela).replace(/\/+$/, '');
+  try {
+    const parsed = new URL(base);
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return [];
+  } catch { return []; }
+  const slug = String(query || '').trim().toLowerCase().replace(/['’ʼ`´]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+  if (!slug) return [];
+  // `lang-all` no filtra por los idiomas del visitante: imprescindible para no perder los doblajes en español.
+  const url = `${base}/all/torrents/${encodeURIComponent(slug)}/lang-all.html`;
+  const html = await text(fetcher, url, 'text/html, */*;q=0.8', trackHealth ? 5000 : 8000);
+  return parseTorrentelaSearch(html, base);
+}
+
+// La ficha de Torrentela imprime el info-hash; el magnet y el .torrent viven en botones que no siempre están en el HTML.
+export function parseTorrentelaDetail(html) {
+  const source = String(html || '');
+  if (!source || isAntiBotChallenge(source)) return null;
+  const rawMagnet = source.match(/magnet:\?[^"'<>\s]+/i)?.[0] || '';
+  const magnetHash = rawMagnet ? hashOf(decodeXml(rawMagnet)) : null;
+  let trackersInMagnet = [];
+  if (magnetHash) {
+    try { trackersInMagnet = new URL(decodeXml(rawMagnet)).searchParams.getAll('tr'); } catch { /* conservar hash */ }
+  }
+  // El hash se muestra como texto plano (normalmente en mayúsculas) bajo el título del torrent.
+  const textHash = source.match(/(?<![0-9a-f])([0-9a-f]{40})(?![0-9a-f])/i)?.[1] || '';
+  const hash = magnetHash || hashOf(textHash);
+  if (!hash) return null;
+  return { hash, magnetTrackers: sanitizeTrackers(trackersInMagnet) };
+}
+
+async function queryTorrentelaStreams(fetcher, type, meta, season, episode, query) {
+  const candidates = await queryTorrentela(fetcher, type, query, fetcher === fetch);
+  const picked = candidates
+    .filter(item => matches(meta.name, item.name, type, season, episode, meta.year))
+    .sort((a, b) => (Number(b.seeders) || 0) - (Number(a.seeders) || 0))
+    .slice(0, 3);
+  const items = await Promise.all(picked.map(async item => {
+    try {
+      const html = await text(fetcher, item.detailUrl, 'text/html, */*;q=0.8', fetcher === fetch ? 6000 : 8000);
+      const detail = parseTorrentelaDetail(html);
+      if (!detail) return null;
+      return {
+        source: 'Torrentela',
+        name: item.name,
+        hash: detail.hash,
+        magnet: magnetUri(detail.hash, item.name, [...PUBLIC_TRACKERS, ...detail.magnetTrackers]),
+        size: item.size,
+        seeders: item.seeders
+      };
+    } catch { return null; }
+  }));
+  return items.filter(Boolean);
+}
+
 export function parseAnimeToshoJson(list) {
   if (!Array.isArray(list)) return [];
   const items = [];
@@ -1091,6 +1254,23 @@ async function sources(fetcher, type, imdb, meta, season, episode, config) {
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
       const task = () => queryLimeTorrents(fetcher, searchQ);
       return fetcher === fetch ? limeTorrentsGate(searchQ, task) : task();
+    },
+    yourbittorrent: () => {
+      // La API ya filtra por categoría y año no está disponible: se busca por título limpio y se valida en `matches`.
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const task = () => querySeedJson(fetcher, endpoints.yourbittorrent, type, searchQ);
+      return fetcher === fetch ? yourBittorrentGate(`${type}:${searchQ}`, task) : task();
+    },
+    torrentfunk: () => {
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const task = () => querySeedJson(fetcher, endpoints.torrentfunk, type, searchQ);
+      return fetcher === fetch ? torrentFunkGate(`${type}:${searchQ}`, task) : task();
+    },
+    torrentela: () => {
+      const live = fetcher === fetch;
+      const key = `${type}:${rssQuery}`;
+      const task = () => queryTorrentelaStreams(fetcher, type, meta, season, episode, rssQuery);
+      return live ? torrentelaGate(key, task) : task();
     },
     rutor: () => {
       const live = fetcher === fetch;
