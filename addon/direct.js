@@ -107,7 +107,7 @@ export async function getDirectStreams(type, imdb, season, episode, config, fetc
       const id = (type === 'movie' ? data.movie_results : data.tv_results)?.[0]?.id;
       if (!Number.isSafeInteger(id) || id <= 0) return [];
       const path = type === 'movie' ? `movie/${id}` : `tv/${id}/${season}/${episode}`;
-      return extract(fetcher, `https://videoapp.zip/e/${path}`, 'https://videoapp.zip');
+      return extract(fetcher, `https://videoapi.la/e/${path}`, 'https://videoapi.la');
     })());
   }
   const settled = await Promise.allSettled(jobs);

@@ -153,7 +153,7 @@ export function serverProviders(env = process.env) {
   return validTorznabUrl(env.TORZNAB_URL) ? [...defaults.providers, 'torznab'] : [...defaults.providers];
 }
 export function serverDirect() {
-  // getDirectStreams solo consulta VideoApp/Vimeus si existen TMDB_API_KEY / VIMEUS_VIEW_KEY en el servidor.
+  // getDirectStreams solo consulta VideoAPI/Vimeus si existen TMDB_API_KEY / VIMEUS_VIEW_KEY en el servidor.
   return ['videoapp', 'vimeus'];
 }
 export function serverConfig(env = process.env) {

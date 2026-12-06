@@ -14,11 +14,6 @@ for (const sample of examples) {
   const fetcher = async (url, options) => {
     const u = new URL(String(url));
     if (u.hostname === 'api.themoviedb.org') return Response.json(sample.type === 'movie' ? { movie_results: [{ id: sample.id }] } : { tv_results: [{ id: sample.id }] });
-    // Test the existing parser against the official host without changing production routing.
-    if (u.hostname === 'videoapp.zip') {
-      u.hostname = 'videoapi.la';
-      options = { ...options, headers: { ...options.headers, Referer: 'https://videoapi.la/' } };
-    }
     try {
       const r = await fetch(u, options);
       const body = await r.clone().text();
@@ -28,5 +23,5 @@ for (const sample of examples) {
   };
   const streams = await getDirectStreams(sample.type, sample.imdb, sample.season, sample.episode, { direct: ['videoapp'], formats: ['hls', 'mp4'] }, fetcher, { TMDB_API_KEY: 'stub' });
   for (const item of requests) console.log(`::notice title=Página ${sample.label}::${item}`);
-  console.log(`::${streams.length ? 'notice' : 'warning'} title=Extractor ${sample.label}::${streams.length} enlaces HLS/MP4; sin comprobar reproducción. El dominio oficial se sustituyó solo en esta prueba.`);
+  console.log(`::${streams.length ? 'notice' : 'warning'} title=Extractor ${sample.label}::${streams.length} enlaces HLS/MP4; sin comprobar reproducción.`);
 }

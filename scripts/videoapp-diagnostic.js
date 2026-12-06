@@ -17,7 +17,7 @@ const fetcher = async (url, options) => {
 const config = { direct: ['videoapp'], formats: ['hls', 'mp4'] };
 const movie = await getDirectStreams('movie', 'tt0137523', 0, 0, config, fetcher, { TMDB_API_KEY: 'diagnostic-stub' });
 const series = await getDirectStreams('series', 'tt0944947', 1, 1, config, fetcher, { TMDB_API_KEY: 'diagnostic-stub' });
-for (const c of calls) console.log(`::notice title=VideoApp página::${c.host} HTTP ${c.status}, ${c.size} caracteres, ${c.embeds} iframes, ${c.media} URLs de vídeo visibles${c.challenge ? ', posible desafío' : ''}${c.expired ? ', mensaje de sesión expirada o contenido no disponible' : ''}`);
-if (!calls.length) console.log('::warning title=VideoApp página::No se completó la petición al reproductor (el extractor silenció el error).');
-console.log(`::${movie.length ? 'notice' : 'warning'} title=VideoApp película::${movie.length} enlaces HLS/MP4 extraídos. No se descargó ni reprodujo vídeo.`);
-console.log(`::${series.length ? 'notice' : 'warning'} title=VideoApp episodio::${series.length} enlaces HLS/MP4 extraídos. No se descargó ni reprodujo vídeo.`);
+for (const c of calls) console.log(`::notice title=VideoAPI página::${c.host} HTTP ${c.status}, ${c.size} caracteres, ${c.embeds} iframes, ${c.media} URLs de vídeo visibles${c.challenge ? ', posible desafío' : ''}${c.expired ? ', mensaje de sesión expirada o contenido no disponible' : ''}`);
+if (!calls.length) console.log('::warning title=VideoAPI página::No se completó la petición al reproductor (el extractor silenció el error).');
+console.log(`::${movie.length ? 'notice' : 'warning'} title=VideoAPI película::${movie.length} enlaces HLS/MP4 extraídos. No se descargó ni reprodujo vídeo.`);
+console.log(`::${series.length ? 'notice' : 'warning'} title=VideoAPI episodio::${series.length} enlaces HLS/MP4 extraídos. No se descargó ni reprodujo vídeo.`);
