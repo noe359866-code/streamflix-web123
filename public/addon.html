@@ -216,6 +216,21 @@
                 <option value="coreano">Solo coreano</option>
                 <option value="ruso">Solo ruso</option>
                 <option value="chino">Solo chino</option>
+                <option value="turco">Solo turco</option>
+                <option value="arabe">Solo árabe</option>
+                <option value="polaco">Solo polaco</option>
+                <option value="hungaro">Solo húngaro</option>
+                <option value="tailandes">Solo tailandés</option>
+                <option value="holandes">Solo holandés</option>
+                <option value="sueco">Solo sueco</option>
+                <option value="danes">Solo danés</option>
+                <option value="noruego">Solo noruego</option>
+                <option value="finlandes">Solo finlandés</option>
+                <option value="griego">Solo griego</option>
+                <option value="hebreo">Solo hebreo</option>
+                <option value="ucraniano">Solo ucraniano</option>
+                <option value="rumano">Solo rumano</option>
+                <option value="checo">Solo checo</option>
                 <option value="unknown">Solo sin etiqueta</option>
                 <option value="custom">Selección manual</option>
               </select>
@@ -237,6 +252,21 @@
             <label class="choice"><input type="checkbox" name="languages" value="coreano" checked><span class="choice-copy"><strong>한국어 · Coreano</strong><small>Korean, KO, KOR</small></span></label>
             <label class="choice"><input type="checkbox" name="languages" value="ruso" checked><span class="choice-copy"><strong>Русский · Ruso</strong><small>Russian, RU, RUS</small></span></label>
             <label class="choice"><input type="checkbox" name="languages" value="chino" checked><span class="choice-copy"><strong>中文 · Chino</strong><small>Chinese, ZH, Mandarin</small></span></label>
+            <label class="choice"><input type="checkbox" name="languages" value="turco" checked><span class="choice-copy"><strong>Türkçe · Turco</strong><small>Turkish, TR, TUR</small></span></label>
+            <label class="choice"><input type="checkbox" name="languages" value="arabe" checked><span class="choice-copy"><strong>العربية · Árabe</strong><small>Arabic, AR, ARA</small></span></label>
+            <label class="choice"><input type="checkbox" name="languages" value="polaco" checked><span class="choice-copy"><strong>Polski · Polaco</strong><small>Polish, PL, POL</small></span></label>
+            <label class="choice"><input type="checkbox" name="languages" value="hungaro" checked><span class="choice-copy"><strong>Magyar · Húngaro</strong><small>Hungarian, HU, HUN</small></span></label>
+            <label class="choice"><input type="checkbox" name="languages" value="tailandes" checked><span class="choice-copy"><strong>ไทย · Tailandés</strong><small>Thai, TH, THA</small></span></label>
+            <label class="choice"><input type="checkbox" name="languages" value="holandes" checked><span class="choice-copy"><strong>Nederlands · Holandés</strong><small>Dutch, NL, NLD</small></span></label>
+            <label class="choice"><input type="checkbox" name="languages" value="sueco" checked><span class="choice-copy"><strong>Svenska · Sueco</strong><small>Swedish, SV, SWE</small></span></label>
+            <label class="choice"><input type="checkbox" name="languages" value="danes" checked><span class="choice-copy"><strong>Dansk · Danés</strong><small>Danish, DA, DAN</small></span></label>
+            <label class="choice"><input type="checkbox" name="languages" value="noruego" checked><span class="choice-copy"><strong>Norsk · Noruego</strong><small>Norwegian, NO, NB</small></span></label>
+            <label class="choice"><input type="checkbox" name="languages" value="finlandes" checked><span class="choice-copy"><strong>Suomi · Finlandés</strong><small>Finnish, FI, FIN</small></span></label>
+            <label class="choice"><input type="checkbox" name="languages" value="griego" checked><span class="choice-copy"><strong>Ελληνικά · Griego</strong><small>Greek, EL, GRE</small></span></label>
+            <label class="choice"><input type="checkbox" name="languages" value="hebreo" checked><span class="choice-copy"><strong>עברית · Hebreo</strong><small>Hebrew, HE, HEB</small></span></label>
+            <label class="choice"><input type="checkbox" name="languages" value="ucraniano" checked><span class="choice-copy"><strong>Українська · Ucraniano</strong><small>Ukrainian, UK, UKR</small></span></label>
+            <label class="choice"><input type="checkbox" name="languages" value="rumano" checked><span class="choice-copy"><strong>Română · Rumano</strong><small>Romanian, RO, RON</small></span></label>
+            <label class="choice"><input type="checkbox" name="languages" value="checo" checked><span class="choice-copy"><strong>Čeština · Checo</strong><small>Czech, CS, CES</small></span></label>
             <label class="choice"><input type="checkbox" name="languages" value="unknown" checked><span class="choice-copy"><strong>Sin etiqueta</strong><small>El release no indica audio</small></span></label>
           </fieldset>
           <p class="language-note">El filtro usa etiquetas del release, no analiza el archivo. Las menciones de subtítulos no cuentan como idioma de audio. Los enlaces de vídeo directo no se filtran por idioma.</p>
@@ -287,7 +317,9 @@
     const copy = document.querySelector('#copy');
     let loadError = '';
     const languagePresets = {
-      all: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino', 'unknown'],
+      all: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino',
+        'turco', 'arabe', 'polaco', 'hungaro', 'tailandes', 'holandes', 'sueco', 'danes', 'noruego',
+        'finlandes', 'griego', 'hebreo', 'ucraniano', 'rumano', 'checo', 'unknown'],
       spanish: ['latino', 'castellano', 'espanol'],
       latino: ['latino'],
       castellano: ['castellano'],
@@ -302,6 +334,21 @@
       coreano: ['coreano'],
       ruso: ['ruso'],
       chino: ['chino'],
+      turco: ['turco'],
+      arabe: ['arabe'],
+      polaco: ['polaco'],
+      hungaro: ['hungaro'],
+      tailandes: ['tailandes'],
+      holandes: ['holandes'],
+      sueco: ['sueco'],
+      danes: ['danes'],
+      noruego: ['noruego'],
+      finlandes: ['finlandes'],
+      griego: ['griego'],
+      hebreo: ['hebreo'],
+      ucraniano: ['ucraniano'],
+      rumano: ['rumano'],
+      checo: ['checo'],
       unknown: ['unknown']
     };
     const parts = location.pathname.split('/').filter(Boolean);

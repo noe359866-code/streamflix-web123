@@ -9,7 +9,13 @@ const allPublicProviders = [
   'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip',
   'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
 ];
-const allLanguages = ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino', 'unknown'];
+const allLanguages = [
+  'latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano',
+  'japones', 'coreano', 'ruso', 'chino',
+  'turco', 'arabe', 'polaco', 'hungaro', 'tailandes', 'holandes', 'sueco', 'danes', 'noruego',
+  'finlandes', 'griego', 'hebreo', 'ucraniano', 'rumano', 'checo',
+  'unknown'
+];
 const response = data => ({ ok: true, json: async () => data });
 test('manifest declara streams IMDb sin catálogos', () => {
   assert.equal(manifest.name, 'Torrent Pro');
@@ -208,7 +214,44 @@ test('reconoce francés y más idiomas por nombres y códigos, y valida sus filt
   for (const language of cases.map(([, language]) => language)) assert.ok(defaults.languages.includes(language));
   const config = { providers: ['knaben'], qualities: ['1080p'], languages: [...new Set(cases.map(([, language]) => language))], sort: 'seeders', limit: 10 };
   assert.deepEqual(parseConfig(Buffer.from(JSON.stringify(config)).toString('base64url')).languages, config.languages);
-  assert.equal(parseConfig(Buffer.from(JSON.stringify({ ...config, languages: ['arabic'] })).toString('base64url')), null);
+  assert.equal(parseConfig(Buffer.from(JSON.stringify({ ...config, languages: ['klingon'] })).toString('base64url')), null);
+});
+
+test('reconoce los idiomas ampliados del config y mantiene los subtítulos fuera del audio', async () => {
+  const { defaults, languagesOf, LANGUAGE_BADGES, parseConfig } = await import('../addon/index.js');
+  const cases = [
+    ['Example [Turco] 1080p', 'turco'],
+    ['Example Arabic audio 1080p', 'arabe'],
+    ['Example [PL] 1080p', 'polaco'],
+    ['Example Magyar 1080p', 'hungaro'],
+    ['Example [THA] 1080p', 'tailandes'],
+    ['Example Nederlands 1080p', 'holandes'],
+    ['Example [SWE] 1080p', 'sueco'],
+    ['Example Dansk 1080p', 'danes'],
+    ['Example Norsk 1080p', 'noruego'],
+    ['Example Suomi 1080p', 'finlandes'],
+    ['Example Griego 1080p', 'griego'],
+    ['Example [HEB] 1080p', 'hebreo'],
+    ['Example Ucraniano 1080p', 'ucraniano'],
+    ['Example Română 1080p', 'rumano'],
+    ['Example Cestina 1080p', 'checo']
+  ];
+  for (const [release, language] of cases) assert.deepEqual(languagesOf(release, 'Example'), [language], release);
+  // Cada idioma nuevo está en el config, tiene badge y el servidor lo acepta.
+  for (const [, language] of cases) {
+    assert.ok(defaults.languages.includes(language), language);
+    assert.ok(LANGUAGE_BADGES[language], language);
+    const config = { providers: ['knaben'], qualities: ['1080p'], languages: [language], sort: 'seeders', limit: 10 };
+    assert.deepEqual(parseConfig(Buffer.from(JSON.stringify(config)).toString('base64url')).languages, [language], language);
+  }
+  // Los subtítulos no son idioma de audio en los idiomas nuevos.
+  assert.deepEqual(languagesOf('Example Turco subtitles 1080p', 'Example'), ['unknown']);
+  assert.deepEqual(languagesOf('Example subs in Hebrew 1080p', 'Example'), ['unknown']);
+  // Todos los valores del config tienen badge salvo 'unknown'.
+  for (const language of defaults.languages) {
+    if (language === 'unknown') assert.equal(LANGUAGE_BADGES[language], undefined);
+    else assert.ok(LANGUAGE_BADGES[language], `falta badge para ${language}`);
+  }
 });
 
 test('conecta Torznab administrado y respeta las etiquetas Portuguese (Brazil)', async () => {

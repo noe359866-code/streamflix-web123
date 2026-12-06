@@ -55,7 +55,7 @@ async function json(fetcher, url, options = {}) {
   return response.json();
 }
 
-const LANGUAGE_BADGES = {
+export const LANGUAGE_BADGES = {
   latino: '🇲🇽 Latino',
   castellano: '🇪🇸 Castellano',
   espanol: '🇪🇸 Español',
@@ -68,7 +68,22 @@ const LANGUAGE_BADGES = {
   japones: '🇯🇵 Japonés',
   coreano: '🇰🇷 Coreano',
   ruso: '🇷🇺 Ruso',
-  chino: '🇨🇳 Chino'
+  chino: '🇨🇳 Chino',
+  turco: '🇹🇷 Turco',
+  arabe: '🇸🇦 Árabe',
+  polaco: '🇵🇱 Polaco',
+  hungaro: '🇭🇺 Húngaro',
+  tailandes: '🇹🇭 Tailandés',
+  holandes: '🇳🇱 Holandés',
+  sueco: '🇸🇪 Sueco',
+  danes: '🇩🇰 Danés',
+  noruego: '🇳🇴 Noruego',
+  finlandes: '🇫🇮 Finlandés',
+  griego: '🇬🇷 Griego',
+  hebreo: '🇮🇱 Hebreo',
+  ucraniano: '🇺🇦 Ucraniano',
+  rumano: '🇷🇴 Rumano',
+  checo: '🇨🇿 Checo'
 };
 const SPANISH_AUDIO = new Set(['latino', 'castellano', 'espanol']);
 
@@ -111,7 +126,10 @@ export const defaults = {
   ],
   direct: [],
   formats: ['hls', 'mp4'],
-  languages: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino', 'unknown'],
+  languages: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino',
+    'turco', 'arabe', 'polaco', 'hungaro', 'tailandes', 'holandes', 'sueco', 'danes', 'noruego',
+    'finlandes', 'griego', 'hebreo', 'ucraniano', 'rumano', 'checo',
+    'unknown'],
   qualities: ['2160p', '1080p', '720p', 'other'],
   sort: 'seeders',
   limit: 30
@@ -171,7 +189,7 @@ export function languagesOf(name, mediaTitle = '') {
     .map(match => normalize((match[1] ?? match[2] ?? match[3]).replace(/[\/&]/g, ' and ')))
     .filter(Boolean)
     .join(' ');
-  const languageTerm = '(?:spanish\\s+(?:latin|latino|latina|latam)|latin\\s+spanish|espanol\\s+(?:latino|latina|latam)|es\\s+(?:la|mx|419|es)|(?:esp|spa)\\s+lat|(?:esp|spa)\\s+es|brazilian\\s+portuguese|portuguese\\s+(?:(?:from\\s+)?brazil|(?:from\\s+)?portugal|european)|portugues\\s+(?:(?:de|do)\\s+)?(?:brasil|brazil|portugal)|portugues\\s+(?:brasileiro|brasileira|europeu|europeia)|pt\\s+(?:br|pt)|por\\s+(?:br|pt)|ptbr|porbr|ptpt|porpt|french|francais|frances|portuguese|portugues|brazilian|german|deutsch|aleman|alemao|italian|italiano|italiana|japanese|japones|japonesa|korean|coreano|coreana|russian|ruso|rusa|chinese|chino|china|mandarin|cantonese|spanish|espanol|espanola|latino|latina|latam|castellano|castilian|spain|espana|english|ingles|eng|fra|fre|por|deu|ger|ita|jpn|kor|rus|zho|chi|spa|esp|fr|pt|br|de|it|ja|jp|ko|kr|ru|zh|cn)';
+  const languageTerm = '(?:spanish\\s+(?:latin|latino|latina|latam)|latin\\s+spanish|espanol\\s+(?:latino|latina|latam)|es\\s+(?:la|mx|419|es)|(?:esp|spa)\\s+lat|(?:esp|spa)\\s+es|brazilian\\s+portuguese|portuguese\\s+(?:(?:from\\s+)?brazil|(?:from\\s+)?portugal|european)|portugues\\s+(?:(?:de|do)\\s+)?(?:brasil|brazil|portugal)|portugues\\s+(?:brasileiro|brasileira|europeu|europeia)|pt\\s+(?:br|pt)|por\\s+(?:br|pt)|ptbr|porbr|ptpt|porpt|french|francais|frances|portuguese|portugues|brazilian|german|deutsch|aleman|alemao|italian|italiano|italiana|japanese|japones|japonesa|korean|coreano|coreana|russian|ruso|rusa|chinese|chino|china|mandarin|cantonese|spanish|espanol|espanola|latino|latina|latam|castellano|castilian|spain|espana|english|ingles|eng|turkish|turco|turkce|arabic|arabe|arab|polish|polski|polaco|hindi|hungarian|magyar|hungaro|thai|tailandes|dutch|nederlands|holandes|swedish|svenska|sueco|danish|dansk|danes|norwegian|norsk|noruego|finnish|suomi|finlandes|greek|ellinika|griego|hebrew|ivrit|hebreo|ukrainian|ukrayinska|ucraniano|romanian|romana|rumano|czech|cestina|checo|fra|fre|por|deu|ger|ita|jpn|kor|rus|zho|chi|spa|esp|fr|pt|br|de|it|ja|jp|ko|kr|ru|zh|cn|tr|tur|ar|ara|pl|pol|hu|hun|th|tha|nl|nld|dut|sv|swe|da|dan|no|nor|nb|fi|fin|el|ell|gre|he|heb|uk|ukr|ro|ron|rum|cs|ces|cze)';
   const languageList = `${languageTerm}(?:\\s+(?:and|y|or|o)\\s+${languageTerm})*`;
   const subtitleMarker = '(?:sub|subs|subbed|subtitle|subtitles|softsub|softsubs|hardsub|hardsubs|subtitulos|subtitulo|subtitulado|subtitulada)';
   const stripSubtitleLanguages = value => value
@@ -222,6 +240,53 @@ export function languagesOf(name, mediaTitle = '') {
   const chinese = /\b(?:chinese|chino|china|mandarin|cantonese|zho|chi)\b/.test(text)
     || audioCode('zh|zho|chi|cn')
     || /\b(?:zh|zho|chi|cn)\b/.test(tags);
+  // Bloque ampliado: idiomas habituales en releases de trackers internacionales. Se separan de los anteriores
+  // para no alterar la detección existente (latino/castellano y los 10 idiomas ya soportados).
+  const turkish = /\b(?:turkish|turco|turca|turkce|t(?:ur|r))\b/.test(text)
+    || audioCode('tr|tur')
+    || /\b(?:tr|tur)\b/.test(tags);
+  const arabic = /\b(?:arabic|arabe|ara|arb)\b/.test(text)
+    || audioCode('ar|ara')
+    || /\b(?:ar|ara|arb)\b/.test(tags);
+  const polish = /\b(?:polish|polski|polaco|polska)\b/.test(text)
+    || audioCode('pl|pol')
+    || /\b(?:pl|pol)\b/.test(tags);
+  const hungarian = /\b(?:hungarian|magyar|hungaro|hungara)\b/.test(text)
+    || audioCode('hu|hun')
+    || /\b(?:hu|hun)\b/.test(tags);
+  const thai = /\b(?:thai|tailandes|tailandesa|phasa thai)\b/.test(text)
+    || audioCode('th|tha')
+    || /\b(?:th|tha)\b/.test(tags);
+  const dutch = /\b(?:dutch|nederlands|holandes|holandesa|flemish)\b/.test(text)
+    || audioCode('nl|nld|dut')
+    || /\b(?:nl|nld|dut)\b/.test(tags);
+  const swedish = /\b(?:swedish|svenska|sueco|sueca)\b/.test(text)
+    || audioCode('sv|swe')
+    || /\b(?:sv|swe)\b/.test(tags);
+  const danish = /\b(?:danish|dansk|danes|danesa)\b/.test(text)
+    || audioCode('da|dan')
+    || /\b(?:da|dan)\b/.test(tags);
+  const norwegian = /\b(?:norwegian|norsk|noruego|noruega|bokmal)\b/.test(text)
+    || audioCode('no|nor|nb|nob')
+    || /\b(?:no|nor|nb|nob)\b/.test(tags);
+  const finnish = /\b(?:finnish|suomi|finlandes|finlandesa)\b/.test(text)
+    || audioCode('fi|fin')
+    || /\b(?:fi|fin)\b/.test(tags);
+  const greek = /\b(?:greek|ellinika|griego|griega)\b/.test(text)
+    || audioCode('el|ell|gre')
+    || /\b(?:el|ell|gre)\b/.test(tags);
+  const hebrew = /\b(?:hebrew|ivrit|hebreo|hebrea)\b/.test(text)
+    || audioCode('he|heb')
+    || /\b(?:he|heb|iw)\b/.test(tags);
+  const ukrainian = /\b(?:ukrainian|ukrayinska|ucraniano|ucraniana|ukrajinska)\b/.test(text)
+    || audioCode('uk|ukr')
+    || /\b(?:uk|ukr)\b/.test(tags);
+  const romanian = /\b(?:romanian|romana|rumano|rumana)\b/.test(text)
+    || audioCode('ro|ron|rum')
+    || /\b(?:ro|ron|rum)\b/.test(tags);
+  const czech = /\b(?:czech|cestina|checo|checa)\b/.test(text)
+    || audioCode('cs|ces|cze')
+    || /\b(?:cs|ces|cze)\b/.test(tags);
   const languages = [];
   if (latino) languages.push('latino');
   if (castellano) languages.push('castellano');
@@ -236,6 +301,21 @@ export function languagesOf(name, mediaTitle = '') {
   if (korean) languages.push('coreano');
   if (russian) languages.push('ruso');
   if (chinese) languages.push('chino');
+  if (turkish) languages.push('turco');
+  if (arabic) languages.push('arabe');
+  if (polish) languages.push('polaco');
+  if (hungarian) languages.push('hungaro');
+  if (thai) languages.push('tailandes');
+  if (dutch) languages.push('holandes');
+  if (swedish) languages.push('sueco');
+  if (danish) languages.push('danes');
+  if (norwegian) languages.push('noruego');
+  if (finnish) languages.push('finlandes');
+  if (greek) languages.push('griego');
+  if (hebrew) languages.push('hebreo');
+  if (ukrainian) languages.push('ucraniano');
+  if (romanian) languages.push('rumano');
+  if (czech) languages.push('checo');
   return languages.length ? languages : ['unknown'];
 }
 function quality(item) {
@@ -436,7 +516,22 @@ const NEKOBT_AUDIO_CODES = {
   ja: 'Japanese', jp: 'Japanese', jpn: 'Japanese',
   ko: 'Korean', kr: 'Korean',
   ru: 'Russian',
-  zh: 'Chinese', zhhans: 'Chinese', zhhant: 'Chinese', 'zh-hans': 'Chinese', 'zh-hant': 'Chinese', yue: 'Chinese'
+  zh: 'Chinese', zhhans: 'Chinese', zhhant: 'Chinese', 'zh-hans': 'Chinese', 'zh-hant': 'Chinese', yue: 'Chinese',
+  tr: 'Turkish', tur: 'Turkish',
+  ar: 'Arabic', ara: 'Arabic',
+  pl: 'Polish', pol: 'Polish',
+  hu: 'Hungarian', hun: 'Hungarian',
+  th: 'Thai', tha: 'Thai',
+  nl: 'Dutch', nld: 'Dutch',
+  sv: 'Swedish', swe: 'Swedish',
+  da: 'Danish', dan: 'Danish',
+  no: 'Norwegian', nor: 'Norwegian', nb: 'Norwegian',
+  fi: 'Finnish', fin: 'Finnish',
+  el: 'Greek', ell: 'Greek', gre: 'Greek',
+  he: 'Hebrew', heb: 'Hebrew',
+  uk: 'Ukrainian', ukr: 'Ukrainian',
+  ro: 'Romanian', ron: 'Romanian',
+  cs: 'Czech', ces: 'Czech'
 };
 
 export function parseNekoBtTitle(rawTitle) {
