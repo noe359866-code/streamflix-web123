@@ -6,6 +6,8 @@ on:
       - '.github/workflows/candidate-smoke.yml'
       - 'scripts/candidate-smoke.js'
       - 'scripts/ygg-smoke.js'
+      - 'scripts/ygg-integration-smoke.js'
+      - 'addon/ygg.js'
 permissions:
   contents: read
 jobs:
@@ -21,3 +23,4 @@ jobs:
         run: |
           node scripts/candidate-smoke.js
           node scripts/ygg-smoke.js
+          node scripts/ygg-integration-smoke.js

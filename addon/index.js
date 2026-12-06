@@ -1,5 +1,6 @@
 import { getDirectStreams } from './direct.js';
 import { getArchiveStreams } from './archive.js';
+import { queryYgg } from './ygg.js';
 import { isVideoPath, readTorrent, selectVideoFile } from './torrent-file.js';
 import {
   PUBLIC_TRACKERS, createRequestGate, decodeXml, hashOf, htmlHref, htmlText, magnetUri, matches, normalize,
@@ -120,7 +121,7 @@ function stream(item) {
 
 export const defaults = {
   providers: [
-    'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid', 'bitsearch', 'archive',
+    'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid', 'bitsearch', 'archive', 'yggmy',
     'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents',
     'yourbittorrent', 'torrentfunk', 'torrentela', 'rutor',
     'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip',
@@ -1533,6 +1534,7 @@ async function sources(fetcher, type, imdb, meta, season, episode, config) {
       const task = () => queryTheRarbg(fetcher, type, imdb, meta, season, episode, query, live);
       return live ? theRarbgGate(key, task) : task();
     },
+    yggmy: () => queryYgg(fetcher, type, meta, season, episode),
     bitsearch: () => {
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
       const task = () => queryBitsearch(fetcher, type, searchQ);

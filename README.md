@@ -90,9 +90,13 @@ Torrent Pro (`org.streamflix.torrents`, manifiesto `1.7.0`) entrega **torrents c
 ### Sin selector de proveedores
 
 - **El usuario nunca elige proveedores y no se muestran en `/configure`.** La página solo permite ajustar calidad, orden y límite, idiomas de audio (con filtros rápidos como latino, castellano o español en general) y formatos de vídeo directo (HLS/MP4).
-- **Fuentes públicas siempre activas (30 proveedores):** Knaben, Black Hole Bay, Torrents-CSV, ApiBay, **YTS**, **SolidTorrents**, **Bitsearch**, EZTV, TheRARBG (con espejo automático **TorrentGalaxy**), **BT4G**, **TorrentDownload**, **TorrentDownloads**, **LimeTorrents**, **YourBittorrent**, **TorrentFunk**, **Torrentela**, **RuTor**, Nyaa, nekoBT, **AnimeTosho**, **SubsPlease**, TokyoTosho, **AniRena**, **ACG.RIP**, **MejorTorrent**, **DivxTotal**, **EliteTorrent**, **HackTorrent**, **Pelispanda** y **PasateaTorrent**. Se consultan en paralelo; si una falla o no responde, las demás siguen entregando resultados.
+- **Fuentes públicas siempre activas (31 proveedores de torrents):** Knaben, Black Hole Bay, Torrents-CSV, ApiBay, **YTS**, **SolidTorrents**, **Bitsearch**, **Yggtorrent.my**, EZTV, TheRARBG (con espejo automático **TorrentGalaxy**), **BT4G**, **TorrentDownload**, **TorrentDownloads**, **LimeTorrents**, **YourBittorrent**, **TorrentFunk**, **Torrentela**, **RuTor**, Nyaa, nekoBT, **AnimeTosho**, **SubsPlease**, TokyoTosho, **AniRena**, **ACG.RIP**, **MejorTorrent**, **DivxTotal**, **EliteTorrent**, **HackTorrent**, **Pelispanda** y **PasateaTorrent**. Se consultan en paralelo; si una falla o no responde, las demás siguen entregando resultados.
 - **Fuentes activadas por el servidor:** si defines `TORZNAB_URL` (con `TORZNAB_API_KEY` opcional) se suma tu endpoint **Torznab**; si defines `TMDB_API_KEY` o `VIMEUS_VIEW_KEY` se suman los enlaces directos de VideoApp o Vimeus respectivamente, filtrados por los formatos HLS/MP4 elegidos.
 - **Compatibilidad con enlaces antiguos:** los tokens anteriores con `providers`, `direct` o `formats: []` siguen siendo válidos; se ignoran sus listas de proveedores y activan todas las fuentes actuales. Las claves y URLs privadas permanecen en el servidor y nunca se codifican en el enlace de Stremio.
+
+### Yggtorrent.my
+
+Se integra como fuente pública adicional en francés y multilingüe, sin cuenta. **No se trata del YggTorrent privado original**, cuyo cierre fue anunciado; no se ha verificado quién opera este dominio. Se consulta el buscador y hasta cuatro fichas por búsqueda, exclusivamente dentro de `www.yggtorrent.my`; se extraen magnets, se rechazan categorías ajenas, títulos o episodios incorrectos y para películas se exige el año. Se aplican los filtros habituales y no se inventan seeders ni audio español. Usa caché de 20 minutos (5 si está vacía), con separación mínima de 2 segundos. La disponibilidad y la procedencia de los archivos no están garantizadas.
 
 ### Internet Archive
 
