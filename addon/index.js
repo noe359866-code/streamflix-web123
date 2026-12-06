@@ -1,7 +1,20 @@
 import { getDirectStreams } from './direct.js';
+import {
+  PUBLIC_TRACKERS, createRequestGate, decodeXml, hashOf, htmlText, magnetUri, matches, normalize,
+  parseSize, text, trackers, urlWith, xmlAttribute, xmlNamespacedText, xmlText
+} from './common.js';
+import { querySpanish } from './spanish.js';
+
+export { matches, parseSize, createRequestGate } from './common.js';
+export { parseTorrent, selectVideoFile } from './torrent-file.js';
+export {
+  parseImdbSpanishTitles, parseMejorTorrentSearch, parseMejorTorrentDetail,
+  parseDivxTotalSearch, parseDivxTotalDetail, querySpanishDirect
+} from './spanish.js';
+
 const manifest = {
-  id: 'org.streamflix.torrents', version: '1.4.0', name: 'Torrent Pro',
-  description: 'Torrents y vídeo directo opcional en HLS y MP4.',
+  id: 'org.streamflix.torrents', version: '1.6.0', name: 'Torrent Pro',
+  description: 'Torrents en varios idiomas (incluido castellano y latino) y vídeo directo HLS/MP4 cuando el servidor lo habilita.',
   behaviorHints: { configurable: true, p2p: true },
   resources: ['stream'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: []
 };
@@ -10,7 +23,9 @@ const endpoints = {
   knaben: 'https://api.knaben.org/v1',
   blackhole: 'https://theblackholebay.lol/api/search',
   torrentscsv: 'https://torrents-csv.com/service/search',
-  apibay: 'https://apibay.org/q.php'
+  apibay: 'https://apibay.org/q.php',
+  tokyotosho: 'https://www.tokyotosho.info/rss.php',
+  nyaa: ['https://nyaa.si', 'https://nyaa.media']
 };
 
 async function json(fetcher, url, options = {}) {
@@ -18,78 +33,93 @@ async function json(fetcher, url, options = {}) {
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.json();
 }
-function urlWith(base, params) {
-  const url = new URL(base);
-  for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
-  return url.toString();
-}
-function hashOf(value) {
-  if (typeof value !== 'string') return null;
-  let hash = value.match(/^(?:[a-f\d]{40}|[a-z2-7]{32})$/i)?.[0];
-  if (!hash && value.startsWith('magnet:?')) {
-    try {
-      const xt = new URL(value).searchParams.getAll('xt').find(x => /^urn:btih:(?:[a-f\d]{40}|[a-z2-7]{32})$/i.test(x));
-      hash = xt?.slice(9);
-    } catch { return null; }
-  }
-  if (!hash) return null;
-  if (hash.length === 40) return hash.toLowerCase();
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  let bits = 0, buffer = 0, hex = '';
-  for (const c of hash.toUpperCase()) {
-    buffer = (buffer << 5) | alphabet.indexOf(c); bits += 5;
-    if (bits >= 8) { bits -= 8; hex += ((buffer >>> bits) & 255).toString(16).padStart(2, '0'); }
-  }
-  return hex;
-}
-function trackers(magnet) {
-  if (typeof magnet !== 'string' || !magnet.startsWith('magnet:?')) return [];
-  try {
-    return [...new Set(new URL(magnet).searchParams.getAll('tr').filter(tr => {
-      try { const u = new URL(tr); return ['udp:', 'http:', 'https:'].includes(u.protocol) && !!u.hostname && !u.username && !u.password && tr.length <= 512; } catch { return false; }
-    }).map(tr => `tracker:${tr}`))].slice(0, 30);
-  } catch { return []; }
-}
-function normalize(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
-function matches(title, name, type, season, episode, year) {
-  const normalizedTitle = normalize(title), normalizedName = normalize(name);
-  if (!normalizedTitle || !(` ${normalizedName} `.includes(` ${normalizedTitle} `))) return false;
-  if (type === 'series') {
-    const match = name.match(/\bS(\d{1,2})E(\d{1,3})(?!\d)/i) || name.match(/\b(\d{1,2})x(\d{1,3})(?!\d)/i);
-    // No fileIdx is available: reject multi-episode releases to avoid playing the wrong file.
-    if (/\bS\d{1,2}E\d{1,3}(?:E\d{1,3}|-E?\d{1,3})/i.test(name) || /\b\d{1,2}x\d{1,3}[-x]\d{1,3}/i.test(name)) return false;
-    return !!match && Number(match[1]) === season && Number(match[2]) === episode;
-  }
-  if (/\bS\d{1,2}(?:E\d{1,3})?\b/i.test(name)) return false;
-  const years = name.match(/\b(?:19|20)\d{2}\b/g);
-  return !year || !years || years.includes(String(year));
-}
+
+const LANGUAGE_BADGES = {
+  latino: '🇲🇽 Latino',
+  castellano: '🇪🇸 Castellano',
+  espanol: '🇪🇸 Español',
+  ingles: '🇬🇧 Inglés',
+  japones: '🇯🇵 Japonés'
+};
+const SPANISH_AUDIO = new Set(['latino', 'castellano', 'espanol']);
+
 function stream(item) {
   const infoHash = hashOf(item.hash) || hashOf(item.magnet);
   if (!infoHash) return null;
   const size = Number(item.size);
-  const details = [item.name, Number.isFinite(Number(item.seeders)) ? `👤 ${Number(item.seeders)}` : '', size > 0 ? `💾 ${(size / 1073741824).toFixed(2)} GB` : ''].filter(Boolean).join('\n');
+  const totalSize = Number(item.totalSize);
+  const detected = languagesOf(`${item.name || ''} ${item.languages || ''}`);
+  const badges = detected.filter(l => LANGUAGE_BADGES[l]).map(l => LANGUAGE_BADGES[l]);
+  const sizeLabel = size > 0
+    ? `💾 ${(size / 1073741824).toFixed(2)} GB${totalSize > size * 1.05 ? ` (pack ${(totalSize / 1073741824).toFixed(2)} GB)` : ''}`
+    : '';
+  const metaLine = [
+    badges.length ? `🔊 ${badges.join(' · ')}` : '',
+    item.source ? `⚡ ${item.source}` : '',
+    Number.isFinite(Number(item.seeders)) ? `👤 ${Number(item.seeders)}` : '',
+    sizeLabel
+  ].filter(Boolean).join('  |  ');
+  const details = [item.name, metaLine].filter(Boolean).join('\n');
   const sources = trackers(item.magnet);
-  return { name: 'Torrent Pro', title: details, infoHash, ...(sources.length ? { sources } : {}) };
+  const hasFileIdx = Number.isInteger(item.fileIdx) && item.fileIdx >= 0;
+  return {
+    name: 'Torrent Pro',
+    title: details,
+    infoHash,
+    ...(hasFileIdx ? { fileIdx: item.fileIdx } : {}),
+    ...(sources.length ? { sources } : {}),
+    _spanishAudio: detected.some(l => SPANISH_AUDIO.has(l))
+  };
 }
-export const defaults = { providers: ['knaben', 'blackhole', 'torrentscsv', 'apibay'], direct: [], formats: ['hls', 'mp4'], languages: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino', 'unknown'], qualities: ['2160p', '1080p', '720p', 'other'], sort: 'seeders', limit: 30 };
-const optionalProviders = ['torznab'];
-export function parseConfig(token) {
+
+export const defaults = {
+  providers: ['knaben', 'blackhole', 'torrentscsv', 'apibay', 'nyaa', 'tokyotosho', 'mejortorrent', 'divxtotal'],
+  direct: [],
+  formats: ['hls', 'mp4'],
+  languages: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino', 'unknown'],
+  qualities: ['2160p', '1080p', '720p', 'other'],
+  sort: 'seeders',
+  limit: 30
+};
+const KNOWN_PROVIDERS = [...defaults.providers, 'torznab'];
+
+function validTorznabUrl(raw) {
+  if (!raw) return null;
+  try {
+    const endpoint = new URL(String(raw).trim());
+    if (!['http:', 'https:'].includes(endpoint.protocol) || !endpoint.hostname || endpoint.username || endpoint.password) return null;
+    return endpoint;
+  } catch { return null; }
+}
+
+// Todas las fuentes integradas están siempre activas; las de servidor se suman solas al definir sus variables de entorno.
+export function serverProviders(env = process.env) {
+  return validTorznabUrl(env.TORZNAB_URL) ? [...defaults.providers, 'torznab'] : [...defaults.providers];
+}
+export function serverDirect() {
+  // getDirectStreams solo consulta VideoApp/Vimeus si existen TMDB_API_KEY / VIMEUS_VIEW_KEY en el servidor.
+  return ['videoapp', 'vimeus'];
+}
+export function serverConfig(env = process.env) {
+  return { ...defaults, providers: serverProviders(env), direct: serverDirect() };
+}
+
+export function parseConfig(token, env = process.env) {
   if (!token || token.length > 1024 || !/^[A-Za-z0-9_-]+$/.test(token)) return null;
   try {
     const c = JSON.parse(Buffer.from(token, 'base64url').toString('utf8'));
     if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
-    const providers = c.providers === undefined ? (Array.isArray(c.direct) && c.direct.length ? [] : [...defaults.providers]) : c.providers;
-    const direct = c.direct ?? [], formats = c.formats ?? defaults.formats;
+    const formats = Array.isArray(c.formats) && c.formats.length === 0 ? defaults.formats : (c.formats ?? defaults.formats);
     const qualities = c.qualities ?? defaults.qualities, sort = c.sort ?? defaults.sort;
     let languages = c.languages ?? defaults.languages;
     if (c.languageVersion !== undefined && c.languageVersion !== 2) return null;
     if (c.languageVersion === undefined && languages.includes('portugues') && !languages.includes('portugues-br')) languages = [...languages, 'portugues-br'];
     const validList = (list, allowed, empty = false) => Array.isArray(list) && (empty || list.length > 0) && list.every(x => allowed.includes(x)) && new Set(list).size === list.length;
-    if (!validList(providers, [...defaults.providers, ...optionalProviders, 'yts', 'solid'], true) || !validList(direct, ['videoapp', 'vimeus'], true) || !validList(formats, defaults.formats, !direct.length) || !validList(qualities, defaults.qualities) || !validList(languages, defaults.languages) || !['seeders', 'quality'].includes(sort) || !Number.isInteger(c.limit) || c.limit < 1 || c.limit > 100) return null;
-    const activeProviders = providers.filter(p => defaults.providers.includes(p) || optionalProviders.includes(p));
-    if (!activeProviders.length && !direct.length && !providers.some(p => p === 'yts' || p === 'solid')) return null;
-    return { providers: activeProviders, direct, formats, qualities, languages, sort, limit: c.limit };
+    // Los campos providers/direct de tokens antiguos solo se validan por forma: ya no restringen las fuentes del servidor.
+    if (c.providers !== undefined && !validList(c.providers, [...KNOWN_PROVIDERS, 'yts', 'solid'], true)) return null;
+    if (c.direct !== undefined && !validList(c.direct, ['videoapp', 'vimeus'], true)) return null;
+    if (!validList(formats, defaults.formats) || !validList(qualities, defaults.qualities) || !validList(languages, defaults.languages) || !['seeders', 'quality'].includes(sort) || !Number.isInteger(c.limit) || c.limit < 1 || c.limit > 100) return null;
+    return { providers: serverProviders(env), direct: serverDirect(), formats, qualities, languages, sort, limit: c.limit };
   } catch { return null; }
 }
 // Detecta etiquetas habituales sin confundir el idioma de subtítulos con el del audio.
@@ -180,20 +210,140 @@ function quality(item) {
   if (/\b720p\b/i.test(name)) return '720p';
   return 'other';
 }
-function decodeXml(value) {
-  return String(value || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/&#x([\da-f]+);/gi, (_, hex) => String.fromCodePoint(Number.parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, decimal) => String.fromCodePoint(Number(decimal)))
-    .replace(/&(amp|lt|gt|quot|apos);/g, (_, entity) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" })[entity]);
+const tokyoToshoGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 30 });
+const nyaaGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
+
+const NYAA_TRACKERS = [
+  'http://nyaa.tracker.wf:7777/announce',
+  ...PUBLIC_TRACKERS.slice(0, 4)
+];
+// Anime y Live Action subtitulados/raw; excluye AMV (1_1), Idol/PV (4_2), audio, libros, imágenes y software.
+// El nombre de categoría se verifica además para no admitir IDs equivalentes de Sukebei si se cambia el dominio.
+const NYAA_ALLOWED_CATEGORIES = new Set(['1_2', '1_3', '1_4', '4_1', '4_3', '4_4']);
+function nyaaCategoryAllowed(categoryId, categoryName) {
+  if (categoryId && !NYAA_ALLOWED_CATEGORIES.has(categoryId)) return false;
+  const cleaned = String(categoryName || '').replace(/^Category:\s*/i, '').trim();
+  if (cleaned) return /^(?:Anime|Live Action) - (?:English-translated|Non-English-translated|Raw)$/i.test(cleaned);
+  return NYAA_ALLOWED_CATEGORIES.has(categoryId);
 }
-function xmlText(xml, tag) {
-  const match = String(xml).match(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}\\s*>`, 'i'));
-  return match ? decodeXml(match[1]).trim() : '';
+function nyaaMagnet(hash, name) {
+  return magnetUri(hash, name, NYAA_TRACKERS);
 }
-function xmlAttribute(attributes, name) {
-  const match = String(attributes).match(new RegExp(`(?:^|\\s)${name}\\s*=\\s*(["'])(.*?)\\1`, 'i'));
-  return match ? decodeXml(match[2]) : '';
+export function parseNyaaRss(xml) {
+  if (!/<rss\b/i.test(xml)) throw new Error('Respuesta no RSS');
+  const items = [];
+  for (const [, block] of String(xml).matchAll(/<item\b[^>]*>([\s\S]*?)<\/item\s*>/gi)) {
+    const categoryId = xmlNamespacedText(block, 'categoryId');
+    const category = xmlNamespacedText(block, 'category');
+    if (!nyaaCategoryAllowed(categoryId, category)) continue;
+    const name = xmlText(block, 'title');
+    const rawMagnet = block.match(/magnet:\?[^\s"'<>]+/i)?.[0] || '';
+    const feedMagnet = decodeXml(rawMagnet);
+    const hash = hashOf(xmlNamespacedText(block, 'infoHash')) || hashOf(feedMagnet);
+    if (!name || !hash) continue;
+    const magnet = hashOf(feedMagnet) === hash ? feedMagnet : nyaaMagnet(hash, name);
+    const seeders = Math.max(0, Number(xmlNamespacedText(block, 'seeders')) || 0);
+    const size = parseSize(xmlNamespacedText(block, 'size'));
+    items.push({ source: 'Nyaa', name, hash, magnet, size, seeders });
+    if (items.length >= 75) break;
+  }
+  return items;
 }
+export function parseNyaaHtml(html) {
+  const items = [];
+  const rowPattern = /<tr\b[^>]*class=(["'])[^"']*\b(?:default|success|danger)\b[^"']*\1[^>]*>([\s\S]*?)<\/tr\s*>/gi;
+  for (const [, , row] of String(html).matchAll(rowPattern)) {
+    const cells = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td\s*>/gi)].map(match => match[1]);
+    if (cells.length < 7) continue;
+    const categoryId = cells[0].match(/[?&]c=(\d+_\d+)/i)?.[1] || '';
+    const category = decodeXml(cells[0].match(/\balt=(["'])(.*?)\1/i)?.[2] || '');
+    if (!nyaaCategoryAllowed(categoryId, category)) continue;
+    const titleLinks = [...cells[1].matchAll(/<a\b[^>]*href=(["'])[^"']*\/view\/\d+\1[^>]*>([\s\S]*?)<\/a\s*>/gi)];
+    const name = htmlText(titleLinks.at(-1)?.[2] || '');
+    const magnet = decodeXml(cells[2].match(/href=(["'])(magnet:\?[^"']+)\1/i)?.[2] || '');
+    const hash = hashOf(magnet);
+    if (!name || !hash) continue;
+    const size = parseSize(htmlText(cells[3]));
+    const seeders = Math.max(0, Number(htmlText(cells[5])) || 0);
+    items.push({ source: 'Nyaa', name, hash, magnet, size, seeders });
+    if (items.length >= 75) break;
+  }
+  return items;
+}
+function nyaaBaseUrls() {
+  const configured = process.env.NYAA_BASE_URL?.trim();
+  const bases = [];
+  for (const candidate of configured ? [configured] : endpoints.nyaa) {
+    try {
+      const url = new URL(candidate);
+      if (url.protocol === 'https:' && !url.username && !url.password && !bases.includes(url.origin)) bases.push(url.origin);
+    } catch { /* ignorar dominio inválido */ }
+  }
+  return bases;
+}
+const NYAA_COOLDOWN_MS = 10 * 60_000;
+const nyaaCooldownUntil = new Map();
+const isAntiBotChallenge = body => /ddos-guard|just a moment|cf-chl|checking your browser/i.test(String(body).slice(0, 5000));
+async function queryNyaaBase(fetcher, base, query, timeoutMs) {
+  // 1) RSS: nyaa.si incluye <nyaa:infoHash>; un <rss> sin <item> es una búsqueda válida sin resultados.
+  try {
+    const xml = await text(fetcher, urlWith(`${base}/`, { page: 'rss', q: query, c: '0_0', f: '0' }), 'application/xml, text/xml;q=0.9, */*;q=0.8', timeoutMs);
+    if (isAntiBotChallenge(xml)) return null; // Desafío anti-bot en este dominio: saltar directo al siguiente.
+    const items = parseNyaaRss(xml);
+    const completeFeed = !/<item\b/i.test(xml) || /<(?:[\w.-]+:)?infohash\b/i.test(xml) || /magnet:\?/i.test(xml);
+    if (completeFeed) return items;
+    // Proxies como nyaa.media publican <item> sin infoHash: continuar con la tabla HTML.
+  } catch { /* probar HTML y luego el siguiente dominio */ }
+  // 2) HTML: expone magnets con trackers incluso en proxies que recortan el RSS.
+  try {
+    const html = await text(fetcher, urlWith(`${base}/`, { q: query, c: '0_0', f: '0', s: 'seeders', o: 'desc' }), 'text/html, */*;q=0.8', timeoutMs);
+    if (!/<table\b/i.test(html) || isAntiBotChallenge(html)) return null;
+    return parseNyaaHtml(html);
+  } catch { return null; }
+}
+async function queryNyaa(fetcher, query, trackHealth = false) {
+  const all = nyaaBaseUrls();
+  const now = Date.now();
+  const bases = all.filter(base => !trackHealth || (nyaaCooldownUntil.get(base) || 0) <= now);
+  if (trackHealth && all.length && !bases.length) return []; // Todos en pausa: no repetir timeouts hasta que venza el cooldown.
+  for (const base of bases.length ? bases : all) {
+    const result = await queryNyaaBase(fetcher, base, query, trackHealth ? 5000 : 8000);
+    if (result !== null) {
+      if (trackHealth) nyaaCooldownUntil.delete(base);
+      return result;
+    }
+    if (trackHealth) nyaaCooldownUntil.set(base, Date.now() + NYAA_COOLDOWN_MS);
+  }
+  return [];
+}
+
+// Solo Anime (1), Raws (7), Drama (8) y Non-English (10); nunca Hentai (4, 12-14), JAV (15) ni packs Batch (11).
+const TOKYOTOSHO_ALLOWED_CATEGORIES = new Set(['anime', 'raws', 'drama', 'non-english']);
+export function parseTokyoToshoRss(xml) {
+  if (!/<rss\b/i.test(xml)) throw new Error('Respuesta no RSS');
+  const items = [];
+  for (const [, block] of String(xml).matchAll(/<item\b[^>]*>([\s\S]*?)<\/item\s*>/gi)) {
+    const category = xmlText(block, 'category').toLowerCase();
+    if (!TOKYOTOSHO_ALLOWED_CATEGORIES.has(category)) continue;
+    const name = xmlText(block, 'title');
+    const magnet = decodeXml(block.match(/magnet:\?[^\s"'<>]+/i)?.[0] || '');
+    const hash = hashOf(magnet);
+    if (!name || !hash) continue;
+    const description = xmlText(block, 'description');
+    const size = parseSize(description.match(/\bSize:\s*(\d[\d.,]*\s*(?:[KMGT]i?B|Bytes?))/i)?.[1] || '');
+    // El RSS de TokyoTosho no publica seeders: se deja undefined para no mostrar un "👤 0" engañoso.
+    items.push({ source: 'TokyoTosho', name, hash, magnet, size });
+    if (items.length >= 50) break;
+  }
+  return items;
+}
+async function queryTokyoTosho(fetcher, query) {
+  const url = urlWith(endpoints.tokyotosho, { filter: '1,7,8,10', magnet: '1', terms: query });
+  // TokyoTosho responde HTTP 500 cuando la búsqueda no tiene resultados; text() lanza y el llamador devuelve [].
+  const xml = await text(fetcher, url, 'application/xml, text/xml;q=0.9, */*;q=0.8');
+  return parseTokyoToshoRss(xml);
+}
+
 function parseTorznabItems(xml) {
   const items = [];
   for (const [, block] of String(xml).matchAll(/<item\b[^>]*>([\s\S]*?)<\/item\s*>/gi)) {
@@ -212,17 +362,14 @@ function parseTorznabItems(xml) {
     const size = Number(xmlText(block, 'size') || values('size')[0]);
     const name = xmlText(block, 'title');
     if (!name || (!hashMatch && !hashOf(magnet))) continue;
-    items.push({ name, hash: hashMatch?.[1] || undefined, magnet: magnet || undefined, size, seeders, languages: values('language').map(language => `[${language}]`).join(' ') });
+    items.push({ source: 'Torznab', name, hash: hashMatch?.[1] || undefined, magnet: magnet || undefined, size, seeders, languages: values('language').map(language => `[${language}]`).join(' ') });
     if (items.length >= 100) break;
   }
   return items;
 }
-async function fetchTorznab(fetcher, type, imdb, meta, season, episode) {
-  const configuredUrl = process.env.TORZNAB_URL?.trim();
-  if (!configuredUrl) return [];
-  let endpoint;
-  try { endpoint = new URL(configuredUrl); } catch { return []; }
-  if (!['http:', 'https:'].includes(endpoint.protocol) || !endpoint.hostname || endpoint.username || endpoint.password) return [];
+async function fetchTorznab(fetcher, type, imdb, meta, season, episode, env = process.env) {
+  const endpoint = validTorznabUrl(env.TORZNAB_URL);
+  if (!endpoint) return [];
   const params = {
     t: type === 'series' ? 'tvsearch' : 'movie',
     q: meta.name,
@@ -232,7 +379,7 @@ async function fetchTorznab(fetcher, type, imdb, meta, season, episode) {
   };
   if (meta.year) params.year = String(meta.year);
   if (type === 'series') { params.season = String(season); params.ep = String(episode); }
-  if (process.env.TORZNAB_API_KEY) params.apikey = process.env.TORZNAB_API_KEY;
+  if (env.TORZNAB_API_KEY) params.apikey = env.TORZNAB_API_KEY;
   const response = await fetcher(urlWith(endpoint.toString(), params), {
     signal: AbortSignal.timeout(8000),
     headers: { Accept: 'application/xml, text/xml;q=0.9, */*;q=0.8' }
@@ -244,6 +391,14 @@ async function fetchTorznab(fetcher, type, imdb, meta, season, episode) {
 }
 async function sources(fetcher, type, imdb, meta, season, episode, config) {
   const query = type === 'series' ? `${meta.name} S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}` : meta.name;
+  const cleanName = String(meta.name || '').replace(/['’ʼ`´]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const rssQuery = type === 'series' ? `${cleanName || meta.name} S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}` : (cleanName || meta.name);
+  const activeProviders = Array.isArray(config.providers) ? config.providers : [];
+  let spanishPromise;
+  const spanishItems = providerKey => {
+    spanishPromise ??= querySpanish(fetcher, { type, imdb, meta, season, episode, providers: activeProviders.filter(p => p === 'mejortorrent' || p === 'divxtotal') });
+    return spanishPromise.then(list => list.filter(item => item.provider === providerKey));
+  };
   const providers = {
     knaben: async () => {
       const data = await json(fetcher, endpoints.knaben, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, search_type: '100%', search_field: 'title', order_by: 'seeders', order_direction: 'desc', size: 100, hide_unsafe: true, hide_xxx: true }) });
@@ -267,37 +422,68 @@ async function sources(fetcher, type, imdb, meta, season, episode, config) {
         magnet: t.magnet || t.magnet_url, size: t.size_bytes ?? t.size, seeders: t.seeders ?? t.seeds
       }));
     },
+    nyaa: () => {
+      const live = fetcher === fetch;
+      const task = () => queryNyaa(fetcher, rssQuery, live);
+      return live ? nyaaGate(rssQuery, task) : task();
+    },
+    tokyotosho: () => {
+      const task = () => queryTokyoTosho(fetcher, rssQuery);
+      return fetcher === fetch ? tokyoToshoGate(rssQuery, task) : task();
+    },
+    mejortorrent: () => spanishItems('mejortorrent'),
+    divxtotal: () => spanishItems('divxtotal'),
     torznab: async () => fetchTorznab(fetcher, type, imdb, meta, season, episode)
   };
-  const results = await Promise.allSettled(config.providers.map(p => providers[p]()));
+  const results = await Promise.allSettled(activeProviders.filter(p => providers[p]).map(p => providers[p]()));
   const seen = new Set();
   const items = results.flatMap(r => r.status === 'fulfilled' ? r.value : [])
-    .filter(t => matches(meta.name, t.name || '', type, season, episode, meta.year) && config.qualities.includes(quality(t)) && languagesOf(`${t.name || ''} ${t.languages || ''}`, meta.name).some(language => (config.languages || defaults.languages).includes(language)));
+    .filter(t => (t.verified || matches(meta.name, t.name || '', type, season, episode, meta.year)) && config.qualities.includes(quality(t)) && languagesOf(`${t.name || ''} ${t.languages || ''}`, meta.name).some(language => (config.languages || defaults.languages).includes(language)));
   const rank = { '2160p': 3, '1080p': 2, '720p': 1, other: 0 };
   items.sort((a, b) => config.sort === 'quality' ? rank[quality(b)] - rank[quality(a)] || (Number(b.seeders) || 0) - (Number(a.seeders) || 0) : (Number(b.seeders) || 0) - (Number(a.seeders) || 0));
-  return items.map(stream).filter(s => s && !seen.has(s.infoHash) && seen.add(s.infoHash)).slice(0, config.limit);
+  const streams = items.map(stream).filter(s => s && !seen.has(s.infoHash) && seen.add(s.infoHash));
+  if (streams.length <= config.limit) return streams.map(stripInternal);
+  // Los indexadores en castellano/latino no publican seeders: reservamos hasta 1/3 del cupo para que no queden ocultos tras el doblaje en inglés.
+  const spanish = streams.filter(s => s._spanishAudio);
+  if (!spanish.length || config.limit < 3) return streams.slice(0, config.limit).map(stripInternal);
+  const topSpanish = spanish.slice(0, Math.min(spanish.length, Math.ceil(config.limit / 3)));
+  const reserved = new Set(topSpanish);
+  const picked = [...streams.slice(0, config.limit)];
+  const missing = topSpanish.filter(s => !picked.includes(s));
+  for (const s of missing) {
+    for (let i = picked.length - 1; i >= 0; i--) {
+      if (!reserved.has(picked[i]) && !picked[i]._spanishAudio) { reserved.add(s); picked[i] = s; break; }
+    }
+  }
+  return picked.map(stripInternal);
 }
-export async function getStreams(type, id, fetcher = fetch, config = defaults) {
+function stripInternal({ _spanishAudio, ...streamObject }) {
+  return streamObject;
+}
+export async function getStreams(type, id, fetcher = fetch, config) {
   const match = String(id).match(/^(tt\d+)(?::(\d+):(\d+))?$/);
   if (!match || !['movie', 'series'].includes(type) || (type === 'series' && (!match[2] || !match[3] || +match[2] > 999 || +match[3] > 999 || +match[3] < 1)) || (type === 'movie' && match[2])) return [];
+  const activeConfig = config
+    ? { ...config, providers: config.providers ?? serverProviders(), direct: config.direct ?? [], qualities: config.qualities ?? defaults.qualities, languages: config.languages ?? defaults.languages, sort: config.sort ?? defaults.sort, limit: config.limit ?? defaults.limit, formats: config.formats ?? defaults.formats }
+    : serverConfig();
   const season = Number(match[2]), episode = Number(match[3]);
-  const direct = getDirectStreams(type, match[1], season, episode, config, fetcher);
+  const direct = getDirectStreams(type, match[1], season, episode, activeConfig, fetcher);
   const torrents = (async () => {
-    if (!config.providers.length) return [];
+    if (!activeConfig.providers.length) return [];
     try {
       const data = await json(fetcher, `https://v3-cinemeta.strem.io/meta/${type}/${match[1]}.json`);
       const meta = data.meta;
       if (!meta?.name) return [];
       meta.year = Number(meta.year || String(meta.releaseInfo || '').match(/\d{4}/)?.[0]) || undefined;
-      return await sources(fetcher, type, match[1], meta, season, episode, config);
+      return await sources(fetcher, type, match[1], meta, season, episode, activeConfig);
     } catch { return []; }
   })();
   const [torrentStreams, directStreams] = await Promise.all([torrents, direct]);
-  // Reserve room for both kinds when a user enables direct video.
+  // Reserve room for both kinds when direct video is available on the server.
   const combined = [...torrentStreams, ...directStreams];
-  if (torrentStreams.length && directStreams.length && config.limit > 1 && torrentStreams.length >= config.limit) {
-    return [...torrentStreams.slice(0, config.limit - 1), directStreams[0]];
+  if (torrentStreams.length && directStreams.length && activeConfig.limit > 1 && torrentStreams.length >= activeConfig.limit) {
+    return [...torrentStreams.slice(0, activeConfig.limit - 1), directStreams[0]];
   }
-  return combined.slice(0, config.limit);
+  return combined.slice(0, activeConfig.limit);
 }
-export { manifest, matches };
+export { manifest };

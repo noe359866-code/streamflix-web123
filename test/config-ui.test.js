@@ -3,11 +3,24 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { JSDOM, VirtualConsole } from 'jsdom';
+import { parseTorrent } from '../addon/torrent-file.js';
+import { makeTorrent } from '../scripts/torrent-fixture.mjs';
 
-// Start a real HTTP server with deterministic upstream fixtures.
-test('configuración desde la página hasta streams y reapertura', async () => {
+const mejorMovieHash = parseTorrent(makeTorrent({ name: 'Ejemplo (2020) [BluRay 1080p][Latino]', length: 2 * 1024 ** 3 })).infoHash;
+const divxMovieHash = parseTorrent(makeTorrent({ name: 'Ejemplo (2020) [Castellano].mkv', length: 1500 * 1024 ** 2 })).infoHash;
+const mejorSeriesHash = parseTorrent(makeTorrent({
+  name: 'Ejemplo - 1 Temporada [1080p][Castellano][Latino]',
+  files: [
+    { path: 'Ejemplo S01E01 1080p.mkv', length: 900 * 1024 ** 2 },
+    { path: 'Ejemplo S01E02 1080p.mkv', length: 1100 * 1024 ** 2 }
+  ]
+})).infoHash;
+
+test('configuración sin proveedores visibles: todas las fuentes activas, filtros y reapertura', async () => {
   const port = 18984, origin = `http://127.0.0.1:${port}`;
-  const child = spawn(process.execPath, ['--import', './scripts/mock-upstreams.mjs', 'server.js'], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', VIMEUS_VIEW_KEY: 'test', TORZNAB_URL: '', TORZNAB_API_KEY: '' }, stdio: 'ignore' });
+  const env = { ...process.env, PORT: String(port), HOST: '127.0.0.1', VIMEUS_VIEW_KEY: 'test', TORZNAB_URL: 'https://torznab.mock/api', TORZNAB_API_KEY: 'server-secret' };
+  delete env.TMDB_API_KEY;
+  const child = spawn(process.execPath, ['--import', './scripts/mock-upstreams.mjs', 'server.js'], { env, stdio: 'ignore' });
   let dom, restored, legacy;
   try {
     let ready = false;
@@ -19,30 +32,58 @@ test('configuración desde la página hasta streams y reapertura', async () => {
     dom = new JSDOM(html, { url: `${origin}/configure`, runScripts: 'dangerously', virtualConsole: console });
     const { document, Event } = dom.window;
     const change = (selector, prop, value) => { const el = document.querySelector(selector); el[prop] = value; el.dispatchEvent(new Event('change', { bubbles: true })); };
+
+    // Ningún proveedor se muestra ni se puede elegir; el enlace es válido desde el primer render.
+    assert.equal(document.querySelectorAll('[name="providers"], [name="direct"]').length, 0);
+    assert.doesNotMatch(html, /knaben|black hole|torrents-csv|apibay|nyaa|tokyotosho|torznab|mejortorrent|divxtotal|videoapp|vimeus|TORZNAB_URL|TMDB_API_KEY|VIMEUS_VIEW_KEY/i);
+    assert.equal(document.querySelector('#copy').disabled, false);
+    assert.ok(document.querySelector('#install').getAttribute('href').startsWith('stremio://'));
+    const initialUrl = document.querySelector('#url').textContent;
+    const initialToken = new URL(initialUrl).pathname.split('/')[1];
+    const initialConfig = JSON.parse(Buffer.from(initialToken, 'base64url').toString());
+    assert.equal('providers' in initialConfig, false);
+    assert.equal('direct' in initialConfig, false);
+    assert.equal(initialConfig.languageVersion, 2);
+
     for (const language of ['frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino']) {
       assert.ok(document.querySelector(`[name="languages"][value="${language}"]`), `falta la opción ${language}`);
       assert.ok([...document.querySelector('#language-preset').options].some(option => option.value === language), `falta el filtro rápido ${language}`);
     }
-    assert.ok(document.querySelector('[name="providers"][value="torznab"]'));
-    assert.equal(document.querySelector('[name="providers"][value="torznab"]').checked, false);
+
+    // Sin tocar proveedores, la instalación por defecto consulta todas las fuentes (públicas, españolas, Torznab y directo con clave).
+    let res = await fetch(initialUrl.replace('/manifest.json', '/stream/movie/tt123.json'));
+    let data = await res.json();
+    const hashes = new Set(data.streams.filter(s => s.infoHash).map(s => s.infoHash));
+    for (const expected of [
+      'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', // Knaben
+      'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', // Nyaa
+      '6383139c533b515314c7bb5a6933ccc4899f0825', // TokyoTosho
+      'ffffffffffffffffffffffffffffffffffffffff', // Torznab automático
+      mejorMovieHash, // MejorTorrent (título traducido vía AKA IMDb)
+      divxMovieHash // DivxTotal (.torrent decodificado)
+    ]) assert.ok(hashes.has(expected), `falta el stream ${expected}`);
+    assert.ok(data.streams.some(s => s.url === 'https://cdn.example/video.m3u8'));
+    assert.ok(data.streams.some(s => s.url === 'https://cdn.example/video.mp4'));
+    assert.ok(data.streams.every(s => !JSON.stringify(s).includes('server-secret')));
+
+    // Packs de temporada en español: se fija el fileIdx real del episodio dentro del .torrent.
+    res = await fetch(`${origin}/stream/series/tt123:1:2.json`);
+    data = await res.json();
+    const packed = data.streams.find(s => s.infoHash === mejorSeriesHash);
+    assert.ok(packed, 'debe resolver el episodio dentro del pack de MejorTorrent');
+    assert.equal(packed.fileIdx, 1);
+    assert.match(packed.title, /1\.07 GB \(pack 1\.95 GB\)/);
+    assert.match(packed.title, /🇲🇽 Latino/);
+    assert.match(packed.title, /🇪🇸 Castellano/);
+
     change('#language-preset', 'value', 'frances');
     assert.equal(document.querySelector('[name="languages"][value="frances"]').checked, true);
     assert.equal(document.querySelector('[name="languages"][value="ingles"]').checked, false);
-    assert.equal(document.querySelector('#language-preset').value, 'frances');
     const frenchManifestUrl = document.querySelector('#url').textContent;
-    let res = await fetch(frenchManifestUrl.replace('/manifest.json', '/stream/movie/tt123.json'));
+    res = await fetch(frenchManifestUrl.replace('/manifest.json', '/stream/movie/tt123.json'));
     assert.equal((await res.json()).streams.filter(stream => stream.infoHash).length, 0);
-    change('#language-preset', 'value', 'portugues-br');
-    assert.equal(document.querySelector('[name="languages"][value="portugues-br"]').checked, true);
-    assert.equal(document.querySelector('[name="languages"][value="portugues"]').checked, false);
-    assert.equal(document.querySelector('#language-preset').value, 'portugues-br');
-    change('[name="providers"][value="torznab"]', 'checked', true);
+
     change('#language-preset', 'value', 'latino');
-    assert.equal(document.querySelector('[name="languages"][value="latino"]').checked, true);
-    assert.equal(document.querySelector('[name="languages"][value="ingles"]').checked, false);
-    assert.equal(document.querySelector('#language-preset').value, 'latino');
-    assert.equal(document.querySelector('[name="direct"][value="vimeus"]').checked, false);
-    change('[name="direct"][value="vimeus"]', 'checked', true);
     change('[name="formats"][value="mp4"]', 'checked', false);
     change('#limit', 'value', '10');
     const manifestUrl = document.querySelector('#url').textContent;
@@ -50,45 +91,56 @@ test('configuración desde la página hasta streams y reapertura', async () => {
     const configToken = new URL(manifestUrl).pathname.split('/')[1];
     const encodedConfig = JSON.parse(Buffer.from(configToken, 'base64url').toString());
     assert.deepEqual(encodedConfig.languages, ['latino']);
+    assert.deepEqual(encodedConfig.formats, ['hls']);
     assert.equal(encodedConfig.languageVersion, 2);
-    assert.ok(encodedConfig.providers.includes('torznab'));
-    assert.equal(JSON.stringify(encodedConfig).includes('TORZNAB_API_KEY'), false);
+    assert.equal('providers' in encodedConfig, false);
     assert.equal(document.querySelector('#install').getAttribute('href'), manifestUrl.replace(/^http:/, 'stremio:'));
+
     res = await fetch(manifestUrl); assert.equal(res.status, 200);
     assert.equal((await res.json()).name, 'Torrent Pro');
     res = await fetch(manifestUrl.replace('/manifest.json', '/stream/movie/tt123.json'));
-    const data = await res.json();
-    assert.ok(data.streams.some(s => s.infoHash === 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'));
+    data = await res.json();
+    const latinoHashes = new Set(data.streams.filter(s => s.infoHash).map(s => s.infoHash));
+    assert.ok(latinoHashes.has('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'));
+    assert.ok(latinoHashes.has('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'));
+    assert.ok(latinoHashes.has('6383139c533b515314c7bb5a6933ccc4899f0825'));
+    assert.ok(latinoHashes.has(mejorMovieHash));
+    assert.equal(latinoHashes.has(divxMovieHash), false, 'el doblaje solo castellano no debe pasar el filtro latino');
     assert.ok(data.streams.some(s => s.url === 'https://cdn.example/video.m3u8'));
     assert.ok(data.streams.every(s => !s.url || !s.url.endsWith('.mp4')));
+
     const configureUrl = manifestUrl.replace('/manifest.json', '/configure');
     restored = new JSDOM(await (await fetch(configureUrl)).text(), { url: configureUrl, runScripts: 'dangerously', virtualConsole: console });
-    assert.equal(restored.window.document.querySelector('[name="direct"][value="videoapp"]').checked, false);
-    assert.equal(restored.window.document.querySelector('[name="providers"][value="torznab"]').checked, true);
     assert.equal(restored.window.document.querySelector('[name="languages"][value="latino"]').checked, true);
     assert.equal(restored.window.document.querySelector('[name="languages"][value="ingles"]').checked, false);
     assert.equal(restored.window.document.querySelector('[name="formats"][value="mp4"]').checked, false);
     assert.equal(restored.window.document.querySelector('#limit').value, '10');
     assert.equal(restored.window.document.querySelector('#url').textContent, manifestUrl);
-    const legacyConfig = { providers: ['knaben'], qualities: ['1080p'], languages: ['portugues'], sort: 'seeders', limit: 10 };
+
+    // Un token antiguo con providers: ['blackhole'] ya no limita fuentes; otro token previo a v2 migra portugués de Brasil en la UI.
+    const legacyConfig = { providers: ['blackhole'], direct: [], qualities: ['1080p'], languages: ['latino'], sort: 'seeders', limit: 10, languageVersion: 2 };
     const legacyToken = Buffer.from(JSON.stringify(legacyConfig)).toString('base64url');
-    const legacyUrl = `${origin}/${legacyToken}/configure`;
+    const legacyPtToken = Buffer.from(JSON.stringify({ ...legacyConfig, languages: ['portugues'], languageVersion: undefined })).toString('base64url');
+    const legacyUrl = `${origin}/${legacyPtToken}/configure`;
     legacy = new JSDOM(await (await fetch(legacyUrl)).text(), { url: legacyUrl, runScripts: 'dangerously', virtualConsole: console });
     assert.equal(legacy.window.document.querySelector('[name="languages"][value="portugues"]').checked, true);
     assert.equal(legacy.window.document.querySelector('[name="languages"][value="portugues-br"]').checked, true);
     const migratedToken = new URL(legacy.window.document.querySelector('#url').textContent).pathname.split('/')[1];
     const migratedConfig = JSON.parse(Buffer.from(migratedToken, 'base64url').toString());
     assert.deepEqual(migratedConfig.languages, ['portugues', 'portugues-br']);
-    assert.equal(migratedConfig.languageVersion, 2);
-    change('[name="direct"][value="vimeus"]', 'checked', false);
-    change('[name="providers"][value="knaben"]', 'checked', false);
-    change('[name="providers"][value="blackhole"]', 'checked', false);
-    change('[name="providers"][value="torrentscsv"]', 'checked', false);
-    change('[name="providers"][value="apibay"]', 'checked', false);
-    change('[name="providers"][value="torznab"]', 'checked', false);
+    assert.equal('providers' in migratedConfig, false);
+    const legacyStreams = await (await fetch(`${origin}/${legacyToken}/stream/movie/tt123.json`)).json();
+    // qualities: ['1080p'] filtra resoluciones desconocidas pero consulta todas las fuentes activas.
+    assert.ok(legacyStreams.streams.some(s => s.infoHash === 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'));
+
+    // Validación de filtros: sin idiomas no se genera enlace; basta restaurar el preset para reactivarlo.
+    for (const input of document.querySelectorAll('[name="languages"]')) { input.checked = false; }
+    document.querySelector('[name="languages"][value="latino"]').dispatchEvent(new Event('change', { bubbles: true }));
     assert.equal(document.querySelector('#copy').disabled, true);
     assert.equal(document.querySelector('#install').hasAttribute('href'), false);
-    assert.match(document.querySelector('#status').textContent, /Elige|Selecciona/i);
+    assert.match(document.querySelector('#status').textContent, /Elige al menos/);
+    change('#language-preset', 'value', 'all');
+    assert.equal(document.querySelector('#copy').disabled, false);
     assert.deepEqual(errors, []);
   } finally { dom?.window.close(); restored?.window.close(); legacy?.window.close(); child.kill(); }
 });

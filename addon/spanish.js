@@ -1,0 +1,548 @@
+import {
+  createRequestGate, decodeXml, htmlHref, htmlText, normalize, parseSize, text, urlWith
+} from './common.js';
+import { readTorrent, selectVideoFile } from './torrent-file.js';
+
+const MEJORTORRENT_BASES = [
+  'https://www48.mejortorrent.eu',
+  'https://www47.mejortorrent.eu',
+  'https://www46.mejortorrent.eu',
+  'https://www45.mejortorrent.eu'
+];
+const DIVXTOTAL_BASES = [
+  'https://divxtotal.foo',
+  'https://www.divxtotal.ms',
+  'https://www.divxtotal.fi'
+];
+const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const COOLDOWN_MS = 10 * 60_000;
+const MAX_SEARCH_QUERIES = 3;
+const MAX_DETAILS_PER_SITE = 4;
+const MAX_TORRENTS_PER_SITE = 4;
+
+const SPANISH_COUNTRIES = new Set([
+  'ES', 'MX', 'AR', 'CO', 'CL', 'PE', 'VE', 'UY', 'BO', 'PY', 'EC',
+  'GT', 'CR', 'PA', 'DO', 'HN', 'NI', 'SV', 'PR', 'CU'
+]);
+
+function createObjectCache({ maxEntries }) {
+  const cache = new Map();
+  const inflight = new Map();
+  return (key, ttlMs, errorTtlMs, task) => {
+    const hit = cache.get(key);
+    if (hit && hit.expires > Date.now()) return Promise.resolve(hit.value);
+    if (hit) cache.delete(key);
+    if (inflight.has(key)) return inflight.get(key);
+    const pending = (async () => {
+      try {
+        const value = await task();
+        if (cache.size >= maxEntries) cache.delete(cache.keys().next().value);
+        cache.set(key, { value, expires: Date.now() + ttlMs });
+        return value;
+      } catch {
+        const fallback = null;
+        if (cache.size >= maxEntries) cache.delete(cache.keys().next().value);
+        cache.set(key, { value: fallback, expires: Date.now() + errorTtlMs });
+        return fallback;
+      } finally {
+        inflight.delete(key);
+      }
+    })();
+    inflight.set(key, pending);
+    return pending;
+  };
+}
+
+const akaCache = createObjectCache({ maxEntries: 500 });
+const torrentCache = createObjectCache({ maxEntries: 300 });
+const spanishGate = createRequestGate({ ttlMs: 30 * 60_000, emptyTtlMs: 10 * 60_000, minIntervalMs: 1000, maxEntries: 200 });
+
+function httpsBases(configured, fallbacks) {
+  const bases = [];
+  for (const candidate of configured ? [configured] : fallbacks) {
+    try {
+      const url = new URL(candidate);
+      if (url.protocol === 'https:' && !url.username && !url.password && !url.port && !bases.includes(url.origin)) bases.push(url.origin);
+    } catch { /* dominio inválido */ }
+  }
+  return bases;
+}
+
+// Extrae títulos alternativos en España y Latinoamérica del JSON __NEXT_DATA__ público de IMDb.
+export function parseImdbSpanishTitles(html) {
+  const match = String(html || '').match(/<script\b[^>]*\bid=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script\s*>/i);
+  if (!match || match[1].length > 1_800_000) return { originalTitle: '', spanishTitles: [] };
+  let data;
+  try { data = JSON.parse(match[1]); } catch { return { originalTitle: '', spanishTitles: [] }; }
+  const titleData = data?.props?.pageProps?.contentData?.data?.title;
+  if (!titleData || typeof titleData !== 'object') return { originalTitle: '', spanishTitles: [] };
+  const originalTitle = String(titleData.originalTitleText?.text || '').trim();
+  const prioritized = [];
+  const others = [];
+  const edges = Array.isArray(titleData.akas?.edges) ? titleData.akas.edges : [];
+  for (const edge of edges.slice(0, 300)) {
+    const node = edge?.node;
+    if (!node || typeof node !== 'object') continue;
+    const title = String(node.text || node.displayableProperty?.value?.plainText || '').trim();
+    if (title.length < 2 || title.length > 140) continue;
+    const country = String(node.country?.id || '').toUpperCase();
+    const language = String(node.language?.id || '').toLowerCase();
+    if (language && language !== 'es') continue;
+    if (!language && !SPANISH_COUNTRIES.has(country)) continue;
+    const qualifiers = JSON.stringify([node.attributes || '', node.displayableProperty?.qualifiersInMarkdownList || '']);
+    if (/working title|festival|literal title|bootleg/i.test(qualifiers)) continue;
+    if (country === 'ES' || country === 'MX' || language === 'es') prioritized.push(title);
+    else others.push(title);
+  }
+  const seen = new Set();
+  const spanishTitles = [];
+  for (const title of [...prioritized, ...others]) {
+    const key = normalize(title);
+    if (!key || seen.has(key) || (originalTitle && key === normalize(originalTitle))) continue;
+    seen.add(key);
+    spanishTitles.push(title);
+    if (spanishTitles.length >= 6) break;
+  }
+  return { originalTitle, spanishTitles };
+}
+
+async function loadTitleCandidates(fetcher, imdb, meta) {
+  const url = `https://www.imdb.com/title/${imdb}/releaseinfo/`;
+  const task = async () => {
+    const html = await text(fetcher, url, 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8', 3500, {
+      'Accept-Language': 'es-ES,es;q=0.9,en;q=0.8',
+      'User-Agent': BROWSER_UA
+    });
+    return parseImdbSpanishTitles(html);
+  };
+  const parsed = fetcher === fetch
+    ? await akaCache(imdb, 24 * 3_600_000, 30 * 60_000, task)
+    : await task().catch(() => null);
+  const titles = [];
+  const seen = new Set();
+  for (const candidate of [meta.name, parsed?.originalTitle, ...(parsed?.spanishTitles || [])]) {
+    const clean = String(candidate || '').trim();
+    const key = normalize(clean);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    titles.push(clean);
+    if (titles.length >= 4) break;
+  }
+  return titles;
+}
+
+function resolveSameSite(rawHref, base, { torrentOnly = false } = {}) {
+  if (!rawHref) return null;
+  let url;
+  try { url = new URL(decodeXml(rawHref), base); } catch { return null; }
+  if (url.protocol === 'http:' && url.hostname === new URL(base).hostname) url.protocol = 'https:';
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
+  const stripWww = hostname => hostname.replace(/^www\d*\./i, '').replace(/^www\./i, '');
+  if (stripWww(url.hostname) !== stripWww(new URL(base).hostname)) return null;
+  if (torrentOnly && !/\.torrent$/i.test(url.pathname)) return null;
+  return url;
+}
+
+function stripEditionTags(title) {
+  return String(title || '')
+    .replace(/\[(?:4K|2160p|1080p|720p|UHD|HDR10?\+?|HDR|DV|3D|SBS|MicroHD|BDremux|BluRay|HDTV|DVDRip|HDRip|WEB-?DL|WEBRip)[^\]]*\]/gi, ' ')
+    .replace(/\((?:4K(?:-UHD)?|2160p|1080p|720p|Trial[^)]*|DUAL|Extendida|V\.\s*Extendida|Edici[oó]n[^)]*|HD-CAM|DVD\s*R\d|DVD9|DVD5|PAL|NTSC|Español|Castellano|Latino|Subtitulado|Subs?\.?\s*Integrados)\)/gi, ' ')
+    .replace(/\s+4K$/i, '')
+    .replace(/\s+/g, ' ')
+    .replace(/[.\s]+$/, '')
+    .trim();
+}
+
+function candidateMatches(rowTitle, acceptedTitles) {
+  const stripped = stripEditionTags(rowTitle);
+  const normStripped = ` ${normalize(stripped)} `;
+  if (!normStripped.trim()) return false;
+  return acceptedTitles.some(title => {
+    const norm = normalize(title);
+    return !!norm && normStripped.includes(` ${norm} `);
+  });
+}
+
+function seasonOfRow(title) {
+  const match = String(title || '').match(/(\d{1,2})[ªº]?\s*Temporada\b/i) || String(title || '').match(/\bTemporada\s+(\d{1,2})\b/i);
+  return match ? Number(match[1]) : null;
+}
+
+function baseSeriesTitle(title) {
+  return String(title || '').split(/\s+-\s+\d{1,2}[ªº]?\s*Temporada/i)[0].replace(/\s*-?\s*Temporada\s+\d{1,2}.*$/i, '').trim();
+}
+
+function qualityRank(text) {
+  const value = String(text || '');
+  if (/\b(?:2160p|4k)\b/i.test(value)) return 4;
+  if (/1080p/i.test(value)) return 3;
+  if (/720p/i.test(value)) return 2;
+  return 1;
+}
+
+function qualityLabel(rowTitle, rowQuality = '') {
+  const combined = `${stripEditionTags(rowTitle)} ${rowTitle} ${rowQuality}`;
+  if (/\b2160p\b/i.test(combined) || /\b4k\b/i.test(combined)) return '2160p';
+  if (/1080p/i.test(combined) || /BDremux/i.test(combined)) return '1080p';
+  if (/720p/i.test(combined)) return '720p';
+  return '';
+}
+
+function spanishLanguageTag(rowTitle, detailHint = '', torrentName = '') {
+  const norm = normalize(`${rowTitle} ${detailHint} ${torrentName}`);
+  const hasDubWord = /\b(?:castellano|latino|latina|latam|dual|trial|espanol|doblado|doblaje)\b/.test(norm);
+  if (/\b(?:vose|v o s e|subtitulado|subtitulada|v o)\b/.test(norm) && !hasDubWord) return '';
+  if (/\btrial\b/.test(norm)) return '[Castellano] [Latino] [English]';
+  const latino = /\b(?:latino|latina|latam)\b/.test(norm);
+  const cast = /\b(?:castellano|es es|espanol|spanish|es png|es)\b/.test(norm);
+  const dual = /\bdual\b/.test(norm);
+  if (latino && dual && !cast) return '[Latino] [English]';
+  if (dual) return '[Castellano] [English]';
+  if (latino && cast) return '[Castellano] [Latino]';
+  if (latino && !cast) return '[Latino]';
+  return '[Castellano]';
+}
+
+function anchorTags(html) {
+  const out = [];
+  for (const match of String(html || '').matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi)) {
+    const href = htmlHref(match[1]);
+    if (href) out.push({ href, inner: match[2], text: htmlText(match[2]), raw: match[0] });
+  }
+  return out;
+}
+
+export function parseMejorTorrentSearch(html, base = 'https://www48.mejortorrent.eu') {
+  const rows = [];
+  const seen = new Set();
+  for (const anchor of anchorTags(html)) {
+    const url = resolveSameSite(anchor.href, base);
+    if (!url) continue;
+    const kind = url.pathname.match(/^\/(pelicula|serie|documental)\/\d+\//i)?.[1]?.toLowerCase();
+    if (!kind || seen.has(url.href)) continue;
+    const qualityMatch = anchor.text.match(/\(([^()]{1,40})\)\s*$/);
+    const quality = qualityMatch ? qualityMatch[1].trim() : '';
+    const title = (qualityMatch ? anchor.text.slice(0, qualityMatch.index) : anchor.text).replace(/[.\s]+$/, '').trim();
+    if (!title) continue;
+    seen.add(url.href);
+    rows.push({ title, quality, category: kind === 'pelicula' ? 'movie' : 'series', url: url.href });
+  }
+  return rows;
+}
+
+function parseEpisodeLabel(label) {
+  const textValue = String(label || '').trim();
+  const pairs = [...textValue.matchAll(/(\d{1,2})x(\d{1,3})(?!\d)/gi)].map(m => ({ season: Number(m[1]), episode: Number(m[2]) }));
+  if (pairs.length > 1) return { pairs, isRange: true };
+  if (pairs.length === 1) {
+    const tail = textValue.replace(/^.*?(\d{1,2})x(\d{1,3})/i, '').trim();
+    const range = tail.match(/^(?:al|-|a)\s*(?:(\d{1,2})x)?(\d{1,3})\b\.?$/i);
+    if (range) {
+      const endSeason = range[1] ? Number(range[1]) : pairs[0].season;
+      const endEpisode = Number(range[2]);
+      if (endSeason !== pairs[0].season || endEpisode !== pairs[0].episode) {
+        return { pairs: [pairs[0], { season: endSeason, episode: endEpisode }], isRange: true };
+      }
+    }
+  }
+  return { pairs, isRange: false };
+}
+
+export function parseMejorTorrentDetail(html, base = 'https://www48.mejortorrent.eu') {
+  const raw = String(html || '');
+  const year = Number(raw.match(/\/year\/((?:19|20)\d{2})\b/i)?.[1] || raw.match(/\bA[ñn]o:\s*(?:<[^>]*>\s*)*((?:19|20)\d{2})\b/i)?.[1]) || undefined;
+  const quality = decodeXml(raw.match(/\/quality\/[^"']*["'][^>]*>([^<]+)</i)?.[1] || '').trim();
+  const downloads = [];
+  const seen = new Set();
+  const addDownload = (torrentUrl, label = '') => {
+    if (!torrentUrl || seen.has(torrentUrl)) return;
+    seen.add(torrentUrl);
+    const parsed = parseEpisodeLabel(label || decodeURIComponent(torrentUrl.split('/').pop() || ''));
+    downloads.push({ torrentUrl, ...parsed });
+  };
+  let matchedRows = false;
+  for (const [, row] of raw.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr\s*>/gi)) {
+    const anchors = anchorTags(row);
+    const torrentAnchor = anchors.find(a => resolveSameSite(a.href, base, { torrentOnly: true }));
+    if (!torrentAnchor) continue;
+    matchedRows = true;
+    const cells = [...row.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]\s*>/gi)].map(m => htmlText(m[1]));
+    const label = cells.find(cell => /\d{1,2}x\d{1,3}/i.test(cell)) || '';
+    addDownload(resolveSameSite(torrentAnchor.href, base, { torrentOnly: true })?.href, label);
+  }
+  if (!matchedRows) {
+    for (const anchor of anchorTags(raw)) {
+      const url = resolveSameSite(anchor.href, base, { torrentOnly: true });
+      if (url && /\/torrents\//i.test(url.pathname)) addDownload(url.href, anchor.text);
+    }
+  }
+  return { year, quality, originalTitle: '', languageHint: '', downloads };
+}
+
+function resolveDivxTorrent(href, base) {
+  const raw = decodeXml(href || '');
+  if (!raw) return null;
+  let url;
+  try { url = new URL(raw, base); } catch { return null; }
+  if (/download_tt\.php$/i.test(url.pathname)) {
+    const encoded = url.searchParams.get('u') || '';
+    if (!/^[A-Za-z0-9+/=_-]{8,2048}$/.test(encoded)) return null;
+    let decoded;
+    try { decoded = Buffer.from(encoded.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'); } catch { return null; }
+    return resolveSameSite(decoded, base, { torrentOnly: true })?.href || null;
+  }
+  return resolveSameSite(raw, base, { torrentOnly: true })?.href || null;
+}
+
+export function parseDivxTotalSearch(html, base = 'https://divxtotal.foo') {
+  const raw = String(html || '');
+  const scoped = raw.match(/<table\b[^>]*class=["'][^"']*\btable\b[^"']*"[^>]*>([\s\S]*?)<\/table\s*>/i)?.[1]
+    ?? raw.match(/<table\b[^>]*>([\s\S]*?)<\/table\s*>/i)?.[1]
+    ?? raw;
+  const rows = [];
+  const seen = new Set();
+  for (const [, row] of scoped.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr\s*>/gi)) {
+    const anchors = anchorTags(row);
+    let picked = null, subcat = '';
+    for (const anchor of anchors) {
+      const url = resolveSameSite(anchor.href, base);
+      const match = url?.pathname.match(/^\/(peliculas|peliculas-hd|peliculas-3-d|peliculas-dvdr|series)\/[^/]+\/?$/i);
+      if (match) { picked = { anchor, url }; subcat = match[1].toLowerCase(); break; }
+    }
+    if (!picked || seen.has(picked.url.href)) continue;
+    const cells = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td\s*>/gi)].map(m => htmlText(m[1]));
+    const sizeText = (cells.at(-1) || '').replace(/(\d),(\d)/g, '$1.$2');
+    const size = parseSize(sizeText);
+    seen.add(picked.url.href);
+    rows.push({
+      title: picked.anchor.text.replace(/[.\s]+$/, '').trim(),
+      quality: '',
+      category: subcat === 'series' ? 'series' : 'movie',
+      subcat,
+      size,
+      url: picked.url.href
+    });
+  }
+  return rows;
+}
+
+export function parseDivxTotalDetail(html, base = 'https://divxtotal.foo') {
+  const raw = String(html || '');
+  const head = raw.slice(0, 40_000);
+  const originalTitle = decodeXml(head.match(/T[íi]tulo original\s*(?:<[^>]+>\s*)*([^<\n]{2,160})/i)?.[1] || '').trim();
+  const year = Number(head.match(/\bA[ñn]o\s*(?:<[^>]+>\s*)*((?:19|20)\d{2})\b/i)?.[1]) || undefined;
+  const flags = [...new Set([...raw.matchAll(/\/images\/(ES|LA|LAT|MX|EN|US|GB)\.png/gi)].map(m => m[1].toUpperCase()))];
+  const idioma = head.match(/\bIdioma:\s*(?:<[^>]+>\s*)*([^<\n]{1,80})/i)?.[1]?.trim() || '';
+  const languageHint = [
+    idioma,
+    flags.includes('ES') ? 'Castellano' : '',
+    flags.some(f => ['LA', 'LAT', 'MX'].includes(f)) ? 'Latino' : '',
+    flags.some(f => ['EN', 'US', 'GB'].includes(f)) ? 'English' : ''
+  ].filter(Boolean).join(' ');
+  const downloads = [];
+  const seen = new Set();
+  let currentSeason = null;
+  // Recorre encabezados "Temporada N" y filas de episodios en orden de aparición.
+  const tokens = raw.matchAll(/Temporada\s+(\d{1,2})\b|<tr\b[^>]*>([\s\S]*?)<\/tr\s*>|(<a\b[^>]*download_tt\.php[^>]*>[\s\S]*?<\/a\s*>)/gi);
+  for (const match of tokens) {
+    if (match[1]) { currentSeason = Number(match[1]); continue; }
+    const fragment = match[2] ?? match[3] ?? '';
+    const anchors = anchorTags(fragment);
+    let torrentUrl = null;
+    for (const anchor of anchors) {
+      torrentUrl = resolveDivxTorrent(anchor.href, base);
+      if (torrentUrl) break;
+    }
+    if (!torrentUrl || seen.has(torrentUrl)) continue;
+    const labelAnchor = anchors.find(a => /\d{1,2}x\d{1,3}/i.test(a.text));
+    const label = labelAnchor?.text || htmlText(fragment);
+    seen.add(torrentUrl);
+    const parsed = parseEpisodeLabel(label);
+    if (!parsed.pairs.length && currentSeason) {
+      const ep = label.match(/(?:cap[ií]tulo|episodio|ep)?\s*0*(\d{1,3})(?!\d)/i);
+      if (ep) parsed.pairs.push({ season: currentSeason, episode: Number(ep[1]) });
+    }
+    downloads.push({ torrentUrl, titleHint: label, ...parsed });
+  }
+  return { year, quality: '', originalTitle, languageHint, downloads };
+}
+
+const isAntiBot = html => /just a moment|cf-chl|ddos-guard|checking your browser|verifica que eres humano/i.test(String(html).slice(0, 6000));
+
+async function withSiteFallback(fetcher, configured, fallbacks, cooldowns, live, fn) {
+  const all = httpsBases(configured, fallbacks);
+  const now = Date.now();
+  const bases = all.filter(base => !live || (cooldowns.get(base) || 0) <= now);
+  if (live && all.length && !bases.length) return []; // Todos en pausa: esperar a que venza el cooldown.
+  for (const base of bases.length ? bases : all) {
+    try {
+      const value = await fn(base);
+      if (value === null) throw new Error('sitio no disponible');
+      if (live) cooldowns.delete(base);
+      return value;
+    } catch {
+      if (live) cooldowns.set(base, Date.now() + COOLDOWN_MS);
+    }
+  }
+  return [];
+}
+
+async function loadTorrent(fetcher, url, live) {
+  const task = () => readTorrent(fetcher, url, 4500);
+  return live ? torrentCache(url, 6 * 3_600_000, 10 * 60_000, task) : await task().catch(() => null);
+}
+
+function yearAcceptable(metaYear, ...candidates) {
+  if (!metaYear) return true;
+  const years = candidates.filter(y => Number.isInteger(y) && y >= 1900 && y <= 2100);
+  if (!years.length) return true;
+  return years.some(y => Math.abs(y - metaYear) <= 1);
+}
+
+function torrentYear(torrent) {
+  const sample = `${torrent.name} ${torrent.files.slice(0, 3).map(f => f.path).join(' ')}`;
+  const years = [...sample.matchAll(/\b(19\d{2}|20\d{2})\b/g)].map(m => Number(m[1]));
+  return years.find(y => y >= 1950 && y <= new Date().getFullYear() + 1);
+}
+
+function downloadMatchesEpisode(download, season, episode) {
+  if (!download.pairs.length) return false;
+  if (!download.isRange) return download.pairs[0].season === season && download.pairs[0].episode === episode;
+  const [first, last] = [download.pairs[0], download.pairs.at(-1)];
+  return first.season === season && last.season === season && episode >= Math.min(first.episode, last.episode) && episode <= Math.max(first.episode, last.episode);
+}
+
+function buildItem({ providerName, providerKey, row, detail, torrent, selection, type, season, episode, meta, acceptedTitles }) {
+  const tYear = type === 'movie' ? torrentYear(torrent) : undefined;
+  if (type === 'movie' && !yearAcceptable(meta.year, detail.year, tYear)) return null;
+  const cleanRow = type === 'series' ? baseSeriesTitle(row.title) : stripEditionTags(row.title);
+  const originalOnPage = detail.originalTitle && acceptedTitles.some(t => normalize(t) === normalize(detail.originalTitle));
+  const titleOk = candidateMatches(cleanRow, acceptedTitles) || candidateMatches(torrent.name, acceptedTitles) || originalOnPage;
+  if (!titleOk) return null;
+  const inferredHd = row.subcat === 'peliculas-hd' || row.subcat === 'peliculas-3-d' ? '1080p' : '';
+  const q = qualityLabel(`${row.title} ${detail.quality || ''}`, row.quality || '') || inferredHd;
+  const lang = spanishLanguageTag(`${row.title} ${detail.languageHint || ''}`, '', `${torrent.name} ${selection.fileName}`);
+  const epPart = type === 'series' ? `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}` : String(detail.year || tYear || meta.year || '').trim();
+  const name = [cleanRow, epPart, q, lang].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+  return {
+    provider: providerKey,
+    source: providerName,
+    verified: true,
+    name,
+    hash: torrent.infoHash,
+    magnet: torrent.magnet,
+    size: selection.size,
+    totalSize: torrent.size,
+    ...(selection.fileIdx !== undefined ? { fileIdx: selection.fileIdx } : {}),
+    fileName: selection.fileName
+  };
+}
+
+async function querySite({ fetcher, live, configured, fallbacks, cooldowns, providerKey, providerName, parseSearch, parseDetail, searchUrl, type, season, episode, meta, acceptedTitles }) {
+  return withSiteFallback(fetcher, configured, fallbacks, cooldowns, live, async base => {
+    const queries = [];
+    const seenQueries = new Set();
+    for (const title of acceptedTitles) {
+      // MejorTorrent devuelve HTTP 500 con caracteres fuera de Latin-1.
+      const cleaned = String(title).replace(/['’ʼ`´]/g, '').replace(/[^\u0020-\u00FF]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const key = normalize(cleaned);
+      if (!key || seenQueries.has(key)) continue;
+      seenQueries.add(key);
+      queries.push(cleaned);
+      if (queries.length >= MAX_SEARCH_QUERIES) break;
+    }
+    const candidates = [];
+    const seenUrls = new Set();
+    for (const query of queries) {
+      const html = await text(fetcher, searchUrl(base, query), 'text/html, */*;q=0.8', 5000, { 'User-Agent': BROWSER_UA });
+      if (isAntiBot(html)) return null;
+      const rows = parseSearch(html, base);
+      for (const row of rows) {
+        if (row.category !== type || seenUrls.has(row.url)) continue;
+        if (!candidateMatches(type === 'series' ? baseSeriesTitle(row.title) : row.title, acceptedTitles)) continue;
+        if (type === 'series') {
+          const rowSeason = seasonOfRow(row.title);
+          if (rowSeason !== null && rowSeason !== season) continue;
+        }
+        seenUrls.add(row.url);
+        candidates.push(row);
+      }
+      if (candidates.length > 0) break;
+    }
+    if (!candidates.length) return [];
+    candidates.sort((a, b) => qualityRank(`${b.title} ${b.quality || ''}`) - qualityRank(`${a.title} ${a.quality || ''}`));
+    const picked = candidates.slice(0, MAX_DETAILS_PER_SITE);
+    const details = await Promise.all(picked.map(async row => {
+      try {
+        const html = await text(fetcher, row.url, 'text/html, */*;q=0.8', 5000, { 'User-Agent': BROWSER_UA, Referer: `${base}/` });
+        if (isAntiBot(html)) return [];
+        const detail = parseDetail(html, base);
+        const wanted = type === 'series'
+          ? detail.downloads.filter(d => downloadMatchesEpisode(d, season, episode))
+          : detail.downloads;
+        return wanted.slice(0, 2).map(download => ({ row, detail, download }));
+      } catch { return []; }
+    }));
+    const jobs = details.flat().slice(0, MAX_TORRENTS_PER_SITE);
+    const torrents = await Promise.all(jobs.map(async ({ row, detail, download }) => {
+      const torrent = await loadTorrent(fetcher, download.torrentUrl, live);
+      if (!torrent) return null;
+      const selection = selectVideoFile(torrent, { type, season, episode });
+      if (!selection) return null;
+      return buildItem({ providerName, providerKey, row, detail, torrent, selection, type, season, episode, meta, acceptedTitles });
+    }));
+    const seenHashes = new Set();
+    return torrents.filter(item => {
+      if (!item) return false;
+      const key = `${item.hash}:${item.fileIdx ?? ''}`;
+      if (seenHashes.has(key)) return false;
+      seenHashes.add(key);
+      return true;
+    });
+  });
+}
+
+const mejorCooldown = new Map();
+const divxCooldown = new Map();
+
+export async function querySpanishDirect(fetcher, { type, imdb, meta, season, episode, providers = ['mejortorrent', 'divxtotal'], env = process.env }) {
+  const live = fetcher === fetch;
+  const acceptedTitles = await loadTitleCandidates(fetcher, imdb, meta);
+  if (!acceptedTitles.length) return [];
+  const context = { fetcher, live, type, season, episode, meta, acceptedTitles };
+  const jobs = [];
+  if (providers.includes('mejortorrent')) {
+    jobs.push(querySite({
+      ...context,
+      configured: env.MEJORTORRENT_BASE_URL?.trim(),
+      fallbacks: MEJORTORRENT_BASES,
+      cooldowns: mejorCooldown,
+      providerKey: 'mejortorrent',
+      providerName: 'MejorTorrent',
+      parseSearch: parseMejorTorrentSearch,
+      parseDetail: parseMejorTorrentDetail,
+      searchUrl: (base, q) => urlWith(`${base}/busqueda/page/1/`, { q })
+    }));
+  }
+  if (providers.includes('divxtotal')) {
+    jobs.push(querySite({
+      ...context,
+      configured: env.DIVXTOTAL_BASE_URL?.trim(),
+      fallbacks: DIVXTOTAL_BASES,
+      cooldowns: divxCooldown,
+      providerKey: 'divxtotal',
+      providerName: 'DivxTotal',
+      parseSearch: parseDivxTotalSearch,
+      parseDetail: parseDivxTotalDetail,
+      searchUrl: (base, q) => urlWith(`${base}/`, { s: q })
+    }));
+  }
+  const settled = await Promise.allSettled(jobs);
+  return settled.flatMap(r => r.status === 'fulfilled' ? r.value : []);
+}
+
+export function querySpanish(fetcher, context) {
+  if (fetcher !== fetch) return querySpanishDirect(fetcher, context);
+  const key = `${context.type}:${context.imdb}:${context.season || 0}:${context.episode || 0}:${[...context.providers].sort().join(',')}`;
+  return spanishGate(key, () => querySpanishDirect(fetcher, context));
+}

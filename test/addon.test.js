@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { getStreams, manifest, matches } from '../addon/index.js';
 const hash = '0123456789abcdef0123456789abcdef01234567';
+const allPublicProviders = ['knaben', 'blackhole', 'torrentscsv', 'apibay', 'nyaa', 'tokyotosho', 'mejortorrent', 'divxtotal'];
+const allLanguages = ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino', 'unknown'];
 const response = data => ({ ok: true, json: async () => data });
 test('manifest declara streams IMDb sin catálogos', () => {
   assert.equal(manifest.name, 'Torrent Pro');
@@ -89,16 +91,21 @@ test('la configuración limita proveedores, calidad, orden y cantidad', async ()
   assert.equal(requested.length, 2);
 });
 
-test('valida configuración en la URL', async () => {
+test('valida configuración en la URL y siempre activa todos los proveedores', async () => {
   const { parseConfig } = await import('../addon/index.js');
   const encode = x => Buffer.from(JSON.stringify(x)).toString('base64url');
   const valid = { providers: ['knaben'], qualities: ['720p'], sort: 'seeders', limit: 10 };
-  assert.deepEqual(parseConfig(encode(valid)), { ...valid, direct: [], formats: ['hls', 'mp4'], languages: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino', 'unknown'] });
-  assert.deepEqual(parseConfig(encode({ ...valid, providers: ['torrentscsv', 'apibay'] })).providers, ['torrentscsv', 'apibay']);
+  assert.deepEqual(parseConfig(encode(valid), {}), { providers: allPublicProviders, direct: ['videoapp', 'vimeus'], qualities: ['720p'], sort: 'seeders', limit: 10, formats: ['hls', 'mp4'], languages: allLanguages });
+  const modern = { formats: ['hls'], qualities: ['1080p'], languages: ['latino'], languageVersion: 2, sort: 'quality', limit: 20 };
+  assert.deepEqual(parseConfig(encode(modern), {}).providers, allPublicProviders);
+  assert.deepEqual(parseConfig(encode({ ...valid, providers: ['torrentscsv', 'apibay'] }), {}).providers, allPublicProviders);
+  assert.deepEqual(parseConfig(encode({ ...valid, providers: [] }), {}).providers, allPublicProviders);
+  assert.deepEqual(parseConfig(encode({ ...valid, formats: [] }), {}).formats, ['hls', 'mp4']);
   assert.deepEqual(parseConfig(encode({ ...valid, languages: ['portugues'] })).languages, ['portugues', 'portugues-br']);
   assert.deepEqual(parseConfig(encode({ ...valid, languages: ['portugues'], languageVersion: 2 })).languages, ['portugues']);
   assert.equal(parseConfig(encode({ ...valid, languageVersion: 1 })), null);
-  assert.equal(parseConfig(encode({ ...valid, providers: [] })), null);
+  assert.equal(parseConfig(encode({ ...valid, providers: ['desconocido'] })), null);
+  assert.equal(parseConfig(encode({ ...valid, formats: ['hls', 'hls'] })), null);
   assert.equal(parseConfig(encode({ ...valid, limit: 1000 })), null);
   assert.equal(parseConfig('!'), null);
 });
@@ -110,7 +117,7 @@ test('idioma explícito y filtro sin asumir que el desconocido es inglés', asyn
   assert.deepEqual(languagesOf('Example 1080p'), ['unknown']);
   const base = { providers: ['knaben'], qualities: ['1080p'], languages: ['latino'], sort: 'seeders', limit: 10 };
   const token = Buffer.from(JSON.stringify(base)).toString('base64url');
-  assert.deepEqual(parseConfig(token), { ...base, direct: [], formats: ['hls', 'mp4'] });
+  assert.deepEqual(parseConfig(token, {}), { ...base, providers: allPublicProviders, direct: ['videoapp', 'vimeus'], formats: ['hls', 'mp4'] });
   assert.equal(parseConfig(Buffer.from(JSON.stringify({ ...base, languages: [] })).toString('base64url')), null);
   const fetcher = async url => url.includes('cinemeta') ? response({ meta: { name: 'Example' } }) : response({ hits: [
     { title: 'Example 1080p Latino', hash },
@@ -221,7 +228,8 @@ test('conecta Torznab administrado y respeta las etiquetas Portuguese (Brazil)',
   try {
     const base = { providers: ['torznab'], qualities: ['1080p'], sort: 'seeders', limit: 10 };
     const parsed = parseConfig(Buffer.from(JSON.stringify({ ...base, languages: ['portugues-br'] })).toString('base64url'));
-    assert.deepEqual(parsed.providers, ['torznab']);
+    assert.deepEqual(parsed.providers, [...allPublicProviders, 'torznab']);
+    assert.deepEqual(parseConfig(Buffer.from(JSON.stringify(base)).toString('base64url'), {}).providers, allPublicProviders);
     assert.deepEqual(parsed.languages, ['portugues-br']);
     const brazilian = await getStreams('movie', 'tt123', fetcher, { ...base, languages: ['portugues-br'] });
     assert.deepEqual(brazilian.map(item => item.infoHash), [hash]);
@@ -253,23 +261,36 @@ test('evita episodios múltiples y no confunde subtítulos con audio', async () 
 });
 
 
-test('enlaces antiguos ignoran fuentes retiradas sin consultar sus API', async () => {
+test('enlaces antiguos con fuentes retiradas activan todas las fuentes actuales sin consultar yts ni solid', async () => {
   const { parseConfig } = await import('../addon/index.js');
   const old = { providers: ['yts', 'solid', 'knaben'], qualities: ['1080p'], sort: 'seeders', limit: 10 };
-  const config = parseConfig(Buffer.from(JSON.stringify(old)).toString('base64url'));
-  assert.deepEqual(config.providers, ['knaben']);
-  const retiredOnly = parseConfig(Buffer.from(JSON.stringify({ ...old, providers: ['yts', 'solid'] })).toString('base64url'));
-  assert.deepEqual(retiredOnly.providers, []);
-  const fetcher = async url => { if (url.includes('cinemeta')) return response({ meta: { name: 'Example' } }); throw Error('No se deben consultar fuentes retiradas'); };
-  assert.deepEqual(await getStreams('movie', 'tt123', fetcher, retiredOnly), []);
+  const config = parseConfig(Buffer.from(JSON.stringify(old)).toString('base64url'), {});
+  assert.deepEqual(config.providers, allPublicProviders);
+  const retiredOnly = parseConfig(Buffer.from(JSON.stringify({ ...old, providers: ['yts', 'solid'] })).toString('base64url'), {});
+  assert.deepEqual(retiredOnly.providers, allPublicProviders);
+  const fetcher = async url => {
+    if (url.includes('cinemeta')) return response({ meta: { name: 'Example' } });
+    if (url.includes('knaben')) return response({ hits: [{ title: 'Example 1080p', hash, seeders: 2 }] });
+    throw Error('Proveedor externo no disponible en prueba');
+  };
+  const streams = await getStreams('movie', 'tt123', fetcher, retiredOnly);
+  assert.deepEqual(streams.map(s => s.infoHash), [hash]);
 });
 
 
-test('torrents activados por defecto y vídeo directo opcional', async () => {
-  const { defaults, parseConfig } = await import('../addon/index.js');
-  assert.deepEqual(defaults.providers, ['knaben', 'blackhole', 'torrentscsv', 'apibay']); assert.deepEqual(defaults.direct, []);
-  const cfg = { providers: ['knaben'], direct: ['vimeus'], formats: ['hls'], limit: 10 };
-  assert.deepEqual(parseConfig(Buffer.from(JSON.stringify(cfg)).toString('base64url')).direct, ['vimeus']);
+test('todos los proveedores públicos activos por defecto y vídeo directo automático en servidor', async () => {
+  const { defaults, parseConfig, serverProviders, serverConfig } = await import('../addon/index.js');
+  assert.deepEqual(defaults.providers, allPublicProviders);
+  assert.deepEqual(defaults.direct, []);
+  assert.deepEqual(serverProviders({}), allPublicProviders);
+  assert.deepEqual(serverProviders({ TORZNAB_URL: 'https://indexer.internal/api' }), [...allPublicProviders, 'torznab']);
+  assert.deepEqual(serverProviders({ TORZNAB_URL: 'javascript:alert(1)' }), allPublicProviders);
+  const cfg = { formats: ['hls'], limit: 10 };
+  const parsed = parseConfig(Buffer.from(JSON.stringify(cfg)).toString('base64url'), {});
+  assert.deepEqual(parsed.direct, ['videoapp', 'vimeus']);
+  assert.deepEqual(parsed.providers, allPublicProviders);
+  assert.deepEqual(serverConfig({}).providers, allPublicProviders);
+  assert.deepEqual(serverConfig({}).direct, ['videoapp', 'vimeus']);
 });
 
 test('fallo del catálogo no impide vídeo directo y limita cantidad total', async () => {
@@ -286,4 +307,142 @@ test('fallo del catálogo no impide vídeo directo y limita cantidad total', asy
     const streams = await getStreams('movie', 'tt123', fetcher, config);
     assert.equal(streams.length, 1); assert.equal(streams[0].url, 'https://cdn.example/master.m3u8');
   } finally { if (oldKey === undefined) delete process.env.VIMEUS_VIEW_KEY; else process.env.VIMEUS_VIEW_KEY = oldKey; }
+});
+
+test('normaliza apóstrofos de Cinemeta sin admitir numeración absoluta ni packs', async () => {
+  const { languagesOf } = await import('../addon/index.js');
+  const title = "Frieren: Beyond Journey's End";
+  assert.equal(matches(title, 'Frieren Beyond Journeys End S02E09 Himmels Memoirs 1080p CR WEB-DL', 'series', 2, 9), true);
+  assert.equal(matches(title, '[Judas] Sousou no Frieren (Frieren Beyond Journey`s End) - S02E09 [1080p]', 'series', 2, 9), true);
+  assert.equal(matches(title, '[Ironclad] Sousou no Frieren 2nd Season - S02E09 [WEB.1080p.AV1] | Frieren: Beyond Journey’s End', 'series', 2, 9), true);
+  assert.equal(matches('One Piece', '[NanakoRaws] One Piece - 999 (BS8 TV 1080p HEVC AAC).mkv', 'series', 1, 999), false);
+  assert.equal(matches(title, '[Ironclad] Sousou no Frieren - S02 [BD.1080p.AV1]', 'series', 2, 9), false);
+  assert.deepEqual(languagesOf('[DantalianSubs] Sousou no Frieren - S02E09 [1080p HEVC] (Sub. Español)', title), ['unknown']);
+});
+
+test('convierte tamaños MB/MiB/GB/GiB a bytes y descarta valores inválidos', async () => {
+  const { parseSize } = await import('../addon/index.js');
+  assert.equal(parseSize('461.24MB'), Math.round(461.24 * 1024 ** 2));
+  assert.equal(parseSize('1.6 GiB'), Math.round(1.6 * 1024 ** 3));
+  assert.equal(parseSize('512 KiB'), 512 * 1024);
+  assert.equal(parseSize('2 TB'), 2 * 1024 ** 4);
+  assert.equal(parseSize('1,024 bytes'), 1024);
+  assert.equal(parseSize('-5 GB'), 0);
+  assert.equal(parseSize('desconocido'), 0);
+  assert.equal(parseSize('1e309 GB'), 0);
+});
+
+test('Nyaa RSS conserva seeders, añade trackers y bloquea AMV, Idol PV y nombres de Sukebei', async () => {
+  const { parseNyaaRss } = await import('../addon/index.js');
+  const xml = `<?xml version="1.0"?><rss xmlns:nyaa="https://nyaa.si/xmlns/nyaa"><channel>
+    <item><title><![CDATA[Example S01E02 1080p]]></title><link>https://nyaa.si/download/1.torrent</link><nyaa:seeders>42</nyaa:seeders><nyaa:leechers>3</nyaa:leechers><nyaa:infoHash>${hash.toUpperCase()}</nyaa:infoHash><nyaa:categoryId>1_2</nyaa:categoryId><nyaa:category>Anime - English-translated</nyaa:category><nyaa:size>700.5 MiB</nyaa:size></item>
+    <item><title>Example S01E02 AMV</title><nyaa:infoHash>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</nyaa:infoHash><nyaa:categoryId>1_1</nyaa:categoryId><nyaa:category>Anime - Anime Music Video</nyaa:category></item>
+    <item><title>Example S01E02 Idol</title><nyaa:infoHash>bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</nyaa:infoHash><nyaa:categoryId>4_2</nyaa:categoryId><nyaa:category>Live Action - Idol/Promotional Video</nyaa:category></item>
+    <item><title>Example S01E02 Adulto</title><nyaa:infoHash>cccccccccccccccccccccccccccccccccccccccc</nyaa:infoHash><nyaa:categoryId>1_2</nyaa:categoryId><nyaa:category>Real Life - Photobooks and Pictures</nyaa:category></item>
+    <item><title>Example S01E02 Dorama</title><nyaa:infoHash>dddddddddddddddddddddddddddddddddddddddd</nyaa:infoHash><nyaa:categoryId>4_3</nyaa:categoryId><nyaa:category>Live Action - Non-English-translated</nyaa:category><nyaa:size>1.4 GiB</nyaa:size></item>
+  </channel></rss>`;
+  const items = parseNyaaRss(xml);
+  assert.deepEqual(items.map(item => item.hash), [hash, 'dddddddddddddddddddddddddddddddddddddddd']);
+  assert.equal(items[0].seeders, 42);
+  assert.equal(items[0].size, Math.round(700.5 * 1024 ** 2));
+  assert.ok(items[0].magnet.includes('nyaa.tracker.wf'));
+  assert.throws(() => parseNyaaRss('<html><title>DDOS-GUARD</title></html>'));
+});
+
+test('Nyaa cae de nyaa.si bloqueado al RSS sin hash y al HTML con magnets de nyaa.media', async () => {
+  const requested = [];
+  const proxyRss = `<?xml version="1.0"?><rss><channel><item><title>Example S01E02 1080p</title><link>https://nyaa.media/view/55</link><nyaa:seeders>12</nyaa:seeders><nyaa:size>446 MiB</nyaa:size><nyaa:categoryId>1_2</nyaa:categoryId><nyaa:category>Anime - English-translated</nyaa:category></item></channel></rss>`;
+  const magnet = `magnet:?xt=urn:btih:${hash}&amp;dn=Example&amp;tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce`;
+  const proxyHtml = `<html><body><table class="torrent-list"><tbody>
+    <tr class="default">
+      <td><a href="?q=Example&amp;c=1_2"><img src="1_2.png" alt="Anime - English-translated"></a></td>
+      <td><a href="/view/55#comments">1</a><a href="/view/55" title="Example Journeys End S01E02 1080p [English Dub]">Example Journeys End S01E02 1080p [English Dub]</a></td>
+      <td><a href="https://nyaa.si/download/55.torrent">DL</a><a href="${magnet}">Magnet</a></td>
+      <td class="text-center">446 MiB</td><td>2026-04-10 12:33</td><td>12</td><td>2</td><td>40</td>
+    </tr>
+    <tr class="success">
+      <td><a href="?c=1_1"><img alt="Anime - Anime Music Video"></a></td>
+      <td><a href="/view/56">Example S01E02 AMV 1080p</a></td>
+      <td><a href="magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">Magnet</a></td>
+      <td>100 MiB</td><td>2026-04-10</td><td>99</td><td>1</td><td>5</td>
+    </tr>
+  </tbody></table></body></html>`;
+  const fetcher = async url => {
+    const value = String(url); requested.push(value);
+    if (value.includes('cinemeta')) return response({ meta: { name: "Example: Journey's End" } });
+    const parsed = new URL(value);
+    assert.equal(parsed.searchParams.get('q'), 'Example Journeys End S01E02');
+    if (parsed.hostname === 'nyaa.si') return { ok: true, text: async () => '<html><head><title>DDOS-GUARD</title></head><body>Checking</body></html>' };
+    if (parsed.hostname === 'nyaa.media') {
+      assert.equal(parsed.searchParams.get('c'), '0_0');
+      if (parsed.searchParams.get('page') === 'rss') return { ok: true, text: async () => proxyRss };
+      assert.equal(parsed.searchParams.get('s'), 'seeders');
+      return { ok: true, text: async () => proxyHtml };
+    }
+    throw Error(`URL inesperada: ${value}`);
+  };
+  const streams = await getStreams('series', 'tt123:1:2', fetcher, { providers: ['nyaa'], qualities: ['1080p'], languages: ['ingles'], sort: 'seeders', limit: 10 });
+  assert.equal(streams.length, 1);
+  assert.equal(streams[0].infoHash, hash);
+  assert.match(streams[0].title, /👤 12/);
+  assert.match(streams[0].title, /0\.44 GB/);
+  assert.deepEqual(streams[0].sources, ['tracker:udp://tracker.opentrackr.org:1337/announce']);
+  assert.equal(requested.length, 4);
+});
+
+test('TokyoTosho convierte base32, filtra adulto/batch y deduplica dejando ganar al proveedor con seeders', async () => {
+  const { parseConfig } = await import('../addon/index.js');
+  const base32 = 'MOBRHHCTHNIVGFGHXNNGSM6MYSEZ6CBF';
+  const hex = '6383139c533b515314c7bb5a6933ccc4899f0825';
+  const ttXml = `<?xml version="1.0"?><rss><channel>
+    <item><category>Anime</category><title><![CDATA[Example S01E02 1080p]]></title><description><![CDATA[<a href="magnet:?xt=urn:btih:${base32}&amp;tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce">Magnet Link</a><br />
+Size: 461.24MB<br />
+Authorized: Yes<br />]]></description></item>
+    <item><category>Non-English</category><title>Example S01E02 720p [Sub. Español]</title><description><![CDATA[magnet:?xt=urn:btih:${hash}<br />Size: 300MB<br />]]></description></item>
+    <item><category>Hentai (Anime)</category><title>Example S01E02 1080p</title><description>magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</description></item>
+    <item><category>JAV</category><title>Example S01E02 1080p</title><description>magnet:?xt=urn:btih:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</description></item>
+    <item><category>Batch</category><title>Example S01E02 1080p</title><description>magnet:?xt=urn:btih:cccccccccccccccccccccccccccccccccccccccc</description></item>
+  </channel></rss>`;
+  const requested = [];
+  const fetcher = async url => {
+    const value = String(url); requested.push(value);
+    if (value.includes('cinemeta')) return response({ meta: { name: 'Example' } });
+    if (value.includes('tokyotosho')) {
+      const parsed = new URL(value);
+      assert.equal(parsed.searchParams.get('filter'), '1,7,8,10');
+      assert.equal(parsed.searchParams.get('terms'), 'Example S01E02');
+      return { ok: true, text: async () => ttXml };
+    }
+    if (value.includes('nyaa.si')) {
+      return { ok: true, text: async () => `<rss xmlns:nyaa="https://nyaa.si/xmlns/nyaa"><channel><item><title>Example S01E02 1080p</title><nyaa:seeders>25</nyaa:seeders><nyaa:infoHash>${hex}</nyaa:infoHash><nyaa:categoryId>1_2</nyaa:categoryId><nyaa:category>Anime - English-translated</nyaa:category><nyaa:size>461.24 MiB</nyaa:size></item></channel></rss>` };
+    }
+    throw Error(`URL inesperada: ${value}`);
+  };
+  const base = { providers: ['nyaa', 'tokyotosho'], qualities: ['1080p', '720p'], languages: ['unknown'], sort: 'seeders', limit: 10 };
+  const parsed = parseConfig(Buffer.from(JSON.stringify(base)).toString('base64url'), {});
+  assert.deepEqual(parsed.providers, allPublicProviders);
+  const streams = await getStreams('series', 'tt123:1:2', fetcher, base);
+  assert.deepEqual(streams.map(item => item.infoHash), [hex, hash]);
+  assert.match(streams[0].title, /👤 25/);
+  assert.equal(streams[1].title.includes('👤'), false);
+  assert.equal(streams[1].sources, undefined);
+  assert.equal(requested.length, 3);
+
+  const emptyFetcher = async url => url.includes('cinemeta') ? response({ meta: { name: 'Example' } }) : { ok: false, status: 500, text: async () => 'Internal Server Error' };
+  assert.deepEqual(await getStreams('movie', 'tt123', emptyFetcher, { ...base, providers: ['tokyotosho'] }), []);
+});
+
+test('el limitador agrupa llamadas simultáneas, cachea y frena al llegar a 30 por hora', async () => {
+  const { createRequestGate } = await import('../addon/index.js');
+  let calls = 0;
+  const gate = createRequestGate({ ttlMs: 60_000, hourlyCap: 2 });
+  const task = async () => { calls++; await new Promise(resolve => setTimeout(resolve, 5)); return [{ n: calls }]; };
+  const [a, b, c] = await Promise.all([gate('misma', task), gate('misma', task), gate('misma', task)]);
+  assert.deepEqual(a, [{ n: 1 }]); assert.deepEqual(b, [{ n: 1 }]); assert.deepEqual(c, [{ n: 1 }]);
+  assert.deepEqual(await gate('misma', task), [{ n: 1 }]);
+  assert.equal(calls, 1);
+  await gate('segunda', task);
+  assert.equal(calls, 2);
+  assert.deepEqual(await gate('tercera', task), []);
+  assert.equal(calls, 2);
 });

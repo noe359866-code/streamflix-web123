@@ -12,26 +12,30 @@ try {
     await delay(100);
   }
   assert.ok(ready, 'El servidor no arrancó');
-  const config = { direct: ['vimeus'], formats: ['hls'], limit: 10 };
+  const config = { formats: ['hls'], qualities: ['1080p'], languages: ['latino'], sort: 'seeders', limit: 10, languageVersion: 2 };
   const token = Buffer.from(JSON.stringify(config)).toString('base64url');
+  const forbidden = /knaben|black hole|torrents-csv|apibay|nyaa|tokyotosho|torznab|mejortorrent|divxtotal|videoapp|vimeus|TORZNAB_URL|TMDB_API_KEY|VIMEUS_VIEW_KEY|name="providers"|name="direct"/i;
   for (const route of ['/configure', `/${token}/configure`]) {
     const res = await fetch(origin + route);
     assert.equal(res.status, 200); assert.match(res.headers.get('content-type'), /text\/html/);
-    const html = await res.text(); assert.match(html, /Vídeo directo/);
+    const html = await res.text();
+    assert.match(html, /Formatos de vídeo directo/);
     assert.match(html, /Torrent Pro/);
-    for (const provider of ['knaben', 'blackhole', 'torrentscsv', 'apibay', 'torznab']) assert.match(html, new RegExp(`name="providers" value="${provider}"`));
     assert.match(html, /Português brasileiro/);
-    assert.match(html, /TORZNAB_URL/);
+    assert.match(html, /Búsqueda automática/);
+    assert.doesNotMatch(html, forbidden, 'La página de configuración no debe mostrar ni permitir elegir proveedores');
   }
   for (const route of ['/manifest.json', `/${token}/manifest.json`]) {
     const res = await fetch(origin + route);
     assert.equal(res.status, 200); assert.equal(res.headers.get('access-control-allow-origin'), '*');
-    const manifest = await res.json(); assert.equal(manifest.logo, `${origin}/images/torrent-pro-icon.png`); assert.equal((await fetch(manifest.logo)).headers.get('content-type'), 'image/png'); assert.equal(manifest.name, 'Torrent Pro'); assert.ok(manifest.resources.includes('stream')); assert.ok(manifest.behaviorHints.configurable);
+    const manifest = await res.json(); assert.equal(manifest.logo, `${origin}/images/torrent-pro-icon.png`); assert.equal((await fetch(manifest.logo)).headers.get('content-type'), 'image/png'); assert.equal(manifest.name, 'Torrent Pro'); assert.equal(manifest.version, '1.6.0'); assert.ok(manifest.resources.includes('stream')); assert.ok(manifest.behaviorHints.configurable);
   }
   const proxiedManifest = await (await fetch(`${origin}/manifest.json`, { headers: { 'x-forwarded-proto': 'https' } })).json();
   assert.equal(proxiedManifest.logo, `https://127.0.0.1:${port}/images/torrent-pro-icon.png`);
+  const legacyToken = Buffer.from(JSON.stringify({ providers: ['knaben'], direct: [], formats: [], limit: 10 })).toString('base64url');
+  assert.equal((await fetch(`${origin}/${legacyToken}/manifest.json`)).status, 200);
   let res = await fetch(`${origin}/invalid/manifest.json`); assert.equal(res.status, 400);
   res = await fetch(`${origin}/${token}/stream/movie/invalid.json`); assert.deepEqual(await res.json(), { streams: [] });
   res = await fetch(`${origin}/${token}/stream/movie/tt123.json`, { method: 'OPTIONS' }); assert.equal(res.status, 204);
-  console.log('Rutas HTTP, configuración, manifest, validación y CORS: OK');
+  console.log('Rutas HTTP, configuración sin selector de proveedores, manifest, validación y CORS: OK');
 } finally { child.kill(); }
