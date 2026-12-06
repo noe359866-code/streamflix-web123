@@ -2,7 +2,10 @@
 import { defaults, getStreams } from '../addon/index.js';
 // Keep Node alive while fetch timeouts and their promises settle.
 const keepAlive = setInterval(() => {}, 1000);
-const providers = defaults.providers.filter(p => p !== 'archive');
+const allProviders = defaults.providers.filter(p => p !== 'archive');
+const group = Number(process.env.AUDIT_GROUP || 0);
+if (!Number.isInteger(group) || group < 0 || group > 3) throw Error('Invalid audit group');
+const providers = allProviders.slice(group * 8, (group + 1) * 8);
 const samples = [
   { type: 'movie', id: 'tt1727587', meta: { name: 'Sintel', year: 2010 } },
   { type: 'series', id: 'tt0903747:1:1', meta: { name: 'Breaking Bad', year: 2008 } },
