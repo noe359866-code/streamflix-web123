@@ -1,0 +1,24 @@
+name: Sonda de navegador VideoAPI
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/videoapi-browser-probe.js'
+      - '.github/workflows/videoapi-browser-probe.yml'
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Instalar Playwright y Chromium
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Cargar el reproductor
+        run: node scripts/videoapi-browser-probe.js
