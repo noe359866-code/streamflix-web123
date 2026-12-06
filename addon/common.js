@@ -162,8 +162,8 @@ export function createRequestGate({ ttlMs, emptyTtlMs = ttlMs, maxEntries = 200,
     if (hit) cache.delete(key);
     if (inflight.has(key)) return inflight.get(key);
     const pending = (async () => {
-      if (!(await acquire())) return [];
       try {
+        if (!(await acquire())) return [];
         const value = await task();
         store(key, value, value.length ? ttlMs : emptyTtlMs);
         return value;

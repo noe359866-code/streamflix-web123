@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getStreams, manifest, matches } from '../addon/index.js';
+import { getStreams, manifest, matches, createRequestGate } from '../addon/index.js';
 const hash = '0123456789abcdef0123456789abcdef01234567';
 const allPublicProviders = [
   'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid', 'bitsearch',
@@ -957,4 +957,16 @@ test('Bitsearch usa categoría correcta y filtra idioma, año y episodio', async
   assert.equal(streams.length, 1);
   assert.equal(streams[0].infoHash, hash);
   assert.match(streams[0].title, /Bitsearch/);
+});
+
+
+test('limitador permite reintentar tras vencer la ventana configurable', async () => {
+  const gate = createRequestGate({ ttlMs: 1, emptyTtlMs: 1, hourlyCap: 1, windowMs: 30 });
+  let calls = 0;
+  const task = async () => { calls++; return ['ok']; };
+  assert.deepEqual(await gate('a', task), ['ok']);
+  assert.deepEqual(await gate('b', task), []);
+  await new Promise(resolve => setTimeout(resolve, 45));
+  assert.deepEqual(await gate('b', task), ['ok']);
+  assert.equal(calls, 2);
 });
