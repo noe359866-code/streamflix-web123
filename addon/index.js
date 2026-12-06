@@ -30,6 +30,7 @@ const endpoints = {
   apibay: 'https://apibay.org/q.php',
   yts: ['https://movies-api.accel.li/api/v2/list_movies.json', 'https://yts.pw/api/v2/list_movies.json'],
   solid: 'https://solidtorrents.eu/api/v1/search',
+  bitsearch: 'https://bitsearch.eu/api/v1/search',
   bt4g: 'https://bt4gprx.com/search',
   torrentdownload: 'https://www.torrentdownload.info/feed',
   torrentdownloads: 'https://www.torrentdownloads.pro/rss.xml',
@@ -118,7 +119,7 @@ function stream(item) {
 
 export const defaults = {
   providers: [
-    'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid',
+    'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid', 'bitsearch',
     'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents',
     'yourbittorrent', 'torrentfunk', 'torrentela', 'rutor',
     'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip',
@@ -333,6 +334,7 @@ const subsPleaseGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 6
 const theRarbgGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 500 });
 const eztvGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 500 });
 const ytsGate = createRequestGate({ ttlMs: 30 * 60_000, emptyTtlMs: 10 * 60_000, minIntervalMs: 400 });
+const bitsearchGate = createRequestGate({ ttlMs: 30 * 60_000, emptyTtlMs: 10 * 60_000, minIntervalMs: 2000, hourlyCap: 180, windowMs: 24 * 60 * 60_000 });
 const solidGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 500 });
 const bt4gGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500 });
 const torrentDownloadGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
@@ -931,6 +933,21 @@ async function queryYts(fetcher, type, imdb, trackHealth = false) {
   return [];
 }
 
+async function queryBitsearch(fetcher, type, query) {
+  const data = await json(fetcher, urlWith(endpoints.bitsearch, { q: query, category: type === 'movie' ? '2' : '3', limit: '100' }));
+  if (data?.success !== true || !Array.isArray(data.results)) return [];
+  return data.results.slice(0, 100).flatMap(t => {
+    const hash = hashOf(t?.infohash);
+    const name = typeof t?.title === 'string' ? t.title.trim() : '';
+    if (!hash || !name) return [];
+    const size = Number(t.size);
+    const seeders = Number(t.seeders);
+    return [{ source: 'Bitsearch', name, hash, magnet: magnetUri(hash, name, PUBLIC_TRACKERS),
+      ...(Number.isFinite(size) && size > 0 ? { size } : {}),
+      ...(t.seeders != null && Number.isFinite(seeders) && seeders >= 0 ? { seeders } : {}) }];
+  });
+}
+
 async function querySolidTorrents(fetcher, query) {
   const data = await json(fetcher, urlWith(endpoints.solid, { q: query, sort: 'seeders' }));
   const results = Array.isArray(data?.results) ? data.results : [];
@@ -1514,6 +1531,11 @@ async function sources(fetcher, type, imdb, meta, season, episode, config) {
       const key = `${type}:${imdb}:${season || 0}:${episode || 0}`;
       const task = () => queryTheRarbg(fetcher, type, imdb, meta, season, episode, query, live);
       return live ? theRarbgGate(key, task) : task();
+    },
+    bitsearch: () => {
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const task = () => queryBitsearch(fetcher, type, searchQ);
+      return fetcher === fetch ? bitsearchGate(`${type}:${searchQ}`, task) : task();
     },
     bt4g: () => {
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;

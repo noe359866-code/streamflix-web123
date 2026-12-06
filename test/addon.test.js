@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { getStreams, manifest, matches } from '../addon/index.js';
 const hash = '0123456789abcdef0123456789abcdef01234567';
 const allPublicProviders = [
-  'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid',
+  'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid', 'bitsearch',
   'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents',
   'yourbittorrent', 'torrentfunk', 'torrentela', 'rutor',
   'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip',
@@ -936,4 +936,25 @@ test('RuTor, AnimeTosho y SubsPlease resuelven películas y episodios con etique
   assert.match(animeStreams[0].title, /🇲🇽 Latino/);
   assert.match(animeStreams[1].title, /SubsPlease/);
   assert.match(animeStreams[1].title, /🇯🇵 Japonés/);
+});
+
+test('Bitsearch usa categoría correcta y filtra idioma, año y episodio', async () => {
+  const fetcher = async url => {
+    const u = new URL(String(url));
+    if (u.hostname.includes('cinemeta')) return response({ meta: { name: 'Example', releaseInfo: '2020' } });
+    if (u.hostname === 'bitsearch.eu') {
+      assert.equal(u.searchParams.get('category'), '3');
+      return response({ success: true, results: [
+        { title: 'Example S01E02 Latino 1080p', infohash: hash, seeders: 7, size: 123456 },
+        { title: 'Example S01E03 Latino 1080p', infohash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', seeders: 99 },
+        { title: 'Example S01E02 English 1080p', infohash: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', seeders: 10 },
+        { title: 'Example S01E02 Latino 1080p', infohash: 'malformed' }
+      ] });
+    }
+    throw Error('unexpected');
+  };
+  const streams = await getStreams('series', 'tt123:1:2', fetcher, { providers: ['bitsearch'], languages: ['latino'], qualities: ['1080p'], sort: 'seeders', limit: 10 });
+  assert.equal(streams.length, 1);
+  assert.equal(streams[0].infoHash, hash);
+  assert.match(streams[0].title, /Bitsearch/);
 });

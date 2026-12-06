@@ -14,8 +14,12 @@ await Promise.all(checks.map(async ([name, url]) => {
     if (name === 'Bitsearch') {
       try { const j = JSON.parse(body); summary += `; resultados ${j.results?.length ?? 'sin lista'}; hashes válidos ${(j.results || []).filter(x => /^[a-f\d]{40}$/i.test(x.infohash || '')).length}`; } catch { summary += '; no JSON'; }
     } else if (name === 'TorrentClaw') {
-      try { const j = JSON.parse(body); summary += `; claves ${Object.keys(j).join(',')}; hashes ${[...body.matchAll(/[a-f\d]{40}/gi)].length}`; } catch { summary += '; no JSON'; }
+      try { const j = JSON.parse(body); summary += `; claves ${Object.keys(j).join(',')}; claves primer resultado ${Object.keys(j.results?.[0] || {}).join(',')}; hashes ${[...body.matchAll(/[a-f\d]{40}/gi)].length}`; } catch { summary += '; no JSON'; }
     } else {
+      if (name === 'Yggtorrent.my') {
+        const forms = [...body.matchAll(/<form\b[^>]*>[\s\S]*?<\/form>/gi)].slice(0, 5);
+        summary += `; formularios ${forms.map(f => (f[0].match(/action=["'][^"']+/i)?.[0] || 'sin acción') + ' ' + [...f[0].matchAll(/name=["']([^"']+)/gi)].map(x => x[1]).join(',')).join(' | ')}`;
+      }
       summary += `; fichas ${(body.match(/(?:href=["'][^"']*(?:\/torrent\/|\/detail\/))/gi) || []).length}; magnets ${(body.match(/magnet:\?xt=urn:btih:/gi) || []).length}`;
     }
     console.log(`::notice title=${name}::${summary}`);

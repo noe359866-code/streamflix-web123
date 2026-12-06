@@ -132,7 +132,7 @@ export function parseSize(value) {
 }
 
 // Caché + coalescing + límite por proceso: solo se usa con el fetch real en producción (Render comparte IP entre usuarios).
-export function createRequestGate({ ttlMs, emptyTtlMs = ttlMs, maxEntries = 200, minIntervalMs = 0, hourlyCap = Infinity }) {
+export function createRequestGate({ ttlMs, emptyTtlMs = ttlMs, maxEntries = 200, minIntervalMs = 0, hourlyCap = Infinity, windowMs = 3_600_000 }) {
   const cache = new Map();
   const inflight = new Map();
   const stamps = [];
@@ -145,7 +145,7 @@ export function createRequestGate({ ttlMs, emptyTtlMs = ttlMs, maxEntries = 200,
   const acquire = () => {
     const turn = queue.then(async () => {
       const now = Date.now();
-      while (stamps.length && now - stamps[0] >= 3_600_000) stamps.shift();
+      while (stamps.length && now - stamps[0] >= windowMs) stamps.shift();
       if (stamps.length >= hourlyCap) return false;
       const wait = Math.max(0, lastStart + minIntervalMs - Date.now());
       if (wait > 0 && wait <= 4000) await new Promise(resolve => setTimeout(resolve, wait));
