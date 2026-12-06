@@ -14,7 +14,7 @@ try {
   assert.ok(ready, 'El servidor no arrancó');
   const config = { formats: ['hls'], qualities: ['1080p'], languages: ['latino'], sort: 'seeders', limit: 10, languageVersion: 2 };
   const token = Buffer.from(JSON.stringify(config)).toString('base64url');
-  const forbidden = /knaben|black hole|torrents-csv|apibay|yts|solidtorrents|eztv|therarbg|torrentgalaxy|bt4g|torrentdownload|limetorrents|yourbittorrent|torrentfunk|torrentela|rutor|nyaa|nekobt|animetosho|subsplease|tokyotosho|torznab|mejortorrent|divxtotal|elitetorrent|hacktorrent|pelispanda|pasateatorrent|videoapp|vimeus|TORZNAB_URL|TMDB_API_KEY|VIMEUS_VIEW_KEY|name="providers"|name="direct"/i;
+  const forbidden = /knaben|black hole|torrents-csv|apibay|yts|solidtorrents|eztv|therarbg|torrentgalaxy|bt4g|torrentdownload|limetorrents|yourbittorrent|torrentfunk|torrentela|rutor|nyaa|nekobt|animetosho|subsplease|tokyotosho|anirena|acgrip|torznab|mejortorrent|divxtotal|elitetorrent|hacktorrent|pelispanda|pasateatorrent|videoapp|vimeus|TORZNAB_URL|TMDB_API_KEY|VIMEUS_VIEW_KEY|name="providers"|name="direct"/i;
   for (const route of ['/configure', `/${token}/configure`]) {
     const res = await fetch(origin + route);
     assert.equal(res.status, 200); assert.match(res.headers.get('content-type'), /text\/html/);

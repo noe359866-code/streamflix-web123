@@ -9,6 +9,8 @@ import { makeTorrent } from '../scripts/torrent-fixture.mjs';
 const mejorMovieHash = parseTorrent(makeTorrent({ name: 'Ejemplo (2020) [BluRay 1080p][Latino]', length: 2 * 1024 ** 3 })).infoHash;
 const divxMovieHash = parseTorrent(makeTorrent({ name: 'Ejemplo (2020) [Castellano].mkv', length: 1500 * 1024 ** 2 })).infoHash;
 const pasateaMovieHash = parseTorrent(makeTorrent({ name: 'Ejemplo (2020) [1080p][Castellano].mp4', length: 1800 * 1024 ** 2 })).infoHash;
+const aniRenaHash = parseTorrent(makeTorrent({ name: '[Erai-raws] Example 2020 1080p [MultiSub].mkv', length: 512 * 1024 ** 2 })).infoHash;
+const acgRipHash = parseTorrent(makeTorrent({ name: '[LoliHouse] Example 2020 1080p [简繁内封字幕].mkv', length: 480 * 1024 ** 2 })).infoHash;
 const mejorSeriesHash = parseTorrent(makeTorrent({
   name: 'Ejemplo - 1 Temporada [1080p][Castellano][Latino]',
   files: [
@@ -36,7 +38,7 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
 
     // Ningún proveedor se muestra ni se puede elegir; el enlace es válido desde el primer render.
     assert.equal(document.querySelectorAll('[name="providers"], [name="direct"]').length, 0);
-    assert.doesNotMatch(html, /knaben|black hole|torrents-csv|apibay|yts|solidtorrents|eztv|therarbg|torrentgalaxy|bt4g|torrentdownload|limetorrents|yourbittorrent|torrentfunk|torrentela|rutor|nyaa|nekobt|animetosho|subsplease|tokyotosho|torznab|mejortorrent|divxtotal|elitetorrent|hacktorrent|pelispanda|pasateatorrent|videoapp|vimeus|TORZNAB_URL|TMDB_API_KEY|VIMEUS_VIEW_KEY/i);
+    assert.doesNotMatch(html, /knaben|black hole|torrents-csv|apibay|yts|solidtorrents|eztv|therarbg|torrentgalaxy|bt4g|torrentdownload|limetorrents|yourbittorrent|torrentfunk|torrentela|rutor|nyaa|nekobt|animetosho|subsplease|tokyotosho|anirena|acgrip|torznab|mejortorrent|divxtotal|elitetorrent|hacktorrent|pelispanda|pasateatorrent|videoapp|vimeus|TORZNAB_URL|TMDB_API_KEY|VIMEUS_VIEW_KEY/i);
     assert.equal(document.querySelector('#copy').disabled, false);
     assert.ok(document.querySelector('#install').getAttribute('href').startsWith('stremio://'));
     const initialUrl = document.querySelector('#url').textContent;
@@ -75,6 +77,8 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
       '7777777777777777777777777777777777777777', // RuTor
       '8888888888888888888888888888888888888888', // AnimeTosho
       '6383139c533b515314c7bb5a6933ccc4899f0825', // TokyoTosho
+      aniRenaHash, // AniRena (hash calculado del .torrent)
+      acgRipHash, // ACG.RIP (hash calculado del .torrent)
       'ffffffffffffffffffffffffffffffffffffffff', // Torznab automático
       mejorMovieHash, // MejorTorrent (título traducido vía AKA IMDb)
       divxMovieHash, // DivxTotal (.torrent decodificado)

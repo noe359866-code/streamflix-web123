@@ -120,6 +120,17 @@ export function isVideoPath(path) {
   return !/(?:^|[.\s_-])sample[.\s_-]/i.test(base) && !/(?:^|\/)samples?\//i.test(clean);
 }
 
+// Anime: "Serie - 10", "Serie 10 [1080p]" o "第10集" sin temporada explícita.
+function absoluteEpisodeInName(base, episode) {
+  const patterns = [/(?:^|[\s._\[(\-])(\d{1,3})(?:v\d+)?(?!\d|p\b|kb|mb|gb|bit)/gi, /第\s*(\d{1,3})\s*[集话話]/g];
+  for (const pattern of patterns) {
+    for (const [, digits] of String(base).matchAll(pattern)) {
+      if (Number(digits) === Number(episode)) return true;
+    }
+  }
+  return false;
+}
+
 function fileMatchesEpisode(filePath, season, episode) {
   const clean = String(filePath).replace(/\\/g, '/');
   const base = clean.split('/').pop().replace(/\.[^.]+$/, '');
@@ -131,11 +142,15 @@ function fileMatchesEpisode(filePath, season, episode) {
     || /\b\d{1,2}x\d{1,3}[-x]\d{1,3}(?!\d)/i.test(base)
     || /\bcap(?:itulo)?[.\s_-]*\d{3,4}(?:[._-]|al|\s+al\s+)\d{3,4}(?!\d)/i.test(base);
   if (!multiEpisode && (sePattern.test(base) || xPattern.test(base) || capPattern.test(base))) return true;
+  // Anime sin temporada en el nombre: "[Grupo] Serie - 10 [1080p]". Se veta la numeración absoluta (>=100).
+  if (!multiEpisode && Number(episode) < 100 && absoluteEpisodeInName(base, episode)) return true;
   // Carpetas o nombres con temporada explícita y numeración tipo "02 - Episodio.mkv", "E02.mkv" o "Cap.02.mkv".
   const seasonFolder = new RegExp(`(?:temporada|season|temp|s)\\s*0*${season}(?!\\d)`, 'i').test(clean.slice(0, -base.length));
   if (!seasonFolder) return false;
   if (new RegExp(`(?:^|[^a-z0-9])(?:e|ep|episodio|capitulo|cap)[.\\s_-]*0*${episode}(?!\\d)`, 'i').test(base)) return true;
-  return new RegExp(`^0*${episode}(?:[\\s._-]|$)`, 'i').test(base) || new RegExp(`(?:^|[^0-9])${s}${e}(?!\\d)`, 'i').test(base);
+  return new RegExp(`^0*${episode}(?:[\\s._-]|$)`, 'i').test(base)
+    || new RegExp(`(?:^|[^0-9])${s}${e}(?!\\d)`, 'i').test(base)
+    || absoluteEpisodeInName(base, episode);
 }
 
 // Devuelve fileIdx y tamaño del vídeo concreto; rechaza packs ambiguos o releases solo en RAR/ZIP.
