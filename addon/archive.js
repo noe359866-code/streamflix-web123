@@ -46,8 +46,8 @@ async function lookup(fetcher, meta) {
   return settled.flatMap(r => r.status === 'fulfilled' ? r.value : []);
 }
 
-export async function getArchiveStreams(fetcher, type, meta, formats) {
-  if (type !== 'movie' || !formats?.includes('mp4')) return [];
+export async function getArchiveStreams(fetcher, type, meta) {
+  if (type !== 'movie') return [];
   const task = () => lookup(fetcher, meta);
   return fetcher === fetch ? gate(`${meta.name}:${meta.year}`, task) : task();
 }

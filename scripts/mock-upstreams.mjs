@@ -104,6 +104,37 @@ const solidMovieJson = {
   success: true,
   results: [{ infohash: '2222222222222222222222222222222222222222', title: 'Example (2020) 1080p Latino', size: 2147483648, category: 2, seeders: 18 }]
 };
+const youplexMovieJson = {
+  success: true,
+  total: 1,
+  torrents: [{
+    title: 'Unrelated Movie (2020) 1080p WEB-DL Latino',
+    infoHash: 'f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1',
+    magnetUrl: 'magnet:?xt=urn:btih:f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1',
+    seeders: 37,
+    rawSize: 2147483648,
+    indexer: 'Mock Indexer'
+  }]
+};
+const youplexSeriesJson = {
+  success: true,
+  total: 1,
+  torrents: [{
+    title: 'Unrelated Show S01E02 1080p WEB-DL',
+    infoHash: 'f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2',
+    magnetUrl: 'magnet:?xt=urn:btih:f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2',
+    seeders: 12,
+    rawSize: 1500000000,
+    indexer: 'Mock Indexer'
+  }]
+};
+const tsukihimeSearchJson = { total: 0, start: 0, limit: 100, error: false, results: [] };
+const tsukihimeTorrentJson = {
+  id: 1001, state: 'completed', main_source: 1, btih: 'abababababababababababababababababababab',
+  is_adult: 0, totalsize: 1500000000, filecount: 1, audiolangs: ['ja', 'en'],
+  anime: { id: 501, title: 'Example Anime', english_title: 'Example Anime', is_movie: 0, release_year: 2024 },
+  files: [{ state: 'completed', filename: '[Group] Example Anime S01E02 1080p WEB-DL.mkv', size: 1500000000 }]
+};
 const bt4gXml = `<rss><channel><item><title>Example 2020 1080p Latino</title><link>magnet:?xt=urn:btih:3333333333333333333333333333333333333333</link><description><![CDATA[Movie<br>1.85GB<br>2020-05-10<br>3333333333333333333333333333333333333333]]></description></item></channel></rss>`;
 const torrentDownloadXml = `<rss><channel><item><title>Example 2020 1080p Latino</title><link>https://www.torrentdownload.info/Example/4444444444444444444444444444444444444444</link><description>Size: 1.9 GB Seeds: 14 , Peers: 2 Hash: 4444444444444444444444444444444444444444</description></item></channel></rss>`;
 const torrentDownloadsXml = `<rss><channel><item><title>Example 2020 1080p Latino</title><size>2040109465</size><seeders>13</seeders><info_hash>5555555555555555555555555555555555555555</info_hash></item></channel></rss>`;
@@ -184,6 +215,12 @@ globalThis.fetch = async (url, options) => {
   if (value.startsWith('https://torrents-csv.com/')) return Response.json({ torrents: [] });
   if (value.startsWith('https://apibay.org/')) return Response.json([]);
   if (value.startsWith('https://movies-api.accel.li/api/v2/list_movies.json') || value.startsWith('https://yts.pw/api/v2/list_movies.json')) return Response.json(ytsMovieJson);
+  if (value.startsWith('https://youplex.cc/api/torrents')) {
+    const category = new URL(value).searchParams.get('category');
+    return Response.json(category === 'tv' ? youplexSeriesJson : youplexMovieJson);
+  }
+  if (value.startsWith('https://api.tsukihime.org/v1/search/torrents')) return Response.json(tsukihimeSearchJson);
+  if (value.startsWith('https://api.tsukihime.org/v1/torrents/')) return Response.json(tsukihimeTorrentJson);
   if (value.startsWith('https://solidtorrents.eu/api/v1/search')) return Response.json(solidMovieJson);
   if (value.startsWith('https://bt4gprx.com/search')) return new Response(bt4gXml, { headers: { 'Content-Type': 'application/xml' } });
   if (value.startsWith('https://www.torrentdownload.info/feed')) return new Response(torrentDownloadXml, { headers: { 'Content-Type': 'application/xml' } });
@@ -232,7 +269,5 @@ globalThis.fetch = async (url, options) => {
   if (value === 'https://torrentela.com/all/torrents/example/lang-all.html') return new Response(torrentelaTable, { headers: { 'Content-Type': 'text/html' } });
   if (value === 'https://torrentela.com/torrent/333/example-2020-1080p.html') return new Response(torrentelaDetail, { headers: { 'Content-Type': 'text/html' } });
   if (value.startsWith('https://torznab.mock/')) return new Response(`<rss><channel><item><title>Example 2020 1080p Latino</title><link>magnet:?xt=urn:btih:ffffffffffffffffffffffffffffffffffffffff</link><torznab:attr name="seeders" value="4"/></item></channel></rss>`, { headers: { 'Content-Type': 'application/xml' } });
-  if (value.startsWith('https://vimeus.net/')) return new Response('<script id="data">{"embeds":[{"url":"https://vimeos.net/embed-123.html"}]}</script>');
-  if (value.startsWith('https://vimeos.net/')) return new Response('file: "https://cdn.example/video.m3u8"; file: "https://cdn.example/video.mp4"');
   return realFetch(url, options);
 };

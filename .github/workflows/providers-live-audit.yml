@@ -16,11 +16,11 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
-      - name: Comprobar proveedores 1 a 8
+      - name: Comprobar proveedores 1 a 9
         run: AUDIT_GROUP=0 node scripts/providers-live-audit.js
-      - name: Comprobar proveedores 9 a 16
+      - name: Comprobar proveedores 10 a 18
         run: AUDIT_GROUP=1 node scripts/providers-live-audit.js
-      - name: Comprobar proveedores 17 a 24
+      - name: Comprobar proveedores 19 a 27
         run: AUDIT_GROUP=2 node scripts/providers-live-audit.js
-      - name: Comprobar proveedores restantes
+      - name: Comprobar proveedores 28 a 34
         run: AUDIT_GROUP=3 node scripts/providers-live-audit.js

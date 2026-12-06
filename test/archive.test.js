@@ -20,21 +20,20 @@ function mock(url) {
   throw new Error('unexpected ' + url);
 }
 test('Archive fusiona MP4 con torrent, evitando archivo privado, trailer y rutas inválidas', async () => {
-  const streams = await getStreams('movie', 'tt123', mock, { providers: ['knaben', 'archive'], formats: ['mp4'], limit: 2 });
+  const streams = await getStreams('movie', 'tt123', mock, { providers: ['knaben', 'archive'], limit: 2 });
   assert.equal(streams.length, 2);
   assert.equal(streams[0].infoHash, hash);
   assert.equal(streams[1].url, 'https://archive.org/download/sintel/sintel%20HD.mp4');
 });
-test('Archive respeta formato y no inventa episodios o año', async () => {
+test('Archive solo busca películas y no inventa episodios o año', async () => {
   const meta = { name: 'Sintel', year: 2010 };
-  assert.deepEqual(await getArchiveStreams(mock, 'movie', meta, ['hls']), []);
-  assert.deepEqual(await getArchiveStreams(mock, 'series', meta, ['mp4']), []);
-  assert.deepEqual(await getArchiveStreams(mock, 'movie', { name: 'Sintel' }, ['mp4']), []);
+  assert.deepEqual(await getArchiveStreams(mock, 'series', meta), []);
+  assert.deepEqual(await getArchiveStreams(mock, 'movie', { name: 'Sintel' }), []);
 });
 test('Archive omite elementos restringidos y fallos de metadatos', async () => {
   const fetcher = async url => {
     if (String(url).includes('advancedsearch')) return response({ response: { docs: [{ identifier: 'restricted', title: 'Sintel', year: 2010 }] } });
     return response({ metadata: { title: 'Sintel', year: 2010, mediatype: 'movies', 'access-restricted-item': 'true' }, files: [{ name: 'movie.mp4' }] });
   };
-  assert.deepEqual(await getArchiveStreams(fetcher, 'movie', { name: 'Sintel', year: 2010 }, ['mp4']), []);
+  assert.deepEqual(await getArchiveStreams(fetcher, 'movie', { name: 'Sintel', year: 2010 }), []);
 });

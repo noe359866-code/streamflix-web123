@@ -21,9 +21,3 @@ jobs:
       - name: Comprobar rutas HTTP
         if: always()
         run: node scripts/http-smoke.js
-      - name: Comprobar fuentes reales si hay claves
-        if: always()
-        env:
-          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-          VIMEUS_VIEW_KEY: ${{ secrets.VIMEUS_VIEW_KEY }}
-        run: node scripts/live-smoke.js
