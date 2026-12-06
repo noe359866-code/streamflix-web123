@@ -4,7 +4,8 @@ import { getStreams, manifest, matches } from '../addon/index.js';
 const hash = '0123456789abcdef0123456789abcdef01234567';
 const allPublicProviders = [
   'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid',
-  'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents', 'rutor',
+  'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents',
+  'yourbittorrent', 'torrentfunk', 'torrentela', 'rutor',
   'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho',
   'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
 ];
@@ -651,6 +652,69 @@ test('YTS, SolidTorrents, BT4G, TorrentDownload, TorrentDownloads y LimeTorrents
   assert.deepEqual(streams.map(s => s.infoHash), [ytsHash, solidHash, tdHash, tdsHash, limeHash, bt4gHash]);
   const bt4gStream = streams.find(s => s.infoHash === bt4gHash);
   assert.doesNotMatch(bt4gStream.title, /👤/, 'BT4G no debe inventar seeders 0 cuando el RSS no los informa');
+});
+
+test('YourBittorrent, TorrentFunk y Torrentela resuelven con su API/HTML y descartan adultos y ruido', async () => {
+  const ybtHash = 'aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111';
+  const tfHash = 'bbbb2222bbbb2222bbbb2222bbbb2222bbbb2222';
+  const telaHash = 'cccc3333cccc3333cccc3333cccc3333cccc3333';
+
+  const fetcher = async url => {
+    const value = String(url);
+    if (value.includes('cinemeta')) return response({ meta: { name: 'Example', releaseInfo: '2020' } });
+    if (value.startsWith('https://yourbittorrent.com/api/search.json')) {
+      const parsed = new URL(value);
+      assert.equal(parsed.searchParams.get('q'), 'Example 2020');
+      assert.equal(parsed.searchParams.get('category'), 'movies');
+      return response({
+        status: 'ok',
+        results: [
+          { name: 'Example 2020 1080p WEB-DL', infohash: ybtHash, size_bytes: 2147483648, seeds: 321, category_id: 1, verified: true },
+          { name: 'Example 2020 1080p XXX', infohash: 'ffff0000ffff0000ffff0000ffff0000ffff0000', seeds: 999, category_id: 7 },
+          { name: 'Other Movie 2020 1080p', infohash: 'eeee0000eeee0000eeee0000eeee0000eeee0000', seeds: 500, category_id: 1 }
+        ]
+      });
+    }
+    if (value.startsWith('https://www.torrentfunk.com/api/search.json')) {
+      const parsed = new URL(value);
+      assert.equal(parsed.searchParams.get('category'), 'movies');
+      return response({
+        status: 'ok',
+        results: [
+          { name: 'Example 2020 720p BluRay', infohash: tfHash, size: '1.5 GB', seeds: 51, category_id: 1, verified: false },
+          { name: 'Example 2020 720p Soundtrack', infohash: 'dddd0000dddd0000dddd0000dddd0000dddd0000', seeds: 900, category_id: 2 }
+        ]
+      });
+    }
+    if (value === 'https://torrentela.com/all/torrents/example/lang-all.html') {
+      return {
+        ok: true,
+        text: async () => `<html><body><table>
+          <tr><td><a href="https://torrentela.com/torrent/111/example-2020-1080p.html">Example 2020 1080p</a></td><td>12/05</td><td>2.4 GB</td><td>150</td><td>20</td><td>unknown</td><td><img src="https://c.t0r.store/lang/es.svg"></td></tr>
+          <tr><td><a href="https://torrentela.com/torrent/222/example-2021-1080p.html">Example 2021 1080p</a></td><td>12/05</td><td>2.4 GB</td><td>900</td><td>20</td><td>unknown</td><td><img src="https://c.t0r.store/lang/en.svg"></td></tr>
+        </table></body></html>`
+      };
+    }
+    if (value === 'https://torrentela.com/torrent/111/example-2020-1080p.html') {
+      return {
+        ok: true,
+        text: async () => `<html><body><h1>Example 2020 1080p</h1><p>${telaHash.toUpperCase()}</p><a href="magnet:?xt=urn:btih:${telaHash}&amp;dn=Example%202020%201080p&amp;tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce">Magnet</a></body></html>`
+      };
+    }
+    throw Error(`URL inesperada: ${value}`);
+  };
+
+  const streams = await getStreams('movie', 'tt123', fetcher, {
+    providers: ['yourbittorrent', 'torrentfunk', 'torrentela'],
+    qualities: ['1080p', '720p'],
+    languages: ['ingles', 'espanol', 'unknown'],
+    sort: 'seeders',
+    limit: 10
+  });
+  assert.deepEqual(streams.map(s => s.infoHash), [ybtHash, telaHash, tfHash]);
+  const torrentela = streams.find(s => s.infoHash === telaHash);
+  assert.match(torrentela.title, /Torrentela|150/);
+  assert.equal(streams.some(s => s.infoHash === 'ffff0000ffff0000ffff0000ffff0000ffff0000'), false, 'no debe incluir categoría adulta');
 });
 
 test('TheRARBG conmuta al espejo TorrentGalaxy cuando el dominio primario falla', async () => {

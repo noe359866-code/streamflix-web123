@@ -148,6 +148,24 @@ const pelispandaMovieDetail = {
   }]
 };
 
+const yourBittorrentJson = {
+  status: 'ok',
+  results: [
+    { name: 'Example 2020 1080p WEB-DL', infohash: 'a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1', size_bytes: 2147483648, seeds: 33, category_id: 1 },
+    { name: 'Example 2020 1080p XXX', infohash: 'a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2', seeds: 999, category_id: 7 }
+  ]
+};
+const torrentFunkJson = {
+  status: 'ok',
+  results: [
+    { name: 'Example 2020 720p BluRay', infohash: 'b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1', size: '1.5 GB', seeds: 22, category_id: 1 }
+  ]
+};
+const torrentelaTable = `<html><body><table>
+  <tr><td><a href="https://torrentela.com/torrent/333/example-2020-1080p.html">Example 2020 1080p</a></td><td>12/05</td><td>2.4 GB</td><td>44</td><td>5</td><td>unknown</td><td><img src="https://c.t0r.store/lang/en.svg"></td></tr>
+</table></body></html>`;
+const torrentelaDetail = `<html><body><h1>Example 2020 1080p</h1><p>${'c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1'.toUpperCase()}</p></body></html>`;
+
 globalThis.fetch = async (url, options) => {
   const value = String(url);
   if (value.startsWith('https://v3-cinemeta.strem.io/meta/')) return Response.json({ meta: { name: 'Example', releaseInfo: '2020' } });
@@ -196,6 +214,10 @@ globalThis.fetch = async (url, options) => {
   if (value.startsWith('https://pasateatorrent.org/wp-json/wp/v2/pages')) return Response.json(pasateaPages);
   if (value.startsWith('https://pasateatorrent.org/wp-json/wp/v2/series')) return Response.json([]);
   if (value === 'https://pasateatorrent.org/files/torrents/peliculas/ejemplo-2020.torrent') return new Response(pasateaMovieTorrent);
+  if (value.startsWith('https://yourbittorrent.com/api/search.json')) return Response.json(yourBittorrentJson);
+  if (value.startsWith('https://www.torrentfunk.com/api/search.json')) return Response.json(torrentFunkJson);
+  if (value === 'https://torrentela.com/all/torrents/example/lang-all.html') return new Response(torrentelaTable, { headers: { 'Content-Type': 'text/html' } });
+  if (value === 'https://torrentela.com/torrent/333/example-2020-1080p.html') return new Response(torrentelaDetail, { headers: { 'Content-Type': 'text/html' } });
   if (value.startsWith('https://torznab.mock/')) return new Response(`<rss><channel><item><title>Example 2020 1080p Latino</title><link>magnet:?xt=urn:btih:ffffffffffffffffffffffffffffffffffffffff</link><torznab:attr name="seeders" value="4"/></item></channel></rss>`, { headers: { 'Content-Type': 'application/xml' } });
   if (value.startsWith('https://vimeus.net/')) return new Response('<script id="data">{"embeds":[{"url":"https://vimeos.net/embed-123.html"}]}</script>');
   if (value.startsWith('https://vimeos.net/')) return new Response('file: "https://cdn.example/video.m3u8"; file: "https://cdn.example/video.mp4"');

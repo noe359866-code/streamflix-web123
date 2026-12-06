@@ -36,7 +36,7 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
 
     // Ningún proveedor se muestra ni se puede elegir; el enlace es válido desde el primer render.
     assert.equal(document.querySelectorAll('[name="providers"], [name="direct"]').length, 0);
-    assert.doesNotMatch(html, /knaben|black hole|torrents-csv|apibay|yts|solidtorrents|eztv|therarbg|torrentgalaxy|bt4g|torrentdownload|limetorrents|rutor|nyaa|nekobt|animetosho|subsplease|tokyotosho|torznab|mejortorrent|divxtotal|elitetorrent|hacktorrent|pelispanda|pasateatorrent|videoapp|vimeus|TORZNAB_URL|TMDB_API_KEY|VIMEUS_VIEW_KEY/i);
+    assert.doesNotMatch(html, /knaben|black hole|torrents-csv|apibay|yts|solidtorrents|eztv|therarbg|torrentgalaxy|bt4g|torrentdownload|limetorrents|yourbittorrent|torrentfunk|torrentela|rutor|nyaa|nekobt|animetosho|subsplease|tokyotosho|torznab|mejortorrent|divxtotal|elitetorrent|hacktorrent|pelispanda|pasateatorrent|videoapp|vimeus|TORZNAB_URL|TMDB_API_KEY|VIMEUS_VIEW_KEY/i);
     assert.equal(document.querySelector('#copy').disabled, false);
     assert.ok(document.querySelector('#install').getAttribute('href').startsWith('stremio://'));
     const initialUrl = document.querySelector('#url').textContent;
@@ -69,6 +69,9 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
       '4444444444444444444444444444444444444444', // TorrentDownload
       '5555555555555555555555555555555555555555', // TorrentDownloads
       '6666666666666666666666666666666666666666', // LimeTorrents
+      'a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1', // YourBittorrent
+      'b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1', // TorrentFunk
+      'c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1', // Torrentela
       '7777777777777777777777777777777777777777', // RuTor
       '8888888888888888888888888888888888888888', // AnimeTosho
       '6383139c533b515314c7bb5a6933ccc4899f0825', // TokyoTosho
