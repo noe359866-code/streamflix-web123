@@ -17,7 +17,9 @@ const cases = [
   ['Bitsearch API', 'https://bitsearch.eu/api/v1/search?q=Sintel&category=2&limit=10'],
   ['Internet Archive', 'https://archive.org/metadata/sintel']
 ];
-await Promise.all(cases.map(async ([name, url]) => {
+const group = Number(process.env.CANDIDATE_GROUP || 0);
+const selected = Number.isInteger(group) && group >= 0 && group < 3 ? cases.slice(group * 6, (group + 1) * 6) : [];
+await Promise.all(selected.map(async ([name, url]) => {
   try {
     const r = await fetch(url, { signal: AbortSignal.timeout(18000), headers: { 'User-Agent': 'StreamFlix/1.0 (public metadata connectivity test)', Accept: 'text/html, application/json, application/xml;q=0.9, */*;q=0.5' } });
     const body = await r.text();
