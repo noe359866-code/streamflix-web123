@@ -18,7 +18,7 @@ await Promise.all(checks.map(async ([name, url]) => {
     } else {
       if (name === 'Yggtorrent.my') {
         const forms = [...body.matchAll(/<form\b[^>]*>[\s\S]*?<\/form>/gi)].slice(0, 5);
-        summary += `; formularios ${forms.map(f => (f[0].match(/action=["'][^"']+/i)?.[0] || 'sin acción') + ' ' + [...f[0].matchAll(/name=["']([^"']+)/gi)].map(x => x[1]).join(',')).join(' | ')}`;
+        summary += `; script-src ${(body.match(/<script[^>]+src=["'][^"']+/gi) || []).slice(0,8).join(' | ')}; formularios completos ${forms.map(f => f[0].replace(/\s+/g, ' ').slice(0,700)).join(' | ')}; formularios ${forms.map(f => (f[0].match(/action=["'][^"']+/i)?.[0] || 'sin acción') + ' ' + [...f[0].matchAll(/name=["']([^"']+)/gi)].map(x => x[1]).join(',')).join(' | ')}`;
       }
       summary += `; fichas ${(body.match(/(?:href=["'][^"']*(?:\/torrent\/|\/detail\/))/gi) || []).length}; magnets ${(body.match(/magnet:\?xt=urn:btih:/gi) || []).length}`;
     }
