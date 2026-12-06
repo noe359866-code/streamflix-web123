@@ -126,9 +126,12 @@ function fileMatchesEpisode(filePath, season, episode) {
   const s = String(season).padStart(2, '0'), e = String(episode).padStart(2, '0');
   const sePattern = new RegExp(`(?:^|[^a-z0-9])s0*${season}e0*${episode}(?!\\d)`, 'i');
   const xPattern = new RegExp(`(?:^|[^a-z0-9])0*${season}x0*${episode}(?!\\d)`, 'i');
-  const multiEpisode = /\bS\d{1,2}E\d{1,3}(?:E\d{1,3}|-E?\d{1,3})(?![\dp])/i.test(base) || /\b\d{1,2}x\d{1,3}[-x]\d{1,3}(?!\d)/i.test(base);
-  if (!multiEpisode && (sePattern.test(base) || xPattern.test(base))) return true;
-  // Carpetas por temporada con nombres de archivo tipo "02 - Episodio.mkv", "E02.mkv" o "Cap.102.mkv".
+  const capPattern = new RegExp(`(?:^|[^a-z0-9])cap(?:itulo)?[.\\s_-]*0*${season}${e}(?!\\d)`, 'i');
+  const multiEpisode = /\bS\d{1,2}E\d{1,3}(?:E\d{1,3}|-E?\d{1,3})(?![\dp])/i.test(base)
+    || /\b\d{1,2}x\d{1,3}[-x]\d{1,3}(?!\d)/i.test(base)
+    || /\bcap(?:itulo)?[.\s_-]*\d{3,4}(?:[._-]|al|\s+al\s+)\d{3,4}(?!\d)/i.test(base);
+  if (!multiEpisode && (sePattern.test(base) || xPattern.test(base) || capPattern.test(base))) return true;
+  // Carpetas o nombres con temporada explícita y numeración tipo "02 - Episodio.mkv", "E02.mkv" o "Cap.02.mkv".
   const seasonFolder = new RegExp(`(?:temporada|season|temp|s)\\s*0*${season}(?!\\d)`, 'i').test(clean.slice(0, -base.length));
   if (!seasonFolder) return false;
   if (new RegExp(`(?:^|[^a-z0-9])(?:e|ep|episodio|capitulo|cap)[.\\s_-]*0*${episode}(?!\\d)`, 'i').test(base)) return true;

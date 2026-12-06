@@ -57,6 +57,36 @@ const divxSearch = `<html><body><table class="table"><tbody>
 const divxMovieDetail = `<html><body><h1>Ejemplo</h1><p>Idioma: Español</p>
   <table class="rwd-table"><tbody><tr><td><img src="https://divxtotal.foo/wp-content/themes/DivxTotal/css/images/ES.png"></td><td><a href="https://divxtotal.foo/download_tt.php?u=${divxTorrentParam}">Descargar</a></td></tr></tbody></table>
 </body></html>`;
+const pasateaMovieTorrent = makeTorrent({ name: 'Ejemplo (2020) [1080p][Castellano].mp4', length: 1800 * 1024 ** 2 });
+const pasateaPages = [{
+  id: 1,
+  slug: 'ejemplo',
+  link: 'https://pasateatorrent.org/ejemplo/',
+  title: { rendered: 'Ejemplo' },
+  content: {
+    rendered: `<p>Estreno: 2020.</p><table><tbody><tr><td><img title="Español (Castellano)"></td><td>1080p</td><td>1.76GB.</td><td><a href="https://dl.grantorrent.wf/torrents/peliculas/ejemplo-2020.torrent">Click Aquí</a></td></tr></tbody></table>`
+  }
+}];
+const hackSearchMovie = {
+  results: [{ id: 10, slug: 'ejemplo', title: 'Ejemplo', original_title: 'Example', year: '2020', tmdb_id: '999999', type: 'pelicula', language: 'Latino' }]
+};
+const hackMovieDetail = {
+  id: 10,
+  slug: 'ejemplo',
+  title: 'Ejemplo',
+  original_title: 'Example',
+  year: '2020',
+  type: 'pelicula',
+  language: 'Latino',
+  downloads: [{
+    quality: 'WEB-DL 1080p',
+    size: '2.10 GB',
+    language: 'Latino/Inglés',
+    download_link: 'magnet:?xt=urn:btih:cccccccccccccccccccccccccccccccccccccccc&dn=Ejemplo.2020.1080p.Dual.Lat&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce'
+  }]
+};
+const therarbgMovieXml = `<rss><channel><item><title>Example 2020 1080p Latino</title><link>magnet:?xt=urn:btih:dddddddddddddddddddddddddddddddddddddddd</link><size>2147483648</size><torznab:attr name="seeders" value="11"/><torznab:attr name="infohash" value="dddddddddddddddddddddddddddddddddddddddd"/></item></channel></rss>`;
+const nekobtXml = `<rss><channel><item><title><![CDATA[[Sub] Example 2020 (BD 1080p) {Tags:L0;V9;C1;A=ja,es419;S=en;}]]></title><link>https://nekobt.to/torrents/1</link><size>1500000000</size><torznab:attr name="magneturl" value="magnet:?xt=urn:btih:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"/><torznab:attr name="seeders" value="8"/><torznab:attr name="infohash" value="eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"/></item></channel></rss>`;
 
 globalThis.fetch = async (url, options) => {
   const value = String(url);
@@ -66,6 +96,14 @@ globalThis.fetch = async (url, options) => {
   if (value.startsWith('https://theblackholebay.lol/')) return Response.json({ results: [] });
   if (value.startsWith('https://torrents-csv.com/')) return Response.json({ torrents: [] });
   if (value.startsWith('https://apibay.org/')) return Response.json([]);
+  if (value.startsWith('https://eztvx.to/')) return Response.json({ torrents: [{ title: 'Example S01E02 1080p Latino', hash: '1212121212121212121212121212121212121212', magnet_url: 'magnet:?xt=urn:btih:1212121212121212121212121212121212121212', seeds: 6, size_bytes: 1073741824 }] });
+  if (value.startsWith('https://therarbg.com/api/torznab')) {
+    const parsed = new URL(value);
+    if (parsed.searchParams.get('t') === 'movie') return new Response(therarbgMovieXml, { headers: { 'Content-Type': 'application/xml' } });
+    return new Response('<rss><channel></channel></rss>', { headers: { 'Content-Type': 'application/xml' } });
+  }
+  if (value.startsWith('https://therarbg.com/stremio/stream/')) return Response.json({ streams: [] });
+  if (value.startsWith('https://nekobt.to/api/torznab/api')) return new Response(nekobtXml, { headers: { 'Content-Type': 'application/xml' } });
   if (value.startsWith('https://nyaa.si/')) return new Response(nyaaRss, { headers: { 'Content-Type': 'application/xml' } });
   if (value.startsWith('https://nyaa.media/')) return new Response(nyaaRss, { headers: { 'Content-Type': 'application/xml' } });
   if (value.startsWith('https://www.tokyotosho.info/')) return new Response(tokyoToshoRss, { headers: { 'Content-Type': 'application/xml' } });
@@ -78,6 +116,12 @@ globalThis.fetch = async (url, options) => {
   if (value === 'https://divxtotal.foo/wp-content/uploads/2020/05/ejemplo.torrent') return new Response(divxMovieTorrent);
   if (value === 'https://divxtotal.foo/peliculas-hd/ejemplo/') return new Response(divxMovieDetail, { headers: { 'Content-Type': 'text/html' } });
   if (value.startsWith('https://divxtotal.foo/')) return new Response(divxSearch, { headers: { 'Content-Type': 'text/html' } });
+  if (value.startsWith('https://hacktorrent.cc/wp-json/wpreact/v1/search')) return Response.json(hackSearchMovie);
+  if (value === 'https://hacktorrent.cc/wp-json/wpreact/v1/movie/ejemplo') return Response.json(hackMovieDetail);
+  if (value.startsWith('https://hacktorrent.cc/serie/')) return new Response('<html><body></body></html>', { headers: { 'Content-Type': 'text/html' } });
+  if (value.startsWith('https://pasateatorrent.org/wp-json/wp/v2/pages')) return Response.json(pasateaPages);
+  if (value.startsWith('https://pasateatorrent.org/wp-json/wp/v2/series')) return Response.json([]);
+  if (value === 'https://pasateatorrent.org/files/torrents/peliculas/ejemplo-2020.torrent') return new Response(pasateaMovieTorrent);
   if (value.startsWith('https://torznab.mock/')) return new Response(`<rss><channel><item><title>Example 2020 1080p Latino</title><link>magnet:?xt=urn:btih:ffffffffffffffffffffffffffffffffffffffff</link><torznab:attr name="seeders" value="4"/></item></channel></rss>`, { headers: { 'Content-Type': 'application/xml' } });
   if (value.startsWith('https://vimeus.net/')) return new Response('<script id="data">{"embeds":[{"url":"https://vimeos.net/embed-123.html"}]}</script>');
   if (value.startsWith('https://vimeos.net/')) return new Response('file: "https://cdn.example/video.m3u8"; file: "https://cdn.example/video.mp4"');

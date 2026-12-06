@@ -1,15 +1,17 @@
 import { getDirectStreams } from './direct.js';
 import {
   PUBLIC_TRACKERS, createRequestGate, decodeXml, hashOf, htmlText, magnetUri, matches, normalize,
-  parseSize, text, trackers, urlWith, xmlAttribute, xmlNamespacedText, xmlText
+  parseSize, sanitizeTrackers, text, trackers, urlWith, xmlAttribute, xmlNamespacedText, xmlText
 } from './common.js';
-import { querySpanish } from './spanish.js';
+import { SPANISH_PROVIDERS, querySpanish } from './spanish.js';
 
 export { matches, parseSize, createRequestGate } from './common.js';
 export { parseTorrent, selectVideoFile } from './torrent-file.js';
 export {
-  parseImdbSpanishTitles, parseMejorTorrentSearch, parseMejorTorrentDetail,
-  parseDivxTotalSearch, parseDivxTotalDetail, querySpanishDirect
+  decryptAcortalink, parseHackTorrentSerieHtml, parseImdbSpanishTitles,
+  parseMejorTorrentSearch, parseMejorTorrentDetail, parseDivxTotalSearch,
+  parseDivxTotalDetail, parsePasateaTorrentDetail, resolvePasateaTorrentUrl,
+  querySpanishDirect
 } from './spanish.js';
 
 const manifest = {
@@ -24,6 +26,10 @@ const endpoints = {
   blackhole: 'https://theblackholebay.lol/api/search',
   torrentscsv: 'https://torrents-csv.com/service/search',
   apibay: 'https://apibay.org/q.php',
+  eztv: 'https://eztvx.to/api/get-torrents',
+  therarbgTorznab: 'https://therarbg.com/api/torznab',
+  therarbgStremio: 'https://therarbg.com/stremio/stream',
+  nekobt: 'https://nekobt.to/api/torznab/api',
   tokyotosho: 'https://www.tokyotosho.info/rss.php',
   nyaa: ['https://nyaa.si', 'https://nyaa.media']
 };
@@ -73,7 +79,11 @@ function stream(item) {
 }
 
 export const defaults = {
-  providers: ['knaben', 'blackhole', 'torrentscsv', 'apibay', 'nyaa', 'tokyotosho', 'mejortorrent', 'divxtotal'],
+  providers: [
+    'knaben', 'blackhole', 'torrentscsv', 'apibay', 'eztv', 'therarbg',
+    'nyaa', 'nekobt', 'tokyotosho',
+    'mejortorrent', 'divxtotal', 'hacktorrent', 'pasateatorrent'
+  ],
   direct: [],
   formats: ['hls', 'mp4'],
   languages: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino', 'unknown'],
@@ -212,6 +222,9 @@ function quality(item) {
 }
 const tokyoToshoGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 30 });
 const nyaaGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
+const nekoBtGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
+const theRarbgGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 500 });
+const eztvGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 500 });
 
 const NYAA_TRACKERS = [
   'http://nyaa.tracker.wf:7777/announce',
@@ -344,7 +357,7 @@ async function queryTokyoTosho(fetcher, query) {
   return parseTokyoToshoRss(xml);
 }
 
-function parseTorznabItems(xml) {
+function parseTorznabItems(xml, sourceName = 'Torznab') {
   const items = [];
   for (const [, block] of String(xml).matchAll(/<item\b[^>]*>([\s\S]*?)<\/item\s*>/gi)) {
     const attributes = [];
@@ -362,10 +375,145 @@ function parseTorznabItems(xml) {
     const size = Number(xmlText(block, 'size') || values('size')[0]);
     const name = xmlText(block, 'title');
     if (!name || (!hashMatch && !hashOf(magnet))) continue;
-    items.push({ source: 'Torznab', name, hash: hashMatch?.[1] || undefined, magnet: magnet || undefined, size, seeders, languages: values('language').map(language => `[${language}]`).join(' ') });
+    items.push({ source: sourceName, name, hash: hashMatch?.[1] || undefined, magnet: magnet || undefined, size, seeders, languages: values('language').map(language => `[${language}]`).join(' ') });
     if (items.length >= 100) break;
   }
   return items;
+}
+
+const NEKOBT_AUDIO_CODES = {
+  es419: 'Latino', 'es-419': 'Latino', esla: 'Latino', 'es-la': 'Latino', esmx: 'Latino', 'es-mx': 'Latino',
+  eses: 'Castellano', 'es-es': 'Castellano',
+  es: 'Español', spa: 'Español',
+  en: 'English', eng: 'English', enm: 'English',
+  fr: 'French', frfr: 'French', 'fr-fr': 'French',
+  pt: 'Portuguese', ptpt: 'Portuguese', 'pt-pt': 'Portuguese',
+  ptbr: 'PT-BR', 'pt-br': 'PT-BR',
+  de: 'German', dede: 'German', 'de-de': 'German',
+  it: 'Italian', itit: 'Italian', 'it-it': 'Italian',
+  ja: 'Japanese', jp: 'Japanese', jpn: 'Japanese',
+  ko: 'Korean', kr: 'Korean',
+  ru: 'Russian',
+  zh: 'Chinese', zhhans: 'Chinese', zhhant: 'Chinese', 'zh-hans': 'Chinese', 'zh-hant': 'Chinese', yue: 'Chinese'
+};
+
+export function parseNekoBtTitle(rawTitle) {
+  const raw = String(rawTitle || '').trim();
+  const tagBlock = raw.match(/\s*\{Tags:([^}]*)\}\s*$/i);
+  if (!tagBlock) return { name: raw, languages: '' };
+  const cleanName = raw.slice(0, tagBlock.index).trim();
+  const audioField = tagBlock[1].match(/(?:^|;)A=([^;]*)/i)?.[1] || '';
+  const mapped = [];
+  for (const code of audioField.split(',').map(c => c.trim().toLowerCase()).filter(Boolean)) {
+    const label = NEKOBT_AUDIO_CODES[code];
+    if (label && !mapped.includes(label)) mapped.push(label);
+  }
+  return {
+    name: cleanName || raw,
+    languages: mapped.map(label => `[${label}]`).join(' ')
+  };
+}
+
+async function queryNekoBt(fetcher, type, meta, season, episode, rssQuery) {
+  const params = { t: 'search', batch: 'false' };
+  const tvdbId = Number(meta?.tvdb_id);
+  const tmdbId = Number(meta?.moviedb_id);
+  if (type === 'series' && Number.isInteger(tvdbId) && tvdbId > 0) {
+    params.tvdbid = String(tvdbId);
+    params.q = `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}`;
+  } else if (type === 'movie' && Number.isInteger(tmdbId) && tmdbId > 0) {
+    params.tmdbid = String(tmdbId);
+  } else {
+    params.q = rssQuery;
+  }
+  const xml = await text(fetcher, urlWith(endpoints.nekobt, params), 'application/xml, text/xml;q=0.9, */*;q=0.8');
+  return parseTorznabItems(xml, 'nekoBT').map(item => {
+    const parsed = parseNekoBtTitle(item.name);
+    return {
+      ...item,
+      name: parsed.name,
+      languages: [item.languages, parsed.languages].filter(Boolean).join(' ')
+    };
+  });
+}
+
+async function queryEztv(fetcher, type, imdb) {
+  if (type !== 'series') return [];
+  const imdbDigits = String(imdb || '').replace(/^tt/i, '');
+  if (!/^\d+$/.test(imdbDigits)) return [];
+  const data = await json(fetcher, urlWith(endpoints.eztv, { imdb_id: imdbDigits, limit: '100', page: '1' }));
+  const torrents = Array.isArray(data?.torrents) ? data.torrents : [];
+  return torrents.slice(0, 100).map(t => ({
+    source: 'EZTV',
+    name: t.title || t.filename || '',
+    hash: t.hash,
+    magnet: t.magnet_url,
+    size: Number(t.size_bytes) || 0,
+    seeders: Number(t.seeds) || 0
+  }));
+}
+
+export function parseTheRarbgStremioStreams(data, meta, type) {
+  const streams = Array.isArray(data?.streams) ? data.streams : [];
+  const items = [];
+  for (const entry of streams.slice(0, 100)) {
+    const hash = hashOf(entry?.infoHash);
+    if (!hash) continue;
+    const lines = String(entry.title || '').split('\n').map(l => l.trim()).filter(Boolean);
+    const releaseTitle = lines[0] || '';
+    const metaLine = lines.slice(1).join(' ');
+    if (!releaseTitle) continue;
+    if (meta?.name) {
+      const normTitle = normalize(meta.name);
+      const normRelease = normalize(releaseTitle);
+      if (!normTitle || !(` ${normRelease} `.includes(` ${normTitle} `))) continue;
+      if (type === 'series' && meta.year) {
+        const years = releaseTitle.match(/\b(?:19|20)\d{2}\b/g);
+        if (years && !years.some(y => Math.abs(Number(y) - Number(meta.year)) <= 1)) continue;
+      }
+    }
+    const seedersMatch = metaLine.match(/👤\s*(\d+)/u);
+    const sizeMatch = metaLine.match(/💾\s*([\d.,]+\s*[KMGT]i?B)/iu);
+    const trackerUrls = sanitizeTrackers(
+      (Array.isArray(entry.sources) ? entry.sources : [])
+        .filter(s => typeof s === 'string' && s.startsWith('tracker:'))
+        .map(s => s.slice('tracker:'.length))
+    );
+    const hasFileIdx = Number.isInteger(entry.fileIdx) && entry.fileIdx >= 0;
+    const isVerifiedPack = type === 'series' && hasFileIdx && /✔\s*verified/i.test(metaLine);
+    const resolutionTag = String(entry.name || '').match(/\b(2160p|1080p|720p)\b/i)?.[1] || '';
+    const displayName = resolutionTag && !/\b(2160p|4k|1080p|720p)\b/i.test(releaseTitle)
+      ? `${releaseTitle} ${resolutionTag}`
+      : releaseTitle;
+    items.push({
+      source: 'TheRARBG',
+      name: displayName,
+      hash,
+      magnet: magnetUri(hash, releaseTitle, [...PUBLIC_TRACKERS, ...trackerUrls]),
+      size: sizeMatch ? parseSize(sizeMatch[1]) : 0,
+      seeders: seedersMatch ? Number(seedersMatch[1]) : undefined,
+      ...(hasFileIdx ? { fileIdx: entry.fileIdx } : {}),
+      ...(isVerifiedPack ? { verified: true } : {})
+    });
+  }
+  return items;
+}
+
+async function queryTheRarbg(fetcher, type, imdb, meta, season, episode, query) {
+  if (type === 'movie') {
+    const xml = await text(fetcher, urlWith(endpoints.therarbgTorznab, { t: 'movie', imdbid: imdb }), 'application/xml, text/xml;q=0.9, */*;q=0.8');
+    return parseTorznabItems(xml, 'TheRARBG').map(item => ({ ...item, verified: true }));
+  }
+  const [torznabRes, stremioRes] = await Promise.allSettled([
+    text(fetcher, urlWith(endpoints.therarbgTorznab, { t: 'search', q: query }), 'application/xml, text/xml;q=0.9, */*;q=0.8')
+      .then(xml => parseTorznabItems(xml, 'TheRARBG')),
+    json(fetcher, `${endpoints.therarbgStremio}/series/${encodeURIComponent(`${imdb}:${season}:${episode}`)}.json`)
+      .then(data => parseTheRarbgStremioStreams(data, meta, type))
+  ]);
+  return [
+    ...(stremioRes.status === 'fulfilled' ? stremioRes.value : []),
+    ...(torznabRes.status === 'fulfilled' ? torznabRes.value : [])
+  ];
 }
 async function fetchTorznab(fetcher, type, imdb, meta, season, episode, env = process.env) {
   const endpoint = validTorznabUrl(env.TORZNAB_URL);
@@ -394,9 +542,10 @@ async function sources(fetcher, type, imdb, meta, season, episode, config) {
   const cleanName = String(meta.name || '').replace(/['’ʼ`´]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const rssQuery = type === 'series' ? `${cleanName || meta.name} S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}` : (cleanName || meta.name);
   const activeProviders = Array.isArray(config.providers) ? config.providers : [];
+  const spanishActive = activeProviders.filter(p => SPANISH_PROVIDERS.includes(p));
   let spanishPromise;
   const spanishItems = providerKey => {
-    spanishPromise ??= querySpanish(fetcher, { type, imdb, meta, season, episode, providers: activeProviders.filter(p => p === 'mejortorrent' || p === 'divxtotal') });
+    spanishPromise ??= querySpanish(fetcher, { type, imdb, meta, season, episode, providers: spanishActive });
     return spanishPromise.then(list => list.filter(item => item.provider === providerKey));
   };
   const providers = {
@@ -422,10 +571,24 @@ async function sources(fetcher, type, imdb, meta, season, episode, config) {
         magnet: t.magnet || t.magnet_url, size: t.size_bytes ?? t.size, seeders: t.seeders ?? t.seeds
       }));
     },
+    eztv: () => {
+      const task = () => queryEztv(fetcher, type, imdb);
+      return fetcher === fetch ? eztvGate(`${type}:${imdb}`, task) : task();
+    },
+    therarbg: () => {
+      const key = `${type}:${imdb}:${season || 0}:${episode || 0}`;
+      const task = () => queryTheRarbg(fetcher, type, imdb, meta, season, episode, query);
+      return fetcher === fetch ? theRarbgGate(key, task) : task();
+    },
     nyaa: () => {
       const live = fetcher === fetch;
       const task = () => queryNyaa(fetcher, rssQuery, live);
       return live ? nyaaGate(rssQuery, task) : task();
+    },
+    nekobt: () => {
+      const key = `${type}:${meta.tvdb_id || meta.moviedb_id || rssQuery}:${season || 0}:${episode || 0}`;
+      const task = () => queryNekoBt(fetcher, type, meta, season, episode, rssQuery);
+      return fetcher === fetch ? nekoBtGate(key, task) : task();
     },
     tokyotosho: () => {
       const task = () => queryTokyoTosho(fetcher, rssQuery);
@@ -433,6 +596,8 @@ async function sources(fetcher, type, imdb, meta, season, episode, config) {
     },
     mejortorrent: () => spanishItems('mejortorrent'),
     divxtotal: () => spanishItems('divxtotal'),
+    hacktorrent: () => spanishItems('hacktorrent'),
+    pasateatorrent: () => spanishItems('pasateatorrent'),
     torznab: async () => fetchTorznab(fetcher, type, imdb, meta, season, episode)
   };
   const results = await Promise.allSettled(activeProviders.filter(p => providers[p]).map(p => providers[p]()));

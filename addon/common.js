@@ -48,7 +48,8 @@ export function sanitizeTrackers(list) {
     if (typeof tr !== 'string' || tr.length > 512 || seen.has(tr)) continue;
     try {
       const u = new URL(tr);
-      if (!['udp:', 'http:', 'https:'].includes(u.protocol) || !u.hostname || u.username || u.password) continue;
+      const validHost = u.hostname === 'localhost' || (u.hostname.includes('.') && /\.[a-z]{2,}$/i.test(u.hostname)) || /^\[?[a-f\d:.]+\]?$/i.test(u.hostname);
+      if (!['udp:', 'http:', 'https:'].includes(u.protocol) || !validHost || u.username || u.password) continue;
     } catch { continue; }
     seen.add(tr);
     clean.push(tr);
