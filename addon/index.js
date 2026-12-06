@@ -459,8 +459,10 @@ export function parseNekoBtTitle(rawTitle) {
 // AniRena y ACG.RIP publican el hash solo dentro del .torrent: se leen como máximo dos y se deduce el idioma del audio.
 // Ojo: las listas de ambos sitios rotulan los subtítulos (MultiSub, 简繁日外挂), no el audio.
 const HARDSUB_TAG = /(?:软|硬|外挂|内封|内嵌|簡繁|简繁|繁日|简日|简繁日|繁化|中字|字幕|CHS|CHT|GB|BIG5)/i;
-const LATIN_SUB_TAG = /Multi-?Subs?|Multi-?Audio|Dual-?Audio|Dual/i;
-const LATIN_SUB_LANGS = /Spanish\s*\(\s*Latin|Latino|Español\s*\(\s*Latino/i;
+// Los subtítulos no son idioma de audio: se reconocen para no confundirlos, pero no se anuncian como doblaje.
+const LATIN_SUB_TAG = /Multi-?Subs?|Multi-?Sub/i;
+const DUAL_AUDIO_TAG = /Dual-?Audio|Multi-?Audio|DUAL\b/i;
+const ENGLISH_SUB_TAG = /\bEN\b|Eng(?:lish)?Sub|\[EN\]/i;
 const CHINESE_SUBTITLE_TEXT = /[\u4e00-\u9fff]/;
 
 // El RSS de AniRena solo publica título, categoría, enlace a la ficha y fecha: ni hash ni seeders.
@@ -564,13 +566,21 @@ async function readTorrentHashes(fetcher, candidates) {
   return picked.filter(Boolean);
 }
 
-// "[MultiSub]" es la marca habitual de Erai-raws con subtítulos en español de España y Latinoamérica.
-function animeLanguages(item, { hasLatinSubs = false, hasChineseSubs = false } = {}) {
+// Devuelve solo AUDIO: los subtítulos se reconocen pero nunca cuentan como doblaje.
+// AniRena/ACG.RIP publican audio japonés salvo que digan "Dual-Audio" (japonés + inglés).
+function animeLanguages(item, { hasChineseSubs = false } = {}) {
+  const name = String(item.name || '');
   const tags = tagNames(item.torrent, item.meta, item.type, item.season, item.episode);
-  const joined = tags.join(' ');
-  if (LATIN_SUB_TAG.test(joined) || hasLatinSubs) return '[Spanish]';
-  if (HARDSUB_TAG.test(joined) || hasChineseSubs || CHINESE_SUBTITLE_TEXT.test(item.name)) return '[Chinese]';
-  return '';
+  const joined = `${name} ${tags.join(' ')}`;
+  const languages = [];
+  if (DUAL_AUDIO_TAG.test(joined)) languages.push('Japonés', 'Inglés');
+  else if (!CHINESE_SUBTITLE_TEXT.test(name)) languages.push('Japonés');
+  // Con subtítulos en chino el audio puede ser japonés o mandarín; se anuncia el idioma del subtítulo.
+  if (HARDSUB_TAG.test(joined) || hasChineseSubs || CHINESE_SUBTITLE_TEXT.test(name)) languages.push('Chino');
+  // "[MultiSub]" (Erai-raws) suele incluir subtítulo en español de España y Latinoamérica.
+  if (LATIN_SUB_TAG.test(joined)) languages.push('Español');
+  if (ENGLISH_SUB_TAG.test(joined)) languages.push('Inglés');
+  return languages.length ? `[${[...new Set(languages)].join('] [')}]` : '';
 }
 
 async function queryAniRenaStreams(fetcher, type, meta, season, episode, query) {

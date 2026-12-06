@@ -746,21 +746,27 @@ test('AniRena y ACG.RIP leen el .torrent para obtener el hash y declaran el idio
     }
     throw Error(`URL inesperada: ${value}`);
   };
-  const streams = await getStreams('series', 'tt123:2:10', fetcher, {
-    providers: ['anirena'], qualities: ['1080p'], languages: ['espanol', 'unknown'], sort: 'seeders', limit: 10
-  });
-  assert.equal(streams.length, 1);
-  assert.equal(streams[0].infoHash, anirenaHash, 'el hash sale del .torrent, no del feed');
-  assert.match(streams[0].title, /⚡ AniRena/);
-  // El feed no publica seeders: no se inventa un 👤 0.
-  assert.doesNotMatch(streams[0].title, /👤/);
-  assert.match(streams[0].title, /🇪🇸 Español/, 'MultiSub de Erai-raws incluye subtítulo español');
-  assert.doesNotMatch(streams[0].title, /Chino/, 'MultiSub no es audio chino');
-  // Con el filtro de idioma excluyendo español, la fuente no debe colarse.
-  const filtered = await getStreams('series', 'tt123:2:10', fetcher, {
-    providers: ['anirena'], qualities: ['1080p'], languages: ['chino'], sort: 'seeders', limit: 10
-  });
-  assert.equal(filtered.length, 0);
+  // Cada idioma configurado debe seguir encontrando el release: el audio es japonés y MultiSub es subtítulo español.
+  for (const language of ['espanol', 'japones']) {
+    const streams = await getStreams('series', 'tt123:2:10', fetcher, {
+      providers: ['anirena'], qualities: ['1080p'], languages: [language], sort: 'seeders', limit: 10
+    });
+    assert.equal(streams.length, 1, `el filtro ${language} debe encontrar el release`);
+    assert.equal(streams[0].infoHash, anirenaHash, 'el hash sale del .torrent, no del feed');
+    assert.match(streams[0].title, /⚡ AniRena/);
+    // El feed no publica seeders: no se inventa un 👤 0.
+    assert.doesNotMatch(streams[0].title, /👤/);
+    assert.match(streams[0].title, /🇯🇵 Japonés/, 'Erai-raws publica audio japonés');
+    assert.match(streams[0].title, /🇪🇸 Español/, 'MultiSub incluye subtítulo español');
+    assert.doesNotMatch(streams[0].title, /Chino/);
+  }
+  // Un filtro de idioma que el release no tiene debe seguir ocultándolo.
+  for (const language of ['chino', 'ingles']) {
+    const filtered = await getStreams('series', 'tt123:2:10', fetcher, {
+      providers: ['anirena'], qualities: ['1080p'], languages: [language], sort: 'seeders', limit: 10
+    });
+    assert.equal(filtered.length, 0, `el filtro ${language} no debe mostrar el release`);
+  }
 
   const acgFetcher = async url => {
     const value = String(url);
