@@ -1,30 +1,31 @@
-// Sonda temporal: captura el manifiesto en el navegador y trata de repetir la
-// petición inmediatamente con las mismas cabeceras para entender el 403.
+// Sonda temporal: mide la vida del token del manifiesto y qué cabeceras exige.
 import { chromium } from 'playwright';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
-function redact(url) {
-  try {
-    const u = new URL(url);
-    return `${u.origin}${u.pathname}${u.search ? `?[${[...u.searchParams.keys()].join(',')}]` : ''}`;
-  } catch { return String(url).slice(0, 140); }
-}
 function say(title, message) {
   console.log(`::notice title=${title.replace(/[\r\n]/g, ' ')}::${String(message).replace(/[\r\n]+/g, ' ').slice(0, 900)}`);
 }
 function warn(title, message) {
   console.log(`::warning title=${title.replace(/[\r\n]/g, ' ')}::${String(message).replace(/[\r\n]+/g, ' ').slice(0, 900)}`);
 }
-function replayHeaders(all) {
-  const headers = {};
-  for (const [key, value] of Object.entries(all)) {
-    if (['host', 'content-length', 'connection', 'accept-encoding', 'cookie'].includes(key)) continue;
-    headers[key] = value;
-  }
-  return headers;
+function redact(url) {
+  try {
+    const u = new URL(url);
+    return `${u.origin}${u.pathname}${u.search ? `?[${[...u.searchParams.keys()].join(',')}]` : ''}`;
+  } catch { return String(url).slice(0, 120); }
 }
-function bodySnippet(body) {
-  return body.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) || '(vacío)';
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function probe(label, url, headers) {
+  try {
+    const response = await fetch(url, { headers, signal: AbortSignal.timeout(15000) });
+    const body = await response.text();
+    const kind = body.startsWith('#EXTM3U') ? 'EXTM3U' : body.slice(0, 40).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    say(label, `HTTP ${response.status}, ${response.headers.get('content-type') || 'sin tipo'}, ${body.length} chars, ${kind}`);
+    return response.status;
+  } catch (error) {
+    warn(label, `${error.name}: ${error.message}`);
+    return 0;
+  }
 }
 
 const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--disable-blink-features=AutomationControlled'] });
@@ -32,56 +33,21 @@ try {
   const context = await browser.newContext({ userAgent: UA, locale: 'es-ES', viewport: { width: 1280, height: 720 } });
   const page = await context.newPage();
   let master = '';
-  let replayed = false;
+  let headers = {};
+  let segment = '';
+  let segmentHeaders = {};
 
   page.on('request', request => {
     const url = request.url();
-    if (master || !/master\.m3u8(\?|$)/i.test(url)) return;
-    master = url;
-    const headers = replayHeaders(request.headers());
-    say('Cabeceras del manifiesto', Object.keys(headers).join(',') || '(ninguna)');
-    void (async () => {
-      try {
-        const response = await fetch(url, { headers, signal: AbortSignal.timeout(15000) });
-        const body = await response.text();
-        say('Replay inmediato Node', `HTTP ${response.status}, ${response.headers.get('content-type') || 'sin tipo'}, ${body.length} chars, cuerpo="${bodySnippet(body)}"`);
-      } catch (error) {
-        warn('Replay inmediato Node', `${error.name}: ${error.message}`);
-      }
-      try {
-        const response = await context.request.get(url, { headers, timeout: 15000 });
-        const body = await response.text();
-        say('Replay inmediato contexto', `HTTP ${response.status()}, ${response.headers()['content-type'] || 'sin tipo'}, ${body.length} chars, cuerpo="${bodySnippet(body)}"`);
-      } catch (error) {
-        warn('Replay inmediato contexto', `${error.name}: ${error.message}`);
-      }
-    })();
-  });
-
-  page.on('response', async response => {
-    const type = (response.headers()['content-type'] || '').toLowerCase();
-    if (type.includes('mpegurl')) say('Manifiesto en navegador', `HTTP ${response.status()} ${type} ${redact(response.url())}`);
-    if (type.includes('json') && /videoapi\.la\/_\/r/.test(response.url())) {
-      try {
-        const data = JSON.parse(await response.text());
-        say('Respuesta _/r', `ok=${data.ok} event=${data.event} claim=${String(data.claim || '').length} chars, claim_source=${data.claim_source}, consume=${data.consume_after_seconds}, max=${data.max_position_seconds}`);
-      } catch {}
+    if (!master && /master\.m3u8(\?|$)/i.test(url)) {
+      master = url;
+      headers = { ...request.headers() };
+      say('Token capturado', `x-xvs-playback=${String(headers['x-xvs-playback'] || '').length} chars; otras=${Object.keys(headers).filter(k => k.startsWith('x-')).join(',') || 'ninguna'}`);
     }
-  });
-
-  page.on('request', request => {
-    if (replayed || !/\.ts(\?|$)/i.test(request.url())) return;
-    replayed = true;
-    const headers = replayHeaders(request.headers());
-    void (async () => {
-      try {
-        const response = await fetch(request.url(), { headers, signal: AbortSignal.timeout(15000) });
-        const body = await response.text();
-        say('Replay segmento', `HTTP ${response.status}, ${response.headers.get('content-type') || 'sin tipo'}, ${body.length} chars, cuerpo="${bodySnippet(body)}"`);
-      } catch (error) {
-        warn('Replay segmento', `${error.name}: ${error.message}`);
-      }
-    })();
+    if (!segment && /\.ts(\?|$)/i.test(url)) {
+      segment = url;
+      segmentHeaders = { ...request.headers() };
+    }
   });
 
   await page.goto('https://videoapi.la/e/movie/550', { waitUntil: 'domcontentloaded', timeout: 45000 });
@@ -92,23 +58,25 @@ try {
       if (await element.count()) { await element.click({ timeout: 4000, force: true }); break; }
     } catch {}
   }
-  await page.waitForTimeout(12000);
+  await page.waitForTimeout(8000);
 
-  if (master) {
-    say('Manifiesto capturado', `${redact(master)} claves=${[...new URL(master).searchParams.keys()].join(',')}`);
-    try {
-      const fresh = await context.newPage();
-      const response = await fresh.goto(master, { waitUntil: 'commit', timeout: 20000 });
-      say('Manifiesto en pestaña nueva', `HTTP ${response.status()}, ${response.headers()['content-type'] || 'sin tipo'}`);
-      await fresh.close();
-    } catch (error) {
-      warn('Manifiesto en pestaña nueva', `${error.name}: ${error.message}`);
-    }
-  } else {
-    warn('Manifiesto', 'No se capturó master.m3u8.');
-  }
+  if (!master) throw new Error('No se capturó master.m3u8');
+
+  const withoutGuard = { ...headers };
+  delete withoutGuard['x-xvs-playback'];
+  const onlyGuard = { 'user-agent': headers['user-agent'] || UA, 'x-xvs-playback': headers['x-xvs-playback'] };
+
+  say('URL', redact(master));
+  await probe('t+0 con guard', master, headers);
+  await probe('t+0 sin guard', master, withoutGuard);
+  await probe('t+0 solo guard', master, onlyGuard);
+  await wait(25000);
+  await probe('t+25 con guard', master, headers);
+  await wait(35000);
+  await probe('t+60 con guard', master, headers);
+  if (segment) await probe('t+60 segmento con guard', segment, segmentHeaders);
 } catch (error) {
-  warn('Navegador', `${error.name}: ${error.message}`);
+  warn('Sonda', `${error.name}: ${error.message}`);
 } finally {
   await browser.close();
 }
