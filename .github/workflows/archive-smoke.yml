@@ -1,0 +1,21 @@
+name: Prueba Internet Archive
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/archive-smoke.yml'
+      - 'scripts/archive-smoke.js'
+      - 'addon/archive.js'
+permissions:
+  contents: read
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Buscar película de distribución libre
+        run: node scripts/archive-smoke.js

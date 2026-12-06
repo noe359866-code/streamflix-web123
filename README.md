@@ -59,6 +59,7 @@ public/
   js/ui.js            Utilidades de interfaz, toasts y modales
   js/app.js           Router (hash) y vistas
 addon/
+  archive.js          Búsqueda de MP4 en Internet Archive
   index.js            Manifiesto Stremio, configuración, filtros e indexadores públicos/anime/Torznab
   common.js           Normalización, magnets, trackers y limitador con caché
   spanish.js          Proveedores en castellano/latino (MejorTorrent, DivxTotal, EliteTorrent, HackTorrent, Pelispanda, PasateaTorrent) y AKA de IMDb
@@ -92,6 +93,10 @@ Torrent Pro (`org.streamflix.torrents`, manifiesto `1.7.0`) entrega **torrents c
 - **Fuentes públicas siempre activas (30 proveedores):** Knaben, Black Hole Bay, Torrents-CSV, ApiBay, **YTS**, **SolidTorrents**, **Bitsearch**, EZTV, TheRARBG (con espejo automático **TorrentGalaxy**), **BT4G**, **TorrentDownload**, **TorrentDownloads**, **LimeTorrents**, **YourBittorrent**, **TorrentFunk**, **Torrentela**, **RuTor**, Nyaa, nekoBT, **AnimeTosho**, **SubsPlease**, TokyoTosho, **AniRena**, **ACG.RIP**, **MejorTorrent**, **DivxTotal**, **EliteTorrent**, **HackTorrent**, **Pelispanda** y **PasateaTorrent**. Se consultan en paralelo; si una falla o no responde, las demás siguen entregando resultados.
 - **Fuentes activadas por el servidor:** si defines `TORZNAB_URL` (con `TORZNAB_API_KEY` opcional) se suma tu endpoint **Torznab**; si defines `TMDB_API_KEY` o `VIMEUS_VIEW_KEY` se suman los enlaces directos de VideoApp o Vimeus respectivamente, filtrados por los formatos HLS/MP4 elegidos.
 - **Compatibilidad con enlaces antiguos:** los tokens anteriores con `providers`, `direct` o `formats: []` siguen siendo válidos; se ignoran sus listas de proveedores y activan todas las fuentes actuales. Las claves y URLs privadas permanecen en el servidor y nunca se codifican en el enlace de Stremio.
+
+### Internet Archive
+
+Internet Archive se consulta automáticamente junto a los proveedores existentes y puede aportar enlaces directos MP4 de películas sin clave ni cuenta. Requiere coincidencia exacta de título y año en búsqueda y metadatos; omite elementos restringidos y archivos marcados privados o de muestra. Devuelve como máximo un MP4 por ficha y busca hasta cuatro fichas. **No admite series por ahora**: evita confundir una colección o vídeo con el episodio pedido. El formato MP4 debe estar habilitado en `/configure`; el idioma, la licencia, la disponibilidad y la reproducción no se verifican. Usa solo contenido que tengas derecho a reproducir. Los resultados se combinan con los torrents y los demás enlaces directos, respetando el límite; si hay resultados de ambos tipos se reserva al menos un lugar para cada uno. Las consultas usan caché de 30 minutos (10 si no hay resultados) y los fallos de Archive no impiden mostrar las otras fuentes.
 
 ### Bitsearch
 

@@ -1,4 +1,5 @@
 import { getDirectStreams } from './direct.js';
+import { getArchiveStreams } from './archive.js';
 import { isVideoPath, readTorrent, selectVideoFile } from './torrent-file.js';
 import {
   PUBLIC_TRACKERS, createRequestGate, decodeXml, hashOf, htmlHref, htmlText, magnetUri, matches, normalize,
@@ -18,7 +19,7 @@ export {
 
 const manifest = {
   id: 'org.streamflix.torrents', version: '1.7.0', name: 'Torrent Pro',
-  description: 'Torrents en varios idiomas (incluido castellano y latino) y vídeo directo HLS/MP4 cuando el servidor lo habilita.',
+  description: 'Torrents en varios idiomas y vídeo directo de Internet Archive o del servidor cuando está disponible.',
   behaviorHints: { configurable: true, p2p: true },
   resources: ['stream'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: []
 };
@@ -119,7 +120,7 @@ function stream(item) {
 
 export const defaults = {
   providers: [
-    'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid', 'bitsearch',
+    'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid', 'bitsearch', 'archive',
     'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents',
     'yourbittorrent', 'torrentfunk', 'torrentela', 'rutor',
     'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip',
@@ -1656,22 +1657,30 @@ export async function getStreams(type, id, fetcher = fetch, config) {
     : serverConfig();
   const season = Number(match[2]), episode = Number(match[3]);
   const direct = getDirectStreams(type, match[1], season, episode, activeConfig, fetcher);
-  const torrents = (async () => {
-    if (!activeConfig.providers.length) return [];
+  const catalog = (async () => {
+    if (!activeConfig.providers.length) return { torrents: [], archive: [] };
     try {
       const data = await json(fetcher, `https://v3-cinemeta.strem.io/meta/${type}/${match[1]}.json`);
       const meta = data.meta;
-      if (!meta?.name) return [];
+      if (!meta?.name) return { torrents: [], archive: [] };
       meta.year = Number(meta.year || String(meta.releaseInfo || '').match(/\d{4}/)?.[0]) || undefined;
-      return await sources(fetcher, type, match[1], meta, season, episode, activeConfig);
-    } catch { return []; }
+      const [torrents, archive] = await Promise.allSettled([
+        sources(fetcher, type, match[1], meta, season, episode, activeConfig),
+        activeConfig.providers.includes('archive') ? getArchiveStreams(fetcher, type, meta, activeConfig.formats) : []
+      ]);
+      return { torrents: torrents.status === 'fulfilled' ? torrents.value : [], archive: archive.status === 'fulfilled' ? archive.value : [] };
+    } catch { return { torrents: [], archive: [] }; }
   })();
-  const [torrentStreams, directStreams] = await Promise.all([torrents, direct]);
-  // Reserve room for both kinds when direct video is available on the server.
-  const combined = [...torrentStreams, ...directStreams];
-  if (torrentStreams.length && directStreams.length && activeConfig.limit > 1 && torrentStreams.length >= activeConfig.limit) {
-    return [...torrentStreams.slice(0, activeConfig.limit - 1), directStreams[0]];
+  const [{ torrents, archive }, directStreams] = await Promise.all([catalog, direct]);
+  // Preserve at least one result from each available type when the user's limit allows it.
+  const directResults = archive.length && directStreams.length
+    ? [archive[0], directStreams[0], ...archive.slice(1), ...directStreams.slice(1)]
+    : [...archive, ...directStreams];
+  if (torrents.length && directResults.length && activeConfig.limit > 1) {
+    const reserved = Math.min(directResults.length, Math.max(1, Math.min(2, activeConfig.limit - 1)));
+    const selectedTorrents = torrents.slice(0, activeConfig.limit - reserved);
+    return [...selectedTorrents, ...directResults.slice(0, activeConfig.limit - selectedTorrents.length)];
   }
-  return combined.slice(0, activeConfig.limit);
+  return [...torrents, ...directResults].slice(0, activeConfig.limit);
 }
 export { manifest };
