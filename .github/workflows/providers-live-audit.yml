@@ -1,0 +1,20 @@
+name: Auditoría real de fuentes torrent
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/providers-live-audit.js'
+      - '.github/workflows/providers-live-audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Probar integraciones de torrents sin descargar contenido
+        run: node scripts/providers-live-audit.js
