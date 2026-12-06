@@ -1,0 +1,20 @@
+name: Sonda API SpinFlix
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/spinoff-api-probe.js'
+      - '.github/workflows/spinoff-api-probe.yml'
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Recorrer embeds
+        run: node scripts/spinoff-api-probe.js
