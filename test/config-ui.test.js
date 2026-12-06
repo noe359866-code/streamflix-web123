@@ -36,7 +36,7 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
 
     // Ningún proveedor se muestra ni se puede elegir; el enlace es válido desde el primer render.
     assert.equal(document.querySelectorAll('[name="providers"], [name="direct"]').length, 0);
-    assert.doesNotMatch(html, /knaben|black hole|torrents-csv|apibay|eztv|therarbg|nyaa|nekobt|tokyotosho|torznab|mejortorrent|divxtotal|hacktorrent|pasateatorrent|videoapp|vimeus|TORZNAB_URL|TMDB_API_KEY|VIMEUS_VIEW_KEY/i);
+    assert.doesNotMatch(html, /knaben|black hole|torrents-csv|apibay|yts|solidtorrents|eztv|therarbg|torrentgalaxy|bt4g|torrentdownload|limetorrents|rutor|nyaa|nekobt|animetosho|subsplease|tokyotosho|torznab|mejortorrent|divxtotal|elitetorrent|hacktorrent|pelispanda|pasateatorrent|videoapp|vimeus|TORZNAB_URL|TMDB_API_KEY|VIMEUS_VIEW_KEY/i);
     assert.equal(document.querySelector('#copy').disabled, false);
     assert.ok(document.querySelector('#install').getAttribute('href').startsWith('stremio://'));
     const initialUrl = document.querySelector('#url').textContent;
@@ -51,7 +51,7 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
       assert.ok([...document.querySelector('#language-preset').options].some(option => option.value === language), `falta el filtro rápido ${language}`);
     }
 
-    // Sin tocar proveedores, la instalación por defecto consulta todas las fuentes (públicas, españolas, Torznab y directo con clave).
+    // Sin tocar proveedores, la instalación por defecto consulta todas las fuentes (públicas, anime, españolas, Torznab y directo con clave).
     let res = await fetch(initialUrl.replace('/manifest.json', '/stream/movie/tt123.json'));
     let data = await res.json();
     const hashes = new Set(data.streams.filter(s => s.infoHash).map(s => s.infoHash));
@@ -59,8 +59,18 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
       'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', // Knaben
       'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', // Nyaa
       'cccccccccccccccccccccccccccccccccccccccc', // HackTorrent
+      'cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd', // Pelispanda
+      'abababababababababababababababababababab', // EliteTorrent
       'dddddddddddddddddddddddddddddddddddddddd', // TheRARBG
       'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', // nekoBT
+      '1111111111111111111111111111111111111111', // YTS
+      '2222222222222222222222222222222222222222', // SolidTorrents
+      '3333333333333333333333333333333333333333', // BT4G
+      '4444444444444444444444444444444444444444', // TorrentDownload
+      '5555555555555555555555555555555555555555', // TorrentDownloads
+      '6666666666666666666666666666666666666666', // LimeTorrents
+      '7777777777777777777777777777777777777777', // RuTor
+      '8888888888888888888888888888888888888888', // AnimeTosho
       '6383139c533b515314c7bb5a6933ccc4899f0825', // TokyoTosho
       'ffffffffffffffffffffffffffffffffffffffff', // Torznab automático
       mejorMovieHash, // MejorTorrent (título traducido vía AKA IMDb)
@@ -71,7 +81,7 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     assert.ok(data.streams.some(s => s.url === 'https://cdn.example/video.mp4'));
     assert.ok(data.streams.every(s => !JSON.stringify(s).includes('server-secret')));
 
-    // Packs de temporada en español: se fija el fileIdx real del episodio dentro del .torrent.
+    // Packs de temporada en español y episodios anime: se fija el fileIdx real del episodio dentro del .torrent y se consultan EZTV y SubsPlease.
     res = await fetch(`${origin}/stream/series/tt123:1:2.json`);
     data = await res.json();
     const packed = data.streams.find(s => s.infoHash === mejorSeriesHash);
@@ -81,6 +91,7 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     assert.match(packed.title, /🇲🇽 Latino/);
     assert.match(packed.title, /🇪🇸 Castellano/);
     assert.ok(data.streams.some(s => s.infoHash === '1212121212121212121212121212121212121212'), 'debe incluir EZTV en series');
+    assert.ok(data.streams.some(s => s.infoHash === '9999999999999999999999999999999999999999'), 'debe incluir SubsPlease en series');
 
     change('#language-preset', 'value', 'frances');
     assert.equal(document.querySelector('[name="languages"][value="frances"]').checked, true);
@@ -91,7 +102,7 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
 
     change('#language-preset', 'value', 'latino');
     change('[name="formats"][value="mp4"]', 'checked', false);
-    change('#limit', 'value', '10');
+    change('#limit', 'value', '20');
     const manifestUrl = document.querySelector('#url').textContent;
     assert.ok(manifestUrl.startsWith(origin));
     const configToken = new URL(manifestUrl).pathname.split('/')[1];
@@ -110,12 +121,17 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     assert.ok(latinoHashes.has('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'));
     assert.ok(latinoHashes.has('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'));
     assert.ok(latinoHashes.has('cccccccccccccccccccccccccccccccccccccccc'));
+    assert.ok(latinoHashes.has('cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd'));
     assert.ok(latinoHashes.has('dddddddddddddddddddddddddddddddddddddddd'));
     assert.ok(latinoHashes.has('eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'));
+    assert.ok(latinoHashes.has('2222222222222222222222222222222222222222'));
     assert.ok(latinoHashes.has('6383139c533b515314c7bb5a6933ccc4899f0825'));
     assert.ok(latinoHashes.has(mejorMovieHash));
     assert.equal(latinoHashes.has(divxMovieHash), false, 'el doblaje solo castellano no debe pasar el filtro latino');
     assert.equal(latinoHashes.has(pasateaMovieHash), false, 'PasateaTorrent solo castellano no debe pasar el filtro latino');
+    assert.equal(latinoHashes.has('abababababababababababababababababababab'), false, 'EliteTorrent solo castellano no debe pasar el filtro latino');
+    assert.equal(latinoHashes.has('1111111111111111111111111111111111111111'), false, 'YTS en inglés no debe pasar el filtro latino');
+    assert.equal(latinoHashes.has('7777777777777777777777777777777777777777'), false, 'RuTor ruso/inglés no debe pasar el filtro latino');
     assert.ok(data.streams.some(s => s.url === 'https://cdn.example/video.m3u8'));
     assert.ok(data.streams.every(s => !s.url || !s.url.endsWith('.mp4')));
 
@@ -124,11 +140,11 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     assert.equal(restored.window.document.querySelector('[name="languages"][value="latino"]').checked, true);
     assert.equal(restored.window.document.querySelector('[name="languages"][value="ingles"]').checked, false);
     assert.equal(restored.window.document.querySelector('[name="formats"][value="mp4"]').checked, false);
-    assert.equal(restored.window.document.querySelector('#limit').value, '10');
+    assert.equal(restored.window.document.querySelector('#limit').value, '20');
     assert.equal(restored.window.document.querySelector('#url').textContent, manifestUrl);
 
     // Un token antiguo con providers: ['blackhole'] ya no limita fuentes; otro token previo a v2 migra portugués de Brasil en la UI.
-    const legacyConfig = { providers: ['blackhole'], direct: [], qualities: ['1080p'], languages: ['latino'], sort: 'seeders', limit: 10, languageVersion: 2 };
+    const legacyConfig = { providers: ['blackhole'], direct: [], qualities: ['1080p'], languages: ['latino'], sort: 'seeders', limit: 20, languageVersion: 2 };
     const legacyToken = Buffer.from(JSON.stringify(legacyConfig)).toString('base64url');
     const legacyPtToken = Buffer.from(JSON.stringify({ ...legacyConfig, languages: ['portugues'], languageVersion: undefined })).toString('base64url');
     const legacyUrl = `${origin}/${legacyPtToken}/configure`;

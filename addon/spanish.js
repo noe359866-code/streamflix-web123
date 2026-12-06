@@ -17,6 +17,8 @@ const DIVXTOTAL_BASES = [
   'https://www.divxtotal.fi'
 ];
 const HACKTORRENT_BASES = ['https://hacktorrent.cc'];
+const PELISPANDA_BASES = ['https://pelispanda.org'];
+const ELITETORRENT_BASES = ['https://www.elitetorrent.wf'];
 const PASATEATORRENT_BASES = ['https://pasateatorrent.org'];
 const ACORTALINK_SECRET = Buffer.from('fee631d2cffda38a78b96ee6d2dfb43a', 'utf8');
 const PASATEATORRENT_LEGACY_HOSTS = new Set(['dl.grantorrent.wf', 'files.pasateatorrent.org', 'grantorrent.mov']);
@@ -477,8 +479,10 @@ function hackTorrentEntryMatches(entry, requestedType, meta, acceptedTitles) {
   return candidateMatches(entry.title, acceptedTitles) || candidateMatches(entry.original_title, acceptedTitles);
 }
 
-async function queryHackTorrent({ fetcher, live, configured, cooldowns, type, season, episode, meta, acceptedTitles }) {
-  return withSiteFallback(fetcher, configured, HACKTORRENT_BASES, cooldowns, live, async base => {
+async function queryWpReactSite({
+  fetcher, live, configured, fallbacks, cooldowns, providerKey, providerName, type, season, episode, meta, acceptedTitles
+}) {
+  return withSiteFallback(fetcher, configured, fallbacks, cooldowns, live, async base => {
     const queries = [];
     const seenQueries = new Set();
     for (const title of acceptedTitles) {
@@ -523,8 +527,8 @@ async function queryHackTorrent({ fetcher, live, configured, cooldowns, type, se
             const lang = spanishLanguageTag(displayTitle, `${dl.language || ''} ${data.language || entry.language || ''}`, dl.download_link || '');
             const name = [displayTitle, entryYear ? String(entryYear) : '', q, lang].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
             return {
-              provider: 'hacktorrent',
-              source: 'HackTorrent',
+              provider: providerKey,
+              source: providerName,
               verified: true,
               name,
               hash: enriched.hash,
@@ -547,8 +551,8 @@ async function queryHackTorrent({ fetcher, live, configured, cooldowns, type, se
             const epTag = `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}`;
             const name = [displayTitle, epTag, q, lang].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
             return {
-              provider: 'hacktorrent',
-              source: 'HackTorrent',
+              provider: providerKey,
+              source: providerName,
               verified: true,
               name,
               hash: enriched.hash,
@@ -569,8 +573,8 @@ async function queryHackTorrent({ fetcher, live, configured, cooldowns, type, se
             const epTag = `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}`;
             const name = [displayTitle, epTag, q, lang].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
             return {
-              provider: 'hacktorrent',
-              source: 'HackTorrent',
+              provider: providerKey,
+              source: providerName,
               verified: true,
               name,
               hash: enriched.hash,
@@ -582,6 +586,203 @@ async function queryHackTorrent({ fetcher, live, configured, cooldowns, type, se
     }));
     const seenHashes = new Set();
     return details.flat().filter(item => item && !seenHashes.has(item.hash) && seenHashes.add(item.hash));
+  });
+}
+
+function eliteLanguageHint(rawHtml) {
+  const src = String(rawHtml || '');
+  if (/latino\.png|idioma\/espanol-latino|espa[ñn]ol\s+latino/i.test(src)) return 'Latino';
+  if (/vose\.png|idioma\/vose|\bvose\b|subtitulad/i.test(src)) return 'VOSE';
+  if (/ingles\.png|idioma\/ingles|original\s+ingles/i.test(src)) return 'English';
+  if (/espanol\.png|idioma\/espanol|\bcastellano\b|\bespa[ñn]ol\b/i.test(src)) return 'Castellano';
+  return '';
+}
+
+function parseEliteEpisodeTitle(rawTitle) {
+  const normalized = String(rawTitle || '').replace(/×/g, 'x');
+  const parsed = parseEpisodeLabel(normalized);
+  if (parsed.pairs.length) {
+    const clean = normalized
+      .replace(/\s*[-–]?\s*\(?\bTemporada\s+\d{1,2}[^)]*\)?/gi, ' ')
+      .replace(/\s*[-–]?\s*\(?\d{1,2}x\d{1,3}(?:\s*(?:al|-|a)\s*(?:\d{1,2}x)?\d{1,3})?[^)]*\)?/gi, ' ')
+      .replace(/\b(?:FINAL|VOSE)\b/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return { cleanTitle: stripEditionTags(clean) || clean, ...parsed };
+  }
+  const capMatch = normalized.match(/\bTemporada\s+(\d{1,2})\s+Cap[íi]tulo\s+(\d{1,3})\b/i);
+  if (capMatch) {
+    const clean = normalized.replace(capMatch[0], ' ').replace(/\s+/g, ' ').trim();
+    return { cleanTitle: stripEditionTags(clean) || clean, pairs: [{ season: Number(capMatch[1]), episode: Number(capMatch[2]) }], isRange: false };
+  }
+  return { cleanTitle: baseSeriesTitle(stripEditionTags(normalized)), pairs: [], isRange: false };
+}
+
+export function parseEliteTorrentSearch(html, base = 'https://www.elitetorrent.wf') {
+  const rows = [];
+  const seen = new Set();
+  for (const [, li] of String(html || '').matchAll(/<li\b[^>]*>([\s\S]*?)<\/li\s*>/gi)) {
+    const anchors = anchorTags(li);
+    let pageUrl = null;
+    let title = '';
+    for (const anchor of anchors) {
+      const resolved = resolveSameSite(anchor.href, base);
+      if (!resolved) continue;
+      if (!/^\/(?:peliculas|series)\/[^/]+\/?$/i.test(resolved.pathname)) continue;
+      pageUrl = resolved;
+      const attrTitle = decodeXml(anchor.raw.match(/\btitle\s*=\s*(["'])(.*?)\1/i)?.[2] || '').trim();
+      title = anchor.text || attrTitle;
+      if (anchor.text) break;
+    }
+    if (!pageUrl || !title || seen.has(pageUrl.href)) continue;
+    seen.add(pageUrl.href);
+    const epInfo = parseEliteEpisodeTitle(title);
+    const isSeriesByPath = /^\/series\//i.test(pageUrl.pathname);
+    const category = isSeriesByPath || epInfo.pairs.length > 0 ? 'series' : 'movie';
+    const italicMatches = [...li.matchAll(/<i\b[^>]*>([\s\S]*?)<\/i\s*>/gi)].map(m => htmlText(m[1])).filter(t => t && t !== '---');
+    const quality = italicMatches.at(-1) || '';
+    const sizeRaw = htmlText(li.match(/class=["'][^"']*\bdig1\b[^"']*["'][^>]*>([\s\S]*?)<\//i)?.[1] || li)
+      .match(/(\d[\d.,]*\s*(?:[KMGT]i?Bs?|Bytes?))\b/i)?.[1] || '';
+    const size = parseSize(sizeRaw.replace(/s$/i, '').replace(/(\d),(\d{3})\b/g, '$1$2'));
+    let languageHint = eliteLanguageHint(li);
+    if (/\bvose\b/i.test(title) || /-vose(?:-|\/|$)/i.test(pageUrl.pathname)) languageHint = 'VOSE';
+    rows.push({
+      title,
+      cleanTitle: category === 'series' ? epInfo.cleanTitle : stripEditionTags(title),
+      quality,
+      size,
+      languageHint,
+      category,
+      url: pageUrl.href,
+      pairs: epInfo.pairs,
+      isRange: epInfo.isRange
+    });
+  }
+  return rows;
+}
+
+export function parseEliteTorrentDetail(html, base = 'https://www.elitetorrent.wf') {
+  const raw = String(html || '');
+  const head = raw.slice(0, 45_000);
+  const year = Number(
+    head.match(/\bFecha:\s*(?:<[^>]+>\s*)*((?:19|20)\d{2})\b/i)?.[1]
+    || head.match(/\bA[ñn]o:\s*(?:<[^>]+>\s*)*((?:19|20)\d{2})\b/i)?.[1]
+  ) || undefined;
+  const sizeRaw = htmlText(head.match(/\bTama[ñn]o:\s*(?:<[^>]+>\s*)*([^<\n]{1,40})/i)?.[1] || '');
+  const size = parseSize(sizeRaw.replace(/s$/i, '').replace(/(\d),(\d{3})\b/g, '$1$2'));
+  const quality = htmlText(head.match(/\bCalidad:\s*(?:<[^>]+>\s*)*([^<\n]{1,40})/i)?.[1] || '').replace(/^---+$/, '').trim();
+  const idiomaRaw = htmlText(head.match(/\bIdioma:\s*(?:<[^>]+>\s*)*([^<\n]{1,60})/i)?.[1] || '');
+  let magnet = '';
+  let torrentUrl = '';
+  for (const anchor of anchorTags(raw)) {
+    if (!magnet && /^magnet:\?/i.test(anchor.href)) magnet = anchor.href;
+    if (!torrentUrl) {
+      const sameTorrent = resolveSameSite(anchor.href, base, { torrentOnly: true });
+      if (sameTorrent) torrentUrl = sameTorrent.href;
+    }
+  }
+  return {
+    year,
+    size,
+    quality,
+    languageHint: idiomaRaw || eliteLanguageHint(head),
+    magnet,
+    torrentUrl
+  };
+}
+
+async function queryEliteTorrent({ fetcher, live, configured, cooldowns, type, season, episode, meta, acceptedTitles }) {
+  return withSiteFallback(fetcher, configured, ELITETORRENT_BASES, cooldowns, live, async base => {
+    const queries = [];
+    const seenQueries = new Set();
+    const addQuery = value => {
+      const cleaned = String(value || '').replace(/['’ʼ`´]/g, '').replace(/[&+:]/g, ' ').replace(/\s+/g, ' ').trim();
+      const key = normalize(cleaned);
+      if (!key || seenQueries.has(key)) return;
+      seenQueries.add(key);
+      queries.push(cleaned);
+    };
+    for (const title of acceptedTitles) {
+      if (type === 'series') {
+        addQuery(`${title} ${season}x${episode}`);
+        if (episode < 10) addQuery(`${title} ${season}x0${episode}`);
+      }
+      addQuery(title);
+      if (queries.length >= MAX_SEARCH_QUERIES + 1) break;
+    }
+    const candidates = [];
+    const seenUrls = new Set();
+    for (const query of queries.slice(0, MAX_SEARCH_QUERIES + 1)) {
+      const html = await text(fetcher, urlWith(`${base}/`, { s: query }), 'text/html, */*;q=0.8', 5000, { 'User-Agent': BROWSER_UA });
+      if (isAntiBot(html)) return null;
+      for (const row of parseEliteTorrentSearch(html, base)) {
+        if (row.category !== type || seenUrls.has(row.url)) continue;
+        if (!candidateMatches(row.cleanTitle || row.title, acceptedTitles)) continue;
+        if (type === 'series') {
+          if (row.pairs.length > 0) {
+            if (row.isRange) continue; // Sin fileIdx en magnet, evitar rangos multi-episodio salvo .torrent.
+            if (row.pairs[0].season !== season || row.pairs[0].episode !== episode) continue;
+          } else {
+            const rowSeason = seasonOfRow(row.title);
+            if (rowSeason !== null && rowSeason !== season) continue;
+          }
+        }
+        seenUrls.add(row.url);
+        candidates.push(row);
+      }
+      if (candidates.length > 0) break;
+    }
+    if (!candidates.length) return [];
+    candidates.sort((a, b) => qualityRank(`${b.title} ${b.quality || ''}`) - qualityRank(`${a.title} ${a.quality || ''}`));
+    const items = await Promise.all(candidates.slice(0, MAX_DETAILS_PER_SITE).map(async row => {
+      try {
+        const html = await text(fetcher, row.url, 'text/html, */*;q=0.8', 5000, { 'User-Agent': BROWSER_UA, Referer: `${base}/` });
+        if (isAntiBot(html)) return null;
+        const detail = parseEliteTorrentDetail(html, base);
+        if (type === 'movie' && !yearAcceptable(meta.year, detail.year)) return null;
+        const langHint = row.languageHint === 'VOSE' ? 'VOSE' : (row.languageHint || detail.languageHint);
+        const enriched = detail.magnet ? enrichMagnet(detail.magnet, row.cleanTitle || meta.name) : null;
+        if (enriched && (type === 'movie' || row.pairs.length === 1)) {
+          const q = qualityLabel(`${row.title} ${detail.quality || ''}`, row.quality || '');
+          const lang = langHint === 'English' ? '[English]' : spanishLanguageTag(row.title, langHint, detail.magnet);
+          const epPart = type === 'series'
+            ? `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}`
+            : String(detail.year || meta.year || '').trim();
+          const name = [row.cleanTitle || row.title, epPart, q, lang].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+          return {
+            provider: 'elitetorrent',
+            source: 'EliteTorrent',
+            verified: true,
+            name,
+            hash: enriched.hash,
+            magnet: enriched.magnet,
+            size: detail.size || row.size || 0
+          };
+        }
+        if (detail.torrentUrl) {
+          const torrent = await loadTorrent(fetcher, detail.torrentUrl, live);
+          if (!torrent) return null;
+          const selection = selectVideoFile(torrent, { type, season, episode });
+          if (!selection) return null;
+          return buildItem({
+            providerName: 'EliteTorrent',
+            providerKey: 'elitetorrent',
+            row,
+            detail: { ...detail, languageHint: langHint },
+            torrent,
+            selection,
+            type,
+            season,
+            episode,
+            meta,
+            acceptedTitles
+          });
+        }
+        return null;
+      } catch { return null; }
+    }));
+    const seenHashes = new Set();
+    return items.filter(item => item && !seenHashes.has(item.hash) && seenHashes.add(item.hash));
   });
 }
 
@@ -888,9 +1089,11 @@ async function querySite({ fetcher, live, configured, fallbacks, cooldowns, prov
 const mejorCooldown = new Map();
 const divxCooldown = new Map();
 const hackCooldown = new Map();
+const pelispandaCooldown = new Map();
+const eliteCooldown = new Map();
 const pasateaCooldown = new Map();
 
-export const SPANISH_PROVIDERS = ['mejortorrent', 'divxtotal', 'hacktorrent', 'pasateatorrent'];
+export const SPANISH_PROVIDERS = ['mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'];
 
 export async function querySpanishDirect(fetcher, { type, imdb, meta, season, episode, providers = SPANISH_PROVIDERS, env = process.env }) {
   const live = fetcher === fetch;
@@ -924,11 +1127,31 @@ export async function querySpanishDirect(fetcher, { type, imdb, meta, season, ep
       searchUrl: (base, q) => urlWith(`${base}/`, { s: q })
     }));
   }
+  if (providers.includes('elitetorrent')) {
+    jobs.push(queryEliteTorrent({
+      ...context,
+      configured: env.ELITETORRENT_BASE_URL?.trim(),
+      cooldowns: eliteCooldown
+    }));
+  }
   if (providers.includes('hacktorrent')) {
-    jobs.push(queryHackTorrent({
+    jobs.push(queryWpReactSite({
       ...context,
       configured: env.HACKTORRENT_BASE_URL?.trim(),
-      cooldowns: hackCooldown
+      fallbacks: HACKTORRENT_BASES,
+      cooldowns: hackCooldown,
+      providerKey: 'hacktorrent',
+      providerName: 'HackTorrent'
+    }));
+  }
+  if (providers.includes('pelispanda')) {
+    jobs.push(queryWpReactSite({
+      ...context,
+      configured: env.PELISPANDA_BASE_URL?.trim(),
+      fallbacks: PELISPANDA_BASES,
+      cooldowns: pelispandaCooldown,
+      providerKey: 'pelispanda',
+      providerName: 'Pelispanda'
     }));
   }
   if (providers.includes('pasateatorrent')) {
