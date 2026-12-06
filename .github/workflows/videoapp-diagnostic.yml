@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/videoapp-diagnostic.yml'
       - 'scripts/videoapp-diagnostic.js'
+      - 'addon/direct.js'
 permissions:
   contents: read
 jobs:
