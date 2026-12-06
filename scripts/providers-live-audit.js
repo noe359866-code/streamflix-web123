@@ -1,5 +1,7 @@
 // Metadatos y hashes únicamente: no se descargan torrents ni vídeo.
 import { defaults, getStreams } from '../addon/index.js';
+// Keep Node alive while fetch timeouts and their promises settle.
+const keepAlive = setInterval(() => {}, 1000);
 const providers = defaults.providers.filter(p => p !== 'archive');
 const samples = [
   { type: 'movie', id: 'tt1727587', meta: { name: 'Sintel', year: 2010 } },
@@ -34,3 +36,5 @@ for (let i = 0; i < providers.length; i += 4) {
   }));
   for (const { provider, findings } of results) console.log(`::notice title=Auditoría ${provider}::${findings.join('; ')}. Cero resultados no demuestra fallo general.`);
 }
+
+clearInterval(keepAlive);
