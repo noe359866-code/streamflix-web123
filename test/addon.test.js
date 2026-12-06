@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { getStreams, manifest, matches } from '../addon/index.js';
 const hash = '0123456789abcdef0123456789abcdef01234567';
 const allPublicProviders = [
-  'knaben', 'blackhole', 'torrentscsv', 'apibay', 'eztv', 'therarbg',
-  'nyaa', 'nekobt', 'tokyotosho',
-  'mejortorrent', 'divxtotal', 'hacktorrent', 'pasateatorrent'
+  'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid',
+  'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents', 'rutor',
+  'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho',
+  'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
 ];
 const allLanguages = ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino', 'unknown'];
 const response = data => ({ ok: true, json: async () => data });
@@ -265,19 +266,19 @@ test('evita episodios múltiples y no confunde subtítulos con audio', async () 
 });
 
 
-test('enlaces antiguos con fuentes retiradas activan todas las fuentes actuales sin consultar yts ni solid', async () => {
+test('enlaces antiguos con lista parcial de proveedores activan todas las fuentes actuales del servidor', async () => {
   const { parseConfig } = await import('../addon/index.js');
   const old = { providers: ['yts', 'solid', 'knaben'], qualities: ['1080p'], sort: 'seeders', limit: 10 };
   const config = parseConfig(Buffer.from(JSON.stringify(old)).toString('base64url'), {});
   assert.deepEqual(config.providers, allPublicProviders);
-  const retiredOnly = parseConfig(Buffer.from(JSON.stringify({ ...old, providers: ['yts', 'solid'] })).toString('base64url'), {});
-  assert.deepEqual(retiredOnly.providers, allPublicProviders);
+  const partialOnly = parseConfig(Buffer.from(JSON.stringify({ ...old, providers: ['yts', 'solid'] })).toString('base64url'), {});
+  assert.deepEqual(partialOnly.providers, allPublicProviders);
   const fetcher = async url => {
     if (url.includes('cinemeta')) return response({ meta: { name: 'Example' } });
     if (url.includes('knaben')) return response({ hits: [{ title: 'Example 1080p', hash, seeders: 2 }] });
     throw Error('Proveedor externo no disponible en prueba');
   };
-  const streams = await getStreams('movie', 'tt123', fetcher, retiredOnly);
+  const streams = await getStreams('movie', 'tt123', fetcher, partialOnly);
   assert.deepEqual(streams.map(s => s.infoHash), [hash]);
 });
 
@@ -572,4 +573,168 @@ test('nekoBT extrae pistas de audio desde {Tags:...;A=...} sin confundir subtít
   const japanese = await getStreams('series', 'tt22248376:2:9', fetcher, { providers: ['nekobt'], qualities: ['1080p'], languages: ['japones'], sort: 'seeders', limit: 10 });
   assert.deepEqual(japanese.map(s => s.infoHash), [subOnlyHash, latinoHash]);
   assert.equal(requested.some(u => u.includes('t=caps')), false);
+});
+
+test('YTS, SolidTorrents, BT4G, TorrentDownload, TorrentDownloads y LimeTorrents resuelven y filtran resultados', async () => {
+  const ytsHash = '1111111111111111111111111111111111111111';
+  const solidHash = '2222222222222222222222222222222222222222';
+  const bt4gHash = '3333333333333333333333333333333333333333';
+  const tdHash = '4444444444444444444444444444444444444444';
+  const tdsHash = '5555555555555555555555555555555555555555';
+  const limeHash = '6666666666666666666666666666666666666666';
+
+  const fetcher = async url => {
+    const value = String(url);
+    if (value.includes('cinemeta')) return response({ meta: { name: 'Example', releaseInfo: '2020' } });
+    if (value.startsWith('https://movies-api.accel.li/api/v2/list_movies.json')) {
+      assert.equal(new URL(value).searchParams.get('query_term'), 'tt123');
+      return response({
+        status: 'ok',
+        data: {
+          movies: [
+            { imdb_code: 'tt999', title_english: 'Wrong Movie', year: 2020, language: 'en', torrents: [{ hash: 'ffffffffffffffffffffffffffffffffffffffff', quality: '1080p', seeds: 99, size_bytes: 1000 }] },
+            { imdb_code: 'tt123', title_english: 'Example', year: 2020, language: 'en', torrents: [{ hash: ytsHash, quality: '1080p', type: 'bluray', video_codec: 'x264', seeds: 80, size_bytes: 2147483648 }] }
+          ]
+        }
+      });
+    }
+    if (value.startsWith('https://solidtorrents.eu/api/v1/search')) {
+      return response({
+        success: true,
+        results: [
+          { infohash: solidHash, title: 'Example (2020) 1080p WEB-DL', size: 2000000000, category: 2, seeders: 40 },
+          { infohash: '9999999999999999999999999999999999999990', title: 'Example (2020) 1080p Soundtrack', size: 500000000, category: 5, seeders: 99 }
+        ]
+      });
+    }
+    if (value.startsWith('https://bt4gprx.com/search')) {
+      return {
+        ok: true,
+        text: async () => `<rss><channel>
+          <item><title>Example 2020 1080p BluRay</title><link>magnet:?xt=urn:btih:${bt4gHash}</link><description><![CDATA[Movie<br>2.5GB<br>2020-05-10<br>${bt4gHash}]]></description></item>
+          <item><title>Example 2020 1080p XXX</title><link>magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</link><description><![CDATA[XXX<br>1.5GB]]></description></item>
+        </channel></rss>`
+      };
+    }
+    if (value.startsWith('https://www.torrentdownload.info/feed')) {
+      return {
+        ok: true,
+        text: async () => `<rss><channel><item><title>Example 2020 1080p WEB-DL</title><description>Size: 1.8 GB Seeds: 25 , Peers: 4 Hash: ${tdHash}</description></item></channel></rss>`
+      };
+    }
+    if (value.startsWith('https://www.torrentdownloads.pro/rss.xml')) {
+      assert.equal(new URL(value).searchParams.get('cid'), '4');
+      return {
+        ok: true,
+        text: async () => `<rss><channel><item><title>- Example 2020 1080p</title><size>1900000000</size><seeders>15</seeders><info_hash>${tdsHash}</info_hash></item></channel></rss>`
+      };
+    }
+    if (value.startsWith('https://www.limetorrents.fun/searchrss/')) {
+      return {
+        ok: true,
+        text: async () => `<rss><channel>
+          <item><title>Example 2020 1080p</title><category>Movies</category><size>1700000000</size><description>Seeds: 12 , Leechers 1</description><enclosure url="http://itorrents.org/torrent/${limeHash}.torrent" length="1700000000" type="application/x-bittorrent"/></item>
+          <item><title>Example 2020 1080p</title><category>Applications</category><size>1700000000</size><description>Seeds: 99 , Leechers 1</description><enclosure url="http://itorrents.org/torrent/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.torrent" length="1700000000" type="application/x-bittorrent"/></item>
+        </channel></rss>`
+      };
+    }
+    throw Error(`URL inesperada: ${value}`);
+  };
+
+  const streams = await getStreams('movie', 'tt123', fetcher, {
+    providers: ['yts', 'solid', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents'],
+    qualities: ['1080p'],
+    languages: ['ingles', 'unknown'],
+    sort: 'seeders',
+    limit: 20
+  });
+  assert.deepEqual(streams.map(s => s.infoHash), [ytsHash, solidHash, tdHash, tdsHash, limeHash, bt4gHash]);
+  const bt4gStream = streams.find(s => s.infoHash === bt4gHash);
+  assert.doesNotMatch(bt4gStream.title, /👤/, 'BT4G no debe inventar seeders 0 cuando el RSS no los informa');
+});
+
+test('TheRARBG conmuta al espejo TorrentGalaxy cuando el dominio primario falla', async () => {
+  const tgxHash = 'abababababababababababababababababababab';
+  const fetcher = async url => {
+    const value = String(url);
+    if (value.includes('cinemeta')) return response({ meta: { name: 'Example', releaseInfo: '2020' } });
+    if (value.startsWith('https://therarbg.com/')) return { ok: false, status: 502 };
+    if (value.startsWith('https://torrentgalaxy.info/api/torznab')) {
+      return {
+        ok: true,
+        text: async () => `<rss><channel><item><title>Example 2020 1080p</title><size>2147483648</size><torznab:attr name="magneturl" value="magnet:?xt=urn:btih:${tgxHash}"/><torznab:attr name="seeders" value="31"/><torznab:attr name="infohash" value="${tgxHash}"/></item></channel></rss>`
+      };
+    }
+    throw Error(`URL inesperada: ${value}`);
+  };
+  const streams = await getStreams('movie', 'tt123', fetcher, { providers: ['therarbg'], qualities: ['1080p'], languages: ['unknown'], sort: 'seeders', limit: 10 });
+  assert.deepEqual(streams.map(s => s.infoHash), [tgxHash]);
+});
+
+test('RuTor, AnimeTosho y SubsPlease resuelven películas y episodios con etiquetas de idioma reales', async () => {
+  const rutorHash = '7777777777777777777777777777777777777777';
+  const toshoHash = '8888888888888888888888888888888888888888';
+  const subsPleaseHash = '9999999999999999999999999999999999999999';
+
+  const movieFetcher = async url => {
+    const value = String(url);
+    if (value.includes('cinemeta')) return response({ meta: { name: 'Example', releaseInfo: '2020' } });
+    if (value === 'https://rutor.info/search/0/0/010/2/tt123') {
+      return {
+        ok: true,
+        text: async () => `<html><body><table id="index"><tr><td>01 Янв 20</td><td><a href="magnet:?xt=urn:btih:${rutorHash}&amp;dn=rutor">M</a><a href="/torrent/10/ex">Пример / Example (2020) BDRip 1080p | D, A</a></td><td>4.50\u00a0GB</td><td><span class="green">&nbsp;33</span></td></tr></table></body></html>`
+      };
+    }
+    throw Error(`URL inesperada: ${value}`);
+  };
+  const ruStreams = await getStreams('movie', 'tt123', movieFetcher, { providers: ['rutor'], qualities: ['1080p'], languages: ['ruso'], sort: 'seeders', limit: 10 });
+  assert.equal(ruStreams.length, 1);
+  assert.equal(ruStreams[0].infoHash, rutorHash);
+  assert.match(ruStreams[0].title, /🇷🇺 Ruso/);
+  assert.match(ruStreams[0].title, /🇬🇧 Inglés/);
+
+  const animeFetcher = async url => {
+    const value = String(url);
+    if (value.includes('cinemeta')) return response({ meta: { name: 'Solo Leveling', releaseInfo: '2024–' } });
+    if (value.startsWith('https://feed.animetosho.net/json')) {
+      return response([
+        {
+          is_seadex: true,
+          info_hash: toshoHash,
+          magnet_uri: `magnet:?xt=urn:btih:${toshoHash}&dn=%5BVARYG%5D%20Solo%20Leveling%20S01E02%201080p%20%7BTags%3AL0%3BA%3Dja%2Ces419%3B%7D`,
+          title: '[VARYG] Solo Leveling S01E02 1080p',
+          num_files: 1,
+          seeders: 45,
+          total_size: 1500000000
+        },
+        {
+          info_hash: 'cccccccccccccccccccccccccccccccccccccccc',
+          title: '[Batch] Solo Leveling S01E02 1080p Pack',
+          num_files: 12,
+          seeders: 90,
+          total_size: 15000000000
+        }
+      ]);
+    }
+    if (value.startsWith('https://subsplease.org/api/')) {
+      assert.equal(new URL(value).searchParams.get('s'), 'Solo Leveling 02');
+      return response({
+        'Solo Leveling - 01-12': { show: 'Solo Leveling', episode: '01-12', downloads: [{ res: '1080', magnet: 'magnet:?xt=urn:btih:dddddddddddddddddddddddddddddddddddddddd' }] },
+        'Solo Leveling - 02': { show: 'Solo Leveling', episode: '02', downloads: [{ res: '1080', magnet: `magnet:?xt=urn:btih:${subsPleaseHash}&xl=1420000000` }] }
+      });
+    }
+    throw Error(`URL inesperada: ${value}`);
+  };
+  const animeStreams = await getStreams('series', 'tt21209876:1:2', animeFetcher, {
+    providers: ['animetosho', 'subsplease'],
+    qualities: ['1080p'],
+    languages: ['latino', 'japones'],
+    sort: 'seeders',
+    limit: 10
+  });
+  assert.deepEqual(animeStreams.map(s => s.infoHash), [toshoHash, subsPleaseHash]);
+  assert.match(animeStreams[0].title, /AnimeTosho ★/);
+  assert.match(animeStreams[0].title, /🇲🇽 Latino/);
+  assert.match(animeStreams[1].title, /SubsPlease/);
+  assert.match(animeStreams[1].title, /🇯🇵 Japonés/);
 });

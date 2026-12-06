@@ -1,6 +1,6 @@
 import { getDirectStreams } from './direct.js';
 import {
-  PUBLIC_TRACKERS, createRequestGate, decodeXml, hashOf, htmlText, magnetUri, matches, normalize,
+  PUBLIC_TRACKERS, createRequestGate, decodeXml, hashOf, htmlHref, htmlText, magnetUri, matches, normalize,
   parseSize, sanitizeTrackers, text, trackers, urlWith, xmlAttribute, xmlNamespacedText, xmlText
 } from './common.js';
 import { SPANISH_PROVIDERS, querySpanish } from './spanish.js';
@@ -8,14 +8,15 @@ import { SPANISH_PROVIDERS, querySpanish } from './spanish.js';
 export { matches, parseSize, createRequestGate } from './common.js';
 export { parseTorrent, selectVideoFile } from './torrent-file.js';
 export {
-  decryptAcortalink, parseHackTorrentSerieHtml, parseImdbSpanishTitles,
+  decryptAcortalink, parseEliteTorrentDetail, parseEliteTorrentSearch,
+  parseHackTorrentSerieHtml, parseImdbSpanishTitles,
   parseMejorTorrentSearch, parseMejorTorrentDetail, parseDivxTotalSearch,
   parseDivxTotalDetail, parsePasateaTorrentDetail, resolvePasateaTorrentUrl,
   querySpanishDirect
 } from './spanish.js';
 
 const manifest = {
-  id: 'org.streamflix.torrents', version: '1.6.0', name: 'Torrent Pro',
+  id: 'org.streamflix.torrents', version: '1.7.0', name: 'Torrent Pro',
   description: 'Torrents en varios idiomas (incluido castellano y latino) y vídeo directo HLS/MP4 cuando el servidor lo habilita.',
   behaviorHints: { configurable: true, p2p: true },
   resources: ['stream'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: []
@@ -26,9 +27,17 @@ const endpoints = {
   blackhole: 'https://theblackholebay.lol/api/search',
   torrentscsv: 'https://torrents-csv.com/service/search',
   apibay: 'https://apibay.org/q.php',
+  yts: ['https://movies-api.accel.li/api/v2/list_movies.json', 'https://yts.pw/api/v2/list_movies.json'],
+  solid: 'https://solidtorrents.eu/api/v1/search',
+  bt4g: 'https://bt4gprx.com/search',
+  torrentdownload: 'https://www.torrentdownload.info/feed',
+  torrentdownloads: 'https://www.torrentdownloads.pro/rss.xml',
+  limetorrents: 'https://www.limetorrents.fun/searchrss',
+  rutor: ['https://rutor.info', 'https://rutor.is'],
   eztv: 'https://eztvx.to/api/get-torrents',
-  therarbgTorznab: 'https://therarbg.com/api/torznab',
-  therarbgStremio: 'https://therarbg.com/stremio/stream',
+  therarbgBases: ['https://therarbg.com', 'https://torrentgalaxy.info'],
+  animetosho: 'https://feed.animetosho.net/json',
+  subsplease: 'https://subsplease.org/api/',
   nekobt: 'https://nekobt.to/api/torznab/api',
   tokyotosho: 'https://www.tokyotosho.info/rss.php',
   nyaa: ['https://nyaa.si', 'https://nyaa.media']
@@ -45,7 +54,15 @@ const LANGUAGE_BADGES = {
   castellano: '🇪🇸 Castellano',
   espanol: '🇪🇸 Español',
   ingles: '🇬🇧 Inglés',
-  japones: '🇯🇵 Japonés'
+  frances: '🇫🇷 Francés',
+  portugues: '🇵🇹 Portugués',
+  'portugues-br': '🇧🇷 Portugués BR',
+  aleman: '🇩🇪 Alemán',
+  italiano: '🇮🇹 Italiano',
+  japones: '🇯🇵 Japonés',
+  coreano: '🇰🇷 Coreano',
+  ruso: '🇷🇺 Ruso',
+  chino: '🇨🇳 Chino'
 };
 const SPANISH_AUDIO = new Set(['latino', 'castellano', 'espanol']);
 
@@ -80,9 +97,10 @@ function stream(item) {
 
 export const defaults = {
   providers: [
-    'knaben', 'blackhole', 'torrentscsv', 'apibay', 'eztv', 'therarbg',
-    'nyaa', 'nekobt', 'tokyotosho',
-    'mejortorrent', 'divxtotal', 'hacktorrent', 'pasateatorrent'
+    'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid',
+    'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents', 'rutor',
+    'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho',
+    'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
   ],
   direct: [],
   formats: ['hls', 'mp4'],
@@ -126,7 +144,7 @@ export function parseConfig(token, env = process.env) {
     if (c.languageVersion === undefined && languages.includes('portugues') && !languages.includes('portugues-br')) languages = [...languages, 'portugues-br'];
     const validList = (list, allowed, empty = false) => Array.isArray(list) && (empty || list.length > 0) && list.every(x => allowed.includes(x)) && new Set(list).size === list.length;
     // Los campos providers/direct de tokens antiguos solo se validan por forma: ya no restringen las fuentes del servidor.
-    if (c.providers !== undefined && !validList(c.providers, [...KNOWN_PROVIDERS, 'yts', 'solid'], true)) return null;
+    if (c.providers !== undefined && !validList(c.providers, KNOWN_PROVIDERS, true)) return null;
     if (c.direct !== undefined && !validList(c.direct, ['videoapp', 'vimeus'], true)) return null;
     if (!validList(formats, defaults.formats) || !validList(qualities, defaults.qualities) || !validList(languages, defaults.languages) || !['seeders', 'quality'].includes(sort) || !Number.isInteger(c.limit) || c.limit < 1 || c.limit > 100) return null;
     return { providers: serverProviders(env), direct: serverDirect(), formats, qualities, languages, sort, limit: c.limit };
@@ -223,8 +241,17 @@ function quality(item) {
 const tokyoToshoGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 30 });
 const nyaaGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
 const nekoBtGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
+const animeToshoGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
+const subsPleaseGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
 const theRarbgGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 500 });
 const eztvGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 500 });
+const ytsGate = createRequestGate({ ttlMs: 30 * 60_000, emptyTtlMs: 10 * 60_000, minIntervalMs: 400 });
+const solidGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 500 });
+const bt4gGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500 });
+const torrentDownloadGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
+const torrentDownloadsGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
+const limeTorrentsGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
+const rutorGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
 
 const NYAA_TRACKERS = [
   'http://nyaa.tracker.wf:7777/announce',
@@ -499,21 +526,475 @@ export function parseTheRarbgStremioStreams(data, meta, type) {
   return items;
 }
 
-async function queryTheRarbg(fetcher, type, imdb, meta, season, episode, query) {
+function httpsMirrorUrls(configured, fallbacks) {
+  const bases = [];
+  for (const candidate of configured ? [configured] : fallbacks) {
+    try {
+      const url = new URL(candidate);
+      if (url.protocol === 'https:' && !url.username && !url.password && !bases.includes(url.origin)) bases.push(url.origin);
+    } catch { /* ignorar dominio inválido */ }
+  }
+  return bases;
+}
+
+const theRarbgCooldownUntil = new Map();
+async function queryTheRarbgBase(fetcher, base, type, imdb, meta, season, episode, query) {
+  const torznabUrl = `${base}/api/torznab`;
+  const stremioUrl = `${base}/stremio/stream`;
   if (type === 'movie') {
-    const xml = await text(fetcher, urlWith(endpoints.therarbgTorznab, { t: 'movie', imdbid: imdb }), 'application/xml, text/xml;q=0.9, */*;q=0.8');
+    const xml = await text(fetcher, urlWith(torznabUrl, { t: 'movie', imdbid: imdb }), 'application/xml, text/xml;q=0.9, */*;q=0.8');
+    if (!/<rss\b/i.test(xml) || isAntiBotChallenge(xml)) throw new Error('Respuesta no RSS');
     return parseTorznabItems(xml, 'TheRARBG').map(item => ({ ...item, verified: true }));
   }
   const [torznabRes, stremioRes] = await Promise.allSettled([
-    text(fetcher, urlWith(endpoints.therarbgTorznab, { t: 'search', q: query }), 'application/xml, text/xml;q=0.9, */*;q=0.8')
-      .then(xml => parseTorznabItems(xml, 'TheRARBG')),
-    json(fetcher, `${endpoints.therarbgStremio}/series/${encodeURIComponent(`${imdb}:${season}:${episode}`)}.json`)
+    text(fetcher, urlWith(torznabUrl, { t: 'search', q: query }), 'application/xml, text/xml;q=0.9, */*;q=0.8')
+      .then(xml => {
+        if (!/<rss\b/i.test(xml) || isAntiBotChallenge(xml)) throw new Error('Respuesta no RSS');
+        return parseTorznabItems(xml, 'TheRARBG');
+      }),
+    json(fetcher, `${stremioUrl}/series/${encodeURIComponent(`${imdb}:${season}:${episode}`)}.json`)
       .then(data => parseTheRarbgStremioStreams(data, meta, type))
   ]);
+  if (torznabRes.status === 'rejected' && stremioRes.status === 'rejected') throw torznabRes.reason;
   return [
     ...(stremioRes.status === 'fulfilled' ? stremioRes.value : []),
     ...(torznabRes.status === 'fulfilled' ? torznabRes.value : [])
   ];
+}
+
+async function queryTheRarbg(fetcher, type, imdb, meta, season, episode, query, trackHealth = false) {
+  const all = httpsMirrorUrls(process.env.THERARBG_BASE_URL?.trim(), endpoints.therarbgBases);
+  const now = Date.now();
+  const bases = all.filter(base => !trackHealth || (theRarbgCooldownUntil.get(base) || 0) <= now);
+  if (trackHealth && all.length && !bases.length) return [];
+  for (const base of bases.length ? bases : all) {
+    try {
+      const items = await queryTheRarbgBase(fetcher, base, type, imdb, meta, season, episode, query);
+      if (trackHealth) theRarbgCooldownUntil.delete(base);
+      return items;
+    } catch {
+      if (trackHealth) theRarbgCooldownUntil.set(base, Date.now() + NYAA_COOLDOWN_MS);
+    }
+  }
+  return [];
+}
+
+const ytsCooldownUntil = new Map();
+export function parseYtsMovies(data, imdb) {
+  const movies = Array.isArray(data?.data?.movies) ? data.data.movies : [];
+  const items = [];
+  for (const movie of movies) {
+    if (movie?.imdb_code && String(movie.imdb_code).toLowerCase() !== String(imdb || '').toLowerCase()) continue;
+    const title = String(movie?.title_english || movie?.title || '').trim();
+    const year = Number(movie?.year) || '';
+    const langCode = String(movie?.language || '').toLowerCase();
+    const langTag = langCode === 'en' ? '[English]'
+      : langCode === 'es' ? '[Español]'
+      : langCode === 'ja' ? '[Japanese]'
+      : langCode === 'fr' ? '[French]'
+      : langCode === 'de' ? '[German]'
+      : langCode === 'it' ? '[Italian]'
+      : langCode === 'pt' ? '[Portuguese]'
+      : langCode === 'ko' ? '[Korean]'
+      : langCode === 'ru' ? '[Russian]'
+      : langCode === 'zh' || langCode === 'cn' ? '[Chinese]'
+      : '';
+    for (const t of Array.isArray(movie?.torrents) ? movie.torrents : []) {
+      const hash = hashOf(t?.hash);
+      if (!hash || !title) continue;
+      const qualityStr = String(t.quality || '').trim();
+      const typeStr = String(t.type || '').toUpperCase();
+      const codecStr = String(t.video_codec || '').trim();
+      const name = [title, year ? `(${year})` : '', qualityStr, typeStr, codecStr, 'YTS', langTag]
+        .filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+      items.push({
+        source: 'YTS',
+        verified: true,
+        name,
+        hash,
+        magnet: magnetUri(hash, name, PUBLIC_TRACKERS),
+        size: Number(t.size_bytes) || parseSize(t.size),
+        seeders: Number(t.seeds) || 0
+      });
+    }
+  }
+  return items;
+}
+
+async function queryYts(fetcher, type, imdb, trackHealth = false) {
+  if (type !== 'movie' || !/^tt\d+$/i.test(String(imdb || ''))) return [];
+  const configured = process.env.YTS_API_URL?.trim();
+  const candidates = configured ? [configured] : endpoints.yts;
+  const now = Date.now();
+  const active = candidates.filter(u => !trackHealth || (ytsCooldownUntil.get(u) || 0) <= now);
+  if (trackHealth && candidates.length && !active.length) return [];
+  for (const apiUrl of active.length ? active : candidates) {
+    try {
+      const parsedUrl = new URL(apiUrl);
+      if (parsedUrl.protocol !== 'https:' || parsedUrl.username || parsedUrl.password) continue;
+      const data = await json(fetcher, urlWith(apiUrl, { query_term: imdb }));
+      if (trackHealth) ytsCooldownUntil.delete(apiUrl);
+      return parseYtsMovies(data, imdb);
+    } catch {
+      if (trackHealth) ytsCooldownUntil.set(apiUrl, Date.now() + NYAA_COOLDOWN_MS);
+    }
+  }
+  return [];
+}
+
+async function querySolidTorrents(fetcher, query) {
+  const data = await json(fetcher, urlWith(endpoints.solid, { q: query, sort: 'seeders' }));
+  const results = Array.isArray(data?.results) ? data.results : [];
+  const items = [];
+  for (const t of results.slice(0, 100)) {
+    // category 1 = Video, 2 = Video/Movies/TV; rechazar explícitamente categorías ajenas si se informan (> 2).
+    const cat = Number(t?.category);
+    if (Number.isInteger(cat) && cat > 2) continue;
+    const hash = hashOf(t?.infohash) || hashOf(t?.magnet);
+    const name = String(t?.title || '').trim();
+    if (!hash || !name) continue;
+    const seeders = Number(t?.seeders ?? t?.swarm?.seeders) || 0;
+    const size = Number(t?.size) || 0;
+    const magnet = typeof t?.magnet === 'string' && t.magnet.startsWith('magnet:?')
+      ? t.magnet
+      : magnetUri(hash, name, PUBLIC_TRACKERS);
+    items.push({ source: 'SolidTorrents', name, hash, magnet, size, seeders });
+  }
+  return items;
+}
+
+export function parseBt4gRss(xml) {
+  if (!/<rss\b/i.test(xml)) throw new Error('Respuesta no RSS');
+  const items = [];
+  for (const [, block] of String(xml).matchAll(/<item\b[^>]*>([\s\S]*?)<\/item\s*>/gi)) {
+    const name = xmlText(block, 'title');
+    const link = xmlText(block, 'link');
+    const rawMagnet = /^magnet:\?/i.test(link) ? link : decodeXml(block.match(/magnet:\?[^\s"'<>]+/i)?.[0] || '');
+    const description = xmlText(block, 'description');
+    const hash = hashOf(rawMagnet) || hashOf(description.match(/\b([a-f\d]{40})\b/i)?.[1]);
+    if (!name || !hash) continue;
+    if (/\b(?:xxx|porn|hentai|jav|adult)\b/i.test(description)) continue;
+    const parts = description.split(/<br\s*\/?>/i).map(p => htmlText(p)).filter(Boolean);
+    let size = 0;
+    for (const part of parts) {
+      const sizeToken = part.match(/\b(\d[\d.,]*\s*(?:[KMGT]i?B|Bytes?))\b/i)?.[1];
+      if (sizeToken) { size = parseSize(sizeToken); if (size > 0) break; }
+    }
+    const existingTrackers = rawMagnet ? sanitizeTrackers((() => {
+      try { return new URL(rawMagnet).searchParams.getAll('tr'); } catch { return []; }
+    })()) : [];
+    const magnet = magnetUri(hash, name, [...PUBLIC_TRACKERS, ...existingTrackers]);
+    // El RSS de BT4G no incluye recuento de seeders: se deja undefined para no mostrar "👤 0" falso.
+    items.push({ source: 'BT4G', name, hash, magnet, size });
+    if (items.length >= 75) break;
+  }
+  return items;
+}
+
+async function queryBt4g(fetcher, query) {
+  const xml = await text(fetcher, urlWith(endpoints.bt4g, { q: query, category: 'movie', orderby: 'seeders', page: 'rss' }), 'application/xml, text/xml;q=0.9, */*;q=0.8');
+  if (isAntiBotChallenge(xml)) throw new Error('Anti-bot');
+  return parseBt4gRss(xml);
+}
+
+export function parseTorrentDownloadRss(xml) {
+  if (!/<rss\b/i.test(xml)) throw new Error('Respuesta no RSS');
+  const items = [];
+  for (const [, block] of String(xml).matchAll(/<item\b[^>]*>([\s\S]*?)<\/item\s*>/gi)) {
+    const name = xmlText(block, 'title');
+    const description = htmlText(xmlText(block, 'description'));
+    const link = xmlText(block, 'link') || xmlText(block, 'guid');
+    const hash = hashOf(description.match(/\bHash:\s*([a-f\d]{40})\b/i)?.[1])
+      || hashOf(link.match(/\/([a-f\d]{40})\/?$/i)?.[1]);
+    if (!name || !hash) continue;
+    const size = parseSize(description.match(/\bSize:\s*(\d[\d.,]*\s*(?:[KMGT]i?B|Bytes?))/i)?.[1] || '');
+    const seedsMatch = description.match(/\bSeeds:\s*([\d,]+)/i);
+    const seeders = seedsMatch ? Math.max(0, Number(seedsMatch[1].replace(/,/g, '')) || 0) : 0;
+    items.push({
+      source: 'TorrentDownload',
+      name,
+      hash,
+      magnet: magnetUri(hash, name, PUBLIC_TRACKERS),
+      size,
+      seeders
+    });
+    if (items.length >= 75) break;
+  }
+  return items;
+}
+
+async function queryTorrentDownload(fetcher, query) {
+  const xml = await text(fetcher, urlWith(endpoints.torrentdownload, { q: query }), 'application/xml, text/xml;q=0.9, */*;q=0.8');
+  if (isAntiBotChallenge(xml)) throw new Error('Anti-bot');
+  return parseTorrentDownloadRss(xml);
+}
+
+export function parseTorrentDownloadsRss(xml) {
+  if (!/<rss\b/i.test(xml)) throw new Error('Respuesta no RSS');
+  const items = [];
+  for (const [, block] of String(xml).matchAll(/<item\b[^>]*>([\s\S]*?)<\/item\s*>/gi)) {
+    const rawTitle = xmlText(block, 'title').replace(/^-\s+/, '').trim();
+    const rawHash = xmlText(block, 'info_hash') || xmlText(block, 'infohash') || xmlText(block, 'hash');
+    const rawMagnet = xmlText(block, 'magnetURI') || decodeXml(block.match(/magnet:\?[^\s"'<>]+/i)?.[0] || '');
+    const hash = hashOf(rawHash) || hashOf(rawMagnet);
+    if (!rawTitle || !hash) continue;
+    const sizeText = xmlText(block, 'size');
+    const size = /^\d+$/.test(sizeText) ? Number(sizeText) : parseSize(sizeText);
+    const seeders = Math.max(0, Number(xmlText(block, 'seeders').replace(/,/g, '')) || 0);
+    items.push({
+      source: 'TorrentDownloads',
+      name: rawTitle,
+      hash,
+      magnet: rawMagnet.startsWith('magnet:?') ? rawMagnet : magnetUri(hash, rawTitle, PUBLIC_TRACKERS),
+      size: Number.isSafeInteger(size) ? size : 0,
+      seeders
+    });
+    if (items.length >= 75) break;
+  }
+  return items;
+}
+
+async function queryTorrentDownloads(fetcher, type, query) {
+  const cid = type === 'series' ? '8' : '4';
+  const xml = await text(fetcher, urlWith(endpoints.torrentdownloads, { type: 'search', cid, search: query }), 'application/xml, text/xml;q=0.9, */*;q=0.8');
+  if (isAntiBotChallenge(xml)) throw new Error('Anti-bot');
+  return parseTorrentDownloadsRss(xml);
+}
+
+const LIMETORRENTS_BLOCKED_CATEGORIES = /^(?:applications|games|music|e-books|books|audio)$/i;
+export function parseLimeTorrentsRss(xml) {
+  if (!/<rss\b/i.test(xml)) throw new Error('Respuesta no RSS');
+  const items = [];
+  for (const [, block] of String(xml).matchAll(/<item\b[^>]*>([\s\S]*?)<\/item\s*>/gi)) {
+    const category = xmlText(block, 'category').trim();
+    if (category && LIMETORRENTS_BLOCKED_CATEGORIES.test(category)) continue;
+    const name = xmlText(block, 'title');
+    const enclosureTag = block.match(/<enclosure\b([^>]*)\/?\s*>/i)?.[1] || '';
+    const enclosureUrl = xmlAttribute(enclosureTag, 'url');
+    const rawMagnet = decodeXml(block.match(/magnet:\?[^\s"'<>]+/i)?.[0] || '');
+    const hash = hashOf(rawMagnet)
+      || hashOf(enclosureUrl.match(/\/([a-f\d]{40})\.torrent\b/i)?.[1])
+      || hashOf(xmlText(block, 'info_hash'));
+    if (!name || !hash) continue;
+    const sizeTag = xmlText(block, 'size') || xmlAttribute(enclosureTag, 'length');
+    const size = /^\d+$/.test(sizeTag) ? Number(sizeTag) : parseSize(sizeTag);
+    const description = htmlText(xmlText(block, 'description'));
+    const seedsMatch = description.match(/\bSeeds?\s*:\s*([\d,]+)/i);
+    const seeders = seedsMatch ? Math.max(0, Number(seedsMatch[1].replace(/,/g, '')) || 0) : 0;
+    items.push({
+      source: 'LimeTorrents',
+      name,
+      hash,
+      magnet: rawMagnet.startsWith('magnet:?') ? rawMagnet : magnetUri(hash, name, PUBLIC_TRACKERS),
+      size: Number.isSafeInteger(size) ? size : 0,
+      seeders
+    });
+    if (items.length >= 75) break;
+  }
+  return items;
+}
+
+async function queryLimeTorrents(fetcher, query) {
+  const safeTerm = encodeURIComponent(String(query || '').trim());
+  if (!safeTerm) return [];
+  const xml = await text(fetcher, `${endpoints.limetorrents}/${safeTerm}/`, 'application/xml, text/xml;q=0.9, */*;q=0.8');
+  if (isAntiBotChallenge(xml)) throw new Error('Anti-bot');
+  return parseLimeTorrentsRss(xml);
+}
+
+export function parseAnimeToshoJson(list) {
+  if (!Array.isArray(list)) return [];
+  const items = [];
+  for (const entry of list.slice(0, 100)) {
+    // En episodios individuales rechazamos packs multi-archivo cuando AnimeTosho expone num_files > 1 sin fileIdx.
+    const numFiles = Number(entry?.num_files);
+    if (Number.isInteger(numFiles) && numFiles > 2) continue;
+    const rawMagnet = typeof entry?.magnet_uri === 'string' ? entry.magnet_uri : '';
+    const hash = hashOf(entry?.info_hash) || hashOf(rawMagnet);
+    if (!hash) continue;
+    let magnetDn = '';
+    let magnetTrackers = [];
+    if (rawMagnet.startsWith('magnet:?')) {
+      try {
+        const u = new URL(rawMagnet);
+        magnetDn = u.searchParams.get('dn') || '';
+        magnetTrackers = u.searchParams.getAll('tr');
+      } catch { /* ignorar magnet malformado */ }
+    }
+    const rawTitle = String(entry?.title || entry?.torrent_name || magnetDn || '').trim();
+    if (!rawTitle) continue;
+    const parsedTags = parseNekoBtTitle(magnetDn || rawTitle);
+    const cleanTitle = parseNekoBtTitle(rawTitle).name || parsedTags.name;
+    const trackersMerged = sanitizeTrackers([...NYAA_TRACKERS, ...magnetTrackers]);
+    const size = Number(entry?.total_size) || 0;
+    const seeders = Number.isFinite(Number(entry?.seeders)) ? Math.max(0, Number(entry.seeders)) : undefined;
+    items.push({
+      source: entry?.is_seadex ? 'AnimeTosho ★' : 'AnimeTosho',
+      name: cleanTitle,
+      hash,
+      magnet: magnetUri(hash, cleanTitle, trackersMerged),
+      size,
+      ...(seeders !== undefined ? { seeders } : {}),
+      ...(parsedTags.languages ? { languages: parsedTags.languages } : {})
+    });
+  }
+  return items;
+}
+
+async function queryAnimeTosho(fetcher, rssQuery) {
+  const data = await json(fetcher, urlWith(endpoints.animetosho, { q: rssQuery }));
+  return parseAnimeToshoJson(data);
+}
+
+export function parseSubsPleaseJson(data, metaName, season, episode) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return [];
+  const normTarget = normalize(metaName);
+  if (!normTarget) return [];
+  const items = [];
+  for (const entry of Object.values(data)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const show = String(entry.show || '').trim();
+    const epRaw = String(entry.episode || '').trim();
+    // Rechazar packs batch ("01-10", "01-28") o especiales no numéricos.
+    if (!show || !/^\d{1,3}(?:v\d+)?$/i.test(epRaw)) continue;
+    const epNum = Number(epRaw.match(/^\d+/)?.[0]);
+    if (epNum !== episode) continue;
+    const seasonMatch = show.match(/\b(?:S|Season\s*)(\d{1,2})\s*$/i) || show.match(/\b(\d{1,2})(?:nd|rd|th)\s+Season\b/i);
+    const showSeason = seasonMatch ? Number(seasonMatch[1]) : 1;
+    if (showSeason !== season) continue;
+    const baseShow = show
+      .replace(/\s*\b(?:S|Season\s*)\d{1,2}\s*$/i, '')
+      .replace(/\s*\b\d{1,2}(?:nd|rd|th)\s+Season\b/i, '')
+      .trim();
+    const normShow = normalize(baseShow);
+    if (!normShow || (!(` ${normShow} `.includes(` ${normTarget} `)) && !(` ${normTarget} `.includes(` ${normShow} `)))) continue;
+    const epCode = `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}`;
+    for (const dl of Array.isArray(entry.downloads) ? entry.downloads : []) {
+      const rawMagnet = String(dl?.magnet || '').trim();
+      const hash = hashOf(rawMagnet);
+      if (!hash) continue;
+      let size = 0;
+      let trList = [];
+      try {
+        const u = new URL(rawMagnet);
+        const xl = Number(u.searchParams.get('xl'));
+        if (Number.isSafeInteger(xl) && xl > 0) size = xl;
+        trList = u.searchParams.getAll('tr');
+      } catch { /* conservar hash */ }
+      const resDigits = String(dl?.res || '').replace(/p$/i, '').trim();
+      const resLabel = /^(?:2160|1080|720|480)$/.test(resDigits) ? `${resDigits}p` : '';
+      const name = `[SubsPlease] ${metaName} - ${epCode}${resLabel ? ` (${resLabel})` : ''} [Japanese]`;
+      items.push({
+        source: 'SubsPlease',
+        verified: true,
+        name,
+        hash,
+        magnet: magnetUri(hash, name, sanitizeTrackers([...NYAA_TRACKERS, ...trList])),
+        size,
+        languages: '[Japanese]'
+      });
+    }
+  }
+  return items;
+}
+
+async function querySubsPlease(fetcher, type, meta, season, episode) {
+  if (type !== 'series') return [];
+  const cleanName = String(meta?.name || '').replace(/['’ʼ`´]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  if (!cleanName) return [];
+  const epPadded = String(episode).padStart(2, '0');
+  const q = season > 1 ? `${cleanName} S${season} ${epPadded}` : `${cleanName} ${epPadded}`;
+  const data = await json(fetcher, urlWith(endpoints.subsplease, { f: 'search', tz: 'UTC', s: q }));
+  return parseSubsPleaseJson(data, meta.name, season, episode);
+}
+
+const rutorCooldownUntil = new Map();
+function normalizeRutorEpisodeTitle(rawTitle) {
+  return String(rawTitle || '')
+    .replace(/\[?\b[CС]езоны?\s*:?\s*(\d{1,2})\s*[,;/-]?\s*(?:[CС]ери[ияй]|Эпизод|Выпуски?)\s*:?\s*(\d{1,3})(?:\s*из\s*\d+)?\]?/giu, (_, s, e) => `S${String(s).padStart(2, '0')}E${String(e).padStart(2, '0')}`)
+    .replace(/\[S(\d{1,2})x(\d{1,3})\]/gi, (_, s, e) => `S${String(s).padStart(2, '0')}E${String(e).padStart(2, '0')}`);
+}
+
+function rutorAudioTags(rawTitle) {
+  const value = String(rawTitle || '');
+  const hasCyrillic = /[\u0400-\u04FF]/.test(value);
+  const pipeTail = value.includes('|') ? value.split('|').slice(1).join(' ') : '';
+  const hasOriginalTrack = /\b(?:A|Original|Sub|Eng|English)\b/i.test(pipeTail) || /\b(?:Eng|English)\b/i.test(value);
+  const hasRussianDub = hasCyrillic || /\b(?:D|P|P1|P2|L|L1|L2|Dub|Rus|Лицензия|Дубляж)\b/iu.test(pipeTail);
+  const tags = [];
+  if (hasRussianDub) tags.push('[Russian]');
+  if (hasOriginalTrack) tags.push('[English]');
+  return tags.join(' ');
+}
+
+export function parseRutorHtml(html) {
+  const items = [];
+  for (const [, row] of String(html || '').matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr\s*>/gi)) {
+    if (!/magnet:\?xt=urn:btih:/i.test(row)) continue;
+    const rawMagnet = decodeXml(row.match(/href\s*=\s*(["'])(magnet:\?[^"']+)\1/i)?.[2] || '');
+    const hash = hashOf(rawMagnet);
+    if (!hash) continue;
+    let title = '';
+    for (const [, attrs, inner] of row.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi)) {
+      const href = htmlHref(attrs);
+      if (/^(?:https?:\/\/[^/]+)?\/torrent\/\d+/i.test(href)) {
+        title = htmlText(inner);
+        if (title) break;
+      }
+    }
+    if (!title) continue;
+    const normalizedTitle = normalizeRutorEpisodeTitle(title);
+    const cells = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td\s*>/gi)].map(m => m[1]);
+    let size = 0;
+    for (const cell of cells) {
+      const textCell = htmlText(cell);
+      if (/^\d[\d.,]*\s*(?:[KMGT]i?B|Bytes?)$/i.test(textCell)) {
+        size = parseSize(textCell);
+        if (size > 0) break;
+      }
+    }
+    const greenMatch = row.match(/class=["'][^"']*\bgreen\b[^"']*["'][^>]*>([\s\S]*?)<\//i)
+      || row.match(/arrowup\.gif["'][^>]*>\s*(?:&nbsp;|\s)*(\d+)/i);
+    const seedersText = greenMatch ? htmlText(greenMatch[1]) : '';
+    const seeders = Math.max(0, Number(seedersText.replace(/\D+/g, '')) || 0);
+    let trList = [];
+    try { trList = new URL(rawMagnet).searchParams.getAll('tr'); } catch { /* ignorar */ }
+    const languages = rutorAudioTags(normalizedTitle);
+    items.push({
+      source: 'RuTor',
+      name: normalizedTitle,
+      hash,
+      magnet: magnetUri(hash, normalizedTitle, sanitizeTrackers([...PUBLIC_TRACKERS, ...trList])),
+      size,
+      seeders,
+      ...(languages ? { languages } : {})
+    });
+    if (items.length >= 75) break;
+  }
+  return items;
+}
+
+async function queryRutor(fetcher, type, imdb, rssQuery, trackHealth = false) {
+  const all = httpsMirrorUrls(process.env.RUTOR_BASE_URL?.trim(), endpoints.rutor);
+  const now = Date.now();
+  const bases = all.filter(base => !trackHealth || (rutorCooldownUntil.get(base) || 0) <= now);
+  if (trackHealth && all.length && !bases.length) return [];
+  // En películas buscamos por IMDb ID exacto en título/descripción (010) ordenado por seeders (2);
+  // en series buscamos por título + episodio en el nombre (100) para evitar descargar decenas de packs sin episodio individual.
+  const searchPath = type === 'movie' && /^tt\d+$/i.test(String(imdb || ''))
+    ? `/search/0/0/010/2/${encodeURIComponent(imdb)}`
+    : `/search/0/0/100/2/${encodeURIComponent(rssQuery)}`;
+  for (const base of bases.length ? bases : all) {
+    try {
+      const html = await text(fetcher, `${base}${searchPath}`, 'text/html, */*;q=0.8', trackHealth ? 5000 : 8000);
+      if (!/<table\b/i.test(html) || isAntiBotChallenge(html)) throw new Error('HTML inválido');
+      if (trackHealth) rutorCooldownUntil.delete(base);
+      return parseRutorHtml(html);
+    } catch {
+      if (trackHealth) rutorCooldownUntil.set(base, Date.now() + NYAA_COOLDOWN_MS);
+    }
+  }
+  return [];
 }
 async function fetchTorznab(fetcher, type, imdb, meta, season, episode, env = process.env) {
   const endpoint = validTorznabUrl(env.TORZNAB_URL);
@@ -571,14 +1052,51 @@ async function sources(fetcher, type, imdb, meta, season, episode, config) {
         magnet: t.magnet || t.magnet_url, size: t.size_bytes ?? t.size, seeders: t.seeders ?? t.seeds
       }));
     },
+    yts: () => {
+      const live = fetcher === fetch;
+      const task = () => queryYts(fetcher, type, imdb, live);
+      return live ? ytsGate(`${type}:${imdb}`, task) : task();
+    },
+    solid: () => {
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const task = () => querySolidTorrents(fetcher, searchQ);
+      return fetcher === fetch ? solidGate(searchQ, task) : task();
+    },
     eztv: () => {
       const task = () => queryEztv(fetcher, type, imdb);
       return fetcher === fetch ? eztvGate(`${type}:${imdb}`, task) : task();
     },
     therarbg: () => {
+      const live = fetcher === fetch;
       const key = `${type}:${imdb}:${season || 0}:${episode || 0}`;
-      const task = () => queryTheRarbg(fetcher, type, imdb, meta, season, episode, query);
-      return fetcher === fetch ? theRarbgGate(key, task) : task();
+      const task = () => queryTheRarbg(fetcher, type, imdb, meta, season, episode, query, live);
+      return live ? theRarbgGate(key, task) : task();
+    },
+    bt4g: () => {
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const task = () => queryBt4g(fetcher, searchQ);
+      return fetcher === fetch ? bt4gGate(searchQ, task) : task();
+    },
+    torrentdownload: () => {
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const task = () => queryTorrentDownload(fetcher, searchQ);
+      return fetcher === fetch ? torrentDownloadGate(searchQ, task) : task();
+    },
+    torrentdownloads: () => {
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const task = () => queryTorrentDownloads(fetcher, type, searchQ);
+      return fetcher === fetch ? torrentDownloadsGate(`${type}:${searchQ}`, task) : task();
+    },
+    limetorrents: () => {
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const task = () => queryLimeTorrents(fetcher, searchQ);
+      return fetcher === fetch ? limeTorrentsGate(searchQ, task) : task();
+    },
+    rutor: () => {
+      const live = fetcher === fetch;
+      const key = `${type}:${imdb}:${rssQuery}`;
+      const task = () => queryRutor(fetcher, type, imdb, rssQuery, live);
+      return live ? rutorGate(key, task) : task();
     },
     nyaa: () => {
       const live = fetcher === fetch;
@@ -590,13 +1108,24 @@ async function sources(fetcher, type, imdb, meta, season, episode, config) {
       const task = () => queryNekoBt(fetcher, type, meta, season, episode, rssQuery);
       return fetcher === fetch ? nekoBtGate(key, task) : task();
     },
+    animetosho: () => {
+      const task = () => queryAnimeTosho(fetcher, rssQuery);
+      return fetcher === fetch ? animeToshoGate(rssQuery, task) : task();
+    },
+    subsplease: () => {
+      const key = `${type}:${meta.name}:${season || 0}:${episode || 0}`;
+      const task = () => querySubsPlease(fetcher, type, meta, season, episode);
+      return fetcher === fetch ? subsPleaseGate(key, task) : task();
+    },
     tokyotosho: () => {
       const task = () => queryTokyoTosho(fetcher, rssQuery);
       return fetcher === fetch ? tokyoToshoGate(rssQuery, task) : task();
     },
     mejortorrent: () => spanishItems('mejortorrent'),
     divxtotal: () => spanishItems('divxtotal'),
+    elitetorrent: () => spanishItems('elitetorrent'),
     hacktorrent: () => spanishItems('hacktorrent'),
+    pelispanda: () => spanishItems('pelispanda'),
     pasateatorrent: () => spanishItems('pasateatorrent'),
     torznab: async () => fetchTorznab(fetcher, type, imdb, meta, season, episode)
   };

@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCipheriv, createHash } from 'node:crypto';
 import {
-  decryptAcortalink, getStreams, parseHackTorrentSerieHtml, parseTorrent, selectVideoFile,
+  decryptAcortalink, getStreams, parseEliteTorrentDetail, parseEliteTorrentSearch,
+  parseHackTorrentSerieHtml, parseTorrent, selectVideoFile,
   parseImdbSpanishTitles, parseMejorTorrentSearch, parseMejorTorrentDetail,
   parseDivxTotalSearch, parseDivxTotalDetail, parsePasateaTorrentDetail,
   resolvePasateaTorrentUrl, querySpanishDirect, languagesOf
@@ -428,4 +429,103 @@ test('PasateaTorrent reescribe subdominios muertos a /files/torrents/, cae al HT
   assert.equal(items.length, 1);
   assert.equal(items[0].hash, parseTorrent(epTorrent).infoHash);
   assert.deepEqual(languagesOf(items[0].name, 'The Rig'), ['castellano']);
+});
+
+test('EliteTorrent y Pelispanda resuelven películas y episodios con etiqueta de audio español/latino', async () => {
+  const eliteMovieHash = 'abababababababababababababababababababab';
+  const eliteSeriesHash = 'bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc';
+  const pandaMovieHash = 'cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd';
+
+  const searchCards = parseEliteTorrentSearch(`
+    <ul class="miniboxs-ficha">
+      <li>
+        <div class="imagen">
+          <a href="https://www.elitetorrent.wf/series/materia-oscura-1x02/" title="Materia oscura - 1x02"></a>
+          <span id="idiomacio"><i><img src="/images/espanol.png" title="Serie en Español Castellano"></i></span>
+          <span class="marca"><i>1080p</i></span>
+          <div class="voto1"><span class="dig1">1.80 GBs</span></div>
+        </div>
+        <div class="meta"><a class="nombre" href="https://www.elitetorrent.wf/series/materia-oscura-1x02/" title="Materia oscura - 1x02">Materia oscura - 1x02</a></div>
+      </li>
+      <li>
+        <div class="imagen">
+          <a href="https://www.elitetorrent.wf/series/materia-oscura-1x03/" title="Materia oscura - 1x03"></a>
+        </div>
+        <div class="meta"><a class="nombre" href="https://www.elitetorrent.wf/series/materia-oscura-1x03/" title="Materia oscura - 1x03">Materia oscura - 1x03</a></div>
+      </li>
+    </ul>`, 'https://www.elitetorrent.wf');
+  assert.equal(searchCards.length, 2);
+  assert.deepEqual(searchCards[0].pairs, [{ season: 1, episode: 2 }]);
+  assert.equal(searchCards[0].languageHint, 'Castellano');
+
+  const parsedDetail = parseEliteTorrentDetail(`
+    <h1>Descargar Materia oscura - 1x02 por torrent</h1>
+    <p><b>Fecha:</b> 2024-05-15</p>
+    <p><b>Tamaño:</b> 1.85 GB</p>
+    <p><b>Idioma:</b> Español</p>
+    <p><b>Calidad:</b> 1080p</p>
+    <a href="magnet:?xt=urn:btih:${eliteSeriesHash}&amp;dn=Materia.Oscura.1x02">Magnet</a>
+  `, 'https://www.elitetorrent.wf');
+  assert.equal(parsedDetail.year, 2024);
+  assert.equal(parsedDetail.languageHint, 'Español');
+  assert.match(parsedDetail.magnet, new RegExp(eliteSeriesHash));
+
+  const fetcher = async url => {
+    const value = String(url);
+    if (value.startsWith('https://www.imdb.com/')) {
+      return htmlResponse(imdbPage({
+        original: 'Dark Matter',
+        edges: [{ node: { country: { id: 'ES' }, text: 'Materia oscura' } }]
+      }));
+    }
+    if (value.startsWith('https://www.elitetorrent.wf/?s=')) {
+      return htmlResponse(`<ul class="miniboxs-ficha">
+        <li>
+          <div class="imagen"><a href="https://www.elitetorrent.wf/peliculas/deadpool-y-lobezno/" title="Deadpool y Lobezno"></a><img src="/images/latino.png" title="Español Latino"><span class="marca"><i>1080p</i></span><span class="dig1">3.10 GBs</span></div>
+          <div class="meta"><a class="nombre" href="https://www.elitetorrent.wf/peliculas/deadpool-y-lobezno/">Deadpool y Lobezno</a></div>
+        </li>
+        <li>
+          <div class="imagen"><a href="https://www.elitetorrent.wf/series/materia-oscura-1x02/" title="Materia oscura - 1x02"></a><img src="/images/espanol.png" title="Español Castellano"><span class="marca"><i>1080p</i></span><span class="dig1">1.85 GBs</span></div>
+          <div class="meta"><a class="nombre" href="https://www.elitetorrent.wf/series/materia-oscura-1x02/">Materia oscura - 1x02</a></div>
+        </li>
+      </ul>`);
+    }
+    if (value === 'https://www.elitetorrent.wf/peliculas/deadpool-y-lobezno/') {
+      return htmlResponse(`<p><b>Fecha:</b> 2024-08-01</p><p><b>Tamaño:</b> 3.10 GB</p><p><b>Idioma:</b> Español Latino</p><p><b>Calidad:</b> 1080p</p><a href="magnet:?xt=urn:btih:${eliteMovieHash}&amp;dn=Deadpool">Magnet</a>`);
+    }
+    if (value === 'https://www.elitetorrent.wf/series/materia-oscura-1x02/') {
+      return htmlResponse(`<p><b>Fecha:</b> 2024-05-15</p><p><b>Tamaño:</b> 1.85 GB</p><p><b>Idioma:</b> Español</p><p><b>Calidad:</b> 1080p</p><a href="magnet:?xt=urn:btih:${eliteSeriesHash}&amp;dn=Materia.Oscura.1x02">Magnet</a>`);
+    }
+    if (value.startsWith('https://pelispanda.org/wp-json/wpreact/v1/search')) {
+      return jsonResponse({ results: [{ id: 1, slug: 'deadpool-y-wolverine', title: 'Deadpool y Wolverine', original_title: 'Deadpool & Wolverine', year: '2024', tmdb_id: '533535', type: 'pelicula', language: 'Latino' }] });
+    }
+    if (value === 'https://pelispanda.org/wp-json/wpreact/v1/movie/deadpool-y-wolverine') {
+      return jsonResponse({
+        downloads: [{ quality: 'WEB-DL 1080p', size: '3.40 GB', language: 'Latino/Inglés', download_link: `magnet:?xt=urn:btih:${pandaMovieHash}&dn=Deadpool.2024.1080p` }]
+      });
+    }
+    throw new Error(`URL inesperada: ${value}`);
+  };
+
+  const seriesItems = await querySpanishDirect(fetcher, {
+    type: 'series',
+    imdb: 'tt19231492',
+    meta: { name: 'Dark Matter', year: 2024 },
+    season: 1,
+    episode: 2,
+    providers: ['elitetorrent']
+  });
+  assert.equal(seriesItems.length, 1);
+  assert.equal(seriesItems[0].hash, eliteSeriesHash);
+  assert.deepEqual(languagesOf(seriesItems[0].name, 'Dark Matter'), ['castellano']);
+
+  const movieItems = await querySpanishDirect(fetcher, {
+    type: 'movie',
+    imdb: 'tt6263850',
+    meta: { name: 'Deadpool & Wolverine', year: 2024, moviedb_id: 533535 },
+    providers: ['pelispanda']
+  });
+  assert.equal(movieItems.length, 1);
+  assert.equal(movieItems[0].hash, pandaMovieHash);
+  assert.deepEqual(languagesOf(movieItems[0].name, 'Deadpool & Wolverine'), ['latino', 'ingles']);
 });
