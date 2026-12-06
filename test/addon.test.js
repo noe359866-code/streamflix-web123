@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getStreams, manifest, matches, createRequestGate } from '../addon/index.js';
+import { getStreams, manifest, matches, createRequestGate, parseYouplexTorrents, parseTsukihimeResults } from '../addon/index.js';
 const hash = '0123456789abcdef0123456789abcdef01234567';
 const allPublicProviders = [
   'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid', 'bitsearch', 'archive', 'yggmy',
   'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents',
   'yourbittorrent', 'torrentfunk', 'torrentela', 'rutor',
-  'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip',
+  'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip', 'animegarden', 'tsukihime', 'youplex',
   'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
 ];
 const allLanguages = [
@@ -107,17 +107,20 @@ test('valida configuración en la URL y siempre activa todos los proveedores', a
   const { parseConfig } = await import('../addon/index.js');
   const encode = x => Buffer.from(JSON.stringify(x)).toString('base64url');
   const valid = { providers: ['knaben'], qualities: ['720p'], sort: 'seeders', limit: 10 };
-  assert.deepEqual(parseConfig(encode(valid), {}), { providers: allPublicProviders, direct: ['videoapp', 'vimeus'], qualities: ['720p'], sort: 'seeders', limit: 10, formats: ['hls', 'mp4'], languages: allLanguages });
-  const modern = { formats: ['hls'], qualities: ['1080p'], languages: ['latino'], languageVersion: 2, sort: 'quality', limit: 20 };
-  assert.deepEqual(parseConfig(encode(modern), {}).providers, allPublicProviders);
+  assert.deepEqual(parseConfig(encode(valid), {}), { providers: allPublicProviders, qualities: ['720p'], sort: 'seeders', limit: 10, languages: allLanguages });
+  const modern = { direct: ['legacy-source'], formats: ['hls'], qualities: ['1080p'], languages: ['latino'], languageVersion: 2, sort: 'quality', limit: 20 };
+  const parsedModern = parseConfig(encode(modern), {});
+  assert.deepEqual(parsedModern.providers, allPublicProviders);
+  assert.equal('direct' in parsedModern, false);
+  assert.equal('formats' in parsedModern, false);
   assert.deepEqual(parseConfig(encode({ ...valid, providers: ['torrentscsv', 'apibay'] }), {}).providers, allPublicProviders);
   assert.deepEqual(parseConfig(encode({ ...valid, providers: [] }), {}).providers, allPublicProviders);
-  assert.deepEqual(parseConfig(encode({ ...valid, formats: [] }), {}).formats, ['hls', 'mp4']);
+  assert.equal('formats' in parseConfig(encode({ ...valid, formats: [] }), {}), false);
   assert.deepEqual(parseConfig(encode({ ...valid, languages: ['portugues'] })).languages, ['portugues', 'portugues-br']);
   assert.deepEqual(parseConfig(encode({ ...valid, languages: ['portugues'], languageVersion: 2 })).languages, ['portugues']);
   assert.equal(parseConfig(encode({ ...valid, languageVersion: 1 })), null);
   assert.equal(parseConfig(encode({ ...valid, providers: ['desconocido'] })), null);
-  assert.equal(parseConfig(encode({ ...valid, formats: ['hls', 'hls'] })), null);
+  assert.ok(parseConfig(encode({ ...valid, formats: ['obsolete'] })));
   assert.equal(parseConfig(encode({ ...valid, limit: 1000 })), null);
   assert.equal(parseConfig('!'), null);
 });
@@ -129,7 +132,7 @@ test('idioma explícito y filtro sin asumir que el desconocido es inglés', asyn
   assert.deepEqual(languagesOf('Example 1080p'), ['unknown']);
   const base = { providers: ['knaben'], qualities: ['1080p'], languages: ['latino'], sort: 'seeders', limit: 10 };
   const token = Buffer.from(JSON.stringify(base)).toString('base64url');
-  assert.deepEqual(parseConfig(token, {}), { ...base, providers: allPublicProviders, direct: ['videoapp', 'vimeus'], formats: ['hls', 'mp4'] });
+  assert.deepEqual(parseConfig(token, {}), { ...base, providers: allPublicProviders });
   assert.equal(parseConfig(Buffer.from(JSON.stringify({ ...base, languages: [] })).toString('base64url')), null);
   const fetcher = async url => url.includes('cinemeta') ? response({ meta: { name: 'Example' } }) : response({ hits: [
     { title: 'Example 1080p Latino', hash },
@@ -327,35 +330,34 @@ test('enlaces antiguos con lista parcial de proveedores activan todas las fuente
 });
 
 
-test('todos los proveedores públicos activos por defecto y vídeo directo automático en servidor', async () => {
+test('todas las fuentes públicas se activan por defecto y se ignoran opciones antiguas de reproducción', async () => {
   const { defaults, parseConfig, serverProviders, serverConfig } = await import('../addon/index.js');
   assert.deepEqual(defaults.providers, allPublicProviders);
-  assert.deepEqual(defaults.direct, []);
   assert.deepEqual(serverProviders({}), allPublicProviders);
   assert.deepEqual(serverProviders({ TORZNAB_URL: 'https://indexer.internal/api' }), [...allPublicProviders, 'torznab']);
   assert.deepEqual(serverProviders({ TORZNAB_URL: 'javascript:alert(1)' }), allPublicProviders);
-  const cfg = { formats: ['hls'], limit: 10 };
+  const cfg = { direct: ['legacy-source'], formats: ['hls'], limit: 10 };
   const parsed = parseConfig(Buffer.from(JSON.stringify(cfg)).toString('base64url'), {});
-  assert.deepEqual(parsed.direct, ['videoapp', 'vimeus']);
   assert.deepEqual(parsed.providers, allPublicProviders);
+  assert.equal('direct' in parsed, false);
+  assert.equal('formats' in parsed, false);
   assert.deepEqual(serverConfig({}).providers, allPublicProviders);
-  assert.deepEqual(serverConfig({}).direct, ['videoapp', 'vimeus']);
+  assert.equal('direct' in serverConfig({}), false);
+  assert.equal('formats' in serverConfig({}), false);
 });
 
-test('fallo del catálogo no impide vídeo directo y limita cantidad total', async () => {
+test('fallo del catálogo no intenta fuentes de reproducción heredadas', async () => {
   const { defaults } = await import('../addon/index.js');
-  const config = { ...defaults, direct: ['vimeus'], formats: ['hls'], limit: 1 };
-  const oldKey = process.env.VIMEUS_VIEW_KEY;
-  process.env.VIMEUS_VIEW_KEY = 'test';
-  try {
-    const fetcher = async url => {
-      if (String(url).includes('cinemeta')) throw Error('no disponible');
-      if (String(url).includes('vimeus.net')) return new Response('file: "https://cdn.example/master.m3u8"');
-      throw Error('no esperado');
-    };
-    const streams = await getStreams('movie', 'tt123', fetcher, config);
-    assert.equal(streams.length, 1); assert.equal(streams[0].url, 'https://cdn.example/master.m3u8');
-  } finally { if (oldKey === undefined) delete process.env.VIMEUS_VIEW_KEY; else process.env.VIMEUS_VIEW_KEY = oldKey; }
+  const config = { ...defaults, direct: ['legacy-source'], formats: ['hls'], limit: 1 };
+  const calls = [];
+  const fetcher = async url => {
+    calls.push(String(url));
+    if (String(url).includes('cinemeta')) throw Error('no disponible');
+    throw Error('no se deben consultar otras fuentes');
+  };
+  assert.deepEqual(await getStreams('movie', 'tt123', fetcher, config), []);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /cinemeta/);
 });
 
 test('normaliza apóstrofos de Cinemeta sin admitir numeración absoluta ni packs', async () => {
@@ -839,6 +841,372 @@ test('AniRena y ACG.RIP leen el .torrent para obtener el hash y declaran el idio
   assert.match(none[0].title, /⚡ ACG\.RIP/);
   assert.match(none[0].title, /🇨🇳 Chino/);
   assert.doesNotMatch(none[0].title, /👤/, 'ACG.RIP no publica seeders: no debe inventar un 0');
+});
+
+test('Youplex convierte infoHash y magnetUrl, preservando size, seeders y trackers', () => {
+  const youplexTracker = 'udp://tracker.youplex.test:6969/announce';
+  const items = parseYouplexTorrents({
+    success: true,
+    torrents: [
+      {
+        title: 'Example 2020 1080p WEB-DL',
+        infoHash: hash,
+        magnetUrl: `magnet:?xt=urn:btih:${hash}&tr=${encodeURIComponent(youplexTracker)}`,
+        seeders: 23,
+        rawSize: 1_500_000_000,
+        indexer: 'Example Indexer'
+      },
+      { title: 'Missing hash 1080p', magnetUrl: 'https://example.test/file.torrent' }
+    ]
+  });
+  assert.equal(items.length, 1, 'omite resultados sin hash BTIH utilizable');
+  assert.equal(items[0].hash, hash);
+  assert.equal(items[0].source, 'Youplex');
+  assert.equal(items[0].size, 1_500_000_000);
+  assert.equal(items[0].seeders, 23);
+  assert.ok(items[0].magnet.includes(`tr=${encodeURIComponent(youplexTracker)}`));
+});
+
+test('Youplex consulta películas por título/año y filtra resultados por título y año', async () => {
+  const youplexTracker = 'udp://tracker.youplex.test:6969/announce';
+  const validHash = 'a'.repeat(40);
+  let requested = false;
+  const fetcher = async rawUrl => {
+    const url = String(rawUrl);
+    if (url.includes('cinemeta')) return response({ meta: { name: 'Example', year: 2020 } });
+    if (url.startsWith('https://youplex.cc/api/torrents?')) {
+      requested = true;
+      const parsed = new URL(url);
+      assert.equal(parsed.searchParams.get('q'), 'Example');
+      assert.equal(parsed.searchParams.get('category'), 'movies');
+      assert.equal(parsed.searchParams.get('year'), '2020');
+      assert.equal(parsed.searchParams.get('limit'), '40');
+      return response({
+        success: true,
+        total: 3,
+        torrents: [
+          {
+            title: 'Example (2020) 1080p WEB-DL Latino',
+            infoHash: validHash,
+            magnetUrl: `magnet:?xt=urn:btih:${validHash}&tr=${encodeURIComponent(youplexTracker)}`,
+            seeders: 41,
+            rawSize: 2_147_483_648
+          },
+          { title: 'Example (2019) 1080p WEB-DL', infoHash: 'b'.repeat(40), seeders: 90 },
+          { title: 'Another Film (2020) 1080p WEB-DL', infoHash: 'c'.repeat(40), seeders: 70 }
+        ]
+      });
+    }
+    throw Error(`URL inesperada: ${url}`);
+  };
+  const streams = await getStreams('movie', 'tt123', fetcher, {
+    providers: ['youplex'], qualities: ['1080p'], languages: allLanguages, sort: 'seeders', limit: 10
+  });
+  assert.equal(requested, true);
+  assert.equal(streams.length, 1, 'rechaza años y títulos que no coinciden con la ficha');
+  assert.equal(streams[0].infoHash, validHash);
+  assert.match(streams[0].title, /⚡ Youplex/);
+  assert.match(streams[0].title, /👤 41/);
+  assert.ok(streams[0].sources.includes(`tracker:${youplexTracker}`));
+});
+
+test('Youplex consulta TV con temporada/episodio y descarta episodios adyacentes y packs', async () => {
+  const validHash = 'd'.repeat(40);
+  let requested = false;
+  const fetcher = async rawUrl => {
+    const url = String(rawUrl);
+    if (url.includes('cinemeta')) return response({ meta: { name: 'Example Show', year: 2021 } });
+    if (url.startsWith('https://youplex.cc/api/torrents?')) {
+      requested = true;
+      const parsed = new URL(url);
+      assert.equal(parsed.searchParams.get('q'), 'Example Show');
+      assert.equal(parsed.searchParams.get('category'), 'tv');
+      assert.equal(parsed.searchParams.get('year'), '2021');
+      assert.equal(parsed.searchParams.get('season'), '1');
+      assert.equal(parsed.searchParams.get('episode'), '2');
+      assert.equal(parsed.searchParams.get('ep'), '2');
+      return response({
+        success: true,
+        torrents: [
+          { title: 'Example Show S01E02 1080p WEB-DL', infoHash: validHash, seeders: 12, size: '1.5 GB' },
+          { title: 'Example Show S01E01 1080p WEB-DL', infoHash: 'e'.repeat(40), seeders: 99 },
+          { title: 'Example Show S02E02 1080p WEB-DL', infoHash: 'f'.repeat(40), seeders: 98 },
+          { title: 'Example Show S01E02-E03 1080p WEB-DL', infoHash: '1'.repeat(40), seeders: 97 }
+        ]
+      });
+    }
+    throw Error(`URL inesperada: ${url}`);
+  };
+  const streams = await getStreams('series', 'tt124:1:2', fetcher, {
+    providers: ['youplex'], qualities: ['1080p'], languages: allLanguages, sort: 'seeders', limit: 10
+  });
+  assert.equal(requested, true);
+  assert.equal(streams.length, 1, 'solo devuelve el episodio solicitado, no un episodio vecino ni un pack');
+  assert.equal(streams[0].infoHash, validHash);
+  assert.match(streams[0].title, /⚡ Youplex/);
+  assert.match(streams[0].title, /1\.50 GB/);
+});
+
+test('Tsukihime exige metadata anime, torrent completado/no adulto y archivos verificables', () => {
+  const episode = overrides => ({
+    id: 12,
+    state: 'completed',
+    main_source: 1,
+    name: '[Group] Example Anime S01E02 1080p WEB-DL.mkv',
+    btih: hash,
+    is_adult: 0,
+    totalsize: 1_500_000_000,
+    filecount: 1,
+    episode_no: 2,
+    audiolangs: ['ja', 'en'],
+    sublangs: ['es-419', 'en'],
+    anime: { id: 55, title: 'Example Anime', english_title: 'Example Anime' },
+    ...overrides
+  });
+  const detail = overrides => ({
+    id: 12,
+    state: 'completed',
+    main_source: 1,
+    btih: hash,
+    is_adult: 0,
+    totalsize: 1_500_000_000,
+    filecount: 1,
+    audiolangs: ['ja', 'en'],
+    anime: { id: 55, title: 'Example Anime', english_title: 'Example Anime', is_movie: 0, release_year: 2024 },
+    files: [{ state: 'completed', filename: '[Group] Example Anime S01E02 1080p WEB-DL.mkv', size: 1_500_000_000 }],
+    ...overrides
+  });
+  const results = [
+    episode({ animetosho: true }),
+    episode({ id: 13, btih: 'a'.repeat(40), is_adult: 1 }),
+    episode({ id: 14, btih: 'b'.repeat(40), state: 'skipped' }),
+    episode({ id: 15, btih: 'c'.repeat(40), main_source: 2 }),
+    episode({ id: 16, btih: 'd'.repeat(40), filecount: 28, episode_no: null, name: 'Example Anime S01 v2' }),
+    episode({ id: 17, btih: 'e'.repeat(40), anime: { id: 99, title: 'Unrelated Anime', english_title: null } })
+  ];
+  const items = parseTsukihimeResults({ results }, { name: 'Example Anime', genres: ['Animation'] }, 'series', 1, 2, [detail()]);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].hash, hash);
+  assert.equal(items[0].source, 'Tsukihime · AnimeTosho');
+  assert.equal(items[0].size, 1_500_000_000);
+  assert.equal(items[0].languages, '[Japanese] [English]', 'solo usa audiolangs; es-419 está en sublangs y no cuenta como doblaje');
+  assert.doesNotMatch(items[0].magnet, /Sukebei/i);
+  assert.deepEqual(parseTsukihimeResults({ results: [episode()] }, { name: 'Example Anime', genres: ['Drama'] }, 'series', 1, 2, [detail()]), []);
+  assert.deepEqual(parseTsukihimeResults({ results: [episode()] }, { name: 'Example Anime', genres: ['Animation'] }, 'series', 1, 2, []), [], 'sin detalle de archivos no se devuelve ni siquiera un torrent de episodio individual');
+  assert.deepEqual(parseTsukihimeResults({ results: [episode()] }, { name: 'Example Anime', genres: ['Animation'] }, 'series', 1, 2, [detail({ is_adult: 1 })]), [], 'vuelve a verificar el indicador adulto en el detalle');
+  assert.deepEqual(parseTsukihimeResults({ results: [episode()] }, { name: 'Example Anime', genres: ['Animation'] }, 'series', 1, 2, [detail({ anime: { id: 55, title: 'Example Anime', english_title: 'Example Anime', is_movie: 1 } })]), [], 'una ficha de película no pasa como serie');
+  assert.deepEqual(parseTsukihimeResults({ results: [episode()] }, { name: 'Example Anime', genres: ['Animation'] }, 'series', 1, 2, [detail({ filecount: 2 })]), [], 'rechaza listas de archivos incompletas o inconsistentes');
+  const japanese = episode({
+    id: 18, btih: 'f'.repeat(40), name: '葬送のフリーレン S01E02 1080p.mkv',
+    anime: { id: 19, title: '葬送のフリーレン', english_title: '' }
+  });
+  const japaneseDetail = detail({
+    id: 18, btih: 'f'.repeat(40),
+    anime: { id: 19, title: '葬送のフリーレン', english_title: '', is_movie: 0, release_year: 2023 },
+    files: [{ state: 'completed', filename: '葬送のフリーレン S01E02 1080p.mkv', size: 1_500_000_000 }]
+  });
+  assert.equal(parseTsukihimeResults({ results: [japanese] }, { name: '葬送のフリーレン', genres: ['Animation'] }, 'series', 1, 2, [japaneseDetail]).length, 1, 'admite títulos anime en japonés');
+});
+
+test('Tsukihime verifica el episodio y fileIdx en detalles, acepta solo packs con archivo coincidente y etiqueta solo audio', async () => {
+  const makeSearch = overrides => ({
+    state: 'completed',
+    main_source: 1,
+    name: '[Group] Example Anime S01E02 1080p WEB-DL.mkv',
+    btih: 'a'.repeat(40),
+    is_adult: 0,
+    totalsize: 1_500_000_000,
+    filecount: 1,
+    episode_no: 2,
+    audiolangs: ['ja', 'en'],
+    sublangs: ['es-419'],
+    anime: { id: 55, title: 'Example Anime', english_title: 'Example Anime' },
+    ...overrides
+  });
+  const searchResults = [
+    makeSearch({ id: 12, main_source: 3, animetosho: true, seeders: 12 }),
+    makeSearch({ id: 13, btih: 'b'.repeat(40), name: '[Group] Example Anime S01E01 1080p WEB-DL.mkv', episode_no: 1 }),
+    makeSearch({ id: 14, btih: 'c'.repeat(40), name: '[Group] Example Anime S01 v2 1080p WEB-DL', filecount: 3, episode_no: null, audiolangs: ['ja'], totalsize: 8_000_000_000, seeders: 5 }),
+    makeSearch({ id: 15, btih: 'd'.repeat(40), seeders: 50 }),
+    makeSearch({ id: 16, btih: 'e'.repeat(40), name: '[Group] Example Anime S01 v2 1080p WEB-DL', filecount: 2, episode_no: null, totalsize: 4_000_000_000, seeders: 60 })
+  ];
+  const makeDetail = (entry, overrides = {}) => ({
+    id: entry.id,
+    state: 'completed',
+    main_source: entry.main_source,
+    animetosho: entry.animetosho,
+    btih: entry.btih,
+    is_adult: entry.is_adult,
+    totalsize: entry.totalsize,
+    filecount: entry.filecount,
+    audiolangs: entry.audiolangs,
+    anime: { id: 55, title: 'Example Anime', english_title: 'Example Anime', is_movie: 0, release_year: 2024 },
+    files: [{ state: 'completed', filename: entry.name, size: entry.totalsize }],
+    ...overrides
+  });
+  const detailResults = {
+    12: makeDetail(searchResults[0]),
+    13: makeDetail(searchResults[1]),
+    14: makeDetail(searchResults[2], {
+      files: [
+        { state: 'completed', filename: '[Group] Example Anime S01 v2/Example Anime S01E01.mkv', size: 650_000_000 },
+        { state: 'completed', filename: '[Group] Example Anime S01 v2/Example Anime S01E02.mkv', size: 700_000_000 },
+        { state: 'completed', filename: '[Group] Example Anime S01 v2/readme.nfo', size: 2000 }
+      ]
+    }),
+    15: makeDetail(searchResults[3], { is_adult: 1 }),
+    16: makeDetail(searchResults[4], {
+      files: [
+        { state: 'completed', filename: '[Group] Example Anime S01 v2/Example Anime S01E01.mkv', size: 650_000_000 },
+        { state: 'completed', filename: '[Group] Example Anime S01 v2/Example Anime S01E03.mkv', size: 700_000_000 }
+      ]
+    })
+  };
+  let requested = false;
+  const fetcher = async rawUrl => {
+    const url = String(rawUrl);
+    if (url.includes('cinemeta')) return response({ meta: { name: 'Example Anime', year: 2024, genres: ['Animation'] } });
+    if (url.startsWith('https://api.tsukihime.org/v1/search/torrents?')) {
+      requested = true;
+      const parsed = new URL(url);
+      assert.equal(parsed.searchParams.get('q'), 'Example Anime S01E02');
+      assert.equal(parsed.searchParams.get('limit'), '100');
+      assert.equal(parsed.searchParams.get('offset'), '0');
+      assert.equal(parsed.searchParams.get('is_adult'), '0');
+      return response({ total: searchResults.length, start: 0, limit: 100, error: false, results: searchResults });
+    }
+    const detailMatch = /^https:\/\/api\.tsukihime\.org\/v1\/torrents\/(\d+)$/.exec(url);
+    if (detailMatch) return response(detailResults[detailMatch[1]]);
+    throw Error(`URL inesperada: ${url}`);
+  };
+  const config = { providers: ['tsukihime'], qualities: ['1080p'], languages: allLanguages, sort: 'seeders', limit: 10 };
+  const streams = await getStreams('series', 'tt123:1:2', fetcher, config);
+  assert.equal(requested, true);
+  assert.equal(streams.length, 2, 'descarta el episodio vecino y el detalle marcado adulto');
+  assert.equal(streams[0].infoHash, 'a'.repeat(40));
+  assert.equal(streams[0].fileIdx, undefined, 'el release individual no necesita selección de archivo');
+  assert.match(streams[0].title, /Tsukihime · AnimeTosho/);
+  assert.equal(streams[1].infoHash, 'c'.repeat(40));
+  assert.equal(streams[1].fileIdx, 1, 'solo se ofrece el archivo S01E02 del pack');
+  assert.match(streams[1].title, /pack 7\.45 GB/);
+  assert.match(streams[0].title, /🇯🇵 Japonés/);
+  assert.match(streams[0].title, /🇬🇧 Inglés/);
+  assert.doesNotMatch(streams[0].title, /🇲🇽 Latino/, 'no interpreta los subtítulos es-419 como audio latino');
+  const latinoOnly = await getStreams('series', 'tt123:1:2', fetcher, { ...config, languages: ['latino'] });
+  assert.deepEqual(latinoOnly, []);
+});
+
+test('Tsukihime solo busca películas animadas y exige que la película coincida con el anime y año', () => {
+  const movie = {
+    id: 41,
+    state: 'completed', main_source: 1, name: '[Group] Your Name (2016) 1080p WEB-DL.mkv',
+    btih: 'a'.repeat(40), is_adult: 0, totalsize: 1_500_000_000, filecount: 1, episode_no: 1,
+    audiolangs: ['ja', 'en'],
+    anime: { id: 4068, title: 'Kimi no Na wa.', english_title: 'Your Name.' }
+  };
+  const movieDetail = {
+    id: 41, state: 'completed', main_source: 1, btih: 'a'.repeat(40), is_adult: 0,
+    totalsize: 1_500_000_000, filecount: 1, audiolangs: ['ja', 'en'],
+    anime: { id: 4068, title: 'Kimi no Na wa.', english_title: 'Your Name.', is_movie: 1, release_year: 2016 },
+    files: [{ state: 'completed', filename: '[Group] Your Name (2016) 1080p WEB-DL.mkv', size: 1_500_000_000 }]
+  };
+  const animeMovieMeta = { name: 'Your Name', year: 2016, genres: ['Animation', 'Drama'] };
+  const items = parseTsukihimeResults({ results: [movie] }, animeMovieMeta, 'movie', 0, 0, [movieDetail]);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].hash, 'a'.repeat(40));
+  assert.match(items[0].source, /Tsukihime/);
+  assert.deepEqual(parseTsukihimeResults({ results: [movie] }, { ...animeMovieMeta, genres: ['Drama'] }, 'movie', 0, 0, [movieDetail]), []);
+  assert.deepEqual(parseTsukihimeResults({ results: [{ ...movie, anime: { id: 99, title: 'Suntory Minami Alps no Tennen Mizu', english_title: null } }] }, animeMovieMeta, 'movie', 0, 0, [movieDetail]), []);
+  assert.deepEqual(parseTsukihimeResults({ results: [movie] }, animeMovieMeta, 'movie', 0, 0, [{ ...movieDetail, anime: { ...movieDetail.anime, is_movie: 0 } }]), []);
+  assert.deepEqual(parseTsukihimeResults({ results: [movie] }, animeMovieMeta, 'movie', 0, 0, [{ ...movieDetail, anime: { ...movieDetail.anime, release_year: 2020 } }]), []);
+});
+
+test('Tsukihime no consulta películas ni series que Cinemeta no marca como anime/animación', async () => {
+  let tsukihimeRequested = false;
+  const fetcher = async url => {
+    if (String(url).includes('cinemeta')) return response({ meta: { name: 'Ordinary Drama', year: 2020, genres: ['Drama'] } });
+    tsukihimeRequested = true;
+    throw Error(`No debe consultar Tsukihime para metadata no anime: ${url}`);
+  };
+  const config = { providers: ['tsukihime'], qualities: ['1080p'], languages: allLanguages, sort: 'seeders', limit: 10 };
+  assert.deepEqual(await getStreams('movie', 'tt123', fetcher, config), []);
+  assert.deepEqual(await getStreams('series', 'tt123:1:1', fetcher, config), []);
+  assert.equal(tsukihimeRequested, false);
+});
+
+test('AnimeGarden busca por título y convierte su magnet directo más trackers en un stream', async () => {
+  const gardenTracker = 'udp://tracker.cn.nyaa.net:6969/announce';
+  const gardenBase32 = 'MOBRHHCTHNIVGFGHXNNGSM6MYSEZ6CBF';
+  let requested = false;
+  const fetcher = async rawUrl => {
+    const url = String(rawUrl);
+    if (url.includes('cinemeta')) return response({ meta: { name: 'Example Anime', releaseInfo: '2026' } });
+    if (url.startsWith('https://api.animes.garden/resources?')) {
+      requested = true;
+      const parsed = new URL(url);
+      assert.equal(parsed.searchParams.get('search'), 'Example Anime');
+      assert.equal(parsed.searchParams.get('type'), '动画');
+      assert.equal(parsed.searchParams.get('pageSize'), '100');
+      assert.equal(parsed.searchParams.get('tracker'), 'true');
+      return response({
+        status: 'OK',
+        resources: [
+          {
+            provider: 'dmhy',
+            title: '[Fansub] 例子动画 / Example Anime - 10 [1080p][简繁内嵌]',
+            magnet: `magnet:?xt=urn:btih:${gardenBase32}`,
+            tracker: `&dn=&tr=${encodeURIComponent(gardenTracker)}`,
+            size: 700_000_000
+          },
+          {
+            provider: 'dmhy',
+            title: '[Fansub] 例子动画 / Example Anime - 09 [1080p][简繁内嵌]',
+            magnet: 'magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+            tracker: `&tr=${encodeURIComponent(gardenTracker)}`,
+            size: 700_000_000
+          }
+        ]
+      });
+    }
+    throw Error(`URL inesperada: ${url}`);
+  };
+
+  const streams = await getStreams('series', 'tt123:1:10', fetcher, {
+    providers: ['animegarden'], qualities: ['1080p'], languages: allLanguages, sort: 'seeders', limit: 10
+  });
+  assert.equal(requested, true);
+  assert.equal(streams.length, 1, 'debe descartar el episodio 09');
+  assert.equal(streams[0].infoHash, '6383139c533b515314c7bb5a6933ccc4899f0825', 'el BTIH base32 del magnet se convierte a infoHash hexadecimal');
+  assert.match(streams[0].title, /AnimeGarden · DMHY/);
+  assert.ok(streams[0].sources.includes(`tracker:${gardenTracker}`), 'conserva el tracker devuelto para ese magnet');
+  assert.doesNotMatch(streams[0].title, /👤/, 'la API no publica seeders; no se inventa el recuento');
+});
+
+test('AnimeGarden consulta subject solo cuando la metadata incluye un ID Bangumi numérico', async () => {
+  const fetcher = async rawUrl => {
+    const url = String(rawUrl);
+    if (url.includes('cinemeta')) return response({ meta: { name: 'Example Anime', bangumi_id: '123456' } });
+    if (url.startsWith('https://api.animes.garden/resources?')) {
+      const parsed = new URL(url);
+      assert.equal(parsed.searchParams.get('subject'), '123456');
+      assert.equal(parsed.searchParams.has('search'), false);
+      return response({
+        status: 'OK',
+        resources: [{
+          provider: 'moe',
+          title: '[Fansub] Example Anime - 10 [1080p]',
+          magnet: `magnet:?xt=urn:btih:${hash}`,
+          size: 700_000_000
+        }]
+      });
+    }
+    throw Error(`URL inesperada: ${url}`);
+  };
+  const streams = await getStreams('series', 'tt124:1:10', fetcher, {
+    providers: ['animegarden'], qualities: ['1080p'], languages: allLanguages, sort: 'seeders', limit: 10
+  });
+  assert.equal(streams.length, 1);
+  assert.equal(streams[0].infoHash, hash);
 });
 
 test('AniRena/ACG.RIP aceptan numeración sin temporada sin abrir la puerta a la numeración absoluta', async () => {

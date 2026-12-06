@@ -21,8 +21,7 @@ const mejorSeriesHash = parseTorrent(makeTorrent({
 
 test('configuración sin proveedores visibles: todas las fuentes activas, filtros y reapertura', async () => {
   const port = 18984, origin = `http://127.0.0.1:${port}`;
-  const env = { ...process.env, PORT: String(port), HOST: '127.0.0.1', VIMEUS_VIEW_KEY: 'test', TORZNAB_URL: 'https://torznab.mock/api', TORZNAB_API_KEY: 'server-secret' };
-  delete env.TMDB_API_KEY;
+  const env = { ...process.env, PORT: String(port), HOST: '127.0.0.1', TORZNAB_URL: 'https://torznab.mock/api', TORZNAB_API_KEY: 'server-secret' };
   const child = spawn(process.execPath, ['--import', './scripts/mock-upstreams.mjs', 'server.js'], { env, stdio: 'ignore' });
   let dom, restored, legacy;
   try {
@@ -37,8 +36,9 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     const change = (selector, prop, value) => { const el = document.querySelector(selector); el[prop] = value; el.dispatchEvent(new Event('change', { bubbles: true })); };
 
     // Ningún proveedor se muestra ni se puede elegir; el enlace es válido desde el primer render.
-    assert.equal(document.querySelectorAll('[name="providers"], [name="direct"]').length, 0);
-    assert.doesNotMatch(html, /knaben|black hole|torrents-csv|apibay|yts|solidtorrents|eztv|therarbg|torrentgalaxy|bt4g|torrentdownload|limetorrents|yourbittorrent|torrentfunk|torrentela|rutor|nyaa|nekobt|animetosho|subsplease|tokyotosho|anirena|acgrip|torznab|mejortorrent|divxtotal|elitetorrent|hacktorrent|pelispanda|pasateatorrent|videoapp|vimeus|TORZNAB_URL|TMDB_API_KEY|VIMEUS_VIEW_KEY/i);
+    assert.equal(document.querySelectorAll('[name="providers"], [name="direct"], [name="formats"]').length, 0);
+    assert.doesNotMatch(html, /knaben|black hole|torrents-csv|apibay|yts|solidtorrents|eztv|therarbg|torrentgalaxy|bt4g|torrentdownload|limetorrents|yourbittorrent|torrentfunk|torrentela|rutor|nyaa|nekobt|animetosho|subsplease|tokyotosho|anirena|acgrip|animegarden|tsukihime|youplex|torznab|mejortorrent|divxtotal|elitetorrent|hacktorrent|pelispanda|pasateatorrent/i);
+    assert.doesNotMatch(html, /name="formats"|Formatos de vídeo directo|\bHLS\b/i);
     assert.equal(document.querySelector('#copy').disabled, false);
     assert.ok(document.querySelector('#install').getAttribute('href').startsWith('stremio://'));
     const initialUrl = document.querySelector('#url').textContent;
@@ -46,6 +46,7 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     const initialConfig = JSON.parse(Buffer.from(initialToken, 'base64url').toString());
     assert.equal('providers' in initialConfig, false);
     assert.equal('direct' in initialConfig, false);
+    assert.equal('formats' in initialConfig, false);
     assert.equal(initialConfig.languageVersion, 2);
 
     for (const language of ['frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino']) {
@@ -53,7 +54,7 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
       assert.ok([...document.querySelector('#language-preset').options].some(option => option.value === language), `falta el filtro rápido ${language}`);
     }
 
-    // Sin tocar proveedores, la instalación por defecto consulta todas las fuentes (públicas, anime, españolas, Torznab y directo con clave).
+    // Sin tocar proveedores, la instalación por defecto consulta todas las fuentes públicas, de anime, españolas y Torznab.
     let res = await fetch(initialUrl.replace('/manifest.json', '/stream/movie/tt123.json'));
     let data = await res.json();
     const hashes = new Set(data.streams.filter(s => s.infoHash).map(s => s.infoHash));
@@ -84,8 +85,6 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
       divxMovieHash, // DivxTotal (.torrent decodificado)
       pasateaMovieHash // PasateaTorrent (.torrent con dominio heredado reescrito)
     ]) assert.ok(hashes.has(expected), `falta el stream ${expected}`);
-    assert.ok(data.streams.some(s => s.url === 'https://cdn.example/video.m3u8'));
-    assert.ok(data.streams.some(s => s.url === 'https://cdn.example/video.mp4'));
     assert.ok(data.streams.every(s => !JSON.stringify(s).includes('server-secret')));
 
     // Packs de temporada en español y episodios anime: se fija el fileIdx real del episodio dentro del .torrent y se consultan EZTV y SubsPlease.
@@ -108,14 +107,13 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     assert.equal((await res.json()).streams.filter(stream => stream.infoHash).length, 0);
 
     change('#language-preset', 'value', 'latino');
-    change('[name="formats"][value="mp4"]', 'checked', false);
     change('#limit', 'value', '20');
     const manifestUrl = document.querySelector('#url').textContent;
     assert.ok(manifestUrl.startsWith(origin));
     const configToken = new URL(manifestUrl).pathname.split('/')[1];
     const encodedConfig = JSON.parse(Buffer.from(configToken, 'base64url').toString());
     assert.deepEqual(encodedConfig.languages, ['latino']);
-    assert.deepEqual(encodedConfig.formats, ['hls']);
+    assert.equal('formats' in encodedConfig, false);
     assert.equal(encodedConfig.languageVersion, 2);
     assert.equal('providers' in encodedConfig, false);
     assert.equal(document.querySelector('#install').getAttribute('href'), manifestUrl.replace(/^http:/, 'stremio:'));
@@ -139,14 +137,11 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     assert.equal(latinoHashes.has('abababababababababababababababababababab'), false, 'EliteTorrent solo castellano no debe pasar el filtro latino');
     assert.equal(latinoHashes.has('1111111111111111111111111111111111111111'), false, 'YTS en inglés no debe pasar el filtro latino');
     assert.equal(latinoHashes.has('7777777777777777777777777777777777777777'), false, 'RuTor ruso/inglés no debe pasar el filtro latino');
-    assert.ok(data.streams.some(s => s.url === 'https://cdn.example/video.m3u8'));
-    assert.ok(data.streams.every(s => !s.url || !s.url.endsWith('.mp4')));
 
     const configureUrl = manifestUrl.replace('/manifest.json', '/configure');
     restored = new JSDOM(await (await fetch(configureUrl)).text(), { url: configureUrl, runScripts: 'dangerously', virtualConsole: console });
     assert.equal(restored.window.document.querySelector('[name="languages"][value="latino"]').checked, true);
     assert.equal(restored.window.document.querySelector('[name="languages"][value="ingles"]').checked, false);
-    assert.equal(restored.window.document.querySelector('[name="formats"][value="mp4"]').checked, false);
     assert.equal(restored.window.document.querySelector('#limit').value, '20');
     assert.equal(restored.window.document.querySelector('#url').textContent, manifestUrl);
 

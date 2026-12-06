@@ -1,4 +1,3 @@
-import { getDirectStreams } from './direct.js';
 import { getArchiveStreams } from './archive.js';
 import { queryYgg } from './ygg.js';
 import { isVideoPath, readTorrent, selectVideoFile } from './torrent-file.js';
@@ -19,8 +18,8 @@ export {
 } from './spanish.js';
 
 const manifest = {
-  id: 'org.streamflix.torrents', version: '1.7.0', name: 'Torrent Pro',
-  description: 'Torrents en varios idiomas y vídeo directo de Internet Archive o del servidor cuando está disponible.',
+  id: 'org.streamflix.torrents', version: '1.5.0', name: 'Torrent Pro',
+  description: 'Torrents en varios idiomas y MP4 de Internet Archive cuando están disponibles.',
   behaviorHints: { configurable: true, p2p: true },
   resources: ['stream'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: []
 };
@@ -49,7 +48,11 @@ const endpoints = {
   tokyotosho: 'https://www.tokyotosho.info/rss.php',
   anirena: 'https://www.anirena.com',
   acgrip: 'https://acg.rip',
-  nyaa: ['https://nyaa.si', 'https://nyaa.media']
+  nyaa: ['https://nyaa.si', 'https://nyaa.media'],
+  animegarden: 'https://api.animes.garden/resources',
+  youplex: 'https://youplex.cc/api/torrents',
+  tsukihime: 'https://api.tsukihime.org/v1/search/torrents',
+  tsukihimeTorrents: 'https://api.tsukihime.org/v1/torrents'
 };
 
 async function json(fetcher, url, options = {}) {
@@ -124,11 +127,9 @@ export const defaults = {
     'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid', 'bitsearch', 'archive', 'yggmy',
     'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents',
     'yourbittorrent', 'torrentfunk', 'torrentela', 'rutor',
-    'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip',
+    'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip', 'animegarden', 'tsukihime', 'youplex',
     'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
   ],
-  direct: [],
-  formats: ['hls', 'mp4'],
   languages: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino',
     'turco', 'arabe', 'polaco', 'hungaro', 'tailandes', 'holandes', 'sueco', 'danes', 'noruego',
     'finlandes', 'griego', 'hebreo', 'ucraniano', 'rumano', 'checo',
@@ -152,12 +153,8 @@ function validTorznabUrl(raw) {
 export function serverProviders(env = process.env) {
   return validTorznabUrl(env.TORZNAB_URL) ? [...defaults.providers, 'torznab'] : [...defaults.providers];
 }
-export function serverDirect() {
-  // getDirectStreams solo consulta VideoAPI/Vimeus si existen TMDB_API_KEY / VIMEUS_VIEW_KEY en el servidor.
-  return ['videoapp', 'vimeus'];
-}
 export function serverConfig(env = process.env) {
-  return { ...defaults, providers: serverProviders(env), direct: serverDirect() };
+  return { ...defaults, providers: serverProviders(env) };
 }
 
 export function parseConfig(token, env = process.env) {
@@ -165,17 +162,15 @@ export function parseConfig(token, env = process.env) {
   try {
     const c = JSON.parse(Buffer.from(token, 'base64url').toString('utf8'));
     if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
-    const formats = Array.isArray(c.formats) && c.formats.length === 0 ? defaults.formats : (c.formats ?? defaults.formats);
     const qualities = c.qualities ?? defaults.qualities, sort = c.sort ?? defaults.sort;
     let languages = c.languages ?? defaults.languages;
     if (c.languageVersion !== undefined && c.languageVersion !== 2) return null;
     if (c.languageVersion === undefined && languages.includes('portugues') && !languages.includes('portugues-br')) languages = [...languages, 'portugues-br'];
     const validList = (list, allowed, empty = false) => Array.isArray(list) && (empty || list.length > 0) && list.every(x => allowed.includes(x)) && new Set(list).size === list.length;
-    // Los campos providers/direct de tokens antiguos solo se validan por forma: ya no restringen las fuentes del servidor.
+    // Los campos heredados providers/direct/formats se aceptan, pero no seleccionan fuentes ni opciones de reproducción.
     if (c.providers !== undefined && !validList(c.providers, KNOWN_PROVIDERS, true)) return null;
-    if (c.direct !== undefined && !validList(c.direct, ['videoapp', 'vimeus'], true)) return null;
-    if (!validList(formats, defaults.formats) || !validList(qualities, defaults.qualities) || !validList(languages, defaults.languages) || !['seeders', 'quality'].includes(sort) || !Number.isInteger(c.limit) || c.limit < 1 || c.limit > 100) return null;
-    return { providers: serverProviders(env), direct: serverDirect(), formats, qualities, languages, sort, limit: c.limit };
+    if (!validList(qualities, defaults.qualities) || !validList(languages, defaults.languages) || !['seeders', 'quality'].includes(sort) || !Number.isInteger(c.limit) || c.limit < 1 || c.limit > 100) return null;
+    return { providers: serverProviders(env), qualities, languages, sort, limit: c.limit };
   } catch { return null; }
 }
 // Detecta etiquetas habituales sin confundir el idioma de subtítulos con el del audio.
@@ -351,6 +346,12 @@ const rutorGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000
 // AniRena y ACG.RIP no publican el infoHash en sus listas: hay que leer el .torrent de cada resultado.
 const aniRenaGate = createRequestGate({ ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
 const acgRipGate = createRequestGate({ ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
+const animeGardenGate = createRequestGate({ ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
+const youplexGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
+const tsukihimeGate = createRequestGate({ ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000 });
+const tsukihimeTorrentGate = createRequestGate({ ttlMs: 30 * 60_000, emptyTtlMs: 5 * 60_000, maxEntries: 200 });
+const tsukihimeApiGate = createRequestGate({ ttlMs: 1, emptyTtlMs: 1, maxEntries: 1000, minIntervalMs: 350 });
+let tsukihimeCooldownUntil = 0;
 
 const NYAA_TRACKERS = [
   'http://nyaa.tracker.wf:7777/announce',
@@ -732,6 +733,374 @@ async function queryAcgRipStreams(fetcher, type, meta, season, episode, query) {
     });
   }
   return items;
+}
+
+function magnetTrackerList(magnet) {
+  try { return new URL(String(magnet || '')).searchParams.getAll('tr'); }
+  catch { return []; }
+}
+
+function trackerFragmentList(fragment) {
+  return new URLSearchParams(String(fragment || '').replace(/^[?&]+/, '')).getAll('tr');
+}
+
+function animeGardenBangumiId(meta) {
+  const candidates = [meta?.bangumi_id, meta?.bangumiId, meta?.bangumi_subject_id, meta?.bangumiSubjectId, meta?.bangumi?.id];
+  for (const value of candidates) {
+    const subjectId = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+    if (Number.isSafeInteger(subjectId) && subjectId > 0) return subjectId;
+  }
+  return undefined;
+}
+
+async function queryAnimeGardenStreams(fetcher, type, meta, season, episode) {
+  const search = String(meta?.name || '').trim();
+  if (!search) return [];
+  const params = { type: '动画', pageSize: 100, tracker: 'true' };
+  const subject = animeGardenBangumiId(meta);
+  if (subject) params.subject = subject;
+  else params.search = search;
+  const url = urlWith(endpoints.animegarden, params);
+  const data = await json(fetcher, url);
+  const items = new Map();
+  for (const resource of Array.isArray(data?.resources) ? data.resources : []) {
+    const name = String(resource?.title || '').trim();
+    const sourceMagnet = String(resource?.magnet || '').trim();
+    const hash = hashOf(sourceMagnet);
+    if (!name || !hash || !animeReleaseMatches(search, name, type, season, episode, meta.year)) continue;
+
+    const sourceTrackers = sanitizeTrackers([
+      ...magnetTrackerList(sourceMagnet),
+      ...trackerFragmentList(resource.tracker)
+    ]).slice(0, 24);
+    const existing = items.get(hash);
+    if (existing) {
+      existing.magnet = magnetUri(hash, existing.name, [
+        ...magnetTrackerList(existing.magnet), ...sourceTrackers, ...PUBLIC_TRACKERS
+      ]);
+      const size = Number(resource.size);
+      if (!existing.size && Number.isFinite(size) && size > 0) existing.size = size;
+      continue;
+    }
+
+    const size = Number(resource.size);
+    const providerName = ({ dmhy: 'DMHY', mikan: 'Mikan', moe: 'Bangumi Moe', ani: 'ANi' })[resource.provider];
+    const languages = animeLanguages({ name, meta, type, season, episode });
+    items.set(hash, {
+      source: providerName ? `AnimeGarden · ${providerName}` : 'AnimeGarden',
+      name,
+      hash,
+      verified: true,
+      magnet: magnetUri(hash, name, [...sourceTrackers, ...PUBLIC_TRACKERS]),
+      ...(Number.isFinite(size) && size > 0 ? { size } : {}),
+      ...(languages ? { languages } : {})
+    });
+  }
+  return [...items.values()];
+}
+
+const TSUKIHIME_AUDIO_LANGUAGE_LABELS = {
+  ar: 'Arabic', 'ar-sa': 'Arabic', ara: 'Arabic',
+  cs: 'Czech', ces: 'Czech', cze: 'Czech',
+  da: 'Danish', dan: 'Danish',
+  de: 'German', 'de-de': 'German', deu: 'German', ger: 'German',
+  el: 'Greek', ell: 'Greek', gre: 'Greek',
+  en: 'English', 'en-us': 'English', 'en-gb': 'English', eng: 'English', enm: 'English',
+  es: 'Spanish', spa: 'Spanish',
+  'es-419': 'Latin Spanish', es419: 'Latin Spanish', 'es-la': 'Latin Spanish', esla: 'Latin Spanish', 'es-mx': 'Latin Spanish', esmx: 'Latin Spanish',
+  'es-es': 'Castilian Spanish', eses: 'Castilian Spanish',
+  fi: 'Finnish', fin: 'Finnish',
+  fr: 'French', 'fr-fr': 'French', fra: 'French', fre: 'French',
+  he: 'Hebrew', heb: 'Hebrew',
+  hu: 'Hungarian', hun: 'Hungarian',
+  it: 'Italian', 'it-it': 'Italian', ita: 'Italian',
+  ja: 'Japanese', jpn: 'Japanese', jp: 'Japanese',
+  ko: 'Korean', 'ko-kr': 'Korean', kor: 'Korean', kr: 'Korean',
+  nl: 'Dutch', nld: 'Dutch', dut: 'Dutch',
+  no: 'Norwegian', nb: 'Norwegian', nob: 'Norwegian', nor: 'Norwegian',
+  pl: 'Polish', pol: 'Polish',
+  pt: 'Portuguese', por: 'Portuguese', 'pt-pt': 'Portuguese', ptpt: 'Portuguese',
+  'pt-br': 'Brazilian Portuguese', ptbr: 'Brazilian Portuguese',
+  ro: 'Romanian', ron: 'Romanian', rum: 'Romanian',
+  ru: 'Russian', 'ru-ru': 'Russian', rus: 'Russian',
+  sv: 'Swedish', swe: 'Swedish',
+  th: 'Thai', tha: 'Thai',
+  tr: 'Turkish', tur: 'Turkish',
+  uk: 'Ukrainian', ukr: 'Ukrainian',
+  zh: 'Chinese', 'zh-cn': 'Chinese', 'zh-tw': 'Chinese', 'zh-hans': 'Chinese', 'zh-hant': 'Chinese', zho: 'Chinese', chi: 'Chinese', cn: 'Chinese'
+};
+
+const TSUKIHIME_MAX_DETAIL_REQUESTS = 10;
+
+function tsukihimeAudioLanguages(codes) {
+  const labels = [];
+  for (const code of Array.isArray(codes) ? codes : []) {
+    const label = TSUKIHIME_AUDIO_LANGUAGE_LABELS[String(code || '').trim().toLowerCase().replace(/_/g, '-')];
+    if (label && !labels.includes(label)) labels.push(label);
+  }
+  return labels.map(label => `[${label}]`).join(' ');
+}
+
+function tsukihimeNormalizeTitle(value) {
+  return String(value || '').normalize('NFKC').normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’ʼ`´]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+function tsukihimeTitleMatchesText(title, candidate) {
+  const target = tsukihimeNormalizeTitle(title);
+  const normalizedCandidate = tsukihimeNormalizeTitle(candidate);
+  if (!target || !normalizedCandidate) return false;
+  return target === normalizedCandidate
+    || ` ${normalizedCandidate} `.includes(` ${target} `)
+    || ` ${target} `.includes(` ${normalizedCandidate} `);
+}
+
+function tsukihimeAnimeTitleMatches(title, anime) {
+  return [anime?.english_title, anime?.title].some(candidate => tsukihimeTitleMatchesText(title, candidate));
+}
+
+function tsukihimeIsAnimationMeta(meta) {
+  const genres = Array.isArray(meta?.genres) ? meta.genres : String(meta?.genres || '').split(/[,/|]/);
+  return genres.some(genre => /\b(?:animation|anime)\b/i.test(String(genre || '').trim()));
+}
+
+function tsukihimeSeasonNumbers(value) {
+  const source = String(value || '');
+  const seasons = [];
+  const patterns = [
+    /\bS0*(\d{1,2})(?:E\d{1,3})?\b/gi,
+    /\b(\d{1,2})(?:st|nd|rd|th)\s+season\b/gi,
+    /\bseason\s+0*(\d{1,2})\b/gi,
+    /\b0*(\d{1,2})(?:ª|º)?\s+temporada\b/gi
+  ];
+  for (const pattern of patterns) {
+    for (const [, digits] of source.matchAll(pattern)) seasons.push(Number(digits));
+  }
+  return seasons;
+}
+
+function tsukihimeFileSeasonMatches(path, season) {
+  const parts = String(path || '').replace(/\\/g, '/').split('/');
+  const basename = parts.pop() || '';
+  const basenameSeasons = tsukihimeSeasonNumbers(basename);
+  if (basenameSeasons.length) return basenameSeasons.every(value => value === Number(season));
+  for (const part of parts.reverse()) {
+    const folderSeasons = tsukihimeSeasonNumbers(part);
+    if (folderSeasons.length) return folderSeasons.every(value => value === Number(season));
+  }
+  return Number(season) === 1;
+}
+
+function tsukihimeAdultFlagIsSafe(value) {
+  return value === false || value === 0 || String(value).trim() === '0' || String(value).toLowerCase() === 'false';
+}
+
+function tsukihimeAnimeTypeMatches(anime, type) {
+  const value = anime?.is_movie;
+  const isMovie = value === true || value === 1 || ['1', 'true'].includes(String(value).toLowerCase());
+  const isSeries = value === false || value === 0 || ['0', 'false'].includes(String(value).toLowerCase());
+  return type === 'movie' ? isMovie : isSeries;
+}
+
+function tsukihimeSource(entry) {
+  if (entry?.animetosho === true || entry?.animetosho === 1) return 'Tsukihime · AnimeTosho';
+  return ({ 1: 'Tsukihime · Nyaa', 2: 'Tsukihime · Sukebei', 3: 'Tsukihime · nekoBT' })[Number(entry?.main_source)] || 'Tsukihime';
+}
+
+function tsukihimeSearchCandidates(data, meta, type) {
+  const results = Array.isArray(data?.results) ? data.results : [];
+  const title = String(meta?.name || '').trim();
+  if (!title || !['movie', 'series'].includes(type) || !tsukihimeIsAnimationMeta(meta)) return [];
+
+  const candidates = [];
+  const seenHashes = new Set();
+  for (const entry of results.slice(0, 100)) {
+    const name = String(entry?.name || '').replace(/\s+/g, ' ').trim();
+    const anime = entry?.anime;
+    const id = Number(entry?.id);
+    const animeId = Number(anime?.id);
+    const filecount = Number(entry?.filecount);
+    const hash = hashOf(entry?.btih);
+    if (!name || !anime || !hash || !Number.isSafeInteger(id) || id < 1
+      || !Number.isSafeInteger(animeId) || animeId < 1
+      || !Number.isSafeInteger(filecount) || filecount < 1 || filecount > 2000
+      || String(entry?.state || '').toLowerCase() !== 'completed'
+      || !tsukihimeAdultFlagIsSafe(entry?.is_adult)
+      || Number(entry?.main_source) === 2
+      || !tsukihimeAnimeTitleMatches(title, anime)
+      || seenHashes.has(hash)) continue;
+
+    if (type === 'movie' && (tsukihimeSeasonNumbers(name).length
+      || /\bS\d{1,2}E\d{1,3}\b|\b\d{1,2}x\d{1,3}\b|\b(?:episode|ep)\s*\d+/i.test(name))) continue;
+
+    seenHashes.add(hash);
+    // `episode_no` can be null for packs; file-list verification below is the source of truth for episode selection.
+    candidates.push({ entry, id, animeId, name, hash, filecount });
+  }
+  return candidates;
+}
+
+function projectTsukihimeTorrent(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data) || !Array.isArray(data.files)) return null;
+  const files = data.files.slice(0, 2000).map(file => ({
+    state: String(file?.state || '').toLowerCase(),
+    filename: String(file?.filename || file?.path || '').trim(),
+    size: Number(file?.size ?? file?.length)
+  }));
+  if (!files.length || files.some(file => !file.filename)) return null;
+  const anime = data.anime && typeof data.anime === 'object' ? data.anime : {};
+  return {
+    id: Number(data.id),
+    state: String(data.state || '').toLowerCase(),
+    main_source: data.main_source,
+    animetosho: data.animetosho,
+    btih: data.btih,
+    is_adult: data.is_adult,
+    totalsize: Number(data.totalsize),
+    filecount: Number(data.filecount),
+    audiolangs: Array.isArray(data.audiolangs) ? data.audiolangs : [],
+    seeders: data.seeders ?? data.seeds,
+    anime: {
+      id: Number(anime.id),
+      title: String(anime.title || ''),
+      english_title: String(anime.english_title || ''),
+      is_movie: anime.is_movie,
+      release_year: Number(anime.release_year)
+    },
+    files
+  };
+}
+
+function tsukihimeRetryAfterMs(response) {
+  const header = String(response.headers?.get?.('retry-after') || '').trim();
+  const seconds = Number(header);
+  if (header && Number.isFinite(seconds) && seconds >= 0) return Math.min(30 * 60_000, Math.max(1000, seconds * 1000));
+  const date = Date.parse(header);
+  return Math.min(30 * 60_000, Math.max(1000, Number.isFinite(date) ? date - Date.now() : 60_000));
+}
+
+async function tsukihimeJson(fetcher, key, url) {
+  const request = async () => {
+    if (Date.now() < tsukihimeCooldownUntil) return [];
+    const response = await fetcher(url, {
+      signal: AbortSignal.timeout(8000),
+      headers: { Accept: 'application/json' }
+    });
+    if (response.status === 429) {
+      tsukihimeCooldownUntil = Math.max(tsukihimeCooldownUntil, Date.now() + tsukihimeRetryAfterMs(response));
+      return [];
+    }
+    if (!response.ok) throw new Error(`Tsukihime HTTP ${response.status}`);
+    return [await response.json()];
+  };
+  const results = fetcher === fetch ? await tsukihimeApiGate(key, request) : await request();
+  return results[0] ?? null;
+}
+
+async function tsukihimeTorrentDetail(fetcher, candidate) {
+  const task = async () => {
+    const data = await tsukihimeJson(
+      fetcher,
+      `torrent:${candidate.id}`,
+      `${endpoints.tsukihimeTorrents}/${encodeURIComponent(candidate.id)}`
+    );
+    const detail = projectTsukihimeTorrent(data);
+    return detail ? [detail] : [];
+  };
+  try {
+    const details = fetcher === fetch ? await tsukihimeTorrentGate(String(candidate.id), task) : await task();
+    return details[0] || null;
+  } catch { return null; }
+}
+
+function parseTsukihimeCandidate(candidate, detail, meta, type, season, episode) {
+  const { entry, id, animeId, name, hash, filecount } = candidate;
+  const title = String(meta?.name || '').trim();
+  if (!detail || detail.id !== id || detail.state !== 'completed'
+    || hashOf(detail.btih) !== hash
+    || !tsukihimeAdultFlagIsSafe(detail.is_adult)
+    || Number(detail.main_source) === 2
+    || !detail.anime || detail.anime.id !== animeId
+    || !tsukihimeAnimeTitleMatches(title, detail.anime)
+    || !tsukihimeAnimeTypeMatches(detail.anime, type)
+    || !Array.isArray(detail.files) || detail.filecount !== detail.files.length
+    || detail.filecount !== filecount) return null;
+
+  const torrent = {
+    isMultiFile: detail.files.length > 1,
+    files: detail.files.map((file, index) => ({ index, path: file.filename, length: file.size }))
+  };
+  const selected = selectVideoFile(torrent, { type, season, episode });
+  if (!selected) return null;
+  const selectedIndex = Number.isInteger(selected.fileIdx) ? selected.fileIdx : 0;
+  const selectedFile = detail.files[selectedIndex];
+  if (!selectedFile || selectedFile.state !== 'completed' || !isVideoPath(selectedFile.filename)
+    || !Number.isSafeInteger(selectedFile.size) || selectedFile.size <= 0) return null;
+
+  if (type === 'series') {
+    // Packs are accepted only when the actual selected file verifies the requested episode and season.
+    if (!tsukihimeFileSeasonMatches(selectedFile.filename, season)) return null;
+  } else {
+    const names = `${name} ${selectedFile.filename}`;
+    if (tsukihimeSeasonNumbers(names).length
+      || /\bS\d{1,2}E\d{1,3}\b|\b\d{1,2}x\d{1,3}\b|\b(?:episode|ep)\s*\d+/i.test(names)) return null;
+    const knownTitles = [detail.anime.title, detail.anime.english_title].filter(Boolean);
+    const videoFiles = detail.files.filter(file => isVideoPath(file.filename));
+    if (videoFiles.length > 1 && !knownTitles.some(known => tsukihimeTitleMatchesText(known, selectedFile.filename))) return null;
+    const requestedYear = Number(meta.year);
+    const animeYear = Number(detail.anime.release_year);
+    const nameYears = names.match(/\b(?:19|20)\d{2}\b/g) || [];
+    if (requestedYear && animeYear && Math.abs(requestedYear - animeYear) > 1) return null;
+    if (requestedYear && !animeYear && !nameYears.includes(String(requestedYear))) return null;
+  }
+
+  const hashFromMagnet = hashOf(entry?.magnetUrl || entry?.magnet || detail?.magnetUrl || detail?.magnet);
+  const magnetUrl = String(entry?.magnetUrl || entry?.magnet || detail?.magnetUrl || detail?.magnet || '').trim();
+  const rawSeeders = entry?.seeders ?? entry?.seeds ?? detail?.seeders;
+  const seeders = rawSeeders === null || rawSeeders === undefined || rawSeeders === '' ? NaN : Number(rawSeeders);
+  const languages = tsukihimeAudioLanguages(detail.audiolangs.length ? detail.audiolangs : entry?.audiolangs);
+  const totalSize = Number(detail.totalsize || entry?.totalsize || 0);
+  const magnetHash = hashFromMagnet && hashFromMagnet === hash ? magnetUrl : '';
+  return {
+    source: tsukihimeSource({ ...entry, ...detail }),
+    name,
+    hash,
+    verified: true,
+    ...(Number.isInteger(selected.fileIdx) && selected.fileIdx >= 0 ? { fileIdx: selected.fileIdx } : {}),
+    magnet: magnetUri(hash, name, [...magnetTrackerList(magnetHash), ...PUBLIC_TRACKERS]),
+    size: selectedFile.size,
+    ...(Number.isSafeInteger(totalSize) && totalSize > selectedFile.size ? { totalSize } : {}),
+    ...(Number.isFinite(seeders) ? { seeders: Math.max(0, Math.floor(seeders)) } : {}),
+    ...(languages ? { languages } : {})
+  };
+}
+
+export function parseTsukihimeResults(data, meta, type, season, episode, details = []) {
+  const candidates = tsukihimeSearchCandidates(data, meta, type);
+  const detailsById = new Map((Array.isArray(details) ? details : []).map(detail => [Number(detail?.id), detail]));
+  const items = [];
+  const seen = new Set();
+  for (const candidate of candidates) {
+    const item = parseTsukihimeCandidate(candidate, detailsById.get(candidate.id), meta, type, season, episode);
+    if (!item || seen.has(item.hash)) continue;
+    seen.add(item.hash);
+    items.push(item);
+    if (items.length >= 50) break;
+  }
+  return items;
+}
+
+async function queryTsukihime(fetcher, type, meta, season, episode, rssQuery) {
+  if (!tsukihimeIsAnimationMeta(meta)) return [];
+  const query = type === 'series' ? rssQuery : `${rssQuery} ${meta.year || ''}`.trim();
+  if (!query) return [];
+  const params = { q: query.slice(0, 120), limit: '100', offset: '0', is_adult: '0' };
+  const data = await tsukihimeJson(fetcher, `search:${params.q}`, urlWith(endpoints.tsukihime, params));
+  const candidates = tsukihimeSearchCandidates(data, meta, type);
+  if (!candidates.length) return [];
+  const details = await Promise.all(candidates.slice(0, TSUKIHIME_MAX_DETAIL_REQUESTS).map(candidate => tsukihimeTorrentDetail(fetcher, candidate)));
+  return parseTsukihimeResults(data, meta, type, season, episode, details.filter(Boolean));
 }
 
 async function queryNekoBt(fetcher, type, meta, season, episode, rssQuery) {
@@ -1156,6 +1525,52 @@ function querySeedJson(fetcher, endpoint, type, query) {
     page: '1'
   };
   return json(fetcher, urlWith(endpoint, params)).then(data => parseSeedJson(data, endpoint.includes('torrentfunk') ? 'TorrentFunk' : 'YourBittorrent'));
+}
+
+export function parseYouplexTorrents(data) {
+  const results = Array.isArray(data?.torrents) ? data.torrents : [];
+  const items = [];
+  for (const entry of results.slice(0, 100)) {
+    const name = String(entry?.title || entry?.name || '').replace(/\s+/g, ' ').trim();
+    const rawMagnet = String(entry?.magnetUrl || entry?.magnet_url || entry?.magnet || '').trim();
+    const hash = hashOf(entry?.infoHash) || hashOf(entry?.infohash) || hashOf(entry?.info_hash) || hashOf(rawMagnet);
+    if (!name || !hash) continue;
+
+    const rawSize = Number(entry?.rawSize ?? entry?.size_bytes ?? entry?.sizeBytes ?? entry?.size);
+    const size = Number.isFinite(rawSize) && rawSize > 0 ? rawSize : parseSize(entry?.size);
+    const rawSeeders = entry?.seeders ?? entry?.seeds;
+    const seeders = rawSeeders === null || rawSeeders === undefined || rawSeeders === '' ? NaN : Number(rawSeeders);
+    items.push({
+      source: 'Youplex',
+      name,
+      hash,
+      magnet: magnetUri(hash, name, [...magnetTrackerList(rawMagnet), ...PUBLIC_TRACKERS]),
+      size: Number.isSafeInteger(size) && size > 0 ? size : 0,
+      ...(Number.isFinite(seeders) ? { seeders: Math.max(0, Math.floor(seeders)) } : {})
+    });
+    if (items.length >= 75) break;
+  }
+  return items;
+}
+
+async function queryYouplex(fetcher, type, meta, season, episode) {
+  const title = String(meta?.name || '').trim();
+  if (!title) return [];
+  const params = {
+    q: title.slice(0, 100),
+    category: type === 'series' ? 'tv' : 'movies',
+    limit: '40'
+  };
+  const year = Number(meta?.year);
+  if (Number.isInteger(year) && year >= 1870 && year <= 2200) params.year = String(year);
+  if (type === 'series') {
+    params.season = String(season);
+    // El cliente documenta `ep`, mientras que la ruta del API publicada lee `episode`; mandar ambos conserva compatibilidad.
+    params.ep = String(episode);
+    params.episode = String(episode);
+  }
+  const data = await json(fetcher, urlWith(endpoints.youplex, params));
+  return parseYouplexTorrents(data);
 }
 
 // Torrentela no publica API ni feed de búsqueda: se lee su tabla de resultados por título.
@@ -1618,6 +2033,24 @@ async function sources(fetcher, type, imdb, meta, season, episode, config) {
       const task = () => queryAcgRipStreams(fetcher, type, meta, season, episode, rssQuery);
       return live ? acgRipGate(key, task) : task();
     },
+    animegarden: () => {
+      const live = fetcher === fetch;
+      const key = `${type}:${normalize(meta.name)}:${meta.year || ''}:${season || 0}:${episode || 0}`;
+      const task = () => queryAnimeGardenStreams(fetcher, type, meta, season, episode);
+      return live ? animeGardenGate(key, task) : task();
+    },
+    tsukihime: () => {
+      const live = fetcher === fetch;
+      const key = `${type}:${tsukihimeNormalizeTitle(meta.name)}:${meta.year || ''}:${season || 0}:${episode || 0}`;
+      const task = () => queryTsukihime(fetcher, type, meta, season, episode, rssQuery);
+      return live ? tsukihimeGate(key, task) : task();
+    },
+    youplex: () => {
+      const live = fetcher === fetch;
+      const key = `${type}:${normalize(meta.name)}:${meta.year || ''}:${season || 0}:${episode || 0}`;
+      const task = () => queryYouplex(fetcher, type, meta, season, episode);
+      return live ? youplexGate(key, task) : task();
+    },
     mejortorrent: () => spanishItems('mejortorrent'),
     divxtotal: () => spanishItems('divxtotal'),
     elitetorrent: () => spanishItems('elitetorrent'),
@@ -1655,10 +2088,9 @@ export async function getStreams(type, id, fetcher = fetch, config) {
   const match = String(id).match(/^(tt\d+)(?::(\d+):(\d+))?$/);
   if (!match || !['movie', 'series'].includes(type) || (type === 'series' && (!match[2] || !match[3] || +match[2] > 999 || +match[3] > 999 || +match[3] < 1)) || (type === 'movie' && match[2])) return [];
   const activeConfig = config
-    ? { ...config, providers: config.providers ?? serverProviders(), direct: config.direct ?? [], qualities: config.qualities ?? defaults.qualities, languages: config.languages ?? defaults.languages, sort: config.sort ?? defaults.sort, limit: config.limit ?? defaults.limit, formats: config.formats ?? defaults.formats }
+    ? { providers: config.providers ?? serverProviders(), qualities: config.qualities ?? defaults.qualities, languages: config.languages ?? defaults.languages, sort: config.sort ?? defaults.sort, limit: config.limit ?? defaults.limit }
     : serverConfig();
   const season = Number(match[2]), episode = Number(match[3]);
-  const direct = getDirectStreams(type, match[1], season, episode, activeConfig, fetcher);
   const catalog = (async () => {
     if (!activeConfig.providers.length) return { torrents: [], archive: [] };
     try {
@@ -1668,21 +2100,18 @@ export async function getStreams(type, id, fetcher = fetch, config) {
       meta.year = Number(meta.year || String(meta.releaseInfo || '').match(/\d{4}/)?.[0]) || undefined;
       const [torrents, archive] = await Promise.allSettled([
         sources(fetcher, type, match[1], meta, season, episode, activeConfig),
-        activeConfig.providers.includes('archive') ? getArchiveStreams(fetcher, type, meta, activeConfig.formats) : []
+        activeConfig.providers.includes('archive') ? getArchiveStreams(fetcher, type, meta) : []
       ]);
       return { torrents: torrents.status === 'fulfilled' ? torrents.value : [], archive: archive.status === 'fulfilled' ? archive.value : [] };
     } catch { return { torrents: [], archive: [] }; }
   })();
-  const [{ torrents, archive }, directStreams] = await Promise.all([catalog, direct]);
-  // Preserve at least one result from each available type when the user's limit allows it.
-  const directResults = archive.length && directStreams.length
-    ? [archive[0], directStreams[0], ...archive.slice(1), ...directStreams.slice(1)]
-    : [...archive, ...directStreams];
-  if (torrents.length && directResults.length && activeConfig.limit > 1) {
-    const reserved = Math.min(directResults.length, Math.max(1, Math.min(2, activeConfig.limit - 1)));
+  const { torrents, archive } = await catalog;
+  // Preserve at least one Internet Archive result alongside torrents when the limit allows it.
+  if (torrents.length && archive.length && activeConfig.limit > 1) {
+    const reserved = Math.min(archive.length, Math.max(1, Math.min(2, activeConfig.limit - 1)));
     const selectedTorrents = torrents.slice(0, activeConfig.limit - reserved);
-    return [...selectedTorrents, ...directResults.slice(0, activeConfig.limit - selectedTorrents.length)];
+    return [...selectedTorrents, ...archive.slice(0, activeConfig.limit - selectedTorrents.length)];
   }
-  return [...torrents, ...directResults].slice(0, activeConfig.limit);
+  return [...torrents, ...archive].slice(0, activeConfig.limit);
 }
 export { manifest };
