@@ -1,4 +1,5 @@
 import { getDirectStreams } from './direct.js';
+import { isVideoPath, readTorrent, selectVideoFile } from './torrent-file.js';
 import {
   PUBLIC_TRACKERS, createRequestGate, decodeXml, hashOf, htmlHref, htmlText, magnetUri, matches, normalize,
   parseSize, sanitizeTrackers, text, trackers, urlWith, xmlAttribute, xmlNamespacedText, xmlText
@@ -43,6 +44,8 @@ const endpoints = {
   subsplease: 'https://subsplease.org/api/',
   nekobt: 'https://nekobt.to/api/torznab/api',
   tokyotosho: 'https://www.tokyotosho.info/rss.php',
+  anirena: 'https://www.anirena.com',
+  acgrip: 'https://acg.rip',
   nyaa: ['https://nyaa.si', 'https://nyaa.media']
 };
 
@@ -52,7 +55,7 @@ async function json(fetcher, url, options = {}) {
   return response.json();
 }
 
-const LANGUAGE_BADGES = {
+export const LANGUAGE_BADGES = {
   latino: '🇲🇽 Latino',
   castellano: '🇪🇸 Castellano',
   espanol: '🇪🇸 Español',
@@ -65,7 +68,22 @@ const LANGUAGE_BADGES = {
   japones: '🇯🇵 Japonés',
   coreano: '🇰🇷 Coreano',
   ruso: '🇷🇺 Ruso',
-  chino: '🇨🇳 Chino'
+  chino: '🇨🇳 Chino',
+  turco: '🇹🇷 Turco',
+  arabe: '🇸🇦 Árabe',
+  polaco: '🇵🇱 Polaco',
+  hungaro: '🇭🇺 Húngaro',
+  tailandes: '🇹🇭 Tailandés',
+  holandes: '🇳🇱 Holandés',
+  sueco: '🇸🇪 Sueco',
+  danes: '🇩🇰 Danés',
+  noruego: '🇳🇴 Noruego',
+  finlandes: '🇫🇮 Finlandés',
+  griego: '🇬🇷 Griego',
+  hebreo: '🇮🇱 Hebreo',
+  ucraniano: '🇺🇦 Ucraniano',
+  rumano: '🇷🇴 Rumano',
+  checo: '🇨🇿 Checo'
 };
 const SPANISH_AUDIO = new Set(['latino', 'castellano', 'espanol']);
 
@@ -103,12 +121,15 @@ export const defaults = {
     'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid',
     'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents',
     'yourbittorrent', 'torrentfunk', 'torrentela', 'rutor',
-    'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho',
+    'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip',
     'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
   ],
   direct: [],
   formats: ['hls', 'mp4'],
-  languages: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino', 'unknown'],
+  languages: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino',
+    'turco', 'arabe', 'polaco', 'hungaro', 'tailandes', 'holandes', 'sueco', 'danes', 'noruego',
+    'finlandes', 'griego', 'hebreo', 'ucraniano', 'rumano', 'checo',
+    'unknown'],
   qualities: ['2160p', '1080p', '720p', 'other'],
   sort: 'seeders',
   limit: 30
@@ -168,7 +189,7 @@ export function languagesOf(name, mediaTitle = '') {
     .map(match => normalize((match[1] ?? match[2] ?? match[3]).replace(/[\/&]/g, ' and ')))
     .filter(Boolean)
     .join(' ');
-  const languageTerm = '(?:spanish\\s+(?:latin|latino|latina|latam)|latin\\s+spanish|espanol\\s+(?:latino|latina|latam)|es\\s+(?:la|mx|419|es)|(?:esp|spa)\\s+lat|(?:esp|spa)\\s+es|brazilian\\s+portuguese|portuguese\\s+(?:(?:from\\s+)?brazil|(?:from\\s+)?portugal|european)|portugues\\s+(?:(?:de|do)\\s+)?(?:brasil|brazil|portugal)|portugues\\s+(?:brasileiro|brasileira|europeu|europeia)|pt\\s+(?:br|pt)|por\\s+(?:br|pt)|ptbr|porbr|ptpt|porpt|french|francais|frances|portuguese|portugues|brazilian|german|deutsch|aleman|alemao|italian|italiano|italiana|japanese|japones|japonesa|korean|coreano|coreana|russian|ruso|rusa|chinese|chino|china|mandarin|cantonese|spanish|espanol|espanola|latino|latina|latam|castellano|castilian|spain|espana|english|ingles|eng|fra|fre|por|deu|ger|ita|jpn|kor|rus|zho|chi|spa|esp|fr|pt|br|de|it|ja|jp|ko|kr|ru|zh|cn)';
+  const languageTerm = '(?:spanish\\s+(?:latin|latino|latina|latam)|latin\\s+spanish|espanol\\s+(?:latino|latina|latam)|es\\s+(?:la|mx|419|es)|(?:esp|spa)\\s+lat|(?:esp|spa)\\s+es|brazilian\\s+portuguese|portuguese\\s+(?:(?:from\\s+)?brazil|(?:from\\s+)?portugal|european)|portugues\\s+(?:(?:de|do)\\s+)?(?:brasil|brazil|portugal)|portugues\\s+(?:brasileiro|brasileira|europeu|europeia)|pt\\s+(?:br|pt)|por\\s+(?:br|pt)|ptbr|porbr|ptpt|porpt|french|francais|frances|portuguese|portugues|brazilian|german|deutsch|aleman|alemao|italian|italiano|italiana|japanese|japones|japonesa|korean|coreano|coreana|russian|ruso|rusa|chinese|chino|china|mandarin|cantonese|spanish|espanol|espanola|latino|latina|latam|castellano|castilian|spain|espana|english|ingles|eng|turkish|turco|turkce|arabic|arabe|arab|polish|polski|polaco|hindi|hungarian|magyar|hungaro|thai|tailandes|dutch|nederlands|holandes|swedish|svenska|sueco|danish|dansk|danes|norwegian|norsk|noruego|finnish|suomi|finlandes|greek|ellinika|griego|hebrew|ivrit|hebreo|ukrainian|ukrayinska|ucraniano|romanian|romana|rumano|czech|cestina|checo|fra|fre|por|deu|ger|ita|jpn|kor|rus|zho|chi|spa|esp|fr|pt|br|de|it|ja|jp|ko|kr|ru|zh|cn|tr|tur|ar|ara|pl|pol|hu|hun|th|tha|nl|nld|dut|sv|swe|da|dan|no|nor|nb|fi|fin|el|ell|gre|he|heb|uk|ukr|ro|ron|rum|cs|ces|cze)';
   const languageList = `${languageTerm}(?:\\s+(?:and|y|or|o)\\s+${languageTerm})*`;
   const subtitleMarker = '(?:sub|subs|subbed|subtitle|subtitles|softsub|softsubs|hardsub|hardsubs|subtitulos|subtitulo|subtitulado|subtitulada)';
   const stripSubtitleLanguages = value => value
@@ -219,6 +240,53 @@ export function languagesOf(name, mediaTitle = '') {
   const chinese = /\b(?:chinese|chino|china|mandarin|cantonese|zho|chi)\b/.test(text)
     || audioCode('zh|zho|chi|cn')
     || /\b(?:zh|zho|chi|cn)\b/.test(tags);
+  // Bloque ampliado: idiomas habituales en releases de trackers internacionales. Se separan de los anteriores
+  // para no alterar la detección existente (latino/castellano y los 10 idiomas ya soportados).
+  const turkish = /\b(?:turkish|turco|turca|turkce|t(?:ur|r))\b/.test(text)
+    || audioCode('tr|tur')
+    || /\b(?:tr|tur)\b/.test(tags);
+  const arabic = /\b(?:arabic|arabe|ara|arb)\b/.test(text)
+    || audioCode('ar|ara')
+    || /\b(?:ar|ara|arb)\b/.test(tags);
+  const polish = /\b(?:polish|polski|polaco|polska)\b/.test(text)
+    || audioCode('pl|pol')
+    || /\b(?:pl|pol)\b/.test(tags);
+  const hungarian = /\b(?:hungarian|magyar|hungaro|hungara)\b/.test(text)
+    || audioCode('hu|hun')
+    || /\b(?:hu|hun)\b/.test(tags);
+  const thai = /\b(?:thai|tailandes|tailandesa|phasa thai)\b/.test(text)
+    || audioCode('th|tha')
+    || /\b(?:th|tha)\b/.test(tags);
+  const dutch = /\b(?:dutch|nederlands|holandes|holandesa|flemish)\b/.test(text)
+    || audioCode('nl|nld|dut')
+    || /\b(?:nl|nld|dut)\b/.test(tags);
+  const swedish = /\b(?:swedish|svenska|sueco|sueca)\b/.test(text)
+    || audioCode('sv|swe')
+    || /\b(?:sv|swe)\b/.test(tags);
+  const danish = /\b(?:danish|dansk|danes|danesa)\b/.test(text)
+    || audioCode('da|dan')
+    || /\b(?:da|dan)\b/.test(tags);
+  const norwegian = /\b(?:norwegian|norsk|noruego|noruega|bokmal)\b/.test(text)
+    || audioCode('no|nor|nb|nob')
+    || /\b(?:no|nor|nb|nob)\b/.test(tags);
+  const finnish = /\b(?:finnish|suomi|finlandes|finlandesa)\b/.test(text)
+    || audioCode('fi|fin')
+    || /\b(?:fi|fin)\b/.test(tags);
+  const greek = /\b(?:greek|ellinika|griego|griega)\b/.test(text)
+    || audioCode('el|ell|gre')
+    || /\b(?:el|ell|gre)\b/.test(tags);
+  const hebrew = /\b(?:hebrew|ivrit|hebreo|hebrea)\b/.test(text)
+    || audioCode('he|heb')
+    || /\b(?:he|heb|iw)\b/.test(tags);
+  const ukrainian = /\b(?:ukrainian|ukrayinska|ucraniano|ucraniana|ukrajinska)\b/.test(text)
+    || audioCode('uk|ukr')
+    || /\b(?:uk|ukr)\b/.test(tags);
+  const romanian = /\b(?:romanian|romana|rumano|rumana)\b/.test(text)
+    || audioCode('ro|ron|rum')
+    || /\b(?:ro|ron|rum)\b/.test(tags);
+  const czech = /\b(?:czech|cestina|checo|checa)\b/.test(text)
+    || audioCode('cs|ces|cze')
+    || /\b(?:cs|ces|cze)\b/.test(tags);
   const languages = [];
   if (latino) languages.push('latino');
   if (castellano) languages.push('castellano');
@@ -233,6 +301,21 @@ export function languagesOf(name, mediaTitle = '') {
   if (korean) languages.push('coreano');
   if (russian) languages.push('ruso');
   if (chinese) languages.push('chino');
+  if (turkish) languages.push('turco');
+  if (arabic) languages.push('arabe');
+  if (polish) languages.push('polaco');
+  if (hungarian) languages.push('hungaro');
+  if (thai) languages.push('tailandes');
+  if (dutch) languages.push('holandes');
+  if (swedish) languages.push('sueco');
+  if (danish) languages.push('danes');
+  if (norwegian) languages.push('noruego');
+  if (finnish) languages.push('finlandes');
+  if (greek) languages.push('griego');
+  if (hebrew) languages.push('hebreo');
+  if (ukrainian) languages.push('ucraniano');
+  if (romanian) languages.push('rumano');
+  if (czech) languages.push('checo');
   return languages.length ? languages : ['unknown'];
 }
 function quality(item) {
@@ -261,6 +344,9 @@ const torrentFunkGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 
 // Torrentela no documenta API: se consulta su página de resultados por título con moderación.
 const torrentelaGate = createRequestGate({ ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500 });
 const rutorGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
+// AniRena y ACG.RIP no publican el infoHash en sus listas: hay que leer el .torrent de cada resultado.
+const aniRenaGate = createRequestGate({ ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
+const acgRipGate = createRequestGate({ ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
 
 const NYAA_TRACKERS = [
   'http://nyaa.tracker.wf:7777/announce',
@@ -430,7 +516,22 @@ const NEKOBT_AUDIO_CODES = {
   ja: 'Japanese', jp: 'Japanese', jpn: 'Japanese',
   ko: 'Korean', kr: 'Korean',
   ru: 'Russian',
-  zh: 'Chinese', zhhans: 'Chinese', zhhant: 'Chinese', 'zh-hans': 'Chinese', 'zh-hant': 'Chinese', yue: 'Chinese'
+  zh: 'Chinese', zhhans: 'Chinese', zhhant: 'Chinese', 'zh-hans': 'Chinese', 'zh-hant': 'Chinese', yue: 'Chinese',
+  tr: 'Turkish', tur: 'Turkish',
+  ar: 'Arabic', ara: 'Arabic',
+  pl: 'Polish', pol: 'Polish',
+  hu: 'Hungarian', hun: 'Hungarian',
+  th: 'Thai', tha: 'Thai',
+  nl: 'Dutch', nld: 'Dutch',
+  sv: 'Swedish', swe: 'Swedish',
+  da: 'Danish', dan: 'Danish',
+  no: 'Norwegian', nor: 'Norwegian', nb: 'Norwegian',
+  fi: 'Finnish', fin: 'Finnish',
+  el: 'Greek', ell: 'Greek', gre: 'Greek',
+  he: 'Hebrew', heb: 'Hebrew',
+  uk: 'Ukrainian', ukr: 'Ukrainian',
+  ro: 'Romanian', ron: 'Romanian',
+  cs: 'Czech', ces: 'Czech'
 };
 
 export function parseNekoBtTitle(rawTitle) {
@@ -448,6 +549,185 @@ export function parseNekoBtTitle(rawTitle) {
     name: cleanName || raw,
     languages: mapped.map(label => `[${label}]`).join(' ')
   };
+}
+
+// AniRena y ACG.RIP publican el hash solo dentro del .torrent: se leen como máximo dos y se deduce el idioma del audio.
+// Ojo: las listas de ambos sitios rotulan los subtítulos (MultiSub, 简繁日外挂), no el audio.
+const HARDSUB_TAG = /(?:软|硬|外挂|内封|内嵌|簡繁|简繁|繁日|简日|简繁日|繁化|中字|字幕|CHS|CHT|GB|BIG5)/i;
+// Los subtítulos no son idioma de audio: se reconocen para no confundirlos, pero no se anuncian como doblaje.
+const LATIN_SUB_TAG = /Multi-?Subs?|Multi-?Sub/i;
+const DUAL_AUDIO_TAG = /Dual-?Audio|Multi-?Audio|DUAL\b/i;
+const ENGLISH_SUB_TAG = /\bEN\b|Eng(?:lish)?Sub|\[EN\]/i;
+const CHINESE_SUBTITLE_TEXT = /[\u4e00-\u9fff]/;
+
+// El RSS de AniRena solo publica título, categoría, enlace a la ficha y fecha: ni hash ni seeders.
+// El .torrent está en la ruta hermana (/torrents/<uuid>.torrent), así que se deriva sin pedir la ficha.
+export function parseAniRenaRss(xml) {
+  if (!/<(?:rss|feed)\b/i.test(String(xml))) throw new Error('Respuesta no RSS');
+  const items = [];
+  for (const [, block] of String(xml).matchAll(/<item\b[^>]*>([\s\S]*?)<\/item\s*>/gi)) {
+    const name = xmlText(block, 'title');
+    const topicUrl = xmlText(block, 'link').replace(/^http:/i, 'https:');
+    const uuid = /\/torrent\/([0-9a-f][0-9a-f-]{15,})/i.exec(topicUrl)?.[1] || '';
+    if (!name || !uuid) continue;
+    items.push({
+      source: 'AniRena',
+      name,
+      size: 0,
+      detailUrl: `https://www.anirena.com/torrent/${uuid}`,
+      torrentUrl: `https://www.anirena.com/torrents/${uuid}.torrent`
+    });
+    if (items.length >= 60) break;
+  }
+  return items;
+}
+
+export function parseAcgRipXml(xml) {
+  if (!/<(?:rss|feed)\b/i.test(String(xml))) throw new Error('Respuesta no RSS');
+  const items = [];
+  for (const [, block] of String(xml).matchAll(/<item\b[^>]*>([\s\S]*?)<\/item\s*>/gi)) {
+    // <title> es el único campo fiable: la <description> trae HTML e imágenes.
+    const name = xmlText(block, 'title');
+    const pageUrl = xmlText(block, 'link').replace(/^http:/i, 'https:');
+    const id = /\/t\/(\d+)/i.exec(pageUrl)?.[1] || '';
+    if (!name || !id) continue;
+    const size = Math.max(0, Number(xmlText(block, 'size')) || 0);
+    items.push({ source: 'ACG.RIP', name, size, torrentUrl: `https://acg.rip/t/${id}.torrent` });
+    if (items.length >= 6) break;
+  }
+  return items;
+}
+
+// AniRena y ACG.RIP numeran sin temporada ("Serie - 10", "2nd Season - 10"), cosa que `matches` rechaza a propósito.
+// Aquí se acepta, pero se descartan números de resolución/bitrate y la numeración absoluta de series largas.
+export function animeReleaseMatches(title, name, type, season, episode, year) {
+  if (matches(title, name, type, season, episode, year)) return true;
+  if (type !== 'series') return false;
+  const normalizedTitle = normalize(title);
+  if (!normalizedTitle || !(` ${normalize(name)} `.includes(` ${normalizedTitle} `))) return false;
+  if (!episodeNumberInTitle(name, episode)) return false;
+  const declared = name.match(/\b(\d{1,2})(?:nd|rd|th|st)\s+season\b/i) || name.match(/\brec?(\d{1,2})\b/i);
+  if (!declared && Number(episode) >= 100) return false; // Igual que `matches`: no se admite numeración absoluta.
+  return !declared || Number(declared[1]) === season;
+}
+
+function episodeNumberInTitle(name, episode) {
+  const target = Number(episode);
+  if (!Number.isInteger(target) || target < 1) return false;
+  // "- 10", "[10]", " - 10v2", "第10集"; nunca "1080p", "10bit", "10.5 GB".
+  const patterns = [/(?:^|[\s._\[(\-])(\d{1,3})(?:v\d+)?(?!\d|p\b|kb|mb|gb|bit)/gi, /第\s*(\d{1,3})\s*[集话話]/g];
+  for (const pattern of patterns) {
+    for (const [, digits] of String(name || '').matchAll(pattern)) {
+      if (Number(digits) === target) return true;
+    }
+  }
+  return false;
+}
+
+function tagNames(torrent, meta, type, season, episode) {
+  const all = String(torrent?.name || '')
+    .split('/').join(' ')
+    .replace(/\.[a-z0-9]{2,4}\b/gi, ' ');
+  const episodePattern = new RegExp(`\\bS0*${season}E0*${episode}(?!\\d)`, 'i');
+  const parts = all.split(/\s+/);
+  const tags = [];
+  for (let i = 0; i < parts.length; i++) {
+    if ((parts[i].startsWith('S') && episodePattern.test(parts[i])) || (type === 'movie' && parts[i].includes(String(meta?.year || '')))) {
+      tags.push(...parts.slice(i + 1));
+      break;
+    }
+  }
+  // Los fansubs chinos ponen la temporada al final: "Título 2nd Season - 10 [..]".
+  return tags.length || type === 'movie' ? tags : parts;
+}
+
+// AniRena lista el grupo entre corchetes: "[Erai-raws] Título - 10 [1080p ..]".
+export function anirenaCandidateTitle(name) {
+  const clean = String(name || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  const parts = clean.split(' ');
+  const multiWordGroup = !/^(?:\[[^\]]+\]\s*)+/.test(clean) && /^[A-Z][\w-]*$/.test(parts[0] || '');
+  const cut = multiWordGroup ? 1 : 0;
+  return parts.slice(cut).join(' ').replace(/^\s*-\s*/, '').trim();
+}
+
+async function readTorrentHashes(fetcher, candidates) {
+  const picked = await Promise.all(candidates.slice(0, 2).map(async item => {
+    try {
+      const torrent = await readTorrent(fetcher, item.torrentUrl, fetcher === fetch ? 6000 : 8000);
+      return { ...item, hash: torrent.infoHash, torrent };
+    } catch { return null; }
+  }));
+  return picked.filter(Boolean);
+}
+
+// Devuelve solo AUDIO: los subtítulos se reconocen pero nunca cuentan como doblaje.
+// AniRena/ACG.RIP publican audio japonés salvo que digan "Dual-Audio" (japonés + inglés).
+function animeLanguages(item, { hasChineseSubs = false } = {}) {
+  const name = String(item.name || '');
+  const tags = tagNames(item.torrent, item.meta, item.type, item.season, item.episode);
+  const joined = `${name} ${tags.join(' ')}`;
+  const languages = [];
+  if (DUAL_AUDIO_TAG.test(joined)) languages.push('Japonés', 'Inglés');
+  else if (!CHINESE_SUBTITLE_TEXT.test(name)) languages.push('Japonés');
+  // Con subtítulos en chino el audio puede ser japonés o mandarín; se anuncia el idioma del subtítulo.
+  if (HARDSUB_TAG.test(joined) || hasChineseSubs || CHINESE_SUBTITLE_TEXT.test(name)) languages.push('Chino');
+  // "[MultiSub]" (Erai-raws) suele incluir subtítulo en español de España y Latinoamérica.
+  if (LATIN_SUB_TAG.test(joined)) languages.push('Español');
+  if (ENGLISH_SUB_TAG.test(joined)) languages.push('Inglés');
+  return languages.length ? `[${[...new Set(languages)].join('] [')}]` : '';
+}
+
+async function queryAniRenaStreams(fetcher, type, meta, season, episode, query) {
+  const xml = await text(fetcher, urlWith(`${endpoints.anirena}/rss`, { q: query }), 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8');
+  const candidates = parseAniRenaRss(xml)
+    .filter(item => animeReleaseMatches(meta.name, item.name, type, season, episode, meta.year))
+    .slice(0, 2);
+  const hashes = await readTorrentHashes(fetcher, candidates);
+  const items = [];
+  for (const item of hashes) {
+    const enriched = { ...item, meta, type, season, episode };
+    const languages = animeLanguages(enriched);
+    const selection = type === 'series' ? selectVideoFile(item.torrent, { type, season, episode }) : null;
+    items.push({
+      source: 'AniRena',
+      name: item.name,
+      hash: item.hash,
+      // Ya validado con animeReleaseMatches: la numeración de anime no pasa el `matches` genérico.
+      verified: true,
+      magnet: magnetUri(item.hash, item.name, [...PUBLIC_TRACKERS, ...item.torrent.trackers]),
+      size: selection?.size || item.size || item.torrent.size,
+      ...(item.seeders !== undefined ? { seeders: item.seeders } : {}),
+      ...(selection?.fileIdx !== undefined ? { fileIdx: selection.fileIdx } : {}),
+      ...(languages ? { languages } : {})
+    });
+  }
+  return items;
+}
+
+async function queryAcgRipStreams(fetcher, type, meta, season, episode, query) {
+  const xml = await text(fetcher, urlWith(`${endpoints.acgrip}/.xml`, { term: query }), 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8');
+  const candidates = parseAcgRipXml(xml)
+    .filter(item => animeReleaseMatches(meta.name, item.name, type, season, episode, meta.year))
+    .slice(0, 2);
+  const hashes = await readTorrentHashes(fetcher, candidates);
+  const items = [];
+  for (const item of hashes) {
+    const enriched = { ...item, meta, type, season, episode };
+    const languages = animeLanguages(enriched, { hasChineseSubs: true });
+    const selection = type === 'series' ? selectVideoFile(item.torrent, { type, season, episode }) : null;
+    items.push({
+      source: 'ACG.RIP',
+      name: item.name,
+      hash: item.hash,
+      verified: true,
+      magnet: magnetUri(item.hash, item.name, [...PUBLIC_TRACKERS, ...item.torrent.trackers]),
+      size: selection?.size || item.size || item.torrent.size,
+      ...(selection?.fileIdx !== undefined ? { fileIdx: selection.fileIdx } : {}),
+      ...(languages ? { languages } : {})
+    });
+  }
+  return items;
 }
 
 async function queryNekoBt(fetcher, type, meta, season, episode, rssQuery) {
@@ -1300,6 +1580,18 @@ async function sources(fetcher, type, imdb, meta, season, episode, config) {
     tokyotosho: () => {
       const task = () => queryTokyoTosho(fetcher, rssQuery);
       return fetcher === fetch ? tokyoToshoGate(rssQuery, task) : task();
+    },
+    anirena: () => {
+      const live = fetcher === fetch;
+      const key = `${type}:${rssQuery}`;
+      const task = () => queryAniRenaStreams(fetcher, type, meta, season, episode, rssQuery);
+      return live ? aniRenaGate(key, task) : task();
+    },
+    acgrip: () => {
+      const live = fetcher === fetch;
+      const key = `${type}:${rssQuery}`;
+      const task = () => queryAcgRipStreams(fetcher, type, meta, season, episode, rssQuery);
+      return live ? acgRipGate(key, task) : task();
     },
     mejortorrent: () => spanishItems('mejortorrent'),
     divxtotal: () => spanishItems('divxtotal'),

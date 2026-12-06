@@ -6,10 +6,16 @@ const allPublicProviders = [
   'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid',
   'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents',
   'yourbittorrent', 'torrentfunk', 'torrentela', 'rutor',
-  'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho',
+  'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip',
   'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
 ];
-const allLanguages = ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino', 'unknown'];
+const allLanguages = [
+  'latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano',
+  'japones', 'coreano', 'ruso', 'chino',
+  'turco', 'arabe', 'polaco', 'hungaro', 'tailandes', 'holandes', 'sueco', 'danes', 'noruego',
+  'finlandes', 'griego', 'hebreo', 'ucraniano', 'rumano', 'checo',
+  'unknown'
+];
 const response = data => ({ ok: true, json: async () => data });
 test('manifest declara streams IMDb sin catálogos', () => {
   assert.equal(manifest.name, 'Torrent Pro');
@@ -208,7 +214,44 @@ test('reconoce francés y más idiomas por nombres y códigos, y valida sus filt
   for (const language of cases.map(([, language]) => language)) assert.ok(defaults.languages.includes(language));
   const config = { providers: ['knaben'], qualities: ['1080p'], languages: [...new Set(cases.map(([, language]) => language))], sort: 'seeders', limit: 10 };
   assert.deepEqual(parseConfig(Buffer.from(JSON.stringify(config)).toString('base64url')).languages, config.languages);
-  assert.equal(parseConfig(Buffer.from(JSON.stringify({ ...config, languages: ['arabic'] })).toString('base64url')), null);
+  assert.equal(parseConfig(Buffer.from(JSON.stringify({ ...config, languages: ['klingon'] })).toString('base64url')), null);
+});
+
+test('reconoce los idiomas ampliados del config y mantiene los subtítulos fuera del audio', async () => {
+  const { defaults, languagesOf, LANGUAGE_BADGES, parseConfig } = await import('../addon/index.js');
+  const cases = [
+    ['Example [Turco] 1080p', 'turco'],
+    ['Example Arabic audio 1080p', 'arabe'],
+    ['Example [PL] 1080p', 'polaco'],
+    ['Example Magyar 1080p', 'hungaro'],
+    ['Example [THA] 1080p', 'tailandes'],
+    ['Example Nederlands 1080p', 'holandes'],
+    ['Example [SWE] 1080p', 'sueco'],
+    ['Example Dansk 1080p', 'danes'],
+    ['Example Norsk 1080p', 'noruego'],
+    ['Example Suomi 1080p', 'finlandes'],
+    ['Example Griego 1080p', 'griego'],
+    ['Example [HEB] 1080p', 'hebreo'],
+    ['Example Ucraniano 1080p', 'ucraniano'],
+    ['Example Română 1080p', 'rumano'],
+    ['Example Cestina 1080p', 'checo']
+  ];
+  for (const [release, language] of cases) assert.deepEqual(languagesOf(release, 'Example'), [language], release);
+  // Cada idioma nuevo está en el config, tiene badge y el servidor lo acepta.
+  for (const [, language] of cases) {
+    assert.ok(defaults.languages.includes(language), language);
+    assert.ok(LANGUAGE_BADGES[language], language);
+    const config = { providers: ['knaben'], qualities: ['1080p'], languages: [language], sort: 'seeders', limit: 10 };
+    assert.deepEqual(parseConfig(Buffer.from(JSON.stringify(config)).toString('base64url')).languages, [language], language);
+  }
+  // Los subtítulos no son idioma de audio en los idiomas nuevos.
+  assert.deepEqual(languagesOf('Example Turco subtitles 1080p', 'Example'), ['unknown']);
+  assert.deepEqual(languagesOf('Example subs in Hebrew 1080p', 'Example'), ['unknown']);
+  // Todos los valores del config tienen badge salvo 'unknown'.
+  for (const language of defaults.languages) {
+    if (language === 'unknown') assert.equal(LANGUAGE_BADGES[language], undefined);
+    else assert.ok(LANGUAGE_BADGES[language], `falta badge para ${language}`);
+  }
 });
 
 test('conecta Torznab administrado y respeta las etiquetas Portuguese (Brazil)', async () => {
@@ -715,6 +758,98 @@ test('YourBittorrent, TorrentFunk y Torrentela resuelven con su API/HTML y desca
   const torrentela = streams.find(s => s.infoHash === telaHash);
   assert.match(torrentela.title, /Torrentela|150/);
   assert.equal(streams.some(s => s.infoHash === 'ffff0000ffff0000ffff0000ffff0000ffff0000'), false, 'no debe incluir categoría adulta');
+});
+
+test('AniRena y ACG.RIP leen el .torrent para obtener el hash y declaran el idioma del subtítulo', async () => {
+  const { parseTorrent } = await import('../addon/torrent-file.js');
+  const { makeTorrent } = await import('../scripts/torrent-fixture.mjs');
+  const anirenaTorrent = makeTorrent({ name: '[Erai-raws] Black Clover 2nd Season - 10 [1080p CR WEBRip HEVC AAC][MultiSub][F7342F48].mkv', length: 731 * 1024 ** 2 });
+  const acgripTorrent = makeTorrent({ name: '[LoliHouse] Romelia Senki - 10 [WebRip 1080p HEVC-10bit AAC][简繁内封字幕].mkv', length: 487 * 1024 ** 2 });
+  const anirenaHash = parseTorrent(anirenaTorrent).infoHash;
+  const acgripHash = parseTorrent(acgripTorrent).infoHash;
+
+  const fetcher = async url => {
+    const value = String(url);
+    if (value.includes('cinemeta')) return response({ meta: { name: 'Black Clover', releaseInfo: '2025' } });
+    if (value.startsWith('https://www.anirena.com/rss')) {
+      const parsed = new URL(value);
+      assert.equal(parsed.searchParams.get('q'), 'Black Clover S02E10');
+      // El feed real solo trae título y enlace a la ficha; ni hash ni seeders.
+      return {
+        ok: true,
+        text: async () => `<rss><channel>
+          <item><title>[Erai-raws] Black Clover 2nd Season - 09 [1080p][MultiSub]</title><link>https://www.anirena.com/torrent/01a22277-97ab-7236-b439-cea25b2cca56</link></item>
+          <item><title>[Otro] Another Show - 10 [1080p]</title><link>https://www.anirena.com/torrent/01a10000-0000-0000-0000-000000000000</link></item>
+          <item><title>[Erai-raws] Black Clover 2nd Season - 10 [1080p CR WEBRip HEVC AAC][MultiSub][F7342F48]</title><link>https://www.anirena.com/torrent/01a24888-5138-73a1-8fae-b60fd5e51fa0</link></item>
+        </channel></rss>`
+      };
+    }
+    if (value === 'https://www.anirena.com/torrents/01a24888-5138-73a1-8fae-b60fd5e51fa0.torrent') {
+      return { ok: true, arrayBuffer: async () => anirenaTorrent.buffer.slice(anirenaTorrent.byteOffset, anirenaTorrent.byteOffset + anirenaTorrent.byteLength), headers: { get: () => null } };
+    }
+    throw Error(`URL inesperada: ${value}`);
+  };
+  // Cada idioma configurado debe seguir encontrando el release: el audio es japonés y MultiSub es subtítulo español.
+  for (const language of ['espanol', 'japones']) {
+    const streams = await getStreams('series', 'tt123:2:10', fetcher, {
+      providers: ['anirena'], qualities: ['1080p'], languages: [language], sort: 'seeders', limit: 10
+    });
+    assert.equal(streams.length, 1, `el filtro ${language} debe encontrar el release`);
+    assert.equal(streams[0].infoHash, anirenaHash, 'el hash sale del .torrent, no del feed');
+    assert.match(streams[0].title, /⚡ AniRena/);
+    // El feed no publica seeders: no se inventa un 👤 0.
+    assert.doesNotMatch(streams[0].title, /👤/);
+    assert.match(streams[0].title, /🇯🇵 Japonés/, 'Erai-raws publica audio japonés');
+    assert.match(streams[0].title, /🇪🇸 Español/, 'MultiSub incluye subtítulo español');
+    assert.doesNotMatch(streams[0].title, /Chino/);
+  }
+  // Un filtro de idioma que el release no tiene debe seguir ocultándolo.
+  for (const language of ['chino', 'ingles']) {
+    const filtered = await getStreams('series', 'tt123:2:10', fetcher, {
+      providers: ['anirena'], qualities: ['1080p'], languages: [language], sort: 'seeders', limit: 10
+    });
+    assert.equal(filtered.length, 0, `el filtro ${language} no debe mostrar el release`);
+  }
+
+  const acgFetcher = async url => {
+    const value = String(url);
+    if (value.includes('cinemeta')) return response({ meta: { name: 'Romelia Senki', releaseInfo: '2026' } });
+    if (value.startsWith('https://acg.rip/.xml')) {
+      const parsed = new URL(value);
+      assert.equal(parsed.searchParams.get('term'), 'Romelia Senki S01E10');
+      return {
+        ok: true,
+        text: async () => `<rss><channel>
+          <item><title>[LoliHouse] 罗梅莉亚战记 / Romelia Senki - 09 [WebRip 1080p HEVC-10bit AAC][简繁内封字幕]</title><link>https://acg.rip/t/368752</link></item>
+          <item><title>[LoliHouse] 罗梅莉亚战记 / Romelia Senki - 10 [WebRip 1080p HEVC-10bit AAC][简繁内封字幕]</title><link>https://acg.rip/t/369339</link><size>510642435</size></item>
+        </channel></rss>`
+      };
+    }
+    if (value === 'https://acg.rip/t/369339.torrent') {
+      return { ok: true, arrayBuffer: async () => acgripTorrent.buffer.slice(acgripTorrent.byteOffset, acgripTorrent.byteOffset + acgripTorrent.byteLength), headers: { get: () => null } };
+    }
+    throw Error(`URL inesperada: ${value}`);
+  };
+  // El título del feed es solo chino salvo el nombre romaji: si no coincide, no debe aparecer nada.
+  const none = await getStreams('series', 'tt123:1:10', acgFetcher, {
+    providers: ['acgrip'], qualities: ['1080p'], languages: ['chino'], sort: 'seeders', limit: 10
+  });
+  assert.equal(none.length, 1);
+  assert.equal(none[0].infoHash, acgripHash);
+  assert.match(none[0].title, /⚡ ACG\.RIP/);
+  assert.match(none[0].title, /🇨🇳 Chino/);
+  assert.doesNotMatch(none[0].title, /👤/, 'ACG.RIP no publica seeders: no debe inventar un 0');
+});
+
+test('AniRena/ACG.RIP aceptan numeración sin temporada sin abrir la puerta a la numeración absoluta', async () => {
+  const { animeReleaseMatches } = await import('../addon/index.js');
+  assert.equal(animeReleaseMatches('Romelia Senki', '[LoliHouse] 罗梅莉亚战记 / Romelia Senki - 10 [WebRip 1080p]', 'series', 1, 10), true);
+  assert.equal(animeReleaseMatches('Romelia Senki', '[LoliHouse] 罗梅莉亚战记 / Romelia Senki - 09 [WebRip 1080p]', 'series', 1, 10), false);
+  assert.equal(animeReleaseMatches('Black Clover', '[Erai-raws] Black Clover 2nd Season - 10 [1080p][MultiSub]', 'series', 2, 10), true);
+  assert.equal(animeReleaseMatches('Black Clover', '[Erai-raws] Black Clover 2nd Season - 10 [1080p][MultiSub]', 'series', 3, 10), false);
+  // La numeración absoluta sigue vetada, igual que en `matches`.
+  assert.equal(animeReleaseMatches('One Piece', '[NanakoRaws] One Piece - 999 (BS8 TV 1080p HEVC AAC).mkv', 'series', 1, 999), false);
+  assert.equal(matches('Example', 'Example 2020 1080p', 'movie', 0, 0, 2021), false);
 });
 
 test('TheRARBG conmuta al espejo TorrentGalaxy cuando el dominio primario falla', async () => {

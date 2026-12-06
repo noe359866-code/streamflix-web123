@@ -1,5 +1,6 @@
 // Test fixtures only; never used by the production server.
 import { makeTorrent } from './torrent-fixture.mjs';
+import { parseTorrent } from '../addon/torrent-file.js';
 
 const realFetch = globalThis.fetch;
 const nyaaRss = `<?xml version="1.0"?><rss xmlns:nyaa="https://nyaa.si/xmlns/nyaa"><channel>
@@ -161,6 +162,14 @@ const torrentFunkJson = {
     { name: 'Example 2020 720p BluRay', infohash: 'b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1', size: '1.5 GB', seeds: 22, category_id: 1 }
   ]
 };
+// AniRena y ACG.RIP no publican el infoHash en sus listas: se entrega el .torrent para que el addon lo calcule.
+const aniRenaTorrent = makeTorrent({ name: '[Erai-raws] Example 2020 1080p [MultiSub].mkv', length: 512 * 1024 ** 2 });
+const aniRenaHash = parseTorrent(aniRenaTorrent).infoHash;
+// El feed real solo publica título y enlace a la ficha; el .torrent se deriva de la ruta hermana.
+const aniRenaRss = `<?xml version="1.0"?><rss><channel><item><title>[Erai-raws] Example 2020 1080p [MultiSub]</title><link>https://www.anirena.com/torrent/01a24888-5138-73a1-8fae-b60fd5e51fa0</link></item></channel></rss>`;
+const acgRipTorrent = makeTorrent({ name: '[LoliHouse] Example 2020 1080p [简繁内封字幕].mkv', length: 480 * 1024 ** 2 });
+const acgRipHash = parseTorrent(acgRipTorrent).infoHash;
+const acgRipXml = `<?xml version="1.0"?><rss><channel><item><title>[LoliHouse] Example 2020 1080p [WebRip HEVC AAC][简繁内封字幕]</title><link>https://acg.rip/t/369339</link><size>503316480</size></item></channel></rss>`;
 const torrentelaTable = `<html><body><table>
   <tr><td><a href="https://torrentela.com/torrent/333/example-2020-1080p.html">Example 2020 1080p</a></td><td>12/05</td><td>2.4 GB</td><td>44</td><td>5</td><td>unknown</td><td><img src="https://c.t0r.store/lang/en.svg"></td></tr>
 </table></body></html>`;
@@ -216,6 +225,10 @@ globalThis.fetch = async (url, options) => {
   if (value === 'https://pasateatorrent.org/files/torrents/peliculas/ejemplo-2020.torrent') return new Response(pasateaMovieTorrent);
   if (value.startsWith('https://yourbittorrent.com/api/search.json')) return Response.json(yourBittorrentJson);
   if (value.startsWith('https://www.torrentfunk.com/api/search.json')) return Response.json(torrentFunkJson);
+  if (value.startsWith('https://www.anirena.com/rss')) return new Response(aniRenaRss, { headers: { 'Content-Type': 'application/xml' } });
+  if (value === 'https://www.anirena.com/torrents/01a24888-5138-73a1-8fae-b60fd5e51fa0.torrent') return new Response(aniRenaTorrent);
+  if (value.startsWith('https://acg.rip/.xml')) return new Response(acgRipXml, { headers: { 'Content-Type': 'application/xml' } });
+  if (value === 'https://acg.rip/t/369339.torrent') return new Response(acgRipTorrent);
   if (value === 'https://torrentela.com/all/torrents/example/lang-all.html') return new Response(torrentelaTable, { headers: { 'Content-Type': 'text/html' } });
   if (value === 'https://torrentela.com/torrent/333/example-2020-1080p.html') return new Response(torrentelaDetail, { headers: { 'Content-Type': 'text/html' } });
   if (value.startsWith('https://torznab.mock/')) return new Response(`<rss><channel><item><title>Example 2020 1080p Latino</title><link>magnet:?xt=urn:btih:ffffffffffffffffffffffffffffffffffffffff</link><torznab:attr name="seeders" value="4"/></item></channel></rss>`, { headers: { 'Content-Type': 'application/xml' } });
