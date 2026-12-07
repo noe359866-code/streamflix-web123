@@ -5,7 +5,7 @@ import {
 } from './common.js';
 import { readTorrent, selectVideoFile } from './torrent-file.js';
 import {
-  buscarDonTorrent, descargasParaEpisodio, parseDonTorrentFicha, resolucionPow, resolverDescargaProtegida
+  buscarDonTorrent, descargasParaEpisodio, parseDonTorrentFicha, resolverDescargaProtegida
 } from './dontorrent.js';
 
 const MEJORTORRENT_BASES = [
@@ -205,7 +205,7 @@ function qualityLabel(rowTitle, rowQuality = '') {
   return '';
 }
 
-function spanishLanguageTag(rowTitle, detailHint = '', torrentName = '') {
+function spanishLanguageTag(rowTitle, detailHint = '', torrentName = '', { assumeCastellano = true } = {}) {
   const norm = normalize(`${rowTitle} ${detailHint} ${torrentName}`);
   const hasDubWord = /\b(?:castellano|latino|latina|latam|dual|trial|espanol|doblado|doblaje)\b/.test(norm);
   if (/\b(?:vose|v o s e|subtitulado|subtitulada|v o)\b/.test(norm) && !hasDubWord) return '';
@@ -221,7 +221,8 @@ function spanishLanguageTag(rowTitle, detailHint = '', torrentName = '') {
   if (dual) return '[Castellano] [English]';
   if (latino && cast) return '[Castellano] [Latino]';
   if (latino && !cast) return '[Latino]';
-  return '[Castellano]';
+  // DonTorrent mezcla VOSE e inglés: sin marcador en el título no se anuncia castellano.
+  return assumeCastellano ? '[Castellano]' : '';
 }
 
 function anchorTags(html) {
@@ -880,11 +881,30 @@ async function queryDonTorrent({ fetcher, live, configured, cooldowns, type, sea
     for (const title of acceptedTitles) {
       const cleaned = String(title).replace(/['’ʼ`´]/g, '').replace(/[^\u0020-\u00FF]+/g, ' ').replace(/\s+/g, ' ').trim();
       if (cleaned.length < 2) continue;
-      const rows = await buscarDonTorrent(fetcher, base, cleaned);
+      // Un fallo puntual de la búsqueda no debe poner el dominio en cuarentena: solo
+      // se propaga si no queda ningún título por probar (así withSiteFallback rota de dominio).
+      let rows;
+      try {
+        rows = await buscarDonTorrent(fetcher, base, cleaned);
+      } catch (error) {
+        if (title === acceptedTitles.at(-1)) throw error;
+        continue;
+      }
       for (const row of rows) {
         if (row.category !== type || seenUrls.has(row.url)) continue;
-        const cleanTitle = type === 'series' ? baseSeriesTitle(row.title) : stripEditionTags(row.title);
-        if (!candidateMatches(cleanTitle, acceptedTitles)) continue;
+        // El título de la fila está en español ("La edad dorada"), pero Cinemeta suele dar el inglés
+        // ("The Gilded Age"): si la fila no casa, se comprueba contra la ficha, que publica el
+        // título original en la cabecera. Sin esto se descartaba el resultado antes de leerla.
+        if (!candidateMatches(type === 'series' ? baseSeriesTitle(row.title) : stripEditionTags(row.title), acceptedTitles)) {
+          try {
+            const html = await text(fetcher, row.url, 'text/html, */*;q=0.8', 5000, { 'User-Agent': BROWSER_UA, Referer: `${base}/` });
+            if (isAntiBot(html)) continue;
+            const ficha = parseDonTorrentFicha(html, row.url);
+            const titleOk = ficha.originalTitle && acceptedTitles.some(t => normalize(t) === normalize(ficha.originalTitle));
+            if (!titleOk) continue;
+            row.originalTitle = ficha.originalTitle;
+          } catch { continue; }
+        }
         if (type === 'series') {
           const rowSeason = seasonOfRow(row.title);
           if (rowSeason !== null && rowSeason !== season) continue;
@@ -1081,7 +1101,8 @@ function buildItem({ providerName, providerKey, row, detail, torrent, selection,
   if (!titleOk) return null;
   const inferredHd = row.subcat === 'peliculas-hd' || row.subcat === 'peliculas-3-d' ? '1080p' : '';
   const q = qualityLabel(`${row.title} ${detail.quality || ''}`, row.quality || '') || inferredHd;
-  const lang = spanishLanguageTag(`${row.title} ${detail.languageHint || ''}`, '', `${torrent.name} ${selection.fileName}`);
+  const lang = spanishLanguageTag(`${row.title} ${detail.languageHint || ''}`, '', `${torrent.name} ${selection.fileName}`,
+    { assumeCastellano: providerKey !== 'dontorrent' });
   const epPart = type === 'series' ? `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}` : String(detail.year || tYear || meta.year || '').trim();
   const name = [cleanRow, epPart, q, lang].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
   return {

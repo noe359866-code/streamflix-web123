@@ -269,9 +269,12 @@ export function languagesOf(name, mediaTitle = '') {
     || /\b(?:zh|zho|chi|cn)\b/.test(tags);
   // Bloque ampliado: idiomas habituales en releases de trackers internacionales. Se separan de los anteriores
   // para no alterar la detección existente (latino/castellano y los 10 idiomas ya soportados).
+  // "Yerli" es el marcador con el que los trackers turcos etiquetan su propio cine
+  // ("Yerli Film", "Yerli Dizi"): sin él, el título en turco quedaba como desconocido y se filtraba.
   const turkish = /\b(?:turkish|turco|turca|turkce|t(?:ur|r))\b/.test(text)
     || audioCode('tr|tur')
-    || /\b(?:tr|tur)\b/.test(tags);
+    || /\b(?:tr|tur|yerli)\b/.test(tags)
+    || /\byerli\b/.test(text);
   const arabic = /\b(?:arabic|arabe|ara|arb)\b/.test(text)
     || audioCode('ar|ara')
     || /\b(?:ar|ara|arb)\b/.test(tags);

@@ -174,6 +174,13 @@ test('idioma explícito y filtro sin asumir que el desconocido es inglés', asyn
   assert.deepEqual(languagesOf('Example 1080p Español Latino'), ['latino']);
   assert.deepEqual(languagesOf('Example Castellano English'), ['castellano', 'ingles']);
   assert.deepEqual(languagesOf('Example 1080p'), ['unknown']);
+  // Turco: marcadores reales de trackers turcos, sin falsos positivos con títulos ingleses.
+  assert.deepEqual(languagesOf('Kurtulus 2026 1080p Yerli Film'), ['turco']);
+  assert.deepEqual(languagesOf('Bir Zamanlar Anadolu 720p Yerli Film', 'Bir Zamanlar Anadolu'), ['turco']);
+  assert.deepEqual(languagesOf('Dune 2 2024 TR Dublaj 1080p', 'Dune 2'), ['turco']);
+  assert.deepEqual(languagesOf('Gibi S01 1080p Turkce Altyazi', 'Gibi'), ['turco']);
+  assert.deepEqual(languagesOf('Yellowstone S05 1080p'), ['unknown']);
+  assert.deepEqual(languagesOf('The Office US S01E01 720p'), ['unknown']);
   const base = { providers: ['knaben'], qualities: ['1080p'], languages: ['latino'], sort: 'seeders', limit: 10 };
   const token = Buffer.from(JSON.stringify(base)).toString('base64url');
   assert.deepEqual(parseConfig(token, {}), { ...base, providers: allPublicProviders, region: 'NI' });

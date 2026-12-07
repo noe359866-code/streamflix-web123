@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import {
+  buscarDonTorrent,
   descargasParaEpisodio,
+  esDestinoPublico,
   parseDonTorrentBusqueda,
   parseDonTorrentFicha,
   resolucionPow,
@@ -68,6 +70,71 @@ test('DonTorrent: la ficha de serie empareja cada fila con su episodio', async (
   assert.equal(descarga[0].contentId, '987002');
   // Un episodio que la ficha no publica no debe devolver descargas de otro capítulo.
   assert.deepEqual(descargasParaEpisodio({ ...ficha, sueltos: [] }, { type: 'series', season: 4, episode: 9 }), []);
+});
+
+test('DonTorrent: en una ficha de serie el pack y los enlaces de episodio no se mezclan', async () => {
+  const ficha = parseDonTorrentFicha(await fixture('dontorrent-serie-pack.html'), `${BASE}/serie/1/1/La-edad-dorada-4-Temporada`);
+  assert.equal(ficha.porEpisodio.length, 2);
+  // El pack de temporada es el único enlace "suelto"; la navegación (contacto, aviso legal) se descarta.
+  assert.deepEqual(ficha.sueltos.map(d => d.torrentUrl), [`${BASE}/descargas/pack-4x01-4x02.torrent`]);
+  // Un capítulo que la ficha no publica no debe reutilizar el enlace de otro capítulo ni el pack.
+  assert.deepEqual(descargasParaEpisodio(ficha, { type: 'series', season: 4, episode: 9 }), []);
+  assert.equal(descargasParaEpisodio(ficha, { type: 'series', season: 4, episode: 1 }).length, 1);
+});
+
+test('DonTorrent: un enlace de descarga directa no arrastra el enlace de navegación de la ficha', async () => {
+  const html = `<h1>Descargar Película Año 2025 Torrent Gratis</h1><p><b>Formato:</b> MicroHD-1080p</p>
+    <a href="/pelicula/999/Otra" download>Descargar otra ficha</a>
+    <a href="https://dontorrent.bargains/aviso-legal" download>Aviso</a>
+    <a href="https://cdn.example.com/peli-2025.torrent" download>Descargar</a>`;
+  const ficha = parseDonTorrentFicha(html, `${BASE}/pelicula/1/Pelicula`);
+  assert.deepEqual(ficha.sueltos.map(d => d.torrentUrl), ['https://cdn.example.com/peli-2025.torrent']);
+  assert.equal(ficha.year, 2025);
+});
+
+test('DonTorrent: la ficha publica el título original y sin él no se encontraría la serie', async () => {
+  // DonTorrent titula en español ("La edad dorada"); Stremio pide en inglés ("The Gilded Age").
+  const ficha = parseDonTorrentFicha(await fixture('dontorrent-serie.html'), `${BASE}/serie/131877/131877/La-edad-dorada-4-Temporada`);
+  assert.equal(ficha.originalTitle, 'The Gilded Age');
+  // El pack .torrent tampoco lleva el título español ni el inglés, así que la ficha es la única pista.
+  const fichaSinOriginal = await fixture('dontorrent-serie.html');
+  assert.ok(fichaSinOriginal.includes('Título original'));
+});
+
+test('DonTorrent: el episodio resuelto apunta al archivo correcto dentro del pack', async () => {
+  const { packTorrent } = await import('./helpers/bencode.js');
+  const { parseTorrent } = await import('../addon/torrent-file.js');
+  const { selectVideoFile } = await import('../addon/torrent-file.js');
+  const pack = packTorrent(['La.edad.dorada.S04E01.1080p.mkv', 'La.edad.dorada.S04E02.1080p.mkv']);
+  const torrent = parseTorrent(pack);
+  assert.equal(torrent.files.length, 2);
+  assert.equal(selectVideoFile(torrent, { type: 'series', season: 4, episode: 2 }).fileIdx, 1);
+  assert.equal(selectVideoFile(torrent, { type: 'series', season: 4, episode: 9 }), null);
+});
+
+test('DonTorrent: un dominio aparcado no se confunde con una búsqueda vacía', async () => {
+  const resp = html => ({ ok: true, status: 200, text: async () => html });
+  const buscarCon = html => buscarDonTorrent(async () => resp(html), BASE, 'dune');
+
+  // Búsqueda legítima sin resultados: [] y el dominio se da por bueno (no debe rotar).
+  assert.deepEqual(await buscarCon('<p>Has buscado por <b>Título</b> con el valor <b>zzz</b>.</p><p>Sin resultados</p>'), []);
+  // Dominio caducado/aparcado: debe fallar para que withSiteFallback pruebe el siguiente.
+  await assert.rejects(() => buscarCon('<html><body><h1>This domain is for sale</h1></body></html>'), /no parece DonTorrent/);
+  // La página real sí pasa el filtro y devuelve sus filas.
+  const real = await buscarCon(await fixture('dontorrent-busqueda.html'));
+  assert.ok(real.length >= 3);
+});
+
+test('DonTorrent: la URL de descarga que devuelve el servidor no puede apuntar a la red interna', () => {
+  // La respuesta del PoW dicta a dónde ir: si se aceptara tal cual, seria un SSRF.
+  for (const interna of ['http://169.254.169.254/latest/meta-data/', 'http://localhost:3000/', 'http://127.0.0.1/',
+    'http://10.0.0.5/x.torrent', 'http://192.168.1.10/x.torrent', 'http://[::1]/', 'http://172.16.0.1/', 'file:///etc/passwd',
+    'http://[::ffff:127.0.0.1]/', 'http://metadata.google.internal/x']) {
+    assert.equal(esDestinoPublico(interna), false, interna);
+  }
+  for (const publica of [`${BASE}/descarga/987002.torrent`, 'https://cdn.dontorrent.gs/x.torrent']) {
+    assert.equal(esDestinoPublico(publica), true, publica);
+  }
 });
 
 test('DonTorrent: el reto SHA-256 se resuelve en local con la dificultad indicada', () => {

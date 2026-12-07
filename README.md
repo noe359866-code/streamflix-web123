@@ -33,11 +33,12 @@ Las webs turcas de referencia son **trackers privados con invitación o solicitu
 
 | Fuente | Tipo | Estado |
 | --- | --- | --- |
-| BiTTuRK (`bitturk.net`) | Privado, invitación | Activo, vetado: sin acceso público |
-| Turktorrent (`turktorrent.us`) | Privado, invitación | Activo, vetado |
+| BiTTuRK (`bitturk.net`) | Privado, invitación | Activo. **Comprobado en su formulario**: «Üyelikler kapalıdır… davetiyenizin olması gereklidir» (registro cerrado, solo invitación) |
+| Turktorrent (`turktorrent.us`) | Privado, invitación | Activo; abre **solicitud** con aprobación manual, sin registro libre |
 | HDTurk (`hdturk.club`) | Privado, invitación | Activo, vetado |
-| TurkSeed (`turkseed.com`) | Privado, invitación/solicitud | Activo (`trendfilm.net` redirige aquí), vetado |
+| TurkSeed (`turkseed.com`) | Privado, invitación/solicitud | Activo (`trendfilm.net` redirige aquí); solicitud con aprobación manual y cupo |
 | TOrrent-tuRK (`torrent-turk.de`) | Privado, invitación | Activo, vetado |
+| TurkNova (`turknova.net`) | Privado | **Cerrado** tras ~10 años; hay un `turknova.org` sin relación verificada |
 | TorrentMafya (`torrentmafya.org`) | Antiguo público | **Muerto**: el dominio es hoy un casino indonesio |
 | FilmTorrentIndir | Antiguo público | **Muerto**: no responde |
 | TorrentHane | Antiguo público | **Muerto**: no responde |
@@ -223,7 +224,9 @@ Ambas usan caché de 20 minutos (5 si está vacía), separación mínima de 2,5 
 - **Descarga protegida:** el enlace no es un magnet, es un botón `a.protected-download[data-content-id][data-tabla]`. Se resuelve con `POST /api_validate_pow.php`: pide un reto (`generate`), se busca un `nonce` tal que `sha256(reto + nonce)` empiece por N ceros (dificultad 3 por defecto, ~4.000 intentos, instantáneo) y se valida (`validate`) para recibir la URL del `.torrent`.
 - **`.torrent` → magnet:** el archivo se decodifica con el bencode propio del addon (`torrent-file.js`), de ahí salen el `infoHash` SHA-1 exacto, el tamaño real y el `fileIdx` del vídeo del episodio. Nunca se inventa un hash.
 - **Por qué merece la pena:** cubre películas recientes y clásicas que MejorTorrent no publica, y su catálogo de series en español es el más amplio de las fuentes integradas.
-- **Límites honestos:** el dominio rota casi todas las semanas (se prueban `dontorrent.bargains`, `.meme` y `.gs`, y `DONTORRENT_BASE_URL` permite fijar el vigente). No publica seeders, así que los resultados no se ordenan por popularidad real. Una ficha necesita ~3 peticiones (búsqueda, ficha y reto + `.torrent`), por eso se limita a 4 fichas y 4 torrents por búsqueda, con caché de 6 horas para los `.torrent` ya resueltos.
+- **Título en español:** DonTorrent titula en castellano ("La edad dorada") mientras Stremio pide el nombre original ("The Gilded Age"). Si la fila del buscador no casa, se lee la ficha y se compara su *Título original*; sin eso la serie se quedaba fuera antes de descargar nada.
+- **Límites honestos:** el dominio rota casi todas las semanas (se prueban `dontorrent.bargains`, `.meme` y `.gs`, y `DONTORRENT_BASE_URL` permite fijar el vigente). Un dominio caducado que responda con un 200 genérico se detecta por la falta del texto propio del buscador, así que la rotación se activa igual. No publica seeders, así que los resultados no se ordenan por popularidad real. Una ficha necesita ~3 peticiones (búsqueda, ficha y reto + `.torrent`), por eso se limita a 4 fichas y 4 torrents por búsqueda, con caché de 6 horas para los `.torrent` ya resueltos.
+- **Seguridad:** la URL del `.torrent` la dicta la respuesta del reto; solo se acepta si es `http(s)` de un host público (se rechazan `localhost`, rangos privados, link-local de metadatos de nube y nombres internos).
 
 ### Yggtorrent.my
 

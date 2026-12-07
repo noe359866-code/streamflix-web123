@@ -116,7 +116,9 @@ function enlacesDeDescarga(html) {
     if (!esBoton || !href) continue;
     let url;
     try { url = new URL(decodeXml(href), 'https://placeholder.invalid'); } catch { continue; }
-    if (!url.protocol.startsWith('http') || !/download|\.torrent/i.test(url.href)) continue;
+    // Descartar navegación interna (fichas, contacto, aviso legal): solo valen descargas.
+    if (!url.protocol.startsWith('http') || /\/(?:pelicula|serie|contacto|aviso|dmca|dominios|ayuda|tor)\b/i.test(url.pathname)) continue;
+    if (!/(?:\.torrent|descarg|download|bajar)|\/torrents?\//i.test(url.href)) continue;
     if (vistos.has(`d:${url.href}`)) continue;
     vistos.add(`d:${url.href}`);
     directos.push({ href: url.href, text: texto });
@@ -134,29 +136,51 @@ export function parseDonTorrentFicha(html, url = 'https://dontorrent.bargains/')
   let origen = 'https://dontorrent.bargains';
   try { origen = new URL(url).origin; } catch { /* base inválida */ }
   const esSerie = /\/serie\//i.test(String(url));
-  const anio = anioDe(raw.match(/\b(?:A[ñn]o|Estreno)\s*:?\s*(?:<[^>]*>\s*)*((?:19|20)\d{2})/i)?.[1])
-    || Number(raw.match(/\/(?:year|anio)\/((?:19|20)\d{2})/i)?.[1]) || undefined;
-  const calidad = htmlText(raw.match(/\b(?:Formato|Calidad)\s*:\s*(?:<[^>]*>\s*)*([^<]{1,40})/i)?.[1] || '').trim();
-  const originalTitle = htmlText(raw.match(/<h1\b[^>]*>([\s\S]*?)<\/h1\s*>/i)?.[1] || '')
+  // Título original explícito de la ficha ("Título original: The Gilded Age") y, si falta,
+  // el <h1> despojado del "Descargar … por torrent".
+  const tituloOriginalExplicito = htmlText(raw.match(/T[íi]tulo\s+original\s*:?\s*(?:<[^<>]*>\s*)*([^<\n]{2,160})/i)?.[1] || '')
+    .replace(/\s*[\(\[].*$/, '')
+    .trim();
+  const originalTitle = tituloOriginalExplicito || htmlText(raw.match(/<h1\b[^>]*>([\s\S]*?)<\/h1\s*>/i)?.[1] || '')
     .replace(/^descargar\s+/i, '')
     .replace(/\s+(?:por\s+torrent|torrent(?:\s+gratis)?).*$/i, '')
     .replace(/\s+(?:a[ñn]o|yo)\s+\d{4}.*$/i, '')
     .trim();
+  // El año se busca dentro de una misma celda/etiqueta: cruzar `>` leería basura de otra fila.
+  const anio = anioDe(raw.match(/\b(?:A[ñn]o|Estreno|Fecha)\s*:?\s*(?:<[^<>]*>\s*)*((?:19|20)\d{2})\b/i)?.[1])
+    || anioDe(raw.match(/\/year\/((?:19|20)\d{2})\b/i)?.[1])
+    || anioDe(originalTitle.match(/\b((?:19|20)\d{2})\b/)?.[1]) || undefined;
+  const calidad = htmlText(raw.match(/\b(?:Formato|Calidad)\s*:\s*(?:<[^<>]*>\s*)*([^<]{1,40})/i)?.[1] || '').trim();
 
   // Descargas asociadas a un episodio concreto (filas de la tabla de la ficha de serie).
   const porEpisodio = [];
   const sueltos = [];
+  const idsDeFilas = new Set();
   for (const fila of raw.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr\s*>/gi)) {
     const celdas = [...fila[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]\s*>/gi)].map(m => htmlText(m[1]));
     const etiqueta = etiquetaEpisodio(celdas, '');
     if (!etiqueta) continue;
     const { protegidos, directos } = enlacesDeDescarga(fila[1]);
-    for (const item of protegidos) porEpisodio.push({ ...etiqueta, ...item, torrentUrl: null });
-    for (const item of directos) porEpisodio.push({ ...etiqueta, ...item, contentId: null, tabla: null, torrentUrl: item.href });
+    for (const item of protegidos) {
+      idsDeFilas.add(`p:${item.contentId}:${item.tabla}`);
+      porEpisodio.push({ ...etiqueta, ...item, torrentUrl: null });
+    }
+    for (const item of directos) {
+      idsDeFilas.add(`d:${item.href}`);
+      porEpisodio.push({ ...etiqueta, ...item, contentId: null, tabla: null, torrentUrl: item.href });
+    }
   }
+  // Escaneo global: en una ficha de serie solo interesan los enlaces que NO pertenecen a una fila,
+  // es decir, el pack de temporada o el enlace de la ficha. Los de episodio ya viven en porEpisodio.
   const general = enlacesDeDescarga(raw);
-  for (const item of general.protegidos) sueltos.push({ ...item, torrentUrl: null });
-  for (const item of general.directos) sueltos.push({ ...item, contentId: null, tabla: null, torrentUrl: item.href });
+  for (const item of general.protegidos) {
+    if (idsDeFilas.has(`p:${item.contentId}:${item.tabla}`)) continue;
+    sueltos.push({ ...item, torrentUrl: null });
+  }
+  for (const item of general.directos) {
+    if (idsDeFilas.has(`d:${item.href}`)) continue;
+    sueltos.push({ ...item, contentId: null, tabla: null, torrentUrl: item.href });
+  }
 
   return {
     type: esSerie ? 'series' : 'movie',
@@ -168,14 +192,16 @@ export function parseDonTorrentFicha(html, url = 'https://dontorrent.bargains/')
   };
 }
 
-/** Descargas de la ficha que corresponden al episodio pedido (o todas si es película). */
+/**
+ * Descargas de la ficha que corresponden al episodio pedido (o todas si es película).
+ * Para series solo se aceptan coincidencias exactas de temporada y episodio: si la ficha
+ * no publica ese capítulo, se devuelve vacío en vez de arriesgar el capítulo de al lado
+ * (el filtro de título de quien llama no detectaría ese error, porque el nombre es el mismo).
+ */
 export function descargasParaEpisodio(ficha, { type, season, episode }) {
   if (type !== 'series') return ficha.sueltos.slice(0, MAX_TORRENTS_POR_FICHA);
-  const exactas = ficha.porEpisodio.filter(d =>
+  return ficha.porEpisodio.filter(d =>
     d.pairs?.[0]?.season === season && d.pairs?.[0]?.episode === episode);
-  if (exactas.length) return exactas;
-  // Respaldo: la ficha puede ofrecer un pack de temporada sin numeración por fila.
-  return ficha.sueltos.slice(0, 2);
 }
 
 async function json(fetcher, url, init, timeoutMs) {
@@ -216,7 +242,20 @@ export async function resolverDescargaProtegida(fetcher, origen, fichaUrl, { con
   let destino = String(validar.download_url).trim();
   if (destino.startsWith('//')) destino = `https:${destino}`;
   else if (!/^https?:\/\//i.test(destino)) destino = new URL(destino, origen).href;
-  return destino;
+  // La URL la dicta el servidor: se acepta solo http(s) público y nunca una dirección interna,
+  // para que una respuesta manipulada no convierta el addon en un proxy hacia la red local.
+  return esDestinoPublico(destino) ? destino : null;
+}
+
+// Loopback, redes privadas, link-local (metadatos de nube) y nombres internos habituales.
+const HOSTS_INTERNOS = /^(?:localhost|.*\.localhost|.*\.internal|.*\.local|metadata\.google\.internal|0\.0\.0\.0|\[?::1?\]?|10\.\d+\.\d+\.\d+|127\.\d+\.\d+\.\d+|169\.254\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|::ffff:(?:127|10|192\.168|169\.254)\.\d+\.\d+\.\d+|\[::ffff:[0-9a-f]{1,4}:[0-9a-f]{1,4}\])$/i;
+
+export function esDestinoPublico(value) {
+  try {
+    const u = new URL(String(value));
+    if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password) return false;
+    return !HOSTS_INTERNOS.test(u.hostname);
+  } catch { return false; }
 }
 
 /** Busca en DonTorrent y devuelve las fichas candidatas que casan con el título. */
@@ -236,7 +275,18 @@ export async function buscarDonTorrent(fetcher, base, termino, { timeoutMs = 600
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const html = await response.text();
   if (typeof html !== 'string' || html.length > 2_000_000) throw new Error('Respuesta demasiado grande');
+  // Los dominios de DonTorrent caducan y a veces quedan aparcados sirviendo un 200 genérico. Como
+  // una búsqueda sin resultados también es [], sin esta señal la rotación de dominios no se activaría.
+  if (!esDonTorrent(html)) throw new Error('dominio no parece DonTorrent');
   return parseDonTorrentBusqueda(html, base);
+}
+
+// Señal estructural de una página de DonTorrent: su buscador siempre responde a la consulta con
+// este texto propio, incluso cuando no hay resultados. Un dominio aparcado o caducado no lo tiene.
+function esDonTorrent(html) {
+  return /Has buscado por/i.test(html)
+    || /Se han encontrado\b/i.test(html)
+    || /<form\b[^>]*(?:action=["'][^"']*\/buscar["']|name=["']valor["'])/i.test(html);
 }
 
 export const dontorrent = { provider: CLAVE, name: NOMBRE, baseSerie, normalize };
