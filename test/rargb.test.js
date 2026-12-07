@@ -70,3 +70,28 @@ test('rargb descarta fichas sin magnet sin romper la lista', async () => {
   const streams = await getStreams('movie', 'tt123', fetcher, { providers: ['rargb'], qualities: ['1080p'], languages: ['ingles', 'unknown'], sort: 'seeders', limit: 10 });
   assert.deepEqual(streams.map(item => item.infoHash), [hash]);
 });
+
+test('rargb prioriza la ficha del episodio pedido antes de abrir 12', async () => {
+  const many = Array.from({ length: 8 }, (_, index) => row({
+    slug: `clayface-s01e0${index + 1}-dudu-${800 + index}`,
+    name: `Clayface.S01E0${index + 1}.1080p.WEB-DL.AAC5.1.H.264-DUDU`,
+    date: '2026-11-29 15:50:38',
+    size: '1.4 GB',
+    seeds: 900 - index * 10,
+    peers: 10
+  })).join('');
+  const calls = [];
+  const fetcher = async rawUrl => {
+    const url = new URL(String(rawUrl));
+    calls.push(url);
+    if (url.hostname === 'v3-cinemeta.strem.io') return response({ meta: { name: 'Clayface', year: 2026 } });
+    if (url.pathname === '/tv/') return response(`<html><title>Clayface torrents - RARBG</title><table>${many}</table></html>`);
+    const episode = Number(url.pathname.match(/s01e0(\d)/i)?.[1]);
+    return response(`<a href="magnet:?xt=urn:btih:${String(episode).repeat(40).slice(0, 40)}">m</a>`);
+  };
+  const streams = await getStreams('series', 'tt123:1:8', fetcher, {
+    providers: ['rargb'], qualities: ['1080p'], languages: ['ingles', 'unknown'], sort: 'seeders', limit: 10
+  });
+  assert.equal(calls.filter(call => call.hostname === 'rargb.to').length, 9, 'lista + 8 fichas');
+  assert.deepEqual(streams.map(item => item.infoHash), ['8888888888888888888888888888888888888888']);
+});

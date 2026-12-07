@@ -7,7 +7,7 @@ const allPublicProviders = [
   'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents',
   'yourbittorrent', 'torrentfunk', 'torrentela', 'rutor',
   'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip', 'animegarden', 'tsukihime', 'youplex',
-  'torrentby', 'torrent9', 'uindex', 'rutrackerru', 'torlock', 'rargb', 'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
+  'torrentby', 'torrent9', 'uindex', 'rutrackerru', 'torlock', 'rargb', 'showrss', 'mejortorrent', 'dontorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
 ];
 const allLanguages = [
   'latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano',
@@ -37,6 +37,39 @@ test('filtra título, año y episodio', () => {
   assert.equal(matches('Example', 'Other Example S01E02', 'series', 1, 2), true);
   assert.equal(matches('Example', 'Example S01E03', 'series', 1, 2), false);
   assert.equal(matches('Example', 'Example S01 complete', 'series', 1, 2), false);
+});
+
+test('acepta separadores de episodio y títulos no latinos', () => {
+  // Antes S01.E02, S01 E02 y S01-E02 no coincidían y la serie aparecía sin resultados.
+  for (const release of ['Example.S01.E02.1080p', 'Example S01 E02 720p', 'Example.S01-E02.WEB', 'Example 1x02']) {
+    assert.equal(matches('Example', release, 'series', 1, 2), true, release);
+  }
+  // Los packs multi-episodio siguen rechazándose sin fileIdx.
+  for (const release of ['Example S01E02E03', 'Example S01E02-E03', 'Example S01E02.03', 'Example S01E02-04']) {
+    assert.equal(matches('Example', release, 'series', 1, 2), false, release);
+  }
+  // «&» y «and» son el mismo título en los releases.
+  assert.equal(matches('Fast & Furious 9', 'Fast.and.Furious.9.2021.1080p', 'movie', 0, 0, 2021), true);
+  assert.equal(matches('Fast & Furious 9', 'Fast.&.Furious.9.2021.1080p', 'movie', 0, 0, 2021), true);
+  // Títulos en otros alfabetos ya no quedan vacíos al normalizar.
+  assert.equal(matches('Игра в кальмара', 'Игра.в.Кальмара.S01E01.1080p', 'series', 1, 1), true);
+  assert.equal(matches('進撃の巨人', '[Lilith] 進撃の巨人 S01E03 [1080p]', 'series', 1, 3), true);
+});
+
+test('1080i, 1080 sin sufijo y UHD cuentan como su resolución', async () => {
+  const fetcher = async url => {
+    if (url.includes('cinemeta')) return response({ meta: { name: 'Example', releaseInfo: '2020' } });
+    if (url.includes('knaben')) return response({ hits: [
+      { title: 'Example 2020 1080i HDTV', hash, seeders: 9 },
+      { title: 'Example 2020 1080 WEB', hash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', seeders: 8 },
+      { title: 'Example 2020 UHD BluRay', hash: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', seeders: 7 }
+    ] });
+    throw Error('Proveedor no seleccionado');
+  };
+  const fullHd = await getStreams('movie', 'tt123', fetcher, { providers: ['knaben'], qualities: ['1080p'], languages: ['unknown'], sort: 'seeders', limit: 10 });
+  assert.deepEqual(fullHd.map(item => item.infoHash), [hash, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa']);
+  const uhd = await getStreams('movie', 'tt123', fetcher, { providers: ['knaben'], qualities: ['2160p'], languages: ['unknown'], sort: 'seeders', limit: 10 });
+  assert.deepEqual(uhd.map(item => item.infoHash), ['bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb']);
 });
 test('combina fuentes, tolera errores y deduplica hashes', async () => {
   const fetcher = async url => {
@@ -141,6 +174,13 @@ test('idioma explícito y filtro sin asumir que el desconocido es inglés', asyn
   assert.deepEqual(languagesOf('Example 1080p Español Latino'), ['latino']);
   assert.deepEqual(languagesOf('Example Castellano English'), ['castellano', 'ingles']);
   assert.deepEqual(languagesOf('Example 1080p'), ['unknown']);
+  // Turco: marcadores reales de trackers turcos, sin falsos positivos con títulos ingleses.
+  assert.deepEqual(languagesOf('Kurtulus 2026 1080p Yerli Film'), ['turco']);
+  assert.deepEqual(languagesOf('Bir Zamanlar Anadolu 720p Yerli Film', 'Bir Zamanlar Anadolu'), ['turco']);
+  assert.deepEqual(languagesOf('Dune 2 2024 TR Dublaj 1080p', 'Dune 2'), ['turco']);
+  assert.deepEqual(languagesOf('Gibi S01 1080p Turkce Altyazi', 'Gibi'), ['turco']);
+  assert.deepEqual(languagesOf('Yellowstone S05 1080p'), ['unknown']);
+  assert.deepEqual(languagesOf('The Office US S01E01 720p'), ['unknown']);
   const base = { providers: ['knaben'], qualities: ['1080p'], languages: ['latino'], sort: 'seeders', limit: 10 };
   const token = Buffer.from(JSON.stringify(base)).toString('base64url');
   assert.deepEqual(parseConfig(token, {}), { ...base, providers: allPublicProviders, region: 'NI' });

@@ -4,6 +4,7 @@ import { getArchiveStreams } from './archive.js';
 import { getOpenCinemaStreams } from './open-cinema.js';
 import { getDiscoveryMediaStreams } from './discovery-media.js';
 import { queryYgg } from './ygg.js';
+import { parseShowRssFeed, queryShowRss } from './showrss.js';
 import { queryTorrentBy } from './torrentby.js';
 import { queryTorrent9 } from './torrent9.js';
 import { queryUindex } from './uindex.js';
@@ -26,6 +27,7 @@ export { parseUindexHtml, queryUindex } from './uindex.js';
 export { parseRutrackerRuHtml, queryRutrackerRu, rutrackerRuEpisodeTag } from './rutracker-ru.js';
 export { parseTorlockListHtml, parseTorlockMagnetHtml, queryTorlock } from './torlock.js';
 export { parseRargbListHtml, parseRargbMagnetHtml, queryRargb } from './rargb.js';
+export { parseShowRssFeed, queryShowRss } from './showrss.js';
 export {
   decryptAcortalink, parseEliteTorrentDetail, parseEliteTorrentSearch,
   parseHackTorrentSerieHtml, parseImdbSpanishTitles,
@@ -35,7 +37,7 @@ export {
 } from './spanish.js';
 
 const manifest = {
-  id: 'org.streamflix.torrents', version: '1.9.1', name: 'Torrent Pro',
+  id: 'org.streamflix.torrents', version: '1.9.2', name: 'Torrent Pro',
   description: 'Catálogos por plataforma y región, torrents en varios idiomas y MP4 de Internet Archive.',
   behaviorHints: { configurable: true, p2p: true },
   // El manifiesto estático ya declara las listas sin clave; el servidor añade las de plataforma.
@@ -152,7 +154,7 @@ export const defaults = {
     'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents',
     'yourbittorrent', 'torrentfunk', 'torrentela', 'rutor',
     'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip', 'animegarden', 'tsukihime', 'youplex',
-    'torrentby', 'torrent9', 'uindex', 'rutrackerru', 'torlock', 'rargb', 'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
+    'torrentby', 'torrent9', 'uindex', 'rutrackerru', 'torlock', 'rargb', 'showrss', 'mejortorrent', 'dontorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
   ],
   languages: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino',
     'turco', 'arabe', 'polaco', 'hungaro', 'tailandes', 'holandes', 'sueco', 'danes', 'noruego',
@@ -160,7 +162,7 @@ export const defaults = {
     'unknown'],
   qualities: ['2160p', '1080p', '720p', 'other'],
   sort: 'seeders',
-  limit: 30
+  limit: 50
 };
 const KNOWN_PROVIDERS = [...defaults.providers, 'torznab'];
 
@@ -267,9 +269,12 @@ export function languagesOf(name, mediaTitle = '') {
     || /\b(?:zh|zho|chi|cn)\b/.test(tags);
   // Bloque ampliado: idiomas habituales en releases de trackers internacionales. Se separan de los anteriores
   // para no alterar la detección existente (latino/castellano y los 10 idiomas ya soportados).
+  // "Yerli" es el marcador con el que los trackers turcos etiquetan su propio cine
+  // ("Yerli Film", "Yerli Dizi"): sin él, el título en turco quedaba como desconocido y se filtraba.
   const turkish = /\b(?:turkish|turco|turca|turkce|t(?:ur|r))\b/.test(text)
     || audioCode('tr|tur')
-    || /\b(?:tr|tur)\b/.test(tags);
+    || /\b(?:tr|tur|yerli)\b/.test(tags)
+    || /\byerli\b/.test(text);
   const arabic = /\b(?:arabic|arabe|ara|arb)\b/.test(text)
     || audioCode('ar|ara')
     || /\b(?:ar|ara|arb)\b/.test(tags);
@@ -353,9 +358,11 @@ export function languagesOf(name, mediaTitle = '') {
 }
 function quality(item) {
   const name = item.name || '';
-  if (/\b(2160p|4k)\b/i.test(name)) return '2160p';
-  if (/\b1080p\b/i.test(name)) return '1080p';
-  if (/\b720p\b/i.test(name)) return '720p';
+  // 1080i, 1080 y HD sin sufijo son Full HD igual que 1080p: antes caían en «otra» y se perdían
+  // cuando el usuario marcaba solo las resoluciones concretas.
+  if (/\b(2160[pi]?|4k|uhd)\b/i.test(name)) return '2160p';
+  if (/\b1080[pi]?\b/i.test(name)) return '1080p';
+  if (/\b720[pi]?\b/i.test(name)) return '720p';
   return 'other';
 }
 const cinemetaMetaGate = createRequestGate({ propagateErrors: true, ttlMs: 30 * 60_000, emptyTtlMs: 60_000, maxEntries: 1000 });
@@ -392,6 +399,8 @@ const rutrackerRuGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 6
 // Torlock y rargb necesitan una ficha por resultado: mismo patrón que torrent9.
 const torlockGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
 const rargbGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
+// showRSS publica un único feed global que cambia cada pocos minutos: caché corta y coalescing.
+const showRssGate = createRequestGate({ propagateErrors: true, ttlMs: 10 * 60_000, emptyTtlMs: 2 * 60_000, minIntervalMs: 1000 });
 const tsukihimeGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000 });
 const tsukihimeTorrentGate = createRequestGate({ propagateErrors: true, ttlMs: 30 * 60_000, emptyTtlMs: 5 * 60_000, maxEntries: 200 });
 const tsukihimeApiGate = createRequestGate({ propagateErrors: true, ttlMs: 1, emptyTtlMs: 1, maxEntries: 1000, minIntervalMs: 350 });
@@ -1947,7 +1956,7 @@ async function fetchTorznab(fetcher, type, imdb, meta, season, episode, env = pr
   if (typeof xml !== 'string' || xml.length > 2_000_000) return [];
   return parseTorznabItems(xml);
 }
-async function sources(fetcher, type, imdb, meta, season, episode, config, report = () => {}) {
+async function sources(fetcher, type, imdb, meta, season, episode, config, report = () => {}, diagnostics = null) {
   const query = type === 'series' ? `${meta.name} S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}` : meta.name;
   const cleanName = String(meta.name || '').replace(/['’ʼ`´]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const rssQuery = type === 'series' ? `${cleanName || meta.name} S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}` : (cleanName || meta.name);
@@ -2145,7 +2154,14 @@ async function sources(fetcher, type, imdb, meta, season, episode, config, repor
       const task = () => queryRargb(fetcher, type, searchQ);
       return live ? rargbGate(key, task) : task();
     },
+    showrss: () => {
+      // Solo series: el feed no tiene películas y solo lista episodios recién publicados.
+      if (type !== 'series') return [];
+      const task = () => queryShowRss(fetcher);
+      return fetcher === fetch ? showRssGate('all', task) : task();
+    },
     mejortorrent: () => spanishItems('mejortorrent'),
+    dontorrent: () => spanishItems('dontorrent'),
     divxtotal: () => spanishItems('divxtotal'),
     elitetorrent: () => spanishItems('elitetorrent'),
     hacktorrent: () => spanishItems('hacktorrent'),
@@ -2157,6 +2173,11 @@ async function sources(fetcher, type, imdb, meta, season, episode, config, repor
     try { return await withDeadline(providers[p]); }
     catch (error) { report(p, error); throw error; }
   }));
+  // `successes` permite distinguir un vacío real (alguna fuente respondió) de un fallo total:
+  // con el vacío real el cliente muestra «sin resultados» en vez de un error 503 reintentable.
+  if (diagnostics && typeof diagnostics === 'object') {
+    diagnostics.successes = (diagnostics.successes ?? 0) + results.filter(result => result.status === 'fulfilled').length;
+  }
   const seen = new Set();
   const items = results.flatMap(r => r.status === 'fulfilled' ? r.value : [])
     .filter(t => (t.verified || matches(meta.name, t.name || '', type, season, episode, meta.year)) && config.qualities.includes(quality(t)) && languagesOf(`${t.name || ''} ${t.languages || ''}`, meta.name).some(language => (config.languages || defaults.languages).includes(language)));
@@ -2209,7 +2230,7 @@ export async function getStreams(type, id, fetcher = fetch, config, diagnostics)
       meta.year = Number(meta.year || String(meta.releaseInfo || '').match(/\d{4}/)?.[0]) || undefined;
       const selectedDiscovery = activeConfig.providers.filter(provider => ['nasa', 'europeana'].includes(provider));
       const [torrents, archive, loc, discovery] = await Promise.allSettled([
-        sources(fetcher, type, match[1], meta, season, episode, activeConfig, report),
+        sources(fetcher, type, match[1], meta, season, episode, activeConfig, report, diagnostics),
         activeConfig.providers.includes('archive') ? withDeadline(() => getArchiveStreams(fetcher, type, meta)) : [],
         activeConfig.providers.includes('loc') ? withDeadline(() => getOpenCinemaStreams(fetcher, type, meta)) : [],
         selectedDiscovery.length ? withDeadline(() => getDiscoveryMediaStreams(fetcher, type, meta, selectedDiscovery)) : []

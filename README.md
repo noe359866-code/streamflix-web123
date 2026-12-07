@@ -25,7 +25,39 @@ Solo se incluyen proveedores que pasaron la prueba del 23 de noviembre de 2026: 
 | **BingeAPI** | Español, Latino, Subtitulado, VO | IMDb | +100.000 películas y +540.000 episodios, 12 servidores con conmutación automática |
 | **VidCore** | Español, Subtitulado, VO | TMDb | Player 4K sin anuncios, subtítulos en 30+ idiomas y audio en español |
 
-### Descartados en la prueba
+### Proveedores descartados al buscar fuentes nuevas (dic. 2026)
+
+#### Turquía
+
+Las webs turcas de referencia son **trackers privados con invitación o solicitud**, así que no sirven para un addon público (no se puede automatizar el acceso ni depende de una cuenta del usuario):
+
+| Fuente | Tipo | Estado |
+| --- | --- | --- |
+| BiTTuRK (`bitturk.net`) | Privado, invitación | Activo. **Comprobado en su formulario**: «Üyelikler kapalıdır… davetiyenizin olması gereklidir» (registro cerrado, solo invitación) |
+| Turktorrent (`turktorrent.us`) | Privado, invitación | Activo; abre **solicitud** con aprobación manual, sin registro libre |
+| HDTurk (`hdturk.club`) | Privado, invitación | Activo, vetado |
+| TurkSeed (`turkseed.com`) | Privado, invitación/solicitud | Activo (`trendfilm.net` redirige aquí); solicitud con aprobación manual y cupo |
+| TOrrent-tuRK (`torrent-turk.de`) | Privado, invitación | Activo, vetado |
+| TurkNova (`turknova.net`) | Privado | **Cerrado** tras ~10 años; hay un `turknova.org` sin relación verificada |
+| TorrentMafya (`torrentmafya.org`) | Antiguo público | **Muerto**: el dominio es hoy un casino indonesio |
+| FilmTorrentIndir | Antiguo público | **Muerto**: no responde |
+| TorrentHane | Antiguo público | **Muerto**: no responde |
+| TorrentOyunIndir | Público | Solo **juegos**, no películas ni series |
+
+Lo que sí hay en abierto es **streaming en turco** (hdfilmcehennemi, dizipal, filmekseni, siyahfilm…): funcionan con su propia web y no ofrecen API por IMDb/TMDb, sino reproductores propios con varios hosts. Integrarlos exigiría imitar su reproductor y quedan fuera del alcance del addon de torrents; además, el reproductor web que ya incluye el proyecto está pensado para *spanish* y no para doblaje turco.
+
+**Conclusión técnica:** el contenido turco no vive en trackers públicos. Knaben (ya integrado) solo indexa trackers públicos, y una búsqueda real de `turkce dublaj` devuelve **4 resultados de 2009-2011 con 0 seeders**. Las películas turcas sí aparecen en YTS (`Bildigin Gibi Degil`, 2024) y los releases `MULTI`/`MULTi14` pueden llevar pista turca, pero nada de eso lo aporta una «fuente turca»: ya se consulta hoy.
+
+**Otros candidatos ya investigados:**
+
+- **MagnetDL**: el dominio murió el 11-11-2026 y redirige a un clon sin API de búsqueda. No se reintenta.
+- **AniDex**: la tabla de resultados tiene la estructura conocida (magnet + seeds en `td`), pero `anidex.info` y su espejo `.moe` devuelven HTTP 500 tras el cortafuegos de la web desde este entorno. Queda pendiente de verificar antes de integrarlo.
+- **GranTorrent** (`grantorrent.foo`): está viva y tiene búsqueda WordPress (`?s=`), pero sus descargas pasan por un dominio externo ofuscado con doble base64 + ROT13. Se puede descifrar, pero depende de un tercero que cambia a menudo: demasiado frágil frente a las fuentes directas. Descartado por ahora.
+- **Sinsitio / ZonaLeros**: la primera es sobre todo juegos y está en listas de reputación dudosa; la segunda es de juegos, no de películas.
+- **Pelispanda**: el dominio `.com` ya lleva a un portal de películas sin torrents propios; se mantiene la integración existente en `.org`.
+- **Nyaa, Torrents-CSV, Knaben, RuTracker, AniRena, ACG.RIP**: siguen vivos, pero ya estaban integrados antes de esta prueba.
+
+### Descartados en la prueba (servidores de streaming)
 
 - **UnLimPlay**: muestra prerroll ("Anuncio 1 de 1") a pesar de anunciar "sin publicidad".
 - **Embed69, 2Embed, VidSrc (todos los dominios), Vidlink, Videasy, AutoEmbed, Embed.su**: anuncios, popups o popunders.
@@ -111,6 +143,8 @@ addon/
   rutracker-ru.js     Tracker ruso rutracker.ru: magnets en la lista y episodios «Сезон/Серия»
   torlock.js          Torlock: tabla con pares reales y magnet en cada ficha
   rargb.js            rargb.to: sección cine/TV con seeders reales y magnet en la ficha
+  showrss.js          showRSS: feed global de episodios recién publicados con magnet directo
+  dontorrent.js       DonTorrent: buscador POST, reto SHA-256 y .torrent → magnet
 api/
   index.js            Función serverless de Vercel (Node.js 22 ESM) para rutas dinámicas
 vercel.json           Configuración de despliegue en Vercel (CDN estático + rewrites + headers)
@@ -134,13 +168,13 @@ StreamFlix no aloja, sube ni distribuye contenido. Es un índice de reproductore
 
 ## Torrent Pro para Stremio
 
-Torrent Pro (`org.streamflix.torrents`, manifiesto `1.9.1`) entrega **torrents con todas las fuentes activadas por defecto**, catálogos por plataforma y región, y puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 22. Ejecuta `npm install` y `npm start` y abre `/configure`. En Vercel, despliega con `vercel.json` y abre `https://TU-PROYECTO.vercel.app/configure`.
+Torrent Pro (`org.streamflix.torrents`, manifiesto `1.9.2`) entrega **torrents con todas las fuentes activadas por defecto**, catálogos por plataforma y región, y puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 22. Ejecuta `npm install` y `npm start` y abre `/configure`. En Vercel, despliega con `vercel.json` y abre `https://TU-PROYECTO.vercel.app/configure`.
 
 ### Sin selector de proveedores
 
 - **El usuario nunca elige proveedores y no se muestran en `/configure`.** La página permite ajustar calidad, orden y límite, e idiomas de audio (con filtros rápidos como latino, castellano o español en general).
-- **Fuentes públicas siempre activas (40 proveedores de torrents):** Knaben, Black Hole Bay, Torrents-CSV, ApiBay, **YTS**, **SolidTorrents**, **Bitsearch**, **Yggtorrent.my**, EZTV, TheRARBG (con espejo automático **TorrentGalaxy**), **BT4G**, **TorrentDownload**, **TorrentDownloads**, **LimeTorrents**, **YourBittorrent**, **TorrentFunk**, **Torrentela**, **RuTor**, Nyaa, nekoBT, **AnimeTosho**, **SubsPlease**, TokyoTosho, **AniRena**, **ACG.RIP**, **AnimeGarden**, **Tsukihime**, **Youplex**, **torrent.by**, **Torrent9**, **UIndex**, **RuTracker.RU**, **Torlock**, **RARBG**, **MejorTorrent**, **DivxTotal**, **EliteTorrent**, **HackTorrent**, **Pelispanda** y **PasateaTorrent**. Se consultan en paralelo; si una falla o no responde, las demás siguen entregando resultados.
-- **Catálogo siempre disponible, sin claves:** el addon presenta seis listas propias construidas con el catálogo público de Cinemeta (el mismo que resuelve las fichas IMDb de los streams): **Películas populares**, **Series populares**, **Películas recientes**, **Series recientes**, **Películas destacadas** y **Series destacadas**. Cada una pagina con `skip` y acepta filtro por `genre` —o por año en las listas de recientes—; las rutas admiten tanto extras en la ruta de Stremio (`/genre=Drama&skip=100.json`) como parámetros en la consulta. Se sirven desde `GET /catalog/movie|series/<id>.json`, con caché de 10 minutos; si Cinemeta falla, el servidor devuelve un error sin cachear, no una lista vacía. Al elegir una película o serie, la app busca los torrents de ese título con las 40 fuentes activas.
+- **Fuentes públicas siempre activas (46 proveedores de torrents):** Knaben, Black Hole Bay, Torrents-CSV, ApiBay, **YTS**, **SolidTorrents**, **Bitsearch**, **Yggtorrent.my**, EZTV, TheRARBG (con espejo automático **TorrentGalaxy**), **BT4G**, **TorrentDownload**, **TorrentDownloads**, **LimeTorrents**, **YourBittorrent**, **TorrentFunk**, **Torrentela**, **RuTor**, Nyaa, nekoBT, **AnimeTosho**, **SubsPlease**, TokyoTosho, **AniRena**, **ACG.RIP**, **AnimeGarden**, **Tsukihime**, **Youplex**, **torrent.by**, **Torrent9**, **UIndex**, **RuTracker.RU**, **Torlock**, **RARBG**, **showRSS**, **MejorTorrent**, **DonTorrent**, **DivxTotal**, **EliteTorrent**, **HackTorrent**, **Pelispanda** y **PasateaTorrent**. Se consultan en paralelo; si una falla o no responde, las demás siguen entregando resultados.
+- **Catálogo siempre disponible, sin claves:** el addon presenta seis listas propias construidas con el catálogo público de Cinemeta (el mismo que resuelve las fichas IMDb de los streams): **Películas populares**, **Series populares**, **Películas recientes**, **Series recientes**, **Películas destacadas** y **Series destacadas**. Cada una pagina con `skip` y acepta filtro por `genre` —o por año en las listas de recientes—; las rutas admiten tanto extras en la ruta de Stremio (`/genre=Drama&skip=100.json`) como parámetros en la consulta. Se sirven desde `GET /catalog/movie|series/<id>.json`, con caché de 10 minutos; si Cinemeta falla, el servidor devuelve un error sin cachear, no una lista vacía. Al elegir una película o serie, la app busca los torrents de ese título con las 46 fuentes activas.
 - **Catálogos por plataforma y país (opcional):** define `TMDB_API_KEY` (o `TMDB_READ_ACCESS_TOKEN`) como variable privada en Vercel. `/configure` deja elegir entre 249 códigos de país/región; el manifiesto presenta catálogos de películas y series de las plataformas que TMDb informa para ese país, incluidas plataformas regionales, ordenadas según la prioridad de presentación regional de TMDb. Los resultados se convierten a IDs IMDb para conservar la compatibilidad de reproducción de Stremio, y las fichas que TMDb no trae con póster usan el de MetaHub para ese id IMDb cuando está disponible. Los resultados de catálogo se cachean por 15 minutos. Para «Ver todo» en Stremio se devuelven hasta 100 fichas por página y se aceptan `skip=100`, `skip=200`, etc., hasta que se agoten los títulos que TMDb informa con ID IMDb (límite de TMDb de 500 páginas y hasta 10.000 fichas solicitadas). En la web se mantienen bloques de 20. Cada ficha requiere consultar su ID IMDb; los catálogos grandes pueden tardar, especialmente en una instancia fría de Vercel, y la disponibilidad o los resultados pueden variar con el tiempo. Un fallo o timeout se devuelve como error sin caché, no como fin del catálogo.
 - **Fuentes activadas por el servidor:** si defines `TORZNAB_URL` (con `TORZNAB_API_KEY` opcional) se suma tu endpoint **Torznab**. Las claves y URLs privadas permanecen en el servidor y nunca se codifican en el enlace de Stremio.
 - **Compatibilidad con enlaces antiguos:** los tokens anteriores que incluyan campos de selección de proveedores o reproducción siguen siendo aceptados; esos campos se ignoran y se usan las fuentes actuales del servidor.
@@ -170,6 +204,29 @@ Además se sumaron **Torlock** y **rargb.to**, dos índices que Jackett no cubre
 - **rargb.to** ([rargb.to](https://rargb.to)): heredero público de RARBG, con secciones `/movies/` y `/tv/` que publican seeds/peers reales y cuya ficha contiene el magnet (también **6 fichas** por búsqueda). Detecta el audio italiano (`iTA`, `ITA-ENG`) y el polaco (`DEVIL-TORRENTS.PL`), etiquetas frecuentes en este índice y hasta ahora sin cobertura.
 
 Ambas usan caché de 20 minutos (5 si está vacía), separación mínima de 2,5 s con tope horario y fallo aislado.
+
+### showRSS
+
+[showrss.info](https://showrss.info) es un servicio público que agrupa los episodios recién publicados de series de habla inglesa y los sirve en un RSS con el magnet ya incluido.
+
+- **Feed que sí se usa:** `https://showrss.info/other/all.rss` (feed global de episodios). Trae `raw_title` con `SxxExx`, el magnet con `info_hash` y sus trackers. Se leen hasta 300 items.
+- **Feed que NO sirve:** `/other/shows.rss` es solo el anuncio de «serie nueva añadida a showRSS», con sinopsis y sin ningún magnet ni episodio; además `/browse?search=` no filtra (devuelve la lista completa A-Z), no hay búsqueda por título utilizable.
+- **Por qué encaja aquí:** el feed ya filtra el episodio por título (`S04E06`), así que solo hace falta pasarle los filtros generales de título, temporada/episodio, calidad e idioma. Es una petición por búsqueda (más una por ventana de caché), no una por resultado.
+- **Límites honestos:** no publica seeders ni tamaño; el addon no los inventa y los resultados quedan detrás de otras fuentes al ordenar por seeders. **Solo incluye lo recién publicado** (horas o pocos días), así que sirve para «acabo de verlo en la tele» pero no para catálogo antiguo. No tiene películas: la fuente se omite para `movie`. Sin etiqueta de idioma (el feed es en inglés).
+- **Caché y ritmo:** 10 minutos (2 si viene vacío), coalescing de peticiones simultáneas y separación mínima de 1 s. `fetch` con timeout de 9 s y tope de 6 MB, porque el feed pesa varios MB.
+
+### DonTorrent
+
+[dontorrent.bargains](https://dontorrent.bargains) es una web española en castellano con ~31.000 películas, ~15.000 series y ~130.000 episodios. Es la fuente que más títulos añade a las búsquedas en español.
+
+- **Buscador:** `POST /buscar` con el campo `valor` (el `GET /buscar/<texto>` devuelve 404 desde hace tiempo; no se usa).
+- **Ficha:** `/pelicula/<id>/<slug>` o `/serie/<id>/<id>/<slug>`. La de serie trae una tabla de episodios (`4x05 | Descargar | fecha`) y cada fila tiene su propio enlace de descarga, así que solo se resuelve el capítulo pedido.
+- **Descarga protegida:** el enlace no es un magnet, es un botón `a.protected-download[data-content-id][data-tabla]`. Se resuelve con `POST /api_validate_pow.php`: pide un reto (`generate`), se busca un `nonce` tal que `sha256(reto + nonce)` empiece por N ceros (dificultad 3 por defecto, ~4.000 intentos, instantáneo) y se valida (`validate`) para recibir la URL del `.torrent`.
+- **`.torrent` → magnet:** el archivo se decodifica con el bencode propio del addon (`torrent-file.js`), de ahí salen el `infoHash` SHA-1 exacto, el tamaño real y el `fileIdx` del vídeo del episodio. Nunca se inventa un hash.
+- **Por qué merece la pena:** cubre películas recientes y clásicas que MejorTorrent no publica, y su catálogo de series en español es el más amplio de las fuentes integradas.
+- **Título en español:** DonTorrent titula en castellano ("La edad dorada") mientras Stremio pide el nombre original ("The Gilded Age"). Si la fila del buscador no casa, se lee la ficha y se compara su *Título original*; sin eso la serie se quedaba fuera antes de descargar nada.
+- **Límites honestos:** el dominio rota casi todas las semanas (se prueban `dontorrent.bargains`, `.meme` y `.gs`, y `DONTORRENT_BASE_URL` permite fijar el vigente). Un dominio caducado que responda con un 200 genérico se detecta por la falta del texto propio del buscador, así que la rotación se activa igual. No publica seeders, así que los resultados no se ordenan por popularidad real. Una ficha necesita ~3 peticiones (búsqueda, ficha y reto + `.torrent`), por eso se limita a 4 fichas y 4 torrents por búsqueda, con caché de 6 horas para los `.torrent` ya resueltos.
+- **Seguridad:** la URL del `.torrent` la dicta la respuesta del reto; solo se acepta si es `http(s)` de un host público (se rechazan `localhost`, rangos privados, link-local de metadatos de nube y nombres internos).
 
 ### Yggtorrent.my
 
@@ -225,12 +282,32 @@ Los filtros de idioma y calidad afectan a los torrents; el audio y la calidad de
 
 Los torrents pueden exponer tu dirección IP a otros participantes del enjambre. Si una fuente falla, las demás siguen resolviéndose de forma independiente.
 
+## Novedades de la 1.9.2
+
+Versión 1.9.2 del manifiesto (`org.streamflix.torrents`). Incluye, además de los arreglos de resultados escasos:
+
+- **Dos fuentes nuevas (46 proveedores en total):** **showRSS** para episodios recién emitidos con magnet en el propio feed y **DonTorrent** para películas y series en castellano (buscador POST, reto SHA-256 y `.torrent` convertido a magnet con el `infoHash` real).
+- **DonTorrent endurecido tras revisión:** se compara el *Título original* de la ficha cuando el título español no casa con el de Stremio; el pack de temporada no se mezcla con los episodios; un capítulo que la ficha no publica devuelve vacío en vez del capítulo de al lado; los dominios caducados que responden con un 200 genérico no bloquean la rotación; la URL de descarga que devuelve el servidor no puede apuntar a `localhost` ni a rangos privados.
+- **Idioma turco más fino:** el marcador `Yerli` («Yerli Film», «Yerli Dizi») cuenta como turco, que antes se perdía y filtraba fuera ese cine.
+- **Pruebas:** 173 en verde (`npm test`), incluidas las de bencode/`fileIdx`, reto SHA-256, dominios aparcados, destinos internos y fichas de serie con y sin pack.
+
+### Diagnóstico de «pocos resultados» o «ningún resultado» (1.9.2)
+
+Estos fallos hacían que Stremio mostrara menos resultados de los que existen, o ninguno, y quedaron corregidos:
+
+- **Episodios con separador distinto:** el filtro solo reconocía `S01E02`. Los releases `S01.E02`, `S01 E02` y `S01-E02` se descartaban y la serie aparecía vacía. Ahora se aceptan esos separadores y siguen rechazándose los packs multi-episodio (`S01E02E03`, `S01E02-E03`, `S01E02.03`).
+- **Títulos en otros alfabetos:** la normalización solo conservaba `a-z0-9`, así que un título ruso, japonés o árabe de Cinemeta quedaba vacío y no coincidía con ningún release. Ahora conserva letras y números de cualquier alfabeto, y `&`/`and` se tratan como el mismo título.
+- **Resolución sin la letra «p»:** `1080i`, `1080` y `UHD` caían en «otra / desconocida» y desaparecían al marcar solo 1080p/4K. Ahora cuentan como su resolución real.
+- **Fichas que nunca se abrían:** torrent9, Torlock y rargb solo abren la ficha de cada resultado para obtener el magnet. Antes leían 6 fichas de las más sembradas **en orden**, así que en una temporada con 8 episodios el capítulo visto podía quedar fuera y la serie parecía no tener fuentes. Ahora se priorizan las fichas que ya declaran el episodio pedido y se leen hasta 12.
+- **Límite poco visible:** `/configure` ahora explica que el límite se aplica **después** de filtrar por calidad e idioma y viene en **50** por defecto (antes 30). Con 10 o 20, y varios idiomas marcados, casi todo el cupo se lo llevan los estrenos más sembrados. El valor por defecto del addon sin token también es 50.
+- **«Sin etiqueta» importa:** la mayoría de releases no declara audio en el nombre. Si desmarcas «Sin etiqueta» en los idiomas, esos torrents se excluyen aunque encajen por calidad. Es la causa más habitual de «casi nada» en películas recientes.
+
 ### Control de errores del addon
 
 - Las rutas de streams validan el ID IMDb y el episodio antes de consultar fuentes (también en `HEAD`). Un ID inválido devuelve `400`, código `INVALID_ID` y `Cache-Control: no-store`.
 - La consulta de metadatos tiene un límite de 8,5 segundos; cada adaptador de streams y las consultas HTTP de catálogos tienen un límite de 12 segundos. El límite de un adaptador acota la espera de su resultado; no garantiza cancelar trabajo interno que ignore `AbortSignal`.
 - Los fallos detectados de proveedores no eliminan los streams de otras fuentes. Una respuesta parcial se entrega con `200` y `no-store`, sin agregar streams ficticios de error.
-- Una búsqueda sin streams y con fallos detectados devuelve `503` (o `504` si hubo un tiempo de espera agotado), `{ streams: [], error, code }`, CORS y `Retry-After: 15`. Una búsqueda vacía sin fallos detectados sigue siendo una respuesta normal cacheable.
+- Una búsqueda vacía en la que **alguna fuente sí respondió** (aunque devolviera vacío) se entrega como `200` con `{ streams: [] }` y caché de 1 minuto, igual que un vacío sin fallos. Antes cualquier fallo parcial la convertía en `503` y Stremio lo mostraba como error/reintento; ahora se comporta como «sin resultados» y un reintento a los segundos vuelve a consultar todo. El `503` (o `504` si hubo tiempo de espera agotado) con `Retry-After: 15` queda reservado para cuando **ninguna** fuente pudo responder o fallan los metadatos.
 - Las cachés estrictas de consultas propagan errores en lugar de convertirlos en vacíos cacheados. Se conserva la agrupación de peticiones simultáneas, incluso ante fallos.
 - Los mensajes HTTP no incluyen URLs privadas, tokens, cuerpos de las fuentes ni trazas. Los códigos internos distinguen timeout, límite de consultas, rechazo de acceso y JSON inválido. Algunos adaptadores heredados hacen sus propios fallbacks y pueden devolver un vacío sin propagar su error; este mecanismo no es un monitor de disponibilidad de todas las fuentes.
 - Stremio decide cómo muestra los errores HTTP; no se garantiza que presente el texto de `error` en su interfaz.

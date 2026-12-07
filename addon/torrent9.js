@@ -4,11 +4,20 @@
 // descarga el `.torrent` ni se usa la cuenta de la que habla el aviso de registro de la ficha.
 import { PUBLIC_TRACKERS, decodeXml, hashOf, htmlText, magnetUri, sanitizeTrackers } from './common.js';
 
+// El episodio pedido llega como «Título S01E07»; se usa para priorizar fichas antes de abrirlas.
+function matchesEpisodeTag(name, query) {
+  const tag = String(query || '').match(/\bS(\d{1,2})[\s._-]*E(\d{1,3})\b/i);
+  if (!tag) return true;
+  const pattern = new RegExp(`\\bS0?${Number(tag[1])}[\\s._-]*E0?${Number(tag[2])}(?!\\d)`, 'i');
+  return pattern.test(String(name || ''));
+}
+
 export const TORRENT9_BASE = 'https://www7.torrent9.to';
 const USER_AGENT = 'StreamFlix/1.0 (Torrent Pro Stremio addon)';
 const MAX_ITEMS = 60;
-// Cada resultado exige una petición a su ficha: se acota para no multiplicar el tráfico.
-const MAX_DETAILS = 6;
+// Cada resultado exige una petición a su ficha. 12 cubre las 8 filas de una temporada de 8
+// episodios: con 6, el S01E07 nunca llegaba a abrirse y la serie parecía no tener fuentes.
+const MAX_DETAILS = 12;
 
 const AUDIO_LANGUAGE_LABELS = {
   es: 'Spanish', 'es-419': 'Latin Spanish', 'es-la': 'Latin Spanish', 'es-mx': 'Latin Spanish',
@@ -100,7 +109,11 @@ export async function queryTorrent9(fetcher, query) {
   if (typeof listHtml !== 'string' || listHtml.length > 2_000_000) return [];
   const rows = parseTorrent9SearchHtml(listHtml);
   if (!rows.length) return [];
-  const details = await Promise.allSettled(rows.slice(0, MAX_DETAILS).map(async row => {
+  // Se abren primero las fichas que ya declaran el episodio pedido en el título; el resto queda
+  // como relleno. Así una temporada con muchos episodios no deja fuera el que se está viendo.
+  const wanted = rows.filter(row => matchesEpisodeTag(row.name, query))
+    .concat(rows.filter(row => !matchesEpisodeTag(row.name, query)));
+  const details = await Promise.allSettled(wanted.slice(0, MAX_DETAILS).map(async row => {
     const detail = await fetcher(`${TORRENT9_BASE}${row.path}`, {
       signal: AbortSignal.timeout(8000),
       headers: { Accept: 'text/html, */*;q=0.8', 'User-Agent': USER_AGENT }

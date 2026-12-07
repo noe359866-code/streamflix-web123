@@ -63,3 +63,28 @@ test('torlock no inventa seeders cuando la tabla no los trae', () => {
   assert.equal(only.seeders, undefined);
   assert.equal(only.size, undefined);
 });
+
+test('torlock prioriza la ficha del episodio pedido antes de abrir 12', async () => {
+  const many = Array.from({ length: 8 }, (_, index) => row({
+    id: 700 + index,
+    name: `Bad Monkey S02E0${index + 1} 1080p WEB H264-CAKES`,
+    date: '12/02',
+    size: '3.9 GB',
+    seeds: 900 - index * 10,
+    peers: 10
+  })).join('');
+  const calls = [];
+  const fetcher = async rawUrl => {
+    const url = new URL(String(rawUrl));
+    calls.push(url);
+    if (url.hostname === 'v3-cinemeta.strem.io') return response({ meta: { name: 'Bad Monkey', year: 2026 } });
+    if (url.pathname.startsWith('/television/torrents/')) return response(`<html><title>Bad Monkey Torrents - Torlock</title>${many}</html>`);
+    const episode = Number(url.pathname.match(/s02e0(\d)/i)?.[1]);
+    return response(`<a href="magnet:?xt=urn:btih:${String(episode).repeat(40).slice(0, 40)}">m</a>`);
+  };
+  const streams = await getStreams('series', 'tt123:2:6', fetcher, {
+    providers: ['torlock'], qualities: ['1080p'], languages: ['ingles', 'unknown'], sort: 'seeders', limit: 10
+  });
+  assert.equal(calls.filter(call => call.hostname === 'www.torlock.com').length, 9, 'lista + 8 fichas');
+  assert.deepEqual(streams.map(item => item.infoHash), ['6666666666666666666666666666666666666666']);
+});

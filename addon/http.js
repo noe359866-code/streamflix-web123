@@ -298,7 +298,12 @@ export async function handleApiRequest(req, res, fetcher = fetch) {
         return { status: safe.status, body: JSON.stringify({ streams: [], error: safe.message, code: safe.code }), ttlMs: 0, cacheControl: 'no-store' };
       }
       const degraded = diagnostics.errors.length > 0;
-      if (!streams.length && degraded) {
+      // Un vacío con fuentes caídas se entrega como 200 vacío cacheable 1 min. Antes era 503 y
+      // Stremio lo mostraba como error/reintento; ahora se comporta como «sin resultados» y un
+      // reintento a los segundos vuelve a consultar todas las fuentes. Si TODAS las fuentes
+      // fallaron (nadie respondió con éxito) sí es un fallo real y se mantiene el 503/504.
+      const successful = diagnostics.successes ?? 0;
+      if (!streams.length && degraded && !successful) {
         const timedOut = diagnostics.errors.some(error => error.code === 'UPSTREAM_TIMEOUT');
         return { status: timedOut ? 504 : 503, body: JSON.stringify({ streams: [], error: 'No se pudieron consultar todas las fuentes. Inténtalo de nuevo en unos segundos o revisa la configuración del addon.', code: timedOut ? 'UPSTREAM_TIMEOUT' : 'SOURCES_UNAVAILABLE' }), ttlMs: 0, cacheControl: 'no-store' };
       }
@@ -308,10 +313,11 @@ export async function handleApiRequest(req, res, fetcher = fetch) {
           : streams
       });
       const hasResults = streams.length > 0;
+      if (!hasResults) return { body, ttlMs: EMPTY_STREAM_CACHE_TTL_MS, cacheControl: EMPTY_STREAM_CACHE_CONTROL };
       return {
         body,
-        ttlMs: degraded ? 0 : hasResults ? STREAM_CACHE_TTL_MS : EMPTY_STREAM_CACHE_TTL_MS,
-        cacheControl: degraded ? 'no-store' : hasResults ? STREAM_CACHE_CONTROL : EMPTY_STREAM_CACHE_CONTROL
+        ttlMs: degraded ? 0 : STREAM_CACHE_TTL_MS,
+        cacheControl: degraded ? 'no-store' : STREAM_CACHE_CONTROL
       };
     };
 
