@@ -126,20 +126,46 @@ test('diseño guardado se restaura y valores desconocidos usan Outline', () => {
   }
 });
 
-test('Signature cambia vista previa y se conserva al reabrir el enlace', () => {
+test('Signature y los 15 diseños de proyectos de GitHub cambian la vista previa real por plataforma y persisten en el enlace', () => {
   const dom = setup();
   let restored;
   try {
     const { document, Event } = dom.window;
     const style = document.querySelector('#stream-style');
-    style.value = 'signature';
-    style.dispatchEvent(new Event('change', { bubbles: true }));
-    assert.match(document.querySelector('#stream-preview-name').textContent, /Signature/);
-    const url = document.querySelector('#url').textContent;
-    const token = new URL(url).pathname.split('/')[1];
-    assert.equal(JSON.parse(Buffer.from(token, 'base64url')).streamStyle, 'signature');
-    restored = new JSDOM(html, { url: url.replace('manifest.json', 'configure'), runScripts: 'dangerously' });
-    assert.equal(restored.window.document.querySelector('#stream-style').value, 'signature');
+    const githubOptions = [...style.querySelectorAll('optgroup')[1].querySelectorAll('option')].map(o => o.value);
+    assert.equal(githubOptions.length, 15);
+    assert.equal(document.querySelectorAll('[data-style-pick]').length, 17);
+
+    // Selecting a platform updates the live client mockup automatically.
+    for (const platform of ['nuvio', 'skystream', 'aiostreams', 'wuplay', 'stremio']) {
+      const radio = document.querySelector(`[name="platform"][value="${platform}"]`);
+      radio.checked = true;
+      radio.dispatchEvent(new Event('change', { bubbles: true }));
+      document.querySelector('#platform-continue').click();
+      assert.equal(document.querySelector('#signature-preview').dataset.previewPlatform, platform);
+      assert.ok(document.querySelector(`#platform-stream-stage [data-client="${platform}"]`), `mockup para ${platform}`);
+    }
+
+    // "Todas (5)" mode shows how every platform renders the chosen design side by side.
+    document.querySelector('[data-preview-target="all"]').click();
+    assert.equal(document.querySelectorAll('#platform-stream-stage [data-client]').length, 5);
+    document.querySelector('[data-preview-target="selected"]').click();
+    assert.equal(document.querySelectorAll('#platform-stream-stage [data-client]').length, 1);
+
+    // Every GitHub project design updates repo badge, preview and token, and restores cleanly.
+    for (const id of ['signature', ...githubOptions]) {
+      document.querySelector(`[data-style-pick="${id}"]`).click();
+      assert.equal(style.value, id);
+      assert.match(document.querySelector('#stream-style-repo').textContent, /^github\.com\//);
+      const url = document.querySelector('#url').textContent;
+      const token = new URL(url).pathname.split('/')[1];
+      assert.equal(JSON.parse(Buffer.from(token, 'base64url')).streamStyle, id);
+    }
+
+    const tamtaroUrl = document.querySelector('#url').textContent;
+    restored = new JSDOM(html, { url: tamtaroUrl.replace('manifest.json', 'configure'), runScripts: 'dangerously' });
+    assert.equal(restored.window.document.querySelector('#stream-style').value, 'debridio');
+
     style.value = 'classic';
     style.dispatchEvent(new Event('change', { bubbles: true }));
     const classicToken = new URL(document.querySelector('#url').textContent).pathname.split('/')[1];

@@ -115,12 +115,101 @@ html[data-theme="terminal"] .choice { min-height: 52px; }
 html[data-theme="terminal"] h1 { font-size: clamp(2rem, 5vw, 3.5rem); letter-spacing: -.05em; }
 @media (max-width: 900px) { .theme-options { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 410px) { .theme-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } .appearance-hint { width: 100%; order: 3; } }
-.signature-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; align-items: center; }
-.signature-preview { padding: 24px; border: 1px solid var(--border); border-radius: 12px; background: var(--theme-input, #19151f); min-width: 0; }
-.signature-preview-top { display: flex; justify-content: space-between; gap: 12px; font-size: 9px; letter-spacing: .13em; color: var(--muted); }
-#stream-preview-name { color: var(--accent); font-size: 15px; font-weight: 750; margin: 22px 0 16px; line-height: 1.6; }
-#stream-preview-description { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/2 system-ui, sans-serif; color: var(--text); margin: 0; }
-@media (max-width: 620px) { .signature-layout { grid-template-columns: 1fr; } .signature-preview { padding: 18px; } }
+.signature-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); gap: 24px; align-items: start; }
+.signature-controls { min-width: 0; }
+.stream-style-meta { margin: 12px 0 14px; display: grid; gap: 6px; }
+.repo-pill { display: inline-flex; align-items: center; width: fit-content; max-width: 100%; padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--theme-input, #1a1b21); color: var(--accent); font: 11px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
+.stream-style-meta .language-note { margin: 0; }
+.stream-style-gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; max-height: 278px; overflow-y: auto; padding: 3px; scrollbar-width: thin; }
+.style-card { display: grid; gap: 2px; text-align: left; padding: 9px 10px; min-height: 52px; border: 1px solid var(--border); border-radius: 9px; background: var(--theme-input, #191a20); color: var(--text); cursor: pointer; transition: border-color .15s ease, background .15s ease; }
+.style-card:hover { border-color: var(--accent); }
+.style-card[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--theme-selected, #231e2e); }
+.style-card strong { font-size: 11.5px; font-weight: 700; line-height: 1.25; }
+.style-card small { font-size: 9.5px; color: var(--muted); line-height: 1.25; overflow-wrap: anywhere; }
+.signature-preview { padding: 20px; border: 1px solid var(--border); border-radius: 14px; background: var(--theme-input, #17151d); min-width: 0; display: grid; gap: 14px; }
+.signature-preview-header { display: grid; gap: 10px; }
+.signature-preview-top { display: flex; justify-content: space-between; gap: 12px; font-size: 9.5px; font-weight: 750; letter-spacing: .13em; color: var(--muted); }
+.preview-platform-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.preview-platform-tab { min-height: 32px; padding: 5px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--theme-surface, #121318); color: var(--muted); font-size: 11px; font-weight: 650; cursor: pointer; }
+.preview-platform-tab:hover { color: var(--text); border-color: var(--accent); }
+.preview-platform-tab[aria-pressed="true"] { background: var(--accent); color: var(--theme-ink, #171222); border-color: transparent; }
+.platform-stream-stage { display: grid; gap: 12px; min-width: 0; }
+
+/* Authentic client mockups: isolated dark app surfaces so the user sees how each app truly renders the stream. */
+.client-mock { border-radius: 12px; overflow: hidden; border: 1px solid #ffffff17; background: #0e1017; color: #f3f4f8; font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif; box-shadow: 0 10px 28px #00000040; }
+.client-mock__chrome { display: flex; align-items: center; gap: 7px; padding: 8px 12px; background: #151824; border-bottom: 1px solid #ffffff12; font-size: 10.5px; color: #eef0f7; }
+.client-mock__dot { width: 7px; height: 7px; border-radius: 50%; background: #7b5bf2; flex: none; }
+.client-mock__hint { color: #9aa2b8; font-size: 10px; margin-left: auto; text-align: right; }
+
+/* 1. Stremio Web / Desktop (Stremio/stremio-web Stream.tsx) */
+.client-mock--stremio { background: #0f0d1c; }
+.client-mock--stremio .client-mock__chrome { background: #161329; }
+.client-mock--stremio .client-mock__dot { background: #8a5aab; }
+.stremio-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 14px 14px 14px 16px; background: #1b1830; margin: 10px; border-radius: 8px; }
+.stremio-row__info { min-width: 0; display: grid; gap: 5px; }
+.stremio-row__heading { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.stremio-row__name { font-size: 13.5px; line-height: 1.35; font-weight: 650; color: #ffffff; white-space: pre-line; overflow-wrap: anywhere; }
+.stremio-row__flag { flex: none; display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 4px; background: #7b5bf2; color: #ffffff; font-size: 9.5px; font-weight: 800; letter-spacing: .05em; }
+.stremio-row__desc { font-size: 12px; line-height: 1.5; color: #b6b3cc; white-space: pre-line; overflow-wrap: anywhere; }
+.stremio-row__play { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: #2bbf8f; color: #081c15; font-size: 13px; font-weight: 900; flex: none; }
+
+/* 2. AIOStreams (Viren070/AIOStreams version-list.tsx) */
+.client-mock--aiostreams { background: #09090b; }
+.client-mock--aiostreams .client-mock__chrome { background: #111115; }
+.client-mock--aiostreams .client-mock__dot { background: #f4f4f5; }
+.aio-card { display: flex; align-items: flex-start; gap: 12px; margin: 10px; padding: 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.035); }
+.aio-card__play { width: 34px; height: 34px; border-radius: 50%; flex: none; display: grid; place-items: center; background: #ffffff; color: #09090b; font-size: 12px; font-weight: 800; margin-top: 2px; }
+.aio-card__body { min-width: 0; flex: 1; display: grid; gap: 4px; }
+.aio-card__name { font-size: 13.5px; line-height: 1.4; font-weight: 600; color: #fafafa; white-space: pre-line; overflow-wrap: anywhere; }
+.aio-card__desc { font-size: 11.8px; line-height: 1.52; color: #d4d4d8; white-space: pre-line; overflow-wrap: anywhere; }
+.aio-card__menu { flex: none; color: #a1a1aa; font-size: 16px; line-height: 1; padding: 2px 4px; }
+
+/* 3. Nuvio (NuvioMedia/NuvioMobile StreamCard.kt) */
+.client-mock--nuvio { background: #101217; }
+.client-mock--nuvio .client-mock__chrome { background: #171a22; }
+.client-mock--nuvio .client-mock__dot { background: #9ecaff; }
+.nuvio-card { display: flex; align-items: center; gap: 12px; margin: 10px; padding: 14px; border-radius: 12px; background: rgba(255,255,255,.055); border: 1px solid rgba(158,202,255,.32); }
+.nuvio-card__main { min-width: 0; flex: 1; display: grid; gap: 4px; }
+.nuvio-card__chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 2px; }
+.nuvio-chip { padding: 2px 7px; border-radius: 6px; background: rgba(255,255,255,.10); color: #dbe3f0; font-size: 9.5px; font-weight: 700; }
+.nuvio-chip--primary { background: rgba(158,202,255,.2); color: #bfe0ff; }
+.nuvio-card__label { font-size: 13.5px; font-weight: 700; line-height: 1.35; color: #eef2f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nuvio-card__sub { font-size: 11.8px; line-height: 1.5; color: #b8c1d1; white-space: pre-line; overflow-wrap: anywhere; }
+.nuvio-card__addon { flex: none; display: grid; justify-items: center; gap: 3px; min-width: 56px; }
+.nuvio-card__addon img { width: 28px; height: 28px; border-radius: 6px; object-fit: cover; }
+.nuvio-card__addon span { font-size: 9.5px; color: #aeb8ca; max-width: 66px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 4. SkyStream (akashdh11/skystream addon_sources_sheet.dart) */
+.client-mock--skystream { background: #07080d; }
+.client-mock--skystream .client-mock__chrome { background: #0f121b; }
+.client-mock--skystream .client-mock__dot { background: #7dd3fc; }
+.sky-sheet { padding: 10px; display: grid; gap: 6px; background: radial-gradient(circle at 85% 0%, rgba(56,189,248,.12), transparent 60%), #080a10; }
+.sky-top-pick { width: fit-content; padding: 2px 7px; border-radius: 4px; background: rgba(125,211,252,.16); color: #7dd3fc; font-size: 9.5px; font-weight: 800; letter-spacing: .06em; }
+.sky-row { padding: 12px; border-radius: 12px; border: 1px solid rgba(125,211,252,.38); background: rgba(255,255,255,.045); display: grid; gap: 6px; }
+.sky-row__tags { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.sky-tag { padding: 2px 7px; border-radius: 8px; font-size: 9.5px; font-weight: 750; letter-spacing: .04em; }
+.sky-tag--res { background: #f59e0b2b; color: #fcd34d; }
+.sky-tag--stremio { background: #0284c738; color: #bae6fd; }
+.sky-tag--torrent { background: #33415588; color: #cbd5e1; }
+.sky-stat { font-size: 10.5px; font-weight: 600; color: #94a3b8; margin-left: 2px; }
+.sky-row__headline { font-size: 13px; font-weight: 700; color: #f8fafc; }
+.sky-row__sub { font-size: 11px; line-height: 1.45; color: #94a3b8; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.sky-row__actions { display: flex; justify-content: flex-end; margin-top: 2px; }
+.sky-play-btn { padding: 5px 12px; border-radius: 999px; background: #7dd3fc; color: #062130; font-size: 11px; font-weight: 750; }
+
+/* 5. WuPlay Android TV (wuplayapp/wuplay-releases) */
+.client-mock--wuplay { background: #0b0d14; }
+.client-mock--wuplay .client-mock__chrome { background: #131724; }
+.client-mock--wuplay .client-mock__dot { background: #a78bfa; }
+.wuplay-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; margin: 10px; padding: 13px 14px; border-radius: 11px; background: linear-gradient(135deg, #1b1f33, #131624); border: 2px solid #a78bfa; box-shadow: 0 0 0 3px rgba(167,139,250,.16); }
+.wuplay-card__badge { padding: 5px 8px; border-radius: 7px; background: #a78bfa26; color: #ddd6fe; font-size: 11px; font-weight: 800; align-self: start; }
+.wuplay-card__content { min-width: 0; display: grid; gap: 4px; }
+.wuplay-card__name { font-size: 13px; font-weight: 750; line-height: 1.35; color: #ffffff; white-space: pre-line; overflow-wrap: anywhere; }
+.wuplay-card__desc { font-size: 11.5px; line-height: 1.48; color: #c7d0e6; white-space: pre-line; overflow-wrap: anywhere; }
+.wuplay-card__cta { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: #a78bfa; color: #150d2e; font-size: 12px; font-weight: 900; }
+
+@media (max-width: 820px) { .stream-style-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 620px) { .signature-layout { grid-template-columns: 1fr; } .signature-preview { padding: 16px; } .client-mock__hint { display: none; } }
 /* Mobile-first ergonomics: one reading flow, touch targets and safe-area actions. */
 html { scroll-padding-top: 24px; }
 .page { padding-bottom: max(48px, env(safe-area-inset-bottom)); }

@@ -1,4 +1,4 @@
-import { signaturePresentation } from './presentation.js';
+import { formatStreamPresentation, isValidStreamStyle, signaturePresentation } from './presentation.js';
 import { getArchiveStreams } from './archive.js';
 import { getOpenCinemaStreams } from './open-cinema.js';
 import { getDiscoveryMediaStreams } from './discovery-media.js';
@@ -131,8 +131,11 @@ function stream(item, style) {
   const details = [item.name, metaLine].filter(Boolean).join('\n');
   const sources = trackers(item.magnet);
   const hasFileIdx = Number.isInteger(item.fileIdx) && item.fileIdx >= 0;
+  const formatted = style && style !== 'classic' && isValidStreamStyle(style)
+    ? formatStreamPresentation(item, { style, resolution: quality(item), audio: badges })
+    : { name: 'Torrent Pro', title: details };
   return {
-    ...(style === 'signature' ? signaturePresentation(item, { resolution: quality(item), audio: badges }) : { name: 'Torrent Pro', title: details }),
+    ...formatted,
     infoHash,
     ...(hasFileIdx ? { fileIdx: item.fileIdx } : {}),
     ...(sources.length ? { sources } : {}),
@@ -189,7 +192,7 @@ export function parseConfig(token, env = process.env) {
     // Los campos heredados providers/direct/formats se aceptan, pero no seleccionan fuentes ni opciones de reproducción.
     if (c.providers !== undefined && !validList(c.providers, KNOWN_PROVIDERS, true)) return null;
     if (!validList(qualities, defaults.qualities) || !validList(languages, defaults.languages) || !['seeders', 'quality'].includes(sort) || !/^[A-Z]{2}$/.test(region) || !Number.isInteger(c.limit) || c.limit < 1 || c.limit > 100) return null;
-    if (c.streamStyle !== undefined && !['classic', 'signature'].includes(c.streamStyle)) return null;
+    if (c.streamStyle !== undefined && !isValidStreamStyle(c.streamStyle)) return null;
     return { providers: serverProviders(env), qualities, languages, sort, limit: c.limit, region, ...(c.streamStyle ? { streamStyle: c.streamStyle } : {}) };
   } catch { return null; }
 }

@@ -347,19 +347,82 @@
         <section class="panel panel--wide" id="style-section" aria-labelledby="stream-design-title">
           <div class="section-heading"><span class="step" aria-hidden="true">✦</span><div class="heading-copy">
             <h2 id="stream-design-title">El sello de Torrent Pro</h2>
-            <p class="section-help">Elige cómo se presentan los resultados. Es independiente del tema de esta página.</p>
+            <p class="section-help">Elige cómo se presentan los resultados, incluidos 15 diseños inspirados en proyectos reales de GitHub. Es independiente del tema de esta página.</p>
           </div></div>
           <div class="signature-layout">
-            <div>
+            <div class="signature-controls">
               <label class="field-label" for="stream-style">Formato de resultados</label>
-              <div class="select-wrap"><select id="stream-style"><option value="classic">Clásico · Original</option><option value="signature">Signature · Diseño propio</option></select></div>
-              <p class="language-note">Signature separa título, audio y datos de la fuente. Solo muestra información disponible; no añade puntuaciones ni badges gráficos.</p>
-              <p class="language-note">Se aplica a torrents P2P. Los enlaces de vídeo directo mantienen su formato. La aplicación controla colores y tipografía.</p>
+              <div class="select-wrap">
+                <select id="stream-style">
+                  <optgroup label="Torrent Pro">
+                    <option value="classic">Clásico · Original</option>
+                    <option value="signature">Signature · Diseño propio</option>
+                  </optgroup>
+                  <optgroup label="Proyectos de GitHub (15 diseños)">
+                    <option value="torrentio">Torrentio · Scraper clásico</option>
+                    <option value="comet">Comet · Badges compactos</option>
+                    <option value="mediafusion">MediaFusion · Tarjeta P2P</option>
+                    <option value="stremthru">StremThru · Ficha estructurada</option>
+                    <option value="jackettio">Jackettio · Fila técnica</option>
+                    <option value="knightcrawler">KnightCrawler · Limpio en bloques</option>
+                    <option value="torbox">AIOStreams · TorBox</option>
+                    <option value="gdrive">AIOStreams · GDrive Pro</option>
+                    <option value="lightgdrive">AIOStreams · Light GDrive</option>
+                    <option value="minimalgdrive">AIOStreams · Minimal GDrive</option>
+                    <option value="prism">AIOStreams · Prism</option>
+                    <option value="tamtaro">AIOStreams · Tamtaro Editorial</option>
+                    <option value="orion">Orion · Espacial compacto</option>
+                    <option value="peerflix">Peerflix · Bandera en cabecera</option>
+                    <option value="debridio">Debridio · Barra de estado</option>
+                  </optgroup>
+                </select>
+              </div>
+              <div class="stream-style-meta" id="stream-style-meta">
+                <span class="repo-pill" id="stream-style-repo">github.com/noe359866-code/streamflix-web123</span>
+                <p class="language-note" id="stream-style-description"></p>
+              </div>
+              <div class="stream-style-gallery" role="group" aria-label="Diseños de proyectos de GitHub">
+                <button type="button" class="style-card" data-style-pick="classic"><strong>Clásico</strong><small>Torrent Pro</small></button>
+                <button type="button" class="style-card" data-style-pick="signature"><strong>✦ Signature</strong><small>Torrent Pro</small></button>
+                <button type="button" class="style-card" data-style-pick="torrentio"><strong>Torrentio</strong><small>TheBeastLT/torrentio-scraper</small></button>
+                <button type="button" class="style-card" data-style-pick="comet"><strong>Comet</strong><small>g0ldyy/comet</small></button>
+                <button type="button" class="style-card" data-style-pick="mediafusion"><strong>MediaFusion</strong><small>mhdzumair/MediaFusion</small></button>
+                <button type="button" class="style-card" data-style-pick="stremthru"><strong>StremThru</strong><small>MunifTanjim/stremthru</small></button>
+                <button type="button" class="style-card" data-style-pick="jackettio"><strong>Jackettio</strong><small>arvida42/jackettio</small></button>
+                <button type="button" class="style-card" data-style-pick="knightcrawler"><strong>KnightCrawler</strong><small>knightcrawler-stremio/knightcrawler</small></button>
+                <button type="button" class="style-card" data-style-pick="torbox"><strong>TorBox</strong><small>Viren070/AIOStreams</small></button>
+                <button type="button" class="style-card" data-style-pick="gdrive"><strong>GDrive Pro</strong><small>Viren070/AIOStreams</small></button>
+                <button type="button" class="style-card" data-style-pick="lightgdrive"><strong>Light GDrive</strong><small>Viren070/AIOStreams</small></button>
+                <button type="button" class="style-card" data-style-pick="minimalgdrive"><strong>Minimal GDrive</strong><small>Viren070/AIOStreams</small></button>
+                <button type="button" class="style-card" data-style-pick="prism"><strong>Prism</strong><small>Viren070/AIOStreams</small></button>
+                <button type="button" class="style-card" data-style-pick="tamtaro"><strong>Tamtaro</strong><small>Viren070/AIOStreams</small></button>
+                <button type="button" class="style-card" data-style-pick="orion"><strong>Orion</strong><small>gorlev/orion-stremio-addon</small></button>
+                <button type="button" class="style-card" data-style-pick="peerflix"><strong>Peerflix</strong><small>Sioro-Neoku/go-peerflix</small></button>
+                <button type="button" class="style-card" data-style-pick="debridio"><strong>Debridio</strong><small>debridmediamanager/debrid-media-manager</small></button>
+              </div>
+              <p class="language-note">Solo muestra metadatos reales del release; no inventa puntuaciones, caché ni etiquetas ausentes. Se aplica a torrents P2P; los vídeos directos mantienen su formato.</p>
             </div>
-            <div class="signature-preview" aria-label="Vista previa del formato">
-              <div class="signature-preview-top"><span>TORRENT PRO</span><span>VISTA PREVIA · EJEMPLO</span></div>
-              <p id="stream-preview-name">Torrent Pro</p>
-              <pre id="stream-preview-description"></pre>
+            <div class="signature-preview" id="signature-preview" data-preview-platform="stremio" aria-label="Vista previa real por plataforma">
+              <div class="signature-preview-header">
+                <div class="signature-preview-top">
+                  <span id="preview-platform-badge">VISTA EN STREMIO</span>
+                  <span>ASÍ SE VE DE VERDAD</span>
+                </div>
+                <div class="preview-platform-tabs" role="group" aria-label="Simular cómo se ve en cada plataforma">
+                  <button type="button" class="preview-platform-tab" data-preview-target="selected" aria-pressed="true">Tu app</button>
+                  <button type="button" class="preview-platform-tab" data-preview-target="all" aria-pressed="false">Todas (5)</button>
+                  <button type="button" class="preview-platform-tab" data-preview-target="stremio" aria-pressed="false">Stremio</button>
+                  <button type="button" class="preview-platform-tab" data-preview-target="aiostreams" aria-pressed="false">AIOStreams</button>
+                  <button type="button" class="preview-platform-tab" data-preview-target="nuvio" aria-pressed="false">Nuvio</button>
+                  <button type="button" class="preview-platform-tab" data-preview-target="skystream" aria-pressed="false">SkyStream</button>
+                  <button type="button" class="preview-platform-tab" data-preview-target="wuplay" aria-pressed="false">WuPlay</button>
+                </div>
+              </div>
+              <div id="platform-stream-stage" class="platform-stream-stage"></div>
+              <div class="sr-only" aria-hidden="false">
+                <p id="stream-preview-name">Torrent Pro</p>
+                <pre id="stream-preview-description"></pre>
+              </div>
             </div>
           </div>
         </section>
@@ -455,12 +518,17 @@
       checo: ['checo'],
       unknown: ['unknown']
     };
+    const validStreamStyles = [
+      'classic', 'signature', 'torrentio', 'comet', 'mediafusion', 'stremthru', 'jackettio',
+      'knightcrawler', 'torbox', 'gdrive', 'lightgdrive', 'minimalgdrive', 'prism', 'tamtaro',
+      'orion', 'peerflix', 'debridio'
+    ];
     const parts = location.pathname.split('/').filter(Boolean);
     if (parts.length === 2 && parts[1] === 'configure') {
       try {
         const token = parts[0].replace(/-/g, '+').replace(/_/g, '/');
         const config = JSON.parse(atob(token + '='.repeat((4 - token.length % 4) % 4)));
-        if (['classic', 'signature'].includes(config.streamStyle)) document.querySelector('#stream-style').value = config.streamStyle;
+        if (validStreamStyles.includes(config.streamStyle)) document.querySelector('#stream-style').value = config.streamStyle;
         if (regionCodes.includes(config.region)) regionSelect.value = config.region;
         const savedLanguages = config.languages;
         const restoredLanguages = config.languageVersion === undefined && Array.isArray(savedLanguages) && savedLanguages.includes('portugues') && !savedLanguages.includes('portugues-br')
@@ -500,11 +568,17 @@
         limit: Number(document.querySelector('#limit').value)
       };
       const style = document.querySelector('#stream-style').value;
-      if (style === 'signature') config.streamStyle = style;
-      document.querySelector('#stream-preview-name').textContent = style === 'signature' ? 'Torrent Pro · ✦ Signature · 1080p' : 'Torrent Pro';
-      document.querySelector('#stream-preview-description').textContent = style === 'signature'
-        ? 'Sintel (2010) 1080p\n🔊 🇲🇽 Latino\n💾 2.40 GiB  ·  🌱 125 seeders\n↳ Demo · P2P'
-        : 'Sintel (2010) 1080p\n🔊 🇲🇽 Latino  |  ⚡ Demo  |  👤 125  |  💾 2.40 GB';
+      if (style !== 'classic' && validStreamStyles.includes(style)) config.streamStyle = style;
+      for (const card of document.querySelectorAll('[data-style-pick]')) {
+        card.setAttribute('aria-pressed', String(card.dataset.stylePick === style));
+      }
+      if (typeof window.renderPlatformStreamPreview === 'function') window.renderPlatformStreamPreview(style, config);
+      else {
+        document.querySelector('#stream-preview-name').textContent = style === 'signature' ? 'Torrent Pro · ✦ Signature · 1080p' : 'Torrent Pro';
+        document.querySelector('#stream-preview-description').textContent = style === 'signature'
+          ? 'Sintel (2010) 1080p\n🔊 🇲🇽 Latino\n💾 2.40 GiB  ·  🌱 125 seeders\n↳ Demo · P2P'
+          : 'Sintel (2010) 1080p\n🔊 🇲🇽 Latino  |  ⚡ Demo  |  👤 125  |  💾 2.40 GB';
+      }
       const valid = config.qualities.length && config.languages.length;
       status.textContent = window.configI18n.t(valid ? loadError : 'Elige al menos una calidad y un idioma.');
       copy.disabled = !valid;
@@ -551,6 +625,11 @@
       const preset = document.querySelector('#language-preset');
       preset.value = button.dataset.audioPreset;
       preset.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    for (const card of document.querySelectorAll('[data-style-pick]')) card.addEventListener('click', () => {
+      const select = document.querySelector('#stream-style');
+      select.value = card.dataset.stylePick;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
     });
     const languageSearch = document.querySelector('#language-search');
     languageSearch.addEventListener('input', () => {

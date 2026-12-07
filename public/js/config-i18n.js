@@ -12,6 +12,24 @@
     ['Tu enlace se actualiza automáticamente','Your link updates automatically','Seu link é atualizado automaticamente','Votre lien se met à jour automatiquement'],
     ['Revisar e instalar','Review and install','Revisar e instalar','Vérifier et installer'],
     ['El sello de Torrent Pro','The Torrent Pro signature','A assinatura do Torrent Pro','La signature Torrent Pro'],
+    ['Elige cómo se presentan los resultados, incluidos 15 diseños inspirados en proyectos reales de GitHub. Es independiente del tema de esta página.','Choose how results appear, including 15 designs inspired by real GitHub projects. Independent from this page theme.','Escolha como os resultados aparecem, incluindo 15 designs inspirados em projetos reais do GitHub. Independente do tema desta página.','Choisissez la présentation des résultats, dont 15 designs inspirés de projets GitHub réels, indépendante du thème de cette page.'],
+    ['Proyectos de GitHub (15 diseños)','GitHub projects (15 designs)','Projetos do GitHub (15 designs)','Projets GitHub (15 designs)'],
+    ['Diseños de proyectos de GitHub','GitHub project designs','Designs de projetos do GitHub','Designs de projets GitHub'],
+    ['Clásico','Classic','Clássico','Classique'],
+    ['Torrentio · Scraper clásico','Torrentio · Classic scraper','Torrentio · Scraper clássico','Torrentio · Scraper classique'],
+    ['Comet · Badges compactos','Comet · Compact badges','Comet · Badges compactos','Comet · Badges compacts'],
+    ['MediaFusion · Tarjeta P2P','MediaFusion · P2P card','MediaFusion · Cartão P2P','MediaFusion · Carte P2P'],
+    ['StremThru · Ficha estructurada','StremThru · Structured spec','StremThru · Ficha estruturada','StremThru · Fiche structurée'],
+    ['Jackettio · Fila técnica','Jackettio · Technical row','Jackettio · Linha técnica','Jackettio · Ligne technique'],
+    ['KnightCrawler · Limpio en bloques','KnightCrawler · Clean stacked','KnightCrawler · Limpo em blocos','KnightCrawler · Blocs épurés'],
+    ['Orion · Espacial compacto','Orion · Compact space','Orion · Espacial compacto','Orion · Spatial compact'],
+    ['Peerflix · Bandera en cabecera','Peerflix · Header flag','Peerflix · Bandeira no topo','Peerflix · Drapeau en tête'],
+    ['Debridio · Barra de estado','Debridio · Status bar','Debridio · Barra de status','Debridio · Barre d’état'],
+    ['Solo muestra metadatos reales del release; no inventa puntuaciones, caché ni etiquetas ausentes. Se aplica a torrents P2P; los vídeos directos mantienen su formato.','Shows only verified release metadata; never invents scores, cache status or missing tags. Applies to P2P torrents; direct videos keep their format.','Exibe apenas metadados reais do release; não inventa pontuações, cache ou etiquetas ausentes. Aplica-se a torrents P2P; vídeos diretos mantêm seu formato.','Affiche uniquement les métadonnées réelles ; n’invente ni scores ni cache. S’applique aux torrents P2P ; les vidéos directes gardent leur format.'],
+    ['Vista previa real por plataforma','True platform preview','Prévia real por plataforma','Aperçu réel par plateforme'],
+    ['Simular cómo se ve en cada plataforma','Simulate how it looks on each platform','Simular como aparece em cada plataforma','Simuler le rendu sur chaque plateforme'],
+    ['ASÍ SE VE DE VERDAD','TRUE CLIENT RENDERING','COMO APARECE DE VERDADE','RENDU RÉEL DU CLIENT'],
+    ['Todas (5)','All (5)','Todas (5)','Toutes (5)'],
     ['Elige cómo se presentan los resultados. Es independiente del tema de esta página.','Choose how results appear. Independent from this page theme.','Escolha como os resultados aparecem. Independente do tema desta página.','Choisissez la présentation des résultats, indépendante du thème de cette page.'],
     ['Formato de resultados','Result format','Formato dos resultados','Format des résultats'],
     ['Clásico · Original','Classic · Original','Clássico · Original','Classique · Original'],
@@ -113,15 +131,15 @@
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     let node;
     while ((node = walker.nextNode())) {
-      if (node.parentElement.closest('script, style, #region, #summary-region, #summary-quality, #summary-language, #summary-results, #language-count, #status, #platform-instructions, #current-platform, #stream-preview-name, #stream-preview-description')) continue;
+      if (node.parentElement.closest('script, style, #region, #summary-region, #summary-quality, #summary-language, #summary-results, #language-count, #status, #platform-instructions, #current-platform, #stream-preview-name, #stream-preview-description, #platform-stream-stage, #preview-platform-badge, #stream-style-repo, #stream-style-description, [data-preview-target="selected"]')) continue;
       if (!originals.has(node)) originals.set(node, node.textContent);
       const original = originals.get(node);
       node.textContent = original.replace(original.trim(), t(original.trim()));
     }
     document.documentElement.lang = locale;
     document.title = t('Configurar Torrent Pro');
-    document.querySelectorAll('[aria-label], [placeholder]').forEach(el => {
-      for (const attr of ['aria-label', 'placeholder']) {
+    document.querySelectorAll('[aria-label], [placeholder], optgroup[label]').forEach(el => {
+      for (const attr of ['aria-label', 'placeholder', 'label']) {
         if (!el.hasAttribute(attr)) continue;
         const key = `data-original-${attr}`;
         if (!el.hasAttribute(key)) el.setAttribute(key, el.getAttribute(attr));
