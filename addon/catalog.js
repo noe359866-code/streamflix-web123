@@ -1,11 +1,11 @@
-// Catálogo del addon. Los catálogos «de plataforma» dependen de TMDb (TMDB_API_KEY), pero el
-// addon nunca debe quedarse sin catálogo: CinemaMeta publica listas públicas sin clave con las
+// Catálogo del addon. Los catálogos «de plataforma» dependen de TMDb (TMDB_API_KEY), y
+// CinemaMeta publica listas públicas sin clave con las
 // mismas fichas IMDb que ya consumimos para los streams, y se usan como base siempre disponible.
 const CINEMETA_BASE = 'https://v3-cinemeta.strem.io';
 const CACHE_TTL = 10 * 60_000;
 const cache = new Map();
 const inflight = new Map();
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 100;
 
 const MOVIE_GENRES = ['Action', 'Adventure', 'Animation', 'Biography', 'Comedy', 'Crime', 'Documentary', 'Drama', 'Family', 'Fantasy', 'History', 'Horror', 'Mystery', 'Romance', 'Sci-Fi', 'Sport', 'Thriller', 'War', 'Western'];
 const SERIES_GENRES = ['Action', 'Adventure', 'Animation', 'Biography', 'Comedy', 'Crime', 'Documentary', 'Drama', 'Family', 'Fantasy', 'History', 'Horror', 'Mystery', 'Romance', 'Sci-Fi', 'Sport', 'Thriller', 'War', 'Western', 'Reality-TV', 'Talk-Show', 'Game-Show'];
@@ -114,30 +114,34 @@ export function cinemetaCatalogs() {
 export async function getCinemetaCatalog(type, catalogId, skip = 0, fetcher = fetch, genre = null) {
   const catalog = CINEMETA_IDS.get(`${type}:${catalogId}`);
   const offset = Number(skip);
-  if (!catalog || !Number.isInteger(offset) || offset < 0 || offset > 1000) return [];
+  if (!catalog || !Number.isInteger(offset) || offset < 0 || offset > 10_000) return [];
   // El catálogo por año necesita un año concreto: si Stremio no envía `genre` se usa el actual.
   const filter = catalog.genreParam === 'year'
     ? (CATALOG_YEARS.includes(String(genre ?? '')) ? String(genre) : String(LAST_YEAR))
     : (typeof genre === 'string' && genre.trim() ? genre.trim().slice(0, 40) : '');
-  // `skip` no es múltiplo de 20 en todas las peticiones: se pide la página que lo contiene.
-  const page = Math.floor(offset / PAGE_SIZE) + 1;
+  // CinemaMeta usa las mismas rutas de extras que Stremio, no query strings.
+  // Alineamos al bloque de 100 y, si el offset cae dentro del bloque,
+  // pedimos también el siguiente para no cortar la página.
+  const page = Math.floor(offset / PAGE_SIZE) * PAGE_SIZE;
   const from = offset % PAGE_SIZE;
-  let items;
-  try {
-    items = await cached(`cinemeta:${catalog.path}:${filter}:${page}`, async () => {
-      const url = new URL(`${CINEMETA_BASE}${catalog.path}`);
-      url.searchParams.set('skip', String((page - 1) * PAGE_SIZE));
-      if (catalog.genreParam === 'year') url.searchParams.set('genre', filter);
-      else if (filter) url.searchParams.set('genre', filter);
-      const response = await fetcher(url, { signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json' } });
-      if (!response.ok) throw new Error(`CinemaMeta HTTP ${response.status}`);
-      return parseCinemetaCatalog(await response.json(), type);
+  const fetchPage = async pageSkip => cached(`cinemeta:${catalog.path}:${filter}:${pageSkip}`, async () => {
+    const extras = new URLSearchParams();
+    if (filter) extras.set('genre', filter);
+    if (pageSkip) extras.set('skip', String(pageSkip));
+    const extraPath = extras.toString();
+    const path = extraPath ? catalog.path.replace(/\.json$/, `/${extraPath}.json`) : catalog.path;
+    const response = await fetcher(new URL(`${CINEMETA_BASE}${path}`), {
+      signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json' }
     });
-  } catch {
-    // Un fallo puntual de CinemaMeta no debe romper la app: el catálogo simplemente queda vacío.
-    return [];
-  }
-  return items.slice(from, from + PAGE_SIZE);
+    if (!response.ok) throw new Error(`CinemaMeta HTTP ${response.status}`);
+    const data = await response.json();
+    if (!Array.isArray(data?.metas)) throw new Error('Respuesta inválida de CinemaMeta');
+    return parseCinemetaCatalog(data, type);
+  });
+  const first = await fetchPage(page);
+  if (from === 0 || first.length < PAGE_SIZE) return first.slice(from, from + PAGE_SIZE);
+  const second = await fetchPage(page + PAGE_SIZE);
+  return [...first.slice(from), ...second].slice(0, PAGE_SIZE);
 }
 
 export function clearCatalogCache() {

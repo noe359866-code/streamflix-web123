@@ -85,18 +85,28 @@ test('descarta fichas sin id IMDb, sin nombre y duplicadas, y rellena la imagen 
   assert.equal(metas[0].background, 'https://images.metahub.space/background/medium/tt2000/img');
 });
 
-test('pide a CinemaMeta la página que contiene el skip y recorta el desplazamiento', async () => {
+test('pagina CinemaMeta en bloques de 100 y permite desplazamientos no alineados', async () => {
   clearCatalogCache();
   const calls = [];
-  const fetcher = fetcherFor(page(0), calls);
-  const metas = await getCinemetaCatalog('movie', 'cm_top', 5, fetcher);
-  assert.equal(metas.length, 15);
-  assert.equal(metas[0].id, 'tt1005');
-  assert.match(calls[0], /\/top\/catalog\/movie\/top\.json\?skip=0$/);
-
-  const next = await getCinemetaCatalog('movie', 'cm_top', 20, fetcher);
-  assert.equal(next[0].id, 'tt1000');
-  assert.match(calls[1], /skip=20$/);
+  const fetcher = async url => {
+    calls.push(String(url));
+    const path = new URL(url).pathname;
+    const skip = Number(path.match(/skip=(\d+)/)?.[1] ?? 0);
+    return { ok: true, json: async () => page(skip, 100) };
+  };
+  const first = await getCinemetaCatalog('movie', 'cm_top', 0, fetcher);
+  const next = await getCinemetaCatalog('movie', 'cm_top', 100, fetcher);
+  const between = await getCinemetaCatalog('movie', 'cm_top', 5, fetcher);
+  assert.equal(first.length, 100);
+  assert.equal(next.length, 100);
+  assert.equal(first.at(-1).id, 'tt1099');
+  assert.equal(next[0].id, 'tt1100');
+  assert.equal(between.length, 100);
+  assert.equal(between[0].id, 'tt1005');
+  assert.equal(between.at(-1).id, 'tt1104');
+  assert.match(calls[0], /\/top\/catalog\/movie\/top\.json$/);
+  assert.match(calls[1], /\/top\/catalog\/movie\/top\/skip=100\.json$/);
+  assert.equal(calls.length, 2);
 });
 
 test('pasa el género como filtro y lo aísla en la caché', async () => {
@@ -153,17 +163,17 @@ test('rechaza catálogos desconocidos, tipos cruzados y skip inválido sin llama
   assert.deepEqual(await getCinemetaCatalog('movie', 'no_existe', 0, fetcher), []);
   assert.deepEqual(await getCinemetaCatalog('movie', 'watch_movie_8', 0, fetcher), []);
   assert.deepEqual(await getCinemetaCatalog('movie', 'cm_top', -1, fetcher), []);
-  assert.deepEqual(await getCinemetaCatalog('movie', 'cm_top', 5000, fetcher), []);
+  assert.deepEqual(await getCinemetaCatalog('movie', 'cm_top', 10001, fetcher), []);
   assert.deepEqual(await getCinemetaCatalog('movie', 'cm_top', 1.5, fetcher), []);
   assert.equal(calls.length, 0);
 });
 
-test('si CinemaMeta falla o responde basura el catálogo queda vacío', async () => {
+test('si CinemaMeta falla se informa el error para no cachear un catálogo vacío', async () => {
   clearCatalogCache();
   const error = () => { throw new Error('sin red'); };
-  assert.deepEqual(await getCinemetaCatalog('movie', 'cm_featured', 0, error), []);
+  await assert.rejects(getCinemetaCatalog('movie', 'cm_featured', 0, error), /sin red/);
   const broken = async () => ({ ok: false, status: 503, json: async () => ({}) });
-  assert.deepEqual(await getCinemetaCatalog('movie', 'cm_featured', 0, broken), []);
+  await assert.rejects(getCinemetaCatalog('movie', 'cm_featured', 0, broken), /503/);
   const junk = async () => ({ ok: true, json: async () => ({ metas: 'nada' }) });
-  assert.deepEqual(await getCinemetaCatalog('movie', 'cm_featured', 0, junk), []);
+  await assert.rejects(getCinemetaCatalog('movie', 'cm_featured', 0, junk), /inválida/);
 });

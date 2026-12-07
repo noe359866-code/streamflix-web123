@@ -12,21 +12,24 @@ test('platform manifest uses each selected region and generates movie/series cat
     requested.push(String(url));
     return response({ results: String(url).includes('/movie?')
       ? [
-          { provider_id: 8, provider_name: 'Netflix' },
-          { provider_id: 337, provider_name: 'Disney Plus' },
-          { provider_id: 555, provider_name: 'No principal' },
-          { provider_id: 9, provider_name: 'Prime Video' }
+          { provider_id: 8, provider_name: 'Netflix', display_priority: 0, display_priorities: { NI: 1, MX: 4 } },
+          { provider_id: 337, provider_name: 'Disney Plus', display_priorities: { NI: 3, MX: 1 } },
+          { provider_id: 555, provider_name: 'Servicio regional', display_priorities: { NI: 0, MX: 3 } },
+          { provider_id: 9, provider_name: 'Prime Video', display_priorities: { NI: 2, MX: 0 } }
         ]
       : [{ provider_id: 8, provider_name: 'Netflix' }] });
   };
   const catalogs = await platformCatalogs('NI', fetcher, env);
   assert.deepEqual(catalogs.map(catalog => [catalog.type, catalog.id, catalog.name]), [
+    ['movie', 'watch_movie_555', 'Servicio regional · Películas'],
     ['movie', 'watch_movie_8', 'Netflix · Películas'],
     ['movie', 'watch_movie_9', 'Prime Video · Películas'],
     ['movie', 'watch_movie_337', 'Disney Plus · Películas'],
     ['series', 'watch_series_8', 'Netflix · Series']
   ]);
   assert.ok(requested.every(url => url.includes('watch_region=NI')));
+  const mx = await platformCatalogs('MX', fetcher, env);
+  assert.deepEqual(mx.filter(item => item.type === 'movie').map(item => item.id), ['watch_movie_9', 'watch_movie_337', 'watch_movie_555', 'watch_movie_8']);
 });
 
 test('platform catalogs map IMDb IDs and keep skip pages continuous for See all', async () => {
@@ -35,9 +38,11 @@ test('platform catalogs map IMDb IDs and keep skip pages continuous for See all'
   const fetcher = async url => {
     const value = String(url);
     requested.push(value);
+    if (value.includes('/watch/providers/')) return response({ results: [{ provider_id: 8, provider_name: 'Netflix' }] });
     if (value.includes('/discover/movie?')) {
       assert.match(value, /with_watch_providers=8/);
       assert.match(value, /watch_region=MX/);
+      assert.equal(new URL(value).searchParams.get('sort_by'), 'popularity.desc');
       const page = Number(new URL(value).searchParams.get('page'));
       const start = (page - 1) * 20 + 1;
       return response({ total_pages: 2, results: Array.from({ length: 20 }, (_, index) => ({
@@ -71,6 +76,7 @@ test('platform catalog scans ahead to fill a 20-result page when TMDb entries la
   const discoverPages = [];
   const fetcher = async url => {
     const value = String(url);
+    if (value.includes('/watch/providers/')) return response({ results: [{ provider_id: 8, provider_name: 'Netflix' }] });
     if (value.includes('/discover/movie?')) {
       const page = Number(new URL(value).searchParams.get('page'));
       discoverPages.push(page);
@@ -90,8 +96,75 @@ test('platform catalog scans ahead to fill a 20-result page when TMDb entries la
   assert.equal(metas[1].id, 'tt0000003');
 });
 
-test('invalid region and missing TMDb credentials return no platform catalog data', async () => {
+test('invalid region is rejected and missing TMDb credentials report an error', async () => {
   clearPlatformCache();
   assert.deepEqual(await platformCatalogs('../', async () => { throw new Error('should not fetch'); }, env), []);
-  assert.deepEqual(await platformCatalogs('NI', async () => { throw new Error('should not fetch'); }, {}), []);
+  await assert.rejects(platformCatalogs('NI', async () => { throw new Error('should not fetch'); }, {}), /credencial/);
+});
+
+
+test('TMDb failures are not cached and a partially mapped page is retried', async () => {
+  clearPlatformCache();
+  let fail = true;
+  let discoverCalls = 0;
+  const fetcher = async url => {
+    const path = new URL(url).pathname;
+    if (path.includes('/watch/providers/')) {
+      if (fail) return { ok: false, status: 401 };
+      return response({ results: [{ provider_id: 8, provider_name: 'Netflix' }] });
+    }
+    if (path.includes('/discover/')) {
+      discoverCalls++;
+      return response({ total_pages: 1, results: [{ id: 1, title: 'Uno' }, { id: 2, title: 'Dos' }] });
+    }
+    if (fail) return { ok: false, status: 429 };
+    return response({ imdb_id: path.includes('/1/') ? 'tt0000001' : 'tt0000002' });
+  };
+  await assert.rejects(platformCatalogs('NI', fetcher, env), /401/);
+  fail = false;
+  assert.equal((await platformCatalogs('NI', fetcher, env)).length, 2);
+  fail = true;
+  await assert.rejects(getPlatformCatalog('movie', 8, 'NI', 0, fetcher, env), /429/);
+  fail = false;
+  const items = await getPlatformCatalog('movie', 8, 'NI', 0, fetcher, env);
+  assert.deepEqual(items.map(item => item.id), ['tt0000001', 'tt0000002']);
+  assert.equal(discoverCalls, 2);
+});
+
+test('read access token is sent as a bearer token without adding the API key to the URL', async () => {
+  clearPlatformCache();
+  const calls = [];
+  await platformCatalogs('MX', async (url, options) => {
+    calls.push([url, options]);
+    return response({ results: [] });
+  }, { TMDB_API_KEY: 'other-key', TMDB_READ_ACCESS_TOKEN: 'my-token' });
+  assert.equal(calls.length, 2);
+  for (const [url, options] of calls) {
+    assert.equal(url.searchParams.has('api_key'), false);
+    assert.equal(options.headers.Authorization, 'Bearer my-token');
+  }
+});
+
+
+test('regional providers are available in their own catalogs and unknown providers do not trigger discovery', async () => {
+  clearPlatformCache();
+  const requested = [];
+  const fetcher = async input => {
+    const url = new URL(input);
+    requested.push(url);
+    if (url.pathname.includes('/watch/providers/')) return response({ results: [
+      { provider_id: 555, provider_name: 'Regional', display_priorities: { NI: 0 } }
+    ] });
+    if (url.pathname.includes('/discover/')) return response({ total_pages: 1, results: [{ id: 5, name: 'Popular' }] });
+    return response({ imdb_id: 'tt0000005' });
+  };
+  const result = await getPlatformCatalog('series', 555, 'NI', 0, fetcher, env);
+  assert.equal(result[0].name, 'Popular');
+  const discover = requested.find(url => url.pathname.includes('/discover/tv'));
+  assert.equal(discover.searchParams.get('watch_region'), 'NI');
+  assert.equal(discover.searchParams.get('with_watch_providers'), '555');
+  assert.equal(discover.searchParams.get('sort_by'), 'popularity.desc');
+  const count = requested.length;
+  assert.deepEqual(await getPlatformCatalog('series', 999999, 'NI', 0, fetcher, env), []);
+  assert.equal(requested.length, count);
 });

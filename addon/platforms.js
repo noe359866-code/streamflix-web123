@@ -2,9 +2,8 @@ const TMDB_BASE = 'https://api.themoviedb.org/3';
 const CACHE_TTL = 15 * 60_000;
 const cache = new Map();
 const inflight = new Map();
-const PAGE_SIZE = 20;
-const MAIN_PROVIDER_ORDER = [8, 9, 337, 1899, 384, 350, 531, 283, 15, 386, 167, 457, 307, 119, 37, 11, 73, 300];
-const MAIN_PROVIDER_RANK = new Map(MAIN_PROVIDER_ORDER.map((id, rank) => [id, rank]));
+const TMDB_PAGE_SIZE = 20;
+const STREMIO_PAGE_SIZE = 100;
 const catalogStates = new Map();
 const MAX_TMDB_CONCURRENCY = 8;
 let activeTmdbRequests = 0;
@@ -24,19 +23,25 @@ async function tmdb(path, fetcher = fetch, env = process.env) {
   const { apiKey, readToken } = credentials(env);
   if (!apiKey && !readToken) throw new Error('Falta la credencial de TMDb en el servidor');
   const url = new URL(`${TMDB_BASE}${path}`);
-  if (apiKey) url.searchParams.set('api_key', apiKey);
+  // El token de lectura tiene prioridad; no mezclar credenciales distintas.
+  if (!readToken && apiKey) url.searchParams.set('api_key', apiKey);
   if (activeTmdbRequests >= MAX_TMDB_CONCURRENCY) await new Promise(resolve => tmdbQueue.push(resolve));
-  activeTmdbRequests++;
+  else activeTmdbRequests++;
   try {
     const response = await fetcher(url, {
       headers: { Accept: 'application/json', ...(readToken ? { Authorization: `Bearer ${readToken}` } : {}) },
       signal: AbortSignal.timeout(8000)
     });
-    if (!response.ok) throw new Error(`TMDb HTTP ${response.status}`);
+    if (!response.ok) {
+      const error = new Error(`TMDb HTTP ${response.status}`);
+      error.status = response.status;
+      throw error;
+    }
     return response.json();
   } finally {
-    activeTmdbRequests--;
-    tmdbQueue.shift()?.();
+    const next = tmdbQueue.shift();
+    if (next) next(); // La plaza se entrega directamente al siguiente solicitante.
+    else activeTmdbRequests--;
   }
 }
 
@@ -56,15 +61,25 @@ export async function getWatchProviders(type, region = DEFAULT_REGION, fetcher =
   if (!['movie', 'series'].includes(type) || !isValidRegion(region)) return [];
   const tmdbType = type === 'series' ? 'tv' : 'movie';
   return cached(`providers:${tmdbType}:${region}`, async () => {
-    try {
-      const data = await tmdb(`/watch/providers/${tmdbType}?watch_region=${region}&language=es`, fetcher, env);
-      return (Array.isArray(data.results) ? data.results : [])
-        .filter(item => Number.isInteger(Number(item.provider_id)) && MAIN_PROVIDER_RANK.has(Number(item.provider_id)) && typeof item.provider_name === 'string')
-        .map(item => ({ id: Number(item.provider_id), name: item.provider_name }))
-        .sort((a, b) => MAIN_PROVIDER_RANK.get(a.id) - MAIN_PROVIDER_RANK.get(b.id) || a.name.localeCompare(b.name, 'es'));
-    } catch {
-      return [];
-    }
+    const data = await tmdb(`/watch/providers/${tmdbType}?watch_region=${region}&language=es`, fetcher, env);
+    const seen = new Set();
+    return (Array.isArray(data.results) ? data.results : [])
+      .filter(item => {
+        const id = Number(item?.provider_id);
+        if (!Number.isSafeInteger(id) || id < 1 || typeof item?.provider_name !== 'string' || !item.provider_name.trim() || seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      })
+      .map(item => ({
+        id: Number(item.provider_id),
+        name: item.provider_name.trim().slice(0, 150),
+        // La prioridad regional de TMDb es un orden de presentación, no un ranking de audiencia.
+        priority: Number.isFinite(item.display_priorities?.[region]) && item.display_priorities[region] >= 0
+          ? item.display_priorities[region]
+          : Number.isFinite(item.display_priority) && item.display_priority >= 0 ? item.display_priority : Infinity
+      }))
+      .sort((a, b) => a.priority - b.priority || a.name.localeCompare(b.name, 'es') || a.id - b.id)
+      .map(({ id, name }) => ({ id, name }));
   });
 }
 
@@ -97,35 +112,36 @@ export async function platformCatalogs(region = DEFAULT_REGION, fetcher = fetch,
 async function mapCatalogItem(item, type, tmdbType, fetcher, env) {
   const tmdbId = Number(item.id);
   if (!Number.isSafeInteger(tmdbId) || tmdbId < 1) return null;
-  try {
-    const external = await tmdb(`/${tmdbType}/${tmdbId}/external_ids`, fetcher, env);
-    if (!/^tt\d+$/.test(external.imdb_id || '')) return null;
-    const title = item.title || item.name;
-    if (!title) return null;
-    const date = item.release_date || item.first_air_date || '';
-    // Muchas fichas de TMDb llegan sin `poster_path`; sin póster la tarjeta de Stremio queda vacía,
-    // así que se usa el de MetaHub para ese mismo id IMDb, que siempre existe.
-    const poster = safeImage(item.poster_path)
-      ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
-      : `https://images.metahub.space/poster/medium/${external.imdb_id}/img`;
-    const background = safeImage(item.backdrop_path)
-      ? `https://image.tmdb.org/t/p/w780${item.backdrop_path}`
-      : `https://images.metahub.space/background/medium/${external.imdb_id}/img`;
-    return {
-      id: external.imdb_id,
-      type,
-      name: String(title).slice(0, 300),
-      poster,
-      background,
-      ...(date ? { releaseInfo: String(date).slice(0, 4) } : {}),
-      ...(typeof item.overview === 'string' && item.overview ? { description: item.overview.slice(0, 2500) } : {})
-    };
-  } catch { return null; }
+  let external;
+  try { external = await tmdb(`/${tmdbType}/${tmdbId}/external_ids`, fetcher, env); }
+  catch (error) { if (error.status === 404) return null; throw error; }
+  if (!/^tt\d+$/.test(external.imdb_id || '')) return null;
+  const title = item.title || item.name;
+  if (!title) return null;
+  const date = item.release_date || item.first_air_date || '';
+  // Muchas fichas de TMDb llegan sin `poster_path`; sin póster la tarjeta de Stremio queda vacía,
+  // así que se intenta usar el de MetaHub para ese mismo id IMDb.
+  const poster = safeImage(item.poster_path)
+    ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
+    : `https://images.metahub.space/poster/medium/${external.imdb_id}/img`;
+  const background = safeImage(item.backdrop_path)
+    ? `https://image.tmdb.org/t/p/w780${item.backdrop_path}`
+    : `https://images.metahub.space/background/medium/${external.imdb_id}/img`;
+  return {
+    id: external.imdb_id,
+    type,
+    name: String(title).slice(0, 300),
+    poster,
+    background,
+    ...(date ? { releaseInfo: String(date).slice(0, 4) } : {}),
+    ...(typeof item.overview === 'string' && item.overview ? { description: item.overview.slice(0, 2500) } : {})
+  };
 }
 
 async function ensureCatalogItems(state, type, tmdbType, provider, region, target, fetcher, env) {
-  const maxRawPage = Math.min(500, Math.ceil(target / PAGE_SIZE) + 6);
-  while (state.metas.length < target && !state.done && state.nextPage <= maxRawPage) {
+  const deadline = Date.now() + 40_000;
+  while (state.metas.length < target && !state.done && state.nextPage <= 500) {
+    if (Date.now() > deadline) throw new Error('La consulta de TMDb tardó demasiado');
     if (state.pending) {
       await state.pending;
       continue;
@@ -141,38 +157,35 @@ async function ensureCatalogItems(state, type, tmdbType, provider, region, targe
         page: String(page),
         language: 'es'
       });
-      try {
-        const response = await tmdb(`/discover/${tmdbType}?${query}`, fetcher, env);
-        state.nextPage++;
-        const items = Array.isArray(response.results) ? response.results.slice(0, PAGE_SIZE) : [];
-        if (!items.length || (Number.isInteger(response.total_pages) && page >= response.total_pages)) state.done = true;
-        const metas = [];
-        // Se resuelven de a tandas para no abrir 20 peticiones de external_ids por página.
-        for (let index = 0; index < items.length; index += 4) {
-          metas.push(...await Promise.all(items.slice(index, index + 4).map(item => mapCatalogItem(item, type, tmdbType, fetcher, env))));
+      const response = await tmdb(`/discover/${tmdbType}?${query}`, fetcher, env);
+      const items = Array.isArray(response.results) ? response.results.slice(0, TMDB_PAGE_SIZE) : [];
+      // El semáforo global limita el número de consultas en vuelo. Promise.all conserva el orden de TMDb.
+      const metas = await Promise.all(items.map(item => mapCatalogItem(item, type, tmdbType, fetcher, env)));
+      // Solo se confirma la página una vez resueltos sus IDs; un fallo permite reintentar.
+      state.nextPage++;
+      if (!items.length || (Number.isInteger(response.total_pages) && page >= response.total_pages)) state.done = true;
+      for (const meta of metas) {
+        if (meta && !state.seenIds.has(meta.id)) {
+          state.seenIds.add(meta.id);
+          state.metas.push(meta);
         }
-        for (const meta of metas) {
-          if (meta && !state.seenIds.has(meta.id)) {
-            state.seenIds.add(meta.id);
-            state.metas.push(meta);
-          }
-        }
-      } catch {
-        state.done = true;
       }
     })().finally(() => { state.pending = null; });
     await state.pending;
   }
 }
 
-export async function getPlatformCatalog(type, providerId, region, skip = 0, fetcher = fetch, env = process.env) {
+export async function getPlatformCatalog(type, providerId, region, skip = 0, fetcher = fetch, env = process.env, pageSize = TMDB_PAGE_SIZE) {
   const tmdbType = type === 'series' ? 'tv' : type === 'movie' ? 'movie' : '';
   const provider = Number(providerId);
   const offset = Number(skip);
-  if (!tmdbType || !Number.isInteger(provider) || !MAIN_PROVIDER_RANK.has(provider) || !isValidRegion(region) || !Number.isInteger(offset) || offset < 0) return [];
-  const target = offset + PAGE_SIZE;
+  if (![TMDB_PAGE_SIZE, STREMIO_PAGE_SIZE].includes(pageSize) || !tmdbType || !Number.isSafeInteger(provider) || provider < 1 || !isValidRegion(region) || !Number.isInteger(offset) || offset < 0) return [];
+  const target = offset + pageSize;
   if (target > 10_000) return [];
-  const cacheKey = `catalog:${tmdbType}:${provider}:${region}:${offset}`;
+  // Solo se aceptan proveedores que TMDb indique para este país y tipo de contenido.
+  const providers = await getWatchProviders(type, region, fetcher, env);
+  if (!providers.some(item => item.id === provider)) return [];
+  const cacheKey = `catalog:${tmdbType}:${provider}:${region}:${offset}:${pageSize}`;
   return cached(cacheKey, async () => {
     const stateKey = `catalog-data:${tmdbType}:${provider}:${region}`;
     let state = catalogStates.get(stateKey);
