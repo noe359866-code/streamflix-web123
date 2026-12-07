@@ -6,6 +6,8 @@ import { queryTorrentBy } from './torrentby.js';
 import { queryTorrent9 } from './torrent9.js';
 import { queryUindex } from './uindex.js';
 import { queryRutrackerRu } from './rutracker-ru.js';
+import { queryTorlock } from './torlock.js';
+import { queryRargb } from './rargb.js';
 import { isVideoPath, readTorrent, selectVideoFile } from './torrent-file.js';
 import {
   PUBLIC_TRACKERS, createRequestGate, decodeXml, hashOf, htmlHref, htmlText, magnetUri, matches, normalize,
@@ -19,6 +21,8 @@ export { parseTorrentByHtml, queryTorrentBy } from './torrentby.js';
 export { parseTorrent9SearchHtml, parseTorrent9DetailMagnet, queryTorrent9 } from './torrent9.js';
 export { parseUindexHtml, queryUindex } from './uindex.js';
 export { parseRutrackerRuHtml, queryRutrackerRu, rutrackerRuEpisodeTag } from './rutracker-ru.js';
+export { parseTorlockListHtml, parseTorlockMagnetHtml, queryTorlock } from './torlock.js';
+export { parseRargbListHtml, parseRargbMagnetHtml, queryRargb } from './rargb.js';
 export {
   decryptAcortalink, parseEliteTorrentDetail, parseEliteTorrentSearch,
   parseHackTorrentSerieHtml, parseImdbSpanishTitles,
@@ -28,7 +32,7 @@ export {
 } from './spanish.js';
 
 const manifest = {
-  id: 'org.streamflix.torrents', version: '1.8.0', name: 'Torrent Pro',
+  id: 'org.streamflix.torrents', version: '1.8.1', name: 'Torrent Pro',
   description: 'Catálogos por plataforma y región, torrents en varios idiomas y MP4 de Internet Archive.',
   behaviorHints: { configurable: true, p2p: true },
   resources: ['stream', 'catalog'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: []
@@ -140,7 +144,7 @@ export const defaults = {
     'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents',
     'yourbittorrent', 'torrentfunk', 'torrentela', 'rutor',
     'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip', 'animegarden', 'tsukihime', 'youplex',
-    'torrentby', 'torrent9', 'uindex', 'rutrackerru', 'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
+    'torrentby', 'torrent9', 'uindex', 'rutrackerru', 'torlock', 'rargb', 'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
   ],
   languages: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino',
     'turco', 'arabe', 'polaco', 'hungaro', 'tailandes', 'holandes', 'sueco', 'danes', 'noruego',
@@ -375,6 +379,9 @@ const torrentByGate = createRequestGate({ ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60
 const torrent9Gate = createRequestGate({ ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
 const uindexGate = createRequestGate({ ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500 });
 const rutrackerRuGate = createRequestGate({ ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
+// Torlock y rargb necesitan una ficha por resultado: mismo patrón que torrent9.
+const torlockGate = createRequestGate({ ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
+const rargbGate = createRequestGate({ ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
 const tsukihimeGate = createRequestGate({ ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000 });
 const tsukihimeTorrentGate = createRequestGate({ ttlMs: 30 * 60_000, emptyTtlMs: 5 * 60_000, maxEntries: 200 });
 const tsukihimeApiGate = createRequestGate({ ttlMs: 1, emptyTtlMs: 1, maxEntries: 1000, minIntervalMs: 350 });
@@ -2113,6 +2120,20 @@ async function sources(fetcher, type, imdb, meta, season, episode, config) {
       const key = `${type}:${searchQ}`;
       const task = () => queryRutrackerRu(fetcher, searchQ);
       return live ? rutrackerRuGate(key, task) : task();
+    },
+    torlock: () => {
+      const live = fetcher === fetch;
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : (cleanName || meta.name);
+      const key = `${type}:${searchQ}`;
+      const task = () => queryTorlock(fetcher, type, searchQ);
+      return live ? torlockGate(key, task) : task();
+    },
+    rargb: () => {
+      const live = fetcher === fetch;
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : (cleanName || meta.name);
+      const key = `${type}:${searchQ}`;
+      const task = () => queryRargb(fetcher, type, searchQ);
+      return live ? rargbGate(key, task) : task();
     },
     mejortorrent: () => spanishItems('mejortorrent'),
     divxtotal: () => spanishItems('divxtotal'),

@@ -1,4 +1,4 @@
-// Solo metadatos: consulta las búsquedas de torrent9, uindex y rutracker.ru y valida lo que
+// Solo metadatos: consulta las búsquedas de torrent9, uindex, rutracker.ru, torlock y rargb y valida lo que
 // devuelven sus parsers. No se descarga ningún .torrent ni vídeo.
 const cases = [
   {
@@ -35,10 +35,22 @@ const cases = [
     name: 'rutracker.ru',
     module: '../addon/rutracker-ru.js',
     query: 'Clayface'
+  },
+  {
+    name: 'torlock',
+    module: '../addon/torlock.js',
+    query: 'Clayface',
+    mode: 'movie'
+  },
+  {
+    name: 'rargb',
+    module: '../addon/rargb.js',
+    query: 'Clayface',
+    mode: 'movie'
   }
 ];
 
-for (const { name, module, query, probe } of cases) {
+for (const { name, module, query, probe, mode } of cases) {
   try {
     if (probe) {
       console.log(`::notice title=${name}::${await probe(query)}`);
@@ -46,7 +58,7 @@ for (const { name, module, query, probe } of cases) {
     }
     const mod = await import(module);
     const run = Object.entries(mod).find(([key]) => /^query/.test(key))?.[1];
-    const items = await run(fetch, query);
+    const items = mode ? await run(fetch, mode, query) : await run(fetch, query);
     const hashes = new Set(items.map(item => item.hash));
     console.log(`::notice title=${name} parser::resultados ${items.length}; hashes únicos ${hashes.size}; con tamaño ${items.filter(item => item.size).length}; con seeders ${items.filter(item => item.seeders !== undefined).length}; con idioma ${items.filter(item => item.languages).length}`);
     console.log(`::notice title=${name} muestra::${[...hashes].slice(0, 3).join(', ') || 'sin hashes'}`);

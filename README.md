@@ -68,6 +68,8 @@ addon/
   torrent9.js         Buscador francés de torrent9: tabla de resultados y magnet en cada ficha
   uindex.js           Índice DHT de uindex.org: magnet, tamaño y pares reales en la lista
   rutracker-ru.js     Tracker ruso rutracker.ru: magnets en la lista y episodios «Сезон/Серия»
+  torlock.js          Torlock: tabla con pares reales y magnet en cada ficha
+  rargb.js            rargb.to: sección cine/TV con seeders reales y magnet en la ficha
 server.js             Servidor HTTP sin dependencias (SPA, addon Stremio y proxy Cinemeta)
 ```
 
@@ -88,12 +90,12 @@ StreamFlix no aloja, sube ni distribuye contenido. Es un índice de reproductore
 
 ## Torrent Pro para Stremio
 
-Torrent Pro (`org.streamflix.torrents`, manifiesto `1.8.0`) entrega **torrents con todas las fuentes activadas por defecto**, catálogos por plataforma y región, y puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 22. Ejecuta `npm install` y `npm start` y abre `/configure`. En Render, despliega con `render.yaml` y abre `https://TU-SERVICIO.onrender.com/configure`.
+Torrent Pro (`org.streamflix.torrents`, manifiesto `1.8.1`) entrega **torrents con todas las fuentes activadas por defecto**, catálogos por plataforma y región, y puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 22. Ejecuta `npm install` y `npm start` y abre `/configure`. En Render, despliega con `render.yaml` y abre `https://TU-SERVICIO.onrender.com/configure`.
 
 ### Sin selector de proveedores
 
 - **El usuario nunca elige proveedores y no se muestran en `/configure`.** La página permite ajustar calidad, orden y límite, e idiomas de audio (con filtros rápidos como latino, castellano o español en general).
-- **Fuentes públicas siempre activas (38 proveedores de torrents):** Knaben, Black Hole Bay, Torrents-CSV, ApiBay, **YTS**, **SolidTorrents**, **Bitsearch**, **Yggtorrent.my**, EZTV, TheRARBG (con espejo automático **TorrentGalaxy**), **BT4G**, **TorrentDownload**, **TorrentDownloads**, **LimeTorrents**, **YourBittorrent**, **TorrentFunk**, **Torrentela**, **RuTor**, Nyaa, nekoBT, **AnimeTosho**, **SubsPlease**, TokyoTosho, **AniRena**, **ACG.RIP**, **AnimeGarden**, **Tsukihime**, **Youplex**, **torrent.by**, **Torrent9**, **UIndex**, **RuTracker.RU**, **MejorTorrent**, **DivxTotal**, **EliteTorrent**, **HackTorrent**, **Pelispanda** y **PasateaTorrent**. Se consultan en paralelo; si una falla o no responde, las demás siguen entregando resultados.
+- **Fuentes públicas siempre activas (40 proveedores de torrents):** Knaben, Black Hole Bay, Torrents-CSV, ApiBay, **YTS**, **SolidTorrents**, **Bitsearch**, **Yggtorrent.my**, EZTV, TheRARBG (con espejo automático **TorrentGalaxy**), **BT4G**, **TorrentDownload**, **TorrentDownloads**, **LimeTorrents**, **YourBittorrent**, **TorrentFunk**, **Torrentela**, **RuTor**, Nyaa, nekoBT, **AnimeTosho**, **SubsPlease**, TokyoTosho, **AniRena**, **ACG.RIP**, **AnimeGarden**, **Tsukihime**, **Youplex**, **torrent.by**, **Torrent9**, **UIndex**, **RuTracker.RU**, **Torlock**, **RARBG**, **MejorTorrent**, **DivxTotal**, **EliteTorrent**, **HackTorrent**, **Pelispanda** y **PasateaTorrent**. Se consultan en paralelo; si una falla o no responde, las demás siguen entregando resultados.
 - **Catálogos por plataforma y país:** define `TMDB_API_KEY` (o `TMDB_READ_ACCESS_TOKEN`) como variable privada de Render. `/configure` deja elegir entre 249 códigos de país/región; el manifiesto presenta catálogos de películas y series de las plataformas principales (Netflix, Prime Video, Disney+, Max, HBO Max, Apple TV+, Paramount+, Crunchyroll y servicios regionales como Claro video, ViX o Globoplay) disponibles en ese país. Los resultados se convierten a IDs IMDb para conservar la compatibilidad de reproducción de Stremio. Los resultados de catálogo se cachean por 15 minutos.
 - **Fuentes activadas por el servidor:** si defines `TORZNAB_URL` (con `TORZNAB_API_KEY` opcional) se suma tu endpoint **Torznab**. Las claves y URLs privadas permanecen en el servidor y nunca se codifican en el enlace de Stremio.
 - **Compatibilidad con enlaces antiguos:** los tokens anteriores que incluyan campos de selección de proveedores o reproducción siguen siendo aceptados; esos campos se ignoran y se usan las fuentes actuales del servidor.
@@ -116,6 +118,13 @@ Tres fuentes públicas añadidas en la 1.8.0 tras revisar las definiciones de [J
 - **RuTracker.RU** ([rutracker.ru](http://rutracker.ru), ruso): tracker sin registro que solo habla **HTTP**. `GET /tracker.php?f[]=-1&nm=<texto>&o=10&s=2&tm=-1` ordena por seeders y trae magnet, tamaño y pares. Los títulos «Сезон: 2, серия: 3 (из 10)» y «1 сезон / 4 серия из 8» se normalizan a `S02E03` para el filtro de episodio, y los packs de varios episodios se descartan. `MVO`/`DVO`/`Dub` (y «Дубл», «Многоголос») se anuncian como **Ruso**.
 
 Las tres aplican los filtros generales, nunca inventan seeders, usan caché de 20 minutos (5 si está vacía) y fallan de forma aislada: si una no responde, las demás fuentes siguen entregando resultados. RuTracker.RU usa separación mínima de 2 s, UIndex 1,5 s y Torrent9 2,5 s con tope horario, porque necesita una ficha por resultado.
+
+Además se sumaron **Torlock** y **rargb.to**, dos índices que Jackett no cubre y que también publican pares reales:
+
+- **Torlock** ([torlock.com](https://www.torlock.com)): la tabla de `/movie/torrents/<clave>.html` o `/television/torrents/<clave>.html` trae tamaño, seeds y peers; el magnet está en `/torrent/<id>/<slug>.html`, así que se abren como máximo **6 fichas** de las más sembradas. La sección de cine/TV evita adultos y juegos.
+- **rargb.to** ([rargb.to](https://rargb.to)): heredero público de RARBG, con secciones `/movies/` y `/tv/` que publican seeds/peers reales y cuya ficha contiene el magnet (también **6 fichas** por búsqueda). Detecta el audio italiano (`iTA`, `ITA-ENG`) y el polaco (`DEVIL-TORRENTS.PL`), etiquetas frecuentes en este índice y hasta ahora sin cobertura.
+
+Ambas usan caché de 20 minutos (5 si está vacía), separación mínima de 2,5 s con tope horario y fallo aislado.
 
 ### Yggtorrent.my
 

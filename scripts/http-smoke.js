@@ -14,7 +14,7 @@ try {
   assert.ok(ready, 'El servidor no arrancó');
   const config = { qualities: ['1080p'], languages: ['latino'], sort: 'seeders', limit: 10, languageVersion: 2 };
   const token = Buffer.from(JSON.stringify(config)).toString('base64url');
-  const forbidden = /knaben|black hole|torrents-csv|apibay|yts|solidtorrents|eztv|therarbg|torrentgalaxy|bt4g|torrentdownload|limetorrents|yourbittorrent|torrentfunk|torrentela|rutor|nyaa|nekobt|animetosho|subsplease|tokyotosho|anirena|acgrip|animegarden|tsukihime|youplex|torrentby|torrent9|uindex|rutrackerru|torznab|mejortorrent|divxtotal|elitetorrent|hacktorrent|pelispanda|pasateatorrent|name="providers"|name="direct"|name="formats"|HLS/i;
+  const forbidden = /knaben|black hole|torrents-csv|apibay|yts|solidtorrents|eztv|therarbg|torrentgalaxy|bt4g|torrentdownload|limetorrents|yourbittorrent|torrentfunk|torrentela|rutor|nyaa|nekobt|animetosho|subsplease|tokyotosho|anirena|acgrip|animegarden|tsukihime|youplex|torrentby|torrent9|uindex|rutrackerru|torlock|rargb|torznab|mejortorrent|divxtotal|elitetorrent|hacktorrent|pelispanda|pasateatorrent|name="providers"|name="direct"|name="formats"|HLS/i;
   for (const route of ['/configure', `/${token}/configure`]) {
     const res = await fetch(origin + route);
     assert.equal(res.status, 200); assert.match(res.headers.get('content-type'), /text\/html/);
@@ -28,7 +28,7 @@ try {
   for (const route of ['/manifest.json', `/${token}/manifest.json`]) {
     const res = await fetch(origin + route);
     assert.equal(res.status, 200); assert.equal(res.headers.get('access-control-allow-origin'), '*');
-    const manifest = await res.json(); assert.equal(manifest.logo, `${origin}/images/torrent-pro-icon.png`); assert.equal((await fetch(manifest.logo)).headers.get('content-type'), 'image/png'); assert.equal(manifest.name, 'Torrent Pro'); assert.equal(manifest.version, '1.8.0'); assert.ok(manifest.resources.includes('stream')); assert.ok(manifest.behaviorHints.configurable);
+    const manifest = await res.json(); assert.equal(manifest.logo, `${origin}/images/torrent-pro-icon.png`); assert.equal((await fetch(manifest.logo)).headers.get('content-type'), 'image/png'); assert.equal(manifest.name, 'Torrent Pro'); assert.equal(manifest.version, '1.8.1'); assert.ok(manifest.resources.includes('stream')); assert.ok(manifest.behaviorHints.configurable);
   }
   const proxiedManifest = await (await fetch(`${origin}/manifest.json`, { headers: { 'x-forwarded-proto': 'https' } })).json();
   assert.equal(proxiedManifest.logo, `https://127.0.0.1:${port}/images/torrent-pro-icon.png`);

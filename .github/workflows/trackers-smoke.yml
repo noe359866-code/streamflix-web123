@@ -1,4 +1,4 @@
-name: Prueba torrent9, uindex y rutracker.ru
+name: Prueba torrent9, uindex, rutracker.ru, torlock y rargb
 on:
   workflow_dispatch:
   push:
@@ -8,6 +8,8 @@ on:
       - 'addon/torrent9.js'
       - 'addon/uindex.js'
       - 'addon/rutracker-ru.js'
+      - 'addon/torlock.js'
+      - 'addon/rargb.js'
 permissions:
   contents: read
 jobs:
