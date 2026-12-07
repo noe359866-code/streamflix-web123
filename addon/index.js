@@ -1,3 +1,4 @@
+import { signaturePresentation } from './presentation.js';
 import { getArchiveStreams } from './archive.js';
 import { getOpenCinemaStreams } from './open-cinema.js';
 import { getDiscoveryMediaStreams } from './discovery-media.js';
@@ -111,7 +112,7 @@ export const LANGUAGE_BADGES = {
 };
 const SPANISH_AUDIO = new Set(['latino', 'castellano', 'espanol']);
 
-function stream(item) {
+function stream(item, style) {
   const infoHash = hashOf(item.hash) || hashOf(item.magnet);
   if (!infoHash) return null;
   const size = Number(item.size);
@@ -131,8 +132,7 @@ function stream(item) {
   const sources = trackers(item.magnet);
   const hasFileIdx = Number.isInteger(item.fileIdx) && item.fileIdx >= 0;
   return {
-    name: 'Torrent Pro',
-    title: details,
+    ...(style === 'signature' ? signaturePresentation(item, { resolution: quality(item), audio: badges }) : { name: 'Torrent Pro', title: details }),
     infoHash,
     ...(hasFileIdx ? { fileIdx: item.fileIdx } : {}),
     ...(sources.length ? { sources } : {}),
@@ -189,7 +189,8 @@ export function parseConfig(token, env = process.env) {
     // Los campos heredados providers/direct/formats se aceptan, pero no seleccionan fuentes ni opciones de reproducción.
     if (c.providers !== undefined && !validList(c.providers, KNOWN_PROVIDERS, true)) return null;
     if (!validList(qualities, defaults.qualities) || !validList(languages, defaults.languages) || !['seeders', 'quality'].includes(sort) || !/^[A-Z]{2}$/.test(region) || !Number.isInteger(c.limit) || c.limit < 1 || c.limit > 100) return null;
-    return { providers: serverProviders(env), qualities, languages, sort, limit: c.limit, region };
+    if (c.streamStyle !== undefined && !['classic', 'signature'].includes(c.streamStyle)) return null;
+    return { providers: serverProviders(env), qualities, languages, sort, limit: c.limit, region, ...(c.streamStyle ? { streamStyle: c.streamStyle } : {}) };
   } catch { return null; }
 }
 // Detecta etiquetas habituales sin confundir el idioma de subtítulos con el del audio.
@@ -2151,7 +2152,7 @@ async function sources(fetcher, type, imdb, meta, season, episode, config) {
     .filter(t => (t.verified || matches(meta.name, t.name || '', type, season, episode, meta.year)) && config.qualities.includes(quality(t)) && languagesOf(`${t.name || ''} ${t.languages || ''}`, meta.name).some(language => (config.languages || defaults.languages).includes(language)));
   const rank = { '2160p': 3, '1080p': 2, '720p': 1, other: 0 };
   items.sort((a, b) => config.sort === 'quality' ? rank[quality(b)] - rank[quality(a)] || (Number(b.seeders) || 0) - (Number(a.seeders) || 0) : (Number(b.seeders) || 0) - (Number(a.seeders) || 0));
-  const streams = items.map(stream).filter(s => s && !seen.has(s.infoHash) && seen.add(s.infoHash));
+  const streams = items.map(item => stream(item, config.streamStyle)).filter(s => s && !seen.has(s.infoHash) && seen.add(s.infoHash));
   if (streams.length <= config.limit) return streams.map(stripInternal);
   // Los indexadores en castellano/latino no publican seeders: reservamos hasta 1/3 del cupo para que no queden ocultos tras el doblaje en inglés.
   const spanish = streams.filter(s => s._spanishAudio);
@@ -2174,7 +2175,7 @@ export async function getStreams(type, id, fetcher = fetch, config) {
   const match = String(id).match(/^(tt\d+)(?::(\d+):(\d+))?$/);
   if (!match || !['movie', 'series'].includes(type) || (type === 'series' && (!match[2] || !match[3] || +match[2] > 999 || +match[3] > 999 || +match[3] < 1)) || (type === 'movie' && match[2])) return [];
   const activeConfig = config
-    ? { providers: config.providers ?? serverProviders(), qualities: config.qualities ?? defaults.qualities, languages: config.languages ?? defaults.languages, sort: config.sort ?? defaults.sort, limit: config.limit ?? defaults.limit }
+    ? { providers: config.providers ?? serverProviders(), qualities: config.qualities ?? defaults.qualities, languages: config.languages ?? defaults.languages, sort: config.sort ?? defaults.sort, limit: config.limit ?? defaults.limit, streamStyle: config.streamStyle }
     : serverConfig();
   const season = Number(match[2]), episode = Number(match[3]);
   const catalog = (async () => {

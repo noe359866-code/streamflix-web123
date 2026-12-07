@@ -1,0 +1,182 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { JSDOM } from 'jsdom';
+
+const scripts = {};
+for (const file of ['config-theme.js', 'config-i18n.js', 'config-platform.js']) scripts[file] = await readFile(new URL(`../public/js/${file}`, import.meta.url), 'utf8');
+let html = await readFile(new URL('../public/addon.html', import.meta.url), 'utf8');
+for (const file of ['config-theme.js', 'config-i18n.js', 'config-platform.js']) {
+  html = html.replace(`<script src="/js/${file}"></script>`, () => `<script>${scripts[file]}</script>`);
+}
+function setup() {
+  return new JSDOM(html, { url: 'https://example.com/configure', runScripts: 'dangerously' });
+}
+
+test('resumen reactivo y validación conservan enlaces coherentes', () => {
+  const dom = setup();
+  try {
+    const { document, Event } = dom.window;
+    assert.match(document.querySelector('#summary-region').textContent, /Nicaragua/);
+    assert.match(document.querySelector('#summary-quality').textContent, /4K/);
+    document.querySelector('#limit').value = '50';
+    document.querySelector('#limit').dispatchEvent(new Event('change', { bubbles: true }));
+    assert.match(document.querySelector('#summary-results').textContent, /50 máx/);
+    for (const checkbox of document.querySelectorAll('[name="qualities"]')) checkbox.checked = false;
+    document.querySelector('#config').dispatchEvent(new Event('change'));
+    assert.equal(document.querySelector('#summary-quality').textContent, 'Sin seleccionar');
+    assert.equal(document.querySelector('#install').hasAttribute('href'), false);
+    assert.equal(document.querySelector('#copy').disabled, true);
+  } finally { dom.window.close(); }
+});
+
+test('buscar idioma ignora acentos y no cambia la selección ni el enlace', () => {
+  const dom = setup();
+  try {
+    const { document, Event } = dom.window;
+    const search = document.querySelector('#language-search');
+    const originalUrl = document.querySelector('#url').textContent;
+    search.value = 'japones';
+    search.dispatchEvent(new Event('input'));
+    const visible = [...document.querySelectorAll('.language-grid .choice')].filter(el => !el.hidden);
+    assert.equal(visible.length, 1);
+    assert.equal(visible[0].querySelector('input').value, 'japones');
+    assert.equal(document.querySelector('#url').textContent, originalUrl);
+    search.value = 'no-existe';
+    search.dispatchEvent(new Event('input'));
+    assert.equal(document.querySelector('#language-empty').hidden, false);
+    search.value = '';
+    search.dispatchEvent(new Event('input'));
+    assert.equal(document.querySelectorAll('.language-grid .choice[hidden]').length, 0);
+    assert.equal(document.querySelector('#language-empty').hidden, true);
+  } finally { dom.window.close(); }
+});
+
+test('primera visita exige plataforma y adapta instalación sin inventar protocolos', async () => {
+  const dom = setup();
+  try {
+    await new Promise(resolve => dom.window.addEventListener('load', resolve, { once: true }));
+    const { document, Event } = dom.window;
+    assert.equal(document.querySelector('#configuration-content').hidden, true);
+    assert.equal(document.querySelector('#platform-continue').disabled, true);
+    for (const platform of ['aiostreams', 'nuvio', 'skystream', 'wuplay', 'stremio']) {
+      const radio = document.querySelector(`[name="platform"][value="${platform}"]`);
+      radio.checked = true;
+      radio.dispatchEvent(new Event('change', { bubbles: true }));
+      document.querySelector('#platform-continue').click();
+      assert.equal(document.querySelector('#configuration-content').hidden, false);
+      assert.equal(document.querySelector('#platform-gate').hidden, true);
+      assert.equal(document.querySelector('#install').hidden, platform !== 'stremio');
+      assert.equal(dom.window.localStorage.getItem('torrent-pro-platform'), platform);
+      assert.match(document.querySelector('#url').textContent, /^https:\/\/example.com\//);
+      document.querySelector('#change-platform').click();
+      assert.equal(document.querySelector('#configuration-content').hidden, true);
+    }
+  } finally { dom.window.close(); }
+});
+
+test('idiomas de página traducen interfaz sin modificar filtros y permiten volver a español', async () => {
+  const dom = setup();
+  try {
+    await new Promise(resolve => dom.window.addEventListener('load', resolve, { once: true }));
+    const { document, Event } = dom.window;
+    const originalUrl = document.querySelector('#url').textContent;
+    const select = document.querySelector('#page-language');
+    for (const [locale, heading] of [['en', 'Your region'], ['pt', 'Sua região'], ['fr', 'Votre région'], ['es', 'Tu región']]) {
+      select.value = locale;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      assert.equal(document.documentElement.lang, locale);
+      assert.equal(document.querySelector('#region-title').textContent, heading);
+      assert.equal(document.querySelector('#url').textContent, originalUrl);
+      assert.equal(document.querySelector('#region').value, 'NI');
+      assert.equal(dom.window.localStorage.getItem('torrent-pro-ui-locale'), locale);
+    }
+    assert.equal(document.querySelector('[name="languages"][value="japones"]').closest('label').querySelector('strong').textContent, '日本語 · Japonés');
+  } finally { dom.window.close(); }
+});
+
+test('seis diseños se aplican sin alterar el manifiesto ni los filtros', () => {
+  const dom = setup();
+  try {
+    const { document, Event } = dom.window;
+    const originalUrl = document.querySelector('#url').textContent;
+    assert.equal(document.querySelectorAll('[name="page-theme"]').length, 6);
+    for (const theme of ['cinema', 'ocean', 'forest', 'paper', 'terminal', 'outline']) {
+      const input = document.querySelector(`[name="page-theme"][value="${theme}"]`);
+      input.checked = true;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      assert.equal(document.documentElement.dataset.theme, theme);
+      assert.equal(dom.window.localStorage.getItem('torrent-pro-page-theme'), theme);
+      assert.equal(document.querySelector('#url').textContent, originalUrl);
+      assert.equal(document.querySelector('#region').value, 'NI');
+    }
+  } finally { dom.window.close(); }
+});
+
+test('diseño guardado se restaura y valores desconocidos usan Outline', () => {
+  for (const [saved, expected] of [['paper', 'paper'], ['invalid', 'outline']]) {
+    const dom = new JSDOM(html, {
+      url: 'https://example.com/configure', runScripts: 'dangerously',
+      beforeParse(window) { window.localStorage.setItem('torrent-pro-page-theme', saved); }
+    });
+    try {
+      assert.equal(dom.window.document.documentElement.dataset.theme, expected);
+      assert.equal(dom.window.document.querySelector('[name="page-theme"]:checked').value, expected);
+    } finally { dom.window.close(); }
+  }
+});
+
+test('Signature cambia vista previa y se conserva al reabrir el enlace', () => {
+  const dom = setup();
+  let restored;
+  try {
+    const { document, Event } = dom.window;
+    const style = document.querySelector('#stream-style');
+    style.value = 'signature';
+    style.dispatchEvent(new Event('change', { bubbles: true }));
+    assert.match(document.querySelector('#stream-preview-name').textContent, /Signature/);
+    const url = document.querySelector('#url').textContent;
+    const token = new URL(url).pathname.split('/')[1];
+    assert.equal(JSON.parse(Buffer.from(token, 'base64url')).streamStyle, 'signature');
+    restored = new JSDOM(html, { url: url.replace('manifest.json', 'configure'), runScripts: 'dangerously' });
+    assert.equal(restored.window.document.querySelector('#stream-style').value, 'signature');
+    style.value = 'classic';
+    style.dispatchEvent(new Event('change', { bubbles: true }));
+    const classicToken = new URL(document.querySelector('#url').textContent).pathname.split('/')[1];
+    assert.equal(JSON.parse(Buffer.from(classicToken, 'base64url')).streamStyle, undefined);
+  } finally { restored?.window.close(); dom.window.close(); }
+});
+
+test('atajos de audio simplifican selección y búsqueda abre opciones manuales', () => {
+  const dom = setup();
+  try {
+    const { document, Event } = dom.window;
+    assert.equal(document.querySelector('#manual-languages').open, false);
+    document.querySelector('[data-audio-preset="latino"]').click();
+    assert.deepEqual([...document.querySelectorAll('[name="languages"]:checked')].map(el => el.value), ['latino']);
+    assert.equal(document.querySelector('[data-audio-preset="latino"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(document.querySelector('[data-audio-preset="all"]').getAttribute('aria-pressed'), 'false');
+    const search = document.querySelector('#language-search');
+    search.value = 'japones';
+    search.dispatchEvent(new Event('input'));
+    assert.equal(document.querySelector('#manual-languages').open, true);
+    assert.equal(document.querySelectorAll('[name="languages"]:checked').length, 1);
+    document.querySelector('[data-audio-preset="all"]').click();
+    assert.equal(document.querySelectorAll('[name="languages"]:checked').length, 31);
+  } finally { dom.window.close(); }
+});
+
+test('navegación apunta a secciones reales y resumen precede instalación', () => {
+  const dom = setup();
+  try {
+    const { document, Node } = dom.window;
+    for (const anchor of document.querySelectorAll('.config-navigation a, .mobile-install-bar a')) {
+      assert.ok(document.querySelector(anchor.getAttribute('href')));
+    }
+    const summary = document.querySelector('.summary-panel');
+    const installation = document.querySelector('#install-section');
+    assert.ok(summary.compareDocumentPosition(installation) & Node.DOCUMENT_POSITION_FOLLOWING);
+    assert.equal(document.querySelectorAll('#copy').length, 1);
+    assert.equal(document.querySelectorAll('#install').length, 1);
+  } finally { dom.window.close(); }
+});

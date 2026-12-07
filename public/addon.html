@@ -131,29 +131,69 @@
       *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
     }
   </style>
+  <link rel="stylesheet" href="/css/config.css">
 </head>
 <body>
+  <noscript><p>Activa JavaScript para configurar Torrent Pro. Enable JavaScript to configure Torrent Pro.</p></noscript>
   <main class="page">
     <div class="topbar">
       <img class="brand-icon" src="/images/torrent-pro-icon.png" alt="">
       <div class="brand-copy">
         <span class="brand-name">STREAMFLIX</span>
-        <span class="brand-sub">Configuración del addon para Stremio</span>
+        <span class="brand-sub">TU CENTRO DE CONFIGURACIÓN</span>
       </div>
+      <label class="locale-control"><span aria-hidden="true">◎</span><select id="page-language" aria-label="Idioma de la página"><option value="es">Español</option><option value="en">English</option><option value="pt">Português</option><option value="fr">Français</option></select></label>
+      <a class="top-link" href="#install-title">Ir a instalar <span aria-hidden="true">↗</span></a>
     </div>
 
+    <details class="appearance-panel panel">
+      <summary><span>Personaliza el diseño</span><span class="appearance-hint">6 estilos · Vista previa instantánea</span></summary>
+      <fieldset class="theme-options">
+        <legend class="sr-only">Diseño de la página</legend>
+        <label class="theme-choice"><input type="radio" name="page-theme" value="outline" checked><span class="theme-swatch swatch-outline" aria-hidden="true"></span><strong>Outline</strong><small>El original · Bordes sutiles</small></label>
+        <label class="theme-choice"><input type="radio" name="page-theme" value="cinema"><span class="theme-swatch swatch-cinema" aria-hidden="true"></span><strong>Cinema</strong><small>Negro y rojo · Cinematográfico</small></label>
+        <label class="theme-choice"><input type="radio" name="page-theme" value="ocean"><span class="theme-swatch swatch-ocean" aria-hidden="true"></span><strong>Ocean</strong><small>Azul profundo · Cristal</small></label>
+        <label class="theme-choice"><input type="radio" name="page-theme" value="forest"><span class="theme-swatch swatch-forest" aria-hidden="true"></span><strong>Forest</strong><small>Verde natural · Suave</small></label>
+        <label class="theme-choice"><input type="radio" name="page-theme" value="paper"><span class="theme-swatch swatch-paper" aria-hidden="true"></span><strong>Paper</strong><small>Claro · Estilo editorial</small></label>
+        <label class="theme-choice"><input type="radio" name="page-theme" value="terminal"><span class="theme-swatch swatch-terminal" aria-hidden="true"></span><strong>Terminal</strong><small>Monoespaciado · Compacto</small></label>
+      </fieldset>
+      <p class="section-help">Solo cambia esta página. No modifica el aspecto del addon en otras aplicaciones.</p>
+    </details>
+    <section class="platform-gate panel" id="platform-gate" aria-labelledby="platform-title">
+      <p class="eyebrow">EMPIEZA AQUÍ</p>
+      <h1 id="platform-title">¿Dónde vas a usar Torrent Pro?</h1>
+      <p class="hero-copy">Elige tu aplicación para ver las instrucciones de instalación. Puedes cambiarla después.</p>
+      <fieldset class="platform-options">
+        <legend class="sr-only">Plataforma de destino</legend>
+        <label class="choice"><input type="radio" name="platform" value="aiostreams"><span class="choice-copy"><strong>AIOStreams</strong><small>Addon personalizado</small></span></label>
+        <label class="choice"><input type="radio" name="platform" value="nuvio"><span class="choice-copy"><strong>Nuvio</strong><small>Enlace del manifiesto</small></span></label>
+        <label class="choice"><input type="radio" name="platform" value="skystream"><span class="choice-copy"><strong>SkyStream</strong><small>Importación manual</small></span></label>
+        <label class="choice"><input type="radio" name="platform" value="wuplay"><span class="choice-copy"><strong>WuPlay</strong><small>Importación manual</small></span></label>
+        <label class="choice"><input type="radio" name="platform" value="stremio"><span class="choice-copy"><strong>Stremio</strong><small>Instalación directa</small></span></label>
+      </fieldset>
+      <p class="section-help">La selección adapta las instrucciones; no añade funciones que tu aplicación no admita.</p>
+      <button class="button" type="button" id="platform-continue" disabled>Continuar a los ajustes</button>
+    </section>
+    <div id="configuration-content" hidden>
+    <div class="platform-current"><span id="current-platform"></span><button type="button" class="top-link" id="change-platform">Cambiar plataforma</button></div>
     <header class="hero">
       <div>
         <p class="eyebrow">Torrent Pro · Personalización</p>
-        <h1>Tu búsqueda,<br>como tú la quieres.</h1>
-        <p class="hero-copy">Elige idioma, calidad y límites. El servidor busca automáticamente en todas sus fuentes activas —incluido doblaje en castellano y latino— y crea un enlace listo para Stremio.</p>
+        <h1>Menos ruido.<br><span>Más a tu gusto.</span></h1>
+        <p class="hero-copy">Tu idioma. Tu calidad. Tus reglas. Ajusta Torrent Pro una vez y lleva tus preferencias a tu aplicación con un solo enlace.</p>
       </div>
       <div class="hero-chip"><span class="status-dot" aria-hidden="true"></span> Búsqueda automática en todas las fuentes</div>
     </header>
 
+    <nav class="config-navigation" aria-label="Secciones de configuración">
+      <a href="#region-section"><span aria-hidden="true">01</span> Preferencias</a>
+      <a href="#language-section"><span aria-hidden="true">02</span> Audio</a>
+      <a href="#style-section"><span aria-hidden="true">03</span> Estilo</a>
+      <a href="#install-section"><span aria-hidden="true">04</span> Instalar</a>
+    </nav>
     <form id="config" novalidate>
       <div class="layout">
-        <section class="panel" aria-labelledby="region-title">
+        <section class="panel" id="region-section" aria-labelledby="region-title">
           <div class="section-heading">
             <span class="step" aria-hidden="true">01</span>
             <div class="heading-copy">
@@ -201,13 +241,21 @@
           </div>
         </section>
 
-        <section class="panel panel--wide" aria-labelledby="language-title">
+
+
+        <section class="panel panel--wide" id="language-section" aria-labelledby="language-title">
           <div class="section-heading">
             <span class="step" aria-hidden="true">04</span>
             <div class="heading-copy">
               <h2 id="language-title">Idioma del audio</h2>
               <p class="section-help">Selecciona solo los idiomas que quieres ver. Un resultado con varios idiomas coincide si incluye al menos uno seleccionado.</p>
             </div>
+          </div>
+          <div class="audio-shortcuts" role="group" aria-label="Selección rápida de audio">
+            <button type="button" class="audio-shortcut" data-audio-preset="spanish">Español · todos</button>
+            <button type="button" class="audio-shortcut" data-audio-preset="latino">Español latino</button>
+            <button type="button" class="audio-shortcut" data-audio-preset="ingles">Inglés</button>
+            <button type="button" class="audio-shortcut" data-audio-preset="all">Todos los idiomas</button>
           </div>
           <div class="language-toolbar">
             <label class="toolbar-label" for="language-preset">Filtro rápido</label>
@@ -251,6 +299,13 @@
             </div>
             <span class="toolbar-hint">También puedes marcar varios idiomas abajo.</span>
           </div>
+          <div class="language-search-row">
+            <label class="language-search"><span aria-hidden="true">⌕</span><input type="search" id="language-search" placeholder="Buscar idioma…" aria-label="Buscar idioma"></label>
+            <span id="language-count" role="status" class="toolbar-hint"></span>
+          </div>
+          <p id="language-empty" class="section-help" hidden>No hay idiomas que coincidan. Prueba con otro nombre.</p>
+          <details class="manual-languages" id="manual-languages">
+          <summary>Elegir idiomas individualmente</summary>
           <fieldset class="choice-grid language-grid">
             <legend class="sr-only">Idiomas de audio permitidos</legend>
             <label class="choice"><input type="checkbox" name="languages" value="latino" checked><span class="choice-copy"><strong>Español latino</strong><small>Latino, LATAM, ES-LA</small></span></label>
@@ -285,17 +340,52 @@
             <label class="choice"><input type="checkbox" name="languages" value="hindi" checked><span class="choice-copy"><strong>हिन्दी · Hindi</strong><small>Hindi audio, HI, HIN</small></span></label>
             <label class="choice"><input type="checkbox" name="languages" value="unknown" checked><span class="choice-copy"><strong>Sin etiqueta</strong><small>El release no indica audio</small></span></label>
           </fieldset>
+          </details>
           <p class="language-note">El filtro usa etiquetas del release, no analiza el archivo. Las menciones de subtítulos no cuentan como idioma de audio. Los MP4 de Internet Archive no se filtran por idioma.</p>
         </section>
 
-        <section class="panel panel--wide install-panel" aria-labelledby="install-title">
+        <section class="panel panel--wide" id="style-section" aria-labelledby="stream-design-title">
+          <div class="section-heading"><span class="step" aria-hidden="true">✦</span><div class="heading-copy">
+            <h2 id="stream-design-title">El sello de Torrent Pro</h2>
+            <p class="section-help">Elige cómo se presentan los resultados. Es independiente del tema de esta página.</p>
+          </div></div>
+          <div class="signature-layout">
+            <div>
+              <label class="field-label" for="stream-style">Formato de resultados</label>
+              <div class="select-wrap"><select id="stream-style"><option value="classic">Clásico · Original</option><option value="signature">Signature · Diseño propio</option></select></div>
+              <p class="language-note">Signature separa título, audio y datos de la fuente. Solo muestra información disponible; no añade puntuaciones ni badges gráficos.</p>
+              <p class="language-note">Se aplica a torrents P2P. Los enlaces de vídeo directo mantienen su formato. La aplicación controla colores y tipografía.</p>
+            </div>
+            <div class="signature-preview" aria-label="Vista previa del formato">
+              <div class="signature-preview-top"><span>TORRENT PRO</span><span>VISTA PREVIA · EJEMPLO</span></div>
+              <p id="stream-preview-name">Torrent Pro</p>
+              <pre id="stream-preview-description"></pre>
+            </div>
+          </div>
+        </section>
+
+        <aside class="panel panel--wide summary-panel" aria-labelledby="summary-title">
+          <p class="eyebrow">Tu configuración · En directo</p>
+          <h2 id="summary-title">Todo en su sitio.</h2>
+          <p class="section-help">El enlace se actualiza al cambiar tus preferencias.</p>
+          <dl class="summary-list">
+            <div><dt>Región</dt><dd id="summary-region"></dd></div>
+            <div><dt>Calidades</dt><dd id="summary-quality"></dd></div>
+            <div><dt>Audio</dt><dd id="summary-language"></dd></div>
+            <div><dt>Resultados</dt><dd id="summary-results"></dd></div>
+          </dl>
+          <div class="notice"><span class="notice-icon" aria-hidden="true">↗</span><span>Todas las fuentes activas se consultan automáticamente. Tú solo eliges qué resultados recibir.</span></div>
+        </aside>
+
+        <section class="panel panel--wide install-panel" id="install-section" aria-labelledby="install-title">
           <div class="section-heading">
-            <span class="step" aria-hidden="true">04</span>
+            <span class="step" aria-hidden="true">05</span>
             <div class="heading-copy">
               <h2 id="install-title">Instalar en Stremio</h2>
               <p class="section-help">Genera el enlace y ábrelo en Stremio. Si cambias estos ajustes más tarde, vuelve a instalar el addon.</p>
             </div>
           </div>
+          <p class="notice" id="platform-instructions"></p>
           <p class="install-copy">Los ajustes de idioma, calidad, orden y límite se codifican en el enlace. No introduzcas claves ni información privada aquí.</p>
           <div class="buttons">
             <a class="button" id="install" href="#">Añadir a Stremio <span aria-hidden="true">&nbsp;↗</span></a>
@@ -307,9 +397,13 @@
         </section>
       </div>
     </form>
+    <div class="mobile-install-bar"><div><strong>Torrent Pro</strong><span>Tu enlace se actualiza automáticamente</span></div><a class="button" href="#install-section">Revisar e instalar <span aria-hidden="true">↗</span></a></div>
+    </div>
     <footer class="footer"><span>STREAMFLIX · TORRENT PRO</span><span>Las fuentes externas pueden cambiar o dejar de responder.</span></footer>
   </main>
 
+  <script src="/js/config-theme.js"></script>
+  <script src="/js/config-i18n.js"></script>
   <script>
     const form = document.querySelector('#config');
     const status = document.querySelector('#status');
@@ -320,7 +414,7 @@
     const regionSelect = document.querySelector('#region');
     const regionCodes = `AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW`.split(/\s+/);
     try {
-      const regionNames = new Intl.DisplayNames(['es'], { type: 'region' });
+      const regionNames = new Intl.DisplayNames([window.configI18n.locale], { type: 'region' });
       regionSelect.innerHTML = [...regionCodes].sort((a, b) => regionNames.of(a).localeCompare(regionNames.of(b), 'es')).map(code => `<option value="${code}">${regionNames.of(code)} (${code})</option>`).join('');
       regionSelect.value = 'NI';
     } catch { /* queda Nicaragua como opción segura en navegadores sin Intl.DisplayNames */ }
@@ -366,6 +460,7 @@
       try {
         const token = parts[0].replace(/-/g, '+').replace(/_/g, '/');
         const config = JSON.parse(atob(token + '='.repeat((4 - token.length % 4) % 4)));
+        if (['classic', 'signature'].includes(config.streamStyle)) document.querySelector('#stream-style').value = config.streamStyle;
         if (regionCodes.includes(config.region)) regionSelect.value = config.region;
         const savedLanguages = config.languages;
         const restoredLanguages = config.languageVersion === undefined && Array.isArray(savedLanguages) && savedLanguages.includes('portugues') && !savedLanguages.includes('portugues-br')
@@ -404,11 +499,27 @@
         sort: document.querySelector('#sort').value,
         limit: Number(document.querySelector('#limit').value)
       };
+      const style = document.querySelector('#stream-style').value;
+      if (style === 'signature') config.streamStyle = style;
+      document.querySelector('#stream-preview-name').textContent = style === 'signature' ? 'Torrent Pro · ✦ Signature · 1080p' : 'Torrent Pro';
+      document.querySelector('#stream-preview-description').textContent = style === 'signature'
+        ? 'Sintel (2010) 1080p\n🔊 🇲🇽 Latino\n💾 2.40 GiB  ·  🌱 125 seeders\n↳ Demo · P2P'
+        : 'Sintel (2010) 1080p\n🔊 🇲🇽 Latino  |  ⚡ Demo  |  👤 125  |  💾 2.40 GB';
       const valid = config.qualities.length && config.languages.length;
-      status.textContent = valid ? loadError : 'Elige al menos una calidad y un idioma.';
+      status.textContent = window.configI18n.t(valid ? loadError : 'Elige al menos una calidad y un idioma.');
       copy.disabled = !valid;
       install.setAttribute('aria-disabled', String(!valid));
       updatePresetState(config.languages);
+      for (const button of document.querySelectorAll('[data-audio-preset]')) {
+        const preset = languagePresets[button.dataset.audioPreset];
+        button.setAttribute('aria-pressed', String(preset.length === config.languages.length && preset.every(value => config.languages.includes(value))));
+      }
+      document.querySelector('#summary-region').textContent = regionSelect.selectedOptions[0]?.textContent || config.region;
+      document.querySelector('#summary-quality').textContent = config.qualities.map(q => q === 'other' ? window.configI18n.t('Otra') : q === '2160p' ? '4K' : q).join(' · ') || window.configI18n.t('Sin seleccionar');
+      document.querySelector('#summary-language').textContent = config.languages.length ? window.configI18n.t('{n} idiomas seleccionados').replace('{n}', config.languages.length) : window.configI18n.t('Sin seleccionar');
+      document.querySelector('#summary-results').textContent = `${config.limit} ${window.configI18n.t('máx.')} · ${window.configI18n.t(config.sort === 'seeders' ? 'Más seeders' : 'Mayor calidad')}`;
+      document.querySelector('#language-count').textContent = window.configI18n.t('{n} seleccionados').replace('{n}', config.languages.length);
+
       if (!valid) {
         display.textContent = '';
         install.removeAttribute('href');
@@ -431,12 +542,40 @@
     copy.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(display.textContent);
-        status.textContent = 'Enlace copiado.';
+        status.textContent = window.configI18n.t('Enlace copiado.');
       } catch {
-        status.textContent = 'No se pudo copiar; selecciona el enlace y cópialo manualmente.';
+        status.textContent = window.configI18n.t('No se pudo copiar; selecciona el enlace y cópialo manualmente.');
       }
+    });
+    for (const button of document.querySelectorAll('[data-audio-preset]')) button.addEventListener('click', () => {
+      const preset = document.querySelector('#language-preset');
+      preset.value = button.dataset.audioPreset;
+      preset.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const languageSearch = document.querySelector('#language-search');
+    languageSearch.addEventListener('input', () => {
+      const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+      const query = normalize(languageSearch.value);
+      if (query) document.querySelector('#manual-languages').open = true;
+      let visible = 0;
+      for (const choice of document.querySelectorAll('.language-grid .choice')) {
+        choice.hidden = !normalize(choice.textContent).includes(query);
+        if (!choice.hidden) visible++;
+      }
+      document.querySelector('#language-empty').hidden = visible > 0;
+    });
+    window.addEventListener('config-locale-change', () => {
+      const savedRegion = regionSelect.value;
+      try {
+        const names = new Intl.DisplayNames([window.configI18n.locale], { type: 'region' });
+        regionSelect.replaceChildren(...[...regionCodes].sort((a,b) => names.of(a).localeCompare(names.of(b), window.configI18n.locale)).map(code => new Option(`${names.of(code)} (${code})`, code)));
+        regionSelect.value = savedRegion;
+      } catch { /* Keep existing region options when Intl is unavailable. */ }
+      update();
+      languageSearch.dispatchEvent(new Event('input'));
     });
     update();
   </script>
+  <script src="/js/config-platform.js"></script>
 </body>
 </html>
