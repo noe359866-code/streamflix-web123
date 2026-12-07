@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -5,6 +6,14 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { JSDOM, VirtualConsole } from 'jsdom';
 import { parseTorrent } from '../addon/torrent-file.js';
 import { makeTorrent } from '../scripts/torrent-fixture.mjs';
+
+async function withLocalScripts(html) {
+  for (const file of ['config-theme.js', 'config-i18n.js', 'config-platform.js']) {
+    const source = await readFile(new URL(`../public/js/${file}`, import.meta.url), 'utf8');
+    html = html.replace(`<script src="/js/${file}"></script>`, () => `<script>${source}</script>`);
+  }
+  return html;
+}
 
 const mejorMovieHash = parseTorrent(makeTorrent({ name: 'Ejemplo (2020) [BluRay 1080p][Latino]', length: 2 * 1024 ** 3 })).infoHash;
 const divxMovieHash = parseTorrent(makeTorrent({ name: 'Ejemplo (2020) [Castellano].mkv', length: 1500 * 1024 ** 2 })).infoHash;
@@ -31,7 +40,7 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     const html = await (await fetch(`${origin}/configure`)).text();
     const errors = [];
     const console = new VirtualConsole(); console.on('jsdomError', err => errors.push(err));
-    dom = new JSDOM(html, { url: `${origin}/configure`, runScripts: 'dangerously', virtualConsole: console });
+    dom = new JSDOM(await withLocalScripts(html), { url: `${origin}/configure`, runScripts: 'dangerously', virtualConsole: console });
     const { document, Event } = dom.window;
     const change = (selector, prop, value) => { const el = document.querySelector(selector); el[prop] = value; el.dispatchEvent(new Event('change', { bubbles: true })); };
 
@@ -147,7 +156,7 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     assert.equal(latinoHashes.has('7777777777777777777777777777777777777777'), false, 'RuTor ruso/inglés no debe pasar el filtro latino');
 
     const configureUrl = manifestUrl.replace('/manifest.json', '/configure');
-    restored = new JSDOM(await (await fetch(configureUrl)).text(), { url: configureUrl, runScripts: 'dangerously', virtualConsole: console });
+    restored = new JSDOM(await withLocalScripts(await (await fetch(configureUrl)).text()), { url: configureUrl, runScripts: 'dangerously', virtualConsole: console });
     assert.equal(restored.window.document.querySelector('[name="languages"][value="latino"]').checked, true);
     assert.equal(restored.window.document.querySelector('[name="languages"][value="ingles"]').checked, false);
     assert.equal(restored.window.document.querySelector('#limit').value, '20');
@@ -158,7 +167,7 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     const legacyToken = Buffer.from(JSON.stringify(legacyConfig)).toString('base64url');
     const legacyPtToken = Buffer.from(JSON.stringify({ ...legacyConfig, languages: ['portugues'], languageVersion: undefined })).toString('base64url');
     const legacyUrl = `${origin}/${legacyPtToken}/configure`;
-    legacy = new JSDOM(await (await fetch(legacyUrl)).text(), { url: legacyUrl, runScripts: 'dangerously', virtualConsole: console });
+    legacy = new JSDOM(await withLocalScripts(await (await fetch(legacyUrl)).text()), { url: legacyUrl, runScripts: 'dangerously', virtualConsole: console });
     assert.equal(legacy.window.document.querySelector('[name="languages"][value="portugues"]').checked, true);
     assert.equal(legacy.window.document.querySelector('[name="languages"][value="portugues-br"]').checked, true);
     const migratedToken = new URL(legacy.window.document.querySelector('#url').textContent).pathname.split('/')[1];
