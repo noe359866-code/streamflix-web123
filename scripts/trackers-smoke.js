@@ -58,6 +58,26 @@ const cases = [
       const episodes = items.filter(item => /\bS\d{1,2}[\s._-]*E\d{1,3}\b/i.test(item.name));
       return `items ${items.length}; con episodio ${episodes.length}; con magnet ${items.filter(item => /^magnet:\?xt=urn:btih:/.test(item.magnet || '')).length}; muestra ${episodes.slice(0, 2).map(item => item.name).join(' | ') || 'ninguna'}`;
     }
+  },
+  {
+    name: 'dontorrent',
+    module: '../addon/dontorrent.js',
+    // Su buscador exige POST y la descarga un reto SHA-256: se valida búsqueda, ficha y reto (sin bajar el .torrent).
+    probe: async query => {
+      const { buscarDonTorrent, parseDonTorrentFicha, resolucionPow } = await import('../addon/dontorrent.js');
+      const base = 'https://dontorrent.bargains';
+      const filas = await buscarDonTorrent(fetch, base, query);
+      const primera = filas[0];
+      let fichaInfo = 'sin ficha';
+      if (primera) {
+        const res = await fetch(primera.url, { headers: { Accept: 'text/html', 'User-Agent': 'StreamFlix/1.0 (Torrent Pro Stremio addon)' }, signal: AbortSignal.timeout(20000) });
+        const ficha = parseDonTorrentFicha(await res.text(), primera.url);
+        const descarga = ficha.sueltos[0] || ficha.porEpisodio[0];
+        const reto = resolucionPow('reto-de-prueba', 2);
+        fichaInfo = `HTTP ${res.status}; año ${ficha.year || '?'}; formato ${ficha.quality || '?'}; enlaces ${ficha.sueltos.length + ficha.porEpisodio.length}; ${descarga ? `content-id ${descarga.contentId}` : 'sin enlace'}; pow ${reto === null ? 'falla' : 'ok'}`;
+      }
+      return `búsqueda ${filas.length} filas (${filas.map(f => f.category).join('/') || 'ninguna'}); ${fichaInfo}; muestra ${primera?.title || 'ninguna'}`;
+    }
   }
 ];
 

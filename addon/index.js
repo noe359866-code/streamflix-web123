@@ -37,7 +37,7 @@ export {
 } from './spanish.js';
 
 const manifest = {
-  id: 'org.streamflix.torrents', version: '1.10.0', name: 'Torrent Pro',
+  id: 'org.streamflix.torrents', version: '1.11.0', name: 'Torrent Pro',
   description: 'Catálogos por plataforma y región, torrents en varios idiomas y MP4 de Internet Archive.',
   behaviorHints: { configurable: true, p2p: true },
   // El manifiesto estático ya declara las listas sin clave; el servidor añade las de plataforma.
@@ -154,7 +154,7 @@ export const defaults = {
     'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents',
     'yourbittorrent', 'torrentfunk', 'torrentela', 'rutor',
     'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip', 'animegarden', 'tsukihime', 'youplex',
-    'torrentby', 'torrent9', 'uindex', 'rutrackerru', 'torlock', 'rargb', 'showrss', 'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
+    'torrentby', 'torrent9', 'uindex', 'rutrackerru', 'torlock', 'rargb', 'showrss', 'mejortorrent', 'dontorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
   ],
   languages: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino',
     'turco', 'arabe', 'polaco', 'hungaro', 'tailandes', 'holandes', 'sueco', 'danes', 'noruego',
@@ -2158,6 +2158,7 @@ async function sources(fetcher, type, imdb, meta, season, episode, config, repor
       return fetcher === fetch ? showRssGate('all', task) : task();
     },
     mejortorrent: () => spanishItems('mejortorrent'),
+    dontorrent: () => spanishItems('dontorrent'),
     divxtotal: () => spanishItems('divxtotal'),
     elitetorrent: () => spanishItems('elitetorrent'),
     hacktorrent: () => spanishItems('hacktorrent'),
