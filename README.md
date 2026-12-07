@@ -27,6 +27,28 @@ Solo se incluyen proveedores que pasaron la prueba del 23 de noviembre de 2026: 
 
 ### Proveedores descartados al buscar fuentes nuevas (dic. 2026)
 
+#### Turquía
+
+Las webs turcas de referencia son **trackers privados con invitación o solicitud**, así que no sirven para un addon público (no se puede automatizar el acceso ni depende de una cuenta del usuario):
+
+| Fuente | Tipo | Estado |
+| --- | --- | --- |
+| BiTTuRK (`bitturk.net`) | Privado, invitación | Activo, vetado: sin acceso público |
+| Turktorrent (`turktorrent.us`) | Privado, invitación | Activo, vetado |
+| HDTurk (`hdturk.club`) | Privado, invitación | Activo, vetado |
+| TurkSeed (`turkseed.com`) | Privado, invitación/solicitud | Activo (`trendfilm.net` redirige aquí), vetado |
+| TOrrent-tuRK (`torrent-turk.de`) | Privado, invitación | Activo, vetado |
+| TorrentMafya (`torrentmafya.org`) | Antiguo público | **Muerto**: el dominio es hoy un casino indonesio |
+| FilmTorrentIndir | Antiguo público | **Muerto**: no responde |
+| TorrentHane | Antiguo público | **Muerto**: no responde |
+| TorrentOyunIndir | Público | Solo **juegos**, no películas ni series |
+
+Lo que sí hay en abierto es **streaming en turco** (hdfilmcehennemi, dizipal, filmekseni, siyahfilm…): funcionan con su propia web y no ofrecen API por IMDb/TMDb, sino reproductores propios con varios hosts. Integrarlos exigiría imitar su reproductor y quedan fuera del alcance del addon de torrents; además, el reproductor web que ya incluye el proyecto está pensado para *spanish* y no para doblaje turco.
+
+**Conclusión técnica:** el contenido turco no vive en trackers públicos. Knaben (ya integrado) solo indexa trackers públicos, y una búsqueda real de `turkce dublaj` devuelve **4 resultados de 2009-2011 con 0 seeders**. Las películas turcas sí aparecen en YTS (`Bildigin Gibi Degil`, 2024) y los releases `MULTI`/`MULTi14` pueden llevar pista turca, pero nada de eso lo aporta una «fuente turca»: ya se consulta hoy.
+
+**Otros candidatos ya investigados:**
+
 - **MagnetDL**: el dominio murió el 11-11-2026 y redirige a un clon sin API de búsqueda. No se reintenta.
 - **AniDex**: la tabla de resultados tiene la estructura conocida (magnet + seeds en `td`), pero `anidex.info` y su espejo `.moe` devuelven HTTP 500 tras el cortafuegos de la web desde este entorno. Queda pendiente de verificar antes de integrarlo.
 - **GranTorrent** (`grantorrent.foo`): está viva y tiene búsqueda WordPress (`?s=`), pero sus descargas pasan por un dominio externo ofuscado con doble base64 + ROT13. Se puede descifrar, pero depende de un tercero que cambia a menudo: demasiado frágil frente a las fuentes directas. Descartado por ahora.
