@@ -64,7 +64,7 @@ addon/
   common.js           Normalización, magnets, trackers y limitador con caché
   spanish.js          Proveedores en castellano/latino (MejorTorrent, DivxTotal, EliteTorrent, HackTorrent, Pelispanda, PasateaTorrent) y AKA de IMDb
   torrent-file.js     Decodificador bencode acotado, infoHash SHA-1 y fileIdx en packs
-  torrentclaw.js      API de TorrentClaw: búsqueda por IMDb, audio TrueSpec y fileIdx en packs
+  torrentby.js        Buscador de torrent.by: magnets, tamaño, seeders y filtros de pack
 server.js             Servidor HTTP sin dependencias (SPA, addon Stremio y proxy Cinemeta)
 ```
 
@@ -90,20 +90,19 @@ Torrent Pro (`org.streamflix.torrents`, manifiesto `1.7.0`) entrega **torrents c
 ### Sin selector de proveedores
 
 - **El usuario nunca elige proveedores y no se muestran en `/configure`.** La página permite ajustar calidad, orden y límite, e idiomas de audio (con filtros rápidos como latino, castellano o español en general).
-- **Fuentes públicas siempre activas (35 proveedores de torrents):** Knaben, Black Hole Bay, Torrents-CSV, ApiBay, **YTS**, **SolidTorrents**, **Bitsearch**, **Yggtorrent.my**, EZTV, TheRARBG (con espejo automático **TorrentGalaxy**), **BT4G**, **TorrentDownload**, **TorrentDownloads**, **LimeTorrents**, **YourBittorrent**, **TorrentFunk**, **Torrentela**, **RuTor**, Nyaa, nekoBT, **AnimeTosho**, **SubsPlease**, TokyoTosho, **AniRena**, **ACG.RIP**, **AnimeGarden**, **Tsukihime**, **Youplex**, **TorrentClaw** (con clave, ver abajo), **MejorTorrent**, **DivxTotal**, **EliteTorrent**, **HackTorrent**, **Pelispanda** y **PasateaTorrent**. Se consultan en paralelo; si una falla o no responde, las demás siguen entregando resultados.
+- **Fuentes públicas siempre activas (35 proveedores de torrents):** Knaben, Black Hole Bay, Torrents-CSV, ApiBay, **YTS**, **SolidTorrents**, **Bitsearch**, **Yggtorrent.my**, EZTV, TheRARBG (con espejo automático **TorrentGalaxy**), **BT4G**, **TorrentDownload**, **TorrentDownloads**, **LimeTorrents**, **YourBittorrent**, **TorrentFunk**, **Torrentela**, **RuTor**, Nyaa, nekoBT, **AnimeTosho**, **SubsPlease**, TokyoTosho, **AniRena**, **ACG.RIP**, **AnimeGarden**, **Tsukihime**, **Youplex**, **torrent.by**, **MejorTorrent**, **DivxTotal**, **EliteTorrent**, **HackTorrent**, **Pelispanda** y **PasateaTorrent**. Se consultan en paralelo; si una falla o no responde, las demás siguen entregando resultados.
 - **Catálogos por plataforma y país:** define `TMDB_API_KEY` (o `TMDB_READ_ACCESS_TOKEN`) como variable privada de Render. `/configure` deja elegir entre 249 códigos de país/región; el manifiesto presenta catálogos de películas y series de las plataformas principales (Netflix, Prime Video, Disney+, Max, HBO Max, Apple TV+, Paramount+, Crunchyroll y servicios regionales como Claro video, ViX o Globoplay) disponibles en ese país. Los resultados se convierten a IDs IMDb para conservar la compatibilidad de reproducción de Stremio. Los resultados de catálogo se cachean por 15 minutos.
 - **Fuentes activadas por el servidor:** si defines `TORZNAB_URL` (con `TORZNAB_API_KEY` opcional) se suma tu endpoint **Torznab**. Las claves y URLs privadas permanecen en el servidor y nunca se codifican en el enlace de Stremio.
 - **Compatibilidad con enlaces antiguos:** los tokens anteriores que incluyan campos de selección de proveedores o reproducción siguen siendo aceptados; esos campos se ignoran y se usan las fuentes actuales del servidor.
 
-### TorrentClaw
+### torrent.by
 
-[TorrentClaw](https://torrentclaw.com/api/docs) agrega más de 30 indexadores internacionales (YTS, EZTV, Knaben, Prowlarr, Bitmagnet, Torrentio, Torrents-CSV, DonTorrent, PelisPanda, DivxTotal…) con metadatos TMDB, puntuación de calidad 0-100 y análisis TrueSpec del archivo real (códec, resolución, HDR, pistas de audio y subtítulos). Se integra contra su API pública `/api/v1/search` mediante búsqueda exacta por `imdbid`, así que solo se aceptan fichas cuyo IMDb coincide con el pedido; no se compara el título y no se inventan seeders ni idiomas.
+[torrent.by](https://torrent.by) es un tracker ruso público con magnets visibles en todas sus listas y sin registro. Se integra por su buscador de fichas:
 
-- **Requiere `TORRENTCLAW_API_KEY`** (clave gratuita de `https://torrentclaw.com/profile?tab=apikey`). Sin clave la API devuelve la ficha pero omite `infoHash`, magnet y `.torrent`, de modo que la fuente no aporta streams útiles: en ese caso el addon **no la consulta**. La clave permanece en el servidor, nunca se codifica en el enlace de Stremio ni se muestra en `/configure`.
-- **User-Agent obligatorio:** el servicio rechaza con 403 a los clientes HTTP genéricos; las peticiones envían `StreamFlix/1.0 (Torrent Pro Stremio addon)`.
-- **Películas y series:** en series se filtra por `season` y se exige `episode` idéntico. Los **packs de temporada** (`episode: null`) solo se aceptan si `packEpisodes` incluye el episodio pedido; entonces se descarga como máximo dos `.torrent` de `/api/v1/torrent/{infoHash}` (máx. 4 MiB, misma caché que el resto de fuentes) y se fija `fileIdx` con `selectVideoFile`, rechazando packs ambiguos.
-- **Idioma de audio:** se combina `languages` del indexador con las pistas de `trueSpec.audioTracks`; los subtítulos nunca cuentan como doblaje (`es-419` → Latino, `es-ES` → Castellano).
-- **Límites:** caché de 20 minutos (5 si está vacía), separación mínima de 1 segundo y respeto del `Retry-After` por parte del limitador común. Los endpoints anónimos tienen cuotas bajas por IP; con clave las cuotas son por clave. Si la API falla o responde 429, las demás fuentes siguen funcionando.
+- **Búsqueda real:** `GET /search/?search=<título>` con el título limpio y, en películas, el año (`Clayface 2026`). En series se consulta solo el título y el episodio se filtra después. Los resultados se leen de la tabla de fichas: título, magnet con `infoHash`, tamaño, seeders/leechers y los trackers del propio magnet (más los públicos de siempre). No se usan `/rss.xml` (solo lista las últimas subidas, sin filtro) ni `/d/` (descarga de `.torrent`, que `robots.txt` reserva y aquí no se toca).
+- **Filtros:** pasan por los filtros generales (título, año, episodio, calidad e idioma) más la validación de packs: se acepta un pack cuando su propia cabecera declara el episodio pedido (`[02x01 их 10]`, `[01-04 из 04]`, `[S02]` con episodios) y se rechazan las fichas de otra temporada o de episodios vecinos. Los packs multi-episodio sin episodio identificable no se ofrecen, igual que en el resto de fuentes.
+- **Idioma:** el tracker publica el doblaje ruso como `| D` (y `MVO`/`DVO`), que se anuncia como **Ruso**; `| Sub` o `| P` no se cuentan como idioma. No se inventan seeders.
+- **Límites:** navegación HTML, no API: caché de 20 minutos (5 si está vacía), separación mínima de 2 segundos entre consultas y timeout de 8 s. Si el sitio responde con un reto anti-bot o no responde, las demás fuentes siguen funcionando.
 
 ### Yggtorrent.my
 
