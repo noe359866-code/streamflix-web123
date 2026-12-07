@@ -242,9 +242,10 @@ test('api/index.js atiende health, manifest, catalog, stream y proxy Cinemeta vÃ
       streamCalls.push(String(url));
       return { ok: false, status: 404, json: async () => ({}), text: async () => '' };
     });
-    assert.equal(streamRes.status, 200);
-    assert.equal(streamRes.headers['cache-control'], 'public, max-age=0, s-maxage=60, stale-while-revalidate=120');
-    assert.deepEqual(streamRes.json(), { streams: [] });
+    assert.equal(streamRes.status, 503);
+    assert.equal(streamRes.headers['cache-control'], 'no-store');
+    assert.deepEqual(streamRes.json().streams, []);
+    assert.equal(streamRes.json().code, 'SOURCES_UNAVAILABLE');
     assert.equal(streamCalls.some(u => u.includes('themoviedb.org')), false);
   } finally {
     if (oldTmdb === undefined) delete process.env.TMDB_API_KEY;
@@ -273,9 +274,9 @@ test('coalesces 5,000 identical stream requests into one upstream lookup per war
 
     assert.equal(upstreamCalls, 1);
     assert.equal(results.length, 5_000);
-    assert.ok(results.every(res => res.status === 200));
-    assert.ok(results.every(res => JSON.stringify(res.json()) === '{"streams":[]}'));
-    assert.ok(results.every(res => res.headers['cache-control'] === 'public, max-age=0, s-maxage=60, stale-while-revalidate=120'));
+    assert.ok(results.every(res => res.status === 503));
+    assert.ok(results.every(res => res.json().code === 'SOURCES_UNAVAILABLE'));
+    assert.ok(results.every(res => res.headers['cache-control'] === 'no-store'));
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -337,8 +338,8 @@ test('shares Cinemeta metadata lookups across different addon configurations', a
     }));
 
     assert.equal(upstreamCalls, 1);
-    assert.ok(responses.every(res => res.status === 200));
-    assert.ok(responses.every(res => JSON.stringify(res.json()) === '{"streams":[]}'));
+    assert.ok(responses.every(res => res.status === 503));
+    assert.ok(responses.every(res => res.json().code === 'SOURCES_UNAVAILABLE'));
   } finally {
     globalThis.fetch = originalFetch;
   }

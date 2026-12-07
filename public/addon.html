@@ -132,6 +132,7 @@
     }
   </style>
   <link rel="stylesheet" href="/css/config.css">
+  <link rel="stylesheet" href="/css/config-cinema.css">
   <!-- Vercel Web Analytics para HTML estático: habilitar en el dashboard del proyecto. -->
   <script>
     window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
@@ -155,7 +156,7 @@
       <summary><span>Personaliza el diseño</span><span class="appearance-hint">6 estilos · Vista previa instantánea</span></summary>
       <fieldset class="theme-options">
         <legend class="sr-only">Diseño de la página</legend>
-        <label class="theme-choice"><input type="radio" name="page-theme" value="outline" checked><span class="theme-swatch swatch-outline" aria-hidden="true"></span><strong>Outline</strong><small>El original · Bordes sutiles</small></label>
+        <label class="theme-choice"><input type="radio" name="page-theme" value="outline" checked><span class="theme-swatch swatch-outline" aria-hidden="true"></span><strong>Outline</strong><small>Oscuro · Estilo TV</small></label>
         <label class="theme-choice"><input type="radio" name="page-theme" value="cinema"><span class="theme-swatch swatch-cinema" aria-hidden="true"></span><strong>Cinema</strong><small>Negro y rojo · Cinematográfico</small></label>
         <label class="theme-choice"><input type="radio" name="page-theme" value="ocean"><span class="theme-swatch swatch-ocean" aria-hidden="true"></span><strong>Ocean</strong><small>Azul profundo · Cristal</small></label>
         <label class="theme-choice"><input type="radio" name="page-theme" value="forest"><span class="theme-swatch swatch-forest" aria-hidden="true"></span><strong>Forest</strong><small>Verde natural · Suave</small></label>
@@ -165,6 +166,7 @@
       <p class="section-help">Solo cambia esta página. No modifica el aspecto del addon en otras aplicaciones.</p>
     </details>
     <section class="platform-gate panel" id="platform-gate" aria-labelledby="platform-title">
+      <div class="setup-emblem" aria-hidden="true"><svg viewBox="0 0 80 64" fill="none"><rect x="5" y="5" width="70" height="44" rx="9" stroke="currentColor" stroke-width="2"/><path d="m34 18 17 10-17 10V18Z" fill="currentColor"/><path d="M29 58h22M40 49v9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
       <p class="eyebrow">EMPIEZA AQUÍ</p>
       <h1 id="platform-title">¿Dónde vas a usar Torrent Pro?</h1>
       <p class="hero-copy">Elige tu aplicación para ver las instrucciones de instalación. Puedes cambiarla después.</p>
@@ -467,6 +469,11 @@
     </form>
     <div class="mobile-install-bar"><div><strong>Torrent Pro</strong><span>Tu enlace se actualiza automáticamente</span></div><a class="button" href="#install-section">Revisar e instalar <span aria-hidden="true">↗</span></a></div>
     </div>
+    <aside class="coffee-support" aria-labelledby="coffee-title">
+      <span class="coffee-icon" aria-hidden="true">☕</span>
+      <div class="coffee-copy"><h2 id="coffee-title">¿Te gusta Torrent Pro?</h2><p>Si quieres apoyar el proyecto, puedes invitarme un café. Es totalmente opcional.</p></div>
+      <a class="coffee-button" href="https://ko-fi.com/torrentpro" target="_blank" rel="noopener noreferrer"><span>Invítame un café</span><span aria-hidden="true">↗</span></a>
+    </aside>
     <footer class="footer"><span>STREAMFLIX · TORRENT PRO</span><span>Las fuentes externas pueden cambiar o dejar de responder.</span></footer>
   </main>
 
@@ -661,5 +668,6 @@
     update();
   </script>
   <script src="/js/config-platform.js"></script>
+  <script src="/js/config-navigation.js"></script>
 </body>
 </html>

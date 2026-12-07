@@ -1,6 +1,9 @@
 /* UI locale is independent from the release audio filters. No external translation service. */
 (() => {
   const rows = [
+    ['¿Te gusta Torrent Pro?', 'Enjoying Torrent Pro?', 'Gostou do Torrent Pro?', 'Vous aimez Torrent Pro ?'],
+    ['Si quieres apoyar el proyecto, puedes invitarme un café. Es totalmente opcional.', 'If you want to support the project, you can buy me a coffee. It is completely optional.', 'Se quiser apoiar o projeto, você pode me pagar um café. É totalmente opcional.', 'Si vous souhaitez soutenir le projet, vous pouvez m’offrir un café. C’est entièrement facultatif.'],
+    ['Invítame un café', 'Buy me a coffee', 'Me pague um café', 'Offrez-moi un café'],
     ['Secciones de configuración','Configuration sections','Seções de configuração','Sections de configuration'],
     ['Preferencias','Preferences','Preferências','Préférences'],
     ['Estilo','Style','Estilo','Style'],

@@ -6,7 +6,7 @@
     document.documentElement.dataset.theme = theme;
     document.querySelector(`[name="page-theme"][value="${theme}"]`).checked = true;
     document.querySelector('meta[name="theme-color"]').content = {
-      outline: '#0c0d10', cinema: '#110a0c', ocean: '#071927', forest: '#101b16', paper: '#f5f1e9', terminal: '#080c09'
+      outline: '#080808', cinema: '#110a0c', ocean: '#071927', forest: '#101b16', paper: '#f5f1e9', terminal: '#080c09'
     }[theme];
   };
   let saved = 'outline';

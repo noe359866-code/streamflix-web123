@@ -53,14 +53,14 @@ export function initials(name) {
 
 export function cardHTML(item, options = {}) {
   const favorite = isFavorite(item.id);
-  const image = posterUrl(item);
+  const image = options.landscape ? backdropUrl(item) : posterUrl(item);
   const year = yearOf(item);
   const genres = (item.genres || []).slice(0, 2).join(', ');
   const href = options.href || detailHref(item);
   const badge = options.badge || typeLabel(item.type);
 
   return `
-    <a class="card" href="${href}" aria-label="${esc(item.name)}">
+    <a class="card${options.landscape ? ' card-landscape' : ''}" href="${href}" aria-label="${esc(item.name)}">
       <div class="card-poster">
         ${image ? `<img src="${esc(image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()" />` : ''}
         <div class="card-fallback" aria-hidden="true"><span>${esc(initials(item.name))}</span></div>
@@ -134,12 +134,17 @@ export function toast(message, type = 'info') {
 /* ---------------- Modal ---------------- */
 
 let activeEscapeHandler = null;
+let previousFocus = null;
+let previousOverflow = null;
 
 export function openModal({ title = '', body = '', footer = '', onMount } = {}) {
   const root = document.getElementById('modal-root');
   if (!root) return;
 
   closeModal();
+  previousFocus = document.activeElement;
+  previousOverflow = document.body.style.overflow;
+  document.body.style.overflow = 'hidden';
   root.innerHTML = `
     <div class="modal-backdrop" data-close-modal>
       <div class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}">
@@ -160,15 +165,26 @@ export function openModal({ title = '', body = '', footer = '', onMount } = {}) 
 
   activeEscapeHandler = (event) => {
     if (event.key === 'Escape') closeModal();
+    if (event.key === 'Tab') {
+      const focusable = [...root.querySelectorAll('button, a[href], input, select, textarea, [tabindex="0"]')].filter(el => !el.disabled && !el.hidden && el.getClientRects().length);
+      const first = focusable[0], last = focusable[focusable.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !root.contains(document.activeElement))) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && (document.activeElement === last || !root.contains(document.activeElement))) { event.preventDefault(); first?.focus(); }
+    }
   };
   document.addEventListener('keydown', activeEscapeHandler);
 
   if (onMount) onMount(root.querySelector('.modal'));
+  root.querySelector('button, input, select, a[href]')?.focus();
 }
 
 export function closeModal() {
   const root = document.getElementById('modal-root');
   if (root) root.innerHTML = '';
+  if (previousOverflow !== null) document.body.style.overflow = previousOverflow;
+  previousOverflow = null;
+  if (previousFocus?.isConnected) previousFocus.focus();
+  previousFocus = null;
   if (activeEscapeHandler) {
     document.removeEventListener('keydown', activeEscapeHandler);
     activeEscapeHandler = null;

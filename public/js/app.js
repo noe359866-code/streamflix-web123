@@ -2,9 +2,12 @@
    StreamFlix — aplicación (router + vistas)
    ============================================================ */
 
+import { initCinema } from './cinema.js';
+
 import { getTopMovies, getTopSeries, searchAll, searchDemo, getMeta, getPlatformLists, getPlatformTitles } from './api.js';
 import { getProviders, buildUrl, isProviderCompatible } from './providers.js';
 import {
+  getProfiles, getActiveProfile, setActiveProfile, createProfile, removeContinueWatching,
   getFavorites,
   isFavorite,
   getPrefs,
@@ -45,6 +48,10 @@ init();
 
 function init() {
   bindSearch();
+  initCinema();
+  bindTVNavigation();
+  updateProfileButton();
+  document.getElementById('profile-btn')?.addEventListener('click', openProfiles);
   window.addEventListener('keydown', (event) => {
     const input = document.getElementById('search-input');
     const target = event.target;
@@ -125,9 +132,11 @@ async function route() {
 
 function setActiveNav(key) {
   const map = { pelicula: 'peliculas', serie: 'series' };
-  const active = map[key] || key;
+  const active = map[key] || key || 'home';
   document.querySelectorAll('[data-nav]').forEach((link) => {
     link.classList.toggle('active', link.dataset.nav === active);
+    if (link.dataset.nav === active) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
   });
 }
 
@@ -162,11 +171,13 @@ async function renderHome() {
   document.title = 'StreamFlix — Streaming en español sin anuncios';
   view.innerHTML = `<div class="skeleton hero-skel"></div>${skeletonGrid(10)}`;
 
+  const homeHash = location.hash;
   const [movies, series] = await Promise.all([getTopMovies(), getTopSeries()]);
+  if (location.hash !== homeHash) return;
   appState.movies = movies;
   appState.series = series;
 
-  const featured = movies.find((item) => item.background) || movies[0] || series[0];
+  const featured = movies.find((item) => item.id === 'tt0816692') || movies.find((item) => item.background) || movies[0] || series[0];
   const all = [...movies, ...series];
   const topRated = all
     .filter((item) => item.rating)
@@ -178,22 +189,57 @@ async function renderHome() {
     .slice(0, 14);
 
   view.innerHTML = `
-    ${featured ? heroHTML(featured) : ''}
+    <div class="home-heading"><div><span class="eyebrow">TU PRÓXIMA GRAN HISTORIA</span><h1>Ver ahora</h1></div><span class="home-note">El cine se vive aquí.</span></div>
+    <div id="featured-stage">${featured ? heroHTML(featured) : ''}</div>
+    <div class="featured-selector" aria-label="Seleccionar destacado">${[featured, ...series.slice(0, 2)].filter(Boolean).map((item, index) => `<button class="feature-dot ${index === 0 ? 'selected' : ''}" data-feature="${index}" aria-label="Ver destacado: ${esc(item.name)}" aria-pressed="${index === 0}"></button>`).join('')}</div>
     ${continueRowHTML()}
-    <section class="section">${sectionHead('Explora por plataforma', '#/plataformas')}<p class="muted">Descubre películas y series de Netflix, Prime Video y otras plataformas según tu país.</p></section>
+    <section class="section platform-section" aria-label="Explorar contenido"><div class="platform-strip">
+      <a href="#/plataformas" class="platform-tile platform-apple"><span>Plataformas</span><strong>Todo en un lugar.</strong><small>Explorar canales ↗</small></a>
+      <a href="#/peliculas" class="platform-tile"><span class="tile-symbol">◉</span><strong>Películas</strong><small>Una noche de cine</small></a>
+      <a href="#/series" class="platform-tile"><span class="tile-symbol">▤</span><strong>Series</strong><small>Un episodio más</small></a>
+      <a href="#/anime" class="platform-tile"><span class="tile-symbol">✦</span><strong>Anime</strong><small>Otros universos</small></a>
+      <a href="#/mi-lista" class="platform-tile"><span class="tile-symbol">＋</span><strong>Mi lista</strong><small>Tus próximos favoritos</small></a>
+    </div></section>
     <section class="section">
-      ${sectionHead('Películas destacadas', '#/peliculas')}
-      <div class="row">${movies.slice(0, 14).map(cardHTML).join('')}</div>
+      ${sectionHead('Una buena noche empieza aquí', '#/peliculas')}
+      <div class="row">${movies.slice(0, 14).map(item => cardHTML(item, { landscape: true })).join('')}</div>
     </section>
     <section class="section">
       ${sectionHead('Series destacadas', '#/series')}
-      <div class="row">${series.slice(0, 14).map(cardHTML).join('')}</div>
+      <div class="row">${series.slice(0, 14).map(item => cardHTML(item, { landscape: true })).join('')}</div>
     </section>
     ${recent.length ? `<section class="section">${sectionHead('Estrenos recientes', '#/peliculas')}<div class="row">${recent.map(cardHTML).join('')}</div></section>` : ''}
-    ${topRated.length ? `<section class="section">${sectionHead('Mejor valoradas', '#/peliculas')}<div class="row">${topRated.map(cardHTML).join('')}</div></section>` : ''}
+    ${topRated.length ? `<section class="section ranked-section"><div class="collection-kicker">LAS FAVORITAS DEL PÚBLICO</div>${sectionHead('Top 10 · Mejor valoradas', '#/peliculas')}<div class="row ranked-row">${topRated.slice(0, 10).map((item, index) => `<div class="ranked-item"><span class="rank-number" aria-hidden="true">${index + 1}</span>${cardHTML(item)}</div>`).join('')}</div></section>` : ''}
+    <section class="section discover-section"><div class="collection-kicker">ENCUENTRA TU MOMENTO</div>${sectionHead('¿Qué te apetece ver?', '')}
+      <div class="mood-filters" role="group" aria-label="Filtrar recomendaciones por género">
+        ${[['all','Para ti'],['action','Acción'],['drama','Drama'],['comedy','Comedia'],['sci-fi','Ciencia ficción'],['thriller','Suspenso']].map(([genre, label], i) => `<button class="mood-chip ${i === 0 ? 'active' : ''}" data-mood="${genre}" aria-pressed="${i === 0}">${label}</button>`).join('')}
+      </div><div id="mood-results" aria-live="polite"><div class="row">${all.slice(0, 10).map(item => cardHTML(item, { landscape: true })).join('')}</div></div>
+    </section>
+    <aside class="cinema-signoff"><span class="signoff-mark">▶</span><h2>Grandes historias.<br><span>En cualquier pantalla.</span></h2><p>Tu espacio para descubrir, guardar y volver a ver.</p><a href="#/mi-lista">Explora tu lista <span aria-hidden="true">↗</span></a></aside>
   `;
 
   bindFavButtons(view);
+  view.querySelectorAll('[data-mood]').forEach(button => button.addEventListener('click', () => {
+    view.querySelectorAll('[data-mood]').forEach(chip => {
+      chip.classList.toggle('active', chip === button);
+      chip.setAttribute('aria-pressed', String(chip === button));
+    });
+    const genre = button.dataset.mood;
+    const aliases = { action: ['action', 'acción'], drama: ['drama'], comedy: ['comedy', 'comedia'], 'sci-fi': ['sci-fi', 'science fiction', 'ciencia ficción'], thriller: ['thriller', 'suspenso'] };
+    const items = genre === 'all' ? all : all.filter(item => (item.genres || []).some(g => aliases[genre]?.includes(g.toLowerCase())));
+    document.getElementById('mood-results').innerHTML = items.length ? `<div class="row">${items.slice(0, 14).map(item => cardHTML(item, { landscape: true })).join('')}</div>` : '<p class="mood-empty">No hay títulos de este género en la selección actual. Prueba otro género o usa la búsqueda.</p>';
+    bindFavButtons(view);
+  }));
+  const highlights = [featured, ...series.slice(0, 2)].filter(Boolean);
+  view.querySelectorAll('[data-feature]').forEach(button => button.addEventListener('click', () => {
+    document.getElementById('featured-stage').innerHTML = heroHTML(highlights[Number(button.dataset.feature)]);
+    view.querySelectorAll('[data-feature]').forEach(dot => {
+      const selected = dot === button;
+      dot.classList.toggle('selected', selected);
+      dot.setAttribute('aria-pressed', String(selected));
+    });
+    bindFavButtons(view);
+  }));
 }
 
 function sectionHead(title, href) {
@@ -238,7 +284,7 @@ function heroHTML(item) {
         ${image ? `<img src="${esc(image)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()" />` : ''}
       </div>
       <div class="hero-content">
-        <span class="hero-kicker"><span class="dot"></span> Destacado · ${typeLabel(item.type)}</span>
+        <span class="hero-kicker"><span class="dot"></span> SELECCIÓN STREAMFLIX · ${typeLabel(item.type)}</span>
         <h1 class="hero-title">${esc(item.name)}</h1>
         <div class="hero-meta">
           ${yearOf(item) ? `<span class="chip">${esc(yearOf(item))}</span>` : ''}
@@ -288,29 +334,35 @@ async function renderCatalog(type) {
     <div id="catalog-grid">${skeletonGrid(14)}</div>
   `;
 
+  const catalogHash = location.hash;
   const items = type === 'movie' ? await getTopMovies() : await getTopSeries();
+  if (location.hash !== catalogHash) return;
   if (type === 'movie') appState.movies = items;
   else appState.series = items;
 
   const grid = document.getElementById('catalog-grid');
-  const draw = (list) => {
-    grid.innerHTML = list.length
-      ? `<div class="grid">${list.map(cardHTML).join('')}</div>`
-      : emptyHTML('Sin títulos', 'No hay contenido disponible en este momento.');
+  if (!grid) return;
+  const genres = [...new Set(items.flatMap(item => item.genres || []))].sort((a,b) => a.localeCompare(b, 'es'));
+  grid.insertAdjacentHTML('beforebegin', `<div class="catalog-filters"><label>Género<select id="catalog-genre"><option value="">Todos los géneros</option>${genres.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('')}</select></label><label>Década<select id="catalog-decade"><option value="">Todas las épocas</option>${[...new Set(items.map(item => Math.floor(Number(yearOf(item)) / 10) * 10).filter(Boolean))].sort((a,b) => b-a).map(y => `<option value="${y}">${y}–${y+9}</option>`).join('')}</select></label><button class="reset-filters" id="catalog-reset">Restablecer</button><span id="catalog-count" role="status"></span></div>`);
+  let sort = 'popular';
+  const draw = () => {
+    const genre = document.getElementById('catalog-genre').value;
+    const decade = document.getElementById('catalog-decade').value;
+    const list = items.filter(item => (!genre || item.genres?.includes(genre)) && (!decade || Math.floor(Number(yearOf(item)) / 10) * 10 === Number(decade)));
+    if (sort === 'rating') list.sort((a,b) => (b.rating || 0) - (a.rating || 0));
+    if (sort === 'new') list.sort((a,b) => Number(yearOf(b)) - Number(yearOf(a)));
+    document.getElementById('catalog-count').textContent = `${list.length} títulos`;
+    grid.innerHTML = list.length ? `<div class="grid">${list.map(cardHTML).join('')}</div>` : emptyHTML('No hay coincidencias', 'Prueba otro género o restablece los filtros.');
     bindFavButtons(grid);
   };
-
-  draw(items);
-
-  view.querySelectorAll('[data-sort]').forEach((button) => {
-    button.addEventListener('click', () => {
-      view.querySelectorAll('[data-sort]').forEach((other) => other.classList.toggle('active', other === button));
-      const sorted = [...items];
-      if (button.dataset.sort === 'rating') sorted.sort((a, b) => (b.rating || 0) - (a.rating || 0));
-      if (button.dataset.sort === 'new') sorted.sort((a, b) => Number(yearOf(b) || 0) - Number(yearOf(a) || 0));
-      draw(sorted);
-    });
-  });
+  ['catalog-genre', 'catalog-decade'].forEach(id => document.getElementById(id).addEventListener('change', draw));
+  document.getElementById('catalog-reset').addEventListener('click', () => { document.getElementById('catalog-genre').value = ''; document.getElementById('catalog-decade').value = ''; draw(); });
+  view.querySelectorAll('[data-sort]').forEach(button => button.addEventListener('click', () => {
+    sort = button.dataset.sort;
+    view.querySelectorAll('[data-sort]').forEach(other => { other.classList.toggle('active', other === button); other.setAttribute('aria-pressed', String(other === button)); });
+    draw();
+  }));
+  draw();
 }
 
 /* Catálogos por plataforma: la disponibilidad depende del país y de TMDb. */
@@ -1014,21 +1066,46 @@ function providerCardHTML(provider) {
    ============================================================ */
 
 function renderMyList() {
-  document.title = 'Mi lista — StreamFlix';
-  const favorites = getFavorites();
+  document.title = 'Mi biblioteca — StreamFlix';
+  view.innerHTML = `<div class="page-head"><div class="eyebrow">EL ESPACIO DE ${esc(getActiveProfile().name.toUpperCase())}</div><h1>Mi biblioteca</h1><p>Tus historias favoritas, a tu ritmo. Guardadas en este navegador.</p></div>
+    <div class="library-summary"><div><strong>${getFavorites().length}</strong><span>En Mi lista</span></div><div><strong>${getContinueWatching().length}</strong><span>Abiertos recientemente</span></div><div><strong>${esc(getActiveProfile().name)}</strong><span>Perfil local activo</span></div></div>
+    <div class="library-toolbar"><div class="mood-filters" role="group" aria-label="Sección de biblioteca"><button class="mood-chip active" data-library="saved" aria-pressed="true">Mi lista</button><button class="mood-chip" data-library="history" aria-pressed="false">Vistos recientemente</button></div><label class="library-filter">Mostrar <select id="library-type"><option value="all">Todo</option><option value="movie">Películas</option><option value="series">Series</option></select></label></div><div id="library-results" aria-live="polite"></div>`;
+  let tab = 'saved';
+  const draw = () => {
+    const type = document.getElementById('library-type').value;
+    const items = (tab === 'saved' ? getFavorites() : getContinueWatching()).filter(item => type === 'all' || item.type === type);
+    const results = document.getElementById('library-results');
+    results.innerHTML = items.length ? `<div class="grid">${items.map(item => tab === 'saved' ? cardHTML(item) : `<div class="history-item">${cardHTML(item)}<button class="history-remove" data-remove-history="${esc(item.id)}" data-type="${esc(item.type)}" aria-label="Quitar ${esc(item.name)} del historial">Quitar del historial ×</button></div>`).join('')}</div>` : emptyHTML(tab === 'saved' ? 'Aquí empieza tu próxima maratón' : 'Todavía no hay títulos recientes', tab === 'saved' ? 'Guarda títulos con el corazón para encontrarlos aquí.' : 'Los títulos que abras en el reproductor aparecerán aquí. No se registra el minuto de reproducción.', '<a class="btn btn-primary" href="#/peliculas">Explorar películas</a>');
+    bindFavButtons(results);
+    results.querySelectorAll('[data-remove-history]').forEach(button => button.addEventListener('click', () => { removeContinueWatching(button.dataset.removeHistory, button.dataset.type); draw(); }));
+  };
+  view.querySelectorAll('[data-library]').forEach(button => button.addEventListener('click', () => {
+    tab = button.dataset.library;
+    view.querySelectorAll('[data-library]').forEach(el => { el.classList.toggle('active', el === button); el.setAttribute('aria-pressed', String(el === button)); });
+    draw();
+  }));
+  document.getElementById('library-type').addEventListener('change', draw);
+  draw();
+}
 
-  view.innerHTML = `
-    <div class="page-head">
-      <div class="eyebrow">Tu selección</div>
-      <h1>Mi lista</h1>
-      <p>${favorites.length ? `${favorites.length} títulos guardados en este navegador.` : 'Aún no tienes títulos guardados.'}</p>
-    </div>
-    ${favorites.length
-      ? `<div class="grid">${favorites.map(cardHTML).join('')}</div>`
-      : emptyHTML('Tu lista está vacía', 'Marca con ♥ cualquier película o serie para verla aquí.')}
-  `;
+function updateProfileButton() {
+  const button = document.getElementById('profile-btn');
+  if (button) { button.textContent = getActiveProfile().name.slice(0, 1).toUpperCase(); button.setAttribute('aria-label', `Perfil: ${getActiveProfile().name}. Cambiar perfil`); }
+}
 
-  bindFavButtons(view);
+function openProfiles() {
+  const active = getActiveProfile();
+  openModal({ title: '¿Quién va a ver?', body: `<p class="profile-intro">Un espacio para cada quien.</p><div class="profile-grid">${getProfiles().map((profile, i) => `<button class="profile-choice ${profile.id === active.id ? 'selected' : ''}" data-profile="${esc(profile.id)}" aria-pressed="${profile.id === active.id}"><span class="profile-face face-${i}">${esc(profile.name.slice(0, 1).toUpperCase())}</span><strong>${esc(profile.name)}</strong><small>${profile.id === active.id ? 'Perfil activo' : 'Seleccionar'}</small></button>`).join('')}</div>${getProfiles().length < 5 ? '<form id="new-profile-form" class="new-profile-form"><label for="profile-name">Crear perfil</label><div><input id="profile-name" maxlength="24" required placeholder="Nombre del perfil" autocomplete="off"><button class="btn btn-primary" type="submit">Añadir</button></div></form>' : ''}<p class="profile-disclaimer">Perfiles locales · Hasta 5 perfiles. Las listas y el historial se guardan por separado en este navegador; no son cuentas en línea ni se sincronizan entre dispositivos.</p>`, onMount: modal => {
+    modal.querySelectorAll('[data-profile]').forEach(button => button.addEventListener('click', () => {
+      setActiveProfile(button.dataset.profile); updateProfileButton(); closeModal(); route(); toast(`Hola, ${getActiveProfile().name}`, 'success');
+    }));
+    modal.querySelector('form')?.addEventListener('submit', event => {
+      event.preventDefault();
+      const profile = createProfile(modal.querySelector('input').value);
+      if (!profile) return;
+      setActiveProfile(profile.id); updateProfileButton(); closeModal(); route(); toast('Perfil creado', 'success');
+    });
+  }});
 }
 
 /* ============================================================
@@ -1198,4 +1275,32 @@ function renderNotFound() {
     'El enlace no existe o el título ya no está disponible.',
     '<a class="btn btn-primary" href="#/">Volver al inicio</a>'
   );
+}
+
+/* Spatial focus navigation for TV remotes; native text editing is untouched. */
+function bindTVNavigation() {
+  document.addEventListener('keydown', event => {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key) || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.target.closest?.('input, textarea, select, [contenteditable="true"], video')) return;
+    const modal = document.querySelector('.modal');
+    const scope = modal || document;
+    const elements = [...scope.querySelectorAll('a[href], button:not(:disabled), input, select')].filter(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+    const current = document.activeElement;
+    if (!elements.includes(current)) { elements[0]?.focus(); event.preventDefault(); return; }
+    const rect = current.getBoundingClientRect();
+    const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+    const horizontal = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
+    const sign = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
+    let best, score = Infinity;
+    for (const el of elements) {
+      if (el === current || current.contains(el)) continue;
+      const r = el.getBoundingClientRect();
+      const dx = r.left + r.width / 2 - x, dy = r.top + r.height / 2 - y;
+      const forward = (horizontal ? dx : dy) * sign;
+      if (forward < 4) continue;
+      const distance = forward + Math.abs(horizontal ? dy : dx) * 3;
+      if (distance < score) { best = el; score = distance; }
+    }
+    if (best) { event.preventDefault(); best.focus({ preventScroll: true }); best.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); }
+  });
 }

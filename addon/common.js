@@ -1,3 +1,4 @@
+import { AddonError } from './errors.js';
 export const PUBLIC_TRACKERS = [
   'udp://tracker.opentrackr.org:1337/announce',
   'udp://open.stealth.si:80/announce',
@@ -157,7 +158,7 @@ export function parseSize(value) {
 }
 
 // Caché + coalescing + límite por proceso: solo se usa con el fetch real en producción (Render comparte IP entre usuarios).
-export function createRequestGate({ ttlMs, emptyTtlMs = ttlMs, maxEntries = 200, minIntervalMs = 0, hourlyCap = Infinity, windowMs = 3_600_000 }) {
+export function createRequestGate({ ttlMs, emptyTtlMs = ttlMs, maxEntries = 200, minIntervalMs = 0, hourlyCap = Infinity, windowMs = 3_600_000, propagateErrors = false }) {
   const cache = new Map();
   const inflight = new Map();
   const stamps = [];
@@ -188,11 +189,15 @@ export function createRequestGate({ ttlMs, emptyTtlMs = ttlMs, maxEntries = 200,
     if (inflight.has(key)) return inflight.get(key);
     const pending = (async () => {
       try {
-        if (!(await acquire())) return [];
+        if (!(await acquire())) {
+          if (propagateErrors) throw new AddonError('RATE_LIMITED', 'Límite temporal de consultas alcanzado.', 503);
+          return [];
+        }
         const value = await task();
         store(key, value, value.length ? ttlMs : emptyTtlMs);
         return value;
-      } catch {
+      } catch (error) {
+        if (propagateErrors) throw error;
         store(key, [], Math.min(emptyTtlMs, 60_000));
         return [];
       } finally {

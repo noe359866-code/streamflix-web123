@@ -224,3 +224,15 @@ Los filtros de idioma y calidad afectan a los torrents; el audio y la calidad de
 `npm test` ejecuta las pruebas unitarias y de extremo a extremo con respuestas simuladas (incluidos bencode/`fileIdx`, AKA de IMDb, MejorTorrent, DivxTotal, validación SSRF, Nyaa, TokyoTosho, Tsukihime, Torznab, Internet Archive y la UI `/configure` con jsdom). `node scripts/http-smoke.js` comprueba las rutas HTTP, el manifiesto y que `/configure` no expone proveedores. GitHub Actions ejecuta las pruebas unitarias y la comprobación HTTP.
 
 Los torrents pueden exponer tu dirección IP a otros participantes del enjambre. Si una fuente falla, las demás siguen resolviéndose de forma independiente.
+
+### Control de errores del addon
+
+- Las rutas de streams validan el ID IMDb y el episodio antes de consultar fuentes (también en `HEAD`). Un ID inválido devuelve `400`, código `INVALID_ID` y `Cache-Control: no-store`.
+- La consulta de metadatos tiene un límite de 8,5 segundos; cada adaptador de streams y las consultas HTTP de catálogos tienen un límite de 12 segundos. El límite de un adaptador acota la espera de su resultado; no garantiza cancelar trabajo interno que ignore `AbortSignal`.
+- Los fallos detectados de proveedores no eliminan los streams de otras fuentes. Una respuesta parcial se entrega con `200` y `no-store`, sin agregar streams ficticios de error.
+- Una búsqueda sin streams y con fallos detectados devuelve `503` (o `504` si hubo un tiempo de espera agotado), `{ streams: [], error, code }`, CORS y `Retry-After: 15`. Una búsqueda vacía sin fallos detectados sigue siendo una respuesta normal cacheable.
+- Las cachés estrictas de consultas propagan errores en lugar de convertirlos en vacíos cacheados. Se conserva la agrupación de peticiones simultáneas, incluso ante fallos.
+- Los mensajes HTTP no incluyen URLs privadas, tokens, cuerpos de las fuentes ni trazas. Los códigos internos distinguen timeout, límite de consultas, rechazo de acceso y JSON inválido. Algunos adaptadores heredados hacen sus propios fallbacks y pueden devolver un vacío sin propagar su error; este mecanismo no es un monitor de disponibilidad de todas las fuentes.
+- Stremio decide cómo muestra los errores HTTP; no se garantiza que presente el texto de `error` en su interfaz.
+
+Pruebas específicas: `node --test test/addon-errors.test.js test/response-cache.test.js test/vercel.test.js`.
