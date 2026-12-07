@@ -47,6 +47,17 @@ const cases = [
     module: '../addon/rargb.js',
     query: 'Clayface',
     mode: 'movie'
+  },
+  {
+    name: 'showrss',
+    module: '../addon/showrss.js',
+    // El feed global no se busca por título: se valida el parser sobre los items recién publicados.
+    probe: async () => {
+      const { queryShowRss } = await import('../addon/showrss.js');
+      const items = await queryShowRss(fetch);
+      const episodes = items.filter(item => /\bS\d{1,2}[\s._-]*E\d{1,3}\b/i.test(item.name));
+      return `items ${items.length}; con episodio ${episodes.length}; con magnet ${items.filter(item => /^magnet:\?xt=urn:btih:/.test(item.magnet || '')).length}; muestra ${episodes.slice(0, 2).map(item => item.name).join(' | ') || 'ninguna'}`;
+    }
   }
 ];
 

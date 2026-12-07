@@ -4,6 +4,7 @@ import { getArchiveStreams } from './archive.js';
 import { getOpenCinemaStreams } from './open-cinema.js';
 import { getDiscoveryMediaStreams } from './discovery-media.js';
 import { queryYgg } from './ygg.js';
+import { parseShowRssFeed, queryShowRss } from './showrss.js';
 import { queryTorrentBy } from './torrentby.js';
 import { queryTorrent9 } from './torrent9.js';
 import { queryUindex } from './uindex.js';
@@ -26,6 +27,7 @@ export { parseUindexHtml, queryUindex } from './uindex.js';
 export { parseRutrackerRuHtml, queryRutrackerRu, rutrackerRuEpisodeTag } from './rutracker-ru.js';
 export { parseTorlockListHtml, parseTorlockMagnetHtml, queryTorlock } from './torlock.js';
 export { parseRargbListHtml, parseRargbMagnetHtml, queryRargb } from './rargb.js';
+export { parseShowRssFeed, queryShowRss } from './showrss.js';
 export {
   decryptAcortalink, parseEliteTorrentDetail, parseEliteTorrentSearch,
   parseHackTorrentSerieHtml, parseImdbSpanishTitles,
@@ -35,7 +37,7 @@ export {
 } from './spanish.js';
 
 const manifest = {
-  id: 'org.streamflix.torrents', version: '1.9.2', name: 'Torrent Pro',
+  id: 'org.streamflix.torrents', version: '1.10.0', name: 'Torrent Pro',
   description: 'Catálogos por plataforma y región, torrents en varios idiomas y MP4 de Internet Archive.',
   behaviorHints: { configurable: true, p2p: true },
   // El manifiesto estático ya declara las listas sin clave; el servidor añade las de plataforma.
@@ -152,7 +154,7 @@ export const defaults = {
     'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents',
     'yourbittorrent', 'torrentfunk', 'torrentela', 'rutor',
     'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip', 'animegarden', 'tsukihime', 'youplex',
-    'torrentby', 'torrent9', 'uindex', 'rutrackerru', 'torlock', 'rargb', 'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
+    'torrentby', 'torrent9', 'uindex', 'rutrackerru', 'torlock', 'rargb', 'showrss', 'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
   ],
   languages: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino',
     'turco', 'arabe', 'polaco', 'hungaro', 'tailandes', 'holandes', 'sueco', 'danes', 'noruego',
@@ -394,6 +396,8 @@ const rutrackerRuGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 6
 // Torlock y rargb necesitan una ficha por resultado: mismo patrón que torrent9.
 const torlockGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
 const rargbGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
+// showRSS publica un único feed global que cambia cada pocos minutos: caché corta y coalescing.
+const showRssGate = createRequestGate({ propagateErrors: true, ttlMs: 10 * 60_000, emptyTtlMs: 2 * 60_000, minIntervalMs: 1000 });
 const tsukihimeGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000 });
 const tsukihimeTorrentGate = createRequestGate({ propagateErrors: true, ttlMs: 30 * 60_000, emptyTtlMs: 5 * 60_000, maxEntries: 200 });
 const tsukihimeApiGate = createRequestGate({ propagateErrors: true, ttlMs: 1, emptyTtlMs: 1, maxEntries: 1000, minIntervalMs: 350 });
@@ -2146,6 +2150,12 @@ async function sources(fetcher, type, imdb, meta, season, episode, config, repor
       const key = `${type}:${searchQ}`;
       const task = () => queryRargb(fetcher, type, searchQ);
       return live ? rargbGate(key, task) : task();
+    },
+    showrss: () => {
+      // Solo series: el feed no tiene películas y solo lista episodios recién publicados.
+      if (type !== 'series') return [];
+      const task = () => queryShowRss(fetcher);
+      return fetcher === fetch ? showRssGate('all', task) : task();
     },
     mejortorrent: () => spanishItems('mejortorrent'),
     divxtotal: () => spanishItems('divxtotal'),
