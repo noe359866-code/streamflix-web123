@@ -168,7 +168,7 @@ StreamFlix no aloja, sube ni distribuye contenido. Es un índice de reproductore
 
 ## Torrent Pro para Stremio
 
-Torrent Pro (`org.streamflix.torrents`, manifiesto `1.11.0`) entrega **torrents con todas las fuentes activadas por defecto**, catálogos por plataforma y región, y puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 22. Ejecuta `npm install` y `npm start` y abre `/configure`. En Vercel, despliega con `vercel.json` y abre `https://TU-PROYECTO.vercel.app/configure`.
+Torrent Pro (`org.streamflix.torrents`, manifiesto `1.9.2`) entrega **torrents con todas las fuentes activadas por defecto**, catálogos por plataforma y región, y puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 22. Ejecuta `npm install` y `npm start` y abre `/configure`. En Vercel, despliega con `vercel.json` y abre `https://TU-PROYECTO.vercel.app/configure`.
 
 ### Sin selector de proveedores
 
@@ -282,7 +282,16 @@ Los filtros de idioma y calidad afectan a los torrents; el audio y la calidad de
 
 Los torrents pueden exponer tu dirección IP a otros participantes del enjambre. Si una fuente falla, las demás siguen resolviéndose de forma independiente.
 
-### Diagnóstico de «pocos resultados» o «ningún resultado» (1.11.0)
+## Novedades de la 1.9.2
+
+Versión 1.9.2 del manifiesto (`org.streamflix.torrents`). Incluye, además de los arreglos de resultados escasos:
+
+- **Dos fuentes nuevas (46 proveedores en total):** **showRSS** para episodios recién emitidos con magnet en el propio feed y **DonTorrent** para películas y series en castellano (buscador POST, reto SHA-256 y `.torrent` convertido a magnet con el `infoHash` real).
+- **DonTorrent endurecido tras revisión:** se compara el *Título original* de la ficha cuando el título español no casa con el de Stremio; el pack de temporada no se mezcla con los episodios; un capítulo que la ficha no publica devuelve vacío en vez del capítulo de al lado; los dominios caducados que responden con un 200 genérico no bloquean la rotación; la URL de descarga que devuelve el servidor no puede apuntar a `localhost` ni a rangos privados.
+- **Idioma turco más fino:** el marcador `Yerli` («Yerli Film», «Yerli Dizi») cuenta como turco, que antes se perdía y filtraba fuera ese cine.
+- **Pruebas:** 173 en verde (`npm test`), incluidas las de bencode/`fileIdx`, reto SHA-256, dominios aparcados, destinos internos y fichas de serie con y sin pack.
+
+### Diagnóstico de «pocos resultados» o «ningún resultado» (1.9.2)
 
 Estos fallos hacían que Stremio mostrara menos resultados de los que existen, o ninguno, y quedaron corregidos:
 
