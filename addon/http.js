@@ -5,6 +5,96 @@ import { cinemetaCatalogs, getCinemetaCatalog, isCinemetaCatalog } from './catal
 const UPSTREAM = 'https://v3-cinemeta.strem.io';
 const API_MOUNT_PATHS = new Set(['/api/index', '/api/index.js']);
 
+const CATALOG_CACHE_CONTROL = 'public, max-age=60, s-maxage=900, stale-while-revalidate=3600';
+const MANIFEST_CACHE_CONTROL = 'public, max-age=60, s-maxage=300, stale-while-revalidate=900';
+const CINEMETA_PROXY_CACHE_CONTROL = 'public, max-age=60, s-maxage=300, stale-while-revalidate=900';
+const STREAM_CACHE_CONTROL = 'public, max-age=0, s-maxage=900, stale-while-revalidate=900';
+const EMPTY_STREAM_CACHE_CONTROL = 'public, max-age=0, s-maxage=60, stale-while-revalidate=120';
+const STREAM_CACHE_TTL_MS = 15 * 60_000;
+const EMPTY_STREAM_CACHE_TTL_MS = 60_000;
+
+/**
+ * Small bounded response cache with in-process request coalescing.
+ * The Vercel CDN is the shared cache; this only prevents duplicate work inside
+ * a warm function instance and is intentionally not treated as a distributed cache.
+ */
+export function createResponseCache({ maxEntries = 256, maxBytes = 8 * 1024 * 1024 } = {}) {
+  if (!Number.isInteger(maxEntries) || maxEntries < 1) {
+    throw new TypeError('maxEntries must be a positive integer');
+  }
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) {
+    throw new TypeError('maxBytes must be a positive safe integer');
+  }
+
+  const cache = new Map();
+  const inflight = new Map();
+  let cacheBytes = 0;
+  let generation = 0;
+
+  const remove = key => {
+    const entry = cache.get(key);
+    if (!entry) return;
+    cache.delete(key);
+    cacheBytes -= entry.sizeBytes;
+  };
+
+  return {
+    get(key, producer) {
+      const now = Date.now();
+      const cached = cache.get(key);
+      if (cached) {
+        if (cached.expiresAt > now) {
+          // Map insertion order is used as a bounded LRU.
+          cache.delete(key);
+          cache.set(key, cached);
+          return Promise.resolve(cached.value);
+        }
+        remove(key);
+      }
+
+      const pending = inflight.get(key);
+      if (pending) return pending;
+
+      const requestGeneration = generation;
+      let request;
+      request = Promise.resolve()
+        .then(producer)
+        .then(value => {
+          const ttlMs = Number(value?.ttlMs);
+          const sizeBytes = typeof value?.body === 'string' ? Buffer.byteLength(value.body) : 0;
+          if (requestGeneration === generation && Number.isFinite(ttlMs) && ttlMs > 0 && sizeBytes <= maxBytes) {
+            while (cache.size >= maxEntries || cacheBytes + sizeBytes > maxBytes) {
+              remove(cache.keys().next().value);
+            }
+            cache.set(key, { value, expiresAt: Date.now() + ttlMs, sizeBytes });
+            cacheBytes += sizeBytes;
+          }
+          return value;
+        })
+        .finally(() => {
+          if (inflight.get(key) === request) inflight.delete(key);
+        });
+
+      inflight.set(key, request);
+      return request;
+    },
+    clear() {
+      generation += 1;
+      cache.clear();
+      inflight.clear();
+      cacheBytes = 0;
+    },
+    get size() {
+      return cache.size;
+    },
+    get bytes() {
+      return cacheBytes;
+    }
+  };
+}
+
+const streamResponseCache = createResponseCache({ maxEntries: 512 });
+
 function firstHeader(value) {
   if (Array.isArray(value)) value = value[0];
   return typeof value === 'string' ? value.split(',')[0].trim() : '';
@@ -78,13 +168,18 @@ export async function handleApiRequest(req, res, fetcher = fetch) {
       'Content-Type': 'application/json; charset=utf-8',
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-      'Cache-Control': 'public, max-age=900'
+      'Cache-Control': CATALOG_CACHE_CONTROL
     };
-    if (method === 'OPTIONS') { res.writeHead(204, headers); res.end(); return true; }
-    if (!['GET', 'HEAD'].includes(method)) { res.writeHead(405, headers); res.end(); return true; }
+    if (method === 'OPTIONS') { res.writeHead(204, { ...headers, 'Cache-Control': 'no-store' }); res.end(); return true; }
+    if (!['GET', 'HEAD'].includes(method)) { res.writeHead(405, { ...headers, 'Cache-Control': 'no-store' }); res.end(); return true; }
     if (token && !config) {
       res.writeHead(400, { ...headers, 'Cache-Control': 'no-store' });
       res.end(method === 'HEAD' ? undefined : JSON.stringify({ error: 'Configuración inválida' }));
+      return true;
+    }
+    if (method === 'HEAD') {
+      res.writeHead(200, { ...headers, 'Cache-Control': 'no-store' });
+      res.end();
       return true;
     }
     const skip = Number(pathSkip ?? url.searchParams.get('skip') ?? 0);
@@ -112,36 +207,58 @@ export async function handleApiRequest(req, res, fetcher = fetch) {
       'Content-Type': 'application/json; charset=utf-8',
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-      'Cache-Control': 'public, max-age=300'
+      'Cache-Control': MANIFEST_CACHE_CONTROL
     };
-    if (method === 'OPTIONS') { res.writeHead(204, headers); res.end(); return true; }
-    if (!['GET', 'HEAD'].includes(method)) { res.writeHead(405, headers); res.end(); return true; }
+    if (method === 'OPTIONS') { res.writeHead(204, { ...headers, 'Cache-Control': 'no-store' }); res.end(); return true; }
+    if (!['GET', 'HEAD'].includes(method)) { res.writeHead(405, { ...headers, 'Cache-Control': 'no-store' }); res.end(); return true; }
     if (token && !config) {
       res.writeHead(400, { ...headers, 'Cache-Control': 'no-store' });
       res.end(method === 'HEAD' ? undefined : JSON.stringify({ error: 'Configuración inválida' }));
       return true;
     }
-    let body;
+    if (method === 'HEAD') {
+      res.writeHead(200, { ...headers, 'Cache-Control': 'no-store' });
+      res.end();
+      return true;
+    }
     if (resource === 'manifest.json') {
       const logo = `${url.protocol}//${url.host}/images/torrent-pro-icon.png`;
-      body = {
+      const body = {
         ...manifest,
         logo,
         catalogs: [...cinemetaCatalogs(), ...(await platformCatalogs(config?.region ?? DEFAULT_REGION, fetcher))],
         ...(token ? { behaviorHints: { ...manifest.behaviorHints, configurationRequired: false } } : {})
       };
-    } else {
-      let id;
-      try { id = decodeURIComponent(rawId); } catch { id = ''; }
+      res.writeHead(200, { ...headers, 'Cache-Control': MANIFEST_CACHE_CONTROL });
+      res.end(method === 'HEAD' ? undefined : JSON.stringify(body));
+      return true;
+    }
+
+    let id;
+    try { id = decodeURIComponent(rawId); } catch { id = ''; }
+    const cacheKey = `${token || 'default'}\n${type}\n${id}`;
+    const createStreamResponse = async () => {
       const streams = await getStreams(type, id, fetcher, config);
-      body = {
+      const body = JSON.stringify({
         streams: streams.length
           ? [{ name: 'Torrent Pro', title: '☕ Apóyanos en Ko-fi', externalUrl: 'https://ko-fi.com/torrentpro' }, ...streams]
           : streams
+      });
+      const hasResults = streams.length > 0;
+      return {
+        body,
+        ttlMs: hasResults ? STREAM_CACHE_TTL_MS : EMPTY_STREAM_CACHE_TTL_MS,
+        cacheControl: hasResults ? STREAM_CACHE_CONTROL : EMPTY_STREAM_CACHE_CONTROL
       };
-    }
-    res.writeHead(200, resource !== 'manifest.json' ? { ...headers, 'Cache-Control': 'no-store' } : headers);
-    res.end(method === 'HEAD' ? undefined : JSON.stringify(body));
+    };
+
+    // Custom fetchers are used by tests and integrations; only the real production fetch
+    // uses the shared module cache so mock responses cannot leak between tests.
+    const streamResponse = fetcher === fetch
+      ? await streamResponseCache.get(cacheKey, createStreamResponse)
+      : await createStreamResponse();
+    res.writeHead(200, { ...headers, 'Cache-Control': streamResponse.cacheControl });
+    res.end(method === 'HEAD' ? undefined : streamResponse.body);
     return true;
   }
 
@@ -196,7 +313,7 @@ export async function handleApiRequest(req, res, fetcher = fetch) {
       const body = await upstream.text();
       res.writeHead(upstream.status, {
         ...baseHeaders,
-        'Cache-Control': upstream.ok ? 'public, max-age=300' : 'no-store'
+        'Cache-Control': upstream.ok ? CINEMETA_PROXY_CACHE_CONTROL : 'no-store'
       });
       res.end(method === 'HEAD' ? undefined : body);
     } catch {

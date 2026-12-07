@@ -49,10 +49,20 @@ Variables de entorno locales: `PORT` (por defecto `3000`) y `HOST` (por defecto 
 
 ## Despliegue en Vercel
 
-El proyecto está configurado para desplegar todos los servicios en Vercel mediante `vercel.json` y una única función Node.js 22 (`api/index.js`):
+El repositorio incluye una configuración técnica de referencia para Vercel en `vercel.json`: la web estática se sirve desde el CDN y las rutas API se enrutan a una función Node.js 22 (`api/index.js`). Revisa la nota de compatibilidad con Vercel antes de alojar allí el backend de búsqueda:
 
 - **Web SPA y configurador (`/`, `/configure`, `/:token/configure`, `/css/*`, `/js/*`, `/images/*`)**: se sirven como archivos estáticos desde `public/` en el CDN de Vercel (`outputDirectory: "public"`, `framework: null`).
-- **Addon Stremio (`/manifest.json`, `/:token/manifest.json`, `/catalog/...`, `/stream/...`), proxy Cinemeta (`/api/cinemeta/...`) y `/health`**: se enrutan a `api/index.js` (`maxDuration: 60`), compartiendo `addon/http.js` con el servidor local `server.js` y reutilizando las cachés en memoria entre peticiones calientes (Fluid compute).
+- **Addon Stremio (`/manifest.json`, `/:token/manifest.json`, `/catalog/...`, `/stream/...`), proxy Cinemeta (`/api/cinemeta/...`) y `/health`**: se enrutan a `api/index.js` (`maxDuration: 60`), compartiendo `addon/http.js` con el servidor local `server.js`. Las rutas públicas usan `s-maxage` y `stale-while-revalidate` para que el CDN de Vercel pueda reutilizar respuestas; las búsquedas `/stream` se cachean 15 minutos cuando encuentran resultados y 1 minuto cuando no encuentran. La metadata de Cinemeta se comparte 30 minutos entre distintas configuraciones para el mismo título, las respuestas iguales se coalescen dentro de una instancia caliente y las solicitudes `HEAD` no consultan fuentes externas.
+
+### Analítica web
+
+La SPA (`public/index.html`) y el configurador (`public/addon.html`) cargan la integración HTML estática de Vercel Web Analytics desde `/_vercel/insights/script.js`; no se importa `@vercel/analytics/next` ni hace falta instalar el paquete. Activa **Web Analytics** en el dashboard del proyecto de Vercel y vuelve a desplegar para que la ruta del script quede disponible. La integración HTML básica registra cargas de página, pero no instrumenta automáticamente las navegaciones internas por hash (`#/...`) de la SPA. La analítica sirve para medir visitas; no aumenta la capacidad del backend.
+
+### Tráfico concurrente
+
+Los archivos de la web se sirven desde el CDN. Para la API, el caché del CDN ayuda sobre todo cuando muchas solicitudes piden **la misma URL**; la caché en memoria y la coalescencia solo cubren una instancia caliente y no son un almacén distribuido. Por eso, esta configuración mejora los picos repetidos, pero **no garantiza 5.000 búsquedas simultáneas diferentes sin caché**: cada búsqueda puede consultar muchas fuentes externas y está sujeta a los límites de Vercel y de esas fuentes. Para ese patrón hace falta medir en el plan de Vercel que se usará y añadir una caché compartida (por ejemplo Redis) y/o una cola/worker con límites globales, además de una prueba de carga en un entorno de staging.
+
+**Compatibilidad con Vercel:** este addon consulta sitios externos y analiza sus resultados. Las [guías actuales de uso justo de Vercel](https://vercel.com/docs/limits/fair-use-guidelines) clasifican los *scrapers* como uso no permitido en sus planes; confirma la política antes de alojar ahí el backend de búsqueda. Vercel aún puede servir la parte estática, mientras que el backend debe usar APIs autorizadas y un alojamiento compatible con las condiciones de las fuentes consultadas.
 
 Pasos para desplegar:
 
