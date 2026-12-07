@@ -1,3 +1,4 @@
+import { classifyError, validStreamId, withDeadline } from './errors.js';
 import { manifest, getStreams, parseConfig } from './index.js';
 import { DEFAULT_REGION, getPlatformCatalog, platformCatalogs, isValidRegion } from './platforms.js';
 import { cinemetaCatalogs, getCinemetaCatalog, isCinemetaCatalog } from './catalog.js';
@@ -222,9 +223,9 @@ export async function handleApiRequest(req, res, fetcher = fetch) {
     try {
       // Las listas propias (CinemaMeta) no necesitan credenciales y responden siempre.
       metas = isCinemetaCatalog(type, catalogId)
-        ? await getCinemetaCatalog(type, catalogId, skip, fetcher, genre)
+        ? await withDeadline(() => getCinemetaCatalog(type, catalogId, skip, fetcher, genre))
         : match && match[1] === type
-          ? await getPlatformCatalog(type, match[2], config?.region ?? DEFAULT_REGION, skip, fetcher, process.env, 100)
+          ? await withDeadline(() => getPlatformCatalog(type, match[2], config?.region ?? DEFAULT_REGION, skip, fetcher, process.env, 100))
           : [];
     } catch {
       res.writeHead(503, { ...headers, 'Cache-Control': 'no-store' });
@@ -254,6 +255,15 @@ export async function handleApiRequest(req, res, fetcher = fetch) {
       res.end(method === 'HEAD' ? undefined : JSON.stringify({ error: 'Configuración inválida' }));
       return true;
     }
+    let decodedStreamId;
+    if (resource !== 'manifest.json') {
+      try { decodedStreamId = decodeURIComponent(rawId); } catch { decodedStreamId = ''; }
+      if (!validStreamId(type, decodedStreamId)) {
+        res.writeHead(400, { ...headers, 'Cache-Control': 'no-store' });
+        res.end(method === 'HEAD' ? undefined : JSON.stringify({ streams: [], error: 'Identificador de título o episodio inválido', code: 'INVALID_ID' }));
+        return true;
+      }
+    }
     if (method === 'HEAD') {
       res.writeHead(200, { ...headers, 'Cache-Control': 'no-store' });
       res.end();
@@ -263,7 +273,7 @@ export async function handleApiRequest(req, res, fetcher = fetch) {
       const logo = `${url.protocol}//${url.host}/images/torrent-pro-icon.png`;
       let platformLists = [];
       let platformError = false;
-      try { platformLists = await platformCatalogs(config?.region ?? DEFAULT_REGION, fetcher); }
+      try { platformLists = await withDeadline(() => platformCatalogs(config?.region ?? DEFAULT_REGION, fetcher)); }
       catch { platformError = true; }
       const body = {
         ...manifest,
@@ -280,7 +290,18 @@ export async function handleApiRequest(req, res, fetcher = fetch) {
     try { id = decodeURIComponent(rawId); } catch { id = ''; }
     const cacheKey = `${token || 'default'}\n${type}\n${id}`;
     const createStreamResponse = async () => {
-      const streams = await getStreams(type, id, fetcher, config);
+      const diagnostics = { errors: [] };
+      let streams;
+      try { streams = await getStreams(type, id, fetcher, config, diagnostics); }
+      catch (error) {
+        const safe = classifyError(error);
+        return { status: safe.status, body: JSON.stringify({ streams: [], error: safe.message, code: safe.code }), ttlMs: 0, cacheControl: 'no-store' };
+      }
+      const degraded = diagnostics.errors.length > 0;
+      if (!streams.length && degraded) {
+        const timedOut = diagnostics.errors.some(error => error.code === 'UPSTREAM_TIMEOUT');
+        return { status: timedOut ? 504 : 503, body: JSON.stringify({ streams: [], error: 'No se pudieron consultar todas las fuentes. Inténtalo de nuevo en unos segundos o revisa la configuración del addon.', code: timedOut ? 'UPSTREAM_TIMEOUT' : 'SOURCES_UNAVAILABLE' }), ttlMs: 0, cacheControl: 'no-store' };
+      }
       const body = JSON.stringify({
         streams: streams.length
           ? [{ name: 'Torrent Pro', title: '☕ Apóyanos en Ko-fi', externalUrl: 'https://ko-fi.com/torrentpro' }, ...streams]
@@ -289,8 +310,8 @@ export async function handleApiRequest(req, res, fetcher = fetch) {
       const hasResults = streams.length > 0;
       return {
         body,
-        ttlMs: hasResults ? STREAM_CACHE_TTL_MS : EMPTY_STREAM_CACHE_TTL_MS,
-        cacheControl: hasResults ? STREAM_CACHE_CONTROL : EMPTY_STREAM_CACHE_CONTROL
+        ttlMs: degraded ? 0 : hasResults ? STREAM_CACHE_TTL_MS : EMPTY_STREAM_CACHE_TTL_MS,
+        cacheControl: degraded ? 'no-store' : hasResults ? STREAM_CACHE_CONTROL : EMPTY_STREAM_CACHE_CONTROL
       };
     };
 
@@ -299,7 +320,7 @@ export async function handleApiRequest(req, res, fetcher = fetch) {
     const streamResponse = fetcher === fetch
       ? await streamResponseCache.get(cacheKey, createStreamResponse)
       : await createStreamResponse();
-    res.writeHead(200, { ...headers, 'Cache-Control': streamResponse.cacheControl });
+    res.writeHead(streamResponse.status || 200, { ...headers, 'Cache-Control': streamResponse.cacheControl, ...(streamResponse.status ? { 'Retry-After': '15' } : {}) });
     res.end(method === 'HEAD' ? undefined : streamResponse.body);
     return true;
   }

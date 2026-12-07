@@ -3,13 +3,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#07090f" />
+  <meta name="theme-color" content="#080808" />
   <meta name="description" content="StreamFlix — streaming en español sin anuncios: películas y series con servidores embebidos verificados en español latino, castellano y subtitulado." />
   <meta name="color-scheme" content="dark" />
   <title>StreamFlix — Streaming en español sin anuncios</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%237c5cff'/%3E%3Cstop offset='1' stop-color='%23ff4d8d'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='18' fill='url(%23g)'/%3E%3Cpath d='M26 19.5v25L47 32z' fill='white'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/css/styles.css" />
   <link rel="stylesheet" href="/css/polish.css" />
+  <link rel="stylesheet" href="/css/cinema.css" />
   <!-- Vercel Web Analytics para HTML estático: habilitar en el dashboard del proyecto. -->
   <script>
     window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
@@ -29,7 +30,7 @@
       </a>
 
       <nav class="nav" aria-label="Navegación principal">
-        <a href="#/" data-nav="home">Inicio</a>
+        <a href="#/" data-nav="home">Ver ahora</a>
         <a href="#/peliculas" data-nav="peliculas">Películas</a>
         <a href="#/series" data-nav="series">Series</a>
         <a href="#/anime" data-nav="anime">Anime</a>
@@ -43,10 +44,11 @@
           <circle cx="11" cy="11" r="7"></circle>
           <path d="m20 20-3.5-3.5" stroke-linecap="round"></path>
         </svg>
-        <input id="search-input" type="search" placeholder="Buscar películas, series o anime..." aria-label="Buscar" />
+        <input id="search-input" type="search" placeholder="Buscar" aria-label="Buscar" />
         <kbd class="search-shortcut" aria-hidden="true">/</kbd>
       </form>
 
+      <button class="profile-avatar" id="profile-btn" aria-label="Cambiar perfil" title="Perfiles locales">M</button>
       <button class="icon-btn" id="settings-btn" title="Configuración" aria-label="Configuración">
         <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="3"></circle>
@@ -77,6 +79,13 @@
     </p>
   </footer>
 
+  <nav class="mobile-dock" aria-label="Navegación móvil">
+    <a href="#/" data-nav="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10H3z"/><path d="M9 20v-7h6v7"/></svg><span>Ver ahora</span></a>
+    <a href="#/peliculas" data-nav="peliculas"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4l3 5m4-5 3 5"/></svg><span>Películas</span></a>
+    <a href="#/series" data-nav="series"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="13" rx="2"/><path d="M8 21h8m-4-3v3"/></svg><span>Series</span></a>
+    <a href="#/mi-lista" data-nav="mi-lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span>Mi lista</span></a>
+    <button type="button" data-focus-search><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><span>Buscar</span></button>
+  </nav>
   <div id="modal-root"></div>
   <div id="toast-root" class="toast-root" aria-live="polite"></div>
 

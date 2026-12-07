@@ -66,7 +66,12 @@ try {
   const legacyToken = Buffer.from(JSON.stringify({ providers: ['knaben'], direct: [], formats: [], limit: 10 })).toString('base64url');
   assert.equal((await fetch(`${origin}/${legacyToken}/manifest.json`)).status, 200);
   let res = await fetch(`${origin}/invalid/manifest.json`); assert.equal(res.status, 400);
-  res = await fetch(`${origin}/${token}/stream/movie/invalid.json`); assert.deepEqual(await res.json(), { streams: [] });
+  res = await fetch(`${origin}/${token}/stream/movie/invalid.json`);
+  assert.equal(res.status, 400);
+  assert.equal(res.headers.get('cache-control'), 'no-store');
+  const invalidStream = await res.json();
+  assert.deepEqual(invalidStream.streams, []);
+  assert.equal(invalidStream.code, 'INVALID_ID');
   res = await fetch(`${origin}/${token}/stream/movie/tt123.json`, { method: 'OPTIONS' }); assert.equal(res.status, 204);
   console.log('Rutas HTTP, configuración sin selector de proveedores, manifest, validación y CORS: OK');
 } finally { child.kill(); }

@@ -4,9 +4,9 @@ import { readFile } from 'node:fs/promises';
 import { JSDOM } from 'jsdom';
 
 const scripts = {};
-for (const file of ['config-theme.js', 'config-i18n.js', 'config-platform.js']) scripts[file] = await readFile(new URL(`../public/js/${file}`, import.meta.url), 'utf8');
+for (const file of ['config-theme.js', 'config-i18n.js', 'config-platform.js', 'config-navigation.js']) scripts[file] = await readFile(new URL(`../public/js/${file}`, import.meta.url), 'utf8');
 let html = await readFile(new URL('../public/addon.html', import.meta.url), 'utf8');
-for (const file of ['config-theme.js', 'config-i18n.js', 'config-platform.js']) {
+for (const file of ['config-theme.js', 'config-i18n.js', 'config-platform.js', 'config-navigation.js']) {
   html = html.replace(`<script src="/js/${file}"></script>`, () => `<script>${scripts[file]}</script>`);
 }
 function setup() {
@@ -204,5 +204,40 @@ test('navegación apunta a secciones reales y resumen precede instalación', () 
     assert.ok(summary.compareDocumentPosition(installation) & Node.DOCUMENT_POSITION_FOLLOWING);
     assert.equal(document.querySelectorAll('#copy').length, 1);
     assert.equal(document.querySelectorAll('#install').length, 1);
+  } finally { dom.window.close(); }
+});
+
+
+test('navegación de ajustes marca la sección activa sin cambiar el enlace del addon', () => {
+  const dom = setup();
+  try {
+    const { document } = dom.window;
+    const original = document.querySelector('#url').textContent;
+    assert.equal(document.querySelector('.config-navigation [aria-current]').getAttribute('href'), '#region-section');
+    document.querySelector('.config-navigation a[href="#style-section"]').click();
+    assert.equal(document.querySelectorAll('.config-navigation [aria-current]').length, 1);
+    assert.equal(document.querySelector('.config-navigation [aria-current]').getAttribute('href'), '#style-section');
+    assert.equal(document.querySelector('#url').textContent, original);
+    assert.ok(document.querySelector('link[href="/css/config-cinema.css"]'));
+  } finally { dom.window.close(); }
+});
+
+test('apoyo opcional abre Ko-fi de forma segura y se traduce sin modificar configuración', async () => {
+  const dom = setup();
+  try {
+    const { document, Event } = dom.window;
+    await new Promise(resolve => dom.window.addEventListener('load', resolve, { once: true }));
+    const link = document.querySelector('.coffee-button');
+    assert.equal(link.href, 'https://ko-fi.com/torrentpro');
+    assert.equal(link.target, '_blank');
+    assert.match(link.rel, /noopener/);
+    assert.match(link.rel, /noreferrer/);
+    assert.equal(link.closest('#configuration-content'), null);
+    const originalUrl = document.querySelector('#url').textContent;
+    const locale = document.querySelector('#page-language');
+    locale.value = 'en';
+    locale.dispatchEvent(new Event('change', { bubbles: true }));
+    assert.match(link.textContent, /Buy me a coffee/);
+    assert.equal(document.querySelector('#url').textContent, originalUrl);
   } finally { dom.window.close(); }
 });

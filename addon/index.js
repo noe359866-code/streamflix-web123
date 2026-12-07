@@ -1,3 +1,4 @@
+import { AddonError, classifyError, withDeadline, validStreamId } from './errors.js';
 import { formatStreamPresentation, isValidStreamStyle, signaturePresentation } from './presentation.js';
 import { getArchiveStreams } from './archive.js';
 import { getOpenCinemaStreams } from './open-cinema.js';
@@ -75,7 +76,9 @@ const endpoints = {
 async function json(fetcher, url, options = {}) {
   const response = await fetcher(url, { ...options, signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json', ...options.headers } });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return response.json();
+  const data = await response.json();
+  if (!data || typeof data !== 'object') throw new SyntaxError('Respuesta JSON inválida');
+  return data;
 }
 
 export const LANGUAGE_BADGES = {
@@ -355,43 +358,43 @@ function quality(item) {
   if (/\b720p\b/i.test(name)) return '720p';
   return 'other';
 }
-const cinemetaMetaGate = createRequestGate({ ttlMs: 30 * 60_000, emptyTtlMs: 60_000, maxEntries: 1000 });
-const tokyoToshoGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 30 });
-const nyaaGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
-const nekoBtGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
-const animeToshoGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
-const subsPleaseGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
-const theRarbgGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 500 });
-const eztvGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 500 });
-const ytsGate = createRequestGate({ ttlMs: 30 * 60_000, emptyTtlMs: 10 * 60_000, minIntervalMs: 400 });
-const bitsearchGate = createRequestGate({ ttlMs: 30 * 60_000, emptyTtlMs: 10 * 60_000, minIntervalMs: 2000, hourlyCap: 180, windowMs: 24 * 60 * 60_000 });
-const solidGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 500 });
-const bt4gGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500 });
-const torrentDownloadGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
-const torrentDownloadsGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
-const limeTorrentsGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
+const cinemetaMetaGate = createRequestGate({ propagateErrors: true, ttlMs: 30 * 60_000, emptyTtlMs: 60_000, maxEntries: 1000 });
+const tokyoToshoGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 30 });
+const nyaaGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
+const nekoBtGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
+const animeToshoGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
+const subsPleaseGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
+const theRarbgGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 500 });
+const eztvGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 500 });
+const ytsGate = createRequestGate({ propagateErrors: true, ttlMs: 30 * 60_000, emptyTtlMs: 10 * 60_000, minIntervalMs: 400 });
+const bitsearchGate = createRequestGate({ propagateErrors: true, ttlMs: 30 * 60_000, emptyTtlMs: 10 * 60_000, minIntervalMs: 2000, hourlyCap: 180, windowMs: 24 * 60 * 60_000 });
+const solidGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 500 });
+const bt4gGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500 });
+const torrentDownloadGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
+const torrentDownloadsGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
+const limeTorrentsGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
 // YourBittorrent y TorrentFunk piden caché de 15 min en búsquedas y 5 min en `latest`; un fallo se reintenta pronto.
-const yourBittorrentGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
-const torrentFunkGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
+const yourBittorrentGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
+const torrentFunkGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
 // Torrentela no documenta API: se consulta su página de resultados por título con moderación.
-const torrentelaGate = createRequestGate({ ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500 });
-const rutorGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
+const torrentelaGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500 });
+const rutorGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
 // AniRena y ACG.RIP no publican el infoHash en sus listas: hay que leer el .torrent de cada resultado.
-const aniRenaGate = createRequestGate({ ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
-const acgRipGate = createRequestGate({ ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
-const animeGardenGate = createRequestGate({ ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
-const youplexGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
-const torrentByGate = createRequestGate({ ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
+const aniRenaGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
+const acgRipGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
+const animeGardenGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
+const youplexGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
+const torrentByGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
 // torrent9 necesita una ficha por resultado para el magnet: intervalo alto y caché larga.
-const torrent9Gate = createRequestGate({ ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
-const uindexGate = createRequestGate({ ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500 });
-const rutrackerRuGate = createRequestGate({ ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
+const torrent9Gate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
+const uindexGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500 });
+const rutrackerRuGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
 // Torlock y rargb necesitan una ficha por resultado: mismo patrón que torrent9.
-const torlockGate = createRequestGate({ ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
-const rargbGate = createRequestGate({ ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
-const tsukihimeGate = createRequestGate({ ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000 });
-const tsukihimeTorrentGate = createRequestGate({ ttlMs: 30 * 60_000, emptyTtlMs: 5 * 60_000, maxEntries: 200 });
-const tsukihimeApiGate = createRequestGate({ ttlMs: 1, emptyTtlMs: 1, maxEntries: 1000, minIntervalMs: 350 });
+const torlockGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
+const rargbGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
+const tsukihimeGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000 });
+const tsukihimeTorrentGate = createRequestGate({ propagateErrors: true, ttlMs: 30 * 60_000, emptyTtlMs: 5 * 60_000, maxEntries: 200 });
+const tsukihimeApiGate = createRequestGate({ propagateErrors: true, ttlMs: 1, emptyTtlMs: 1, maxEntries: 1000, minIntervalMs: 350 });
 let tsukihimeCooldownUntil = 0;
 
 const NYAA_TRACKERS = [
@@ -1944,7 +1947,7 @@ async function fetchTorznab(fetcher, type, imdb, meta, season, episode, env = pr
   if (typeof xml !== 'string' || xml.length > 2_000_000) return [];
   return parseTorznabItems(xml);
 }
-async function sources(fetcher, type, imdb, meta, season, episode, config) {
+async function sources(fetcher, type, imdb, meta, season, episode, config, report = () => {}) {
   const query = type === 'series' ? `${meta.name} S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}` : meta.name;
   const cleanName = String(meta.name || '').replace(/['’ʼ`´]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const rssQuery = type === 'series' ? `${cleanName || meta.name} S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}` : (cleanName || meta.name);
@@ -2150,7 +2153,10 @@ async function sources(fetcher, type, imdb, meta, season, episode, config) {
     pasateatorrent: () => spanishItems('pasateatorrent'),
     torznab: async () => fetchTorznab(fetcher, type, imdb, meta, season, episode)
   };
-  const results = await Promise.allSettled(activeProviders.filter(p => providers[p]).map(p => providers[p]()));
+  const results = await Promise.allSettled(activeProviders.filter(p => providers[p]).map(async p => {
+    try { return await withDeadline(providers[p]); }
+    catch (error) { report(p, error); throw error; }
+  }));
   const seen = new Set();
   const items = results.flatMap(r => r.status === 'fulfilled' ? r.value : [])
     .filter(t => (t.verified || matches(meta.name, t.name || '', type, season, episode, meta.year)) && config.qualities.includes(quality(t)) && languagesOf(`${t.name || ''} ${t.languages || ''}`, meta.name).some(language => (config.languages || defaults.languages).includes(language)));
@@ -2175,7 +2181,11 @@ async function sources(fetcher, type, imdb, meta, season, episode, config) {
 function stripInternal({ _spanishAudio, ...streamObject }) {
   return streamObject;
 }
-export async function getStreams(type, id, fetcher = fetch, config) {
+export async function getStreams(type, id, fetcher = fetch, config, diagnostics) {
+  const report = (source, error) => {
+    if (Array.isArray(diagnostics?.errors)) diagnostics.errors.push({ source, code: classifyError(error).code });
+  };
+  if (!validStreamId(type, id)) return [];
   const match = String(id).match(/^(tt\d+)(?::(\d+):(\d+))?$/);
   if (!match || !['movie', 'series'].includes(type) || (type === 'series' && (!match[2] || !match[3] || +match[2] > 999 || +match[3] > 999 || +match[3] < 1)) || (type === 'movie' && match[2])) return [];
   const activeConfig = config
@@ -2187,7 +2197,8 @@ export async function getStreams(type, id, fetcher = fetch, config) {
     try {
       const metadataUrl = `https://v3-cinemeta.strem.io/meta/${type}/${match[1]}.json`;
       const loadMetadata = async () => {
-        const data = await json(fetcher, metadataUrl);
+        const data = await withDeadline(() => json(fetcher, metadataUrl), 8500);
+        if (!data?.meta?.name) throw new AddonError('INVALID_RESPONSE', 'Metadatos no disponibles', 502);
         return data.meta?.name ? [data.meta] : [];
       };
       const metadata = fetcher === fetch
@@ -2198,13 +2209,14 @@ export async function getStreams(type, id, fetcher = fetch, config) {
       meta.year = Number(meta.year || String(meta.releaseInfo || '').match(/\d{4}/)?.[0]) || undefined;
       const selectedDiscovery = activeConfig.providers.filter(provider => ['nasa', 'europeana'].includes(provider));
       const [torrents, archive, loc, discovery] = await Promise.allSettled([
-        sources(fetcher, type, match[1], meta, season, episode, activeConfig),
-        activeConfig.providers.includes('archive') ? getArchiveStreams(fetcher, type, meta) : [],
-        activeConfig.providers.includes('loc') ? getOpenCinemaStreams(fetcher, type, meta) : [],
-        selectedDiscovery.length ? getDiscoveryMediaStreams(fetcher, type, meta, selectedDiscovery) : []
+        sources(fetcher, type, match[1], meta, season, episode, activeConfig, report),
+        activeConfig.providers.includes('archive') ? withDeadline(() => getArchiveStreams(fetcher, type, meta)) : [],
+        activeConfig.providers.includes('loc') ? withDeadline(() => getOpenCinemaStreams(fetcher, type, meta)) : [],
+        selectedDiscovery.length ? withDeadline(() => getDiscoveryMediaStreams(fetcher, type, meta, selectedDiscovery)) : []
       ]);
+      [torrents, archive, loc, discovery].forEach((result, i) => { if (result.status === 'rejected') report(['torrents', 'archive', 'loc', 'discovery'][i], result.reason); });
       return { torrents: torrents.status === 'fulfilled' ? torrents.value : [], archive: archive.status === 'fulfilled' ? archive.value : [], loc: loc.status === 'fulfilled' ? loc.value : [], discovery: discovery.status === 'fulfilled' ? discovery.value : [] };
-    } catch { return { torrents: [], archive: [], loc: [], discovery: [] }; }
+    } catch (error) { report('metadata', error); return { torrents: [], archive: [], loc: [], discovery: [] }; }
   })();
   const { torrents, archive, loc, discovery } = await catalog;
   // Preserve at least one Internet Archive result alongside torrents when the limit allows it.
