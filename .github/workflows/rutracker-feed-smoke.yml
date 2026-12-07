@@ -1,0 +1,20 @@
+name: Prueba feed RuTracker
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/rutracker-feed-smoke.yml'
+      - 'scripts/rutracker-feed-smoke.js'
+permissions:
+  contents: read
+jobs:
+  feed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Consultar y resumir Atom feed
+        run: node scripts/rutracker-feed-smoke.js
