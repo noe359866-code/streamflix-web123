@@ -116,6 +116,15 @@ test('vercel.json configura CDN estático en public/ y función única api/index
   }
 });
 
+test('las páginas HTML usan Web Analytics estático con el endpoint raíz de Vercel', async () => {
+  for (const page of ['index.html', 'addon.html']) {
+    const html = await readFile(path.join(PUBLIC_DIR, page), 'utf8');
+    assert.match(html, /window\.va = window\.va \|\| function/);
+    assert.match(html, /<script defer src="\/_vercel\/insights\/script\.js"><\/script>/);
+    assert.doesNotMatch(html, /@vercel\/analytics\/next|<unique-path>/);
+  }
+});
+
 test('resolveRequestUrl reconstruye rutas reescritas por Vercel, preserva query/caracteres y bloquea spoofing', () => {
   const rewritten = resolveRequestUrl({
     url: '/api/index?__path=%2Fcatalog%2Fmovie%2Fcm_top%2Fskip%3D20.json&genre=Action',
@@ -179,6 +188,7 @@ test('api/index.js atiende health, manifest, catalog, stream y proxy Cinemeta v�
     headers: { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'mi-streamflix.vercel.app', host: 'internal' }
   }, manifestRes);
   assert.equal(manifestRes.status, 200);
+  assert.equal(manifestRes.headers['cache-control'], 'public, max-age=60, s-maxage=300, stale-while-revalidate=900');
   assert.equal(manifestRes.headers['access-control-allow-origin'], '*');
   assert.equal(manifestRes.json().logo, 'https://mi-streamflix.vercel.app/images/torrent-pro-icon.png');
   assert.equal(manifestRes.json().behaviorHints.configurationRequired, false);
@@ -203,7 +213,7 @@ test('api/index.js atiende health, manifest, catalog, stream y proxy Cinemeta v�
   }, proxyRes, mockFetcher);
   assert.equal(handled, true);
   assert.equal(proxyRes.status, 200);
-  assert.equal(proxyRes.headers['cache-control'], 'public, max-age=300');
+  assert.equal(proxyRes.headers['cache-control'], 'public, max-age=60, s-maxage=300, stale-while-revalidate=900');
   assert.equal(fetched[0], 'https://v3-cinemeta.strem.io/catalog/search/movie/el%20padrino.json');
 
   for (const badPath of ['/api/cinemeta/secret/foo.json', '/api/cinemeta/catalog/..%2Fsecret.json', '/api/cinemeta/catalog/%2e%2e/secret.json']) {
@@ -231,11 +241,103 @@ test('api/index.js atiende health, manifest, catalog, stream y proxy Cinemeta v�
       return { ok: false, status: 404, json: async () => ({}), text: async () => '' };
     });
     assert.equal(streamRes.status, 200);
-    assert.equal(streamRes.headers['cache-control'], 'no-store');
+    assert.equal(streamRes.headers['cache-control'], 'public, max-age=0, s-maxage=60, stale-while-revalidate=120');
     assert.deepEqual(streamRes.json(), { streams: [] });
     assert.equal(streamCalls.some(u => u.includes('themoviedb.org')), false);
   } finally {
     if (oldTmdb === undefined) delete process.env.TMDB_API_KEY;
     else process.env.TMDB_API_KEY = oldTmdb;
+  }
+});
+
+test('coalesces 5,000 identical stream requests into one upstream lookup per warm instance', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => {
+    upstreamCalls += 1;
+    return { ok: false, status: 503, json: async () => ({}), text: async () => '' };
+  };
+
+  try {
+    const results = await Promise.all(Array.from({ length: 5_000 }, async () => {
+      const res = createMockRes();
+      await handleApiRequest({
+        method: 'GET',
+        url: '/stream/movie/tt7654321.json',
+        headers: { host: 'scale-test.vercel.app' }
+      }, res);
+      return res;
+    }));
+
+    assert.equal(upstreamCalls, 1);
+    assert.equal(results.length, 5_000);
+    assert.ok(results.every(res => res.status === 200));
+    assert.ok(results.every(res => JSON.stringify(res.json()) === '{"streams":[]}'));
+    assert.ok(results.every(res => res.headers['cache-control'] === 'public, max-age=0, s-maxage=60, stale-while-revalidate=120'));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('HEAD requests for addon, catalog, and manifest avoid upstream lookups', async () => {
+  const oldTmdb = process.env.TMDB_API_KEY;
+  const oldTmdbRead = process.env.TMDB_READ_ACCESS_TOKEN;
+  delete process.env.TMDB_API_KEY;
+  delete process.env.TMDB_READ_ACCESS_TOKEN;
+  let upstreamCalls = 0;
+  const fetcher = async () => {
+    upstreamCalls += 1;
+    throw new Error('HEAD should not call upstream providers');
+  };
+
+  try {
+    for (const path of [
+      '/stream/movie/tt0111161.json',
+      '/catalog/movie/cm_top.json',
+      '/manifest.json'
+    ]) {
+      const res = createMockRes();
+      await handleApiRequest({ method: 'HEAD', url: path, headers: { host: 'head-test.vercel.app' } }, res, fetcher);
+      assert.equal(res.status, 200, path);
+      assert.equal(res.body, undefined, path);
+      assert.equal(res.headers['cache-control'], 'no-store', path);
+    }
+    assert.equal(upstreamCalls, 0);
+  } finally {
+    if (oldTmdb === undefined) delete process.env.TMDB_API_KEY;
+    else process.env.TMDB_API_KEY = oldTmdb;
+    if (oldTmdbRead === undefined) delete process.env.TMDB_READ_ACCESS_TOKEN;
+    else process.env.TMDB_READ_ACCESS_TOKEN = oldTmdbRead;
+  }
+});
+
+test('shares Cinemeta metadata lookups across different addon configurations', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => {
+    upstreamCalls += 1;
+    return { ok: true, status: 200, json: async () => ({ meta: {} }), text: async () => '' };
+  };
+
+  const makeToken = languages => Buffer.from(JSON.stringify({
+    qualities: ['1080p'], languages, sort: 'seeders', limit: 10, region: 'NI'
+  })).toString('base64url');
+  try {
+    const tokens = [makeToken(['latino']), makeToken(['ingles'])];
+    const responses = await Promise.all(tokens.map(async token => {
+      const res = createMockRes();
+      await handleApiRequest({
+        method: 'GET',
+        url: `/${token}/stream/movie/tt9876543.json`,
+        headers: { host: 'cache-test.vercel.app' }
+      }, res);
+      return res;
+    }));
+
+    assert.equal(upstreamCalls, 1);
+    assert.ok(responses.every(res => res.status === 200));
+    assert.ok(responses.every(res => JSON.stringify(res.json()) === '{"streams":[]}'));
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });

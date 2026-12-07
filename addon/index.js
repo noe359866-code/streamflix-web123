@@ -355,6 +355,7 @@ function quality(item) {
   if (/\b720p\b/i.test(name)) return '720p';
   return 'other';
 }
+const cinemetaMetaGate = createRequestGate({ ttlMs: 30 * 60_000, emptyTtlMs: 60_000, maxEntries: 1000 });
 const tokyoToshoGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 30 });
 const nyaaGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
 const nekoBtGate = createRequestGate({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
@@ -2184,9 +2185,16 @@ export async function getStreams(type, id, fetcher = fetch, config) {
   const catalog = (async () => {
     if (!activeConfig.providers.length) return { torrents: [], archive: [], loc: [], discovery: [] };
     try {
-      const data = await json(fetcher, `https://v3-cinemeta.strem.io/meta/${type}/${match[1]}.json`);
-      const meta = data.meta;
-      if (!meta?.name) return { torrents: [], archive: [] };
+      const metadataUrl = `https://v3-cinemeta.strem.io/meta/${type}/${match[1]}.json`;
+      const loadMetadata = async () => {
+        const data = await json(fetcher, metadataUrl);
+        return data.meta?.name ? [data.meta] : [];
+      };
+      const metadata = fetcher === fetch
+        ? await cinemetaMetaGate(`${type}:${match[1]}`, loadMetadata)
+        : await loadMetadata();
+      const meta = metadata[0] ? { ...metadata[0] } : null;
+      if (!meta?.name) return { torrents: [], archive: [], loc: [], discovery: [] };
       meta.year = Number(meta.year || String(meta.releaseInfo || '').match(/\d{4}/)?.[0]) || undefined;
       const selectedDiscovery = activeConfig.providers.filter(provider => ['nasa', 'europeana'].includes(provider));
       const [torrents, archive, loc, discovery] = await Promise.allSettled([
