@@ -1,8 +1,14 @@
 const url = 'https://feed.rutracker.cc/atom';
-const response = await fetch(url, {
-  headers: { accept: 'application/atom+xml, application/xml;q=0.9, */*;q=0.8', 'user-agent': 'StreamFlix feed connectivity smoke test' },
-  signal: AbortSignal.timeout(20_000)
-});
+let response;
+try {
+  response = await fetch(url, {
+    headers: { accept: 'application/atom+xml, application/xml;q=0.9, */*;q=0.8', 'user-agent': 'StreamFlix feed connectivity smoke test' },
+    signal: AbortSignal.timeout(20_000)
+  });
+} catch (error) {
+  console.error(`Feed request failed: ${error.cause?.code || error.name}: ${error.cause?.message || error.message}`);
+  process.exit(1);
+}
 const body = await response.text();
 console.log(`URL: ${url}`);
 console.log(`HTTP: ${response.status} ${response.statusText}`);
