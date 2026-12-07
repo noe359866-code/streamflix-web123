@@ -37,6 +37,10 @@ for (let i = 0; i < providers.length; i += 4) {
   const results = await Promise.all(group.map(async provider => {
     const findings = [];
     const providerSamples = provider === 'tsukihime' ? [animeSample] : samples;
+    // TorrentClaw solo entrega hashes con clave: sin ella no se audita para no apuntar un falso fallo.
+    if (provider === 'torrentclaw' && !String(process.env.TORRENTCLAW_API_KEY || '').trim()) {
+      return { provider, findings: ['sin TORRENTCLAW_API_KEY: fuente inactiva por diseño'] };
+    }
     for (const sample of providerSamples) {
       try { findings.push(await check(provider, sample)); }
       catch (e) { findings.push(`${sample.type}: error ${e.name}`); }
