@@ -17,10 +17,11 @@ const allLanguages = [
   'unknown'
 ];
 const response = data => ({ ok: true, json: async () => data });
-test('manifest declara streams IMDb sin catálogos', () => {
+test('manifest declara streams y catálogos dinámicos por plataforma', () => {
   assert.equal(manifest.name, 'Torrent Pro');
-  assert.deepEqual(manifest.resources, ['stream']);
+  assert.deepEqual(manifest.resources, ['stream', 'catalog']);
   assert.deepEqual(manifest.catalogs, []);
+  assert.deepEqual(manifest.idPrefixes, ['tt']);
 });
 test('filtra título, año y episodio', () => {
   assert.equal(matches('Example', 'Example 2020 1080p', 'movie', 0, 0, 2020), true);
@@ -107,7 +108,9 @@ test('valida configuración en la URL y siempre activa todos los proveedores', a
   const { parseConfig } = await import('../addon/index.js');
   const encode = x => Buffer.from(JSON.stringify(x)).toString('base64url');
   const valid = { providers: ['knaben'], qualities: ['720p'], sort: 'seeders', limit: 10 };
-  assert.deepEqual(parseConfig(encode(valid), {}), { providers: allPublicProviders, qualities: ['720p'], sort: 'seeders', limit: 10, languages: allLanguages });
+  assert.deepEqual(parseConfig(encode(valid), {}), { providers: allPublicProviders, qualities: ['720p'], sort: 'seeders', limit: 10, languages: allLanguages, region: 'NI' });
+  assert.equal(parseConfig(encode({ ...valid, region: 'MX' })).region, 'MX');
+  assert.equal(parseConfig(encode({ ...valid, region: 'XX1' })), null);
   const modern = { direct: ['legacy-source'], formats: ['hls'], qualities: ['1080p'], languages: ['latino'], languageVersion: 2, sort: 'quality', limit: 20 };
   const parsedModern = parseConfig(encode(modern), {});
   assert.deepEqual(parsedModern.providers, allPublicProviders);
@@ -132,7 +135,7 @@ test('idioma explícito y filtro sin asumir que el desconocido es inglés', asyn
   assert.deepEqual(languagesOf('Example 1080p'), ['unknown']);
   const base = { providers: ['knaben'], qualities: ['1080p'], languages: ['latino'], sort: 'seeders', limit: 10 };
   const token = Buffer.from(JSON.stringify(base)).toString('base64url');
-  assert.deepEqual(parseConfig(token, {}), { ...base, providers: allPublicProviders });
+  assert.deepEqual(parseConfig(token, {}), { ...base, providers: allPublicProviders, region: 'NI' });
   assert.equal(parseConfig(Buffer.from(JSON.stringify({ ...base, languages: [] })).toString('base64url')), null);
   const fetcher = async url => url.includes('cinemeta') ? response({ meta: { name: 'Example' } }) : response({ hits: [
     { title: 'Example 1080p Latino', hash },
@@ -371,6 +374,12 @@ test('normaliza apóstrofos de Cinemeta sin admitir numeración absoluta ni pack
   assert.deepEqual(languagesOf('[DantalianSubs] Sousou no Frieren - S02E09 [1080p HEVC] (Sub. Español)', title), ['unknown']);
 });
 
+test('decodifica XML seguro, conserva entidades dentro de CDATA y tolera referencias numéricas inválidas', async () => {
+  const { decodeXml } = await import('../addon/common.js');
+  assert.equal(decodeXml('<![CDATA[A &amp; B]]> &amp; &#x1F37F;'), 'A &amp; B & 🍿');
+  assert.equal(decodeXml('A&#0;B&#x110000;C'), 'A&#0;B&#x110000;C');
+});
+
 test('convierte tamaños MB/MiB/GB/GiB a bytes y descarta valores inválidos', async () => {
   const { parseSize } = await import('../addon/index.js');
   assert.equal(parseSize('461.24MB'), Math.round(461.24 * 1024 ** 2));
@@ -378,6 +387,9 @@ test('convierte tamaños MB/MiB/GB/GiB a bytes y descarta valores inválidos', a
   assert.equal(parseSize('512 KiB'), 512 * 1024);
   assert.equal(parseSize('2 TB'), 2 * 1024 ** 4);
   assert.equal(parseSize('1,024 bytes'), 1024);
+  assert.equal(parseSize('1,5 GB'), Math.round(1.5 * 1024 ** 3));
+  assert.equal(parseSize('1.234,5 MB'), Math.round(1234.5 * 1024 ** 2));
+  assert.equal(parseSize('1,234.5 MB'), Math.round(1234.5 * 1024 ** 2));
   assert.equal(parseSize('-5 GB'), 0);
   assert.equal(parseSize('desconocido'), 0);
   assert.equal(parseSize('1e309 GB'), 0);

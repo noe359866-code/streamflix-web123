@@ -84,12 +84,13 @@ StreamFlix no aloja, sube ni distribuye contenido. Es un índice de reproductore
 
 ## Torrent Pro para Stremio
 
-Torrent Pro (`org.streamflix.torrents`, manifiesto `1.5.0`) entrega **torrents con todas las fuentes activadas por defecto** y puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 22. Ejecuta `npm install` y `npm start` y abre `/configure`. En Render, despliega con `render.yaml` y abre `https://TU-SERVICIO.onrender.com/configure`.
+Torrent Pro (`org.streamflix.torrents`, manifiesto `1.6.0`) entrega **torrents con todas las fuentes activadas por defecto**, catálogos por plataforma y región, y puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 22. Ejecuta `npm install` y `npm start` y abre `/configure`. En Render, despliega con `render.yaml` y abre `https://TU-SERVICIO.onrender.com/configure`.
 
 ### Sin selector de proveedores
 
 - **El usuario nunca elige proveedores y no se muestran en `/configure`.** La página permite ajustar calidad, orden y límite, e idiomas de audio (con filtros rápidos como latino, castellano o español en general).
 - **Fuentes públicas siempre activas (34 proveedores de torrents):** Knaben, Black Hole Bay, Torrents-CSV, ApiBay, **YTS**, **SolidTorrents**, **Bitsearch**, **Yggtorrent.my**, EZTV, TheRARBG (con espejo automático **TorrentGalaxy**), **BT4G**, **TorrentDownload**, **TorrentDownloads**, **LimeTorrents**, **YourBittorrent**, **TorrentFunk**, **Torrentela**, **RuTor**, Nyaa, nekoBT, **AnimeTosho**, **SubsPlease**, TokyoTosho, **AniRena**, **ACG.RIP**, **AnimeGarden**, **Tsukihime**, **Youplex**, **MejorTorrent**, **DivxTotal**, **EliteTorrent**, **HackTorrent**, **Pelispanda** y **PasateaTorrent**. Se consultan en paralelo; si una falla o no responde, las demás siguen entregando resultados.
+- **Catálogos por plataforma y país:** define `TMDB_API_KEY` (o `TMDB_READ_ACCESS_TOKEN`) como variable privada de Render. `/configure` deja elegir entre 249 códigos de país/región; el manifiesto presenta catálogos de películas y series de los proveedores que TMDb lista para esa región. Los resultados se convierten a IDs IMDb para conservar la compatibilidad de reproducción de Stremio. Los resultados de catálogo se cachean por 15 minutos.
 - **Fuentes activadas por el servidor:** si defines `TORZNAB_URL` (con `TORZNAB_API_KEY` opcional) se suma tu endpoint **Torznab**. Las claves y URLs privadas permanecen en el servidor y nunca se codifican en el enlace de Stremio.
 - **Compatibilidad con enlaces antiguos:** los tokens anteriores que incluyan campos de selección de proveedores o reproducción siguen siendo aceptados; esos campos se ignoran y se usan las fuentes actuales del servidor.
 

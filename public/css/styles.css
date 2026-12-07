@@ -1045,6 +1045,8 @@ input, select, textarea { font: inherit; color: inherit; }
 .footer-links { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
 .footer-links a { color: var(--muted); font-weight: 600; transition: color 0.2s; }
 .footer-links a:hover { color: var(--text); }
+.footer-links a.donate-link { color: #ff9f43; }
+.footer-links a.donate-link:hover { color: #ffc078; }
 .disclaimer {
   max-width: 1400px;
   margin: 0 auto;

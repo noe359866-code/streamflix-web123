@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { manifest, getStreams, parseConfig } from './addon/index.js';
+import { DEFAULT_REGION, getPlatformCatalog, platformCatalogs } from './addon/platforms.js';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,6 +34,23 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
 
+    const catalogRoute = url.pathname.match(/^\/(?:([A-Za-z0-9_-]+)\/)?catalog\/(movie|series)\/([^/]+)\.json$/);
+    if (catalogRoute) {
+      const [, token, type, catalogId] = catalogRoute;
+      const config = token ? parseConfig(token) : undefined;
+      const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS', 'Cache-Control': 'public, max-age=900' };
+      if (req.method === 'OPTIONS') { res.writeHead(204, headers); res.end(); return; }
+      if (!['GET', 'HEAD'].includes(req.method)) { res.writeHead(405, headers); res.end(); return; }
+      if (token && !config) { res.writeHead(400, { ...headers, 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ error: 'Configuración inválida' })); return; }
+      const match = catalogId.match(/^watch_(movie|series)_(\d+)$/);
+      const metas = match && match[1] === type
+        ? await getPlatformCatalog(type, match[2], config?.region ?? DEFAULT_REGION, Number(url.searchParams.get('skip') || 0))
+        : [];
+      res.writeHead(200, headers);
+      res.end(req.method === 'HEAD' ? undefined : JSON.stringify({ metas }));
+      return;
+    }
+
     // Configuración codificada en la ruta: Stremio resuelve streams relativos al manifiesto.
     const addonRoute = url.pathname.match(/^\/(?:([A-Za-z0-9_-]+)\/)?(manifest\.json|stream\/(movie|series)\/([^/]+)\.json)$/);
     if (addonRoute) {
@@ -45,11 +63,21 @@ const server = http.createServer(async (req, res) => {
       const forwardedProtocol = req.headers['x-forwarded-proto']?.split(',')[0].trim();
       const protocol = forwardedProtocol === 'https' ? 'https:' : 'http:';
       const logo = `${protocol}//${url.host}/images/torrent-pro-icon.png`;
-      let body = { ...manifest, logo, ...(token ? { behaviorHints: { ...manifest.behaviorHints, configurationRequired: false } } : {}) };
+      let body = {
+        ...manifest,
+        logo,
+        catalogs: await platformCatalogs(config?.region ?? DEFAULT_REGION),
+        ...(token ? { behaviorHints: { ...manifest.behaviorHints, configurationRequired: false } } : {})
+      };
       if (resource !== 'manifest.json') {
         let id;
         try { id = decodeURIComponent(rawId); } catch { id = ''; }
-        body = { streams: await getStreams(type, id, fetch, config) };
+        const streams = await getStreams(type, id, fetch, config);
+        body = {
+          streams: streams.length
+            ? [{ name: 'Torrent Pro', title: '☕ Apóyanos en Ko-fi', externalUrl: 'https://ko-fi.com/torrentpro' }, ...streams]
+            : streams
+        };
       }
       res.writeHead(200, resource !== 'manifest.json' ? { ...headers, 'Cache-Control': 'no-store' } : headers);
       res.end(req.method === 'HEAD' ? undefined : JSON.stringify(body));

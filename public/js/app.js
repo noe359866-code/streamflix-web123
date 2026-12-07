@@ -45,6 +45,16 @@ init();
 
 function init() {
   bindSearch();
+  window.addEventListener('keydown', (event) => {
+    const input = document.getElementById('search-input');
+    const target = event.target;
+    const typing = target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+    if (!typing && (event.key === '/' || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k'))) {
+      event.preventDefault();
+      input?.focus();
+    }
+    if (event.key === 'Escape' && target === input) input.blur();
+  });
   document.getElementById('settings-btn')?.addEventListener('click', openSettings);
 
   document.addEventListener('favorites:changed', () => {
@@ -84,6 +94,8 @@ async function route() {
         return renderCatalog('movie');
       case 'series':
         return renderCatalog('series');
+      case 'anime':
+        return renderAnime();
       case 'buscar':
         return renderSearch(params.get('q') || '');
       case 'pelicula':
@@ -296,6 +308,55 @@ async function renderCatalog(type) {
       draw(sorted);
     });
   });
+}
+
+async function renderAnime() {
+  document.title = 'Anime — StreamFlix';
+  view.innerHTML = `
+    <div class="page-head">
+      <div class="eyebrow">Selección animada</div>
+      <h1>Anime y animación</h1>
+      <p>Películas y series animadas en un solo lugar. Abre un título para consultar sus opciones de reproducción.</p>
+    </div>
+    <div class="toolbar" role="group" aria-label="Filtrar anime">
+      <button class="chip-btn active" type="button" data-anime-filter="all">Todo</button>
+      <button class="chip-btn" type="button" data-anime-filter="series">Series</button>
+      <button class="chip-btn" type="button" data-anime-filter="movie">Películas</button>
+      <button class="chip-btn" type="button" data-anime-sort="rating">★ Mejor valoradas</button>
+    </div>
+    <div id="anime-grid">${skeletonGrid(10)}</div>
+  `;
+
+  const [movies, series] = await Promise.all([getTopMovies(), getTopSeries()]);
+  const allAnime = [...movies, ...series].filter((item) =>
+    (item.genres || []).some((genre) => /^(anime|animation|animación)$/i.test(genre))
+  );
+  const grid = document.getElementById('anime-grid');
+  if (!grid) return;
+
+  let filter = 'all';
+  let sortByRating = false;
+  const draw = () => {
+    let items = allAnime.filter((item) => filter === 'all' || item.type === filter);
+    if (sortByRating) items = [...items].sort((a, b) => (b.rating || 0) - (a.rating || 0));
+    grid.innerHTML = items.length
+      ? `<div class="grid">${items.map((item) => cardHTML(item, { badge: item.type === 'series' ? 'Anime · Serie' : 'Anime · Película' })).join('')}</div>`
+      : emptyHTML('Todavía no hay títulos aquí', 'Prueba la búsqueda para encontrar más anime y animación.');
+    bindFavButtons(grid);
+  };
+
+  view.querySelectorAll('[data-anime-filter]').forEach((button) => button.addEventListener('click', () => {
+    filter = button.dataset.animeFilter;
+    sortByRating = false;
+    view.querySelectorAll('[data-anime-filter], [data-anime-sort]').forEach((other) => other.classList.toggle('active', other === button));
+    draw();
+  }));
+  view.querySelector('[data-anime-sort]')?.addEventListener('click', (event) => {
+    sortByRating = !sortByRating;
+    event.currentTarget.classList.toggle('active', sortByRating);
+    draw();
+  });
+  draw();
 }
 
 /* ============================================================

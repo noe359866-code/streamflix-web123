@@ -153,9 +153,22 @@
 
     <form id="config" novalidate>
       <div class="layout">
-        <section class="panel" aria-labelledby="quality-title">
+        <section class="panel" aria-labelledby="region-title">
           <div class="section-heading">
             <span class="step" aria-hidden="true">01</span>
+            <div class="heading-copy">
+              <h2 id="region-title">Tu región</h2>
+              <p class="section-help">Los catálogos mostrarán plataformas disponibles en el país elegido.</p>
+            </div>
+          </div>
+          <div class="field-block">
+            <label class="field-label" for="region">País o región</label>
+            <div class="select-wrap"><select id="region" aria-label="País o región para el catálogo de plataformas"><option value="NI">Nicaragua (NI)</option></select></div>
+          </div>
+        </section>
+        <section class="panel" aria-labelledby="quality-title">
+          <div class="section-heading">
+            <span class="step" aria-hidden="true">02</span>
             <div class="heading-copy">
               <h2 id="quality-title">Calidad</h2>
               <p class="section-help">Se detecta a partir de las etiquetas del nombre del torrent.</p>
@@ -172,7 +185,7 @@
 
         <section class="panel" aria-labelledby="results-title">
           <div class="section-heading">
-            <span class="step" aria-hidden="true">02</span>
+            <span class="step" aria-hidden="true">03</span>
             <div class="heading-copy">
               <h2 id="results-title">Orden y cantidad</h2>
               <p class="section-help">El límite se aplica al conjunto combinado de resultados.</p>
@@ -190,7 +203,7 @@
 
         <section class="panel panel--wide" aria-labelledby="language-title">
           <div class="section-heading">
-            <span class="step" aria-hidden="true">03</span>
+            <span class="step" aria-hidden="true">04</span>
             <div class="heading-copy">
               <h2 id="language-title">Idioma del audio</h2>
               <p class="section-help">Selecciona solo los idiomas que quieres ver. Un resultado con varios idiomas coincide si incluye al menos uno seleccionado.</p>
@@ -300,6 +313,13 @@
     const install = document.querySelector('#install');
     const copy = document.querySelector('#copy');
     let loadError = '';
+    const regionSelect = document.querySelector('#region');
+    const regionCodes = `AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW`.split(/\s+/);
+    try {
+      const regionNames = new Intl.DisplayNames(['es'], { type: 'region' });
+      regionSelect.innerHTML = [...regionCodes].sort((a, b) => regionNames.of(a).localeCompare(regionNames.of(b), 'es')).map(code => `<option value="${code}">${regionNames.of(code)} (${code})</option>`).join('');
+      regionSelect.value = 'NI';
+    } catch { /* queda Nicaragua como opción segura en navegadores sin Intl.DisplayNames */ }
     const languagePresets = {
       all: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino',
         'turco', 'arabe', 'polaco', 'hungaro', 'tailandes', 'holandes', 'sueco', 'danes', 'noruego',
@@ -340,6 +360,7 @@
       try {
         const token = parts[0].replace(/-/g, '+').replace(/_/g, '/');
         const config = JSON.parse(atob(token + '='.repeat((4 - token.length % 4) % 4)));
+        if (regionCodes.includes(config.region)) regionSelect.value = config.region;
         const savedLanguages = config.languages;
         const restoredLanguages = config.languageVersion === undefined && Array.isArray(savedLanguages) && savedLanguages.includes('portugues') && !savedLanguages.includes('portugues-br')
           ? [...savedLanguages, 'portugues-br'] : savedLanguages;
@@ -370,6 +391,7 @@
     }
     function update() {
       const config = {
+        region: regionSelect.value,
         qualities: selected('qualities'),
         languages: selected('languages'),
         languageVersion: 2,
