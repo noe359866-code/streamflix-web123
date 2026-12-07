@@ -1,0 +1,23 @@
+name: Prueba torrent9, uindex y rutracker.ru
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/trackers-smoke.yml'
+      - 'scripts/trackers-smoke.js'
+      - 'addon/torrent9.js'
+      - 'addon/uindex.js'
+      - 'addon/rutracker-ru.js'
+permissions:
+  contents: read
+jobs:
+  trackers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Consultar las búsquedas y validar los parsers
+        run: node scripts/trackers-smoke.js

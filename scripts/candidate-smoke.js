@@ -2,6 +2,9 @@
 const checks = [
   ['Bitsearch', 'https://bitsearch.eu/api/v1/search?q=Sintel&category=2&limit=10'],
   ['torrent.by', 'https://torrent.by/search/?search=Clayface'],
+  ['Torrent9', 'https://www7.torrent9.to/search_torrent/Clayface.html'],
+  ['uindex', 'https://uindex.org/search.php?search=Clayface&c=0'],
+  ['rutracker.ru', 'http://rutracker.ru/tracker.php?f%5B%5D=-1&nm=Clayface&o=10&s=2&tm=-1'],
   ['OxTorrent', 'https://www.oxtorrent.co/'],
   ['Yggtorrent.my', 'https://www.yggtorrent.my/'],
   ['DonTorrent', 'https://todotorrents.org/']

@@ -22,6 +22,8 @@ jobs:
         run: CANDIDATE_GROUP=1 node scripts/web-candidates-smoke.js
       - name: Comprobar APIs e Internet Archive
         run: CANDIDATE_GROUP=2 node scripts/web-candidates-smoke.js
+      - name: Comprobar trackers nuevos (torrent9, uindex, rutracker.ru)
+        run: CANDIDATE_GROUP=3 node scripts/web-candidates-smoke.js
       - name: Comprobar integración de Internet Archive
         continue-on-error: true
         run: node scripts/archive-smoke.js

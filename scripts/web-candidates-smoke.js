@@ -14,11 +14,16 @@ const cases = [
   ['DonTorrent', 'https://todotorrents.org/'],
   ['BTDig búsqueda', 'https://btdig.com/search?q=Sintel'],
   ['torrent.by búsqueda', 'https://torrent.by/search/?search=Clayface'],
+  ['Torrent9 búsqueda', 'https://www7.torrent9.to/search_torrent/Clayface.html'],
+  ['uindex búsqueda', 'https://uindex.org/search.php?search=Clayface&c=0'],
+  ['rutracker.ru búsqueda', 'http://rutracker.ru/tracker.php?f%5B%5D=-1&nm=Clayface&o=10&s=2&tm=-1'],
   ['Bitsearch API', 'https://bitsearch.eu/api/v1/search?q=Sintel&category=2&limit=10'],
   ['Internet Archive', 'https://archive.org/metadata/sintel']
 ];
+// Los grupos se calculan a partir de la lista: agregar casos no exige tocar el workflow.
 const group = Number(process.env.CANDIDATE_GROUP || 0);
-const selected = Number.isInteger(group) && group >= 0 && group < 3 ? cases.slice(group * 6, (group + 1) * 6) : [];
+const groups = Math.ceil(cases.length / 6);
+const selected = Number.isInteger(group) && group >= 0 && group < groups ? cases.slice(group * 6, (group + 1) * 6) : [];
 await Promise.all(selected.map(async ([name, url]) => {
   try {
     const r = await fetch(url, { signal: AbortSignal.timeout(18000), headers: { 'User-Agent': 'StreamFlix/1.0 (public metadata connectivity test)', Accept: 'text/html, application/json, application/xml;q=0.9, */*;q=0.5' } });
