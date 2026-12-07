@@ -1123,3 +1123,13 @@ input, select, textarea { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+/* Catálogos por plataforma */
+.platform-controls { align-items: center; }
+.platform-controls .select-inline { font-size: 14px; }
+.platform-controls select { max-width: min(70vw, 320px); }
+.platform-more { margin: 28px 0; display: flex; justify-content: center; }
+.platform-credit { margin: 30px 0 40px; line-height: 1.6; }
+
+.platform-highlights { display: grid; gap: 18px; margin: 0 0 28px; }
+.platform-highlight-group h2 { font-size: 15px; margin-bottom: 10px; }

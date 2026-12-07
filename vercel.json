@@ -73,6 +73,30 @@
       "destination": "/api/index?__path=/$1/manifest.json"
     },
     {
+      "source": "/catalog/(movie|series)/([^/]+)/genre=([^/&]+)&skip=(\\d+).json",
+      "destination": "/api/index?__path=/catalog/$1/$2.json&genre=$3&skip=$4"
+    },
+    {
+      "source": "/catalog/(movie|series)/([^/]+)/skip=(\\d+)&genre=([^/&]+).json",
+      "destination": "/api/index?__path=/catalog/$1/$2.json&skip=$3&genre=$4"
+    },
+    {
+      "source": "/catalog/(movie|series)/([^/]+)/genre=([^/&]+).json",
+      "destination": "/api/index?__path=/catalog/$1/$2.json&genre=$3"
+    },
+    {
+      "source": "/([A-Za-z0-9_-]+)/catalog/(movie|series)/([^/]+)/genre=([^/&]+)&skip=(\\d+).json",
+      "destination": "/api/index?__path=/$1/catalog/$2/$3.json&genre=$4&skip=$5"
+    },
+    {
+      "source": "/([A-Za-z0-9_-]+)/catalog/(movie|series)/([^/]+)/skip=(\\d+)&genre=([^/&]+).json",
+      "destination": "/api/index?__path=/$1/catalog/$2/$3.json&skip=$4&genre=$5"
+    },
+    {
+      "source": "/([A-Za-z0-9_-]+)/catalog/(movie|series)/([^/]+)/genre=([^/&]+).json",
+      "destination": "/api/index?__path=/$1/catalog/$2/$3.json&genre=$4"
+    },
+    {
       "source": "/catalog/(movie|series)/([^/]+).json",
       "destination": "/api/index?__path=/catalog/$1/$2.json"
     },
@@ -95,6 +119,14 @@
     {
       "source": "/([A-Za-z0-9_-]+)/stream/(movie|series)/([^/]+).json",
       "destination": "/api/index?__path=/$1/stream/$2/$3.json"
+    },
+    {
+      "source": "/api/platforms",
+      "destination": "/api/index?__path=/api/platforms"
+    },
+    {
+      "source": "/api/platforms/(movie|series)/(\\d+)",
+      "destination": "/api/index?__path=/api/platforms/$1/$2"
     },
     {
       "source": "/api/cinemeta/(.*)",

@@ -1,5 +1,5 @@
 import { manifest, getStreams, parseConfig } from './index.js';
-import { DEFAULT_REGION, getPlatformCatalog, platformCatalogs } from './platforms.js';
+import { DEFAULT_REGION, getPlatformCatalog, platformCatalogs, isValidRegion } from './platforms.js';
 import { cinemetaCatalogs, getCinemetaCatalog, isCinemetaCatalog } from './catalog.js';
 
 const UPSTREAM = 'https://v3-cinemeta.strem.io';
@@ -158,11 +158,40 @@ export async function handleApiRequest(req, res, fetcher = fetch) {
   const url = resolveRequestUrl(req);
   const method = req.method || 'GET';
 
-  // Stremio pide las páginas siguientes como `.../id/skip=20.json` y añade el extra también en
-  // `?skip=20`; la ruta tiene que aceptar las dos formas o «Ver todo» se queda en 20 títulos.
-  const catalogRoute = url.pathname.match(/^\/(?:([A-Za-z0-9_-]+)\/)?catalog\/(movie|series)\/([^/]+?)(?:\/skip=(\d+))?\.json$/);
+  // API propia de la web: no expone las credenciales y permite cambiar de región.
+  const platformRoute = url.pathname.match(/^\/api\/platforms(?:\/(movie|series)\/(\d+))?$/);
+  if (platformRoute) {
+    const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
+    if (method === 'OPTIONS') { res.writeHead(204, { ...headers, 'Allow': 'GET, HEAD, OPTIONS' }); res.end(); return true; }
+    if (!['GET', 'HEAD'].includes(method)) { res.writeHead(405, { ...headers, 'Allow': 'GET, HEAD, OPTIONS' }); res.end(); return true; }
+    const region = url.searchParams.get('region') ?? DEFAULT_REGION;
+    const skipText = url.searchParams.get('skip') ?? '0';
+    if (!isValidRegion(region) || !/^\d+$/.test(skipText) || Number(skipText) > 980) {
+      res.writeHead(400, headers);
+      res.end(method === 'HEAD' ? undefined : JSON.stringify({ error: 'Región o página inválida' }));
+      return true;
+    }
+    if (method === 'HEAD') { res.writeHead(200, headers); res.end(); return true; }
+    try {
+      const data = platformRoute[1]
+        ? { metas: await getPlatformCatalog(platformRoute[1], platformRoute[2], region, Number(skipText), fetcher) }
+        : { catalogs: await platformCatalogs(region, fetcher) };
+      res.writeHead(200, { ...headers, 'Cache-Control': CATALOG_CACHE_CONTROL });
+      res.end(JSON.stringify(data));
+    } catch {
+      res.writeHead(503, headers);
+      res.end(JSON.stringify({ error: 'No se pudo consultar TMDb. Revisa la configuración del servidor o inténtalo de nuevo.' }));
+    }
+    return true;
+  }
+
+  // Stremio envía extras en la ruta, p. ej. /genre=Drama&skip=100.json.
+  const catalogRoute = url.pathname.match(/^\/(?:([A-Za-z0-9_-]+)\/)?catalog\/(movie|series)\/([^/]+?)(?:\/([^/]+))?\.json$/);
   if (catalogRoute) {
-    const [, token, type, catalogId, pathSkip] = catalogRoute;
+    const [, token, type, catalogId, pathExtras] = catalogRoute;
+    const extras = new URLSearchParams(pathExtras || '');
+    const rawSkip = extras.get('skip') ?? url.searchParams.get('skip') ?? '0';
+    const genre = extras.get('genre') ?? url.searchParams.get('genre');
     const config = token ? parseConfig(token) : undefined;
     const headers = {
       'Content-Type': 'application/json; charset=utf-8',
@@ -182,17 +211,26 @@ export async function handleApiRequest(req, res, fetcher = fetch) {
       res.end();
       return true;
     }
-    const skip = Number(pathSkip ?? url.searchParams.get('skip') ?? 0);
+    if (!/^\d+$/.test(rawSkip) || !Number.isSafeInteger(Number(rawSkip))) {
+      res.writeHead(400, { ...headers, 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ error: 'Desplazamiento inválido' }));
+      return true;
+    }
+    const skip = Number(rawSkip);
     const match = catalogId.match(/^watch_(movie|series)_(\d+)$/);
     let metas = [];
     try {
       // Las listas propias (CinemaMeta) no necesitan credenciales y responden siempre.
       metas = isCinemetaCatalog(type, catalogId)
-        ? await getCinemetaCatalog(type, catalogId, skip, fetcher, url.searchParams.get('genre'))
+        ? await getCinemetaCatalog(type, catalogId, skip, fetcher, genre)
         : match && match[1] === type
-          ? await getPlatformCatalog(type, match[2], config?.region ?? DEFAULT_REGION, skip, fetcher)
+          ? await getPlatformCatalog(type, match[2], config?.region ?? DEFAULT_REGION, skip, fetcher, process.env, 100)
           : [];
-    } catch { metas = []; }
+    } catch {
+      res.writeHead(503, { ...headers, 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ error: 'No se pudo consultar el catálogo' }));
+      return true;
+    }
     res.writeHead(200, headers);
     res.end(method === 'HEAD' ? undefined : JSON.stringify({ metas }));
     return true;
@@ -223,13 +261,17 @@ export async function handleApiRequest(req, res, fetcher = fetch) {
     }
     if (resource === 'manifest.json') {
       const logo = `${url.protocol}//${url.host}/images/torrent-pro-icon.png`;
+      let platformLists = [];
+      let platformError = false;
+      try { platformLists = await platformCatalogs(config?.region ?? DEFAULT_REGION, fetcher); }
+      catch { platformError = true; }
       const body = {
         ...manifest,
         logo,
-        catalogs: [...cinemetaCatalogs(), ...(await platformCatalogs(config?.region ?? DEFAULT_REGION, fetcher))],
+        catalogs: [...cinemetaCatalogs(), ...platformLists],
         ...(token ? { behaviorHints: { ...manifest.behaviorHints, configurationRequired: false } } : {})
       };
-      res.writeHead(200, { ...headers, 'Cache-Control': MANIFEST_CACHE_CONTROL });
+      res.writeHead(200, { ...headers, 'Cache-Control': platformError ? 'no-store' : MANIFEST_CACHE_CONTROL });
       res.end(method === 'HEAD' ? undefined : JSON.stringify(body));
       return true;
     }

@@ -10,9 +10,9 @@ const BASES = [
 const cache = new Map();
 const TIMEOUT = 8000;
 
-async function fetchJSON(url) {
+async function fetchJSON(url, timeout = TIMEOUT) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT);
+  const timer = setTimeout(() => controller.abort(), timeout);
   try {
     const res = await fetch(url, {
       signal: controller.signal,
@@ -77,6 +77,18 @@ function normalize(item = {}, fallbackType = 'movie') {
 }
 
 /* ---------------- Catálogos ---------------- */
+
+// Las claves TMDb solo viven en el servidor; estas rutas son del mismo origen.
+export async function getPlatformLists(region) {
+  const data = await fetchJSON(`/api/platforms?region=${encodeURIComponent(region)}`, 58000);
+  return Array.isArray(data.catalogs) ? data.catalogs : [];
+}
+
+export async function getPlatformTitles(type, providerId, region, skip = 0) {
+  const query = new URLSearchParams({ region, skip: String(skip) });
+  const data = await fetchJSON(`/api/platforms/${encodeURIComponent(type)}/${encodeURIComponent(providerId)}?${query}`, 58000);
+  return listFrom(data).map(item => normalize(item, type));
+}
 
 export async function getCatalog(type) {
   const list = listFrom(await cinemeta(`/catalog/${type}/top.json`));

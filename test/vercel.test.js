@@ -103,6 +103,8 @@ test('vercel.json configura CDN estático en public/ y función única api/index
     ['/stream/movie/tt0111161.json', 'function', '/api/index?__path=/stream/movie/tt0111161.json'],
     ['/stream/series/tt0903747%3A1%3A2.json', 'function', '/api/index?__path=/stream/series/tt0903747%3A1%3A2.json'],
     [`/${token}/stream/series/tt0903747:1:2.json`, 'function', `/api/index?__path=/${token}/stream/series/tt0903747:1:2.json`],
+    ['/api/platforms?region=MX', 'function', '/api/index?__path=/api/platforms&region=MX'],
+    ['/api/platforms/movie/8?region=NI&skip=20', 'function', '/api/index?__path=/api/platforms/movie/8&region=NI&skip=20'],
     ['/api/cinemeta/catalog/movie/top.json', 'function', '/api/index?__path=/api/cinemeta/catalog/movie/top.json'],
     ['/ruta/desconocida', 'static', 'index.html'],
     ['/api/no-existe', 'not_found', undefined]
@@ -188,7 +190,7 @@ test('api/index.js atiende health, manifest, catalog, stream y proxy Cinemeta v�
     headers: { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'mi-streamflix.vercel.app', host: 'internal' }
   }, manifestRes);
   assert.equal(manifestRes.status, 200);
-  assert.equal(manifestRes.headers['cache-control'], 'public, max-age=60, s-maxage=300, stale-while-revalidate=900');
+  assert.equal(manifestRes.headers['cache-control'], 'no-store'); // sin credenciales TMDb no se cachea el manifiesto incompleto
   assert.equal(manifestRes.headers['access-control-allow-origin'], '*');
   assert.equal(manifestRes.json().logo, 'https://mi-streamflix.vercel.app/images/torrent-pro-icon.png');
   assert.equal(manifestRes.json().behaviorHints.configurationRequired, false);
@@ -340,4 +342,130 @@ test('shares Cinemeta metadata lookups across different addon configurations', a
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test('web platform API and Stremio manifest route region to TMDb, report errors without caching and recover', async () => {
+  const { clearPlatformCache } = await import('../addon/platforms.js');
+  clearPlatformCache();
+  const old = process.env.TMDB_API_KEY;
+  const oldToken = process.env.TMDB_READ_ACCESS_TOKEN;
+  const oldAlias = process.env.TMDB_ACCESS_TOKEN;
+  delete process.env.TMDB_READ_ACCESS_TOKEN;
+  delete process.env.TMDB_ACCESS_TOKEN;
+  process.env.TMDB_API_KEY = 'server-secret';
+  let fail = true;
+  const calls = [];
+  const fetcher = async (input) => {
+    const url = new URL(input);
+    calls.push(url);
+    if (fail) return { ok: false, status: 401 };
+    if (url.pathname.includes('/watch/providers/')) return { ok: true, json: async () => ({ results: [{ provider_id: 8, provider_name: 'Netflix' }] }) };
+    if (url.pathname.includes('/discover/')) return { ok: true, json: async () => ({ total_pages: 1, results: [{ id: 123, title: 'Ejemplo' }] }) };
+    return { ok: true, json: async () => ({ imdb_id: 'tt1234567' }) };
+  };
+  const request = async url => { const res = createMockRes(); await handleApiRequest({ method: 'GET', url, headers: { host: 'example.test' } }, res, fetcher); return res; };
+  try {
+    let res = await request('/api/index?__path=/api/platforms&region=MX');
+    assert.equal(res.status, 503);
+    assert.equal(res.headers['cache-control'], 'no-store');
+    assert.ok(!res.body.includes('server-secret'));
+    res = await request('/manifest.json');
+    assert.equal(res.status, 200);
+    assert.equal(res.headers['cache-control'], 'no-store');
+    assert.equal(res.json().catalogs.some(c => c.id.startsWith('watch_')), false);
+    fail = false;
+    res = await request('/api/index?__path=/api/platforms&region=MX');
+    assert.equal(res.status, 200);
+    assert.ok(res.json().catalogs.some(c => c.id === 'watch_movie_8'));
+    res = await request('/api/index?__path=/api/platforms/movie/8&region=MX&skip=0');
+    assert.equal(res.json().metas[0].id, 'tt1234567');
+    assert.ok(calls.some(u => u.pathname.includes('/discover/movie') && u.searchParams.get('watch_region') === 'MX'));
+    res = await request('/manifest.json');
+    assert.ok(res.json().catalogs.some(c => c.id === 'watch_movie_8'));
+    res = await request('/api/platforms?region=../');
+    assert.equal(res.status, 400);
+  } finally {
+    if (old === undefined) delete process.env.TMDB_API_KEY; else process.env.TMDB_API_KEY = old;
+    if (oldToken === undefined) delete process.env.TMDB_READ_ACCESS_TOKEN; else process.env.TMDB_READ_ACCESS_TOKEN = oldToken;
+    if (oldAlias === undefined) delete process.env.TMDB_ACCESS_TOKEN; else process.env.TMDB_ACCESS_TOKEN = oldAlias;
+    clearPlatformCache();
+  }
+});
+
+test('Stremio recibe páginas de 100 títulos y skip=100 y 200 sin saltos incluso con instancias frías', async () => {
+  const { clearPlatformCache } = await import('../addon/platforms.js');
+  const previous = process.env.TMDB_API_KEY;
+  const previousToken = process.env.TMDB_READ_ACCESS_TOKEN;
+  const previousAlias = process.env.TMDB_ACCESS_TOKEN;
+  delete process.env.TMDB_READ_ACCESS_TOKEN;
+  delete process.env.TMDB_ACCESS_TOKEN;
+  process.env.TMDB_API_KEY = 'test-secret';
+  const calls = [];
+  const fetcher = async input => {
+    const url = new URL(input);
+    calls.push(url);
+    if (url.pathname.includes('/watch/providers/')) return { ok: true, json: async () => ({ results: [{ provider_id: 8, provider_name: 'Netflix' }] }) };
+    if (url.pathname.includes('/discover/')) {
+      const page = Number(url.searchParams.get('page'));
+      const items = Array.from({ length: 20 }, (_, i) => ({ id: (page - 1) * 20 + i + 1, title: `Película ${(page - 1) * 20 + i + 1}` }));
+      return { ok: true, json: async () => ({ total_pages: 13, results: page <= 13 ? items : [] }) };
+    }
+    const id = Number(url.pathname.split('/')[3]);
+    // Una ficha de cada diez no tiene IMDb y debe omitirse sin perder continuidad.
+    return { ok: true, json: async () => ({ imdb_id: id % 10 === 0 ? null : `tt${String(id).padStart(7, '0')}` }) };
+  };
+  const token = Buffer.from(JSON.stringify({ limit: 5, region: 'MX' })).toString('base64url');
+  const req = async path => {
+    const res = createMockRes();
+    await handleApiRequest({ method: 'GET', url: path, headers: { host: 'app.test' } }, res, fetcher);
+    assert.equal(res.status, 200);
+    return res.json().metas;
+  };
+  try {
+    clearPlatformCache();
+    const first = await req(`/${token}/catalog/movie/watch_movie_8.json`);
+    clearPlatformCache(); // Vercel puede iniciar otra instancia al solicitar la siguiente página.
+    const second = await req(`/api/index?__path=/${token}/catalog/movie/watch_movie_8/skip=100.json`);
+    clearPlatformCache();
+    const third = await req(`/${token}/catalog/movie/watch_movie_8/skip=200.json`);
+    const expected = Array.from({ length: 260 }, (_, i) => i + 1).filter(i => i % 10 !== 0).map(i => `tt${String(i).padStart(7, '0')}`);
+    assert.equal(first.length, 100);
+    assert.equal(second.length, 100);
+    assert.equal(third.length, 34);
+    assert.deepEqual([...first, ...second, ...third].map(meta => meta.id), expected);
+    assert.ok(calls.filter(url => url.pathname.includes('/discover/')).every(url => url.searchParams.get('watch_region') === 'MX'));
+  } finally {
+    if (previous === undefined) delete process.env.TMDB_API_KEY; else process.env.TMDB_API_KEY = previous;
+    if (previousToken === undefined) delete process.env.TMDB_READ_ACCESS_TOKEN; else process.env.TMDB_READ_ACCESS_TOKEN = previousToken;
+    if (previousAlias === undefined) delete process.env.TMDB_ACCESS_TOKEN; else process.env.TMDB_ACCESS_TOKEN = previousAlias;
+    clearPlatformCache();
+  }
+});
+
+test('extras de género y skip atraviesan rewrites de Vercel y llegan a CinemaMeta', async () => {
+  const { clearCatalogCache } = await import('../addon/catalog.js');
+  clearCatalogCache();
+  const config = JSON.parse(await readFile(path.join(ROOT, 'vercel.json'), 'utf8'));
+  const token = Buffer.from(JSON.stringify({ limit: 5, region: 'NI' })).toString('base64url');
+  const calls = [];
+  const fetcher = async input => {
+    calls.push(String(input));
+    return { ok: true, json: async () => ({ metas: Array.from({ length: 100 }, (_, i) => ({ id: `tt${1000 + i}`, name: `Título ${i}` })) }) };
+  };
+  const cases = [
+    [`/${token}/catalog/movie/cm_top/genre=Action&skip=100.json`, 'genre=Action&skip=100'],
+    [`/${token}/catalog/movie/cm_top/skip=200&genre=Drama.json`, 'genre=Drama&skip=200'],
+    ['/catalog/series/cm_top/genre=Comedy.json', 'genre=Comedy']
+  ];
+  for (const [input, upstreamExtras] of cases) {
+    const route = await simulateVercelRoute(config.rewrites, input);
+    assert.equal(route.kind, 'function', input);
+    const res = createMockRes();
+    await handleApiRequest({ method: 'GET', url: route.url, headers: { host: 'app.test' } }, res, fetcher);
+    assert.equal(res.status, 200);
+    assert.equal(res.json().metas.length, 100);
+    assert.ok(calls.at(-1).endsWith(`/${upstreamExtras}.json`), calls.at(-1));
+  }
+  clearCatalogCache();
 });
