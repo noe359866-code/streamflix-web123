@@ -61,6 +61,9 @@ test('platform catalogs map IMDb IDs and keep skip pages continuous for See all'
   assert.equal(cachedFirstPage[0].background, 'https://image.tmdb.org/t/p/w780/backdrop.jpg');
   assert.equal(cachedFirstPage[0].releaseInfo, '2024');
   assert.equal(cachedFirstPage[0].description, 'Sinopsis');
+  // Las fichas de TMDb sin póster propio deben traer el de MetaHub: nunca una tarjeta vacía.
+  assert.equal(cachedFirstPage[1].poster, 'https://images.metahub.space/poster/medium/tt0000002/img');
+  assert.equal(cachedFirstPage[1].background, 'https://images.metahub.space/background/medium/tt0000002/img');
 });
 
 test('platform catalog scans ahead to fill a 20-result page when TMDb entries lack IMDb IDs', async () => {

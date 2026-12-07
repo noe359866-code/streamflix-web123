@@ -33,12 +33,23 @@ test('las listas propias no necesitan credenciales y se declaran por tipo', () =
   assert.deepEqual(catalogs.map(catalog => [catalog.type, catalog.id]), [
     ['movie', 'cm_top'],
     ['series', 'cm_top'],
+    ['movie', 'cm_year'],
+    ['series', 'cm_year'],
     ['movie', 'cm_featured'],
     ['series', 'cm_featured']
   ]);
   assert.equal(isCinemetaCatalog('movie', 'cm_top'), true);
   assert.equal(isCinemetaCatalog('series', 'cm_featured'), true);
   assert.equal(isCinemetaCatalog('series', 'no_existe'), false);
+  // Cada lista debe ofrecer más de una página y filtros, o Stremio no dibuja «Ver todo» ni el selector.
+  for (const catalog of catalogs) {
+    assert.ok(catalog.extra.some(extra => extra.name === 'skip'));
+    assert.ok(catalog.extra.some(extra => extra.name === 'genre' && extra.options.length > 5));
+  }
+  const year = catalogs.find(catalog => catalog.id === 'cm_year' && catalog.type === 'movie');
+  const currentYear = String(new Date().getFullYear());
+  assert.equal(year.extra[0].isRequired, true);
+  assert.equal(year.extra[0].options[0], currentYear);
 });
 
 test('normaliza fichas de CinemaMeta al formato de Stremio', () => {
@@ -48,7 +59,7 @@ test('normaliza fichas de CinemaMeta al formato de Stremio', () => {
     id: 'tt1000',
     type: 'movie',
     name: 'Título 0',
-    poster: 'https://images.metahub.space/poster/small/tt1000/img',
+    poster: 'https://images.metahub.space/poster/medium/tt1000/img',
     background: 'https://images.metahub.space/background/medium/tt1000/img',
     releaseInfo: '2025',
     description: 'Sinopsis de prueba.',
@@ -86,6 +97,34 @@ test('pide a CinemaMeta la página que contiene el skip y recorta el desplazamie
   const next = await getCinemetaCatalog('movie', 'cm_top', 20, fetcher);
   assert.equal(next[0].id, 'tt1000');
   assert.match(calls[1], /skip=20$/);
+});
+
+test('pasa el género como filtro y lo aísla en la caché', async () => {
+  clearCatalogCache();
+  const calls = [];
+  const fetcher = fetcherFor(page(0), calls);
+  await getCinemetaCatalog('movie', 'cm_top', 0, fetcher, 'Horror');
+  await getCinemetaCatalog('movie', 'cm_top', 0, fetcher, 'Comedy');
+  await getCinemetaCatalog('movie', 'cm_top', 0, fetcher, 'Horror');
+  assert.match(calls[0], /genre=Horror/);
+  assert.match(calls[1], /genre=Comedy/);
+  assert.equal(calls.length, 2);
+  // Sin género no se envía el parámetro: `top.json` ya devuelve lo popular.
+  await getCinemetaCatalog('movie', 'cm_top', 0, fetcher);
+  assert.doesNotMatch(calls[2], /genre=/);
+});
+
+test('el catálogo por año exige un año válido y usa el actual si falta', async () => {
+  clearCatalogCache();
+  const calls = [];
+  const fetcher = fetcherFor(page(0), calls);
+  const currentYear = String(new Date().getFullYear());
+  await getCinemetaCatalog('movie', 'cm_year', 0, fetcher);
+  assert.match(calls[0], new RegExp(`genre=${currentYear}`));
+  await getCinemetaCatalog('series', 'cm_year', 20, fetcher, '1999');
+  assert.match(calls[1], /genre=1999/);
+  await getCinemetaCatalog('series', 'cm_year', 40, fetcher, 'no-es-un-año');
+  assert.match(calls[2], new RegExp(`genre=${currentYear}`));
 });
 
 test('reutiliza la caché y comparte peticiones simultáneas', async () => {

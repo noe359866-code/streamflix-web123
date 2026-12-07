@@ -33,7 +33,7 @@ export {
 } from './spanish.js';
 
 const manifest = {
-  id: 'org.streamflix.torrents', version: '1.9.0', name: 'Torrent Pro',
+  id: 'org.streamflix.torrents', version: '1.9.1', name: 'Torrent Pro',
   description: 'Catálogos por plataforma y región, torrents en varios idiomas y MP4 de Internet Archive.',
   behaviorHints: { configurable: true, p2p: true },
   // El manifiesto estático ya declara las listas sin clave; el servidor añade las de plataforma.

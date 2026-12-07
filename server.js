@@ -35,21 +35,23 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
 
-    const catalogRoute = url.pathname.match(/^\/(?:([A-Za-z0-9_-]+)\/)?catalog\/(movie|series)\/([^/]+)\.json$/);
+    // Stremio pide las páginas siguientes como `.../id/skip=20.json` y añade el extra también en
+    // `?skip=20`; la ruta tiene que aceptar las dos formas o «Ver todo» se queda en 20 títulos.
+    const catalogRoute = url.pathname.match(/^\/(?:([A-Za-z0-9_-]+)\/)?catalog\/(movie|series)\/([^/]+?)(?:\/skip=(\d+))?\.json$/);
     if (catalogRoute) {
-      const [, token, type, catalogId] = catalogRoute;
+      const [, token, type, catalogId, pathSkip] = catalogRoute;
       const config = token ? parseConfig(token) : undefined;
       const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS', 'Cache-Control': 'public, max-age=900' };
       if (req.method === 'OPTIONS') { res.writeHead(204, headers); res.end(); return; }
       if (!['GET', 'HEAD'].includes(req.method)) { res.writeHead(405, headers); res.end(); return; }
       if (token && !config) { res.writeHead(400, { ...headers, 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ error: 'Configuración inválida' })); return; }
-      const skip = Number(url.searchParams.get('skip') || 0);
+      const skip = Number(pathSkip ?? url.searchParams.get('skip') ?? 0);
       const match = catalogId.match(/^watch_(movie|series)_(\d+)$/);
       let metas = [];
       try {
         // Las listas propias (CinemaMeta) no necesitan credenciales y responden siempre.
         metas = isCinemetaCatalog(type, catalogId)
-          ? await getCinemetaCatalog(type, catalogId, skip)
+          ? await getCinemetaCatalog(type, catalogId, skip, fetch, url.searchParams.get('genre'))
           : match && match[1] === type
             ? await getPlatformCatalog(type, match[2], config?.region ?? DEFAULT_REGION, skip)
             : [];

@@ -103,12 +103,20 @@ async function mapCatalogItem(item, type, tmdbType, fetcher, env) {
     const title = item.title || item.name;
     if (!title) return null;
     const date = item.release_date || item.first_air_date || '';
+    // Muchas fichas de TMDb llegan sin `poster_path`; sin póster la tarjeta de Stremio queda vacía,
+    // así que se usa el de MetaHub para ese mismo id IMDb, que siempre existe.
+    const poster = safeImage(item.poster_path)
+      ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
+      : `https://images.metahub.space/poster/medium/${external.imdb_id}/img`;
+    const background = safeImage(item.backdrop_path)
+      ? `https://image.tmdb.org/t/p/w780${item.backdrop_path}`
+      : `https://images.metahub.space/background/medium/${external.imdb_id}/img`;
     return {
       id: external.imdb_id,
       type,
       name: String(title).slice(0, 300),
-      ...(safeImage(item.poster_path) ? { poster: `https://image.tmdb.org/t/p/w500${item.poster_path}` } : {}),
-      ...(safeImage(item.backdrop_path) ? { background: `https://image.tmdb.org/t/p/w780${item.backdrop_path}` } : {}),
+      poster,
+      background,
       ...(date ? { releaseInfo: String(date).slice(0, 4) } : {}),
       ...(typeof item.overview === 'string' && item.overview ? { description: item.overview.slice(0, 2500) } : {})
     };
@@ -138,7 +146,11 @@ async function ensureCatalogItems(state, type, tmdbType, provider, region, targe
         state.nextPage++;
         const items = Array.isArray(response.results) ? response.results.slice(0, PAGE_SIZE) : [];
         if (!items.length || (Number.isInteger(response.total_pages) && page >= response.total_pages)) state.done = true;
-        const metas = await Promise.all(items.map(item => mapCatalogItem(item, type, tmdbType, fetcher, env)));
+        const metas = [];
+        // Se resuelven de a tandas para no abrir 20 peticiones de external_ids por página.
+        for (let index = 0; index < items.length; index += 4) {
+          metas.push(...await Promise.all(items.slice(index, index + 4).map(item => mapCatalogItem(item, type, tmdbType, fetcher, env))));
+        }
         for (const meta of metas) {
           if (meta && !state.seenIds.has(meta.id)) {
             state.seenIds.add(meta.id);

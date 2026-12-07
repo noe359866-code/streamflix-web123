@@ -24,6 +24,8 @@ test('manifest declara streams y catálogos dinámicos por plataforma', () => {
   assert.deepEqual(manifest.catalogs.map(catalog => [catalog.type, catalog.id]), [
     ['movie', 'cm_top'],
     ['series', 'cm_top'],
+    ['movie', 'cm_year'],
+    ['series', 'cm_year'],
     ['movie', 'cm_featured'],
     ['series', 'cm_featured']
   ]);
