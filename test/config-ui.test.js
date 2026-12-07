@@ -40,6 +40,8 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     assert.doesNotMatch(html, /knaben|black hole|torrents-csv|apibay|yts|solidtorrents|eztv|therarbg|torrentgalaxy|bt4g|torrentdownload|limetorrents|yourbittorrent|torrentfunk|torrentela|rutor|nyaa|nekobt|animetosho|subsplease|tokyotosho|anirena|acgrip|animegarden|tsukihime|youplex|torznab|mejortorrent|divxtotal|elitetorrent|hacktorrent|pelispanda|pasateatorrent/i);
     assert.doesNotMatch(html, /name="formats"|Formatos de vídeo directo|\bHLS\b/i);
     assert.equal(document.querySelector('#copy').disabled, false);
+    assert.equal(document.querySelector('#region').value, 'NI');
+    assert.equal(document.querySelectorAll('#region option').length, 249);
     assert.ok(document.querySelector('#install').getAttribute('href').startsWith('stremio://'));
     const initialUrl = document.querySelector('#url').textContent;
     const initialToken = new URL(initialUrl).pathname.split('/')[1];
@@ -48,6 +50,7 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     assert.equal('direct' in initialConfig, false);
     assert.equal('formats' in initialConfig, false);
     assert.equal(initialConfig.languageVersion, 2);
+    assert.equal(initialConfig.region, 'NI');
 
     for (const language of ['frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino']) {
       assert.ok(document.querySelector(`[name="languages"][value="${language}"]`), `falta la opción ${language}`);
@@ -57,6 +60,11 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     // Sin tocar proveedores, la instalación por defecto consulta todas las fuentes públicas, de anime, españolas y Torznab.
     let res = await fetch(initialUrl.replace('/manifest.json', '/stream/movie/tt123.json'));
     let data = await res.json();
+    assert.deepEqual(data.streams[0], {
+      name: 'Torrent Pro',
+      title: '☕ Apóyanos en Ko-fi',
+      externalUrl: 'https://ko-fi.com/torrentpro'
+    });
     const hashes = new Set(data.streams.filter(s => s.infoHash).map(s => s.infoHash));
     for (const expected of [
       'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', // Knaben

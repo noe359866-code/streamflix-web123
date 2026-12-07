@@ -90,10 +90,21 @@ export function matches(title, name, type, season, episode, year) {
 }
 
 export function decodeXml(value) {
-  return String(value || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/&#x([\da-f]+);/gi, (_, hex) => String.fromCodePoint(Number.parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, decimal) => String.fromCodePoint(Number(decimal)))
-    .replace(/&(amp|lt|gt|quot|apos);/g, (_, entity) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" })[entity]);
+  const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+  return String(value || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>|&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (token, cdata, entity) => {
+    // CDATA is literal text: entity-looking substrings inside it must not be decoded.
+    if (cdata !== undefined) return cdata;
+    if (!entity) return token;
+    if (entity[0] !== '#') return entities[entity.toLowerCase()] ?? token;
+    const codePoint = entity[1]?.toLowerCase() === 'x'
+      ? Number.parseInt(entity.slice(2), 16)
+      : Number.parseInt(entity.slice(1), 10);
+    const validXmlCodePoint = codePoint === 0x9 || codePoint === 0xa || codePoint === 0xd
+      || (codePoint >= 0x20 && codePoint <= 0xd7ff)
+      || (codePoint >= 0xe000 && codePoint <= 0xfffd)
+      || (codePoint >= 0x10000 && codePoint <= 0x10ffff);
+    return validXmlCodePoint ? String.fromCodePoint(codePoint) : token;
+  });
 }
 
 export function xmlText(xml, tag) {
@@ -123,7 +134,21 @@ export function htmlHref(value) {
 export function parseSize(value) {
   const match = String(value || '').trim().match(/^([\d.,]+)\s*([kmgt]i?b|bytes?)?$/i);
   if (!match) return 0;
-  const amount = Number(match[1].replace(/,/g, ''));
+  const rawAmount = match[1];
+  const hasComma = rawAmount.includes(',');
+  const hasDot = rawAmount.includes('.');
+  let normalizedAmount = rawAmount;
+  if (hasComma && hasDot) {
+    const decimalSeparator = rawAmount.lastIndexOf(',') > rawAmount.lastIndexOf('.') ? ',' : '.';
+    normalizedAmount = decimalSeparator === ','
+      ? rawAmount.replace(/\./g, '').replace(',', '.')
+      : rawAmount.replace(/,/g, '');
+  } else if (hasComma && /,\d{1,2}$/.test(rawAmount)) {
+    normalizedAmount = rawAmount.replace(',', '.');
+  } else {
+    normalizedAmount = rawAmount.replace(/,/g, '');
+  }
+  const amount = Number(normalizedAmount);
   if (!Number.isFinite(amount) || amount < 0) return 0;
   const unit = (match[2] || 'b').toLowerCase();
   const power = unit.startsWith('k') ? 1 : unit.startsWith('m') ? 2 : unit.startsWith('g') ? 3 : unit.startsWith('t') ? 4 : 0;

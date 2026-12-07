@@ -18,10 +18,10 @@ export {
 } from './spanish.js';
 
 const manifest = {
-  id: 'org.streamflix.torrents', version: '1.5.0', name: 'Torrent Pro',
-  description: 'Torrents en varios idiomas y MP4 de Internet Archive cuando están disponibles.',
+  id: 'org.streamflix.torrents', version: '1.6.0', name: 'Torrent Pro',
+  description: 'Catálogos por plataforma y región, torrents en varios idiomas y MP4 de Internet Archive.',
   behaviorHints: { configurable: true, p2p: true },
-  resources: ['stream'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: []
+  resources: ['stream', 'catalog'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: []
 };
 
 const endpoints = {
@@ -163,14 +163,15 @@ export function parseConfig(token, env = process.env) {
     const c = JSON.parse(Buffer.from(token, 'base64url').toString('utf8'));
     if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
     const qualities = c.qualities ?? defaults.qualities, sort = c.sort ?? defaults.sort;
+    const region = c.region ?? 'NI';
     let languages = c.languages ?? defaults.languages;
     if (c.languageVersion !== undefined && c.languageVersion !== 2) return null;
     if (c.languageVersion === undefined && languages.includes('portugues') && !languages.includes('portugues-br')) languages = [...languages, 'portugues-br'];
     const validList = (list, allowed, empty = false) => Array.isArray(list) && (empty || list.length > 0) && list.every(x => allowed.includes(x)) && new Set(list).size === list.length;
     // Los campos heredados providers/direct/formats se aceptan, pero no seleccionan fuentes ni opciones de reproducción.
     if (c.providers !== undefined && !validList(c.providers, KNOWN_PROVIDERS, true)) return null;
-    if (!validList(qualities, defaults.qualities) || !validList(languages, defaults.languages) || !['seeders', 'quality'].includes(sort) || !Number.isInteger(c.limit) || c.limit < 1 || c.limit > 100) return null;
-    return { providers: serverProviders(env), qualities, languages, sort, limit: c.limit };
+    if (!validList(qualities, defaults.qualities) || !validList(languages, defaults.languages) || !['seeders', 'quality'].includes(sort) || !/^[A-Z]{2}$/.test(region) || !Number.isInteger(c.limit) || c.limit < 1 || c.limit > 100) return null;
+    return { providers: serverProviders(env), qualities, languages, sort, limit: c.limit, region };
   } catch { return null; }
 }
 // Detecta etiquetas habituales sin confundir el idioma de subtítulos con el del audio.
