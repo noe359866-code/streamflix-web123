@@ -7,7 +7,7 @@ const allPublicProviders = [
   'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents',
   'yourbittorrent', 'torrentfunk', 'torrentela', 'rutor',
   'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip', 'animegarden', 'tsukihime', 'youplex',
-  'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
+  'torrentby', 'torrent9', 'uindex', 'rutrackerru', 'torlock', 'rargb', 'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
 ];
 const allLanguages = [
   'latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano',
@@ -20,7 +20,15 @@ const response = data => ({ ok: true, json: async () => data });
 test('manifest declara streams y catálogos dinámicos por plataforma', () => {
   assert.equal(manifest.name, 'Torrent Pro');
   assert.deepEqual(manifest.resources, ['stream', 'catalog']);
-  assert.deepEqual(manifest.catalogs, []);
+  // El manifiesto estático ya trae las listas sin clave; el servidor añade las de plataforma.
+  assert.deepEqual(manifest.catalogs.map(catalog => [catalog.type, catalog.id]), [
+    ['movie', 'cm_top'],
+    ['series', 'cm_top'],
+    ['movie', 'cm_year'],
+    ['series', 'cm_year'],
+    ['movie', 'cm_featured'],
+    ['series', 'cm_featured']
+  ]);
   assert.deepEqual(manifest.idPrefixes, ['tt']);
 });
 test('filtra título, año y episodio', () => {

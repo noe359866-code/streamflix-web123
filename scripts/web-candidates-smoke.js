@@ -13,12 +13,19 @@ const cases = [
   ['OxTorrent', 'https://www.oxtorrent.co/'],
   ['DonTorrent', 'https://todotorrents.org/'],
   ['BTDig búsqueda', 'https://btdig.com/search?q=Sintel'],
-  ['TorrentClaw API', 'https://torrentclaw.com/api/v1/search?q=Sintel'],
+  ['torrent.by búsqueda', 'https://torrent.by/search/?search=Clayface'],
+  ['Torrent9 búsqueda', 'https://www7.torrent9.to/search_torrent/Clayface.html'],
+  ['uindex búsqueda', 'https://uindex.org/search.php?search=Clayface&c=0'],
+  ['rutracker.ru búsqueda', 'http://rutracker.ru/tracker.php?f%5B%5D=-1&nm=Clayface&o=10&s=2&tm=-1'],
+  ['Torlock búsqueda', 'https://www.torlock.com/movie/torrents/clayface.html'],
+  ['RARBG búsqueda', 'https://rargb.to/movies/?search=Clayface'],
   ['Bitsearch API', 'https://bitsearch.eu/api/v1/search?q=Sintel&category=2&limit=10'],
   ['Internet Archive', 'https://archive.org/metadata/sintel']
 ];
+// Los grupos se calculan a partir de la lista: agregar casos no exige tocar el workflow.
 const group = Number(process.env.CANDIDATE_GROUP || 0);
-const selected = Number.isInteger(group) && group >= 0 && group < 3 ? cases.slice(group * 6, (group + 1) * 6) : [];
+const groups = Math.ceil(cases.length / 6);
+const selected = Number.isInteger(group) && group >= 0 && group < groups ? cases.slice(group * 6, (group + 1) * 6) : [];
 await Promise.all(selected.map(async ([name, url]) => {
   try {
     const r = await fetch(url, { signal: AbortSignal.timeout(18000), headers: { 'User-Agent': 'StreamFlix/1.0 (public metadata connectivity test)', Accept: 'text/html, application/json, application/xml;q=0.9, */*;q=0.5' } });
@@ -29,7 +36,7 @@ await Promise.all(selected.map(async ([name, url]) => {
     if (name === 'AnimeLayer RSS') summary += `; items ${(body.match(/<item\b/gi) || []).length}`;
     if (name === 'Torrenttip ficha') summary += `; hashes visibles ${(body.match(/\b[a-f0-9]{40}\b/gi) || []).length}`;
     if (name === 'Kickass búsqueda') summary += `; menciones Sintel ${(body.match(/sintel/gi) || []).length}`;
-    if (name === 'Bitsearch API' || name === 'TorrentClaw API') {
+    if (name === 'Bitsearch API') {
       try {
         const j = JSON.parse(body);
         summary += `; resultados ${Array.isArray(j.results) ? j.results.length : 'sin lista'}; hashes ${name === 'Bitsearch API' ? (j.results || []).filter(x => /^[a-f0-9]{40}$/i.test(x.infohash || '')).length : (body.match(/\b[a-f0-9]{40}\b/gi) || []).length}`;

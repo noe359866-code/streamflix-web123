@@ -64,6 +64,12 @@ addon/
   common.js           Normalización, magnets, trackers y limitador con caché
   spanish.js          Proveedores en castellano/latino (MejorTorrent, DivxTotal, EliteTorrent, HackTorrent, Pelispanda, PasateaTorrent) y AKA de IMDb
   torrent-file.js     Decodificador bencode acotado, infoHash SHA-1 y fileIdx en packs
+  torrentby.js        Buscador de torrent.by: magnets, tamaño, seeders y filtros de pack
+  torrent9.js         Buscador francés de torrent9: tabla de resultados y magnet en cada ficha
+  uindex.js           Índice DHT de uindex.org: magnet, tamaño y pares reales en la lista
+  rutracker-ru.js     Tracker ruso rutracker.ru: magnets en la lista y episodios «Сезон/Серия»
+  torlock.js          Torlock: tabla con pares reales y magnet en cada ficha
+  rargb.js            rargb.to: sección cine/TV con seeders reales y magnet en la ficha
 server.js             Servidor HTTP sin dependencias (SPA, addon Stremio y proxy Cinemeta)
 ```
 
@@ -84,15 +90,42 @@ StreamFlix no aloja, sube ni distribuye contenido. Es un índice de reproductore
 
 ## Torrent Pro para Stremio
 
-Torrent Pro (`org.streamflix.torrents`, manifiesto `1.6.2`) entrega **torrents con todas las fuentes activadas por defecto**, catálogos por plataforma y región, y puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 22. Ejecuta `npm install` y `npm start` y abre `/configure`. En Render, despliega con `render.yaml` y abre `https://TU-SERVICIO.onrender.com/configure`.
+Torrent Pro (`org.streamflix.torrents`, manifiesto `1.9.1`) entrega **torrents con todas las fuentes activadas por defecto**, catálogos por plataforma y región, y puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 22. Ejecuta `npm install` y `npm start` y abre `/configure`. En Render, despliega con `render.yaml` y abre `https://TU-SERVICIO.onrender.com/configure`.
 
 ### Sin selector de proveedores
 
 - **El usuario nunca elige proveedores y no se muestran en `/configure`.** La página permite ajustar calidad, orden y límite, e idiomas de audio (con filtros rápidos como latino, castellano o español en general).
-- **Fuentes públicas siempre activas (34 proveedores de torrents):** Knaben, Black Hole Bay, Torrents-CSV, ApiBay, **YTS**, **SolidTorrents**, **Bitsearch**, **Yggtorrent.my**, EZTV, TheRARBG (con espejo automático **TorrentGalaxy**), **BT4G**, **TorrentDownload**, **TorrentDownloads**, **LimeTorrents**, **YourBittorrent**, **TorrentFunk**, **Torrentela**, **RuTor**, Nyaa, nekoBT, **AnimeTosho**, **SubsPlease**, TokyoTosho, **AniRena**, **ACG.RIP**, **AnimeGarden**, **Tsukihime**, **Youplex**, **MejorTorrent**, **DivxTotal**, **EliteTorrent**, **HackTorrent**, **Pelispanda** y **PasateaTorrent**. Se consultan en paralelo; si una falla o no responde, las demás siguen entregando resultados.
-- **Catálogos por plataforma y país:** define `TMDB_API_KEY` (o `TMDB_READ_ACCESS_TOKEN`) como variable privada de Render. `/configure` deja elegir entre 249 códigos de país/región; el manifiesto presenta catálogos de películas y series de las plataformas principales (Netflix, Prime Video, Disney+, Max, HBO Max, Apple TV+, Paramount+, Crunchyroll y servicios regionales como Claro video, ViX o Globoplay) disponibles en ese país. Los resultados se convierten a IDs IMDb para conservar la compatibilidad de reproducción de Stremio. Los resultados de catálogo se cachean por 15 minutos.
+- **Fuentes públicas siempre activas (40 proveedores de torrents):** Knaben, Black Hole Bay, Torrents-CSV, ApiBay, **YTS**, **SolidTorrents**, **Bitsearch**, **Yggtorrent.my**, EZTV, TheRARBG (con espejo automático **TorrentGalaxy**), **BT4G**, **TorrentDownload**, **TorrentDownloads**, **LimeTorrents**, **YourBittorrent**, **TorrentFunk**, **Torrentela**, **RuTor**, Nyaa, nekoBT, **AnimeTosho**, **SubsPlease**, TokyoTosho, **AniRena**, **ACG.RIP**, **AnimeGarden**, **Tsukihime**, **Youplex**, **torrent.by**, **Torrent9**, **UIndex**, **RuTracker.RU**, **Torlock**, **RARBG**, **MejorTorrent**, **DivxTotal**, **EliteTorrent**, **HackTorrent**, **Pelispanda** y **PasateaTorrent**. Se consultan en paralelo; si una falla o no responde, las demás siguen entregando resultados.
+- **Catálogo siempre disponible, sin claves:** el addon presenta seis listas propias construidas con el catálogo público de Cinemeta (el mismo que resuelve las fichas IMDb de los streams): **Películas populares**, **Series populares**, **Películas recientes**, **Series recientes**, **Películas destacadas** y **Series destacadas**. Cada una pagina con `skip` (la ruta acepta tanto `?skip=20` como el formato de Stremio `/skip=20.json`, así «Ver todo» no se detiene en 20 títulos) y acepta filtro por `genre` —o por año en las listas de recientes—; se sirven desde `GET /catalog/movie|series/<id>.json`, con caché de 10 minutos; si Cinemeta no responde, el catálogo devuelve una lista vacía en lugar de un error. Al elegir una película o serie, la app busca los torrents de ese título con las 40 fuentes activas.
+- **Catálogos por plataforma y país (opcional):** define `TMDB_API_KEY` (o `TMDB_READ_ACCESS_TOKEN`) como variable privada de Render. `/configure` deja elegir entre 249 códigos de país/región; el manifiesto presenta catálogos de películas y series de las plataformas principales (Netflix, Prime Video, Disney+, Max, HBO Max, Apple TV+, Paramount+, Crunchyroll y servicios regionales como Claro video, ViX o Globoplay) disponibles en ese país. Los resultados se convierten a IDs IMDb para conservar la compatibilidad de reproducción de Stremio, y las fichas que TMDb no trae con póster reciben el de MetaHub para ese id IMDb, así ninguna tarjeta queda vacía. Los resultados de catálogo se cachean por 15 minutos.
 - **Fuentes activadas por el servidor:** si defines `TORZNAB_URL` (con `TORZNAB_API_KEY` opcional) se suma tu endpoint **Torznab**. Las claves y URLs privadas permanecen en el servidor y nunca se codifican en el enlace de Stremio.
 - **Compatibilidad con enlaces antiguos:** los tokens anteriores que incluyan campos de selección de proveedores o reproducción siguen siendo aceptados; esos campos se ignoran y se usan las fuentes actuales del servidor.
+
+### torrent.by
+
+[torrent.by](https://torrent.by) es un tracker ruso público con magnets visibles en todas sus listas y sin registro. Se integra por su buscador de fichas:
+
+- **Búsqueda real:** `GET /search/?search=<título>` con el título limpio y, en películas, el año (`Clayface 2026`). En series se consulta solo el título y el episodio se filtra después. Los resultados se leen de la tabla de fichas: título, magnet con `infoHash`, tamaño, seeders/leechers y los trackers del propio magnet (más los públicos de siempre). No se usan `/rss.xml` (solo lista las últimas subidas, sin filtro) ni `/d/` (descarga de `.torrent`, que `robots.txt` reserva y aquí no se toca).
+- **Filtros:** pasan por los filtros generales (título, año, episodio, calidad e idioma) más la validación de packs: se acepta un pack cuando su propia cabecera declara el episodio pedido (`[02x01 их 10]`, `[01-04 из 04]`, `[S02]` con episodios) y se rechazan las fichas de otra temporada o de episodios vecinos. Los packs multi-episodio sin episodio identificable no se ofrecen, igual que en el resto de fuentes.
+- **Idioma:** el tracker publica el doblaje ruso como `| D` (y `MVO`/`DVO`), que se anuncia como **Ruso**; `| Sub` o `| P` no se cuentan como idioma. No se inventan seeders.
+- **Límites:** navegación HTML, no API: caché de 20 minutos (5 si está vacía), separación mínima de 2 segundos entre consultas y timeout de 8 s. Si el sitio responde con un reto anti-bot o no responde, las demás fuentes siguen funcionando.
+
+### Torrent9, UIndex y RuTracker.RU
+
+Tres fuentes públicas añadidas en la 1.8.0 tras revisar las definiciones de [Jackett](https://github.com/Jackett/Jackett): se eligieron las que publican magnet utilizable sin cuenta, sin reto anti-bot y con pares reales.
+
+- **Torrent9** ([torrent9.to](https://www7.torrent9.to), francés): `GET /search_torrent/<clave>.html` devuelve la tabla con nombre, fecha, tamaño (`Go`/`Mo`) y seed/leech; el magnet está en la ficha `/torrent/<id>/<slug>`, así que se leen como máximo **6 fichas** por búsqueda. `TRUEFRENCH`/`FRENCH`/`MULTi` se anuncian como **Francés**; `VOSTFR` solo indica subtítulos y no se cuenta como audio. Nunca se descarga el `.torrent` ni se usa la cuenta que ofrece la ficha.
+- **UIndex** ([uindex.org](https://uindex.org), inglés): índice de la DHT con la tabla completa en una sola petición (`GET /search.php?search=<texto>&c=0`). Cada fila trae magnet, tamaño y pares reales (con separador de miles). No se visita `/details.php` ni `/download.php`. Su catálogo incluye copias en español y otros idiomas: el idioma se deduce del título y, si no hay etiqueta, el resultado queda como `unknown`.
+- **RuTracker.RU** ([rutracker.ru](http://rutracker.ru), ruso): tracker sin registro que solo habla **HTTP**. `GET /tracker.php?f[]=-1&nm=<texto>&o=10&s=2&tm=-1` ordena por seeders y trae magnet, tamaño y pares. Los títulos «Сезон: 2, серия: 3 (из 10)» y «1 сезон / 4 серия из 8» se normalizan a `S02E03` para el filtro de episodio, y los packs de varios episodios se descartan. `MVO`/`DVO`/`Dub` (y «Дубл», «Многоголос») se anuncian como **Ruso**.
+
+Las tres aplican los filtros generales, nunca inventan seeders, usan caché de 20 minutos (5 si está vacía) y fallan de forma aislada: si una no responde, las demás fuentes siguen entregando resultados. RuTracker.RU usa separación mínima de 2 s, UIndex 1,5 s y Torrent9 2,5 s con tope horario, porque necesita una ficha por resultado.
+
+Además se sumaron **Torlock** y **rargb.to**, dos índices que Jackett no cubre y que también publican pares reales:
+
+- **Torlock** ([torlock.com](https://www.torlock.com)): la tabla de `/movie/torrents/<clave>.html` o `/television/torrents/<clave>.html` trae tamaño, seeds y peers; el magnet está en `/torrent/<id>/<slug>.html`, así que se abren como máximo **6 fichas** de las más sembradas. La sección de cine/TV evita adultos y juegos.
+- **rargb.to** ([rargb.to](https://rargb.to)): heredero público de RARBG, con secciones `/movies/` y `/tv/` que publican seeds/peers reales y cuya ficha contiene el magnet (también **6 fichas** por búsqueda). Detecta el audio italiano (`iTA`, `ITA-ENG`) y el polaco (`DEVIL-TORRENTS.PL`), etiquetas frecuentes en este índice y hasta ahora sin cobertura.
+
+Ambas usan caché de 20 minutos (5 si está vacía), separación mínima de 2,5 s con tope horario y fallo aislado.
 
 ### Yggtorrent.my
 

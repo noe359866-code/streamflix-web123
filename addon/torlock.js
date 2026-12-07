@@ -1,0 +1,92 @@
+// Torlock: índice público con la tabla de resultados ordenada por seeders reales. La lista publica
+// nombre, fecha, tamaño y pares, pero el magnet solo está en la ficha (`/torrent/<id>/<slug>.html`),
+// así que se leen como máximo 6 fichas por búsqueda. Nunca se descarga el `.torrent`.
+import { PUBLIC_TRACKERS, hashOf, htmlText, magnetUri, parseSize, sanitizeTrackers } from './common.js';
+
+export const TORLOCK_BASE = 'https://www.torlock.com';
+const USER_AGENT = 'StreamFlix/1.0 (Torrent Pro Stremio addon)';
+const MAX_DETAILS = 6;
+const MAX_ITEMS = 60;
+
+// La tabla real es: nombre | añadido (MM/DD o MM/DD/YY) | tamaño | seeds | peers.
+// El parseo es estructural (nada de clases CSS): así tolera cambios de maquetación.
+export function parseTorlockListHtml(html) {
+  const items = [];
+  const seen = new Set();
+  for (const [, row] of String(html).matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr\s*>/gi)) {
+    const anchor = row.match(/<a\b[^>]*href=["'](?:\/|https:\/\/www\.torlock\.com\/)(torrent\/\d+\/[^"']*)["'][^>]*>([\s\S]*?)<\/a>/i);
+    if (!anchor) continue;
+    const path = anchor[1];
+    const id = path.match(/torrent\/(\d+)\//)?.[1];
+    const name = htmlText(anchor[2]).replace(/\s+/g, ' ').trim();
+    if (!id || !name || name.length > 190 || seen.has(id)) continue;
+    const cells = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td\s*>/gi)].map(match => htmlText(match[1]));
+    const dateIndex = cells.findIndex(cell => /^\d{1,2}\/\d{1,2}(?:\/\d{2,4})?$/.test(cell.trim()));
+    const sizeIndex = cells.findIndex(cell => /^\d[\d.,]*\s*(?:[KMGT]i?B)$/i.test(cell.trim()));
+    const size = sizeIndex >= 0 ? parseSize(cells[sizeIndex]) : 0;
+    // Seeds y peers van inmediatamente después del tamaño; seeders primero.
+    const counts = sizeIndex >= 0 ? cells.slice(sizeIndex + 1, sizeIndex + 3).map(cell => Number.parseInt(cell.replace(/[^\d]/g, ''), 10)) : [];
+    const seeders = Number.isFinite(counts[0]) ? counts[0] : undefined;
+    seen.add(id);
+    items.push({
+      id,
+      path,
+      name,
+      ...(size > 0 ? { size } : {}),
+      ...(seeders !== undefined ? { seeders } : {}),
+      ...(dateIndex >= 0 ? { date: cells[dateIndex] } : {})
+    });
+  }
+  return items;
+}
+
+export function parseTorlockMagnetHtml(html) {
+  const raw = String(html).match(/href=["'](magnet:\?[^"']+)["']/i)?.[1]?.replace(/&amp;/g, '&');
+  const hash = hashOf(raw || '');
+  if (!hash) return null;
+  let trackers = [];
+  try { trackers = new URL(raw).searchParams.getAll('tr'); } catch { /* magnet sin trackers */ }
+  return { hash, trackers };
+}
+
+export async function queryTorlock(fetcher, type, query) {
+  const search = String(query || '').replace(/\bS\d{1,2}E\d{1,3}\b/gi, '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (!search) return [];
+  // La ruta separa películas y series, así se evitan adultos y juegos sin filtrar después.
+  const section = type === 'series' ? 'television' : 'movie';
+  const slug = search.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  if (!slug) return [];
+  const listUrl = `${TORLOCK_BASE}/${section}/torrents/${encodeURIComponent(slug)}.html`;
+  const response = await fetcher(listUrl, {
+    signal: AbortSignal.timeout(8000),
+    headers: { Accept: 'text/html, */*;q=0.8', 'User-Agent': USER_AGENT }
+  });
+  if (!response.ok) throw new Error(`torlock HTTP ${response.status}`);
+  const listHtml = await response.text();
+  if (typeof listHtml !== 'string' || listHtml.length > 2_000_000) return [];
+  if (!/torlock\.com/i.test(listHtml)) throw new Error('HTML inválido');
+  const rows = parseTorlockListHtml(listHtml)
+    .sort((a, b) => (b.seeders || 0) - (a.seeders || 0))
+    .slice(0, MAX_ITEMS);
+  if (!rows.length) return [];
+  const details = await Promise.allSettled(rows.slice(0, MAX_DETAILS).map(async row => {
+    const detail = await fetcher(`${TORLOCK_BASE}/${row.path}`, {
+      signal: AbortSignal.timeout(8000),
+      headers: { Accept: 'text/html, */*;q=0.8', 'User-Agent': USER_AGENT }
+    });
+    if (!detail.ok) throw new Error(`torlock ficha HTTP ${detail.status}`);
+    const body = await detail.text();
+    if (typeof body !== 'string' || body.length > 2_000_000) return [];
+    const found = parseTorlockMagnetHtml(body);
+    if (!found) return [];
+    return [{
+      source: 'Torlock',
+      name: row.name,
+      hash: found.hash,
+      magnet: magnetUri(found.hash, row.name, sanitizeTrackers([...found.trackers, ...PUBLIC_TRACKERS])),
+      ...(row.size ? { size: row.size } : {}),
+      ...(row.seeders !== undefined ? { seeders: row.seeders } : {})
+    }];
+  }));
+  return details.flatMap(result => result.status === 'fulfilled' ? result.value : []);
+}

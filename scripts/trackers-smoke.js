@@ -1,0 +1,68 @@
+// Solo metadatos: consulta las búsquedas de torrent9, uindex, rutracker.ru, torlock y rargb y valida lo que
+// devuelven sus parsers. No se descarga ningún .torrent ni vídeo.
+const cases = [
+  {
+    name: 'torrent9',
+    module: '../addon/torrent9.js',
+    query: 'Clayface',
+    // La lista solo publica el enlace a la ficha; el magnet vive dentro de cada ficha.
+    probe: async query => {
+      const { parseTorrent9SearchHtml, parseTorrent9DetailMagnet } = await import('../addon/torrent9.js');
+      const list = await fetch(`https://www7.torrent9.to/search_torrent/${encodeURIComponent(query.replace(/\s+/g, '-'))}.html`, {
+        headers: { 'User-Agent': 'StreamFlix/1.0 (Torrent Pro Stremio addon)', Accept: 'text/html' },
+        signal: AbortSignal.timeout(20000)
+      });
+      const html = await list.text();
+      const rows = parseTorrent9SearchHtml(html);
+      const first = rows[0];
+      let magnet = null;
+      if (first) {
+        const detail = await fetch(`https://www7.torrent9.to${first.path}`, {
+          headers: { 'User-Agent': 'StreamFlix/1.0 (Torrent Pro Stremio addon)', Accept: 'text/html' },
+          signal: AbortSignal.timeout(20000)
+        });
+        magnet = parseTorrent9DetailMagnet(await detail.text());
+      }
+      return `HTTP ${list.status}; ${html.length} caracteres; filas ${rows.length}; con seeders ${rows.filter(row => row.seeders !== undefined).length}; magnet en ficha ${magnet ? magnet.hash : 'ninguno'}`;
+    }
+  },
+  {
+    name: 'uindex',
+    module: '../addon/uindex.js',
+    query: 'Clayface'
+  },
+  {
+    name: 'rutracker.ru',
+    module: '../addon/rutracker-ru.js',
+    query: 'Clayface'
+  },
+  {
+    name: 'torlock',
+    module: '../addon/torlock.js',
+    query: 'Clayface',
+    mode: 'movie'
+  },
+  {
+    name: 'rargb',
+    module: '../addon/rargb.js',
+    query: 'Clayface',
+    mode: 'movie'
+  }
+];
+
+for (const { name, module, query, probe, mode } of cases) {
+  try {
+    if (probe) {
+      console.log(`::notice title=${name}::${await probe(query)}`);
+      continue;
+    }
+    const mod = await import(module);
+    const run = Object.entries(mod).find(([key]) => /^query/.test(key))?.[1];
+    const items = mode ? await run(fetch, mode, query) : await run(fetch, query);
+    const hashes = new Set(items.map(item => item.hash));
+    console.log(`::notice title=${name} parser::resultados ${items.length}; hashes únicos ${hashes.size}; con tamaño ${items.filter(item => item.size).length}; con seeders ${items.filter(item => item.seeders !== undefined).length}; con idioma ${items.filter(item => item.languages).length}`);
+    console.log(`::notice title=${name} muestra::${[...hashes].slice(0, 3).join(', ') || 'sin hashes'}`);
+  } catch (error) {
+    console.log(`::warning title=${name}::${error.cause?.code || error.name}: ${error.message}`);
+  }
+}
