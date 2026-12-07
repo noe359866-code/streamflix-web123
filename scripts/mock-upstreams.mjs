@@ -209,6 +209,8 @@ const torrentelaDetail = `<html><body><h1>Example 2020 1080p</h1><p>${'c1c1c1c1c
 globalThis.fetch = async (url, options) => {
   const value = String(url);
   if (value.startsWith('https://v3-cinemeta.strem.io/meta/')) return Response.json({ meta: { name: 'Example', releaseInfo: '2020' } });
+  if (value.startsWith('https://images-api.nasa.gov/search')) return Response.json({ collection: { items: [] } });
+  if (value.startsWith('https://api.europeana.eu/record/v2/search.json')) return Response.json({ items: [] });
   if (value.startsWith('https://www.imdb.com/title/')) return new Response(imdbAkas, { headers: { 'Content-Type': 'text/html' } });
   if (value.startsWith('https://api.knaben.org/')) return Response.json({ hits: [{ title: 'Example 2020 1080p Latino', hash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', seeders: 3 }] });
   if (value.startsWith('https://theblackholebay.lol/')) return Response.json({ results: [] });

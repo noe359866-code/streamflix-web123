@@ -52,7 +52,7 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     assert.equal(initialConfig.languageVersion, 2);
     assert.equal(initialConfig.region, 'NI');
 
-    for (const language of ['frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino']) {
+    for (const language of ['frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino', 'tamil', 'hindi']) {
       assert.ok(document.querySelector(`[name="languages"][value="${language}"]`), `falta la opción ${language}`);
       assert.ok([...document.querySelector('#language-preset').options].some(option => option.value === language), `falta el filtro rápido ${language}`);
     }

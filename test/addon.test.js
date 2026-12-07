@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { getStreams, manifest, matches, createRequestGate, parseYouplexTorrents, parseTsukihimeResults } from '../addon/index.js';
 const hash = '0123456789abcdef0123456789abcdef01234567';
 const allPublicProviders = [
-  'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid', 'bitsearch', 'archive', 'yggmy',
+  'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid', 'bitsearch', 'archive', 'loc', 'nasa', 'europeana', 'yggmy',
   'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents',
   'yourbittorrent', 'torrentfunk', 'torrentela', 'rutor',
   'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip', 'animegarden', 'tsukihime', 'youplex',
@@ -13,7 +13,7 @@ const allLanguages = [
   'latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano',
   'japones', 'coreano', 'ruso', 'chino',
   'turco', 'arabe', 'polaco', 'hungaro', 'tailandes', 'holandes', 'sueco', 'danes', 'noruego',
-  'finlandes', 'griego', 'hebreo', 'ucraniano', 'rumano', 'checo',
+  'finlandes', 'griego', 'hebreo', 'ucraniano', 'rumano', 'checo', 'tamil', 'hindi',
   'unknown'
 ];
 const response = data => ({ ok: true, json: async () => data });
@@ -240,7 +240,15 @@ test('reconoce los idiomas ampliados del config y mantiene los subtítulos fuera
     ['Example [HEB] 1080p', 'hebreo'],
     ['Example Ucraniano 1080p', 'ucraniano'],
     ['Example Română 1080p', 'rumano'],
-    ['Example Cestina 1080p', 'checo']
+    ['Example Cestina 1080p', 'checo'],
+    ['Example Tamil audio 1080p', 'tamil'],
+    ['Example [TAM] 1080p', 'tamil'],
+    ['Example [TA] 1080p', 'tamil'],
+    ['Example [தமிழ்] 1080p', 'tamil'],
+    ['Example Hindi audio 1080p', 'hindi'],
+    ['Example [HIN] 1080p', 'hindi'],
+    ['Example [HI] 1080p', 'hindi'],
+    ['Example [हिंदी] 1080p', 'hindi']
   ];
   for (const [release, language] of cases) assert.deepEqual(languagesOf(release, 'Example'), [language], release);
   // Cada idioma nuevo está en el config, tiene badge y el servidor lo acepta.
@@ -253,6 +261,10 @@ test('reconoce los idiomas ampliados del config y mantiene los subtítulos fuera
   // Los subtítulos no son idioma de audio en los idiomas nuevos.
   assert.deepEqual(languagesOf('Example Turco subtitles 1080p', 'Example'), ['unknown']);
   assert.deepEqual(languagesOf('Example subs in Hebrew 1080p', 'Example'), ['unknown']);
+  assert.deepEqual(languagesOf('Example Tamil subtitles 1080p', 'Example'), ['unknown']);
+  assert.deepEqual(languagesOf('Example subs in தமிழ் 1080p', 'Example'), ['unknown']);
+  assert.deepEqual(languagesOf('Example Hindi subtitles 1080p', 'Example'), ['unknown']);
+  assert.deepEqual(languagesOf('Example subs in हिंदी 1080p', 'Example'), ['unknown']);
   // Todos los valores del config tienen badge salvo 'unknown'.
   for (const language of defaults.languages) {
     if (language === 'unknown') assert.equal(LANGUAGE_BADGES[language], undefined);
@@ -603,6 +615,8 @@ test('nekoBT extrae pistas de audio desde {Tags:...;A=...} sin confundir subtít
   const multi = parseNekoBtTitle('[VARYG] Frieren Beyond Journeys End S02E09 1080p CR WEB-DL {Tags:L0;V9;C1;A=ja,en,es419,eses;S=en,frfr;}');
   assert.equal(multi.name, '[VARYG] Frieren Beyond Journeys End S02E09 1080p CR WEB-DL');
   assert.equal(multi.languages, '[Japanese] [English] [Latino] [Castellano]');
+  const southAsian = parseNekoBtTitle('[Group] Example S01E01 1080p {Tags:A=hi,ta;}');
+  assert.equal(southAsian.languages, '[Hindi] [Tamil]');
 
   const requested = [];
   const latinoHash = 'e03f7c6f1c7777fcb961aaf570c9e4c036af4288';
@@ -1002,6 +1016,12 @@ test('Tsukihime exige metadata anime, torrent completado/no adulto y archivos ve
   assert.equal(items[0].source, 'Tsukihime · AnimeTosho');
   assert.equal(items[0].size, 1_500_000_000);
   assert.equal(items[0].languages, '[Japanese] [English]', 'solo usa audiolangs; es-419 está en sublangs y no cuenta como doblaje');
+  const southAsian = parseTsukihimeResults(
+    { results: [episode({ audiolangs: ['hi', 'ta'] })] },
+    { name: 'Example Anime', genres: ['Animation'] }, 'series', 1, 2,
+    [detail({ audiolangs: ['hi', 'ta'] })]
+  );
+  assert.equal(southAsian[0].languages, '[Hindi] [Tamil]');
   assert.doesNotMatch(items[0].magnet, /Sukebei/i);
   assert.deepEqual(parseTsukihimeResults({ results: [episode()] }, { name: 'Example Anime', genres: ['Drama'] }, 'series', 1, 2, [detail()]), []);
   assert.deepEqual(parseTsukihimeResults({ results: [episode()] }, { name: 'Example Anime', genres: ['Animation'] }, 'series', 1, 2, []), [], 'sin detalle de archivos no se devuelve ni siquiera un torrent de episodio individual');

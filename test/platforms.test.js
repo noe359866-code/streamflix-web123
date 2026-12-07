@@ -11,19 +11,25 @@ test('platform manifest uses each selected region and generates movie/series cat
   const fetcher = async url => {
     requested.push(String(url));
     return response({ results: String(url).includes('/movie?')
-      ? [{ provider_id: 8, provider_name: 'Netflix' }, { provider_id: 337, provider_name: 'Disney Plus' }]
+      ? [
+          { provider_id: 8, provider_name: 'Netflix' },
+          { provider_id: 337, provider_name: 'Disney Plus' },
+          { provider_id: 555, provider_name: 'No principal' },
+          { provider_id: 9, provider_name: 'Prime Video' }
+        ]
       : [{ provider_id: 8, provider_name: 'Netflix' }] });
   };
   const catalogs = await platformCatalogs('NI', fetcher, env);
   assert.deepEqual(catalogs.map(catalog => [catalog.type, catalog.id, catalog.name]), [
-    ['movie', 'watch_movie_337', 'Disney Plus · Películas'],
     ['movie', 'watch_movie_8', 'Netflix · Películas'],
+    ['movie', 'watch_movie_9', 'Prime Video · Películas'],
+    ['movie', 'watch_movie_337', 'Disney Plus · Películas'],
     ['series', 'watch_series_8', 'Netflix · Series']
   ]);
   assert.ok(requested.every(url => url.includes('watch_region=NI')));
 });
 
-test('platform catalog uses TMDb discovery, maps to IMDb ids for Stremio streams, and pages results', async () => {
+test('platform catalogs map IMDb IDs and keep skip pages continuous for See all', async () => {
   clearPlatformCache();
   const requested = [];
   const fetcher = async url => {
@@ -32,24 +38,53 @@ test('platform catalog uses TMDb discovery, maps to IMDb ids for Stremio streams
     if (value.includes('/discover/movie?')) {
       assert.match(value, /with_watch_providers=8/);
       assert.match(value, /watch_region=MX/);
-      assert.match(value, /page=2/);
-      return response({ results: [
-        { id: 42, title: 'Película', poster_path: '/poster.jpg', backdrop_path: '/backdrop.jpg', release_date: '2024-01-02', overview: 'Sinopsis' },
-        { id: 43, title: 'Sin IMDb', release_date: '2023-01-01' }
-      ] });
+      const page = Number(new URL(value).searchParams.get('page'));
+      const start = (page - 1) * 20 + 1;
+      return response({ total_pages: 2, results: Array.from({ length: 20 }, (_, index) => ({
+        id: start + index,
+        title: `Película ${start + index}`,
+        ...(start + index === 1 ? { poster_path: '/poster.jpg', backdrop_path: '/backdrop.jpg', release_date: '2024-01-02', overview: 'Sinopsis' } : {})
+      })) });
     }
-    if (value.includes('/movie/42/external_ids')) return response({ imdb_id: 'tt1234567' });
-    return response({ imdb_id: null });
+    const tmdbId = Number(new URL(value).pathname.split('/')[3]);
+    return response({ imdb_id: `tt${String(tmdbId).padStart(7, '0')}` });
   };
   const metas = await getPlatformCatalog('movie', '8', 'MX', 20, fetcher, env);
-  assert.equal(metas.length, 1);
-  assert.deepEqual(metas[0], {
-    id: 'tt1234567', type: 'movie', name: 'Película',
-    poster: 'https://image.tmdb.org/t/p/w500/poster.jpg',
-    background: 'https://image.tmdb.org/t/p/w780/backdrop.jpg',
-    releaseInfo: '2024', description: 'Sinopsis'
-  });
-  assert.equal(requested.length, 3);
+  assert.equal(metas.length, 20);
+  assert.equal(metas[0].id, 'tt0000021');
+  assert.equal(metas.at(-1).id, 'tt0000040');
+  assert.equal(metas[0].type, 'movie');
+  assert.equal(requested.filter(url => url.includes('/discover/movie?')).length, 2);
+  const cachedFirstPage = await getPlatformCatalog('movie', '8', 'MX', 0, fetcher, env);
+  assert.equal(cachedFirstPage[0].id, 'tt0000001');
+  assert.equal(cachedFirstPage[0].poster, 'https://image.tmdb.org/t/p/w500/poster.jpg');
+  assert.equal(cachedFirstPage[0].background, 'https://image.tmdb.org/t/p/w780/backdrop.jpg');
+  assert.equal(cachedFirstPage[0].releaseInfo, '2024');
+  assert.equal(cachedFirstPage[0].description, 'Sinopsis');
+});
+
+test('platform catalog scans ahead to fill a 20-result page when TMDb entries lack IMDb IDs', async () => {
+  clearPlatformCache();
+  const discoverPages = [];
+  const fetcher = async url => {
+    const value = String(url);
+    if (value.includes('/discover/movie?')) {
+      const page = Number(new URL(value).searchParams.get('page'));
+      discoverPages.push(page);
+      if (page === 1) return response({ total_pages: 2, results: [
+        { id: 1, title: 'Con IMDb' },
+        { id: 2, title: 'Sin IMDb' }
+      ] });
+      return response({ total_pages: 2, results: Array.from({ length: 20 }, (_, i) => ({ id: i + 3, title: `Resultado ${i + 1}` })) });
+    }
+    const tmdbId = Number(new URL(value).pathname.split('/')[3]);
+    return response({ imdb_id: tmdbId === 1 ? 'tt0000001' : tmdbId === 2 ? null : `tt${String(tmdbId).padStart(7, '0')}` });
+  };
+  const metas = await getPlatformCatalog('movie', 8, 'NI', 0, fetcher, env);
+  assert.equal(metas.length, 20);
+  assert.deepEqual(discoverPages, [1, 2]);
+  assert.equal(metas[0].id, 'tt0000001');
+  assert.equal(metas[1].id, 'tt0000003');
 });
 
 test('invalid region and missing TMDb credentials return no platform catalog data', async () => {
