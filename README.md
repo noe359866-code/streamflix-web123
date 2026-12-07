@@ -45,7 +45,26 @@ npm start
 
 También se puede servir la carpeta `public/` con cualquier servidor estático.
 
-Variables de entorno: `PORT` (por defecto `3000`) y `HOST` (por defecto `0.0.0.0`).
+Variables de entorno locales: `PORT` (por defecto `3000`) y `HOST` (por defecto `0.0.0.0`).
+
+## Despliegue en Vercel
+
+El proyecto está configurado para desplegar todos los servicios en Vercel mediante `vercel.json` y una única función Node.js 22 (`api/index.js`):
+
+- **Web SPA y configurador (`/`, `/configure`, `/:token/configure`, `/css/*`, `/js/*`, `/images/*`)**: se sirven como archivos estáticos desde `public/` en el CDN de Vercel (`outputDirectory: "public"`, `framework: null`).
+- **Addon Stremio (`/manifest.json`, `/:token/manifest.json`, `/catalog/...`, `/stream/...`), proxy Cinemeta (`/api/cinemeta/...`) y `/health`**: se enrutan a `api/index.js` (`maxDuration: 60`), compartiendo `addon/http.js` con el servidor local `server.js` y reutilizando las cachés en memoria entre peticiones calientes (Fluid compute).
+
+Pasos para desplegar:
+
+1. Importa el repositorio en Vercel (si configuras el **Framework Preset** manualmente en el panel, déjalo en **Other**).
+2. *(Opcional)* Define las variables de entorno privadas en **Project Settings → Environment Variables**:
+   - `TMDB_API_KEY` o `TMDB_READ_ACCESS_TOKEN`: activa los catálogos por plataforma y país.
+   - `TORZNAB_URL` y `TORZNAB_API_KEY`: añade un endpoint Torznab privado en el servidor.
+   - `EUROPEANA_API_KEY`: habilita vídeos abiertos de Europeana.
+   - `NYAA_BASE_URL`, `THERARBG_BASE_URL`, `YTS_API_URL`, `TORRENTELA_BASE_URL`, `RUTOR_BASE_URL`, `MEJORTORRENT_BASE_URL`, `DIVXTOTAL_BASE_URL`, `ELITETORRENT_BASE_URL`, `HACKTORRENT_BASE_URL`, `PELISPANDA_BASE_URL`, `PASATEATORRENT_BASE_URL`: dominios HTTPS alternativos opcionales.
+3. Despliega y abre `https://TU-PROYECTO.vercel.app/` para la web o `https://TU-PROYECTO.vercel.app/configure` para instalar el addon en Stremio.
+
+> También puedes desplegar desde la terminal con `npx vercel --prod`.
 
 ## Estructura
 
@@ -60,6 +79,7 @@ public/
   js/app.js           Router (hash) y vistas
 addon/
   archive.js          Búsqueda de MP4 en Internet Archive
+  http.js             Router HTTP compartido (addon Stremio, proxy Cinemeta y `/health`)
   index.js            Manifiesto Stremio, configuración, filtros e indexadores públicos/anime/Torznab
   common.js           Normalización, magnets, trackers y limitador con caché
   spanish.js          Proveedores en castellano/latino (MejorTorrent, DivxTotal, EliteTorrent, HackTorrent, Pelispanda, PasateaTorrent) y AKA de IMDb
@@ -70,7 +90,10 @@ addon/
   rutracker-ru.js     Tracker ruso rutracker.ru: magnets en la lista y episodios «Сезон/Серия»
   torlock.js          Torlock: tabla con pares reales y magnet en cada ficha
   rargb.js            rargb.to: sección cine/TV con seeders reales y magnet en la ficha
-server.js             Servidor HTTP sin dependencias (SPA, addon Stremio y proxy Cinemeta)
+api/
+  index.js            Función serverless de Vercel (Node.js 22 ESM) para rutas dinámicas
+vercel.json           Configuración de despliegue en Vercel (CDN estático + rewrites + headers)
+server.js             Servidor HTTP local sin dependencias (SPA, addon Stremio y proxy Cinemeta)
 ```
 
 ## Agregar un servidor
@@ -90,14 +113,14 @@ StreamFlix no aloja, sube ni distribuye contenido. Es un índice de reproductore
 
 ## Torrent Pro para Stremio
 
-Torrent Pro (`org.streamflix.torrents`, manifiesto `1.9.1`) entrega **torrents con todas las fuentes activadas por defecto**, catálogos por plataforma y región, y puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 22. Ejecuta `npm install` y `npm start` y abre `/configure`. En Render, despliega con `render.yaml` y abre `https://TU-SERVICIO.onrender.com/configure`.
+Torrent Pro (`org.streamflix.torrents`, manifiesto `1.9.1`) entrega **torrents con todas las fuentes activadas por defecto**, catálogos por plataforma y región, y puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 22. Ejecuta `npm install` y `npm start` y abre `/configure`. En Vercel, despliega con `vercel.json` y abre `https://TU-PROYECTO.vercel.app/configure`.
 
 ### Sin selector de proveedores
 
 - **El usuario nunca elige proveedores y no se muestran en `/configure`.** La página permite ajustar calidad, orden y límite, e idiomas de audio (con filtros rápidos como latino, castellano o español en general).
 - **Fuentes públicas siempre activas (40 proveedores de torrents):** Knaben, Black Hole Bay, Torrents-CSV, ApiBay, **YTS**, **SolidTorrents**, **Bitsearch**, **Yggtorrent.my**, EZTV, TheRARBG (con espejo automático **TorrentGalaxy**), **BT4G**, **TorrentDownload**, **TorrentDownloads**, **LimeTorrents**, **YourBittorrent**, **TorrentFunk**, **Torrentela**, **RuTor**, Nyaa, nekoBT, **AnimeTosho**, **SubsPlease**, TokyoTosho, **AniRena**, **ACG.RIP**, **AnimeGarden**, **Tsukihime**, **Youplex**, **torrent.by**, **Torrent9**, **UIndex**, **RuTracker.RU**, **Torlock**, **RARBG**, **MejorTorrent**, **DivxTotal**, **EliteTorrent**, **HackTorrent**, **Pelispanda** y **PasateaTorrent**. Se consultan en paralelo; si una falla o no responde, las demás siguen entregando resultados.
 - **Catálogo siempre disponible, sin claves:** el addon presenta seis listas propias construidas con el catálogo público de Cinemeta (el mismo que resuelve las fichas IMDb de los streams): **Películas populares**, **Series populares**, **Películas recientes**, **Series recientes**, **Películas destacadas** y **Series destacadas**. Cada una pagina con `skip` (la ruta acepta tanto `?skip=20` como el formato de Stremio `/skip=20.json`, así «Ver todo» no se detiene en 20 títulos) y acepta filtro por `genre` —o por año en las listas de recientes—; se sirven desde `GET /catalog/movie|series/<id>.json`, con caché de 10 minutos; si Cinemeta no responde, el catálogo devuelve una lista vacía en lugar de un error. Al elegir una película o serie, la app busca los torrents de ese título con las 40 fuentes activas.
-- **Catálogos por plataforma y país (opcional):** define `TMDB_API_KEY` (o `TMDB_READ_ACCESS_TOKEN`) como variable privada de Render. `/configure` deja elegir entre 249 códigos de país/región; el manifiesto presenta catálogos de películas y series de las plataformas principales (Netflix, Prime Video, Disney+, Max, HBO Max, Apple TV+, Paramount+, Crunchyroll y servicios regionales como Claro video, ViX o Globoplay) disponibles en ese país. Los resultados se convierten a IDs IMDb para conservar la compatibilidad de reproducción de Stremio, y las fichas que TMDb no trae con póster reciben el de MetaHub para ese id IMDb, así ninguna tarjeta queda vacía. Los resultados de catálogo se cachean por 15 minutos.
+- **Catálogos por plataforma y país (opcional):** define `TMDB_API_KEY` (o `TMDB_READ_ACCESS_TOKEN`) como variable privada en Vercel. `/configure` deja elegir entre 249 códigos de país/región; el manifiesto presenta catálogos de películas y series de las plataformas principales (Netflix, Prime Video, Disney+, Max, HBO Max, Apple TV+, Paramount+, Crunchyroll y servicios regionales como Claro video, ViX o Globoplay) disponibles en ese país. Los resultados se convierten a IDs IMDb para conservar la compatibilidad de reproducción de Stremio, y las fichas que TMDb no trae con póster reciben el de MetaHub para ese id IMDb, así ninguna tarjeta queda vacía. Los resultados de catálogo se cachean por 15 minutos.
 - **Fuentes activadas por el servidor:** si defines `TORZNAB_URL` (con `TORZNAB_API_KEY` opcional) se suma tu endpoint **Torznab**. Las claves y URLs privadas permanecen en el servidor y nunca se codifican en el enlace de Stremio.
 - **Compatibilidad con enlaces antiguos:** los tokens anteriores que incluyan campos de selección de proveedores o reproducción siguen siendo aceptados; esos campos se ignoran y se usan las fuentes actuales del servidor.
 
@@ -150,7 +173,7 @@ Indexan películas, series y anime doblados en castellano y latino (incluidos re
 - **Trackers y seguridad:** antepone trackers públicos activos (OpenTrackr, Stealth, torrent.eu.org, Exodus) a los del `.torrent` o magnet. Todos los enlaces `.torrent` se validan para apuntar únicamente a HTTPS en el mismo dominio del sitio.
 - **Idioma y seeders:** se etiqueta Castellano o Latino según corresponda (`Dual`, `Trial`, `Latino/Japonés`, `Latino/Inglés`); `VOSE` o `Subtitulado` nunca cuentan como doblaje. Como estas webs no publican seeders, no se inventa un `👤 1`: cuando hay más resultados que el límite elegido, se reserva hasta un tercio del cupo para el doblaje en español para que no quede oculto detrás de torrents en inglés con más seeders.
 - **Rotación de dominios:** si un dominio falla o muestra un desafío anti-bot, se prueba el siguiente espejo y el fallido queda en pausa 10 minutos. Opcionalmente `MEJORTORRENT_BASE_URL`, `DIVXTOTAL_BASE_URL`, `ELITETORRENT_BASE_URL`, `HACKTORRENT_BASE_URL`, `PELISPANDA_BASE_URL`, `PASATEATORRENT_BASE_URL` y `TORRENTELA_BASE_URL` fijan un dominio HTTPS concreto.
-- **YourBittorrent, TorrentFunk y Torrentela desde servidor:** si el proyecto se despliega en un datacenter (Render y similares), estos sitios pueden devolver vacío o bloquear la IP; las demás fuentes siguen respondiendo. YourBittorrent y TorrentFunk permiten solicitar la lista blanca de la IP del servidor desde su página de API.
+- **YourBittorrent, TorrentFunk y Torrentela desde servidor:** si el proyecto se despliega en un datacenter (Vercel y similares), estos sitios pueden devolver vacío o bloquear la IP; las demás fuentes siguen respondiendo. YourBittorrent y TorrentFunk permiten solicitar la lista blanca de la IP del servidor desde su página de API.
 
 ### Indexadores internacionales y de anime
 
