@@ -243,6 +243,8 @@
                 <option value="ucraniano">Solo ucraniano</option>
                 <option value="rumano">Solo rumano</option>
                 <option value="checo">Solo checo</option>
+                <option value="tamil">Solo tamil</option>
+                <option value="hindi">Solo hindi</option>
                 <option value="unknown">Solo sin etiqueta</option>
                 <option value="custom">Selección manual</option>
               </select>
@@ -279,6 +281,8 @@
             <label class="choice"><input type="checkbox" name="languages" value="ucraniano" checked><span class="choice-copy"><strong>Українська · Ucraniano</strong><small>Ukrainian, UK, UKR</small></span></label>
             <label class="choice"><input type="checkbox" name="languages" value="rumano" checked><span class="choice-copy"><strong>Română · Rumano</strong><small>Romanian, RO, RON</small></span></label>
             <label class="choice"><input type="checkbox" name="languages" value="checo" checked><span class="choice-copy"><strong>Čeština · Checo</strong><small>Czech, CS, CES</small></span></label>
+            <label class="choice"><input type="checkbox" name="languages" value="tamil" checked><span class="choice-copy"><strong>தமிழ் · Tamil</strong><small>Tamil audio, TA, TAM</small></span></label>
+            <label class="choice"><input type="checkbox" name="languages" value="hindi" checked><span class="choice-copy"><strong>हिन्दी · Hindi</strong><small>Hindi audio, HI, HIN</small></span></label>
             <label class="choice"><input type="checkbox" name="languages" value="unknown" checked><span class="choice-copy"><strong>Sin etiqueta</strong><small>El release no indica audio</small></span></label>
           </fieldset>
           <p class="language-note">El filtro usa etiquetas del release, no analiza el archivo. Las menciones de subtítulos no cuentan como idioma de audio. Los MP4 de Internet Archive no se filtran por idioma.</p>
@@ -323,7 +327,9 @@
     const languagePresets = {
       all: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino',
         'turco', 'arabe', 'polaco', 'hungaro', 'tailandes', 'holandes', 'sueco', 'danes', 'noruego',
-        'finlandes', 'griego', 'hebreo', 'ucraniano', 'rumano', 'checo', 'unknown'],
+        'finlandes', 'griego', 'hebreo', 'ucraniano', 'rumano', 'checo', 'tamil', 'hindi', 'unknown'],
+      tamil: ['tamil'],
+      hindi: ['hindi'],
       spanish: ['latino', 'castellano', 'espanol'],
       latino: ['latino'],
       castellano: ['castellano'],

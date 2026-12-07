@@ -28,7 +28,7 @@ try {
   for (const route of ['/manifest.json', `/${token}/manifest.json`]) {
     const res = await fetch(origin + route);
     assert.equal(res.status, 200); assert.equal(res.headers.get('access-control-allow-origin'), '*');
-    const manifest = await res.json(); assert.equal(manifest.logo, `${origin}/images/torrent-pro-icon.png`); assert.equal((await fetch(manifest.logo)).headers.get('content-type'), 'image/png'); assert.equal(manifest.name, 'Torrent Pro'); assert.equal(manifest.version, '1.5.0'); assert.ok(manifest.resources.includes('stream')); assert.ok(manifest.behaviorHints.configurable);
+    const manifest = await res.json(); assert.equal(manifest.logo, `${origin}/images/torrent-pro-icon.png`); assert.equal((await fetch(manifest.logo)).headers.get('content-type'), 'image/png'); assert.equal(manifest.name, 'Torrent Pro'); assert.equal(manifest.version, '1.6.2'); assert.ok(manifest.resources.includes('stream')); assert.ok(manifest.behaviorHints.configurable);
   }
   const proxiedManifest = await (await fetch(`${origin}/manifest.json`, { headers: { 'x-forwarded-proto': 'https' } })).json();
   assert.equal(proxiedManifest.logo, `https://127.0.0.1:${port}/images/torrent-pro-icon.png`);

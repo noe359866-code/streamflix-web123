@@ -1,4 +1,6 @@
 import { getArchiveStreams } from './archive.js';
+import { getOpenCinemaStreams } from './open-cinema.js';
+import { getDiscoveryMediaStreams } from './discovery-media.js';
 import { queryYgg } from './ygg.js';
 import { isVideoPath, readTorrent, selectVideoFile } from './torrent-file.js';
 import {
@@ -18,7 +20,7 @@ export {
 } from './spanish.js';
 
 const manifest = {
-  id: 'org.streamflix.torrents', version: '1.6.0', name: 'Torrent Pro',
+  id: 'org.streamflix.torrents', version: '1.6.2', name: 'Torrent Pro',
   description: 'Catálogos por plataforma y región, torrents en varios idiomas y MP4 de Internet Archive.',
   behaviorHints: { configurable: true, p2p: true },
   resources: ['stream', 'catalog'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: []
@@ -89,7 +91,9 @@ export const LANGUAGE_BADGES = {
   hebreo: '🇮🇱 Hebreo',
   ucraniano: '🇺🇦 Ucraniano',
   rumano: '🇷🇴 Rumano',
-  checo: '🇨🇿 Checo'
+  checo: '🇨🇿 Checo',
+  tamil: '🇮🇳 Tamil',
+  hindi: '🇮🇳 Hindi'
 };
 const SPANISH_AUDIO = new Set(['latino', 'castellano', 'espanol']);
 
@@ -124,7 +128,7 @@ function stream(item) {
 
 export const defaults = {
   providers: [
-    'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid', 'bitsearch', 'archive', 'yggmy',
+    'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid', 'bitsearch', 'archive', 'loc', 'nasa', 'europeana', 'yggmy',
     'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents',
     'yourbittorrent', 'torrentfunk', 'torrentela', 'rutor',
     'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip', 'animegarden', 'tsukihime', 'youplex',
@@ -132,7 +136,7 @@ export const defaults = {
   ],
   languages: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino',
     'turco', 'arabe', 'polaco', 'hungaro', 'tailandes', 'holandes', 'sueco', 'danes', 'noruego',
-    'finlandes', 'griego', 'hebreo', 'ucraniano', 'rumano', 'checo',
+    'finlandes', 'griego', 'hebreo', 'ucraniano', 'rumano', 'checo', 'tamil', 'hindi',
     'unknown'],
   qualities: ['2160p', '1080p', '720p', 'other'],
   sort: 'seeders',
@@ -177,18 +181,19 @@ export function parseConfig(token, env = process.env) {
 // Detecta etiquetas habituales sin confundir el idioma de subtítulos con el del audio.
 export function languagesOf(name, mediaTitle = '') {
   const raw = String(name || '');
-  let text = normalize(raw.replace(/[\/&]/g, ' and '));
+  const normalizedRaw = raw.replace(/தமிழ்/gu, ' Tamil ').replace(/हिन्दी|हिंदी/gu, ' Hindi ');
+  let text = normalize(normalizedRaw.replace(/[\/&]/g, ' and '));
   const normalizedTitle = normalize(String(mediaTitle || '').replace(/[\/&]/g, ' and '));
   if (normalizedTitle) {
     const titlePattern = new RegExp(`\\b${normalizedTitle.replace(/\s+/g, '\\s+')}\\b`, 'g');
     text = text.replace(titlePattern, ' ');
   }
   text = text.replace(/\s+/g, ' ').trim();
-  const bracketText = [...raw.matchAll(/\[([^\]]+)\]|\(([^)]+)\)|\{([^}]+)\}/g)]
+  const bracketText = [...normalizedRaw.matchAll(/\[([^\]]+)\]|\(([^)]+)\)|\{([^}]+)\}/g)]
     .map(match => normalize((match[1] ?? match[2] ?? match[3]).replace(/[\/&]/g, ' and ')))
     .filter(Boolean)
     .join(' ');
-  const languageTerm = '(?:spanish\\s+(?:latin|latino|latina|latam)|latin\\s+spanish|espanol\\s+(?:latino|latina|latam)|es\\s+(?:la|mx|419|es)|(?:esp|spa)\\s+lat|(?:esp|spa)\\s+es|brazilian\\s+portuguese|portuguese\\s+(?:(?:from\\s+)?brazil|(?:from\\s+)?portugal|european)|portugues\\s+(?:(?:de|do)\\s+)?(?:brasil|brazil|portugal)|portugues\\s+(?:brasileiro|brasileira|europeu|europeia)|pt\\s+(?:br|pt)|por\\s+(?:br|pt)|ptbr|porbr|ptpt|porpt|french|francais|frances|portuguese|portugues|brazilian|german|deutsch|aleman|alemao|italian|italiano|italiana|japanese|japones|japonesa|korean|coreano|coreana|russian|ruso|rusa|chinese|chino|china|mandarin|cantonese|spanish|espanol|espanola|latino|latina|latam|castellano|castilian|spain|espana|english|ingles|eng|turkish|turco|turkce|arabic|arabe|arab|polish|polski|polaco|hindi|hungarian|magyar|hungaro|thai|tailandes|dutch|nederlands|holandes|swedish|svenska|sueco|danish|dansk|danes|norwegian|norsk|noruego|finnish|suomi|finlandes|greek|ellinika|griego|hebrew|ivrit|hebreo|ukrainian|ukrayinska|ucraniano|romanian|romana|rumano|czech|cestina|checo|fra|fre|por|deu|ger|ita|jpn|kor|rus|zho|chi|spa|esp|fr|pt|br|de|it|ja|jp|ko|kr|ru|zh|cn|tr|tur|ar|ara|pl|pol|hu|hun|th|tha|nl|nld|dut|sv|swe|da|dan|no|nor|nb|fi|fin|el|ell|gre|he|heb|uk|ukr|ro|ron|rum|cs|ces|cze)';
+  const languageTerm = '(?:spanish\\s+(?:latin|latino|latina|latam)|latin\\s+spanish|espanol\\s+(?:latino|latina|latam)|es\\s+(?:la|mx|419|es)|(?:esp|spa)\\s+lat|(?:esp|spa)\\s+es|brazilian\\s+portuguese|portuguese\\s+(?:(?:from\\s+)?brazil|(?:from\\s+)?portugal|european)|portugues\\s+(?:(?:de|do)\\s+)?(?:brasil|brazil|portugal)|portugues\\s+(?:brasileiro|brasileira|europeu|europeia)|pt\\s+(?:br|pt)|por\\s+(?:br|pt)|ptbr|porbr|ptpt|porpt|french|francais|frances|portuguese|portugues|brazilian|german|deutsch|aleman|alemao|italian|italiano|italiana|japanese|japones|japonesa|korean|coreano|coreana|russian|ruso|rusa|chinese|chino|china|mandarin|cantonese|spanish|espanol|espanola|latino|latina|latam|castellano|castilian|spain|espana|english|ingles|eng|turkish|turco|turkce|arabic|arabe|arab|polish|polski|polaco|hindi|hungarian|magyar|hungaro|thai|tailandes|dutch|nederlands|holandes|swedish|svenska|sueco|danish|dansk|danes|norwegian|norsk|noruego|finnish|suomi|finlandes|greek|ellinika|griego|hebrew|ivrit|hebreo|ukrainian|ukrayinska|ucraniano|romanian|romana|rumano|czech|cestina|checo|tamil|tam|ta|hindi|hin|hi|fra|fre|por|deu|ger|ita|jpn|kor|rus|zho|chi|spa|esp|fr|pt|br|de|it|ja|jp|ko|kr|ru|zh|cn|tr|tur|ar|ara|pl|pol|hu|hun|th|tha|nl|nld|dut|sv|swe|da|dan|no|nor|nb|fi|fin|el|ell|gre|he|heb|uk|ukr|ro|ron|rum|cs|ces|cze)';
   const languageList = `${languageTerm}(?:\\s+(?:and|y|or|o)\\s+${languageTerm})*`;
   const subtitleMarker = '(?:sub|subs|subbed|subtitle|subtitles|softsub|softsubs|hardsub|hardsubs|subtitulos|subtitulo|subtitulado|subtitulada)';
   const stripSubtitleLanguages = value => value
@@ -286,6 +291,12 @@ export function languagesOf(name, mediaTitle = '') {
   const czech = /\b(?:czech|cestina|checo|checa)\b/.test(text)
     || audioCode('cs|ces|cze')
     || /\b(?:cs|ces|cze)\b/.test(tags);
+  const tamil = /\b(?:tamil|tam)\b/.test(text)
+    || audioCode('ta|tam')
+    || /\b(?:ta|tam)\b/.test(tags);
+  const hindi = /\b(?:hindi|hin)\b/.test(text)
+    || audioCode('hi|hin')
+    || /\b(?:hi|hin)\b/.test(tags);
   const languages = [];
   if (latino) languages.push('latino');
   if (castellano) languages.push('castellano');
@@ -315,6 +326,8 @@ export function languagesOf(name, mediaTitle = '') {
   if (ukrainian) languages.push('ucraniano');
   if (romanian) languages.push('rumano');
   if (czech) languages.push('checo');
+  if (tamil) languages.push('tamil');
+  if (hindi) languages.push('hindi');
   return languages.length ? languages : ['unknown'];
 }
 function quality(item) {
@@ -537,7 +550,9 @@ const NEKOBT_AUDIO_CODES = {
   he: 'Hebrew', heb: 'Hebrew',
   uk: 'Ukrainian', ukr: 'Ukrainian',
   ro: 'Romanian', ron: 'Romanian',
-  cs: 'Czech', ces: 'Czech'
+  cs: 'Czech', ces: 'Czech',
+  hi: 'Hindi', hin: 'Hindi', 'hi-in': 'Hindi',
+  ta: 'Tamil', tam: 'Tamil', 'ta-in': 'Tamil'
 };
 
 export function parseNekoBtTitle(rawTitle) {
@@ -828,7 +843,9 @@ const TSUKIHIME_AUDIO_LANGUAGE_LABELS = {
   th: 'Thai', tha: 'Thai',
   tr: 'Turkish', tur: 'Turkish',
   uk: 'Ukrainian', ukr: 'Ukrainian',
-  zh: 'Chinese', 'zh-cn': 'Chinese', 'zh-tw': 'Chinese', 'zh-hans': 'Chinese', 'zh-hant': 'Chinese', zho: 'Chinese', chi: 'Chinese', cn: 'Chinese'
+  zh: 'Chinese', 'zh-cn': 'Chinese', 'zh-tw': 'Chinese', 'zh-hans': 'Chinese', 'zh-hant': 'Chinese', zho: 'Chinese', chi: 'Chinese', cn: 'Chinese',
+  hi: 'Hindi', hin: 'Hindi', 'hi-in': 'Hindi',
+  ta: 'Tamil', tam: 'Tamil', 'ta-in': 'Tamil'
 };
 
 const TSUKIHIME_MAX_DETAIL_REQUESTS = 10;
@@ -1261,6 +1278,8 @@ export function parseYtsMovies(data, imdb) {
       : langCode === 'ko' ? '[Korean]'
       : langCode === 'ru' ? '[Russian]'
       : langCode === 'zh' || langCode === 'cn' ? '[Chinese]'
+      : langCode === 'hi' ? '[Hindi]'
+      : langCode === 'ta' ? '[Tamil]'
       : '';
     for (const t of Array.isArray(movie?.torrents) ? movie.torrents : []) {
       const hash = hashOf(t?.hash);
@@ -1603,6 +1622,8 @@ export function parseTorrentelaSearch(html, base = 'https://torrentela.com') {
       : languageFlag === 'ru' ? ' [Russian]'
       : languageFlag === 'jp' ? ' [Japanese]'
       : languageFlag === 'zh' ? ' [Chinese]'
+      : languageFlag === 'hi' ? ' [Hindi]'
+      : languageFlag === 'ta' ? ' [Tamil]'
       : '';
     let detailHref;
     try {
@@ -2093,26 +2114,29 @@ export async function getStreams(type, id, fetcher = fetch, config) {
     : serverConfig();
   const season = Number(match[2]), episode = Number(match[3]);
   const catalog = (async () => {
-    if (!activeConfig.providers.length) return { torrents: [], archive: [] };
+    if (!activeConfig.providers.length) return { torrents: [], archive: [], loc: [], discovery: [] };
     try {
       const data = await json(fetcher, `https://v3-cinemeta.strem.io/meta/${type}/${match[1]}.json`);
       const meta = data.meta;
       if (!meta?.name) return { torrents: [], archive: [] };
       meta.year = Number(meta.year || String(meta.releaseInfo || '').match(/\d{4}/)?.[0]) || undefined;
-      const [torrents, archive] = await Promise.allSettled([
+      const selectedDiscovery = activeConfig.providers.filter(provider => ['nasa', 'europeana'].includes(provider));
+      const [torrents, archive, loc, discovery] = await Promise.allSettled([
         sources(fetcher, type, match[1], meta, season, episode, activeConfig),
-        activeConfig.providers.includes('archive') ? getArchiveStreams(fetcher, type, meta) : []
+        activeConfig.providers.includes('archive') ? getArchiveStreams(fetcher, type, meta) : [],
+        activeConfig.providers.includes('loc') ? getOpenCinemaStreams(fetcher, type, meta) : [],
+        selectedDiscovery.length ? getDiscoveryMediaStreams(fetcher, type, meta, selectedDiscovery) : []
       ]);
-      return { torrents: torrents.status === 'fulfilled' ? torrents.value : [], archive: archive.status === 'fulfilled' ? archive.value : [] };
-    } catch { return { torrents: [], archive: [] }; }
+      return { torrents: torrents.status === 'fulfilled' ? torrents.value : [], archive: archive.status === 'fulfilled' ? archive.value : [], loc: loc.status === 'fulfilled' ? loc.value : [], discovery: discovery.status === 'fulfilled' ? discovery.value : [] };
+    } catch { return { torrents: [], archive: [], loc: [], discovery: [] }; }
   })();
-  const { torrents, archive } = await catalog;
+  const { torrents, archive, loc, discovery } = await catalog;
   // Preserve at least one Internet Archive result alongside torrents when the limit allows it.
   if (torrents.length && archive.length && activeConfig.limit > 1) {
     const reserved = Math.min(archive.length, Math.max(1, Math.min(2, activeConfig.limit - 1)));
     const selectedTorrents = torrents.slice(0, activeConfig.limit - reserved);
-    return [...selectedTorrents, ...archive.slice(0, activeConfig.limit - selectedTorrents.length)];
+    return [...selectedTorrents, ...archive.slice(0, activeConfig.limit - selectedTorrents.length), ...loc, ...discovery].slice(0, activeConfig.limit);
   }
-  return [...torrents, ...archive].slice(0, activeConfig.limit);
+  return [...torrents, ...archive, ...loc, ...discovery].slice(0, activeConfig.limit);
 }
 export { manifest };

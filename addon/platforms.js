@@ -3,6 +3,9 @@ const CACHE_TTL = 15 * 60_000;
 const cache = new Map();
 const inflight = new Map();
 const PAGE_SIZE = 20;
+const MAIN_PROVIDER_ORDER = [8, 9, 337, 1899, 384, 350, 531, 283, 15, 386, 167, 457, 307, 119, 37, 11, 73, 300];
+const MAIN_PROVIDER_RANK = new Map(MAIN_PROVIDER_ORDER.map((id, rank) => [id, rank]));
+const catalogStates = new Map();
 const MAX_TMDB_CONCURRENCY = 8;
 let activeTmdbRequests = 0;
 const tmdbQueue = [];
@@ -56,9 +59,9 @@ export async function getWatchProviders(type, region = DEFAULT_REGION, fetcher =
     try {
       const data = await tmdb(`/watch/providers/${tmdbType}?watch_region=${region}&language=es`, fetcher, env);
       return (Array.isArray(data.results) ? data.results : [])
-        .filter(item => Number.isInteger(Number(item.provider_id)) && Number(item.provider_id) > 0 && typeof item.provider_name === 'string')
+        .filter(item => Number.isInteger(Number(item.provider_id)) && MAIN_PROVIDER_RANK.has(Number(item.provider_id)) && typeof item.provider_name === 'string')
         .map(item => ({ id: Number(item.provider_id), name: item.provider_name }))
-        .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+        .sort((a, b) => MAIN_PROVIDER_RANK.get(a.id) - MAIN_PROVIDER_RANK.get(b.id) || a.name.localeCompare(b.name, 'es'));
     } catch {
       return [];
     }
@@ -91,52 +94,87 @@ export async function platformCatalogs(region = DEFAULT_REGION, fetcher = fetch,
   return catalogs;
 }
 
+async function mapCatalogItem(item, type, tmdbType, fetcher, env) {
+  const tmdbId = Number(item.id);
+  if (!Number.isSafeInteger(tmdbId) || tmdbId < 1) return null;
+  try {
+    const external = await tmdb(`/${tmdbType}/${tmdbId}/external_ids`, fetcher, env);
+    if (!/^tt\d+$/.test(external.imdb_id || '')) return null;
+    const title = item.title || item.name;
+    if (!title) return null;
+    const date = item.release_date || item.first_air_date || '';
+    return {
+      id: external.imdb_id,
+      type,
+      name: String(title).slice(0, 300),
+      ...(safeImage(item.poster_path) ? { poster: `https://image.tmdb.org/t/p/w500${item.poster_path}` } : {}),
+      ...(safeImage(item.backdrop_path) ? { background: `https://image.tmdb.org/t/p/w780${item.backdrop_path}` } : {}),
+      ...(date ? { releaseInfo: String(date).slice(0, 4) } : {}),
+      ...(typeof item.overview === 'string' && item.overview ? { description: item.overview.slice(0, 2500) } : {})
+    };
+  } catch { return null; }
+}
+
+async function ensureCatalogItems(state, type, tmdbType, provider, region, target, fetcher, env) {
+  const maxRawPage = Math.min(500, Math.ceil(target / PAGE_SIZE) + 6);
+  while (state.metas.length < target && !state.done && state.nextPage <= maxRawPage) {
+    if (state.pending) {
+      await state.pending;
+      continue;
+    }
+    state.pending = (async () => {
+      const page = state.nextPage;
+      const query = new URLSearchParams({
+        watch_region: region,
+        region,
+        with_watch_providers: String(provider),
+        with_watch_monetization_types: 'flatrate|free|ads|rent|buy',
+        sort_by: 'popularity.desc',
+        page: String(page),
+        language: 'es'
+      });
+      try {
+        const response = await tmdb(`/discover/${tmdbType}?${query}`, fetcher, env);
+        state.nextPage++;
+        const items = Array.isArray(response.results) ? response.results.slice(0, PAGE_SIZE) : [];
+        if (!items.length || (Number.isInteger(response.total_pages) && page >= response.total_pages)) state.done = true;
+        const metas = await Promise.all(items.map(item => mapCatalogItem(item, type, tmdbType, fetcher, env)));
+        for (const meta of metas) {
+          if (meta && !state.seenIds.has(meta.id)) {
+            state.seenIds.add(meta.id);
+            state.metas.push(meta);
+          }
+        }
+      } catch {
+        state.done = true;
+      }
+    })().finally(() => { state.pending = null; });
+    await state.pending;
+  }
+}
+
 export async function getPlatformCatalog(type, providerId, region, skip = 0, fetcher = fetch, env = process.env) {
   const tmdbType = type === 'series' ? 'tv' : type === 'movie' ? 'movie' : '';
   const provider = Number(providerId);
   const offset = Number(skip);
-  if (!tmdbType || !Number.isInteger(provider) || provider < 1 || !isValidRegion(region) || !Number.isInteger(offset) || offset < 0) return [];
-  const page = Math.floor(offset / PAGE_SIZE) + 1;
-  if (page > 500) return [];
-  const cacheKey = `catalog:${tmdbType}:${provider}:${region}:${page}`;
+  if (!tmdbType || !Number.isInteger(provider) || !MAIN_PROVIDER_RANK.has(provider) || !isValidRegion(region) || !Number.isInteger(offset) || offset < 0) return [];
+  const target = offset + PAGE_SIZE;
+  if (target > 10_000) return [];
+  const cacheKey = `catalog:${tmdbType}:${provider}:${region}:${offset}`;
   return cached(cacheKey, async () => {
-    const query = new URLSearchParams({
-      watch_region: region,
-      region,
-      with_watch_providers: String(provider),
-      with_watch_monetization_types: 'flatrate|free|ads|rent|buy',
-      sort_by: 'popularity.desc',
-      page: String(page),
-      language: 'es'
-    });
-    try {
-      const results = await tmdb(`/discover/${tmdbType}?${query}`, fetcher, env);
-      const items = Array.isArray(results.results) ? results.results.slice(0, PAGE_SIZE) : [];
-      const metas = await Promise.all(items.map(async item => {
-        const id = Number(item.id);
-        if (!Number.isSafeInteger(id) || id < 1) return null;
-        try {
-          const external = await tmdb(`/${tmdbType}/${id}/external_ids`, fetcher, env);
-          if (!/^tt\d+$/.test(external.imdb_id || '')) return null;
-          const title = item.title || item.name;
-          const date = item.release_date || item.first_air_date || '';
-          return {
-            id: external.imdb_id,
-            type,
-            name: String(title || '').slice(0, 300),
-            ...(safeImage(item.poster_path) ? { poster: `https://image.tmdb.org/t/p/w500${item.poster_path}` } : {}),
-            ...(safeImage(item.backdrop_path) ? { background: `https://image.tmdb.org/t/p/w780${item.backdrop_path}` } : {}),
-            ...(date ? { releaseInfo: String(date).slice(0, 4) } : {}),
-            ...(typeof item.overview === 'string' && item.overview ? { description: item.overview.slice(0, 2500) } : {})
-          };
-        } catch { return null; }
-      }));
-      return metas.filter(Boolean);
-    } catch { return []; }
+    const stateKey = `catalog-data:${tmdbType}:${provider}:${region}`;
+    let state = catalogStates.get(stateKey);
+    if (!state || state.expires <= Date.now()) {
+      state = { metas: [], seenIds: new Set(), nextPage: 1, done: false, pending: null, expires: Date.now() + CACHE_TTL };
+      catalogStates.set(stateKey, state);
+    }
+    await ensureCatalogItems(state, type, tmdbType, provider, region, target, fetcher, env);
+    return state.metas.slice(offset, target);
   });
 }
 
 export function clearPlatformCache() {
   cache.clear();
   inflight.clear();
+  catalogStates.clear();
 }
