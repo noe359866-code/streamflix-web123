@@ -71,3 +71,38 @@ test('gates estrictos no convierten errores en vacíos cacheados y permiten recu
   assert.equal(classifyError(new SyntaxError('secret payload')).code, 'INVALID_RESPONSE');
   assert.equal(classifyError({ name: 'TimeoutError' }).status, 504);
 });
+
+test('un vacío real con una fuente caída responde 200 vacío cacheable 1 min, no 503', async () => {
+  // Antes: vacío + cualquier fuente caída => 503, que Stremio muestra como error/reintento.
+  const fetcher = async url => {
+    if (String(url).includes('cinemeta')) return response({ meta: { name: 'Example' } });
+    if (String(url).includes('knaben')) return response({ hits: [] });
+    throw Error('HTTP 429');
+  };
+  const res = await request(`/${token}/stream/movie/tt123.json`, fetcher);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers['Cache-Control'], 'public, max-age=0, s-maxage=60, stale-while-revalidate=120');
+  assert.deepEqual(JSON.parse(res.body).streams, []);
+  assert.equal(res.headers['Retry-After'], undefined);
+});
+
+test('sin metadatos (nadie respondió) se mantiene el error sin caché', async () => {
+  const fetcher = async () => { throw Error('HTTP 503'); };
+  const res = await request(`/${token}/stream/movie/tt556.json`, fetcher);
+  assert.equal(res.status, 503);
+  assert.equal(res.headers['Cache-Control'], 'no-store');
+  assert.equal(JSON.parse(res.body).code, 'SOURCES_UNAVAILABLE');
+  assert.equal(res.headers['Retry-After'], '15');
+});
+
+test('diagnostics cuenta las fuentes que respondieron aunque devuelvan vacío', async () => {
+  const fetcher = async url => {
+    if (String(url).includes('cinemeta')) return response({ meta: { name: 'Example' } });
+    if (String(url).includes('knaben')) return response({ hits: [] });
+    throw Error('HTTP 500');
+  };
+  const diagnostics = { errors: [] };
+  assert.deepEqual(await getStreams('movie', 'tt777', fetcher, { providers: ['knaben', 'blackhole'], qualities: ['1080p'], languages: ['unknown'], limit: 10 }, diagnostics), []);
+  assert.equal(diagnostics.successes, 1);
+  assert.equal(diagnostics.errors[0].source, 'blackhole');
+});

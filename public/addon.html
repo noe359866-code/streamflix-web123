@@ -235,7 +235,7 @@
             <span class="step" aria-hidden="true">03</span>
             <div class="heading-copy">
               <h2 id="results-title">Orden y cantidad</h2>
-              <p class="section-help">El límite se aplica al conjunto combinado de resultados.</p>
+              <p class="section-help">El límite es el número máximo de resultados que verás en Stremio. Se aplica después de filtrar por calidad e idioma: si eliges pocos idiomas o una sola calidad, habrá menos releases que puedan pasar el filtro.</p>
             </div>
           </div>
           <div class="field-block">
@@ -244,7 +244,8 @@
           </div>
           <div class="field-block">
             <label class="field-label" for="limit">Máximo de resultados</label>
-            <div class="select-wrap"><select id="limit"><option>10</option><option>20</option><option selected>30</option><option>50</option><option>100</option></select></div>
+            <div class="select-wrap"><select id="limit"><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="50" selected>50</option><option value="100">100</option></select></div>
+            <p class="section-help" id="limit-help">Con 10 o 20 casi todo el cupo se lo llevan los estrenos más sembrados. Para series, títulos antiguos o poco conocidos conviene 50 o 100.</p>
           </div>
         </section>
 

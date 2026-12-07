@@ -134,7 +134,7 @@ StreamFlix no aloja, sube ni distribuye contenido. Es un índice de reproductore
 
 ## Torrent Pro para Stremio
 
-Torrent Pro (`org.streamflix.torrents`, manifiesto `1.9.1`) entrega **torrents con todas las fuentes activadas por defecto**, catálogos por plataforma y región, y puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 22. Ejecuta `npm install` y `npm start` y abre `/configure`. En Vercel, despliega con `vercel.json` y abre `https://TU-PROYECTO.vercel.app/configure`.
+Torrent Pro (`org.streamflix.torrents`, manifiesto `1.9.2`) entrega **torrents con todas las fuentes activadas por defecto**, catálogos por plataforma y región, y puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 22. Ejecuta `npm install` y `npm start` y abre `/configure`. En Vercel, despliega con `vercel.json` y abre `https://TU-PROYECTO.vercel.app/configure`.
 
 ### Sin selector de proveedores
 
@@ -225,12 +225,23 @@ Los filtros de idioma y calidad afectan a los torrents; el audio y la calidad de
 
 Los torrents pueden exponer tu dirección IP a otros participantes del enjambre. Si una fuente falla, las demás siguen resolviéndose de forma independiente.
 
+### Diagnóstico de «pocos resultados» o «ningún resultado» (1.9.2)
+
+Estos fallos hacían que Stremio mostrara menos resultados de los que existen, o ninguno, y quedaron corregidos:
+
+- **Episodios con separador distinto:** el filtro solo reconocía `S01E02`. Los releases `S01.E02`, `S01 E02` y `S01-E02` se descartaban y la serie aparecía vacía. Ahora se aceptan esos separadores y siguen rechazándose los packs multi-episodio (`S01E02E03`, `S01E02-E03`, `S01E02.03`).
+- **Títulos en otros alfabetos:** la normalización solo conservaba `a-z0-9`, así que un título ruso, japonés o árabe de Cinemeta quedaba vacío y no coincidía con ningún release. Ahora conserva letras y números de cualquier alfabeto, y `&`/`and` se tratan como el mismo título.
+- **Resolución sin la letra «p»:** `1080i`, `1080` y `UHD` caían en «otra / desconocida» y desaparecían al marcar solo 1080p/4K. Ahora cuentan como su resolución real.
+- **Fichas que nunca se abrían:** torrent9, Torlock y rargb solo abren la ficha de cada resultado para obtener el magnet. Antes leían 6 fichas de las más sembradas **en orden**, así que en una temporada con 8 episodios el capítulo visto podía quedar fuera y la serie parecía no tener fuentes. Ahora se priorizan las fichas que ya declaran el episodio pedido y se leen hasta 12.
+- **Límite poco visible:** `/configure` ahora explica que el límite se aplica **después** de filtrar por calidad e idioma y viene en **50** por defecto (antes 30). Con 10 o 20, y varios idiomas marcados, casi todo el cupo se lo llevan los estrenos más sembrados. El valor por defecto del addon sin token también es 50.
+- **«Sin etiqueta» importa:** la mayoría de releases no declara audio en el nombre. Si desmarcas «Sin etiqueta» en los idiomas, esos torrents se excluyen aunque encajen por calidad. Es la causa más habitual de «casi nada» en películas recientes.
+
 ### Control de errores del addon
 
 - Las rutas de streams validan el ID IMDb y el episodio antes de consultar fuentes (también en `HEAD`). Un ID inválido devuelve `400`, código `INVALID_ID` y `Cache-Control: no-store`.
 - La consulta de metadatos tiene un límite de 8,5 segundos; cada adaptador de streams y las consultas HTTP de catálogos tienen un límite de 12 segundos. El límite de un adaptador acota la espera de su resultado; no garantiza cancelar trabajo interno que ignore `AbortSignal`.
 - Los fallos detectados de proveedores no eliminan los streams de otras fuentes. Una respuesta parcial se entrega con `200` y `no-store`, sin agregar streams ficticios de error.
-- Una búsqueda sin streams y con fallos detectados devuelve `503` (o `504` si hubo un tiempo de espera agotado), `{ streams: [], error, code }`, CORS y `Retry-After: 15`. Una búsqueda vacía sin fallos detectados sigue siendo una respuesta normal cacheable.
+- Una búsqueda vacía en la que **alguna fuente sí respondió** (aunque devolviera vacío) se entrega como `200` con `{ streams: [] }` y caché de 1 minuto, igual que un vacío sin fallos. Antes cualquier fallo parcial la convertía en `503` y Stremio lo mostraba como error/reintento; ahora se comporta como «sin resultados» y un reintento a los segundos vuelve a consultar todo. El `503` (o `504` si hubo tiempo de espera agotado) con `Retry-After: 15` queda reservado para cuando **ninguna** fuente pudo responder o fallan los metadatos.
 - Las cachés estrictas de consultas propagan errores en lugar de convertirlos en vacíos cacheados. Se conserva la agrupación de peticiones simultáneas, incluso ante fallos.
 - Los mensajes HTTP no incluyen URLs privadas, tokens, cuerpos de las fuentes ni trazas. Los códigos internos distinguen timeout, límite de consultas, rechazo de acceso y JSON inválido. Algunos adaptadores heredados hacen sus propios fallbacks y pueden devolver un vacío sin propagar su error; este mecanismo no es un monitor de disponibilidad de todas las fuentes.
 - Stremio decide cómo muestra los errores HTTP; no se garantiza que presente el texto de `error` en su interfaz.

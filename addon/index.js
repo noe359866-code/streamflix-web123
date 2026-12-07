@@ -35,7 +35,7 @@ export {
 } from './spanish.js';
 
 const manifest = {
-  id: 'org.streamflix.torrents', version: '1.9.1', name: 'Torrent Pro',
+  id: 'org.streamflix.torrents', version: '1.9.2', name: 'Torrent Pro',
   description: 'Catálogos por plataforma y región, torrents en varios idiomas y MP4 de Internet Archive.',
   behaviorHints: { configurable: true, p2p: true },
   // El manifiesto estático ya declara las listas sin clave; el servidor añade las de plataforma.
@@ -160,7 +160,7 @@ export const defaults = {
     'unknown'],
   qualities: ['2160p', '1080p', '720p', 'other'],
   sort: 'seeders',
-  limit: 30
+  limit: 50
 };
 const KNOWN_PROVIDERS = [...defaults.providers, 'torznab'];
 
@@ -353,9 +353,11 @@ export function languagesOf(name, mediaTitle = '') {
 }
 function quality(item) {
   const name = item.name || '';
-  if (/\b(2160p|4k)\b/i.test(name)) return '2160p';
-  if (/\b1080p\b/i.test(name)) return '1080p';
-  if (/\b720p\b/i.test(name)) return '720p';
+  // 1080i, 1080 y HD sin sufijo son Full HD igual que 1080p: antes caían en «otra» y se perdían
+  // cuando el usuario marcaba solo las resoluciones concretas.
+  if (/\b(2160[pi]?|4k|uhd)\b/i.test(name)) return '2160p';
+  if (/\b1080[pi]?\b/i.test(name)) return '1080p';
+  if (/\b720[pi]?\b/i.test(name)) return '720p';
   return 'other';
 }
 const cinemetaMetaGate = createRequestGate({ propagateErrors: true, ttlMs: 30 * 60_000, emptyTtlMs: 60_000, maxEntries: 1000 });
@@ -1947,7 +1949,7 @@ async function fetchTorznab(fetcher, type, imdb, meta, season, episode, env = pr
   if (typeof xml !== 'string' || xml.length > 2_000_000) return [];
   return parseTorznabItems(xml);
 }
-async function sources(fetcher, type, imdb, meta, season, episode, config, report = () => {}) {
+async function sources(fetcher, type, imdb, meta, season, episode, config, report = () => {}, diagnostics = null) {
   const query = type === 'series' ? `${meta.name} S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}` : meta.name;
   const cleanName = String(meta.name || '').replace(/['’ʼ`´]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const rssQuery = type === 'series' ? `${cleanName || meta.name} S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}` : (cleanName || meta.name);
@@ -2157,6 +2159,11 @@ async function sources(fetcher, type, imdb, meta, season, episode, config, repor
     try { return await withDeadline(providers[p]); }
     catch (error) { report(p, error); throw error; }
   }));
+  // `successes` permite distinguir un vacío real (alguna fuente respondió) de un fallo total:
+  // con el vacío real el cliente muestra «sin resultados» en vez de un error 503 reintentable.
+  if (diagnostics && typeof diagnostics === 'object') {
+    diagnostics.successes = (diagnostics.successes ?? 0) + results.filter(result => result.status === 'fulfilled').length;
+  }
   const seen = new Set();
   const items = results.flatMap(r => r.status === 'fulfilled' ? r.value : [])
     .filter(t => (t.verified || matches(meta.name, t.name || '', type, season, episode, meta.year)) && config.qualities.includes(quality(t)) && languagesOf(`${t.name || ''} ${t.languages || ''}`, meta.name).some(language => (config.languages || defaults.languages).includes(language)));
@@ -2209,7 +2216,7 @@ export async function getStreams(type, id, fetcher = fetch, config, diagnostics)
       meta.year = Number(meta.year || String(meta.releaseInfo || '').match(/\d{4}/)?.[0]) || undefined;
       const selectedDiscovery = activeConfig.providers.filter(provider => ['nasa', 'europeana'].includes(provider));
       const [torrents, archive, loc, discovery] = await Promise.allSettled([
-        sources(fetcher, type, match[1], meta, season, episode, activeConfig, report),
+        sources(fetcher, type, match[1], meta, season, episode, activeConfig, report, diagnostics),
         activeConfig.providers.includes('archive') ? withDeadline(() => getArchiveStreams(fetcher, type, meta)) : [],
         activeConfig.providers.includes('loc') ? withDeadline(() => getOpenCinemaStreams(fetcher, type, meta)) : [],
         selectedDiscovery.length ? withDeadline(() => getDiscoveryMediaStreams(fetcher, type, meta, selectedDiscovery)) : []

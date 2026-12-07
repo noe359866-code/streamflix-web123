@@ -70,3 +70,28 @@ test('torrent9 descarta fichas sin magnet sin romper el resto', async () => {
   const streams = await getStreams('movie', 'tt123', fetcher, { providers: ['torrent9'], qualities: ['2160p'], languages: ['frances'], sort: 'seeders', limit: 10 });
   assert.deepEqual(streams.map(item => item.infoHash), [hash]);
 });
+
+test('torrent9 abre primero la ficha del episodio pedido aunque la temporada tenga 8 capítulos', async () => {
+  const many = Array.from({ length: 8 }, (_, index) => row({
+    path: `${900 + index}/clayface-s01e0${index + 1}`,
+    name: `Clayface S01E0${index + 1} 1080p WEB H264`,
+    size: '1.1Go',
+    seeders: 900 - index * 10,
+    leechers: 5
+  })).join('');
+  const calls = [];
+  const fetcher = async rawUrl => {
+    const url = new URL(String(rawUrl));
+    calls.push(url);
+    if (url.hostname === 'v3-cinemeta.strem.io') return response({ meta: { name: 'Clayface', year: 2026 } });
+    if (url.pathname.startsWith('/search_torrent/')) return response(`<html>${many}</html>`);
+    const episode = Number(url.pathname.match(/s01e0(\d)/i)?.[1]);
+    return response(detail(`magnet:?xt=urn:btih:${String(episode).repeat(40).slice(0, 40)}`));
+  };
+  const streams = await getStreams('series', 'tt123:1:7', fetcher, {
+    providers: ['torrent9'], qualities: ['1080p'], languages: ['unknown'], sort: 'seeders', limit: 10
+  });
+  assert.equal(calls.filter(call => call.hostname === 'www7.torrent9.to').length, 9, 'lista + 8 fichas');
+  assert.deepEqual(streams.map(item => item.infoHash), ['7777777777777777777777777777777777777777']);
+  assert.match(streams[0].title, /S01E07/);
+});

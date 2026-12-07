@@ -73,20 +73,37 @@ export function magnetUri(hash, name = '', trackerList = []) {
 }
 
 export function normalize(s) {
-  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’ʼ`´]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  // Se conservan letras y números de cualquier alfabeto: los títulos rusos, japoneses o árabes de
+  // Cinemeta también deben poder compararse con el nombre del release (antes quedaban vacíos).
+  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’ʼ`´]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
+// Variante para comparar títulos: «Fast & Furious» y «Fast.and.Furious» son el mismo título y
+// «and» no aporta significado al emparejar, así que se omite en ambos lados.
+function comparable(value) {
+  return normalize(String(value || '').replace(/&/g, ' and ')).replace(/\band\b/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+// Acepta S01E02, S01.E02, S01 E02, S01-E02 y 1x02.
+const EPISODE_TAG = /\bS(\d{1,2})[\s._-]*E(\d{1,3})(?!\d)|\b(\d{1,2})x(\d{1,3})(?!\d)/i;
+
 export function matches(title, name, type, season, episode, year) {
-  const normalizedTitle = normalize(title), normalizedName = normalize(name);
-  if (!normalizedTitle || !(` ${normalizedName} `.includes(` ${normalizedTitle} `))) return false;
+  const release = String(name || '');
+  const normalizedTitle = comparable(title);
+  if (!normalizedTitle || !(` ${comparable(release)} `.includes(` ${normalizedTitle} `))) return false;
   if (type === 'series') {
-    const match = name.match(/\bS(\d{1,2})E(\d{1,3})(?!\d)/i) || name.match(/\b(\d{1,2})x(\d{1,3})(?!\d)/i);
-    // No fileIdx is available: reject multi-episode releases to avoid playing the wrong file.
-    if (/\bS\d{1,2}E\d{1,3}(?:E\d{1,3}|-E?\d{1,3})/i.test(name) || /\b\d{1,2}x\d{1,3}[-x]\d{1,3}/i.test(name)) return false;
-    return !!match && Number(match[1]) === season && Number(match[2]) === episode;
+    const match = release.match(EPISODE_TAG);
+    if (!match) return false;
+    const matchSeason = Number(match[1] ?? match[3]);
+    const matchEpisode = Number(match[2] ?? match[4]);
+    // Sin fileIdx no se puede elegir el archivo: se rechazan packs multi-episodio
+    // (S01E02E03, S01E02-E03, S01E02.03, 1x02-1x03) para no reproducir el capítulo equivocado.
+    const tail = release.slice(match.index + match[0].length);
+    if (/^[\s._-]*E\d{1,3}(?!\d)/i.test(tail) || /^[\s._-]*(?:-|x)\s*E?\d{1,3}(?!\d)/i.test(tail) || /^\.\d{1,3}(?!\d)(?!p)/i.test(tail)) return false;
+    return matchSeason === season && matchEpisode === episode;
   }
-  if (/\bS\d{1,2}(?:E\d{1,3})?\b/i.test(name)) return false;
-  const years = name.match(/\b(?:19|20)\d{2}\b/g);
+  if (/\bS\d{1,2}(?:[\s._-]*E\d{1,3})?\b/i.test(release)) return false;
+  const years = release.match(/\b(?:19|20)\d{2}\b/g);
   return !year || !years || years.includes(String(year));
 }
 

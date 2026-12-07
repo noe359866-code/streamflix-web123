@@ -3,9 +3,18 @@
 // así que se leen como máximo 6 fichas por búsqueda. Nunca se descarga el `.torrent`.
 import { PUBLIC_TRACKERS, hashOf, htmlText, magnetUri, parseSize, sanitizeTrackers } from './common.js';
 
+// En series el episodio pedido llega como «Título S02E05»: esas fichas se abren primero.
+function matchesEpisodeTag(name, query) {
+  const tag = String(query || '').match(/\bS(\d{1,2})[\s._-]*E(\d{1,3})\b/i);
+  if (!tag) return true;
+  const pattern = new RegExp(`\\bS0?${Number(tag[1])}[\\s._-]*E0?${Number(tag[2])}(?!\\d)`, 'i');
+  return pattern.test(String(name || ''));
+}
+
 export const TORLOCK_BASE = 'https://www.torlock.com';
 const USER_AGENT = 'StreamFlix/1.0 (Torrent Pro Stremio addon)';
-const MAX_DETAILS = 6;
+// 12 fichas por búsqueda: una temporada con muchos episodios necesita abrir la del capítulo visto.
+const MAX_DETAILS = 12;
 const MAX_ITEMS = 60;
 
 // La tabla real es: nombre | añadido (MM/DD o MM/DD/YY) | tamaño | seeds | peers.
@@ -69,7 +78,9 @@ export async function queryTorlock(fetcher, type, query) {
     .sort((a, b) => (b.seeders || 0) - (a.seeders || 0))
     .slice(0, MAX_ITEMS);
   if (!rows.length) return [];
-  const details = await Promise.allSettled(rows.slice(0, MAX_DETAILS).map(async row => {
+  const ordered = rows.filter(row => matchesEpisodeTag(row.name, query))
+    .concat(rows.filter(row => !matchesEpisodeTag(row.name, query)));
+  const details = await Promise.allSettled(ordered.slice(0, MAX_DETAILS).map(async row => {
     const detail = await fetcher(`${TORLOCK_BASE}/${row.path}`, {
       signal: AbortSignal.timeout(8000),
       headers: { Accept: 'text/html, */*;q=0.8', 'User-Agent': USER_AGENT }
