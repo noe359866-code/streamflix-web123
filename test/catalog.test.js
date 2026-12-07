@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  CINEMETA_CATALOGS,
+  cinemetaCatalogs,
+  clearCatalogCache,
+  getCinemetaCatalog,
+  isCinemetaCatalog,
+  parseCinemetaCatalog
+} from '../addon/catalog.js';
+
+const page = (from = 0, size = 20) => ({
+  metas: Array.from({ length: size }, (_, index) => ({
+    id: `tt${1000 + from + index}`,
+    name: `Título ${from + index}`,
+    type: 'movie',
+    poster: `https://images.metahub.space/poster/small/tt${1000 + from + index}/img`,
+    background: `https://images.metahub.space/background/medium/tt${1000 + from + index}/img`,
+    releaseInfo: '2025',
+    imdbRating: '7.5',
+    description: 'Sinopsis de prueba.',
+    genres: ['Drama', 'Crimen', 'Misterio', 'Suspense', 'Acción', 'Aventura', 'Terror']
+  }))
+});
+const fetcherFor = (data, calls = []) => async url => {
+  calls.push(String(url));
+  return { ok: true, json: async () => data };
+};
+
+test('las listas propias no necesitan credenciales y se declaran por tipo', () => {
+  const catalogs = cinemetaCatalogs();
+  assert.equal(catalogs.length, CINEMETA_CATALOGS.length);
+  assert.deepEqual(catalogs.map(catalog => [catalog.type, catalog.id]), [
+    ['movie', 'cm_top'],
+    ['series', 'cm_top'],
+    ['movie', 'cm_featured'],
+    ['series', 'cm_featured']
+  ]);
+  assert.equal(isCinemetaCatalog('movie', 'cm_top'), true);
+  assert.equal(isCinemetaCatalog('series', 'cm_featured'), true);
+  assert.equal(isCinemetaCatalog('series', 'no_existe'), false);
+});
+
+test('normaliza fichas de CinemaMeta al formato de Stremio', () => {
+  const metas = parseCinemetaCatalog(page(0, 2), 'movie');
+  assert.equal(metas.length, 2);
+  assert.deepEqual(metas[0], {
+    id: 'tt1000',
+    type: 'movie',
+    name: 'Título 0',
+    poster: 'https://images.metahub.space/poster/small/tt1000/img',
+    background: 'https://images.metahub.space/background/medium/tt1000/img',
+    releaseInfo: '2025',
+    description: 'Sinopsis de prueba.',
+    genres: ['Drama', 'Crimen', 'Misterio', 'Suspense', 'Acción', 'Aventura']
+  });
+  assert.equal(metas[1].id, 'tt1001');
+});
+
+test('descarta fichas sin id IMDb, sin nombre y duplicadas, y rellena la imagen por MetaHub', () => {
+  const metas = parseCinemetaCatalog({
+    metas: [
+      { imdb_id: 'tt2000', name: 'Con imdb_id', year: 2021 },
+      { id: 'tmdb:12', name: 'Sin IMDb' },
+      { id: 'tt2001', name: '   ' },
+      { id: 'tt2000', name: 'Duplicada' },
+      null
+    ]
+  }, 'series');
+  assert.deepEqual(metas.map(meta => meta.id), ['tt2000']);
+  assert.equal(metas[0].type, 'series');
+  assert.equal(metas[0].releaseInfo, '2021');
+  assert.equal(metas[0].poster, 'https://images.metahub.space/poster/medium/tt2000/img');
+  assert.equal(metas[0].background, 'https://images.metahub.space/background/medium/tt2000/img');
+});
+
+test('pide a CinemaMeta la página que contiene el skip y recorta el desplazamiento', async () => {
+  clearCatalogCache();
+  const calls = [];
+  const fetcher = fetcherFor(page(0), calls);
+  const metas = await getCinemetaCatalog('movie', 'cm_top', 5, fetcher);
+  assert.equal(metas.length, 15);
+  assert.equal(metas[0].id, 'tt1005');
+  assert.match(calls[0], /\/top\/catalog\/movie\/top\.json\?skip=0$/);
+
+  const next = await getCinemetaCatalog('movie', 'cm_top', 20, fetcher);
+  assert.equal(next[0].id, 'tt1000');
+  assert.match(calls[1], /skip=20$/);
+});
+
+test('reutiliza la caché y comparte peticiones simultáneas', async () => {
+  clearCatalogCache();
+  let hits = 0;
+  const fetcher = async () => {
+    hits += 1;
+    await new Promise(resolve => setTimeout(resolve, 10));
+    return { ok: true, json: async () => page(0) };
+  };
+  const [a, b] = await Promise.all([
+    getCinemetaCatalog('series', 'cm_top', 0, fetcher),
+    getCinemetaCatalog('series', 'cm_top', 0, fetcher)
+  ]);
+  assert.equal(a.length, 20);
+  assert.deepEqual(a.map(meta => meta.id), b.map(meta => meta.id));
+  assert.equal(hits, 1);
+  await getCinemetaCatalog('series', 'cm_top', 0, fetcher);
+  assert.equal(hits, 1);
+});
+
+test('rechaza catálogos desconocidos, tipos cruzados y skip inválido sin llamar a la red', async () => {
+  clearCatalogCache();
+  const calls = [];
+  const fetcher = fetcherFor(page(0), calls);
+  assert.deepEqual(await getCinemetaCatalog('movie', 'no_existe', 0, fetcher), []);
+  assert.deepEqual(await getCinemetaCatalog('movie', 'watch_movie_8', 0, fetcher), []);
+  assert.deepEqual(await getCinemetaCatalog('movie', 'cm_top', -1, fetcher), []);
+  assert.deepEqual(await getCinemetaCatalog('movie', 'cm_top', 5000, fetcher), []);
+  assert.deepEqual(await getCinemetaCatalog('movie', 'cm_top', 1.5, fetcher), []);
+  assert.equal(calls.length, 0);
+});
+
+test('si CinemaMeta falla o responde basura el catálogo queda vacío', async () => {
+  clearCatalogCache();
+  const error = () => { throw new Error('sin red'); };
+  assert.deepEqual(await getCinemetaCatalog('movie', 'cm_featured', 0, error), []);
+  const broken = async () => ({ ok: false, status: 503, json: async () => ({}) });
+  assert.deepEqual(await getCinemetaCatalog('movie', 'cm_featured', 0, broken), []);
+  const junk = async () => ({ ok: true, json: async () => ({ metas: 'nada' }) });
+  assert.deepEqual(await getCinemetaCatalog('movie', 'cm_featured', 0, junk), []);
+});

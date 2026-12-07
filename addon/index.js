@@ -7,6 +7,7 @@ import { queryTorrent9 } from './torrent9.js';
 import { queryUindex } from './uindex.js';
 import { queryRutrackerRu } from './rutracker-ru.js';
 import { queryTorlock } from './torlock.js';
+import { cinemetaCatalogs } from './catalog.js';
 import { queryRargb } from './rargb.js';
 import { isVideoPath, readTorrent, selectVideoFile } from './torrent-file.js';
 import {
@@ -32,10 +33,11 @@ export {
 } from './spanish.js';
 
 const manifest = {
-  id: 'org.streamflix.torrents', version: '1.8.1', name: 'Torrent Pro',
+  id: 'org.streamflix.torrents', version: '1.9.0', name: 'Torrent Pro',
   description: 'Catálogos por plataforma y región, torrents en varios idiomas y MP4 de Internet Archive.',
   behaviorHints: { configurable: true, p2p: true },
-  resources: ['stream', 'catalog'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: []
+  // El manifiesto estático ya declara las listas sin clave; el servidor añade las de plataforma.
+  resources: ['stream', 'catalog'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: cinemetaCatalogs()
 };
 
 const endpoints = {

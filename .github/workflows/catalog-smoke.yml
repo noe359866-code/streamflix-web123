@@ -1,0 +1,21 @@
+name: Prueba del catálogo propio
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/catalog-smoke.yml'
+      - 'scripts/catalog-smoke.js'
+      - 'addon/catalog.js'
+permissions:
+  contents: read
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Consultar las listas de Cinemeta y validar las fichas
+        run: node scripts/catalog-smoke.js
