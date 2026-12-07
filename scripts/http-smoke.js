@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const port = 18983;
-const child = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1' }, stdio: 'inherit' });
+const env = { ...process.env, PORT: String(port), HOST: '127.0.0.1' };
+delete env.TMDB_API_KEY;
+delete env.TMDB_READ_ACCESS_TOKEN;
+delete env.TMDB_ACCESS_TOKEN;
+const child = spawn(process.execPath, ['--import', './scripts/http-smoke-upstreams.mjs', 'server.js'], { env, stdio: 'inherit' });
 const origin = `http://127.0.0.1:${port}`;
 try {
   let ready = false;
@@ -39,13 +43,20 @@ try {
   assert.equal(catalogRes.status, 200); assert.equal(catalogRes.headers.get('access-control-allow-origin'), '*');
   const catalog = await catalogRes.json(); assert.ok(Array.isArray(catalog.metas));
   assert.ok(catalog.metas.every(meta => /^tt\d+$/.test(meta.id) && meta.type === 'movie' && meta.name));
-  // Stremio pide la página siguiente como `.../id/skip=20.json`: debe responder JSON, no el HTML de la app.
-  for (const route of ['/catalog/movie/cm_top/skip=20.json', '/catalog/movie/watch_movie_8/skip=20.json']) {
+  // Stremio solicita bloques de 100 en la ruta, con o sin filtro de género.
+  assert.equal(catalog.metas.length, 100);
+  for (const route of ['/catalog/movie/cm_top/skip=100.json', '/catalog/movie/cm_top/genre=Drama&skip=100.json']) {
     const pageRes = await fetch(origin + route);
     assert.equal(pageRes.status, 200);
     assert.match(pageRes.headers.get('content-type'), /application\/json/);
-    assert.ok(Array.isArray((await pageRes.json()).metas));
+    const page = await pageRes.json();
+    assert.equal(page.metas.length, 100);
+    assert.equal(page.metas[0].id, 'tt1000100');
   }
+  // Sin credenciales TMDb el fallo no se guarda como un catálogo vacío exitoso.
+  const platformRes = await fetch(`${origin}/catalog/movie/watch_movie_8/skip=100.json`);
+  assert.equal(platformRes.status, 503);
+  assert.equal(platformRes.headers.get('cache-control'), 'no-store');
   const yearCatalog = await fetch(`${origin}/catalog/series/cm_year.json?genre=1999&skip=0`);
   assert.equal(yearCatalog.status, 200); assert.ok(Array.isArray((await yearCatalog.json()).metas));
   const emptyCatalog = await fetch(`${origin}/catalog/movie/unknown_catalog.json`);
