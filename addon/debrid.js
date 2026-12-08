@@ -381,7 +381,10 @@ const putio = {
       .filter(file => file?.content_type !== 'application/x-directory')
       .map(file => ({ ...file, name: file.name, size: file.size }));
     const byHash = files.filter(file => String(file.hash || '').toLowerCase() === hint.hash);
-    const picked = pickDebridFile(byHash.length ? byHash : files, hint);
+    // Sin hash coincidente solo se acepta un archivo del tamaño exacto del torrent:
+    // nunca el archivo más grande de la cuenta, que podría ser de otro contenido.
+    const pool = byHash.length ? byHash : files.filter(file => sizeOf(hint.size) && sizeOf(file.size) === sizeOf(hint.size));
+    const picked = pickDebridFile(pool, hint);
     if (!picked?.id) return null;
     const direct = safeDownloadUrl(picked.stream_url);
     if (direct) return { url: direct, filename: picked.name, size: sizeOf(picked.size) };

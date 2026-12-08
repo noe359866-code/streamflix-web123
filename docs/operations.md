@@ -128,6 +128,21 @@ para contar rechazos por categoría desde un volcado de logs:
 grep '"event":"rate_limit.denied"' app.log | jq -r .category | sort | uniq -c
 ```
 
+## Servicios debrid y límites de salida
+
+La mejora debrid (ver [debrid.md](debrid.md)) no crea rutas nuevas: sigue
+entrando por la categoría `stream` del rate limiting de entrada. Sus
+llamadas a los servicios salen por el scheduler de transporte compartido
+(24 operaciones simultáneas por proceso, máx. 4 por origen, cola de 256)
+y están acotadas por el plazo de 15 s de la mejora en `sources.js` y el
+timeout de transporte de 8 s por petición. Los fallos de un servicio
+debrid no emiten eventos de auditoría de seguridad ni aparecen en
+`/api/metrics`: quedan en el `diagnostics` interno de la petición (solo
+códigos de error genéricos, nunca claves) y degradan a los streams
+torrent sin tocar. No hay variables de entorno de debrid: la credencial
+la aporta cada usuario en su token de instalación, así que no se
+configura en el servidor (a diferencia de `TORZNAB_URL`).
+
 ## Variables de entorno nuevas
 
 | Variable | Efecto |

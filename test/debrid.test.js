@@ -307,6 +307,42 @@ test('PikPak: login con captcha, alta por URL y enlace desde medias', async () =
   assert.ok(seen.some(call => call.url.includes('/v1/auth/signin')), 'debe iniciar sesión');
 });
 
+test('Put.io: solo resuelve archivos de este torrent (hash o tamaño exacto), nunca otro archivo de la cuenta', async () => {
+  const hint = { hash: HASH_A, name: 'Example 2020 1080p.mkv', size: 2000 };
+  const handler = files => (url, options) => {
+    if (url.includes('/transfers/add')) return jsonResponse({ transfer: { id: 3, status: 'COMPLETED' } });
+    if (url.includes('/files/list')) return jsonResponse({ files });
+    if (url.includes('/files/9/url')) return jsonResponse({ url: 'https://cdn.putio.example/movie.mkv' });
+    throw new Error(`Ruta inesperada: ${url}`);
+  };
+
+  // Hash coincidente: se resuelve ese archivo.
+  const byHash = await DEBRID_ADAPTERS.putio.resolve(hint, 'token-putio', mockFetcher(handler([
+    { id: 8, name: 'Otra cosa.mp4', size: 9999, hash: HASH_B },
+    { id: 9, name: 'Example 2020 1080p.mkv', size: 2000, hash: HASH_A }
+  ])));
+  assert.equal(byHash.url, 'https://cdn.putio.example/movie.mkv');
+
+  // Sin hash coincidente pero con tamaño exacto (la API puede no devolver el BTIH): se resuelve ese.
+  const bySize = await DEBRID_ADAPTERS.putio.resolve(hint, 'token-putio', mockFetcher(handler([
+    { id: 9, name: 'Example 2020 1080p.mkv', size: 2000 }
+  ])));
+  assert.equal(bySize.url, 'https://cdn.putio.example/movie.mkv');
+
+  // Ni hash ni tamaño: no se ofrece un archivo ajeno de la cuenta.
+  const unrelated = await DEBRID_ADAPTERS.putio.resolve(hint, 'token-putio', mockFetcher(handler([
+    { id: 8, name: 'Otra cosa.mp4', size: 9999, hash: HASH_B }
+  ])));
+  assert.equal(unrelated, null);
+
+  // Transferencia aún descargando: tampoco se resuelve.
+  const downloading = await DEBRID_ADAPTERS.putio.resolve(hint, 'token-putio', mockFetcher(url => {
+    if (url.includes('/transfers/add')) return jsonResponse({ transfer: { id: 3, status: 'DOWNLOADING' } });
+    throw new Error(`Ruta inesperada: ${url}`);
+  }));
+  assert.equal(downloading, null);
+});
+
 test('un servicio caído no rompe los torrents: quedan tal cual y se anota en diagnostics', async () => {
   const fetcher = mockFetcher(() => jsonResponse({ success: false, error: 'unauthorized' }, 401));
   const diagnostics = {};

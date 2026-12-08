@@ -10,6 +10,8 @@
 - `providers.js`: plantillas HTTPS y compatibilidad por película/serie. Un proveedor personalizado puede usar IMDb para películas y TMDb para series. Nunca es un comprobador de disponibilidad.
 - `embed-controller.js`: crea y destruye un iframe por intento; retira listeners y temporizadores al cambiar o salir. Solo conoce la navegación del marco, no el estado del vídeo externo.
 - `store.js`: conserva los nombres de claves y el aislamiento de perfiles existente; esta reorganización no exige migrar favoritos o preferencias.
+- `cinema.js`, `errors.js` y `ui.js`: modo cine, errores compartidos y utilidades de interfaz (toasts/modales) de la SPA.
+- Configurador (`public/addon.html` + `config-theme.js`, `config-i18n.js`, `config-main.js`, `config-platform.js`, `config-navigation.js`): genera el token base64url de la configuración —incluido el bloque `debrid` con las claves de la cuenta del usuario— y lo restaura al reabrir `/configure`. No muestra proveedores de torrents; los servicios debrid sí aparecen porque la credencial la aporta el usuario.
 
 ## Addon
 
@@ -19,7 +21,11 @@
 | --- | --- |
 | `config.js` | Manifiesto, valores predeterminados y validación de tokens |
 | `languages.js` | Detección de etiquetas de audio y nombres de idiomas |
-| `sources.js` | Registro de adaptadores y consultas concurrentes con plazos |
+| `sources.js` | Registro de adaptadores y consultas concurrentes con plazos; tras `selectStreams`, aplica la mejora debrid (15 s) si el token la configura |
+| `common.js` | Normalización de títulos, magnets/trackers, `matches` y utilidades compartidas |
+| `catalog.js` / `platforms.js` | Catálogos Cinemeta del addon y catálogos por plataforma/país vía TMDb |
+| `archive.js` / `open-cinema.js` / `discovery-media.js` | MP4 de Internet Archive, Library of Congress y NASA/Europeana |
+| `presentation.js` | Estilos de presentación de los streams (17 formatos) |
 | `providers/` | Adaptadores Nyaa, anime, Tsukihime, índices generales, RSS, búsqueda web y Torznab |
 | `provider-gates.js` / `request-gate.js` | Caché, coalescing y esperas cancelables/acotadas por proceso |
 | `request.js` / `errors.js` | Transporte compartido, límites de concurrencia/cuerpo y plazos propagados |

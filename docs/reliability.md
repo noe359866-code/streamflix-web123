@@ -28,6 +28,7 @@ Antes de añadir funciones o fuentes, comprobar:
 - Revisar permisos, derechos y términos de las fuentes y del alojamiento. La compatibilidad técnica con un despliegue no implica que su política de uso lo permita.
 - Medir latencia y errores en staging con carga representativa antes de afirmar una capacidad concreta. La caché en memoria es por proceso; para muchas búsquedas diferentes considerar caché compartida y límites globales solo después de medir.
 - Nunca registrar tokens, claves de API ni URLs privadas completas en diagnósticos compartidos.
+- Servicios debrid (cuenta del propio usuario): comprobar que la clave nunca aparece en streams, diagnósticos ni logs; que sin cuenta configurada el comportamiento es idéntico a antes; que un servicio caído o lento degrada a los torrents sin romper la respuesta; y que los servicios sin sonda previa solo consumen cuota de nube cuando el usuario acepta esa mejora. Put.io, Seedr y PikPak son experimentales y no están verificados en vivo. Detalle en [debrid.md](debrid.md).
 
 
 ## Revisión local del 8 de diciembre de 2026
@@ -63,3 +64,10 @@ Los filtros y etiquetas de audio emplean la misma detección, excluyen el títul
 - Protección distribuida: con `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` (o `KV_REST_API_*`) los contadores viven en Redis y se comparten entre instancias; sin esas variables el límite sigue siendo por instancia. Si Redis falla, se degrada al límite local y se audita (`rate_limit.store_error`), en vez de tumbar el servicio.
 - Monitorización/auditoría: `/health` anuncia el modo (`memory`/`distributed`), `/api/metrics` solo existe con `METRICS_TOKEN` y exige Bearer, y los rechazos 429 y accesos no autorizados a métricas emiten eventos JSON por stdout con la IP hasheada. Detalle operativo en [operations.md](operations.md).
 - Sigue pendiente y no debe darse por hecho: configurar el Redis real en producción, una prueba de carga multiinstancia en staging (las pruebas automáticas usan almacenes simulados, no un Redis en vivo) y agregar métricas entre instancias si se necesitan totales globales.
+
+## Revisión de documentación y debrid — 8 de diciembre de 2026
+
+- Revisión cruzada de README y `docs/` contra el código: conteos (42 proveedores de torrents + 4 fuentes no torrent = 46; 31 idiomas; 249 regiones; 17 estilos), límites de rate limiting, plazos (12 s por adaptador, 8,5 s metadatos, 15 s mejora debrid, 30 s tarea compartida) y árbol de estructura actualizados.
+- `npm test`: **332/332 pruebas aprobadas** (incluye `test/debrid.test.js`, `test/rate-limit.test.js` y la UI de `/configure` con jsdom). `node scripts/http-smoke.js`: correcto.
+- Corrección de comportamiento para que la documentación fuera exacta: Put.io ya no resuelve un archivo ajeno de la cuenta cuando ni el hash ni el tamaño coinciden con el torrent buscado (antes podía anteponer el archivo más grande de la cuenta); regression añadida en `test/debrid.test.js`.
+- Sin verificación en vivo: ningún servicio debrid se probó con una cuenta real (sin credenciales en el entorno), y el Redis distribuido sigue probado solo con almacenes simulados. Los adaptadores Debrid-Link, OffCloud, EasyDebrid, Debrider y Torrin carecen aún de flujo simulado dedicado.

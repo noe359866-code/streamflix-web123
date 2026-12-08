@@ -2,6 +2,8 @@
 
 **Fecha:** 8 de diciembre de 2026. **Alcance:** los 42 adaptadores torrent predeterminados y Torznab opcional. Las otras cuatro fuentes del addon —Archive, LOC, NASA y Europeana— no son indexadores torrent.
 
+> Nota posterior: esta auditoría es anterior a dos cambios y no los cubre. El rate limiting de entrada distribuido opcional (Redis REST) ya está implementado después; ver [operations.md](operations.md). Y los servicios debrid de la cuenta del usuario son una mejora posterior a la selección de torrents, con su propio documento: [debrid.md](debrid.md). Las cifras de pruebas de este informe (269) son las de su fecha; el resultado actual está en [reliability.md](reliability.md).
+
 ## Veredicto
 
 La separación entre búsqueda, parseo y selección es una base aprovechable, pero **no estaba completamente bien construido el manejo de peticiones y resultados**. Había fallos reproducibles en diagnósticos, cancelación, enlaces y selección de episodios. Se corrigieron los casos descritos abajo y se añadieron regresiones.
@@ -105,7 +107,7 @@ Todas las filas siguientes tienen una comprobación controlada de ruta/método/p
 2. **Cobertura, no exhaustividad:** límites de filas, detalles y páginas pueden omitir torrents existentes. showRSS solo sirve novedades; EZTV consulta una página; BT4G y los slugs latinos señalados necesitan contraste con las webs actuales.
 3. **Metadatos no son vídeo:** un infoHash válido o un `fileIdx` coherente no demuestran contenido auténtico, peers disponibles, reproducción ni idioma real. El audio/subtítulo de ciertos adaptadores anime todavía comparte etiquetas heredadas; no se verificó ni corrigió aquí esa semántica.
 4. **Transporte HTTP legado:** RuTracker.ru sigue configurado con HTTP. No se cambió a otro dominio ni se inventó un endpoint HTTPS sin comprobar su compatibilidad.
-5. **Carga de producción:** no se hizo prueba de capacidad multiinstancia ni se implementó caché/rate limiting distribuidos.
+5. **Carga de producción:** no se hizo prueba de capacidad multiinstancia. El rate limiting de entrada distribuido (Redis REST) se implementó después de esta auditoría como opción por variables de entorno (ver [operations.md](operations.md)); sigue pendiente probarlo con un Redis real en staging. La caché de respuestas sigue siendo por instancia y por CDN, sin caché distribuida de respuestas.
 
 ## Validación final realizada
 
