@@ -16,9 +16,9 @@ export async function renderCatalog(context, type) {
         : 'Explora series por temporada y episodio. El contenido y el idioma dependen del proveedor.'}</p>
     </div>
     <div class="toolbar">
-      <button class="chip-btn active" type="button" data-sort="popular">Populares</button>
-      <button class="chip-btn" type="button" data-sort="rating">Mejor valoradas</button>
-      <button class="chip-btn" type="button" data-sort="new">Más recientes</button>
+      <button class="chip-btn active" type="button" data-sort="popular" aria-pressed="true">Populares</button>
+      <button class="chip-btn" type="button" data-sort="rating" aria-pressed="false">Mejor valoradas</button>
+      <button class="chip-btn" type="button" data-sort="new" aria-pressed="false">Más recientes</button>
     </div>
     <div id="catalog-grid">${skeletonGrid(14)}</div>
   `;

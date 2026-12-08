@@ -64,7 +64,7 @@ export async function renderHome(context) {
       <div class="provider-rail">
         ${PLATFORMS.map((platform) => `
           <a class="provider-tile" href="#/plataformas" aria-label="Explorar ${esc(platform.name)}">
-            <span class="provider-logo"><img src="${esc(platform.logo)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" /></span>
+            <span class="provider-logo"><span class="provider-mark" aria-hidden="true">${esc(platform.name.slice(0, 1))}</span><img src="${esc(platform.logo)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-remove-on-error /></span>
             <span>${esc(platform.name)}</span>
           </a>`).join('')}
       </div>
@@ -200,6 +200,7 @@ function bindHero(view, highlights, context) {
     stage.querySelectorAll('[data-hero]').forEach((dot) => {
       dot.addEventListener('click', () => {
         paint(Number(dot.dataset.hero));
+        stage.querySelectorAll('[data-hero]')[index]?.focus({ preventScroll: true });
         restart();
       });
     });
@@ -207,6 +208,8 @@ function bindHero(view, highlights, context) {
 
   const start = () => {
     if (reduced || highlights.length < 2 || timer) return;
+    // No avanzar mientras el foco de teclado está dentro del héroe.
+    if (stage.contains(document.activeElement)) return;
     timer = setInterval(() => paint((index + 1) % highlights.length), 9000);
   };
   const stop = () => {
@@ -226,6 +229,10 @@ function bindHero(view, highlights, context) {
   });
   stage.addEventListener('pointerenter', stop);
   stage.addEventListener('pointerleave', start);
+  stage.addEventListener('focusin', stop);
+  stage.addEventListener('focusout', (event) => {
+    if (!stage.contains(event.relatedTarget)) start();
+  });
   context.onCleanup(stop);
   start();
 }
@@ -256,11 +263,17 @@ function bindTrending(view) {
         return;
       }
       row.innerHTML = '<div class="skeleton skel-poster"></div>'.repeat(6);
-      const items = type === 'movie' ? await getTopMovies() : await getTopSeries();
-      const html = items.slice(0, 16).map((item) => cardHTML(item)).join('');
-      cache.set(type, html);
-      row.innerHTML = html;
-      bindFavButtons(row);
+      try {
+        const items = type === 'movie' ? await getTopMovies() : await getTopSeries();
+        if (!row.isConnected) return;
+        const html = items.slice(0, 16).map((item) => cardHTML(item)).join('');
+        cache.set(type, html);
+        row.innerHTML = html || '<p class="mood-empty">No hay títulos disponibles ahora mismo.</p>';
+        bindFavButtons(row);
+      } catch {
+        if (!row.isConnected) return;
+        row.innerHTML = '<p class="mood-empty">No se pudieron cargar las tendencias. Inténtalo de nuevo.</p>';
+      }
     });
   });
 }

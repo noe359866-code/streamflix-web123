@@ -1,7 +1,7 @@
 import { getMeta } from '../api.js';
 import { getProviders, isProviderCompatible } from '../providers.js';
 import { isFavorite } from '../store.js';
-import { esc, toast, openModal, posterUrl, backdropUrl, skeletonGrid, emptyHTML, yearOf, typeLabel, bindFavButtons } from '../ui.js';
+import { esc, toast, openModal, posterUrl, backdropUrl, skeletonGrid, emptyHTML, yearOf, typeLabel, initials, bindFavButtons } from '../ui.js';
 import { validImdb, validEpisode, renderNotFound, sectionHead } from './shared.js';
 
 export async function renderDetail(context, type, id) {
@@ -49,7 +49,8 @@ export async function renderDetail(context, type, id) {
       </div>
       <div class="detail-inner">
         <div class="detail-poster">
-          ${posterUrl(item) ? `<img src="${esc(posterUrl(item))}" alt="${esc(item.name)}" referrerpolicy="no-referrer" />` : ''}
+          <span class="poster-mark" aria-hidden="true">${esc(initials(item.name))}</span>
+          ${posterUrl(item) ? `<img src="${esc(posterUrl(item))}" alt="" referrerpolicy="no-referrer" data-remove-on-error />` : ''}
         </div>
         <div class="detail-info">
           <div class="detail-kicker">${typeLabel(item.type)} · StreamFlix</div>
