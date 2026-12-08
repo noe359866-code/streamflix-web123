@@ -14,9 +14,10 @@ test('la IP reenviada solo se acepta desde proxies confiables y no desde el clie
 test('la CSP de ambos despliegues no permite scripts inline', async () => {
   const server = await readFile(new URL('../server.js', import.meta.url), 'utf8');
   const vercel = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
-  assert.match(server, /script-src 'self';/);
+  assert.match(server, /script-src 'self' https:\/\/storage\.ko-fi\.com\/cdn\/scripts\/overlay-widget\.js;/);
   const csp = vercel.headers[0].headers.find(header => header.key === 'Content-Security-Policy').value;
-  assert.match(csp, /script-src 'self';/);
+  assert.match(csp, /script-src 'self' https:\/\/storage\.ko-fi\.com\/cdn\/scripts\/overlay-widget\.js;/);
+  assert.doesNotMatch(csp.match(/script-src [^;]+/)[0], /'unsafe-inline'/);
   for (const file of ['index.html', 'addon.html']) {
     const html = await readFile(new URL(`../public/${file}`, import.meta.url), 'utf8');
     assert.doesNotMatch(html, /<script\s*>/i);

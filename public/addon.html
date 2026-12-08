@@ -143,6 +143,7 @@
   <link rel="stylesheet" href="/css/config.css">
   <link rel="stylesheet" href="/css/config-cinema.css">
   <link rel="stylesheet" href="/css/config-experience.css">
+  <link rel="stylesheet" href="/css/support.css">
   <!-- Sin analíticas en esta página: la URL /:token/configure puede contener claves debrid
        del usuario y no debe enviarse a ningún tercero. La SPA principal sí usa Web Analytics. -->
 </head>
@@ -158,6 +159,20 @@
       <label class="locale-control"><span aria-hidden="true">◎</span><select id="page-language" aria-label="Idioma de la página"><option value="es">Español</option><option value="en">English</option><option value="pt">Português</option><option value="fr">Français</option></select></label>
       <a class="top-link" href="#install-title">Ir a instalar <span aria-hidden="true">↗</span></a>
     </div>
+
+    <aside class="support-notice" aria-labelledby="support-notice-title">
+      <div class="support-notice__copy">
+        <p class="support-notice__eyebrow">Un mensaje de la comunidad</p>
+        <h2 id="support-notice-title">Ayúdanos a mantener el proyecto en línea</h2>
+        <p>Nuestra meta es reunir 50 USD para un VPS y mejoras futuras. El uso del servidor se acerca al límite y, si no conseguimos apoyo, el servicio podría quedar fuera de línea durante varios días.</p>
+        <p class="support-notice__note">Buscamos cubrir varios meses o más, según los costos. Cada aporte ayuda, pero donar es totalmente opcional. Consulta el progreso en Ko-fi.</p>
+        <div class="support-progress" data-kofi-goal hidden>
+          <p><span>Progreso estimado desde la activación</span> <strong data-kofi-amount></strong></p>
+          <progress max="5000" value="0" aria-label="Progreso estimado de la meta"></progress>
+        </div>
+      </div>
+      <a class="support-notice__button" href="https://ko-fi.com/torrentpro" target="_blank" rel="noopener noreferrer">Ver la meta y apoyar <span aria-hidden="true">↗</span></a>
+    </aside>
 
     <details class="appearance-panel panel">
       <summary><span>Personaliza el diseño</span><span class="appearance-hint">6 estilos · Vista previa instantánea</span></summary>
@@ -505,5 +520,6 @@
   <script src="/js/config-main.js"></script>
   <script src="/js/config-platform.js"></script>
   <script src="/js/config-navigation.js"></script>
+  <script defer src="/js/kofi-goal.js"></script>
 </body>
 </html>

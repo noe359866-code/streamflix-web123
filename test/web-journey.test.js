@@ -99,3 +99,31 @@ test('enlaces inválidos no lanzan consultas ni crean iframes', async t => {
   }
   assert.equal(fetchMock.mock.callCount(), 0);
 });
+
+test('modo compatible es voluntario y se reinicia al cambiar de proveedor', async t => {
+  const browser = await setupWeb(t, '#/ver/movie/tt9100005');
+  t.mock.method(globalThis, 'fetch', async url => ok(String(url).includes('/meta/')
+    ? { meta: { id: 'tt9100005', name: 'Prueba', type: 'movie', moviedb_id: 1234 } }
+    : { found: false, options: [] }));
+  const context = routeContext(browser.document.querySelector('#view'));
+  t.after(context.dispose);
+  await renderPlayer(context, 'movie', 'tt9100005');
+  const view = context.view;
+  assert.equal(view.querySelector('#player-gate').hidden, false);
+  assert.equal(view.querySelector('#compatibility-options').hidden, true);
+  assert.equal(view.querySelector('iframe'), null);
+  view.querySelector('#load-provider').click();
+  assert.equal(view.querySelector('#player-gate').hidden, true);
+  assert.equal(view.querySelector('#compatibility-options').hidden, false);
+  assert.doesNotMatch(view.querySelector('iframe').getAttribute('sandbox'), /allow-same-origin/);
+  view.querySelector('#compatibility-mode').click();
+  assert.match(view.querySelector('iframe').getAttribute('sandbox'), /allow-same-origin/);
+  assert.equal(view.querySelector('iframe').getAttribute('referrerpolicy'), 'strict-origin');
+  assert.equal(view.querySelector('#compatibility-mode').disabled, true);
+  view.querySelector('[data-server="embedwave"]').click();
+  assert.equal(view.querySelector('iframe'), null);
+  assert.equal(view.querySelector('#player-gate').hidden, false);
+  view.querySelector('#load-provider').click();
+  assert.doesNotMatch(view.querySelector('iframe').getAttribute('sandbox'), /allow-same-origin/);
+  assert.equal(view.querySelector('#compatibility-mode').disabled, false);
+});

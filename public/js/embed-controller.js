@@ -9,7 +9,7 @@ export function createEmbedController({ host, onState, timeoutMs = EMBED_TIMEOUT
   let disposeFrame = () => {};
   let disposed = false;
 
-  function load(url, title = 'Reproductor externo') {
+  function load(url, title = 'Reproductor externo', { compatibility = false } = {}) {
     if (disposed) return;
     disposeFrame();
     const frame = host.ownerDocument.createElement('iframe');
@@ -17,9 +17,17 @@ export function createEmbedController({ host, onState, timeoutMs = EMBED_TIMEOUT
     frame.title = title;
     frame.setAttribute('allow', 'autoplay; fullscreen; picture-in-picture; encrypted-media');
     frame.setAttribute('allowfullscreen', '');
-    frame.setAttribute('referrerpolicy', 'no-referrer');
-    // No permitir que un embed redirija la aplicación ni abra ventanas por sí solo.
-    frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-presentation');
+    // El modo compatible es optativo y solo acepta una URL HTTPS de otro origen.
+    let compatible = false;
+    if (compatibility) {
+      try {
+        const target = new URL(url);
+        compatible = target.protocol === 'https:' && target.origin !== host.ownerDocument.location.origin;
+      } catch { /* Conserva el modo aislado. */ }
+    }
+    frame.setAttribute('referrerpolicy', compatible ? 'strict-origin' : 'no-referrer');
+    // Nunca se permiten ventanas ni navegación de la página principal.
+    frame.setAttribute('sandbox', `allow-scripts allow-forms allow-presentation${compatible ? ' allow-same-origin' : ''}`);
     let active = true;
     let timer;
     const update = state => { if (active && !disposed) onState(state); };

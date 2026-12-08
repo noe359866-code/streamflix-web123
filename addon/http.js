@@ -1,3 +1,4 @@
+import { handleKofiGoal } from './kofi-goal.js';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import ipaddr from 'ipaddr.js';
 import { fetchUpstream } from './request.js';
@@ -291,6 +292,16 @@ export async function handleApiRequest(req, res, fetcher = fetch, options = {}) 
   res.setHeader?.('X-Request-Id', requestId);
   const url = resolveRequestUrl(req);
   const method = req.method || 'GET';
+
+  if (url.pathname === '/api/kofi/webhook' || url.pathname === '/api/kofi/goal') {
+    const decision = await checkInboundRateLimit(req, ['global', 'default'], { limiter, audit, requestId, method });
+    if (decision && !decision.allowed) {
+      res.writeHead(429, deniedHeaders(decision, requestId));
+      res.end(JSON.stringify({ error: 'Demasiadas solicitudes', code: 'RATE_LIMITED' }));
+      return true;
+    }
+    if (await handleKofiGoal(req, res, url.pathname, { fetcher })) return true;
+  }
 
   // Métricas para la monitorización externa: sin token configurado la ruta
   // no existe (404); con token exige Bearer y está limitada por IP.
