@@ -343,6 +343,31 @@ test('Put.io: solo resuelve archivos de este torrent (hash o tamaño exacto), nu
   assert.equal(downloading, null);
 });
 
+test('si un servicio devuelve una URL con la clave embebida, el enlace se descarta y no aparece en ningún stream', async () => {
+  const fetcher = mockFetcher(url => {
+    if (url.includes('/transfers/add')) return jsonResponse({ transfer: { id: 3, status: 'COMPLETED' } });
+    if (url.includes('/files/list')) {
+      return jsonResponse({
+        files: [{
+          id: 9, name: 'Example 2020 1080p.mkv', size: 2000, hash: HASH_A,
+          stream_url: `https://put.io/v2/files/9/download?oauth_token=${KEY}`
+        }]
+      });
+    }
+    throw new Error(`Ruta inesperada: ${url}`);
+  });
+  const result = await enhanceStreamsWithDebrid({
+    streams: [torrentStream(HASH_A)],
+    candidates: [{ hash: HASH_A, name: 'Example 2020 1080p.mkv', size: 2000 }],
+    debrid: [{ service: 'putio', apiKey: KEY }],
+    fetcher
+  });
+  assert.equal(result.length, 1);
+  assert.equal(result[0].url, undefined);
+  assert.ok(!JSON.stringify(result).includes(KEY), 'la clave no debe aparecer en la salida');
+  assert.doesNotMatch(result[0].title, /\[PU\+\]/);
+});
+
 test('un servicio caído no rompe los torrents: quedan tal cual y se anota en diagnostics', async () => {
   const fetcher = mockFetcher(() => jsonResponse({ success: false, error: 'unauthorized' }, 401));
   const diagnostics = {};

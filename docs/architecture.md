@@ -35,7 +35,7 @@
 | `http.js` | Rutas HTTP, validación de solicitudes y caché de respuestas |
 | `rate-limit.js` | Límite de entrada por categoría (ventana deslizante) en memoria o en Redis REST compartido |
 | `audit.js` | Eventos de auditoría JSON por stdout, sin IPs ni tokens en claro |
-| `debrid.js` | Adaptadores de servicios debrid de la cuenta del usuario (clave en el token de instalación): sonda de caché `[XX+]` y enlaces HTTPS directos antepuestos, con degradación silenciosa (ver [debrid.md](debrid.md)) |
+| `debrid.js` | Adaptadores de servicios debrid de la cuenta del usuario (clave en el token de instalación): sonda de caché `[XX+]` y enlaces directos antepuestos, con degradación silenciosa (ver [debrid.md](debrid.md)) |
 
 Las cachés y pausas de proveedores mantienen una única instancia por proceso. No son límites globales ni una caché distribuida. El rate limiting de entrada sí puede ser distribuido si se configura un Redis REST (ver [operations.md](operations.md)); si el almacén falla, degrada al límite local de la instancia y lo audita. Los adaptadores no importan `addon/index.js`, para evitar dependencias circulares.
 

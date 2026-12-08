@@ -51,6 +51,12 @@ const sizeOf = value => {
 };
 const magnetFor = hash => `magnet:?xt=urn:btih:${hash}`;
 
+/** Una URL de descarga que contenga literalmente la credencial configurada se descarta: nunca llega al cliente. */
+function urlEmbedsCredential(url, credential) {
+  if (!credential || typeof url !== 'string') return false;
+  return url.includes(credential) || url.includes(encodeURIComponent(credential));
+}
+
 function safeDownloadUrl(value) {
   if (typeof value !== 'string' || !value || value.length > 8192) return null;
   try {
@@ -592,7 +598,7 @@ export async function enhanceStreamsWithDebrid({ streams, candidates, debrid, fe
       const settled = await Promise.allSettled(toResolve.map(async stream => {
         const hint = { hash: stream.infoHash, ...(infoByHash.get(stream.infoHash) || {}) };
         const result = await adapter.resolve(hint, entry.apiKey, fetcher);
-        return result?.url ? { stream, hint, ...result } : null;
+        return result?.url && !urlEmbedsCredential(result.url, entry.apiKey) ? { stream, hint, ...result } : null;
       }));
       const resolved = settled.filter(item => item.status === 'fulfilled' && item.value).map(item => item.value);
       const cachedSet = new Set(cached);
