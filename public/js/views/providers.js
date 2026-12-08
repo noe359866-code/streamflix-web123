@@ -12,13 +12,13 @@ export function renderProviders(context) {
 
   view.innerHTML = `
     <div class="page-head">
-      <div class="eyebrow">Índice de reproductores</div>
-      <h1>Reproductores externos</h1>
-      <p>Enlaces configurados para abrir películas y series en servicios de terceros. Su presencia aquí no confirma que un título esté disponible ni que el reproductor esté libre de publicidad.</p>
+      <div class="eyebrow">Índice de reproductores · Web principal</div>
+      <h1>Reproductores y SpinFlix Bot</h1>
+      <p>La web principal utiliza el bot de <strong>SpinFlix (LaMovieBot)</strong> para buscar y resolver automáticamente opciones en español, latino y subtitulado, junto con enlaces de respaldo por plantilla. Esta configuración es independiente del addon de Stremio.</p>
     </div>
 
     <div class="stats">
-      <div class="stat"><strong>${providers.length}</strong><span>enlaces configurados</span></div>
+      <div class="stat"><strong>${providers.length + 1}</strong><span>fuentes configuradas</span></div>
       <div class="stat"><strong>${customCount}</strong><span>personalizados</span></div>
       <div class="stat"><strong>${languages.size}</strong><span>idiomas anunciados</span></div>
     </div>
@@ -28,6 +28,33 @@ export function renderProviders(context) {
     </div>
 
     <div class="provider-grid">
+      <article class="provider-card provider-card-bot">
+        <div class="provider-head">
+          <div class="provider-icon">⚡</div>
+          <div>
+            <div class="provider-name">
+              SpinFlix Bot (LaMovieBot)
+              <span class="lang latino">Motor principal web</span>
+            </div>
+            <div class="provider-domain">spinoff.link/pelis/ · lamoviebot.tvymas.workers.dev</div>
+          </div>
+        </div>
+        <p class="provider-desc">Resuelve automáticamente películas, series y anime por título, año, IMDb o TMDb en la aplicación web, detectando idiomas reales, episodios y enlaces de reproducción (embed y MP4 directo cuando está disponible). No altera el addon de Stremio.</p>
+        <div class="provider-pattern">
+          <span>Catálogos</span><code>/api/bot/catalog?kind=peliculas|series|animes</code>
+          <span>Resolución</span><code>/api/bot/resolve?type=…&amp;id=…</code>
+        </div>
+        <div class="lang-row">
+          <span class="lang latino">Latino</span>
+          <span class="lang latino">Castellano</span>
+          <span class="lang">Subtitulado</span>
+          <span class="lang">Anime</span>
+        </div>
+        <div class="provider-foot">
+          <span class="chip small">1080p / HD</span>
+          <span class="chip small">IMDb · TMDb · Slug</span>
+        </div>
+      </article>
       ${providers.map(providerCardHTML).join('')}
     </div>
 

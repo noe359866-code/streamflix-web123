@@ -1,9 +1,9 @@
-import { getMeta } from '../api.js';
+import { getMeta, resolveBotStreams } from '../api.js';
 import { getProviders, buildUrl, isProviderCompatible } from '../providers.js';
 import { getPrefs, saveContinueWatching, getContinueWatching, getFavorites } from '../store.js';
 import { esc, emptyHTML, detailHref, yearOf } from '../ui.js';
 import { createEmbedController } from '../embed-controller.js';
-import { validImdb, validEpisode, renderNotFound } from './shared.js';
+import { validImdb, validMediaId, parseSpfxId, validEpisode, renderNotFound } from './shared.js';
 
 export function playerHref(type, id, season = 1, episode = 1, server = '') {
   const path = type === 'series'
@@ -12,9 +12,44 @@ export function playerHref(type, id, season = 1, episode = 1, server = '') {
   return path + (server ? `?server=${encodeURIComponent(server)}` : '');
 }
 
+function safeHttps(url) {
+  return typeof url === 'string' && /^https:\/\//i.test(url) ? url : '';
+}
+
+function toBotProvider(option, spinoffUrl = '') {
+  const mp4Url = safeHttps(option?.mp4Url);
+  const embedUrl = safeHttps(option?.embedUrl);
+  const hlsUrl = safeHttps(option?.hlsUrl);
+  return {
+    id: String(option.id || 'bot-0'),
+    name: String(option.name || 'SpinFlix Bot'),
+    flag: option.mode === 'mp4' ? '🎬' : '⚡',
+    spanish: true,
+    isBot: true,
+    mode: mp4Url ? 'mp4' : 'embed',
+    mp4Url,
+    embedUrl,
+    hlsUrl,
+    langs: [option.language || 'Español', option.quality || 'HD'].filter(Boolean),
+    quality: option.quality || 'HD',
+    spinoffUrl: safeHttps(spinoffUrl)
+  };
+}
+
+function pickPreferredBotProvider(botProviders, subsLang = 'es') {
+  if (!botProviders.length) return null;
+  const preferSpanish = subsLang === 'es' || subsLang === 'es-MX';
+  const match = botProviders.find(p => {
+    const langs = (p.langs || []).join(' ').toLowerCase();
+    if (preferSpanish) return /latino|castellano|español/.test(langs);
+    return /inglés|english|subtitulado/.test(langs);
+  });
+  return match || botProviders[0];
+}
+
 export async function renderPlayer(context, type, id, season = 1, episode = 1, serverId = '') {
   const { view, signal, isCurrent, reload } = context;
-  if (!['movie', 'series'].includes(type) || !validImdb(id)
+  if (!['movie', 'series'].includes(type) || !validMediaId(id)
     || (type === 'series' && (!validEpisode(season) || !validEpisode(episode)))) return renderNotFound(context);
   document.title = 'Abriendo reproductor — StreamFlix';
   view.innerHTML = '<div class="player"><div class="skeleton player-skel"></div></div>';
@@ -27,23 +62,59 @@ export async function renderPlayer(context, type, id, season = 1, episode = 1, s
   // Si Cinemeta falla, reutiliza el título ya guardado en el perfil antes de mostrar el ID.
   const saved = [...getContinueWatching(), ...getFavorites()].find((entry) => entry.id === id && entry.type === type);
   const title = item?.name || saved?.name || 'Título sin datos';
+  const spfx = parseSpfxId(id);
+  const effectiveImdb = validImdb(id) ? id : (validImdb(item?.imdbId) ? item.imdbId : '');
 
-  const providers = getProviders().filter(provider => isProviderCompatible(provider, { id, tmdbId: item?.tmdbId }, type));
+  const fallbackProviders = effectiveImdb
+    ? getProviders().filter(provider => isProviderCompatible(provider, { id: effectiveImdb, tmdbId: item?.tmdbId }, type))
+    : [];
+
+  let initialBotData = null;
+  if (spfx || !fallbackProviders.length) {
+    try {
+      initialBotData = await resolveBotStreams({
+        type,
+        id,
+        kind: spfx?.kind || item?.spfxKind || '',
+        slug: spfx?.slug || item?.spfxSlug || '',
+        season,
+        episode,
+        title: item?.name || saved?.name || '',
+        year: item ? yearOf(item) : (saved?.year || ''),
+        tmdbId: item?.tmdbId || ''
+      }, { signal });
+    } catch {
+      signal.throwIfAborted();
+    }
+    if (!isCurrent()) return;
+  }
+
+  const initialBotProviders = (initialBotData?.found ? initialBotData.options : [])
+    .map(opt => toBotProvider(opt, initialBotData?.match?.spinoffUrl))
+    .filter(p => p.mp4Url || p.embedUrl);
+
+  const providers = [...initialBotProviders, ...fallbackProviders];
   if (!providers.length) {
     view.innerHTML = emptyHTML(
       'Sin enlaces compatibles',
-      'Falta un identificador o no hay una URL HTTPS válida para este tipo de contenido. Reintenta la ficha o revisa los servidores configurados.',
+      'No se encontraron enlaces en SpinFlix Bot ni en los servidores por plantilla para este título. Reintenta o prueba otro título.',
       `<button class="btn btn-primary" type="button" data-player-retry>Reintentar</button> <a class="btn btn-ghost" href="${detailHref({ type, id })}">Volver a la ficha</a>`
     );
     view.querySelector('[data-player-retry]').addEventListener('click', reload);
     return;
   }
+
   const prefs = getPrefs();
   const selected = providers.find(provider => provider.id === serverId)
-    || providers.find(provider => provider.id === prefs.defaultServer) || providers[0];
+    || (prefs.defaultServer === 'spinflix-bot' && initialBotProviders.length
+      ? pickPreferredBotProvider(initialBotProviders, prefs.subsLang)
+      : providers.find(provider => provider.id === prefs.defaultServer))
+    || providers[0];
+
   const isSeries = type === 'series';
   const episodes = isSeries ? (item?.videos || []).filter(video => validEpisode(Number(video.season)) && validEpisode(Number(video.episode))) : [];
   const currentEpisode = episodes.find(video => Number(video.season) === season && Number(video.episode) === episode);
+  const initialSpinoffUrl = safeHttps(initialBotData?.match?.spinoffUrl || item?.spinoffUrl);
   document.title = `${title} · Reproductor — StreamFlix`;
 
   view.innerHTML = `
@@ -56,6 +127,7 @@ export async function renderPlayer(context, type, id, season = 1, episode = 1, s
         </div>
         <div class="player-top-actions">
           <button class="btn btn-ghost btn-sm" type="button" id="reload-frame">↻ Recargar</button>
+          <a class="btn btn-ghost btn-sm" id="open-spinoff" target="_blank" rel="noopener noreferrer" ${initialSpinoffUrl ? `href="${esc(initialSpinoffUrl)}"` : 'hidden'}>SpinFlix ↗</a>
           <a class="btn btn-ghost btn-sm" id="open-external" target="_blank" rel="noopener noreferrer">Abrir fuera ↗</a>
         </div>
       </div>
@@ -74,19 +146,40 @@ export async function renderPlayer(context, type, id, season = 1, episode = 1, s
       <div id="player-episodes"></div>
     </div>`;
 
-  saveContinueWatching({ id, type, name: title, poster: item?.poster || saved?.poster || '', year: item ? yearOf(item) : (saved?.year || ''), rating: item?.rating || saved?.rating || 0, genres: item?.genres || saved?.genres || [], season, episode });
-  bindPlayerControls(context, { type, id, season, episode, item, episodes, providers, selected });
+  saveContinueWatching({
+    id,
+    type,
+    name: title,
+    poster: item?.poster || saved?.poster || '',
+    year: item ? yearOf(item) : (saved?.year || ''),
+    rating: item?.rating || saved?.rating || 0,
+    genres: item?.genres || saved?.genres || [],
+    season,
+    episode
+  });
+
+  bindPlayerControls(context, {
+    type, id, effectiveImdb, season, episode, item, saved, episodes, providers, selected, serverId,
+    skipBackgroundBot: Boolean(spfx || initialBotData)
+  });
+}
+
+function serverButtonsHTML(providers) {
+  return providers.map(provider => `<button class="server-btn ${provider.isBot ? 'server-btn-bot' : ''}" type="button" data-server="${esc(provider.id)}" aria-pressed="false">
+    <span class="server-flag">${esc(provider.flag)}</span><span><span class="server-name">${esc(provider.name)}</span><span class="server-sub">${esc((provider.langs || []).join(' · '))}</span></span>
+  </button>`).join('');
 }
 
 function serverPanelHTML(providers) {
   return `<section class="server-panel" aria-label="Elegir reproductor externo">
-    <div class="server-head"><div><h2>Reproductores externos</h2><p id="selected-server-info" class="muted small"></p></div></div>
-    <div class="server-list">
-      ${providers.map(provider => `<button class="server-btn" type="button" data-server="${esc(provider.id)}" aria-pressed="false">
-        <span class="server-flag">${esc(provider.flag)}</span><span><span class="server-name">${esc(provider.name)}</span><span class="server-sub">${esc((provider.langs || []).join(' · '))}</span></span>
-      </button>`).join('')}
+    <div class="server-head">
+      <div><h2>Reproductores disponibles</h2><p id="selected-server-info" class="muted small"></p></div>
+      <span id="bot-resolve-status" class="muted small"></span>
     </div>
-    <p class="hint">Los enlaces son compatibles con este ID, pero la reproducción no está verificada. El proveedor recibe tu conexión y puede registrar actividad o mostrar publicidad. El contenido y los idiomas dependen de terceros. Si no inicia, prueba otro servidor o usa «Abrir fuera».</p>
+    <div class="server-list" id="server-list">
+      ${serverButtonsHTML(providers)}
+    </div>
+    <p class="hint">SpinFlix Bot consulta el título e idioma en LaMovieBot; los demás enlaces son plantillas de respaldo por ID. Los proveedores reciben tu conexión y su disponibilidad depende de terceros. Si no inicia, prueba otro servidor o usa «Abrir fuera».</p>
   </section>`;
 }
 
@@ -110,17 +203,20 @@ export function episodeNavHTML(id, episodes, season, episode, serverId) {
   </section>`;
 }
 
-function bindPlayerControls(context, { type, id, season, episode, item, episodes, providers, selected }) {
-  const { view, isCurrent, onCleanup, reload } = context;
+function bindPlayerControls(context, { type, id, effectiveImdb, season, episode, item, saved, episodes, providers, selected, serverId, skipBackgroundBot }) {
+  const { view, signal, isCurrent, onCleanup, reload } = context;
   const browser = view.ownerDocument.defaultView;
   const status = view.querySelector('#player-status');
+  const frameHost = view.querySelector('#frame-host');
   let current = selected;
   let frameState = 'awaiting-consent';
   let allowedProvider = null;
+  let disposeVideo = () => {};
   const messages = {
     'awaiting-consent': 'Elige cargar el reproductor externo para continuar.',
     loading: 'Cargando la página del proveedor…',
     'loaded-unverified': 'El marco terminó de cargar. No podemos confirmar que el vídeo esté disponible. Si no inicia, prueba otro servidor.',
+    'loaded-mp4': 'Vídeo MP4 directo listo.',
     timeout: 'El proveedor está tardando demasiado. Puedes recargar, probar otro servidor o abrirlo fuera.',
     error: 'No se pudo cargar el reproductor externo. Prueba otro servidor o ábrelo fuera.'
   };
@@ -131,10 +227,17 @@ function bindPlayerControls(context, { type, id, season, episode, item, episodes
     status.textContent = offline ? 'Sin conexión. Revisa tu red y pulsa Recargar cuando vuelva.' : `${current.name}: ${messages[frameState]}`;
   };
   const controller = createEmbedController({
-    host: view.querySelector('#frame-host'),
+    host: frameHost,
     onState(state) { frameState = state; drawStatus(); }
   });
-  onCleanup(() => controller.dispose());
+  const clearVideo = () => {
+    disposeVideo();
+    disposeVideo = () => {};
+  };
+  onCleanup(() => {
+    clearVideo();
+    controller.dispose();
+  });
   browser.addEventListener('online', drawStatus);
   browser.addEventListener('offline', drawStatus);
   onCleanup(() => {
@@ -142,9 +245,44 @@ function bindPlayerControls(context, { type, id, season, episode, item, episodes
     browser.removeEventListener('offline', drawStatus);
   });
 
+  const loadMp4 = (url, title) => {
+    clearVideo();
+    controller.clear();
+    const video = frameHost.ownerDocument.createElement('video');
+    video.id = 'player-video';
+    video.className = 'player-video';
+    video.controls = true;
+    video.playsInline = true;
+    video.preload = 'metadata';
+    video.setAttribute('referrerpolicy', 'no-referrer');
+    video.title = title;
+    let active = true;
+    const onReady = () => { if (active && isCurrent()) { frameState = 'loaded-mp4'; drawStatus(); } };
+    const onError = () => { if (active && isCurrent()) { frameState = 'error'; drawStatus(); } };
+    video.addEventListener('loadeddata', onReady);
+    video.addEventListener('error', onError);
+    disposeVideo = () => {
+      active = false;
+      video.removeEventListener('loadeddata', onReady);
+      video.removeEventListener('error', onError);
+      try { video.pause(); } catch { /* noop */ }
+      video.removeAttribute('src');
+      video.remove();
+    };
+    frameState = 'loading';
+    drawStatus();
+    video.src = url;
+    frameHost.replaceChildren(video);
+  };
+
+  const resolveUrlFor = provider => {
+    if (provider.isBot) return provider.mode === 'mp4' ? provider.mp4Url : provider.embedUrl;
+    return buildUrl(provider, { type, imdb: effectiveImdb || id, tmdb: item?.tmdbId, season, episode, lang: getPrefs().subsLang });
+  };
+
   const update = provider => {
     if (!isCurrent()) return;
-    const url = buildUrl(provider, { type, imdb: id, tmdb: item?.tmdbId, season, episode, lang: getPrefs().subsLang });
+    const url = resolveUrlFor(provider);
     if (!url) {
       current = provider;
       frameState = 'error';
@@ -154,7 +292,7 @@ function bindPlayerControls(context, { type, id, season, episode, item, episodes
     current = provider;
     view.querySelector('#open-external').href = url;
     view.querySelector('#current-server-badge').textContent = `${provider.flag || ''} ${provider.name}`;
-    view.querySelector('#selected-server-info').textContent = `${provider.name} · ${(provider.langs || []).join(', ')} · Sin comprobar en vivo`;
+    view.querySelector('#selected-server-info').textContent = `${provider.name} · ${(provider.langs || []).join(', ')}${provider.isBot ? ' · Resuelto por SpinFlix Bot' : ' · Sin comprobar en vivo'}`;
     view.querySelector('#provider-episode-hint').hidden = !(type === 'series' && provider.id === 'playlatinsrc');
     view.querySelectorAll('[data-server]').forEach(button => {
       const active = button.dataset.server === provider.id;
@@ -169,8 +307,14 @@ function bindPlayerControls(context, { type, id, season, episode, item, episodes
     });
     browser.history.replaceState(null, '', playerHref(type, id, season, episode, provider.id));
     if (allowedProvider === provider.id) {
-      controller.load(url, `${item?.name || id} — ${provider.name}`);
+      if (provider.isBot && provider.mode === 'mp4') {
+        loadMp4(url, `${item?.name || id} — ${provider.name}`);
+      } else {
+        clearVideo();
+        controller.load(url, `${item?.name || id} — ${provider.name}`);
+      }
     } else {
+      clearVideo();
       controller.clear();
       frameState = 'awaiting-consent';
       drawStatus();
@@ -178,13 +322,67 @@ function bindPlayerControls(context, { type, id, season, episode, item, episodes
     view.querySelector('#load-provider').hidden = allowedProvider === provider.id;
   };
 
+  const bindServerButtons = () => {
+    view.querySelectorAll('[data-server]').forEach(button => button.addEventListener('click', () => {
+      const provider = providers.find(entry => entry.id === button.dataset.server);
+      if (provider) update(provider);
+    }));
+  };
+
   view.querySelector('#load-provider').addEventListener('click', () => { allowedProvider = current.id; update(current); });
-  view.querySelectorAll('[data-server]').forEach(button => button.addEventListener('click', () => {
-    const provider = providers.find(entry => entry.id === button.dataset.server);
-    if (provider) update(provider);
-  }));
+  bindServerButtons();
   view.querySelector('#next-server').addEventListener('click', () => update(providers[(providers.indexOf(current) + 1) % providers.length]));
   view.querySelector('#reload-frame').addEventListener('click', () => update(current));
   view.querySelector('[data-player-retry]')?.addEventListener('click', reload);
   update(selected);
+
+  if (!skipBackgroundBot) {
+    const botStatus = view.querySelector('#bot-resolve-status');
+    if (botStatus) botStatus.textContent = 'Buscando en SpinFlix Bot…';
+    resolveBotStreams({
+      type,
+      id,
+      season,
+      episode,
+      title: item?.name || saved?.name || '',
+      year: item ? yearOf(item) : (saved?.year || ''),
+      tmdbId: item?.tmdbId || ''
+    }, { signal }).then(botData => {
+      if (!isCurrent()) return;
+      if (!botData?.found || !botData.options.length) {
+        if (botStatus) botStatus.textContent = '';
+        return;
+      }
+      const botProviders = botData.options
+        .map(opt => toBotProvider(opt, botData.match?.spinoffUrl))
+        .filter(p => p.mp4Url || p.embedUrl);
+      if (!botProviders.length) {
+        if (botStatus) botStatus.textContent = '';
+        return;
+      }
+      providers.splice(0, providers.length, ...botProviders, ...providers.filter(p => !p.isBot));
+      const listEl = view.querySelector('#server-list');
+      if (listEl) {
+        listEl.innerHTML = serverButtonsHTML(providers);
+        bindServerButtons();
+      }
+      const nextBtn = view.querySelector('#next-server');
+      if (nextBtn) nextBtn.hidden = providers.length < 2;
+      const spinoffLink = view.querySelector('#open-spinoff');
+      const spinoffUrl = safeHttps(botData.match?.spinoffUrl);
+      if (spinoffLink && spinoffUrl) {
+        spinoffLink.href = spinoffUrl;
+        spinoffLink.hidden = false;
+      }
+      if (botStatus) botStatus.textContent = `⚡ ${botProviders.length} opción(es) en SpinFlix Bot`;
+
+      const prefs = getPrefs();
+      const requestedBot = serverId ? botProviders.find(p => p.id === serverId) : null;
+      const shouldAutoSwitch = !allowedProvider && (requestedBot || (!serverId && prefs.defaultServer === 'spinflix-bot'));
+      const nextSelected = requestedBot || (shouldAutoSwitch ? pickPreferredBotProvider(botProviders, prefs.subsLang) : current);
+      update(nextSelected);
+    }).catch(() => {
+      if (isCurrent() && botStatus) botStatus.textContent = '';
+    });
+  }
 }

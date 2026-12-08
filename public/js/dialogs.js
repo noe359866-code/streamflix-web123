@@ -37,12 +37,15 @@ export function openSettings({ refresh }) {
       <div class="form-field">
         <label for="pref-server">Servidor predeterminado</label>
         <select id="pref-server">
+          <option value="spinflix-bot" ${prefs.defaultServer === 'spinflix-bot' ? 'selected' : ''}>
+            ⚡ SpinFlix Bot (LaMovieBot · automático)
+          </option>
           ${providers.map((provider) => `
             <option value="${esc(provider.id)}" ${provider.id === prefs.defaultServer ? 'selected' : ''}>
               ${provider.flag} ${esc(provider.name)}${provider.spanish ? ' · ES' : ''}
             </option>`).join('')}
         </select>
-        <p class="hint">Se usará al abrir el reproductor si está disponible.</p>
+        <p class="hint">Se usará al abrir el reproductor si está disponible. Si SpinFlix Bot no encuentra el título, se usan las plantillas de respaldo.</p>
       </div>
       <div class="form-field">
         <label for="pref-subs">Idioma de subtítulos</label>

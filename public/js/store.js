@@ -8,7 +8,7 @@ const CUSTOM_PROVIDERS_KEY = 'streamflix.custom-providers.v1';
 const CONTINUE_KEY = 'streamflix.continue.v1';
 
 const DEFAULT_PREFS = {
-  defaultServer: 'playlatinsrc',
+  defaultServer: 'spinflix-bot',
   subsLang: 'es'
 };
 

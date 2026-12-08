@@ -1,12 +1,12 @@
-import { getMeta } from '../api.js';
+import { getMeta, resolveBotStreams } from '../api.js';
 import { getProviders, isProviderCompatible } from '../providers.js';
 import { isFavorite } from '../store.js';
 import { esc, toast, openModal, posterUrl, backdropUrl, skeletonGrid, emptyHTML, yearOf, typeLabel, initials, bindFavButtons } from '../ui.js';
-import { validImdb, validEpisode, renderNotFound, sectionHead } from './shared.js';
+import { validMediaId, validEpisode, renderNotFound, sectionHead } from './shared.js';
 
 export async function renderDetail(context, type, id) {
   const { view, signal, isCurrent, reload } = context;
-  if (!validImdb(id)) return renderNotFound(context);
+  if (!validMediaId(id)) return renderNotFound(context);
   document.title = 'Cargando… — StreamFlix';
   view.innerHTML = `<div class="skeleton detail-skel"></div><div style="margin-top:24px">${skeletonGrid(4)}</div>`;
 
@@ -77,6 +77,7 @@ export async function renderDetail(context, type, id) {
             ${youtubeId(trailer) ? `<button class="btn btn-ghost" type="button" data-trailer="${esc(youtubeId(trailer))}">Tráiler</button>` : ''}
             <a class="btn btn-ghost" href="#/servidores">Servidores</a>
           </div>
+          <div id="bot-availability" class="bot-availability" hidden></div>
           ${item.cast?.length ? `<p class="detail-cast"><strong>Reparto:</strong> ${item.cast.map((actor) => esc(actor)).join(', ')}</p>` : ''}
         </div>
       </div>
@@ -87,6 +88,51 @@ export async function renderDetail(context, type, id) {
   bindFavButtons(view);
   bindTrailer(view);
   if (isSeries) bindSeasonTabs(view, item, episodes, seasons);
+  loadBotAvailability({ view, signal, isCurrent, item, type, firstEpisode });
+}
+
+function safeHttps(url) {
+  return typeof url === 'string' && /^https:\/\//i.test(url) ? url : '';
+}
+
+async function loadBotAvailability({ view, signal, isCurrent, item, type, firstEpisode }) {
+  const box = view.querySelector('#bot-availability');
+  if (!box) return;
+  try {
+    const data = await resolveBotStreams({
+      type,
+      id: item.id,
+      kind: item.spfxKind || '',
+      slug: item.spfxSlug || '',
+      season: Number(firstEpisode?.season) || 1,
+      episode: Number(firstEpisode?.episode) || 1,
+      title: item.name,
+      year: yearOf(item),
+      tmdbId: item.tmdbId || ''
+    }, { signal });
+    if (!isCurrent() || !data?.found || !data.options.length) return;
+    const basePlay = type === 'series'
+      ? `#/ver/series/${encodeURIComponent(item.id)}/${Number(firstEpisode?.season) || 1}/${Number(firstEpisode?.episode) || 1}`
+      : `#/ver/movie/${encodeURIComponent(item.id)}`;
+    const spinoffUrl = safeHttps(data.match?.spinoffUrl);
+    box.hidden = false;
+    box.innerHTML = `
+      <div class="bot-availability-head">
+        <span class="bot-pill">⚡ SpinFlix Bot</span>
+        <span class="muted small">Opciones encontradas${type === 'series' ? ` (T${Number(firstEpisode?.season) || 1}·E${Number(firstEpisode?.episode) || 1})` : ''}</span>
+        ${spinoffUrl ? `<a class="link small" href="${esc(spinoffUrl)}" target="_blank" rel="noopener noreferrer">Abrir en SpinFlix ↗</a>` : ''}
+      </div>
+      <div class="bot-option-chips">
+        ${data.options.map(opt => `
+          <a class="mini-provider" href="${basePlay}?server=${encodeURIComponent(opt.id)}">
+            <span>${opt.mode === 'mp4' ? '🎬' : '▶'}</span>
+            <span>${esc(opt.language || 'Español')}</span>
+            <span class="muted small">${esc(opt.quality || 'HD')}</span>
+          </a>`).join('')}
+      </div>`;
+  } catch {
+    /* Fallo silencioso: los servidores de respaldo siguen disponibles. */
+  }
 }
 
 function seasonsHTML(item, episodes, seasons) {

@@ -55,6 +55,7 @@ export function classifyInboundRoute(pathname = '') {
   if (
     path.startsWith('/api/cinemeta/')
     || path.startsWith('/api/platforms')
+    || path.startsWith('/api/bot/')
     || /(?:^|\/)catalog\//.test(path)
     || /(?:^|\/)manifest\.json$/.test(path)
   ) return 'catalog';

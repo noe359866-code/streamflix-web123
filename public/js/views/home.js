@@ -1,4 +1,4 @@
-import { getTopMovies, getTopSeries } from '../api.js';
+import { getTopMovies, getTopSeries, getBotCatalog } from '../api.js';
 import { getContinueWatching, isFavorite } from '../store.js';
 import { esc, cardHTML, skeletonGrid, emptyHTML, yearOf, detailHref, posterUrl, backdropUrl, bindFavButtons } from '../ui.js';
 import { catalogNoticeHTML, bindCatalogNotice } from './shared.js';
@@ -35,7 +35,12 @@ export async function renderHome(context) {
   document.title = 'StreamFlix — Películas y series';
   view.innerHTML = `<div class="skeleton hero-skel"></div>${skeletonGrid(10)}`;
 
-  const [movies, series] = await Promise.all([getTopMovies({ signal }), getTopSeries({ signal })]);
+  const [movies, series, botMovies, botAnime] = await Promise.all([
+    getTopMovies({ signal }),
+    getTopSeries({ signal }),
+    getBotCatalog('peliculas', 1, { signal }).catch(() => ({ items: [] })),
+    getBotCatalog('animes', 1, { signal }).catch(() => ({ items: [] }))
+  ]);
   if (!isCurrent()) return;
 
   const all = [...movies, ...series];
@@ -93,6 +98,18 @@ export async function renderHome(context) {
       ${headHTML('Series para maratonear', '#/series', 'series-title')}
       <div class="row">${series.slice(0, 16).map((item) => cardHTML(item)).join('')}</div>
     </section>
+
+    ${botMovies.items?.length ? `
+    <section class="section" aria-labelledby="bot-movies-title">
+      ${headHTML('En español · SpinFlix Bot', '#/peliculas', 'bot-movies-title')}
+      <div class="row">${botMovies.items.slice(0, 16).map((item) => cardHTML(item)).join('')}</div>
+    </section>` : ''}
+
+    ${botAnime.items?.length ? `
+    <section class="section" aria-labelledby="bot-anime-title">
+      ${headHTML('Anime · SpinFlix Bot', '#/anime', 'bot-anime-title')}
+      <div class="row">${botAnime.items.slice(0, 16).map((item) => cardHTML(item, { badge: 'Anime' })).join('')}</div>
+    </section>` : ''}
 
     ${topRated.length >= 5 ? `
     <section class="section" aria-labelledby="top10-title">

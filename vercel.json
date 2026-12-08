@@ -133,6 +133,10 @@
       "destination": "/api/index?__path=/api/platforms/$1/$2"
     },
     {
+      "source": "/api/bot/(.*)",
+      "destination": "/api/index?__path=/api/bot/$1"
+    },
+    {
       "source": "/api/cinemeta/(.*)",
       "destination": "/api/index?__path=/api/cinemeta/$1"
     },
