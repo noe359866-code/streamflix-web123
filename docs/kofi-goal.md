@@ -1,0 +1,22 @@
+# Meta de Ko-fi: webhook y contador estimado
+
+El sitio puede mostrar una estimación de la meta de **50 USD**, partiendo de 0 USD al activarla. Ko-fi envía eventos de pago nuevos, no el saldo histórico ni cambios manuales de la meta. El contador **no es una lectura en vivo de Ko-fi**: no detecta reembolsos, eventos no entregados, cambios manuales o cambios de meta. Comprueba y concilia con Ko-fi periódicamente. La barra se oculta si el servicio no está configurado, el almacén falla o se detecta un pago en otra moneda/tipo desconocido.
+
+## Activación
+
+1. Crea una base Redis en Upstash y toma su **REST URL** y **REST token**. Vercel debe poder acceder al servicio; las funciones no conservan archivos ni memoria de forma fiable entre peticiones.
+2. En el proyecto de Vercel, añade como variables de entorno de producción `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` y `KOFI_VERIFICATION_TOKEN` (el **Verification Token** mostrado en la configuración de webhooks de Ko-fi). No uses una clave de Zapier como si fuera el token del webhook. No publiques ni pegues estos secretos en el navegador o en el repositorio. También se aceptan `KV_REST_API_URL` y `KV_REST_API_TOKEN` para Redis compatible con la API REST de Upstash.
+3. Configura `KOFI_GOAL_ENABLED=1` en producción y despliega. El contador empieza en cero: antes de conectar el webhook confirma en Ko-fi que el importe acumulado de la meta sea realmente 0 USD. La meta y moneda no se sincronizan automáticamente.
+4. En Ko-fi, en **Settings → API / Webhooks**, configura la URL pública HTTPS del despliegue: `https://TU-DOMINIO/api/kofi/webhook`. Sustituye `TU-DOMINIO` por tu dominio real. Ko-fi debe enviar las notificaciones a esa URL; las variables de Vercel no configuran Ko-fi por sí mismas.
+5. Verifica el estado en `/api/kofi/goal`: con todo configurado responde con `amountCents`, `targetCents` y `estimated`. Sin configuración o con error responde 503; no expone datos personales ni secretos. La web actualiza aproximadamente cada dos minutos y el CDN puede guardar el resultado durante un minuto, más posible contenido obsoleto temporalmente.
+
+**Pruebas:** no uses «test payment» de Ko-fi contra producción: Ko-fi puede enviarlo como un pago normal y sumarlo. Usa una base y despliegue de pruebas separados, con token y configuración de Ko-fi de prueba, o las pruebas automatizadas (`node --test test/kofi-goal.test.js`). Confirma en Ko-fi y Redis el resultado antes de habilitar el contador en producción. No registres el cuerpo de peticiones: puede incluir datos de donantes.
+
+## Qué cuenta y cómo se protege
+
+- `Donation`, `Subscription` y `Commission` en USD se suman en centavos; `Shop Order` se ignora, como en la meta de Ko-fi. No se publican nombres, mensajes ni datos personales. Identificadores de mensajes se guardan solo como hash para evitar contar reintentos dos veces.
+- Monedas distintas de USD, tipos desconocidos o cantidades inválidas marcan la meta como pendiente de revisión y ocultan la barra, sin inventar conversiones. Ko-fi devuelve 200 solo después de guardar el evento; si Redis falla se responde 503 para permitir sus reintentos.
+- El token de verificación se comprueba antes de acceder a Redis. No es una firma criptográfica: quien lo conozca podría enviar eventos falsos. Mantén el token privado y rótalo en Ko-fi y Vercel si se filtra. Aplica además límites/WAF en Vercel.
+- La suma y el registro del evento se ejecutan atómicamente en Redis. Las claves `streamflix:kofi:vps:goal` y `streamflix:kofi:vps:events` no caducan. Usa una base separada para pruebas y conserva una copia de seguridad.
+
+Para conciliar una diferencia o una alerta, pausa la entrada de pagos y la entrega de webhooks, compara con Ko-fi y ajusta de forma segura en Redis el campo `cents` del hash `streamflix:kofi:vps:goal` al total real en centavos; cambia `review` a `0` solo tras verificarlo. Conserva el hash de eventos para evitar duplicados y reanuda la entrega; revisa también posibles eventos pendientes o perdidos. No hay una interfaz de administración incluida. Si se cambia la meta, el objetivo fijo y el contador deben revisarse antes de volver a activarlo.

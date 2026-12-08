@@ -63,3 +63,18 @@ test('un error del iframe cancela la espera y muestra un estado recuperable', t 
   assert.equal(states.at(-1), 'error');
   assert.equal(jobs.size, 0);
 });
+
+test('modo compatible se activa solo para HTTPS de otro origen y sigue bloqueando ventanas y navegación superior', t => {
+  const { host, controller } = setup(t);
+  controller.load('https://player.example/video', 'Externo', { compatibility: true });
+  let frame = host.firstElementChild;
+  assert.match(frame.getAttribute('sandbox'), /allow-same-origin/);
+  assert.doesNotMatch(frame.getAttribute('sandbox'), /allow-popups|allow-top-navigation/);
+  assert.equal(frame.getAttribute('referrerpolicy'), 'strict-origin');
+  controller.load('https://app.example/video', 'Mismo origen', { compatibility: true });
+  frame = host.firstElementChild;
+  assert.doesNotMatch(frame.getAttribute('sandbox'), /allow-same-origin/);
+  assert.equal(frame.getAttribute('referrerpolicy'), 'no-referrer');
+  controller.load('http://player.example/video', 'Inseguro', { compatibility: true });
+  assert.doesNotMatch(host.firstElementChild.getAttribute('sandbox'), /allow-same-origin/);
+});

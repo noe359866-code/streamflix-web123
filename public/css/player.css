@@ -43,3 +43,12 @@
   .server-head .select-inline { width: 100%; justify-content: space-between; }
   .server-head select, .manual-ep input, .manual-ep .btn { min-height: 44px; }
 }
+
+/* Punto de entrada visible sin conectar con terceros hasta la acción del usuario. */
+.player-gate { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; background: #111; }
+.player-gate[hidden], .player-compatibility[hidden] { display: none; }
+.player-gate p { color: #c7c7cc; font-size: 14px; }
+.player-compatibility { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin: 0 0 20px; padding: 14px 16px; border: 1px solid rgba(255,255,255,.12); border-radius: 12px; background: #171717; }
+.player-compatibility p { flex: 1 1 300px; color: #c7c7cc; font-size: 12px; line-height: 1.5; }
+.player-compatibility button:disabled { opacity: .65; cursor: default; }
+@media (max-width: 720px) { .player-gate { gap: 10px; padding: 14px; } .player-gate p { font-size: 12px; } .player-compatibility button { width: 100%; } }

@@ -30,6 +30,22 @@ const ICON = {
   info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r="1.1" fill="currentColor" stroke="none"/></svg>'
 };
 
+// El progreso mostrado es una estimación del webhook, no el saldo oficial de Ko-fi.
+const supportNoticeHTML = `
+  <aside class="support-notice" aria-labelledby="support-notice-title">
+    <div class="support-notice__copy">
+      <p class="support-notice__eyebrow">Un mensaje de la comunidad</p>
+      <h2 id="support-notice-title">Ayúdanos a mantener el proyecto en línea</h2>
+      <p>Nuestra meta es reunir 50 USD para un VPS y mejoras futuras. El uso del servidor se acerca al límite y, si no conseguimos apoyo, el servicio podría quedar fuera de línea durante varios días.</p>
+      <p class="support-notice__note">Buscamos cubrir varios meses o más, según los costos. Cada aporte ayuda, pero donar es totalmente opcional. Consulta el progreso en Ko-fi.</p>
+      <div class="support-progress" data-kofi-goal hidden>
+        <p><span>Progreso estimado desde la activación</span> <strong data-kofi-amount></strong></p>
+        <progress max="5000" value="0" aria-label="Progreso estimado de la meta"></progress>
+      </div>
+    </div>
+    <a class="support-notice__button" href="https://ko-fi.com/torrentpro" target="_blank" rel="noopener noreferrer">Ver la meta y apoyar <span aria-hidden="true">↗</span></a>
+  </aside>`;
+
 export async function renderHome(context) {
   const { view, signal, isCurrent, reload } = context;
   document.title = 'StreamFlix — Películas y series';
@@ -45,7 +61,8 @@ export async function renderHome(context) {
 
   const all = [...movies, ...series];
   if (!all.length) {
-    view.innerHTML = emptyHTML('Catálogo vacío', 'No hay títulos en esta selección. Puedes volver a consultar el catálogo.', '<button class="btn btn-primary" type="button" data-retry-catalog>Reintentar catálogo</button>');
+    view.innerHTML = emptyHTML('Catálogo vacío', 'No hay títulos en esta selección. Puedes volver a consultar el catálogo.', '<button class="btn btn-primary" type="button" data-retry-catalog>Reintentar catálogo</button>') + supportNoticeHTML;
+    document.dispatchEvent(new Event('kofi-notice-rendered'));
     bindCatalogNotice(view, reload);
     return;
   }
@@ -61,6 +78,8 @@ export async function renderHome(context) {
 
   view.innerHTML = `
     <section class="hero-full" id="hero-stage" aria-label="Título destacado" aria-live="off">${heroSlideHTML(featured[0], featured)}</section>
+
+    ${supportNoticeHTML}
 
     ${catalogNoticeHTML(all)}
 
@@ -149,6 +168,7 @@ export async function renderHome(context) {
     </aside>
   `;
 
+  document.dispatchEvent(new Event('kofi-notice-rendered'));
   bindCatalogNotice(view, reload);
   bindFavButtons(view);
   bindHero(view, featured, context);

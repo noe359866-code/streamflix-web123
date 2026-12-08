@@ -132,14 +132,22 @@ export async function renderPlayer(context, type, id, season = 1, episode = 1, s
         </div>
       </div>
       ${!item ? '<aside class="catalog-notice" role="status">No se pudo cargar la ficha. Solo se muestran enlaces que funcionan con el ID disponible. <button class="btn btn-ghost btn-sm" data-player-retry>Reintentar ficha</button></aside>' : ''}
-      <aside class="catalog-notice" id="privacy-notice">El reproductor externo recibirá tu dirección IP y puede registrar actividad o mostrar publicidad. Al abrirlo fuera, sales de esta aplicación. <button class="btn btn-primary btn-sm" type="button" id="load-provider">Cargar reproductor externo</button></aside>
+      <aside class="catalog-notice" id="privacy-notice">El reproductor externo recibirá tu dirección IP y puede registrar actividad o mostrar publicidad. Al abrirlo fuera, sales de esta aplicación.</aside>
       <div class="player-frame">
         <div id="frame-host" class="frame-host"></div>
+        <div class="player-gate" id="player-gate">
+          <p>Elige cuándo conectar con el reproductor externo.</p>
+          <button class="btn btn-primary" type="button" id="load-provider">▶ Cargar reproductor externo</button>
+        </div>
         <div class="frame-tools"><span id="current-server-badge" class="server-badge"></span></div>
       </div>
       <div class="player-recovery">
         <p id="player-status" class="player-status" role="status" aria-live="polite" aria-atomic="true"></p>
         <button id="next-server" class="btn btn-ghost btn-sm" type="button" ${providers.length < 2 ? 'hidden' : ''}>Probar otro servidor →</button>
+      </div>
+      <div id="compatibility-options" class="player-compatibility" hidden>
+        <p>¿No carga? El modo compatible permite almacenamiento del proveedor y comparte el dominio de esta web; ofrece menos aislamiento. Puede mostrar publicidad y no garantiza la reproducción.</p>
+        <button id="compatibility-mode" class="btn btn-ghost btn-sm" type="button">Probar modo compatible</button>
       </div>
       ${serverPanelHTML(providers)}
       <p id="provider-episode-hint" class="hint" hidden>Este proveedor abre su propia lista de episodios. Elige el capítulo dentro de su reproductor.</p>
@@ -211,6 +219,7 @@ function bindPlayerControls(context, { type, id, effectiveImdb, season, episode,
   let current = selected;
   let frameState = 'awaiting-consent';
   let allowedProvider = null;
+  let compatibilityProvider = null;
   let disposeVideo = () => {};
   const messages = {
     'awaiting-consent': 'Elige cargar el reproductor externo para continuar.',
@@ -289,6 +298,7 @@ function bindPlayerControls(context, { type, id, effectiveImdb, season, episode,
       drawStatus();
       return;
     }
+    if (current.id !== provider.id) compatibilityProvider = null;
     current = provider;
     view.querySelector('#open-external').href = url;
     view.querySelector('#current-server-badge').textContent = `${provider.flag || ''} ${provider.name}`;
@@ -311,7 +321,7 @@ function bindPlayerControls(context, { type, id, effectiveImdb, season, episode,
         loadMp4(url, `${item?.name || id} — ${provider.name}`);
       } else {
         clearVideo();
-        controller.load(url, `${item?.name || id} — ${provider.name}`);
+        controller.load(url, `${item?.name || id} — ${provider.name}`, { compatibility: compatibilityProvider === provider.id });
       }
     } else {
       clearVideo();
@@ -319,7 +329,13 @@ function bindPlayerControls(context, { type, id, effectiveImdb, season, episode,
       frameState = 'awaiting-consent';
       drawStatus();
     }
-    view.querySelector('#load-provider').hidden = allowedProvider === provider.id;
+    view.querySelector('#player-gate').hidden = allowedProvider === provider.id;
+    let compatibleOrigin = false;
+    try { const target = new URL(url); compatibleOrigin = target.protocol === 'https:' && target.origin !== browser.location.origin; } catch { /* URL inválida */ }
+    view.querySelector('#compatibility-options').hidden = allowedProvider !== provider.id || (provider.isBot && provider.mode === 'mp4') || !compatibleOrigin;
+    const compatibilityButton = view.querySelector('#compatibility-mode');
+    compatibilityButton.disabled = compatibilityProvider === provider.id;
+    compatibilityButton.textContent = compatibilityProvider === provider.id ? 'Modo compatible activado' : 'Probar modo compatible';
   };
 
   const bindServerButtons = () => {
@@ -330,6 +346,11 @@ function bindPlayerControls(context, { type, id, effectiveImdb, season, episode,
   };
 
   view.querySelector('#load-provider').addEventListener('click', () => { allowedProvider = current.id; update(current); });
+  view.querySelector('#compatibility-mode').addEventListener('click', () => {
+    if (allowedProvider !== current.id) return;
+    compatibilityProvider = current.id;
+    update(current);
+  });
   bindServerButtons();
   view.querySelector('#next-server').addEventListener('click', () => update(providers[(providers.indexOf(current) + 1) % providers.length]));
   view.querySelector('#reload-frame').addEventListener('click', () => update(current));
