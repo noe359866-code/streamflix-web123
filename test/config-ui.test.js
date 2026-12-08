@@ -32,7 +32,7 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
   const port = 18984, origin = `http://127.0.0.1:${port}`;
   const env = { ...process.env, PORT: String(port), HOST: '127.0.0.1', TORZNAB_URL: 'https://torznab.mock/api', TORZNAB_API_KEY: 'server-secret' };
   const child = spawn(process.execPath, ['--import', './scripts/mock-upstreams.mjs', 'server.js'], { env, stdio: 'ignore' });
-  let dom, restored, legacy;
+  let dom, restored, legacy, debridDom;
   try {
     let ready = false;
     for (let i = 0; i < 50; i++) { try { if ((await fetch(`${origin}/health`)).ok) { ready = true; break; } } catch {} await delay(100); }
@@ -58,6 +58,9 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     assert.equal('providers' in initialConfig, false);
     assert.equal('direct' in initialConfig, false);
     assert.equal('formats' in initialConfig, false);
+    assert.equal('debrid' in initialConfig, false);
+    assert.equal(document.querySelectorAll('[name="debrid-enabled"]').length, 12);
+    assert.equal(document.querySelector('#summary-debrid').textContent, 'Ninguno');
     assert.equal(initialConfig.languageVersion, 2);
     assert.equal(initialConfig.region, 'NI');
 
@@ -178,6 +181,44 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     // qualities: ['1080p'] filtra resoluciones desconocidas pero consulta todas las fuentes activas.
     assert.ok(legacyStreams.streams.some(s => s.infoHash === 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'));
 
+    // Debrid opcional: marcar un servicio y escribir su clave la codifica en el token y se refleja en el resumen.
+    const tbEnable = document.querySelector('[name="debrid-enabled"][value="torbox"]');
+    const tbKey = document.querySelector('[name="debrid-key"][data-service="torbox"]');
+    assert.ok(tbEnable && tbKey);
+    tbEnable.checked = true;
+    tbKey.value = 'clave-ui-torbox';
+    tbKey.dispatchEvent(new Event('input', { bubbles: true }));
+    const debridToken = new URL(document.querySelector('#url').textContent).pathname.split('/')[1];
+    const debridConfig = JSON.parse(Buffer.from(debridToken, 'base64url').toString());
+    assert.deepEqual(debridConfig.debrid, [{ s: 'torbox', k: 'clave-ui-torbox' }]);
+    assert.match(document.querySelector('#summary-debrid').textContent, /TorBox/);
+
+    // Al reabrir la configuración desde ese enlace, el servicio y su clave se restauran.
+    const debridConfigureUrl = document.querySelector('#url').textContent.replace('/manifest.json', '/configure');
+    debridDom = new JSDOM(await withLocalScripts(await (await fetch(debridConfigureUrl)).text()), { url: debridConfigureUrl, runScripts: 'dangerously', virtualConsole: console });
+    assert.equal(debridDom.window.document.querySelector('[name="debrid-enabled"][value="torbox"]').checked, true);
+    assert.equal(debridDom.window.document.querySelector('[name="debrid-key"][data-service="torbox"]').value, 'clave-ui-torbox');
+    assert.equal(debridDom.window.document.querySelector('#url').textContent, document.querySelector('#url').textContent);
+    debridDom.window.close(); debridDom = null;
+
+    // Máximo 3 servicios: con 4 activos el enlace se bloquea hasta quitar uno.
+    for (const id of ['premiumize', 'alldebrid', 'offcloud']) {
+      document.querySelector(`[name="debrid-enabled"][value="${id}"]`).checked = true;
+      const input = document.querySelector(`[name="debrid-key"][data-service="${id}"]`);
+      input.value = `clave-${id}`;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    assert.equal(document.querySelector('#copy').disabled, true);
+    assert.match(document.querySelector('#status').textContent, /máximo 3/);
+    const ocEnable = document.querySelector('[name="debrid-enabled"][value="offcloud"]');
+    ocEnable.checked = false;
+    ocEnable.dispatchEvent(new Event('change', { bubbles: true }));
+    assert.equal(document.querySelector('#copy').disabled, false);
+    for (const id of ['premiumize', 'alldebrid']) {
+      document.querySelector(`[name="debrid-enabled"][value="${id}"]`).checked = false;
+      document.querySelector(`[name="debrid-enabled"][value="${id}"]`).dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
     // Validación de filtros: sin idiomas no se genera enlace; basta restaurar el preset para reactivarlo.
     for (const input of document.querySelectorAll('[name="languages"]')) { input.checked = false; }
     document.querySelector('[name="languages"][value="latino"]').dispatchEvent(new Event('change', { bubbles: true }));
@@ -187,5 +228,5 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     change('#language-preset', 'value', 'all');
     assert.equal(document.querySelector('#copy').disabled, false);
     assert.deepEqual(errors, []);
-  } finally { dom?.window.close(); restored?.window.close(); legacy?.window.close(); child.kill(); }
+  } finally { dom?.window.close(); restored?.window.close(); legacy?.window.close(); debridDom?.window.close(); child.kill(); }
 });

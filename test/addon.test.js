@@ -149,7 +149,7 @@ test('valida configuración en la URL y siempre activa todos los proveedores', a
   const { parseConfig } = await import('../addon/index.js');
   const encode = x => Buffer.from(JSON.stringify(x)).toString('base64url');
   const valid = { providers: ['knaben'], qualities: ['720p'], sort: 'seeders', limit: 10 };
-  assert.deepEqual(parseConfig(encode(valid), {}), { providers: allPublicProviders, qualities: ['720p'], sort: 'seeders', limit: 10, languages: allLanguages, region: 'NI' });
+  assert.deepEqual(parseConfig(encode(valid), {}), { providers: allPublicProviders, qualities: ['720p'], sort: 'seeders', limit: 10, languages: allLanguages, region: 'NI', debrid: [] });
   assert.equal(parseConfig(encode({ ...valid, region: 'MX' })).region, 'MX');
   assert.equal(parseConfig(encode({ ...valid, region: 'XX1' })), null);
   const modern = { direct: ['legacy-source'], formats: ['hls'], qualities: ['1080p'], languages: ['latino'], languageVersion: 2, sort: 'quality', limit: 20 };
@@ -183,7 +183,7 @@ test('idioma explícito y filtro sin asumir que el desconocido es inglés', asyn
   assert.deepEqual(languagesOf('The Office US S01E01 720p'), ['unknown']);
   const base = { providers: ['knaben'], qualities: ['1080p'], languages: ['latino'], sort: 'seeders', limit: 10 };
   const token = Buffer.from(JSON.stringify(base)).toString('base64url');
-  assert.deepEqual(parseConfig(token, {}), { ...base, providers: allPublicProviders, region: 'NI' });
+  assert.deepEqual(parseConfig(token, {}), { ...base, providers: allPublicProviders, region: 'NI', debrid: [] });
   assert.equal(parseConfig(Buffer.from(JSON.stringify({ ...base, languages: [] })).toString('base64url')), null);
   const fetcher = async url => url.includes('cinemeta') ? response({ meta: { name: 'Example' } }) : response({ hits: [
     { title: 'Example 1080p Latino', hash },

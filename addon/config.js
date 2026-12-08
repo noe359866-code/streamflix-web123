@@ -1,5 +1,6 @@
 import { isValidStreamStyle } from './presentation.js';
 import { cinemetaCatalogs } from './catalog.js';
+import { DEBRID_SERVICE_IDS, MAX_DEBRID_SERVICES } from './debrid.js';
 
 export const manifest = {
   id: 'org.streamflix.torrents', version: '1.9.2', name: 'Torrent Pro',
@@ -45,7 +46,7 @@ export function serverConfig(env = process.env) {
 }
 
 export function parseConfig(token, env = process.env) {
-  if (!token || token.length > 1024 || !/^[A-Za-z0-9_-]+$/.test(token)) return null;
+  if (!token || token.length > 8192 || !/^[A-Za-z0-9_-]+$/.test(token)) return null;
   try {
     const c = JSON.parse(Buffer.from(token, 'base64url').toString('utf8'));
     if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
@@ -59,6 +60,17 @@ export function parseConfig(token, env = process.env) {
     if (c.providers !== undefined && !validList(c.providers, KNOWN_PROVIDERS, true)) return null;
     if (!validList(qualities, defaults.qualities) || !validList(languages, defaults.languages) || !['seeders', 'quality'].includes(sort) || !/^[A-Z]{2}$/.test(region) || !Number.isInteger(c.limit) || c.limit < 1 || c.limit > 100) return null;
     if (c.streamStyle !== undefined && !isValidStreamStyle(c.streamStyle)) return null;
-    return { providers: serverProviders(env), qualities, languages, sort, limit: c.limit, region, ...(c.streamStyle ? { streamStyle: c.streamStyle } : {}) };
+    let debrid = [];
+    if (c.debrid !== undefined) {
+      if (!Array.isArray(c.debrid) || c.debrid.length > MAX_DEBRID_SERVICES) return null;
+      const seen = new Set();
+      for (const entry of c.debrid) {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry) || !DEBRID_SERVICE_IDS.has(entry.s) || seen.has(entry.s)) return null;
+        if (typeof entry.k !== 'string' || !entry.k.trim() || entry.k.length > 512) return null;
+        seen.add(entry.s);
+        debrid.push({ service: entry.s, apiKey: entry.k.trim() });
+      }
+    }
+    return { providers: serverProviders(env), qualities, languages, sort, limit: c.limit, region, debrid, ...(c.streamStyle ? { streamStyle: c.streamStyle } : {}) };
   } catch { return null; }
 }

@@ -11,6 +11,7 @@ Web de catálogo de películas y series con reproductores externos y un addon pa
 - Navegación de temporada/episodio con anterior y siguiente.
 - Índice de enlaces externos y soporte de IDs IMDb y TMDb.
 - Mi lista (favoritos) y configuración persistidas en `localStorage`.
+- Servicios debrid opcionales (12) con la cuenta del propio usuario: marca los torrents en caché `[XX+]` y añade enlaces HTTPS directos de los mejores resultados. Detalle en [docs/debrid.md](docs/debrid.md).
 - Servidores personalizados con plantillas `{imdb}`, `{s}` y `{e}`.
 - Interfaz oscura responsive, sin dependencias ni build step.
 
@@ -160,6 +161,7 @@ Torrent Pro (`org.streamflix.torrents`, manifiesto `1.9.2`) entrega **torrents c
 - **Catálogos por plataforma y país (opcional):** define `TMDB_API_KEY` (o `TMDB_READ_ACCESS_TOKEN`) como variable privada en Vercel. `/configure` deja elegir entre 249 códigos de país/región; el manifiesto presenta catálogos de películas y series de las plataformas que TMDb informa para ese país, incluidas plataformas regionales, ordenadas según la prioridad de presentación regional de TMDb. Los resultados se convierten a IDs IMDb para conservar la compatibilidad de reproducción de Stremio, y las fichas que TMDb no trae con póster usan el de MetaHub para ese id IMDb cuando está disponible. Los resultados de catálogo se cachean por 15 minutos. Para «Ver todo» en Stremio se devuelven hasta 100 fichas por página y se aceptan `skip=100`, `skip=200`, etc., hasta que se agoten los títulos que TMDb informa con ID IMDb (límite de TMDb de 500 páginas y hasta 10.000 fichas solicitadas). En la web se mantienen bloques de 20. Cada ficha requiere consultar su ID IMDb; los catálogos grandes pueden tardar, especialmente en una instancia fría de Vercel, y la disponibilidad o los resultados pueden variar con el tiempo. Un fallo o timeout se devuelve como error sin caché, no como fin del catálogo.
 - **Fuentes activadas por el servidor:** si defines `TORZNAB_URL` (con `TORZNAB_API_KEY` opcional) se suma tu endpoint **Torznab**. Las claves y URLs privadas permanecen en el servidor y nunca se codifican en el enlace de Stremio.
 - **Compatibilidad con enlaces antiguos:** los tokens anteriores que incluyan campos de selección de proveedores o reproducción siguen siendo aceptados; esos campos se ignoran y se usan las fuentes actuales del servidor.
+- **Servicios debrid opcionales (tu cuenta):** en `/configure` puedes marcar hasta 3 de 12 servicios (Real-Debrid, AllDebrid, Premiumize, TorBox, Debrid-Link, OffCloud, EasyDebrid, Debrider, Torrin, Put.io, Seedr y PikPak), pegar tu clave y Torrent Pro marcará los torrents en caché `[XX+]` y antepondrá enlaces HTTPS directos de los mejores resultados. La clave viaja solo dentro de tu enlace de instalación: trátalo como una contraseña. Si el servicio no tiene sonda de caché, el magnet se añade a tu nube y solo se usa si queda listo al instante. Detalle, credenciales y límites en [docs/debrid.md](docs/debrid.md).
 
 ### torrent.by
 

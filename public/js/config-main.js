@@ -53,6 +53,65 @@
       'knightcrawler', 'torbox', 'gdrive', 'lightgdrive', 'minimalgdrive', 'prism', 'tamtaro',
       'orion', 'peerflix', 'debridio'
     ];
+    const debridServices = [
+      { id: 'realdebrid', name: 'Real-Debrid', credential: 'apiKey', probe: false },
+      { id: 'alldebrid', name: 'AllDebrid', credential: 'apiKey', probe: false },
+      { id: 'premiumize', name: 'Premiumize', credential: 'apiKey', probe: true },
+      { id: 'torbox', name: 'TorBox', credential: 'apiKey', probe: true },
+      { id: 'debridlink', name: 'Debrid-Link', credential: 'apiKey', probe: false },
+      { id: 'offcloud', name: 'OffCloud', credential: 'apiKey', probe: true },
+      { id: 'easydebrid', name: 'EasyDebrid', credential: 'apiKey', probe: true },
+      { id: 'debrider', name: 'Debrider', credential: 'apiKey', probe: true },
+      { id: 'torrin', name: 'Torrin', credential: 'apiKey', probe: true },
+      { id: 'putio', name: 'Put.io', credential: 'oauthToken', probe: false, experimental: true },
+      { id: 'seedr', name: 'Seedr', credential: 'emailPassword', probe: false, experimental: true },
+      { id: 'pikpak', name: 'PikPak', credential: 'usernamePassword', probe: false, experimental: true }
+    ];
+    const debridCredentialLabels = {
+      apiKey: 'Clave API', oauthToken: 'Token OAuth',
+      emailPassword: 'Correo: contraseña', usernamePassword: 'Usuario: contraseña'
+    };
+    const debridContainer = document.querySelector('#debrid-services');
+    for (const service of debridServices) {
+      const box = document.createElement('div');
+      box.className = 'debrid-service';
+      const choice = document.createElement('label');
+      choice.className = 'choice';
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.name = 'debrid-enabled';
+      checkbox.value = service.id;
+      const copy = document.createElement('span');
+      copy.className = 'choice-copy';
+      const title = document.createElement('strong');
+      title.textContent = service.name;
+      const hint = document.createElement('small');
+      hint.textContent = `${service.probe ? 'Comprueba la caché antes de resolver' : 'Sin sonda de caché: solo enlaces inmediatos'}${service.experimental ? ' · experimental' : ''}`;
+      copy.append(title, hint);
+      choice.append(checkbox, copy);
+      const keyLabel = document.createElement('label');
+      keyLabel.className = 'debrid-key-label';
+      keyLabel.append(document.createTextNode(debridCredentialLabels[service.credential]));
+      const keyInput = document.createElement('input');
+      keyInput.type = 'password';
+      keyInput.name = 'debrid-key';
+      keyInput.dataset.service = service.id;
+      keyInput.autocomplete = 'off';
+      keyInput.spellcheck = false;
+      keyInput.setAttribute('aria-label', `${service.name} — ${debridCredentialLabels[service.credential]}`);
+      keyLabel.append(keyInput);
+      box.append(choice, keyLabel);
+      debridContainer.append(box);
+    }
+    function selectedDebrid() {
+      const entries = [];
+      for (const service of debridServices) {
+        const enabled = form.querySelector(`[name="debrid-enabled"][value="${service.id}"]`)?.checked;
+        const apiKey = form.querySelector(`[name="debrid-key"][data-service="${service.id}"]`)?.value.trim() || '';
+        if (enabled && apiKey) entries.push({ service: service.id, apiKey, name: service.name });
+      }
+      return entries;
+    }
     const parts = location.pathname.split('/').filter(Boolean);
     if (parts.length === 2 && parts[1] === 'configure') {
       try {
@@ -67,6 +126,14 @@
         for (const name of ['qualities', 'languages']) {
           const values = name === 'languages' ? restoredLanguages : config[name];
           if (Array.isArray(values)) form.querySelectorAll(`[name="${name}"]`).forEach(el => el.checked = values.includes(el.value));
+        }
+        if (Array.isArray(config.debrid)) {
+          for (const entry of config.debrid) {
+            if (!entry || typeof entry !== 'object') continue;
+            const keyInput = form.querySelector(`[name="debrid-key"][data-service="${entry.s}"]`);
+            const enabled = form.querySelector(`[name="debrid-enabled"][value="${entry.s}"]`);
+            if (keyInput && enabled && typeof entry.k === 'string') { keyInput.value = entry.k; enabled.checked = true; }
+          }
         }
         if (['seeders', 'quality'].includes(config.sort)) document.querySelector('#sort').value = config.sort;
         if (Number.isInteger(config.limit) && config.limit >= 1 && config.limit <= 100) {
@@ -101,6 +168,9 @@
       };
       const style = document.querySelector('#stream-style').value;
       if (style !== 'classic' && validStreamStyles.includes(style)) config.streamStyle = style;
+      const debrid = selectedDebrid();
+      const debridValid = debrid.length <= 3;
+      if (debrid.length) config.debrid = debrid.map(entry => ({ s: entry.service, k: entry.apiKey }));
       for (const card of document.querySelectorAll('[data-style-pick]')) {
         card.setAttribute('aria-pressed', String(card.dataset.stylePick === style));
       }
@@ -111,8 +181,10 @@
           ? 'Sintel (2010) 1080p\n🔊 🇲🇽 Latino\n💾 2.40 GiB  ·  🌱 125 seeders\n↳ Demo · P2P'
           : 'Sintel (2010) 1080p\n🔊 🇲🇽 Latino  |  ⚡ Demo  |  👤 125  |  💾 2.40 GB';
       }
-      const valid = config.qualities.length && config.languages.length;
-      status.textContent = window.configI18n.t(valid ? loadError : 'Elige al menos una calidad y un idioma.');
+      const valid = config.qualities.length && config.languages.length && debridValid;
+      status.textContent = !debridValid
+        ? window.configI18n.t('Elige como máximo 3 servicios debrid.')
+        : window.configI18n.t(valid ? loadError : 'Elige al menos una calidad y un idioma.');
       copy.disabled = !valid;
       install.setAttribute('aria-disabled', String(!valid));
       updatePresetState(config.languages);
@@ -124,6 +196,7 @@
       document.querySelector('#summary-quality').textContent = config.qualities.map(q => q === 'other' ? window.configI18n.t('Otra') : q === '2160p' ? '4K' : q).join(' · ') || window.configI18n.t('Sin seleccionar');
       document.querySelector('#summary-language').textContent = config.languages.length ? window.configI18n.t('{n} idiomas seleccionados').replace('{n}', config.languages.length) : window.configI18n.t('Sin seleccionar');
       document.querySelector('#summary-results').textContent = `${config.limit} ${window.configI18n.t('máx.')} · ${window.configI18n.t(config.sort === 'seeders' ? 'Más seeders' : 'Mayor calidad')}`;
+      document.querySelector('#summary-debrid').textContent = debrid.length ? debrid.map(entry => entry.name).join(' · ') : window.configI18n.t('Ninguno');
       document.querySelector('#language-count').textContent = window.configI18n.t('{n} seleccionados').replace('{n}', config.languages.length);
 
       if (!valid) {
@@ -137,6 +210,7 @@
       install.href = url.replace(/^https?:/, 'stremio:');
     }
     form.addEventListener('change', () => { loadError = ''; update(); });
+    debridContainer.addEventListener('input', () => { loadError = ''; update(); });
     form.addEventListener('submit', event => event.preventDefault());
     document.querySelector('#language-preset').addEventListener('change', event => {
       const preset = languagePresets[event.currentTarget.value];
