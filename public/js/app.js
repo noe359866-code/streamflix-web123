@@ -40,7 +40,7 @@ const router = createRouter({
   resolve,
   onNavigate({ parts }) {
     closeModal();
-    setActiveNav(parts[0] || '');
+    setActiveNav(parts[0] === 'ver' ? parts[1] : (parts[0] || ''));
     const isHome = parts.length === 0;
     const isDetail = ['pelicula', 'serie', 'ver'].includes(parts[0]);
     document.body.classList.toggle('route-home', isHome);

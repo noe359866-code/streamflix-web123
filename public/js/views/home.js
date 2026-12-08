@@ -98,7 +98,6 @@ export async function renderHome(context) {
     <section class="section" aria-labelledby="top10-title">
       <div class="section-head">
         <h2 id="top10-title">Top 10 de hoy</h2>
-        <span class="link" aria-hidden="true">Mejor valoradas</span>
       </div>
       <div class="row ranked-row">
         ${topRated.map((item, index) => `
@@ -165,7 +164,7 @@ function heroSlideHTML(item, highlights, activeIndex = 0) {
         ${rating > 0 ? `<span class="hm rating">${ICON.star}${rating.toFixed(1)}/10</span>` : ''}
         ${yearOf(item) ? `<span class="hm">${ICON.calendar}${esc(yearOf(item))}</span>` : ''}
         ${genre ? `<span class="hm">${ICON.tag}${esc(genre)}</span>` : ''}
-        ${item.runtime ? `<span class="hm">${ICON.clock}${esc(item.runtime)}</span>` : ''}
+        ${item.runtime ? `<span class="hm runtime">${ICON.clock}${esc(item.runtime)}</span>` : ''}
       </div>
       <p class="hero-desc">${esc(item.description || 'Sin sinopsis disponible.')}</p>
       <div class="hero-actions">

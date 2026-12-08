@@ -10,7 +10,7 @@
 .row::-webkit-scrollbar, .provider-rail::-webkit-scrollbar { width: 0; height: 0; }
 
 /* Fundido suave al cambiar de diapositiva destacada. */
-#hero-stage { width: 100%; }
+#hero-stage.hero-fade { animation: heroIn 0.5s ease both; }
 
 @media (min-width: 1500px) {
   .row { grid-auto-columns: 196px; }
