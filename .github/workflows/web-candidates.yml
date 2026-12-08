@@ -29,3 +29,16 @@ jobs:
         run: node scripts/archive-smoke.js
       - name: Comprobar búsqueda de Yggtorrent.my
         run: node scripts/ygg-smoke.js
+  public-provider-probe:
+    name: Comprobar proveedores públicos sin evasión
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Consultar búsqueda, feed y fichas públicas
+        run: node scripts/public-provider-probe.js
