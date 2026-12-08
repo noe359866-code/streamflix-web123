@@ -545,7 +545,12 @@
     install.hidden = platform !== 'stremio';
     if (platform === 'stremio') {
       install.textContent = window.configI18n.t('Añadir a Stremio');
-      instructions.textContent = message(['Pulsa «Añadir a Stremio» o copia el enlace HTTPS del manifiesto.', 'Click “Add to Stremio” or copy the HTTPS manifest link.', 'Clique em “Adicionar ao Stremio” ou copie o link HTTPS do manifesto.', 'Cliquez sur « Ajouter à Stremio » ou copiez le lien HTTPS du manifeste.']);
+      instructions.textContent = message([
+        'Pulsa «Añadir a Stremio» y confirma la instalación para aplicar los cambios. Si quedan dos copias, elimina la anterior en Mis addons. También puedes copiar el enlace HTTPS.',
+        'Click “Add to Stremio” and confirm installation to apply your changes. If two copies remain, remove the older one in My Addons. You can also copy the HTTPS link.',
+        'Clique em “Adicionar ao Stremio” e confirme a instalação para aplicar as alterações. Se houver duas cópias, remova a anterior em Meus addons. Você também pode copiar o link HTTPS.',
+        'Cliquez sur « Ajouter à Stremio » et confirmez l’installation pour appliquer les modifications. Si deux copies restent, supprimez l’ancienne dans Mes extensions. Vous pouvez aussi copier le lien HTTPS.'
+      ]);
     } else if (platform === 'aiostreams') {
       instructions.textContent = message([
         'En AIOStreams, añade un addon personalizado usando el enlace HTTPS del manifiesto. Los packs gráficos y el formatter se configuran aparte; este enlace no los instala.',
@@ -600,17 +605,17 @@
   });
 
   jump.hidden = true;
-  try {
-    const saved = localStorage.getItem('torrent-pro-platform');
-    if (Object.hasOwn(names, saved)) {
-      platform = saved;
-      document.querySelector(`[name="platform"][value="${platform}"]`).checked = true;
-      next.disabled = false;
-      showSettings(false);
-    } else {
-      renderStreamPreview(document.querySelector('#stream-style')?.value || 'classic');
-    }
-  } catch {
+  let saved = '';
+  try { saved = localStorage.getItem('torrent-pro-platform'); } catch { /* almacenamiento opcional */ }
+  // Una URL configurada se abre habitualmente desde «Configurar» en Stremio.
+  // Conservamos una plataforma guardada y siempre se puede cambiar manualmente.
+  const initialPlatform = Object.hasOwn(names, saved) ? saved : (window.torrentProRestoredConfiguration ? 'stremio' : '');
+  if (initialPlatform) {
+    platform = initialPlatform;
+    document.querySelector(`[name="platform"][value="${platform}"]`).checked = true;
+    next.disabled = false;
+    showSettings(false);
+  } else {
     renderStreamPreview(document.querySelector('#stream-style')?.value || 'classic');
   }
   window.addEventListener('config-locale-change', render);

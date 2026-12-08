@@ -1,0 +1,60 @@
+/* Visual refinement uses theme tokens so every selectable appearance remains usable. */
+html:not([data-theme]) body, html[data-theme="outline"] body {
+  background: radial-gradient(ellipse at 50% -15%, #34304d 0, transparent 650px), #0a0b10;
+}
+.page { width: min(100% - 64px, 1320px); }
+.topbar { min-height: 76px; }
+.brand-icon { width: 40px; height: 40px; }
+.brand-name { letter-spacing: .16em; font-size: 12px; }
+.brand-sub { font-size: 10px; letter-spacing: .08em; }
+.locale-control select { font-size: 12px; min-height: 42px; }
+.appearance-panel { padding-bottom: 16px !important; }
+.appearance-panel summary { min-height: 44px; font-size: 13px; }
+.appearance-hint { font-size: 11px; }
+.platform-gate.panel { padding: 48px clamp(20px, 5vw, 64px); border-radius: 22px; box-shadow: 0 24px 80px #0002; }
+.setup-emblem { border-radius: 22px; }
+.platform-gate .eyebrow { font-size: 11px; }
+.platform-gate h1 { letter-spacing: -.045em; }
+.platform-gate .hero-copy { font-size: 15px; line-height: 1.65; }
+.platform-options { gap: 12px; }
+.platform-options .choice { min-height: 150px; border-width: 1px; transition: transform .18s ease, border-color .18s ease, background .18s ease; }
+.platform-options .choice:has(input:checked) { box-shadow: inset 0 0 0 1px var(--theme-active); }
+.platform-options .choice-copy strong { font-size: 14px; }
+.platform-options .choice-copy small { font-size: 12px; line-height: 1.45; }
+.platform-gate > .section-help { font-size: 12px; line-height: 1.65; max-width: 700px; }
+#platform-continue { min-height: 50px; padding-inline: 24px; font-size: 13px; }
+#platform-continue:disabled { opacity: .55; cursor: not-allowed; }
+.platform-current { display: flex; flex-wrap: wrap; align-items: center; font-size: 13px; }
+.hero .eyebrow { font-size: 11px; }
+.hero h1 { letter-spacing: -.05em; }
+.hero-copy { font-size: 15px; }
+.hero-chip { font-size: 11px; max-width: 270px; }
+.config-navigation a { min-height: 46px; font-size: 13px; }
+.config-navigation a[aria-current="location"] { box-shadow: inset 3px 0 0 var(--accent); font-weight: 700; }
+.panel { border-radius: 16px; }
+h2 { font-size: 19px; }
+.section-help, .install-copy { font-size: 13px; line-height: 1.65; }
+.choice-copy strong { font-size: 13px; }
+.choice-copy small, .language-note, .toolbar-hint { font-size: 12px; line-height: 1.45; }
+.field-label { font-size: 13px; }
+select, .language-search { font-size: 14px; min-height: 46px; }
+.audio-shortcut { min-height: 42px; font-size: 12px; }
+.notice { font-size: 12px; line-height: 1.6; }
+.style-card { min-height: 66px; }
+.style-card strong { font-size: 13px; }
+.style-card small { font-size: 11px; }
+.summary-list dd { font-size: 13px; }
+.install-panel .button { min-height: 50px; font-size: 13px; }
+.install-url { font-size: 12px; overflow-wrap: anywhere; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+@media (max-width: 650px) {
+  .page { width: min(100% - 32px, 1320px); }
+  .topbar { gap: 9px; }
+  .brand-sub { font-size: 8px; }
+  .platform-gate.panel { padding: 32px 18px; }
+  .platform-gate h1 { font-size: clamp(29px, 8vw, 40px); }
+  .platform-options .choice { min-height: 120px; padding: 16px 8px; }
+  .hero-copy { font-size: 14px; }
+  .config-navigation a { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .platform-options .choice { transition: none; } }

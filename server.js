@@ -11,9 +11,10 @@ const HOST = process.env.HOST || '0.0.0.0';
 
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Referrer-Policy': 'no-referrer',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
   'X-Frame-Options': 'SAMEORIGIN',
-  'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; media-src https:; frame-src https:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; media-src https:; frame-src https:; connect-src 'self' https://v3-cinemeta.strem.io https://cinemeta.strem.io; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 };
 
 const MIME = {
@@ -36,7 +37,13 @@ const MIME = {
 
 export async function handleRequest(req, res) {
   try {
+    for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader?.(name, value);
     if (await handleApiRequest(req, res)) return;
+    if (!['GET', 'HEAD'].includes(req.method || 'GET')) {
+      res.writeHead(405, { Allow: 'GET, HEAD', 'Cache-Control': 'no-store' });
+      res.end('Method not allowed');
+      return;
+    }
 
     const url = resolveRequestUrl(req);
     let pathname;
@@ -110,6 +117,10 @@ if (isDirectRun) {
     console.error('uncaughtException', error?.name || 'Error');
   });
   const server = http.createServer(handleRequest);
+  server.headersTimeout = 15_000;
+  server.requestTimeout = 30_000;
+  server.maxHeadersCount = 100;
+  server.maxRequestsPerSocket = 100;
   server.listen(PORT, HOST, () => {
     console.log(`StreamFlix corriendo en http://${HOST}:${PORT}`);
   });

@@ -29,14 +29,28 @@ export function detailHref(item) {
   return `#/${kind}/${encodeURIComponent(item.id)}`;
 }
 
+// Metadatos y almacenamiento local no son de confianza. Evitar esquemas ejecutables,
+// destinos locales evidentes y credenciales; no sustituye el aislamiento de red del navegador.
+export function safeImageUrl(value) {
+  if (typeof value !== 'string' || value.length > 2048) return '';
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase().replace(/\.$/, '');
+    if (url.protocol !== 'https:' || url.username || url.password || !host.includes('.')
+      || /(?:^|\.)(?:localhost|local|internal|home\.arpa)$/.test(host)
+      || /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.includes(':')) return '';
+    return url.href;
+  } catch { return ''; }
+}
+
 export function posterUrl(item) {
   if (!item) return '';
-  return item.poster || (item.id ? `https://images.metahub.space/poster/medium/${item.id}/img` : '');
+  return safeImageUrl(item.poster) || (/^tt\d{6,10}$/.test(item.id || '') ? `https://images.metahub.space/poster/medium/${item.id}/img` : '');
 }
 
 export function backdropUrl(item) {
   if (!item) return '';
-  return item.background || (item.id ? `https://images.metahub.space/background/medium/${item.id}/img` : '');
+  return safeImageUrl(item.background) || (/^tt\d{6,10}$/.test(item.id || '') ? `https://images.metahub.space/background/medium/${item.id}/img` : '');
 }
 
 export function initials(name) {
@@ -55,18 +69,21 @@ export function cardHTML(item, options = {}) {
   const favorite = isFavorite(item.id);
   const image = options.landscape ? backdropUrl(item) : posterUrl(item);
   const year = yearOf(item);
-  const genres = (item.genres || []).slice(0, 2).join(', ');
-  const href = options.href || detailHref(item);
+  const genres = (Array.isArray(item.genres) ? item.genres : []).slice(0, 2).join(', ');
+  const rating = Number(item.rating);
+  const safeRating = Number.isFinite(rating) && rating > 0 && rating <= 10 ? rating : 0;
+  const candidateHref = options.href || detailHref(item);
+  const href = typeof candidateHref === 'string' && candidateHref.startsWith('#/') ? candidateHref : detailHref(item);
   const badge = options.badge || typeLabel(item.type);
 
   return `
     <article class="card-wrap${options.landscape ? ' card-landscape' : ''}">
-      <a class="card${options.landscape ? ' card-landscape' : ''}" href="${href}" aria-label="${esc(item.name)}">
+      <a class="card${options.landscape ? ' card-landscape' : ''}" href="${esc(href)}" aria-label="${esc(item.name)}">
         <div class="card-poster">
-          ${image ? `<img src="${esc(image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()" />` : ''}
+          ${image ? `<img src="${esc(image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-remove-on-error />` : ''}
           <div class="card-fallback" aria-hidden="true"><span>${esc(initials(item.name))}</span></div>
           <span class="card-type">${esc(badge)}</span>
-          ${item.rating ? `<span class="card-rating">★ ${esc(item.rating.toFixed(1))}</span>` : ''}
+          ${safeRating ? `<span class="card-rating">★ ${safeRating.toFixed(1)}</span>` : ''}
           <div class="card-hover" aria-hidden="true"><span class="play-badge">▶</span></div>
         </div>
         <div class="card-body">
@@ -76,7 +93,7 @@ export function cardHTML(item, options = {}) {
       </a>
       <button class="fav-btn ${favorite ? 'active' : ''}" type="button" data-fav
         data-id="${esc(item.id)}" data-type="${esc(item.type)}" data-name="${esc(item.name)}"
-        data-poster="${esc(image)}" data-year="${esc(year)}" data-rating="${item.rating || ''}"
+        data-poster="${esc(image)}" data-year="${esc(year)}" data-rating="${safeRating || ''}"
         aria-label="${favorite ? 'Quitar de Mi lista' : 'Agregar a Mi lista'}" aria-pressed="${favorite}">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
           <path d="M12 21s-7.5-4.7-9.5-9.2C1 8.3 3 5 6.3 5c1.9 0 3.4 1.1 4.2 2.4h3C14.3 6.1 15.8 5 17.7 5 21 5 23 8.3 21.5 11.8 19.5 16.3 12 21 12 21z"/>

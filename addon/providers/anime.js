@@ -1,3 +1,4 @@
+import { feedItems } from '../feed.js';
 import { episodeMatches } from '../episodes.js';
 import { requireArray, collectResults } from '../provider-support.js';
 import { PUBLIC_TRACKERS, decodeXml, hashOf, magnetUri, matches, normalize, parseSize, sanitizeTrackers, text, urlWith, xmlText } from '../common.js';
@@ -9,9 +10,8 @@ import { NYAA_TRACKERS } from './nyaa.js';
 // Solo Anime (1), Raws (7), Drama (8) y Non-English (10); nunca Hentai (4, 12-14), JAV (15) ni packs Batch (11).
 const TOKYOTOSHO_ALLOWED_CATEGORIES = new Set(['anime', 'raws', 'drama', 'non-english']);
 export function parseTokyoToshoRss(xml) {
-  if (!/<rss\b/i.test(xml)) throw new Error('Respuesta no RSS');
   const items = [];
-  for (const [, block] of String(xml).matchAll(/<item\b[^>]*>([\s\S]*?)<\/item\s*>/gi)) {
+  for (const block of feedItems(xml)) {
     const category = xmlText(block, 'category').toLowerCase();
     if (!TOKYOTOSHO_ALLOWED_CATEGORIES.has(category)) continue;
     const name = xmlText(block, 'title');
@@ -83,21 +83,11 @@ export function parseNekoBtTitle(rawTitle) {
   };
 }
 
-// AniRena y ACG.RIP publican el hash solo dentro del .torrent: se leen como máximo dos y se deduce el idioma del audio.
-// Ojo: las listas de ambos sitios rotulan los subtítulos (MultiSub, 简繁日外挂), no el audio.
-const HARDSUB_TAG = /(?:软|硬|外挂|内封|内嵌|簡繁|简繁|繁日|简日|简繁日|繁化|中字|字幕|CHS|CHT|GB|BIG5)/i;
-// Los subtítulos no son idioma de audio: se reconocen para no confundirlos, pero no se anuncian como doblaje.
-const LATIN_SUB_TAG = /Multi-?Subs?|Multi-?Sub/i;
-const DUAL_AUDIO_TAG = /Dual-?Audio|Multi-?Audio|DUAL\b/i;
-const ENGLISH_SUB_TAG = /\bEN\b|Eng(?:lish)?Sub|\[EN\]/i;
-const CHINESE_SUBTITLE_TEXT = /[\u4e00-\u9fff]/;
-
 // El RSS de AniRena solo publica título, categoría, enlace a la ficha y fecha: ni hash ni seeders.
 // El .torrent está en la ruta hermana (/torrents/<uuid>.torrent), así que se deriva sin pedir la ficha.
 export function parseAniRenaRss(xml) {
-  if (!/<(?:rss|feed)\b/i.test(String(xml))) throw new Error('Respuesta no RSS');
   const items = [];
-  for (const [, block] of String(xml).matchAll(/<item\b[^>]*>([\s\S]*?)<\/item\s*>/gi)) {
+  for (const block of feedItems(xml, { allowFeed: true })) {
     const name = xmlText(block, 'title');
     const topicUrl = xmlText(block, 'link').replace(/^http:/i, 'https:');
     const uuid = /\/torrent\/([0-9a-f][0-9a-f-]{15,})/i.exec(topicUrl)?.[1] || '';
@@ -115,9 +105,8 @@ export function parseAniRenaRss(xml) {
 }
 
 export function parseAcgRipXml(xml) {
-  if (!/<(?:rss|feed)\b/i.test(String(xml))) throw new Error('Respuesta no RSS');
   const items = [];
-  for (const [, block] of String(xml).matchAll(/<item\b[^>]*>([\s\S]*?)<\/item\s*>/gi)) {
+  for (const block of feedItems(xml, { allowFeed: true })) {
     // <title> es el único campo fiable: la <description> trae HTML e imágenes.
     const name = xmlText(block, 'title');
     const pageUrl = xmlText(block, 'link').replace(/^http:/i, 'https:');
@@ -139,24 +128,7 @@ export function animeReleaseMatches(title, name, type, season, episode, year) {
   return episodeMatches(name, season, episode);
 }
 
-function tagNames(torrent, meta, type, season, episode) {
-  const all = String(torrent?.name || '')
-    .split('/').join(' ')
-    .replace(/\.[a-z0-9]{2,4}\b/gi, ' ');
-  const episodePattern = new RegExp(`\\bS0*${season}E0*${episode}(?!\\d)`, 'i');
-  const parts = all.split(/\s+/);
-  const tags = [];
-  for (let i = 0; i < parts.length; i++) {
-    if ((parts[i].startsWith('S') && episodePattern.test(parts[i])) || (type === 'movie' && parts[i].includes(String(meta?.year || '')))) {
-      tags.push(...parts.slice(i + 1));
-      break;
-    }
-  }
-  // Los fansubs chinos ponen la temporada al final: "Título 2nd Season - 10 [..]".
-  return tags.length || type === 'movie' ? tags : parts;
-}
-
-// AniRena lista el grupo entre corchetes: "[Erai-raws] Título - 10 [1080p ..]".
+// AniRena publica el grupo al inicio del título.
 export function anirenaCandidateTitle(name) {
   const clean = String(name || '').replace(/\s+/g, ' ').trim();
   if (!clean) return '';
@@ -173,23 +145,6 @@ async function readTorrentHashes(fetcher, candidates) {
   }));
 }
 
-// Devuelve solo AUDIO: los subtítulos se reconocen pero nunca cuentan como doblaje.
-// AniRena/ACG.RIP publican audio japonés salvo que digan "Dual-Audio" (japonés + inglés).
-function animeLanguages(item, { hasChineseSubs = false } = {}) {
-  const name = String(item.name || '');
-  const tags = tagNames(item.torrent, item.meta, item.type, item.season, item.episode);
-  const joined = `${name} ${tags.join(' ')}`;
-  const languages = [];
-  if (DUAL_AUDIO_TAG.test(joined)) languages.push('Japonés', 'Inglés');
-  else if (!CHINESE_SUBTITLE_TEXT.test(name)) languages.push('Japonés');
-  // Con subtítulos en chino el audio puede ser japonés o mandarín; se anuncia el idioma del subtítulo.
-  if (HARDSUB_TAG.test(joined) || hasChineseSubs || CHINESE_SUBTITLE_TEXT.test(name)) languages.push('Chino');
-  // "[MultiSub]" (Erai-raws) suele incluir subtítulo en español de España y Latinoamérica.
-  if (LATIN_SUB_TAG.test(joined)) languages.push('Español');
-  if (ENGLISH_SUB_TAG.test(joined)) languages.push('Inglés');
-  return languages.length ? `[${[...new Set(languages)].join('] [')}]` : '';
-}
-
 export async function queryAniRenaStreams(fetcher, type, meta, season, episode, query) {
   const xml = await text(fetcher, urlWith(`${endpoints.anirena}/rss`, { q: query }), 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8');
   const candidates = parseAniRenaRss(xml)
@@ -198,8 +153,6 @@ export async function queryAniRenaStreams(fetcher, type, meta, season, episode, 
   const hashes = await readTorrentHashes(fetcher, candidates);
   const items = [];
   for (const item of hashes) {
-    const enriched = { ...item, meta, type, season, episode };
-    const languages = animeLanguages(enriched);
     const selection = selectVideoFile(item.torrent, { type, season, episode });
     if (!selection) continue;
     items.push({
@@ -212,7 +165,6 @@ export async function queryAniRenaStreams(fetcher, type, meta, season, episode, 
       size: selection?.size || item.size || item.torrent.size,
       ...(item.seeders !== undefined ? { seeders: item.seeders } : {}),
       ...(selection?.fileIdx !== undefined ? { fileIdx: selection.fileIdx } : {}),
-      ...(languages ? { languages } : {})
     });
   }
   return items;
@@ -226,8 +178,6 @@ export async function queryAcgRipStreams(fetcher, type, meta, season, episode, q
   const hashes = await readTorrentHashes(fetcher, candidates);
   const items = [];
   for (const item of hashes) {
-    const enriched = { ...item, meta, type, season, episode };
-    const languages = animeLanguages(enriched, { hasChineseSubs: true });
     const selection = selectVideoFile(item.torrent, { type, season, episode });
     if (!selection) continue;
     items.push({
@@ -238,7 +188,6 @@ export async function queryAcgRipStreams(fetcher, type, meta, season, episode, q
       magnet: magnetUri(item.hash, item.name, [...PUBLIC_TRACKERS, ...item.torrent.trackers]),
       size: selection?.size || item.size || item.torrent.size,
       ...(selection?.fileIdx !== undefined ? { fileIdx: selection.fileIdx } : {}),
-      ...(languages ? { languages } : {})
     });
   }
   return items;
@@ -289,7 +238,6 @@ export async function queryAnimeGardenStreams(fetcher, type, meta, season, episo
 
     const size = Number(resource.size);
     const providerName = ({ dmhy: 'DMHY', mikan: 'Mikan', moe: 'Bangumi Moe', ani: 'ANi' })[resource.provider];
-    const languages = animeLanguages({ name, meta, type, season, episode });
     items.set(hash, {
       source: providerName ? `AnimeGarden · ${providerName}` : 'AnimeGarden',
       name,
@@ -297,7 +245,6 @@ export async function queryAnimeGardenStreams(fetcher, type, meta, season, episo
       verified: true,
       magnet: magnetUri(hash, name, [...sourceTrackers, ...PUBLIC_TRACKERS]),
       ...(Number.isFinite(size) && size > 0 ? { size } : {}),
-      ...(languages ? { languages } : {})
     });
   }
   return [...items.values()];

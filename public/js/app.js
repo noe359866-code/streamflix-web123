@@ -30,6 +30,11 @@ function resolve({ parts, params }) {
   }
 }
 
+// Los errores de imagen no burbujean; capturarlos evita usar scripts inline.
+document.addEventListener('error', event => {
+  if (event.target?.tagName === 'IMG' && event.target.hasAttribute('data-remove-on-error')) event.target.remove();
+}, true);
+
 const router = createRouter({
   view: document.getElementById('view'),
   resolve,

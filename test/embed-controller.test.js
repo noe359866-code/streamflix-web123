@@ -22,7 +22,7 @@ test('cargar un iframe no se presenta como vídeo verificado y retira el timeout
   assert.equal(jobs.size, 1);
   const frame = host.firstElementChild;
   assert.match(frame.getAttribute('sandbox'), /allow-scripts/);
-  assert.doesNotMatch(frame.getAttribute('sandbox'), /allow-popups|allow-top-navigation/);
+  assert.doesNotMatch(frame.getAttribute('sandbox'), /allow-popups|allow-top-navigation|allow-same-origin/);
   frame.dispatchEvent(new Event('load'));
   assert.deepEqual(states, ['loading', 'loaded-unverified']);
   assert.equal(jobs.size, 0);

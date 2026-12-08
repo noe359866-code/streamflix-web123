@@ -16,6 +16,8 @@ jobs:
           node-version: '22'
       - name: Instalar dependencias
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Auditar dependencias de producción
+        run: npm audit --omit=dev --audit-level=high
       - name: Pruebas unitarias
         run: npm test
       - name: Comprobar rutas HTTP

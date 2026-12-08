@@ -1,3 +1,4 @@
+import { feedItems } from '../feed.js';
 import { requireRss } from '../provider-support.js';
 import { fetchUpstream } from '../request.js';
 import { hashOf, urlWith, xmlAttribute, xmlText } from '../common.js';
@@ -6,7 +7,7 @@ import { validTorznabUrl } from '../config.js';
 export function parseTorznabItems(xml, sourceName = 'Torznab') {
   requireRss(xml);
   const items = [];
-  for (const [, block] of String(xml).matchAll(/<item\b[^>]*>([\s\S]*?)<\/item\s*>/gi)) {
+  for (const block of feedItems(xml)) {
     const attributes = [];
     for (const [, raw] of block.matchAll(/<(?:[\w.-]+:)?attr\b([^>]*)\/?>/gi)) {
       attributes.push({ name: xmlAttribute(raw, 'name').toLowerCase(), value: xmlAttribute(raw, 'value') });
@@ -42,6 +43,7 @@ export async function fetchTorznab(fetcher, type, imdb, meta, season, episode, e
   if (type === 'series') { params.season = String(season); params.ep = String(episode); }
   if (env.TORZNAB_API_KEY) params.apikey = env.TORZNAB_API_KEY;
   const response = await fetchUpstream(fetcher, urlWith(endpoint.toString(), params), {
+    maxBytes: 2_000_000,
     allowPrivate: true, // Solo configuración del servidor; nunca un enlace dictado por una web.
     redirect: 'error', // No reenviar la clave a otro origen.
     signal: AbortSignal.timeout(8000),

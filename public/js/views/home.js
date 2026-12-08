@@ -94,7 +94,7 @@ function continueRowHTML() {
         ${entries.map((entry) => {
           const isSeries = entry.type === 'series';
           const href = isSeries
-            ? `#/ver/series/${encodeURIComponent(entry.id)}/${entry.season || 1}/${entry.episode || 1}`
+            ? `#/ver/series/${encodeURIComponent(entry.id)}/${Number(entry.season) || 1}/${Number(entry.episode) || 1}`
             : `#/ver/movie/${encodeURIComponent(entry.id)}`;
           return cardHTML(entry, {
             href,
@@ -119,7 +119,7 @@ function heroHTML(item) {
   return `
     <section class="hero">
       <div class="hero-bg">
-        ${image ? `<img src="${esc(image)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()" />` : ''}
+        ${image ? `<img src="${esc(image)}" alt="" referrerpolicy="no-referrer" data-remove-on-error />` : ''}
       </div>
       <div class="hero-content">
         <span class="hero-kicker"><span class="dot"></span> SELECCIÓN STREAMFLIX · ${typeLabel(item.type)}</span>

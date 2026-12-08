@@ -80,7 +80,7 @@ test('gates estrictos no convierten errores en vacíos cacheados y permiten recu
   assert.equal(classifyError({ name: 'TimeoutError' }).status, 504);
 });
 
-test('un vacío real con una fuente caída responde 200 vacío cacheable 1 min, no 503', async () => {
+test('un vacío con una fuente caída responde 200 sin cachear el resultado parcial', async () => {
   // Antes: vacío + cualquier fuente caída => 503, que Stremio muestra como error/reintento.
   const fetcher = async url => {
     if (String(url).includes('cinemeta')) return response({ meta: { name: 'Example' } });
@@ -89,7 +89,7 @@ test('un vacío real con una fuente caída responde 200 vacío cacheable 1 min, 
   };
   const res = await request(`/${token}/stream/movie/tt123.json`, fetcher);
   assert.equal(res.status, 200);
-  assert.equal(res.headers['Cache-Control'], 'public, max-age=0, s-maxage=60, stale-while-revalidate=120');
+  assert.equal(res.headers['Cache-Control'], 'no-store');
   assert.deepEqual(JSON.parse(res.body).streams, []);
   assert.equal(res.headers['Retry-After'], undefined);
 });

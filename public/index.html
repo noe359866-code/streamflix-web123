@@ -12,13 +12,13 @@
   <link rel="stylesheet" href="/css/polish.css" />
   <link rel="stylesheet" href="/css/cinema.css" />
   <link rel="stylesheet" href="/css/player.css" />
+  <link rel="stylesheet" href="/css/experience.css" />
   <!-- Vercel Web Analytics para HTML estático: habilitar en el dashboard del proyecto. -->
-  <script>
-    window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
-  </script>
+  <script src="/js/analytics-init.js"></script>
   <script defer src="/_vercel/insights/script.js"></script>
 </head>
 <body>
+  <a class="skip-link" href="#view">Saltar al contenido</a>
   <div class="aurora" aria-hidden="true"></div>
 
   <header class="topbar">
@@ -59,7 +59,7 @@
     </div>
   </header>
 
-  <main id="view" class="view" aria-live="polite"></main>
+  <main id="view" class="view" aria-live="polite" tabindex="-1"></main>
 
   <footer class="footer">
     <div class="footer-inner">
@@ -69,6 +69,7 @@
       </div>
       <div class="footer-links">
         <a href="#/servidores">Servidores</a>
+        <a href="/configure">Configurar Torrent Pro ↗</a>
         <a href="#/mi-lista">Mi lista</a>
         <a class="donate-link" href="https://ko-fi.com/torrentpro" target="_blank" rel="noopener noreferrer">Apóyanos en Ko-fi ☕</a>
         <a href="https://www.imdb.com" target="_blank" rel="noopener noreferrer">IMDb ↗</a>

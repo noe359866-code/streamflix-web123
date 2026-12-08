@@ -836,7 +836,7 @@ test('YourBittorrent, TorrentFunk y Torrentela resuelven con su API/HTML y desca
   assert.equal(streams.some(s => s.infoHash === 'ffff0000ffff0000ffff0000ffff0000ffff0000'), false, 'no debe incluir categoría adulta');
 });
 
-test('AniRena y ACG.RIP leen el .torrent para obtener el hash y declaran el idioma del subtítulo', async () => {
+test('AniRena y ACG.RIP no confunden subtítulos con audio al leer .torrent', async () => {
   const { parseTorrent } = await import('../addon/torrent-file.js');
   const { makeTorrent } = await import('../scripts/torrent-fixture.mjs');
   const anirenaTorrent = makeTorrent({ name: '[Erai-raws] Black Clover 2nd Season - 10 [1080p CR WEBRip HEVC AAC][MultiSub][F7342F48].mkv', length: 731 * 1024 ** 2 });
@@ -865,26 +865,19 @@ test('AniRena y ACG.RIP leen el .torrent para obtener el hash y declaran el idio
     }
     throw Error(`URL inesperada: ${value}`);
   };
-  // Cada idioma configurado debe seguir encontrando el release: el audio es japonés y MultiSub es subtítulo español.
-  for (const language of ['espanol', 'japones']) {
-    const streams = await getStreams('series', 'tt123:2:10', fetcher, {
-      providers: ['anirena'], qualities: ['1080p'], languages: [language], sort: 'seeders', limit: 10
-    });
-    assert.equal(streams.length, 1, `el filtro ${language} debe encontrar el release`);
-    assert.equal(streams[0].infoHash, anirenaHash, 'el hash sale del .torrent, no del feed');
-    assert.match(streams[0].title, /⚡ AniRena/);
-    // El feed no publica seeders: no se inventa un 👤 0.
-    assert.doesNotMatch(streams[0].title, /👤/);
-    assert.match(streams[0].title, /🇯🇵 Japonés/, 'Erai-raws publica audio japonés');
-    assert.match(streams[0].title, /🇪🇸 Español/, 'MultiSub incluye subtítulo español');
-    assert.doesNotMatch(streams[0].title, /Chino/);
-  }
-  // Un filtro de idioma que el release no tiene debe seguir ocultándolo.
-  for (const language of ['chino', 'ingles']) {
+  // MultiSub no identifica ni garantiza las pistas de audio o subtítulos concretos.
+  const streams = await getStreams('series', 'tt123:2:10', fetcher, {
+    providers: ['anirena'], qualities: ['1080p'], languages: ['unknown'], sort: 'seeders', limit: 10
+  });
+  assert.equal(streams.length, 1);
+  assert.equal(streams[0].infoHash, anirenaHash);
+  assert.match(streams[0].title, /⚡ AniRena/);
+  assert.doesNotMatch(streams[0].title, /👤|🔊/);
+  for (const language of ['espanol', 'japones', 'chino', 'ingles']) {
     const filtered = await getStreams('series', 'tt123:2:10', fetcher, {
       providers: ['anirena'], qualities: ['1080p'], languages: [language], sort: 'seeders', limit: 10
     });
-    assert.equal(filtered.length, 0, `el filtro ${language} no debe mostrar el release`);
+    assert.equal(filtered.length, 0, `no inferir audio ${language}`);
   }
 
   const acgFetcher = async url => {
@@ -908,12 +901,12 @@ test('AniRena y ACG.RIP leen el .torrent para obtener el hash y declaran el idio
   };
   // El título del feed es solo chino salvo el nombre romaji: si no coincide, no debe aparecer nada.
   const none = await getStreams('series', 'tt123:1:10', acgFetcher, {
-    providers: ['acgrip'], qualities: ['1080p'], languages: ['chino'], sort: 'seeders', limit: 10
+    providers: ['acgrip'], qualities: ['1080p'], languages: ['unknown'], sort: 'seeders', limit: 10
   });
   assert.equal(none.length, 1);
   assert.equal(none[0].infoHash, acgripHash);
   assert.match(none[0].title, /⚡ ACG\.RIP/);
-  assert.match(none[0].title, /🇨🇳 Chino/);
+  assert.doesNotMatch(none[0].title, /🔊|🇨🇳 Chino/);
   assert.doesNotMatch(none[0].title, /👤/, 'ACG.RIP no publica seeders: no debe inventar un 0');
 });
 

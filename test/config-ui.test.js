@@ -8,7 +8,7 @@ import { parseTorrent } from '../addon/torrent-file.js';
 import { makeTorrent } from '../scripts/torrent-fixture.mjs';
 
 async function withLocalScripts(html) {
-  for (const file of ['config-theme.js', 'config-i18n.js', 'config-platform.js']) {
+  for (const file of ['config-theme.js', 'config-i18n.js', 'config-main.js', 'config-platform.js']) {
     const source = await readFile(new URL(`../public/js/${file}`, import.meta.url), 'utf8');
     html = html.replace(`<script src="/js/${file}"></script>`, () => `<script>${source}</script>`);
   }

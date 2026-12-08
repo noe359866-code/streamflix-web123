@@ -27,7 +27,7 @@ test('torrent.by extrae magnets, tamaño y seeders sin duplicar hashes', () => {
   assert.equal(items[0].seeders, 0);
   assert.equal(items[1].seeders, 12);
   assert.match(items[0].magnet, /^magnet:\?xt=urn:btih:8b06fe44d0e509cdc67bee6a61f301e223f29b29/);
-  assert.ok(items[0].magnet.includes(encodeURIComponent('http://retracker.local/announce')));
+  assert.equal(items[0].magnet.includes(encodeURIComponent('http://retracker.local/announce')), false, 'no se envían trackers de red local');
   assert.match(items[0].languages, /\[Russian\]/);
 });
 

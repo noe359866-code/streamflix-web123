@@ -5,6 +5,14 @@ export function requireArray(value) {
   return value;
 }
 
+// Una fila dañada no debe descartar las filas válidas de una respuesta JSON.
+export function objectRows(value, limit = 100) {
+  const rows = requireArray(value).slice(0, limit);
+  const valid = rows.filter(row => row && typeof row === 'object' && !Array.isArray(row));
+  if (rows.length && !valid.length) throw new SyntaxError('Filas JSON inválidas');
+  return valid;
+}
+
 export function requireRss(body) {
   if (typeof body !== 'string' || !/<rss\b/i.test(body) || !/<\/rss\s*>/i.test(body)
     || /<error\b|ddos-guard|just a moment|cf-chl|checking your browser/i.test(body.slice(0, 6000))) {

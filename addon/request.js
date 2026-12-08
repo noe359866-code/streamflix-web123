@@ -70,7 +70,8 @@ export async function boundResponse(response, signal, maxBytes = MAX_UPSTREAM_BY
       if (size > maxBytes) throw tooLarge();
       chunks.push(Buffer.from(value));
     }
-    const buffered = new Response(Buffer.concat(chunks, size), { status: response.status, statusText: response.statusText, headers: response.headers });
+    const body = [204, 205, 304].includes(response.status) ? null : Buffer.concat(chunks, size);
+    const buffered = new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
     Object.defineProperty(buffered, 'url', { value: response.url });
     Object.defineProperty(buffered, 'redirected', { value: response.redirected });
     return buffered;

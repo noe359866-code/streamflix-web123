@@ -1,4 +1,4 @@
-import { requireArray } from './provider-support.js';
+import { objectRows } from './provider-support.js';
 import { validTorznabUrl } from './config.js';
 import { withDeadline } from './errors.js';
 import { normalize, urlWith } from './common.js';
@@ -38,22 +38,22 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
   const providers = {
     knaben: async () => {
       const data = await json(fetcher, endpoints.knaben, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, search_type: '100%', search_field: 'title', order_by: 'seeders', order_direction: 'desc', size: 100, hide_unsafe: true, hide_xxx: true }) });
-      return requireArray(data.hits).slice(0, 100).map(t => ({ source: 'Knaben', name: t.title, hash: t.hash, magnet: t.magnetUrl, size: t.bytes, seeders: t.liveSeeders ?? t.seeders }));
+      return objectRows(data.hits).map(t => ({ source: 'Knaben', name: t.title, hash: t.hash, magnet: t.magnetUrl, size: t.bytes, seeders: t.liveSeeders ?? t.seeders }));
     },
     blackhole: async () => {
       const data = await json(fetcher, urlWith(endpoints.blackhole, { q: query, category: '200' }));
-      return requireArray(data.results).slice(0, 100).map(t => ({ source: 'Black Hole Bay', name: t.name, hash: t.info_hash, magnet: t.magnet, size: t.size, seeders: t.seeders }));
+      return objectRows(data.results).map(t => ({ source: 'Black Hole Bay', name: t.name, hash: t.info_hash, magnet: t.magnet, size: t.size, seeders: t.seeders }));
     },
     torrentscsv: async () => {
       const data = await json(fetcher, urlWith(endpoints.torrentscsv, { q: query, size: 100 }));
-      return requireArray(data.torrents).slice(0, 100).map(t => ({
+      return objectRows(data.torrents).map(t => ({
         source: 'Torrents-CSV', name: t.name, hash: t.infohash || t.info_hash || t.hash,
         magnet: t.magnet, size: t.size_bytes ?? t.size, seeders: t.seeders ?? t.seeds
       }));
     },
     apibay: async () => {
       const data = await json(fetcher, urlWith(endpoints.apibay, { q: query, cat: 200 }));
-      return requireArray(data).slice(0, 100).map(t => ({
+      return objectRows(data).map(t => ({
         source: 'APiBay', name: t.name, hash: t.info_hash || t.infohash || t.hash,
         magnet: t.magnet || t.magnet_url, size: t.size_bytes ?? t.size, seeders: t.seeders ?? t.seeds
       }));

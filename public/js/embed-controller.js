@@ -19,7 +19,7 @@ export function createEmbedController({ host, onState, timeoutMs = EMBED_TIMEOUT
     frame.setAttribute('allowfullscreen', '');
     frame.setAttribute('referrerpolicy', 'no-referrer');
     // No permitir que un embed redirija la aplicación ni abra ventanas por sí solo.
-    frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-presentation');
+    frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-presentation');
     let active = true;
     let timer;
     const update = state => { if (active && !disposed) onState(state); };
@@ -43,6 +43,7 @@ export function createEmbedController({ host, onState, timeoutMs = EMBED_TIMEOUT
 
   return {
     load,
+    clear() { disposeFrame(); disposeFrame = () => {}; },
     dispose() {
       disposed = true;
       disposeFrame();
