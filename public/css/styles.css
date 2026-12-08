@@ -162,7 +162,7 @@ body:not(.route-home):not(.route-detail) .topbar {
 .search input {
   width: 100%;
   height: 34px;
-  padding: 0 12px 0 33px;
+  padding: 0 30px 0 33px;
   border: 0;
   border-radius: 999px;
   background: transparent;
@@ -428,7 +428,7 @@ body:not(.route-home):not(.route-detail) .topbar {
   display: flex;
   gap: 16px;
   overflow-x: auto;
-  padding: 2px 2px 8px;
+  padding: 8px 2px 12px;
   scroll-snap-type: x proximity;
   scrollbar-width: none;
 }
@@ -511,7 +511,7 @@ body:not(.route-home):not(.route-detail) .topbar {
   grid-auto-columns: clamp(146px, 15vw, 208px);
   gap: 16px;
   overflow-x: auto;
-  padding: 4px 2px 8px;
+  padding: 8px 2px 12px;
   scroll-snap-type: x proximity;
   scrollbar-width: none;
   overscroll-behavior-x: contain;
