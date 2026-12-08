@@ -56,3 +56,10 @@ Antes de añadir funciones o fuentes, comprobar:
 ## Idiomas
 
 Los filtros y etiquetas de audio emplean la misma detección, excluyen el título de la obra y procesan por separado el nombre y el campo de idioma del proveedor. Un bloque identificado solo como subtítulos no se considera audio. AniRena, ACG.RIP y AnimeGarden no infieren idiomas por ser anime ni por etiquetas de subtítulos: sin audio declarado se usa `unknown`. Los títulos y metadatos siguen siendo heurísticos y algunos proveedores pueden etiquetar mal o ambiguamente; no se inspeccionan las pistas reales y `unknown` puede ocultarse si el usuario no lo selecciona.
+
+## Rate limiting, monitorización y auditoría externa
+
+- El límite de entrada ya no es un único contador 80/10s por proceso: hay límites por categoría (`stream` 30/min, catálogo 120/min, global 240/min, métricas 30/min, estáticos locales 600/min) con ventana deslizante, agrupación IPv6 por `/64`, `Retry-After` calculado y cabeceras `RateLimit-*`. `/health` queda exento para el sondeo externo.
+- Protección distribuida: con `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` (o `KV_REST_API_*`) los contadores viven en Redis y se comparten entre instancias; sin esas variables el límite sigue siendo por instancia. Si Redis falla, se degrada al límite local y se audita (`rate_limit.store_error`), en vez de tumbar el servicio.
+- Monitorización/auditoría: `/health` anuncia el modo (`memory`/`distributed`), `/api/metrics` solo existe con `METRICS_TOKEN` y exige Bearer, y los rechazos 429 y accesos no autorizados a métricas emiten eventos JSON por stdout con la IP hasheada. Detalle operativo en [operations.md](operations.md).
+- Sigue pendiente y no debe darse por hecho: configurar el Redis real en producción, una prueba de carga multiinstancia en staging (las pruebas automáticas usan almacenes simulados, no un Redis en vivo) y agregar métricas entre instancias si se necesitan totales globales.

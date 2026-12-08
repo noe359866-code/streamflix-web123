@@ -137,6 +137,10 @@
       "destination": "/api/index?__path=/api/cinemeta/$1"
     },
     {
+      "source": "/api/metrics",
+      "destination": "/api/index?__path=/api/metrics"
+    },
+    {
       "source": "/configure",
       "destination": "/addon.html"
     },

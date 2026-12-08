@@ -2,7 +2,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { handleApiRequest, resolveRequestUrl } from './addon/http.js';
+import { checkInboundRateLimit, handleApiRequest, inboundRequestId, resolveRequestUrl } from './addon/http.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -38,7 +38,9 @@ const MIME = {
 export async function handleRequest(req, res) {
   try {
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader?.(name, value);
-    if (await handleApiRequest(req, res)) return;
+    const requestId = inboundRequestId(req);
+    res.setHeader?.('X-Request-Id', requestId);
+    if (await handleApiRequest(req, res, fetch, { requestId })) return;
     if (!['GET', 'HEAD'].includes(req.method || 'GET')) {
       res.writeHead(405, { Allow: 'GET, HEAD', 'Cache-Control': 'no-store' });
       res.end('Method not allowed');
@@ -64,6 +66,23 @@ export async function handleRequest(req, res) {
     if (filePath !== PUBLIC_DIR && !filePath.startsWith(PUBLIC_DIR + path.sep)) {
       res.writeHead(403);
       res.end('Forbidden');
+      return;
+    }
+
+    // Los estáticos también tienen límite por IP en el servidor local; en
+    // Vercel los sirve el CDN y esta ruta no se ejecuta.
+    const decision = await checkInboundRateLimit(req, ['static'], { requestId, method: req.method });
+    if (decision && !decision.allowed) {
+      res.writeHead(429, {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'Retry-After': String(Math.max(1, Math.ceil((decision.retryAfterMs || 1000) / 1000))),
+        'RateLimit-Limit': String(decision.limit),
+        'RateLimit-Remaining': '0',
+        'RateLimit-Reset': String(Math.ceil((decision.resetAt || 0) / 1000)),
+        'X-Request-Id': requestId
+      });
+      res.end(req.method === 'HEAD' ? undefined : 'Too many requests');
       return;
     }
 
