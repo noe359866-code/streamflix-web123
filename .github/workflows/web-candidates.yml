@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/web-candidates.yml'
       - 'scripts/web-candidates-smoke.js'
+      - 'scripts/public-provider-probe.js'
 permissions:
   contents: read
 jobs:
