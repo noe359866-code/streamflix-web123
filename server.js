@@ -9,12 +9,19 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
 
+// En desarrollo el visor de vista previa embebe la app en un iframe; en
+// producción (Vercel o NODE_ENV=production) se mantiene el bloqueo total.
+const EMBED_PREVIEW = !process.env.VERCEL && process.env.NODE_ENV !== 'production';
+const FRAME_ANCESTORS = EMBED_PREVIEW
+  ? "'self' https://*.e2b.app https://arena.ai https://*.arena.ai"
+  : "'none'";
+
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
-  'X-Frame-Options': 'SAMEORIGIN',
-  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; media-src https:; frame-src https:; connect-src 'self' https://v3-cinemeta.strem.io https://cinemeta.strem.io; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+  ...(EMBED_PREVIEW ? {} : { 'X-Frame-Options': 'SAMEORIGIN' }),
+  'Content-Security-Policy': `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; media-src https:; frame-src https:; connect-src 'self' https://v3-cinemeta.strem.io https://cinemeta.strem.io; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors ${FRAME_ANCESTORS}`
 };
 
 const MIME = {

@@ -43,14 +43,21 @@ export function safeImageUrl(value) {
   } catch { return ''; }
 }
 
+// Metahub sirve variantes; pedir la grande mejora la nitidez en pantallas HiDPI.
+const sharper = (url, kind) => url.replace(`/${kind}/medium/`, `/${kind}/large/`);
+
 export function posterUrl(item) {
   if (!item) return '';
-  return safeImageUrl(item.poster) || (/^tt\d{6,10}$/.test(item.id || '') ? `https://images.metahub.space/poster/medium/${item.id}/img` : '');
+  const url = safeImageUrl(item.poster);
+  if (url) return sharper(url, 'poster');
+  return /^tt\d{6,10}$/.test(item.id || '') ? `https://images.metahub.space/poster/large/${item.id}/img` : '';
 }
 
 export function backdropUrl(item) {
   if (!item) return '';
-  return safeImageUrl(item.background) || (/^tt\d{6,10}$/.test(item.id || '') ? `https://images.metahub.space/background/medium/${item.id}/img` : '');
+  const url = safeImageUrl(item.background);
+  if (url) return sharper(url, 'background');
+  return /^tt\d{6,10}$/.test(item.id || '') ? `https://images.metahub.space/background/large/${item.id}/img` : '';
 }
 
 export function initials(name) {
@@ -74,7 +81,7 @@ export function cardHTML(item, options = {}) {
   const safeRating = Number.isFinite(rating) && rating > 0 && rating <= 10 ? rating : 0;
   const candidateHref = options.href || detailHref(item);
   const href = typeof candidateHref === 'string' && candidateHref.startsWith('#/') ? candidateHref : detailHref(item);
-  const badge = options.badge || typeLabel(item.type);
+  const badge = options.badge || (options.showType ? typeLabel(item.type) : '');
 
   return `
     <article class="card-wrap${options.landscape ? ' card-landscape' : ''}">
@@ -82,8 +89,8 @@ export function cardHTML(item, options = {}) {
         <div class="card-poster">
           ${image ? `<img src="${esc(image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-remove-on-error />` : ''}
           <div class="card-fallback" aria-hidden="true"><span>${esc(initials(item.name))}</span></div>
-          <span class="card-type">${esc(badge)}</span>
-          ${safeRating ? `<span class="card-rating">★ ${safeRating.toFixed(1)}</span>` : ''}
+          ${badge ? `<span class="card-type">${esc(badge)}</span>` : ''}
+          ${safeRating ? `<span class="card-rating"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2 2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.2 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8Z"/></svg>${safeRating.toFixed(1)}</span>` : ''}
           <div class="card-hover" aria-hidden="true"><span class="play-badge">▶</span></div>
         </div>
         <div class="card-body">

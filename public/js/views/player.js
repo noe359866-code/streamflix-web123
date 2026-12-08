@@ -1,6 +1,6 @@
 import { getMeta } from '../api.js';
 import { getProviders, buildUrl, isProviderCompatible } from '../providers.js';
-import { getPrefs, saveContinueWatching } from '../store.js';
+import { getPrefs, saveContinueWatching, getContinueWatching, getFavorites } from '../store.js';
 import { esc, emptyHTML, detailHref, yearOf } from '../ui.js';
 import { createEmbedController } from '../embed-controller.js';
 import { validImdb, validEpisode, renderNotFound } from './shared.js';
@@ -24,6 +24,10 @@ export async function renderPlayer(context, type, id, season = 1, episode = 1, s
   catch { signal.throwIfAborted(); }
   if (!isCurrent()) return;
 
+  // Si Cinemeta falla, reutiliza el título ya guardado en el perfil antes de mostrar el ID.
+  const saved = [...getContinueWatching(), ...getFavorites()].find((entry) => entry.id === id && entry.type === type);
+  const title = item?.name || saved?.name || 'Título sin datos';
+
   const providers = getProviders().filter(provider => isProviderCompatible(provider, { id, tmdbId: item?.tmdbId }, type));
   if (!providers.length) {
     view.innerHTML = emptyHTML(
@@ -40,14 +44,14 @@ export async function renderPlayer(context, type, id, season = 1, episode = 1, s
   const isSeries = type === 'series';
   const episodes = isSeries ? (item?.videos || []).filter(video => validEpisode(Number(video.season)) && validEpisode(Number(video.episode))) : [];
   const currentEpisode = episodes.find(video => Number(video.season) === season && Number(video.episode) === episode);
-  document.title = `${item?.name || id} · Reproductor — StreamFlix`;
+  document.title = `${title} · Reproductor — StreamFlix`;
 
   view.innerHTML = `
     <div class="player">
       <div class="player-top">
         <div class="player-title">
           <a class="back-link" href="${detailHref({ type, id })}">← Volver a la ficha</a>
-          <h1>${esc(item?.name || id)} ${isSeries ? `<span class="muted">· T${season} · E${episode}</span>` : ''}</h1>
+          <h1>${esc(title)} ${isSeries ? `<span class="muted">· T${season} · E${episode}</span>` : ''}</h1>
           ${currentEpisode ? `<p>${esc(currentEpisode.name || '')}</p>` : ''}
         </div>
         <div class="player-top-actions">
@@ -70,7 +74,7 @@ export async function renderPlayer(context, type, id, season = 1, episode = 1, s
       <div id="player-episodes"></div>
     </div>`;
 
-  saveContinueWatching({ id, type, name: item?.name || id, poster: item?.poster || '', year: item ? yearOf(item) : '', rating: item?.rating || 0, genres: item?.genres || [], season, episode });
+  saveContinueWatching({ id, type, name: title, poster: item?.poster || saved?.poster || '', year: item ? yearOf(item) : (saved?.year || ''), rating: item?.rating || saved?.rating || 0, genres: item?.genres || saved?.genres || [], season, episode });
   bindPlayerControls(context, { type, id, season, episode, item, episodes, providers, selected });
 }
 

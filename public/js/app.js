@@ -40,13 +40,23 @@ const router = createRouter({
   resolve,
   onNavigate({ parts }) {
     closeModal();
-    setActiveNav(parts[0] || '');
+    setActiveNav(parts[0] === 'ver' ? parts[1] : (parts[0] || ''));
+    const isHome = parts.length === 0;
+    const isDetail = ['pelicula', 'serie', 'ver'].includes(parts[0]);
+    document.body.classList.toggle('route-home', isHome);
+    document.body.classList.toggle('route-detail', isDetail && !isHome);
     window.scrollTo(0, 0);
   }
 });
 
 bindSearch();
 initCinema();
+
+// La barra superior se vuelve sólida al abandonar la cabecera del héroe.
+const topbar = document.getElementById('topbar');
+const syncTopbar = () => topbar?.classList.toggle('scrolled', window.scrollY > 24);
+window.addEventListener('scroll', syncTopbar, { passive: true });
+syncTopbar();
 bindTVNavigation();
 updateProfileButton();
 document.getElementById('profile-btn')?.addEventListener('click', () => openProfiles({ refresh: router.navigate }));

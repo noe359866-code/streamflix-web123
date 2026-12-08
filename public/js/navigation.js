@@ -1,7 +1,7 @@
 // Navegación y teclado, sin renderizado ni llamadas de red.
 
 export function setActiveNav(key) {
-  const map = { pelicula: 'peliculas', serie: 'series' };
+  const map = { pelicula: 'peliculas', serie: 'series', movie: 'peliculas', series: 'series' };
   const active = map[key] || key || 'home';
   document.querySelectorAll('[data-nav]').forEach((link) => {
     link.classList.toggle('active', link.dataset.nav === active);
@@ -21,6 +21,11 @@ export function bindSearch() {
     if (!query) return;
     location.hash = `#/buscar?q=${encodeURIComponent(query)}`;
     input.blur();
+  });
+
+  // La píldora se despliega con :focus-within; Escape cierra la búsqueda.
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') input.blur();
   });
 
   window.addEventListener('hashchange', syncSearchInput);
