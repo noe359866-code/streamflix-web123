@@ -199,6 +199,8 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     assert.equal(debridDom.window.document.querySelector('[name="debrid-enabled"][value="torbox"]').checked, true);
     assert.equal(debridDom.window.document.querySelector('[name="debrid-key"][data-service="torbox"]').value, 'clave-ui-torbox');
     assert.equal(debridDom.window.document.querySelector('#url').textContent, document.querySelector('#url').textContent);
+    // Con claves debrid, el token sale de la barra de direcciones tras restaurarlo.
+    assert.equal(debridDom.window.location.pathname, '/configure');
     debridDom.window.close(); debridDom = null;
 
     // Máximo 3 servicios: con 4 activos el enlace se bloquea hasta quitar uno.

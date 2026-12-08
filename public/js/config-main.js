@@ -142,6 +142,13 @@
           limit.value = String(config.limit);
         }
         window.torrentProRestoredConfiguration = true;
+        // Con claves debrid restauradas, el token sale de la barra de direcciones:
+        // la página conserva los valores en los campos y el enlace generado, pero la
+        // clave deja de quedar en historial, capturas y referrers. Recargar la página
+        // ya no restaurará esta configuración.
+        if (Array.isArray(config.debrid) && config.debrid.some(entry => entry && typeof entry.k === 'string' && entry.k.trim())) {
+          try { history.replaceState(null, '', '/configure'); } catch { /* sin History API usable */ }
+        }
       } catch {
         loadError = 'No se pudo leer la configuración anterior; se muestran los valores predeterminados.';
       }

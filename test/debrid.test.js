@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseConfig } from '../addon/config.js';
 import { sources } from '../addon/sources.js';
-import { DEBRID_ADAPTERS, DEBRID_SERVICES, enhanceStreamsWithDebrid, pickDebridFile } from '../addon/debrid.js';
+import { DEBRID_ADAPTERS, DEBRID_SERVICES, enhanceStreamsWithDebrid, pickDebridFile, resetDebridUsageLimiter } from '../addon/debrid.js';
+import { handleApiRequest } from '../addon/http.js';
 
 const HASH_A = 'a'.repeat(40);
 const HASH_B = 'b'.repeat(40);
@@ -84,6 +85,16 @@ test('parseConfig: acepta debrid [{s,k}] y rechaza duplicados, desconocidos, >3 
   assert.equal(parseConfig(encode({ ...base, debrid: [{ s: 'inventado', k: KEY }] }), {}), null);
   assert.equal(parseConfig(encode({ ...base, debrid: [{ s: 'torbox', k: '  ' }] }), {}), null);
   assert.equal(parseConfig(encode({ ...base, debrid: [{ s: 'torbox' }] }), {}), null);
+  // Formato estricto: sin espacios internos ni controles; Seedr/PikPak exigen usuario:contraseña.
+  assert.equal(parseConfig(encode({ ...base, debrid: [{ s: 'torbox', k: 'clave con espacios' }] }), {}), null);
+  assert.equal(parseConfig(encode({ ...base, debrid: [{ s: 'torbox', k: 'clave\tcon\tcontroles' }] }), {}), null);
+  assert.equal(parseConfig(encode({ ...base, debrid: [{ s: 'seedr', k: 'sin-dos-puntos' }] }), {}), null);
+  assert.equal(parseConfig(encode({ ...base, debrid: [{ s: 'seedr', k: ':solo-contrasena' }] }), {}), null);
+  assert.equal(parseConfig(encode({ ...base, debrid: [{ s: 'pikpak', k: 'solo-usuario:' }] }), {}), null);
+  assert.deepEqual(
+    parseConfig(encode({ ...base, debrid: [{ s: 'seedr', k: 'user@example.com:pass:con:puntos' }] }), {}).debrid,
+    [{ service: 'seedr', apiKey: 'user@example.com:pass:con:puntos' }]
+  );
   assert.equal(parseConfig(encode({
     ...base,
     debrid: [
@@ -422,4 +433,94 @@ test('integración en sources(): el enlace debrid encabeza los torrents y la mar
   assert.ok(torrent);
   assert.match(torrent.title, /\[TB\+\]/);
   assert.ok(!JSON.stringify(result).includes(KEY));
+});
+
+test('límite por credencial: tras 30 mejoras/minuto ese servicio deja de llamarse y se anota RATE_LIMITED', async () => {
+  resetDebridUsageLimiter();
+  const fetcher = mockFetcher(torboxHandler({ cached: [] }));
+  const uniqueKey = 'clave-solo-para-el-limite';
+  let lastDiagnostics = {};
+  for (let i = 0; i < 31; i++) {
+    lastDiagnostics = {};
+    await enhanceStreamsWithDebrid({
+      streams: [torrentStream(HASH_A)],
+      candidates: [{ hash: HASH_A, name: 'Example 2020 1080p.mkv', size: 2000 }],
+      debrid: [{ service: 'torbox', apiKey: uniqueKey }],
+      fetcher,
+      diagnostics: lastDiagnostics
+    });
+  }
+  assert.deepEqual(lastDiagnostics.debrid.torbox, { error: 'RATE_LIMITED' });
+  const callsAfterLimit = fetcher.calls.length;
+  await enhanceStreamsWithDebrid({
+    streams: [torrentStream(HASH_A)],
+    candidates: [{ hash: HASH_A, name: 'Example 2020 1080p.mkv', size: 2000 }],
+    debrid: [{ service: 'torbox', apiKey: uniqueKey }],
+    fetcher
+  });
+  assert.equal(fetcher.calls.length, callsAfterLimit, 'superado el límite no debe llamarse al servicio');
+  resetDebridUsageLimiter();
+});
+
+test('defensa en profundidad: más de 3 servicios o duplicados en la llamada directa se recortan a 3', async () => {
+  resetDebridUsageLimiter();
+  const fetcher = mockFetcher(() => jsonResponse({ success: false, error: 'unauthorized' }, 401));
+  const diagnostics = {};
+  const result = await enhanceStreamsWithDebrid({
+    streams: [torrentStream(HASH_A)],
+    candidates: [{ hash: HASH_A, name: 'Example 2020 1080p.mkv', size: 2000 }],
+    debrid: [
+      { service: 'torbox', apiKey: 'k-torbox' },
+      { service: 'torbox', apiKey: 'k-torbox-repetida' },
+      { service: 'premiumize', apiKey: 'k-premiumize' },
+      { service: 'realdebrid', apiKey: 'k-real' },
+      { service: 'alldebrid', apiKey: 'k-all' },
+      { service: 'offcloud', apiKey: 'k-off' }
+    ],
+    fetcher,
+    diagnostics
+  });
+  assert.equal(result.length, 1);
+  assert.deepEqual(Object.keys(diagnostics.debrid).sort(), ['premiumize', 'realdebrid', 'torbox']);
+  resetDebridUsageLimiter();
+});
+
+test('HTTP: los streams con debrid configurado se sirven no-store y sin la clave en el cuerpo', async () => {
+  resetDebridUsageLimiter();
+  const fetcher = mockFetcher((url, options) => {
+    if (url.includes('cinemeta')) return jsonResponse({ meta: { name: 'Example', year: 2020 } });
+    if (url.includes('api.knaben.org')) {
+      return jsonResponse({
+        hits: [{
+          title: 'Example 2020 1080p Latino', hash: HASH_A,
+          magnetUrl: `magnet:?xt=urn:btih:${HASH_A}`, bytes: 2000, liveSeeders: 7
+        }]
+      });
+    }
+    if (url.includes('torbox.app')) return torboxHandler()(url, options);
+    // El resto de fuentes responde vacío válido para que la respuesta no sea «degradada»:
+    // así el no-store solo puede venir de la configuración debrid.
+    return jsonResponse({ hits: [], results: [], torrents: [], data: [], response: [] });
+  });
+  const base = { qualities: ['2160p', '1080p', '720p', 'other'], languages: ['latino'], sort: 'seeders', limit: 50, region: 'NI', languageVersion: 2 };
+  const encode = config => Buffer.from(JSON.stringify(config)).toString('base64url');
+  async function request(path) {
+    const res = { writeHead(status, headers) { this.status = status; this.headers = headers; }, end(body) { this.body = body; } };
+    await handleApiRequest({ url: path, method: 'GET', headers: { host: 'example.test' } }, res, fetcher);
+    return res;
+  }
+
+  const plain = await request(`/${encode(base)}/stream/movie/tt1234567.json`);
+  assert.equal(plain.status, 200);
+  // Sin debrid no afirmamos s-maxage aquí: con 46 fuentes simuladas la respuesta puede salir
+  // degradada (no-store) por otras fuentes. Lo que sí garantiza el código con debrid es
+  // no-store siempre, aunque ninguna fuente falle (ver createStreamResponse en http.js).
+
+  const withDebrid = await request(`/${encode({ ...base, debrid: [{ s: 'torbox', k: KEY }] })}/stream/movie/tt1234567.json`);
+  assert.equal(withDebrid.status, 200);
+  assert.equal(withDebrid.headers['Cache-Control'], 'no-store');
+  const body = JSON.parse(withDebrid.body);
+  assert.ok(body.streams.some(stream => stream.url === 'https://cdn.torbox.example/movie.mkv?tok=abc'));
+  assert.ok(!withDebrid.body.includes(KEY));
+  resetDebridUsageLimiter();
 });

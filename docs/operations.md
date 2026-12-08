@@ -135,13 +135,18 @@ entrando por la categoría `stream` del rate limiting de entrada. Sus
 llamadas a los servicios salen por el scheduler de transporte compartido
 (24 operaciones simultáneas por proceso, máx. 4 por origen, cola de 256)
 y están acotadas por el plazo de 15 s de la mejora en `sources.js` y el
-timeout de transporte de 8 s por petición. Los fallos de un servicio
-debrid no emiten eventos de auditoría de seguridad ni aparecen en
-`/api/metrics`: quedan en el `diagnostics` interno de la petición (solo
-códigos de error genéricos, nunca claves) y degradan a los streams
-torrent sin tocar. No hay variables de entorno de debrid: la credencial
-la aporta cada usuario en su token de instalación, así que no se
-configura en el servidor (a diferencia de `TORZNAB_URL`).
+timeout de transporte de 8 s por petición. Además, cada credencial tiene
+su propio límite de 30 mejoras por minuto y servicio (ventana deslizante
+por instancia, indexada por SHA-256 de la credencial; al superarlo, ese
+servicio se salta con `RATE_LIMITED` en el diagnóstico interno). Las
+respuestas `/stream` de configuraciones con debrid se sirven `no-store`
+(sin caché CDN ni en memoria) y su clave de caché en memoria es un hash
+del token. Los fallos de un servicio debrid no emiten eventos de auditoría
+de seguridad ni aparecen en `/api/metrics`: quedan en el `diagnostics`
+interno de la petición (solo códigos de error genéricos, nunca claves) y
+degradan a los streams torrent sin tocar. No hay variables de entorno de
+debrid: la credencial la aporta cada usuario en su token de instalación,
+así que no se configura en el servidor (a diferencia de `TORZNAB_URL`).
 
 ## Variables de entorno nuevas
 

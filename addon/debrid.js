@@ -41,6 +41,50 @@ export const DEBRID_SERVICES = [
 export const DEBRID_SERVICE_IDS = new Set(DEBRID_SERVICES.map(service => service.id));
 export const MAX_DEBRID_SERVICES = 3;
 export const MAX_DEBRID_RESOLVES_PER_SERVICE = 3;
+/** Mejoras por credencial y servicio en ventana deslizante: protege la cuota de la cuenta si el enlace se comparte o abusa. */
+export const MAX_DEBRID_ENHANCEMENTS_PER_MINUTE = 30;
+const DEBRID_USAGE_WINDOW_MS = 60_000;
+const DEBRID_USAGE_MAX_KEYS = 1000;
+
+const debridUsageByCredential = new Map();
+
+function debridUsageExceeded(serviceId, apiKey) {
+  const now = Date.now();
+  const key = createHash('sha256').update(`${serviceId}:${apiKey}`).digest('hex');
+  let stamps = debridUsageByCredential.get(key);
+  if (!stamps) {
+    if (debridUsageByCredential.size >= DEBRID_USAGE_MAX_KEYS) debridUsageByCredential.delete(debridUsageByCredential.keys().next().value);
+    stamps = [];
+    debridUsageByCredential.set(key, stamps);
+  }
+  while (stamps.length && stamps[0] <= now - DEBRID_USAGE_WINDOW_MS) stamps.shift();
+  if (stamps.length >= MAX_DEBRID_ENHANCEMENTS_PER_MINUTE) return true;
+  stamps.push(now);
+  return false;
+}
+
+/** Solo para pruebas: limpia el limitador por credencial del proceso. */
+export function resetDebridUsageLimiter() {
+  debridUsageByCredential.clear();
+}
+
+/**
+ * Formato mínimo de una credencial debrid: 1–512 caracteres tras recortar,
+ * sin espacios ni caracteres de control. Seedr y PikPak usan
+ * `usuario:contraseña` (ambas partes no vacías; la contraseña puede contener
+ * dos puntos). Lo aplican tanto el token como la mejora, en defensa en profundidad.
+ */
+export function isValidDebridCredential(serviceId, apiKey) {
+  if (!DEBRID_SERVICE_IDS.has(serviceId) || typeof apiKey !== 'string') return false;
+  const credential = apiKey.trim();
+  if (!credential || credential.length > 512 || /[\s\u0000-\u001f\u007f]/.test(credential)) return false;
+  const service = DEBRID_SERVICES.find(candidate => candidate.id === serviceId);
+  if (service.credential === 'emailPassword' || service.credential === 'usernamePassword') {
+    const separator = credential.indexOf(':');
+    if (separator <= 0 || separator === credential.length - 1) return false;
+  }
+  return true;
+}
 
 const VIDEO_EXT = /\.(mkv|mp4|avi|mov|webm|m4v|mpg|mpeg|ts|m2ts|wmv|flv|3gp|ogv)$/i;
 const isVideoName = name => VIDEO_EXT.test(String(name || ''));
@@ -504,6 +548,11 @@ async function pikpakLogin(fetcher, credential) {
     userId: data.sub || data.user_id || '',
     expiresAt: Date.now() + (Number(data.expires_in) || 3600) * 1000
   };
+  // Acotar la memoria: primero caducadas, luego las más antiguas.
+  for (const [key, value] of pikpakTokenCache) {
+    if (value.expiresAt <= Date.now()) pikpakTokenCache.delete(key);
+  }
+  while (pikpakTokenCache.size >= 100) pikpakTokenCache.delete(pikpakTokenCache.keys().next().value);
   pikpakTokenCache.set(cacheKey, session);
   return { ...session, deviceId };
 }
@@ -583,7 +632,15 @@ export function candidateInfoByHash(candidates) {
  */
 export async function enhanceStreamsWithDebrid({ streams, candidates, debrid, fetcher, diagnostics } = {}) {
   const list = Array.isArray(streams) ? streams : [];
-  const entries = (Array.isArray(debrid) ? debrid : []).filter(entry => entry && DEBRID_ADAPTERS[entry.service] && typeof entry.apiKey === 'string' && entry.apiKey);
+  // Defensa en profundidad: aunque la configuración llegue por otra vía, máx. 3 servicios,
+  // sin duplicados y solo con credenciales de formato válido.
+  const seenServices = new Set();
+  const entries = (Array.isArray(debrid) ? debrid : []).filter(entry => {
+    if (!entry || !DEBRID_ADAPTERS[entry.service] || seenServices.has(entry.service)) return false;
+    if (!isValidDebridCredential(entry.service, entry.apiKey)) return false;
+    seenServices.add(entry.service);
+    return true;
+  }).slice(0, MAX_DEBRID_SERVICES);
   if (!list.length || !entries.length) return list;
   const infoByHash = candidateInfoByHash(candidates);
   const hashes = [...new Set(list.map(stream => stream?.infoHash).filter(Boolean))];
@@ -593,6 +650,12 @@ export async function enhanceStreamsWithDebrid({ streams, candidates, debrid, fe
     const adapter = DEBRID_ADAPTERS[entry.service];
     const service = DEBRID_SERVICES.find(candidate => candidate.id === entry.service);
     try {
+      if (debridUsageExceeded(entry.service, entry.apiKey)) {
+        if (diagnostics && typeof diagnostics === 'object') {
+          (diagnostics.debrid ||= {})[entry.service] = { error: 'RATE_LIMITED' };
+        }
+        return { service, resolved: [], cachedSet: new Set() };
+      }
       const cached = adapter.checkCached ? await adapter.checkCached(hashes, entry.apiKey, fetcher) : new Set();
       const toResolve = list.filter(stream => !adapter.checkCached || cached.has(stream.infoHash)).slice(0, MAX_DEBRID_RESOLVES_PER_SERVICE);
       const settled = await Promise.allSettled(toResolve.map(async stream => {

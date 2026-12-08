@@ -492,7 +492,13 @@ export async function handleApiRequest(req, res, fetcher = fetch, options = {}) 
 
     let id;
     try { id = decodeURIComponent(rawId); } catch { id = ''; }
-    const cacheKey = `${token || 'default'}\n${type}\n${id}`;
+    // Con debrid, el token contiene claves de la cuenta: la clave de caché en memoria es un
+    // hash (nunca el token en claro) y la respuesta no se cachea ni en memoria ni en el CDN,
+    // porque puede contener URLs firmadas de corta vida ligadas a esa cuenta.
+    const hasDebrid = Array.isArray(config?.debrid) && config.debrid.length > 0;
+    const cacheKey = hasDebrid && token
+      ? `debrid:${createHash('sha256').update(token).digest('hex')}\n${type}\n${id}`
+      : `${token || 'default'}\n${type}\n${id}`;
     const createStreamResponse = async () => {
       const diagnostics = { errors: [] };
       let streams;
@@ -515,13 +521,13 @@ export async function handleApiRequest(req, res, fetcher = fetch, options = {}) 
           : streams
       });
       const hasResults = streams.length > 0;
-      if (!hasResults) return degraded
+      if (!hasResults) return degraded || hasDebrid
         ? { body, ttlMs: 0, cacheControl: 'no-store' }
         : { body, ttlMs: EMPTY_STREAM_CACHE_TTL_MS, cacheControl: EMPTY_STREAM_CACHE_CONTROL };
       return {
         body,
-        ttlMs: degraded ? 0 : STREAM_CACHE_TTL_MS,
-        cacheControl: degraded ? 'no-store' : STREAM_CACHE_CONTROL
+        ttlMs: degraded || hasDebrid ? 0 : STREAM_CACHE_TTL_MS,
+        cacheControl: degraded || hasDebrid ? 'no-store' : STREAM_CACHE_CONTROL
       };
     };
 

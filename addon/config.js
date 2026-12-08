@@ -1,6 +1,6 @@
 import { isValidStreamStyle } from './presentation.js';
 import { cinemetaCatalogs } from './catalog.js';
-import { DEBRID_SERVICE_IDS, MAX_DEBRID_SERVICES } from './debrid.js';
+import { DEBRID_SERVICE_IDS, MAX_DEBRID_SERVICES, isValidDebridCredential } from './debrid.js';
 
 export const manifest = {
   id: 'org.streamflix.torrents', version: '1.9.2', name: 'Torrent Pro',
@@ -66,7 +66,7 @@ export function parseConfig(token, env = process.env) {
       const seen = new Set();
       for (const entry of c.debrid) {
         if (!entry || typeof entry !== 'object' || Array.isArray(entry) || !DEBRID_SERVICE_IDS.has(entry.s) || seen.has(entry.s)) return null;
-        if (typeof entry.k !== 'string' || !entry.k.trim() || entry.k.length > 512) return null;
+        if (!isValidDebridCredential(entry.s, entry.k)) return null;
         seen.add(entry.s);
         debrid.push({ service: entry.s, apiKey: entry.k.trim() });
       }

@@ -26,7 +26,7 @@ export {
 } from './spanish.js';
 
 export { manifest, defaults, parseConfig, serverProviders, serverConfig } from './config.js';
-export { DEBRID_SERVICES, DEBRID_ADAPTERS, enhanceStreamsWithDebrid, pickDebridFile } from './debrid.js';
+export { DEBRID_SERVICES, DEBRID_ADAPTERS, enhanceStreamsWithDebrid, pickDebridFile, isValidDebridCredential, resetDebridUsageLimiter } from './debrid.js';
 export { LANGUAGE_BADGES, languagesOf } from './languages.js';
 export { parseNyaaRss, parseNyaaHtml } from './providers/nyaa.js';
 export { parseTokyoToshoRss, parseNekoBtTitle, parseAniRenaRss, parseAcgRipXml, animeReleaseMatches, anirenaCandidateTitle, parseAnimeToshoJson, parseSubsPleaseJson } from './providers/anime.js';

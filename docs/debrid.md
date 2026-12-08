@@ -47,6 +47,49 @@ servidor no acepta esa configuración. El token completo no puede superar
 muy largos que algunos clientes o proxies pueden rechazar por longitud de
 URL.
 
+## Seguridad
+
+Medidas que protegen tu clave y tu cuenta:
+
+- **Formato estricto:** la clave se recorta (sin espacios extremos) y no puede
+  contener espacios internos ni caracteres de control; Seedr y PikPak exigen
+  `usuario:contraseña` con ambas partes. Un token que no cumpla esto se
+  rechaza entero. La misma validación se aplica en la mejora, aunque la
+  configuración llegara por otra vía, junto con el tope de 3 servicios sin
+  duplicados.
+- **Límite por credencial:** cada servicio admite como máximo 30 mejoras por
+  minuto y credencial (ventana deslizante, por instancia). Si tu enlace se
+  comparte o se abusa de él, al superarse el límite ese servicio deja de
+  llamarse hasta que la ventana se libera (queda anotado como
+  `RATE_LIMITED` en el diagnóstico interno) y los torrents se entregan sin
+  tocar. Es un freno por instancia, no global: en serverless, varias
+  instancias calientes multiplican el límite efectivo, igual que el resto de
+  protecciones por proceso.
+- **Sin caché con debrid:** las respuestas `/stream` de una configuración con
+  servicios debrid se sirven `no-store`: ni el CDN ni la caché en memoria
+  guardan respuestas que pueden contener URLs firmadas de tu cuenta. La
+  clave de esa caché en memoria es además el SHA-256 del token, nunca el
+  token en claro. Sin debrid, la caché habitual de 15 minutos sigue igual.
+- **La página de configuración no filtra el token:** `/configure` no carga
+  analíticas de ningún tercero (la URL `/:token/configure` puede contener
+  tus claves), lleva `Referrer-Policy: no-referrer` y, si el enlace abierto
+  traía claves debrid, limpia el token de la barra de direcciones tras
+  leerlo. Ojo: por eso recargar esa página ya no restaurará los valores;
+  copia antes el enlace de instalación si lo necesitas.
+- **URLs de descarga:** solo se aceptan `http(s)` sin credenciales embebidas
+  ni usuario/contraseña en la URL, de hasta 8192 caracteres; y se descarta
+  cualquier URL que contenga literalmente tu clave (ver «Activación»).
+- **PikPak:** la caché de sesiones en memoria está acotada (máx. 100
+  sesiones, primero se purgan las caducadas).
+
+Lo que **no** puede evitar este diseño: el enlace de instalación lleva tu
+clave en claro (base64url, no cifrado) porque el servidor la necesita para
+llamar a tu servicio en cada búsqueda, y Stremio instala el addon desde esa
+URL. Quien tenga el enlace tiene la clave hasta que la regeneres en el
+servicio. El límite por credencial y el `no-store` reducen el daño de una
+filtración, pero no la sustituyen: si sospechas que tu enlace se compartió,
+regenera la clave.
+
 ## Servicios soportados
 
 Doce servicios, en el orden de la página de configuración:
@@ -135,7 +178,8 @@ exacto), nunca otro archivo de tu cuenta.
 ## Límites y notas
 
 - Máximo **3 servicios** por configuración (validado en la página y en el
-  servidor) y **3 enlaces resueltos por servicio** por búsqueda.
+  servidor) y **3 enlaces resueltos por servicio** por búsqueda. Además,
+  máximo 30 mejoras por minuto y credencial (ver «Seguridad»).
 - Los streams directos cuentan para el límite de resultados que elijas:
   se anteponen a los torrents y el total se recorta a tu límite, así que
   con un límite pequeño pueden desplazar torrents (y, si hay MP4 de
@@ -146,13 +190,11 @@ exacto), nunca otro archivo de tu cuenta.
 - Los enlaces directos caducan según cada servicio (p. ej. TorBox genera
   enlaces CDN válidos unas horas; con `redirect=true` se obtendría uno
   permanente, pero eso obligaría a redirigir al cliente a una URL con la
-  clave, y no se hace). En Vercel, además, la respuesta `/stream` puede
-  cachearse en el CDN hasta 15 minutos por URL (el token va en la ruta, así
-  que la caché es por configuración); en el servidor local, la caché en
-  memoria de respuestas aplica el mismo plazo por instancia. Un enlace
-  recién generado puede servirse desde esa caché, y si caduca antes en el
-  servicio, dejará de funcionar hasta que la caché expire o cambies un
-  ajuste.
+  clave, y no se hace). Con debrid configurado, la respuesta `/stream` se
+  sirve `no-store` (sin caché CDN ni en memoria; ver «Seguridad»), así que
+  cada búsqueda genera enlaces frescos en vez de reutilizar unos que
+  podrían haber caducado. Sin debrid, la caché habitual de 15 minutos sigue
+  aplicando.
 - Las peticiones al servicio salen desde el servidor: el servicio ve la IP
   del servidor (no la tuya) y registra en tu cuenta qué magnets se añaden
   o resuelven. TorBox recibe la clave también como parámetro `token` en su
@@ -180,8 +222,10 @@ exacto), nunca otro archivo de tu cuenta.
 elección de archivo, los flujos completos simulados de TorBox, Premiumize,
 Real-Debrid, AllDebrid, Seedr, PikPak y Put.io (incluido que Put.io nunca
 resuelve un archivo ajeno a la cuenta y que cualquier URL que contenga la
-clave configurada se descarta), el aislamiento ante fallos y la
-integración en `sources()`. Debrid-Link, OffCloud, EasyDebrid, Debrider y
+clave configurada se descarta), el formato estricto de credenciales, el
+límite por credencial (30/min), el recorte a 3 servicios sin duplicados, el
+`no-store` de las respuestas HTTP con debrid, el aislamiento ante fallos y
+la integración en `sources()`. Debrid-Link, OffCloud, EasyDebrid, Debrider y
 Torrin aún no tienen un flujo simulado dedicado: solo están cubiertos por
 el catálogo, la validación de configuración y la vía común de degradación
 ante fallos de `enhanceStreamsWithDebrid`.

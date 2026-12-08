@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0a0c14">
+  <meta name="referrer" content="no-referrer">
   <title>Configurar Torrent Pro</title>
   <link rel="icon" type="image/png" href="/images/torrent-pro-favicon.png">
   <style>
@@ -142,9 +143,8 @@
   <link rel="stylesheet" href="/css/config.css">
   <link rel="stylesheet" href="/css/config-cinema.css">
   <link rel="stylesheet" href="/css/config-experience.css">
-  <!-- Vercel Web Analytics para HTML estático: habilitar en el dashboard del proyecto. -->
-  <script src="/js/analytics-init.js"></script>
-  <script defer src="/_vercel/insights/script.js"></script>
+  <!-- Sin analíticas en esta página: la URL /:token/configure puede contener claves debrid
+       del usuario y no debe enviarse a ningún tercero. La SPA principal sí usa Web Analytics. -->
 </head>
 <body>
   <noscript><p>Activa JavaScript para configurar Torrent Pro. Enable JavaScript to configure Torrent Pro.</p></noscript>
