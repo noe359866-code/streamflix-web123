@@ -1407,6 +1407,8 @@ body:not(.route-home):not(.route-detail) .topbar {
 .detail-skel { height: 520px; border-radius: 16px; margin: 116px 0 34px; }
 .player-skel { aspect-ratio: 16 / 9; border-radius: 16px; }
 
+.view > .empty { margin-top: 108px; }
+
 .empty {
   display: grid;
   place-items: center;
@@ -1531,6 +1533,7 @@ body:not(.route-home):not(.route-detail) .topbar {
   body { padding-bottom: 68px; }
   .view { padding-bottom: 56px; }
   .page-head { padding-top: 92px; }
+  .view > .empty { margin-top: 86px; }
   .player { padding-top: 88px; }
   .breadcrumb { padding-top: 88px; }
   .detail-skel { margin-top: 92px; }
