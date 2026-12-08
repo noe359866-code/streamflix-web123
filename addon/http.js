@@ -1,5 +1,6 @@
+import ipaddr from 'ipaddr.js';
 import { fetchUpstream } from './request.js';
-import { classifyError, getRequestSignal, runWithRequestSignal, validStreamId, withDeadline } from './errors.js';
+import { classifyError, getRequestSignal, runWithRequestSignal, validStreamId, waitForAbort, withDeadline } from './errors.js';
 import { manifest, getStreams, parseConfig } from './index.js';
 import { DEFAULT_REGION, getPlatformCatalog, platformCatalogs, isValidRegion } from './platforms.js';
 import { cinemetaCatalogs, getCinemetaCatalog, isCinemetaCatalog } from './catalog.js';
@@ -97,6 +98,12 @@ export function createResponseCache({ maxEntries = 256, maxBytes = 8 * 1024 * 10
 
 const streamResponseCache = createResponseCache({ maxEntries: 512 });
 
+// El trabajo compartido no pertenece al primer cliente: su desconexión no debe
+// cancelar a los demás. Sigue teniendo un plazo propio y límites por proveedor.
+export function runSharedStreamTask(task, timeoutMs = 30_000) {
+  return runWithRequestSignal(AbortSignal.timeout(timeoutMs), task);
+}
+
 function firstHeader(value) {
   if (Array.isArray(value)) value = value[0];
   return typeof value === 'string' ? value.split(',')[0].trim() : '';
@@ -169,8 +176,34 @@ function clientAbortController(req, res) {
 }
 
 const inboundHits = new Map();
+
+// Solo aceptar X-Forwarded-For desde proxies expresamente configurados.
+// Se recorre la cadena desde el socket hacia el cliente, parando en el primer salto no confiable.
+export function inboundClientAddress(req, trustedCidrs = process.env.TRUSTED_PROXY_CIDRS || '') {
+  const parseAddress = value => {
+    try { return ipaddr.process(value); } catch { return null; }
+  };
+  const networks = String(trustedCidrs).split(',').map(value => {
+    try { return ipaddr.parseCIDR(value.trim()); } catch { return null; }
+  }).filter(Boolean);
+  const trusted = address => address && networks.some(([network, bits]) => address.kind() === network.kind() && address.match(network, bits));
+  const peer = parseAddress(req.socket?.remoteAddress || '');
+  if (!peer) return '';
+  let client = peer;
+  const forwarded = req.headers?.['x-forwarded-for'];
+  if (!trusted(client) || typeof forwarded !== 'string' || forwarded.length > 4096) return client.toString();
+  const chain = forwarded.split(',');
+  if (chain.length > 32) return client.toString();
+  for (let i = chain.length - 1; i >= 0 && trusted(client); i--) {
+    const previous = parseAddress(chain[i].trim());
+    if (!previous) return peer.toString();
+    client = previous;
+  }
+  return client.toString();
+}
+
 function allowInbound(req) {
-  const ip = firstHeader(req.headers?.['x-forwarded-for']) || req.socket?.remoteAddress || '';
+  const ip = inboundClientAddress(req);
   if (!ip || !req.socket) return true;
   const now = Date.now();
   const windowMs = 10_000;
@@ -350,10 +383,8 @@ export async function handleApiRequest(req, res, fetcher = fetch) {
         return { status: safe.status, body: JSON.stringify({ streams: [], error: safe.message, code: safe.code }), ttlMs: 0, cacheControl: 'no-store' };
       }
       const degraded = diagnostics.errors.length > 0;
-      // Un vacío con fuentes caídas se entrega como 200 vacío cacheable 1 min. Antes era 503 y
-      // Stremio lo mostraba como error/reintento; ahora se comporta como «sin resultados» y un
-      // reintento a los segundos vuelve a consultar todas las fuentes. Si TODAS las fuentes
-      // fallaron (nadie respondió con éxito) sí es un fallo real y se mantiene el 503/504.
+      // Un vacío parcial sigue siendo compatible con clientes que no manejan errores,
+      // pero no se cachea: una fuente caída puede recuperarse en el siguiente intento.
       const successful = diagnostics.successes ?? 0;
       if (!streams.length && degraded && !successful) {
         const timedOut = diagnostics.errors.some(error => error.code === 'UPSTREAM_TIMEOUT');
@@ -365,7 +396,9 @@ export async function handleApiRequest(req, res, fetcher = fetch) {
           : streams
       });
       const hasResults = streams.length > 0;
-      if (!hasResults) return { body, ttlMs: EMPTY_STREAM_CACHE_TTL_MS, cacheControl: EMPTY_STREAM_CACHE_CONTROL };
+      if (!hasResults) return degraded
+        ? { body, ttlMs: 0, cacheControl: 'no-store' }
+        : { body, ttlMs: EMPTY_STREAM_CACHE_TTL_MS, cacheControl: EMPTY_STREAM_CACHE_CONTROL };
       return {
         body,
         ttlMs: degraded ? 0 : STREAM_CACHE_TTL_MS,
@@ -375,9 +408,16 @@ export async function handleApiRequest(req, res, fetcher = fetch) {
 
     // Custom fetchers are used by tests and integrations; only the real production fetch
     // uses the shared module cache so mock responses cannot leak between tests.
-    const streamResponse = fetcher === fetch
-      ? await streamResponseCache.get(cacheKey, createStreamResponse)
-      : await createStreamResponse();
+    let streamResponse;
+    try {
+      streamResponse = fetcher === fetch
+        ? await waitForAbort(streamResponseCache.get(cacheKey, () => runSharedStreamTask(createStreamResponse)), getRequestSignal())
+        : await createStreamResponse();
+    } catch (error) {
+      if (getRequestSignal()?.aborted) return true;
+      throw error;
+    }
+    if (getRequestSignal()?.aborted) return true;
     res.writeHead(streamResponse.status || 200, { ...headers, 'Cache-Control': streamResponse.cacheControl, ...(streamResponse.status ? { 'Retry-After': '15' } : {}) });
     res.end(method === 'HEAD' ? undefined : streamResponse.body);
     return true;
@@ -431,11 +471,11 @@ export async function handleApiRequest(req, res, fetcher = fetch) {
         headers: { Accept: 'application/json' },
         signal: AbortSignal.timeout(8000)
       });
+      if (!upstream.ok) throw new Error(`HTTP ${upstream.status}`);
       const body = await upstream.text();
-      res.writeHead(upstream.status, {
-        ...baseHeaders,
-        'Cache-Control': upstream.ok ? CINEMETA_PROXY_CACHE_CONTROL : 'no-store'
-      });
+      const parsed = JSON.parse(body);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new SyntaxError('Respuesta de catálogo inválida');
+      res.writeHead(200, { ...baseHeaders, 'Cache-Control': CINEMETA_PROXY_CACHE_CONTROL });
       res.end(method === 'HEAD' ? undefined : body);
     } catch (error) {
       const safe = classifyError(error);

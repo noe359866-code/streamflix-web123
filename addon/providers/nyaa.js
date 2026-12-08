@@ -1,3 +1,4 @@
+import { feedItems } from '../feed.js';
 import { sourceUnavailable, checkCancellation } from '../provider-support.js';
 import { PUBLIC_TRACKERS, decodeXml, hashOf, htmlText, magnetUri, parseSize, text, urlWith, xmlNamespacedText, xmlText } from '../common.js';
 import { endpoints, UPSTREAM_COOLDOWN_MS, isAntiBotChallenge } from './support.js';
@@ -19,9 +20,8 @@ function nyaaMagnet(hash, name) {
   return magnetUri(hash, name, NYAA_TRACKERS);
 }
 export function parseNyaaRss(xml) {
-  if (!/<rss\b/i.test(xml)) throw new Error('Respuesta no RSS');
   const items = [];
-  for (const [, block] of String(xml).matchAll(/<item\b[^>]*>([\s\S]*?)<\/item\s*>/gi)) {
+  for (const block of feedItems(xml)) {
     const categoryId = xmlNamespacedText(block, 'categoryId');
     const category = xmlNamespacedText(block, 'category');
     if (!nyaaCategoryAllowed(categoryId, category)) continue;

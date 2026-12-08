@@ -19,6 +19,9 @@ test('buscar → ficha → reproductor: cambio de servidor, recarga, offline y l
   assert.equal(view.querySelector('h1').textContent, item.name);
   assert.match(view.textContent, /no disponibilidad confirmada/);
   view.querySelector('.detail-actions a').click();
+  await waitFor(() => view.querySelector('#load-provider'));
+  assert.equal(view.querySelector('#player-iframe'), null);
+  view.querySelector('#load-provider').click();
   await waitFor(() => view.querySelector('#player-iframe'));
   assert.equal(getContinueWatching()[0].id, item.id);
   const frame = view.querySelector('#player-iframe');
@@ -26,6 +29,8 @@ test('buscar → ficha → reproductor: cambio de servidor, recarga, offline y l
   assert.equal(view.querySelector('#player-status').dataset.state, 'loaded-unverified');
   assert.match(view.querySelector('#player-status').textContent, /No podemos confirmar/);
   view.querySelector('#next-server').click();
+  assert.equal(view.querySelector('#player-iframe'), null);
+  view.querySelector('#load-provider').click();
   const changed = view.querySelector('#player-iframe');
   assert.notEqual(changed, frame);
   assert.match(changed.src, /embedwave/);

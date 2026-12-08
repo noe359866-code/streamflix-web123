@@ -121,7 +121,8 @@ test('vercel.json configura CDN estático en public/ y función única api/index
 test('las páginas HTML usan Web Analytics estático con el endpoint raíz de Vercel', async () => {
   for (const page of ['index.html', 'addon.html']) {
     const html = await readFile(path.join(PUBLIC_DIR, page), 'utf8');
-    assert.match(html, /window\.va = window\.va \|\| function/);
+    assert.match(html, /<script src="\/js\/analytics-init\.js"><\/script>/);
+    assert.match(await readFile(path.join(PUBLIC_DIR, 'js/analytics-init.js'), 'utf8'), /window\.va = window\.va \|\| function/);
     assert.match(html, /<script defer src="\/_vercel\/insights\/script\.js"><\/script>/);
     assert.doesNotMatch(html, /@vercel\/analytics\/next|<unique-path>/);
   }

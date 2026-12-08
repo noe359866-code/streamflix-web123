@@ -1,4 +1,6 @@
+import { episodeMatches } from './episodes.js';
 import { fetchUpstream } from './request.js';
+import { isPublicHttpUrl } from './destinations.js';
 export const PUBLIC_TRACKERS = [
   'udp://tracker.opentrackr.org:1337/announce',
   'udp://open.stealth.si:80/announce',
@@ -23,7 +25,7 @@ export function urlWith(base, params) {
 }
 
 export function hashOf(value) {
-  if (typeof value !== 'string') return null;
+  if (typeof value !== 'string' || value.length > 8192) return null;
   let hash = value.match(/^(?:[a-f\d]{40}|[a-z2-7]{32})$/i)?.[0];
   if (!hash && value.startsWith('magnet:?')) {
     try {
@@ -45,12 +47,14 @@ export function hashOf(value) {
 export function sanitizeTrackers(list) {
   const clean = [];
   const seen = new Set();
-  for (const tr of Array.isArray(list) ? list : []) {
+  for (const tr of Array.isArray(list) ? list.slice(0, 256) : []) {
     if (typeof tr !== 'string' || tr.length > 512 || seen.has(tr)) continue;
     try {
       const u = new URL(tr);
-      const validHost = u.hostname === 'localhost' || (u.hostname.includes('.') && /\.[a-z]{2,}$/i.test(u.hostname)) || /^\[?[a-f\d:.]+\]?$/i.test(u.hostname);
-      if (!['udp:', 'http:', 'https:'].includes(u.protocol) || !validHost || u.username || u.password) continue;
+      // Normalizar con URL HTTP también detecta IPv4 abreviadas, octales o hexadecimales.
+      // DNS puede cambiar después: el cliente torrent debe aplicar su propia política de red.
+      if (!['udp:', 'http:', 'https:'].includes(u.protocol) || u.username || u.password
+        || !isPublicHttpUrl(`http://${u.host}/`)) continue;
     } catch { continue; }
     seen.add(tr);
     clean.push(tr);
@@ -92,15 +96,9 @@ export function matches(title, name, type, season, episode, year) {
   const normalizedTitle = comparable(title);
   if (!normalizedTitle || !(` ${comparable(release)} `.includes(` ${normalizedTitle} `))) return false;
   if (type === 'series') {
-    const match = release.match(EPISODE_TAG);
-    if (!match) return false;
-    const matchSeason = Number(match[1] ?? match[3]);
-    const matchEpisode = Number(match[2] ?? match[4]);
-    // Sin fileIdx no se puede elegir el archivo: se rechazan packs multi-episodio
-    // (S01E02E03, S01E02-E03, S01E02.03, 1x02-1x03) para no reproducir el capítulo equivocado.
-    const tail = release.slice(match.index + match[0].length);
-    if (/^[\s._-]*E\d{1,3}(?!\d)/i.test(tail) || /^[\s._-]*(?:-|x)\s*E?\d{1,3}(?!\d)/i.test(tail) || /^\.\d{1,3}(?!\d)(?!p)/i.test(tail)) return false;
-    return matchSeason === season && matchEpisode === episode;
+    // Exigir etiqueta explícita y comprobar todas sus declaraciones: una segunda
+    // etiqueta o un rango ambiguo no puede seleccionarse sin un archivo verificado.
+    return EPISODE_TAG.test(release) && episodeMatches(release, season, episode);
   }
   if (/\bS\d{1,2}(?:[\s._-]*E\d{1,3})?\b/i.test(release)) return false;
   const years = release.match(/\b(?:19|20)\d{2}\b/g);

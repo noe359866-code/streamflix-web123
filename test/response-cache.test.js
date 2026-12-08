@@ -56,3 +56,28 @@ test('does not retain a response larger than the configured memory budget', asyn
   assert.equal(cache.size, 0);
   assert.equal(cache.bytes, 0);
 });
+
+test('la desconexión del primer cliente no cancela el trabajo compartido', async () => {
+  const { runSharedStreamTask } = await import('../addon/http.js');
+  const { runWithRequestSignal, getRequestSignal, waitForAbort } = await import('../addon/errors.js');
+  const cache = createResponseCache({ maxEntries: 8 });
+  const owner = new AbortController();
+  let finish, calls = 0, sharedSignal;
+  const task = () => runSharedStreamTask(async () => {
+    calls++;
+    sharedSignal = getRequestSignal();
+    await new Promise(resolve => { finish = resolve; });
+    sharedSignal.throwIfAborted();
+    return { body: '{"streams":[{"infoHash":"ok"}]}', ttlMs: 1000 };
+  });
+  const first = runWithRequestSignal(owner.signal, () => waitForAbort(cache.get('same', task), owner.signal));
+  const rejected = assert.rejects(first, { name: 'AbortError' });
+  await new Promise(resolve => setImmediate(resolve));
+  const second = cache.get('same', task);
+  owner.abort();
+  await rejected;
+  assert.equal(sharedSignal.aborted, false);
+  finish();
+  assert.match((await second).body, /infoHash/);
+  assert.equal(calls, 1);
+});

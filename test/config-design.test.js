@@ -4,9 +4,9 @@ import { readFile } from 'node:fs/promises';
 import { JSDOM } from 'jsdom';
 
 const scripts = {};
-for (const file of ['config-theme.js', 'config-i18n.js', 'config-platform.js', 'config-navigation.js']) scripts[file] = await readFile(new URL(`../public/js/${file}`, import.meta.url), 'utf8');
+for (const file of ['config-theme.js', 'config-i18n.js', 'config-main.js', 'config-platform.js', 'config-navigation.js']) scripts[file] = await readFile(new URL(`../public/js/${file}`, import.meta.url), 'utf8');
 let html = await readFile(new URL('../public/addon.html', import.meta.url), 'utf8');
-for (const file of ['config-theme.js', 'config-i18n.js', 'config-platform.js', 'config-navigation.js']) {
+for (const file of ['config-theme.js', 'config-i18n.js', 'config-main.js', 'config-platform.js', 'config-navigation.js']) {
   html = html.replace(`<script src="/js/${file}"></script>`, () => `<script>${scripts[file]}</script>`);
 }
 function setup() {
@@ -240,4 +240,42 @@ test('apoyo opcional abre Ko-fi de forma segura y se traduce sin modificar confi
     assert.match(link.textContent, /Buy me a coffee/);
     assert.equal(document.querySelector('#url').textContent, originalUrl);
   } finally { dom.window.close(); }
+});
+
+test('reconfigurar desde el manifiesto restaura ajustes y facilita volver a Stremio', () => {
+  const config = { region: 'NI', qualities: ['1080p'], languages: ['latino'], languageVersion: 2, sort: 'quality', limit: 20 };
+  const token = Buffer.from(JSON.stringify(config)).toString('base64url');
+  const dom = new JSDOM(html, { url: `https://example.com/${token}/configure`, runScripts: 'dangerously' });
+  try {
+    const { document, Event } = dom.window;
+    assert.equal(document.querySelector('#platform-gate').hidden, true);
+    assert.equal(document.querySelector('#configuration-content').hidden, false);
+    assert.equal(document.querySelector('[name="platform"]:checked').value, 'stremio');
+    assert.equal(document.querySelector('[name="languages"][value="latino"]').checked, true);
+    assert.equal(document.querySelector('[name="languages"][value="ingles"]').checked, false);
+    assert.equal(document.querySelector('#limit').value, '20');
+    assert.match(document.querySelector('#platform-instructions').textContent, /confirma la instalación/);
+    document.querySelector('#limit').value = '30';
+    document.querySelector('#limit').dispatchEvent(new Event('change', { bubbles: true }));
+    const newUrl = document.querySelector('#url').textContent;
+    assert.notEqual(newUrl, `https://example.com/${token}/manifest.json`);
+    assert.equal(document.querySelector('#install').href, newUrl.replace('https:', 'stremio:'));
+    assert.equal(JSON.parse(Buffer.from(new URL(newUrl).pathname.split('/')[1], 'base64url').toString()).limit, 30);
+    document.querySelector('#change-platform').click();
+    assert.equal(document.querySelector('#platform-gate').hidden, false);
+  } finally { dom.window.close(); }
+});
+
+test('al reconfigurar conserva la plataforma guardada y maneja el almacenamiento inaccesible', () => {
+  const token = Buffer.from(JSON.stringify({ qualities: ['720p'], languages: ['ingles'] })).toString('base64url');
+  for (const saved of ['nuvio', null]) {
+    const dom = new JSDOM(html, { url: `https://example.com/${token}/configure`, runScripts: 'dangerously', beforeParse(window) {
+      if (saved) window.localStorage.setItem('torrent-pro-platform', saved);
+      else Object.defineProperty(window, 'localStorage', { get() { throw Error('blocked'); } });
+    } });
+    try {
+      assert.equal(dom.window.document.querySelector('#configuration-content').hidden, false);
+      assert.equal(dom.window.document.querySelector('[name="platform"]:checked').value, saved || 'stremio');
+    } finally { dom.window.close(); }
+  }
 });

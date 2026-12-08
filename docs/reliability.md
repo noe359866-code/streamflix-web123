@@ -45,3 +45,14 @@ Antes de añadir funciones o fuentes, comprobar:
 - El smoke del transporte nativo contra un host de desarrollo permitido pasó usando la CA del sistema del sandbox; no se desactivó la verificación TLS.
 - No se consultaron las webs torrent en vivo ni se repitió una prueba visual Chromium para estos cambios de backend. La comprobación visual de la revisión anterior sigue siendo solo una prueba con respuestas controladas.
 - Pendientes destacados: HTTP legado de RuTracker.ru, contratos/HTML actuales, semántica audio/subtítulo de anime y carga multiinstancia. El workflow de auditoría externa es manual y advierte que puede leer metadatos `.torrent`, nunca vídeo.
+
+## Fiabilidad del protocolo de addons
+
+- Si una fuente falla y ninguna devuelve streams, pero otra respondió sin resultados, el addon conserva `200` con `{ streams: [] }` para los clientes y marca la respuesta `no-store`. Un vacío sin fallos sigue usando la caché corta. El cliente puede aplicar su propia caché independientemente.
+- Las respuestas idénticas en curso comparten trabajo por instancia: la desconexión de quien inició la búsqueda no cancela a los demás. El trabajo compartido tiene su propio límite de 30 segundos y límites por fuente; puede continuar brevemente aunque todos los clientes se desconecten.
+- Los resultados ambiguos con varias etiquetas de episodio se rechazan; entre duplicados de una serie se prefiere un `fileIdx` confirmado por el adaptador. Esto no verifica la disponibilidad, el contenido o la reproducción del archivo.
+- Las pruebas verifican el contrato HTTP del addon y usan respuestas controladas. No equivalen a pruebas en Stremio, AIOStreams, Nuvio, SkyStream o WuPlay reales; cada cliente puede interpretar el protocolo y los errores de forma distinta.
+
+## Idiomas
+
+Los filtros y etiquetas de audio emplean la misma detección, excluyen el título de la obra y procesan por separado el nombre y el campo de idioma del proveedor. Un bloque identificado solo como subtítulos no se considera audio. AniRena, ACG.RIP y AnimeGarden no infieren idiomas por ser anime ni por etiquetas de subtítulos: sin audio declarado se usa `unknown`. Los títulos y metadatos siguen siendo heurísticos y algunos proveedores pueden etiquetar mal o ambiguamente; no se inspeccionan las pistas reales y `unknown` puede ocultarse si el usuario no lo selecciona.

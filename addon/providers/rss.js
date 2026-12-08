@@ -1,10 +1,10 @@
+import { feedItems } from '../feed.js';
 import { PUBLIC_TRACKERS, decodeXml, hashOf, htmlText, magnetUri, parseSize, sanitizeTrackers, text, urlWith, xmlAttribute, xmlText } from '../common.js';
 import { endpoints, isAntiBotChallenge } from './support.js';
 
 export function parseBt4gRss(xml) {
-  if (!/<rss\b/i.test(xml)) throw new Error('Respuesta no RSS');
   const items = [];
-  for (const [, block] of String(xml).matchAll(/<item\b[^>]*>([\s\S]*?)<\/item\s*>/gi)) {
+  for (const block of feedItems(xml)) {
     const name = xmlText(block, 'title');
     const link = xmlText(block, 'link');
     const rawMagnet = /^magnet:\?/i.test(link) ? link : decodeXml(block.match(/magnet:\?[^\s"'<>]+/i)?.[0] || '');
@@ -36,9 +36,8 @@ export async function queryBt4g(fetcher, query) {
 }
 
 export function parseTorrentDownloadRss(xml) {
-  if (!/<rss\b/i.test(xml)) throw new Error('Respuesta no RSS');
   const items = [];
-  for (const [, block] of String(xml).matchAll(/<item\b[^>]*>([\s\S]*?)<\/item\s*>/gi)) {
+  for (const block of feedItems(xml)) {
     const name = xmlText(block, 'title');
     const description = htmlText(xmlText(block, 'description'));
     const link = xmlText(block, 'link') || xmlText(block, 'guid');
@@ -68,9 +67,8 @@ export async function queryTorrentDownload(fetcher, query) {
 }
 
 export function parseTorrentDownloadsRss(xml) {
-  if (!/<rss\b/i.test(xml)) throw new Error('Respuesta no RSS');
   const items = [];
-  for (const [, block] of String(xml).matchAll(/<item\b[^>]*>([\s\S]*?)<\/item\s*>/gi)) {
+  for (const block of feedItems(xml)) {
     const rawTitle = xmlText(block, 'title').replace(/^-\s+/, '').trim();
     const rawHash = xmlText(block, 'info_hash') || xmlText(block, 'infohash') || xmlText(block, 'hash');
     const rawMagnet = xmlText(block, 'magnetURI') || decodeXml(block.match(/magnet:\?[^\s"'<>]+/i)?.[0] || '');
@@ -101,9 +99,8 @@ export async function queryTorrentDownloads(fetcher, type, query) {
 
 const LIMETORRENTS_BLOCKED_CATEGORIES = /^(?:applications|games|music|e-books|books|audio)$/i;
 export function parseLimeTorrentsRss(xml) {
-  if (!/<rss\b/i.test(xml)) throw new Error('Respuesta no RSS');
   const items = [];
-  for (const [, block] of String(xml).matchAll(/<item\b[^>]*>([\s\S]*?)<\/item\s*>/gi)) {
+  for (const block of feedItems(xml)) {
     const category = xmlText(block, 'category').trim();
     if (category && LIMETORRENTS_BLOCKED_CATEGORIES.test(category)) continue;
     const name = xmlText(block, 'title');

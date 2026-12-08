@@ -45,7 +45,7 @@ export async function renderDetail(context, type, id) {
   view.innerHTML = `
     <section class="detail-hero">
       <div class="backdrop">
-        ${backdropUrl(item) ? `<img src="${esc(backdropUrl(item))}" alt="" referrerpolicy="no-referrer" onerror="this.remove()" />` : ''}
+        ${backdropUrl(item) ? `<img src="${esc(backdropUrl(item))}" alt="" referrerpolicy="no-referrer" data-remove-on-error />` : ''}
       </div>
       <div class="detail-inner">
         <div class="detail-poster">
@@ -225,7 +225,7 @@ function bindTrailer(root) {
         title: 'Tráiler',
         body: `<div class="trailer-frame">
           <iframe src="https://www.youtube.com/embed/${encodeURIComponent(id)}?autoplay=1"
-            title="Tráiler" sandbox="allow-scripts allow-same-origin allow-presentation"
+            title="Tráiler" sandbox="allow-scripts allow-presentation"
             referrerpolicy="no-referrer" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>
         </div>`
       });

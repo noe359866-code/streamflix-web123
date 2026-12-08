@@ -37,10 +37,17 @@ También se corrigió un problema lateral en NASA/Europeana: se creaban promesas
 - **Los intervalos son por búsqueda lógica.** Una búsqueda con varias fichas comparte el límite HTTP por origen; no implica una petición cada dos segundos a todas las páginas internas.
 - **Cuerpos:** máximo predeterminado de 4 MiB para JSON/binarios; el helper HTML/RSS limita a 2.000.000 bytes. showRSS tiene un límite explícito de 6.000.000 bytes para su feed global. `.torrent`: 4 MiB y hasta 2.000 archivos.
 - **Redirecciones:** hasta cuatro saltos comprobados. No se sigue un cambio de origen con credenciales o un envío POST. Torznab no sigue ninguno, para no reenviar la clave.
-- **Errores:** un fallo no se guarda como una lista vacía. Los cooldowns/errores negativos conservan su condición de fallo. Un vacío válido de una fuente aplicable sigue contando como respuesta correcta; la política HTTP existente permite `200` vacío si otra fuente sí respondió, y reserva `503/504` para el fallo efectivo total.
+- **Errores:** un fallo no se guarda como una lista vacía. Los cooldowns/errores negativos conservan su condición de fallo. Un vacío válido de una fuente aplicable sigue contando como respuesta correcta; la política HTTP permite `200` vacío sin caché si otra fuente sí respondió y hubo fallos, y reserva `503/504` para el fallo efectivo total.
 - **Seguridad:** URLs HTTP(S), sin credenciales embebidas; destinos públicos por defecto, incluidas las resoluciones DNS. No se desactiva la verificación TLS. `undici` e `ipaddr.js` son dependencias del backend para el dispatcher y la clasificación IPv4/IPv6.
 
 Estas medidas son **locales a un proceso**, no límites distribuidos entre instancias. Tampoco pueden detener por fuerza un transporte personalizado que ignore su contrato de cancelación; el transporte nativo usado por la aplicación recibe la señal.
+
+## Refuerzo adicional de feeds y resultados
+
+- Los adaptadores RSS usan una extracción acotada de entradas: como máximo 6.000.000 bytes por feed, 128.000 bytes por entrada, 8.192 caracteres por etiqueta y 1.000 entradas analizadas. Los límites HTTP por proveedor pueden ser menores. Se ignoran comentarios y CDATA al buscar etiquetas; se rechazan declaraciones DTD y feeds incompletos. No se resuelven entidades externas. Es un extractor especializado, **no un validador XML completo**: puede rechazar feeds con DTD legítimos o formatos distintos de los probados.
+- Las filas JSON inválidas se descartan de forma individual en Knaben, Black Hole Bay, Torrents-CSV y APiBay; si todas son inválidas se informa el fallo. El proxy de Cinemeta no cachea HTML ni JSON inválido como éxito. Otros adaptadores mantienen sus propias validaciones.
+- Se descartan resultados con hash y magnet contradictorios. Los trackers de red local o IP privadas evidentes se eliminan; esto puede afectar a trackers privados de LAN. No se comprueba el DNS del tracker en el dispositivo del usuario y esta medida no garantiza privacidad frente a pares o trackers públicos.
+- La descarga HTTP ya aplicaba límites al cuerpo; los parsers HTML siguen dependiendo de la estructura de cada sitio y deben vigilarse ante cambios. Estas pruebas no comprueban disponibilidad ni reproducción real.
 
 ## Revisión por fuente
 

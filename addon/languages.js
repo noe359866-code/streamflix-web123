@@ -37,7 +37,14 @@ export const SPANISH_AUDIO = new Set(['latino', 'castellano', 'espanol']);
 // Detecta etiquetas habituales sin confundir el idioma de subtítulos con el del audio.
 export function languagesOf(name, mediaTitle = '') {
   const raw = String(name || '');
-  const normalizedRaw = raw.replace(/தமிழ்/gu, ' Tamil ').replace(/हिन्दी|हिंदी/gu, ' Hindi ');
+  // Un bloque dedicado a subtítulos no aporta pistas de audio, incluso si
+  // enumera varios códigos separados por comas o barras.
+  const withoutSubtitleBlocks = raw.replace(/\[([^\]]+)\]|\(([^)]+)\)|\{([^}]+)\}/g, (block, a, b, c) => {
+    const contents = a ?? b ?? c;
+    return /\b(?:sub|subs|subbed|subtitles?|softsubs?|hardsubs?|subtitulos?|subtitulad[oa])\b/i.test(contents)
+      && !/\b(?:audio|dub|dubbed|dublado)\b/i.test(contents) ? ' ' : block;
+  });
+  const normalizedRaw = withoutSubtitleBlocks.replace(/தமிழ்/gu, ' Tamil ').replace(/हिन्दी|हिंदी/gu, ' Hindi ');
   let text = normalize(normalizedRaw.replace(/[\/&]/g, ' and '));
   const normalizedTitle = normalize(String(mediaTitle || '').replace(/[\/&]/g, ' and '));
   if (normalizedTitle) {
@@ -47,14 +54,14 @@ export function languagesOf(name, mediaTitle = '') {
   text = text.replace(/\s+/g, ' ').trim();
   const bracketText = [...normalizedRaw.matchAll(/\[([^\]]+)\]|\(([^)]+)\)|\{([^}]+)\}/g)]
     .map(match => normalize((match[1] ?? match[2] ?? match[3]).replace(/[\/&]/g, ' and ')))
-    .filter(Boolean)
+    .filter(tag => tag && !(normalizedTitle && (` ${normalizedTitle} `).includes(` ${tag} `)))
     .join(' ');
   const languageTerm = '(?:spanish\\s+(?:latin|latino|latina|latam)|latin\\s+spanish|espanol\\s+(?:latino|latina|latam)|es\\s+(?:la|mx|419|es)|(?:esp|spa)\\s+lat|(?:esp|spa)\\s+es|brazilian\\s+portuguese|portuguese\\s+(?:(?:from\\s+)?brazil|(?:from\\s+)?portugal|european)|portugues\\s+(?:(?:de|do)\\s+)?(?:brasil|brazil|portugal)|portugues\\s+(?:brasileiro|brasileira|europeu|europeia)|pt\\s+(?:br|pt)|por\\s+(?:br|pt)|ptbr|porbr|ptpt|porpt|french|francais|frances|portuguese|portugues|brazilian|german|deutsch|aleman|alemao|italian|italiano|italiana|japanese|japones|japonesa|korean|coreano|coreana|russian|ruso|rusa|chinese|chino|china|mandarin|cantonese|spanish|espanol|espanola|latino|latina|latam|castellano|castilian|spain|espana|english|ingles|eng|turkish|turco|turkce|arabic|arabe|arab|polish|polski|polaco|hindi|hungarian|magyar|hungaro|thai|tailandes|dutch|nederlands|holandes|swedish|svenska|sueco|danish|dansk|danes|norwegian|norsk|noruego|finnish|suomi|finlandes|greek|ellinika|griego|hebrew|ivrit|hebreo|ukrainian|ukrayinska|ucraniano|romanian|romana|rumano|czech|cestina|checo|tamil|tam|ta|hindi|hin|hi|fra|fre|por|deu|ger|ita|jpn|kor|rus|zho|chi|spa|esp|fr|pt|br|de|it|ja|jp|ko|kr|ru|zh|cn|tr|tur|ar|ara|pl|pol|hu|hun|th|tha|nl|nld|dut|sv|swe|da|dan|no|nor|nb|fi|fin|el|ell|gre|he|heb|uk|ukr|ro|ron|rum|cs|ces|cze)';
   const languageList = `${languageTerm}(?:\\s+(?:and|y|or|o)\\s+${languageTerm})*`;
   const subtitleMarker = '(?:sub|subs|subbed|subtitle|subtitles|softsub|softsubs|hardsub|hardsubs|subtitulos|subtitulo|subtitulado|subtitulada)';
   const stripSubtitleLanguages = value => value
-    .replace(new RegExp(`\\b${subtitleMarker}\\b(?:\\s+(?:in|en|language))?\\s+${languageList}\\b`, 'g'), ' ')
     .replace(new RegExp(`\\b${languageList}\\s+\\b${subtitleMarker}\\b`, 'g'), ' ')
+    .replace(new RegExp(`\\b${subtitleMarker}\\b(?:\\s+(?:in|en|language))?\\s+${languageList}\\b`, 'g'), ' ')
     .replace(/\s+/g, ' ')
     .trim();
   text = stripSubtitleLanguages(text);

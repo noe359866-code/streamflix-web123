@@ -56,6 +56,7 @@ export async function renderPlayer(context, type, id, season = 1, episode = 1, s
         </div>
       </div>
       ${!item ? '<aside class="catalog-notice" role="status">No se pudo cargar la ficha. Solo se muestran enlaces que funcionan con el ID disponible. <button class="btn btn-ghost btn-sm" data-player-retry>Reintentar ficha</button></aside>' : ''}
+      <aside class="catalog-notice" id="privacy-notice">El reproductor externo recibirá tu dirección IP y puede registrar actividad o mostrar publicidad. Al abrirlo fuera, sales de esta aplicación. <button class="btn btn-primary btn-sm" type="button" id="load-provider">Cargar reproductor externo</button></aside>
       <div class="player-frame">
         <div id="frame-host" class="frame-host"></div>
         <div class="frame-tools"><span id="current-server-badge" class="server-badge"></span></div>
@@ -81,7 +82,7 @@ function serverPanelHTML(providers) {
         <span class="server-flag">${esc(provider.flag)}</span><span><span class="server-name">${esc(provider.name)}</span><span class="server-sub">${esc((provider.langs || []).join(' · '))}</span></span>
       </button>`).join('')}
     </div>
-    <p class="hint">Los enlaces son compatibles con este ID, pero la reproducción no está verificada. El contenido, los idiomas y la publicidad dependen de terceros. Si no inicia, prueba otro servidor o usa «Abrir fuera».</p>
+    <p class="hint">Los enlaces son compatibles con este ID, pero la reproducción no está verificada. El proveedor recibe tu conexión y puede registrar actividad o mostrar publicidad. El contenido y los idiomas dependen de terceros. Si no inicia, prueba otro servidor o usa «Abrir fuera».</p>
   </section>`;
 }
 
@@ -110,8 +111,10 @@ function bindPlayerControls(context, { type, id, season, episode, item, episodes
   const browser = view.ownerDocument.defaultView;
   const status = view.querySelector('#player-status');
   let current = selected;
-  let frameState = 'loading';
+  let frameState = 'awaiting-consent';
+  let allowedProvider = null;
   const messages = {
+    'awaiting-consent': 'Elige cargar el reproductor externo para continuar.',
     loading: 'Cargando la página del proveedor…',
     'loaded-unverified': 'El marco terminó de cargar. No podemos confirmar que el vídeo esté disponible. Si no inicia, prueba otro servidor.',
     timeout: 'El proveedor está tardando demasiado. Puedes recargar, probar otro servidor o abrirlo fuera.',
@@ -161,9 +164,17 @@ function bindPlayerControls(context, { type, id, season, episode, item, episodes
       browser.location.hash = playerHref('series', id, chosenSeason, Number(first?.episode) || 1, current.id);
     });
     browser.history.replaceState(null, '', playerHref(type, id, season, episode, provider.id));
-    controller.load(url, `${item?.name || id} — ${provider.name}`);
+    if (allowedProvider === provider.id) {
+      controller.load(url, `${item?.name || id} — ${provider.name}`);
+    } else {
+      controller.clear();
+      frameState = 'awaiting-consent';
+      drawStatus();
+    }
+    view.querySelector('#load-provider').hidden = allowedProvider === provider.id;
   };
 
+  view.querySelector('#load-provider').addEventListener('click', () => { allowedProvider = current.id; update(current); });
   view.querySelectorAll('[data-server]').forEach(button => button.addEventListener('click', () => {
     const provider = providers.find(entry => entry.id === button.dataset.server);
     if (provider) update(provider);
