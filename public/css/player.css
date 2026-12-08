@@ -1,9 +1,40 @@
 /* Estados y recuperación de la reproducción externa. Sin overlays sobre el vídeo. */
 .frame-host { width: 100%; height: 100%; }
+.player-video { width: 100%; height: 100%; display: block; background: #000; border: 0; }
 .player [hidden] { display: none; }
 .player .server-btn.active { border-color: #fff; background: rgba(255, 255, 255, 0.1); }
+.player .server-btn-bot { border-color: rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.05); }
 .player .server-badge { color: #ededf0; border-color: rgba(255, 255, 255, 0.22); }
 .player-recovery .btn { min-height: 40px; }
+
+.bot-availability {
+  margin: 16px 0 6px;
+  padding: 13px 15px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.bot-availability-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.bot-availability-head .link { margin-left: auto; }
+.bot-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: #fff;
+  color: #0a0a0a;
+}
+.bot-option-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.provider-card-bot { border-color: rgba(255, 255, 255, 0.2); }
 
 @media (max-width: 720px) {
   .player-recovery { flex-direction: column; align-items: stretch; gap: 12px; }

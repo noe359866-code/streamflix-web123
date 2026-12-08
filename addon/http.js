@@ -7,6 +7,7 @@ import { classifyError, getRequestSignal, runWithRequestSignal, validStreamId, w
 import { manifest, getStreams, parseConfig } from './index.js';
 import { DEFAULT_REGION, getPlatformCatalog, platformCatalogs, isValidRegion } from './platforms.js';
 import { cinemetaCatalogs, getCinemetaCatalog, isCinemetaCatalog } from './catalog.js';
+import { getBotCatalog, getBotDetail, resolveBotStreams, searchBot } from './spinflix-bot.js';
 
 const UPSTREAM = 'https://v3-cinemeta.strem.io';
 const API_MOUNT_PATHS = new Set(['/api/index', '/api/index.js']);
@@ -382,6 +383,96 @@ export async function handleApiRequest(req, res, fetcher = fetch, options = {}) 
           error: 'No se pudo consultar TMDb. Revisa la configuración del servidor o inténtalo de nuevo.',
           code: safe.code
         }));
+      }
+    }
+    return true;
+  }
+
+  // API propia de la web principal para el bot de SpinFlix (LaMovieBot), separada del addon Stremio.
+  const botRoute = url.pathname.match(/^\/api\/bot\/(catalog|search|detail|resolve)$/);
+  if (botRoute) {
+    const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
+    if (method === 'OPTIONS') { res.writeHead(204, { ...headers, Allow: 'GET, HEAD, OPTIONS' }); res.end(); return true; }
+    if (!['GET', 'HEAD'].includes(method)) { res.writeHead(405, { ...headers, Allow: 'GET, HEAD, OPTIONS' }); res.end(); return true; }
+    if (method === 'HEAD') { res.writeHead(200, headers); res.end(); return true; }
+    const action = botRoute[1];
+    try {
+      if (action === 'catalog') {
+        const kind = url.searchParams.get('kind') || 'peliculas';
+        const page = Number(url.searchParams.get('page') || 1);
+        if (!['peliculas', 'series', 'animes'].includes(kind) || !Number.isInteger(page) || page < 1 || page > 100) {
+          res.writeHead(400, headers);
+          res.end(JSON.stringify({ error: 'Catálogo o página inválida' }));
+          return true;
+        }
+        const data = await withDeadline(() => getBotCatalog(kind, page, fetcher), 15_000);
+        res.writeHead(200, { ...headers, 'Cache-Control': data.items.length ? CATALOG_CACHE_CONTROL : 'no-store' });
+        res.end(JSON.stringify(data));
+        return true;
+      }
+      if (action === 'search') {
+        const q = (url.searchParams.get('q') || '').trim();
+        const page = Number(url.searchParams.get('page') || 1);
+        if (!q || q.length > 200 || !Number.isInteger(page) || page < 1 || page > 50) {
+          res.writeHead(400, headers);
+          res.end(JSON.stringify({ error: 'Consulta de búsqueda inválida' }));
+          return true;
+        }
+        const data = await withDeadline(() => searchBot(q, page, fetcher), 15_000);
+        res.writeHead(200, { ...headers, 'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600' });
+        res.end(JSON.stringify(data));
+        return true;
+      }
+      if (action === 'detail') {
+        const kind = url.searchParams.get('kind') || '';
+        const slug = url.searchParams.get('slug') || '';
+        if (!['pelicula', 'serie', 'anime'].includes(kind) || !/^[a-z0-9_-]+$/i.test(slug)) {
+          res.writeHead(400, headers);
+          res.end(JSON.stringify({ error: 'Identificador inválido' }));
+          return true;
+        }
+        const item = await withDeadline(() => getBotDetail(kind, slug, fetcher), 15_000);
+        res.writeHead(200, { ...headers, 'Cache-Control': CATALOG_CACHE_CONTROL });
+        res.end(JSON.stringify({ meta: item }));
+        return true;
+      }
+      const type = url.searchParams.get('type') === 'series' ? 'series' : 'movie';
+      const id = (url.searchParams.get('id') || '').trim();
+      const kind = (url.searchParams.get('kind') || '').trim();
+      const slug = (url.searchParams.get('slug') || '').trim();
+      const title = (url.searchParams.get('title') || '').trim();
+      const altTitle = (url.searchParams.get('altTitle') || '').trim();
+      const year = (url.searchParams.get('year') || '').trim();
+      const tmdbId = (url.searchParams.get('tmdbId') || '').trim();
+      const season = Number(url.searchParams.get('season') || 1);
+      const episode = Number(url.searchParams.get('episode') || 1);
+      if (type === 'series' && (!Number.isInteger(season) || season < 1 || season > 999 || !Number.isInteger(episode) || episode < 1 || episode > 999)) {
+        res.writeHead(400, headers);
+        res.end(JSON.stringify({ error: 'Temporada o episodio inválido' }));
+        return true;
+      }
+      if (!id && !title && !(kind && slug)) {
+        res.writeHead(400, headers);
+        res.end(JSON.stringify({ error: 'Falta identificador o título' }));
+        return true;
+      }
+      const data = await withDeadline(() => resolveBotStreams({
+        type, id, kind, slug, season, episode, title, altTitle, year, tmdbId
+      }, fetcher), 20_000);
+      res.writeHead(200, { ...headers, 'Cache-Control': data.found ? 'public, max-age=60, s-maxage=300, stale-while-revalidate=600' : 'no-store' });
+      res.end(JSON.stringify(data));
+    } catch (error) {
+      if (getRequestSignal()?.aborted) {
+        if (!res.headersSent) {
+          res.writeHead(503, headers);
+          res.end(JSON.stringify({ error: 'La consulta se canceló', code: 'UPSTREAM_TIMEOUT' }));
+        }
+        return true;
+      }
+      const safe = classifyError(error);
+      if (!res.headersSent) {
+        res.writeHead(safe.status || 503, headers);
+        res.end(JSON.stringify({ error: 'No se pudo consultar SpinFlix Bot en este momento.', code: safe.code }));
       }
     }
     return true;

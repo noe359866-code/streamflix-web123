@@ -6,6 +6,13 @@ import { createCatalogClient } from './catalog-client.js';
 
 const { fetchJSON, cinemeta } = createCatalogClient();
 const validList = data => Array.isArray(data) || Array.isArray(data?.metas) || Array.isArray(data?.items);
+const SPFX_ID_RE = /^spfx:(pelicula|serie|anime):([a-z0-9_-]+)$/i;
+
+export function parseSpfxId(id) {
+  const match = SPFX_ID_RE.exec(String(id || '').trim());
+  if (!match) return null;
+  return { kind: match[1].toLowerCase(), slug: match[2] };
+}
 
 function listFrom(data) {
   const list = Array.isArray(data) ? data : Array.isArray(data?.metas) ? data.metas : Array.isArray(data?.items) ? data.items : [];
@@ -22,7 +29,12 @@ function normalize(item = {}, fallbackType = 'movie') {
   if (!item || typeof item !== 'object') return null;
   const releaseInfo = String(item.releaseInfo || item.year || '');
   return {
-    id: item.id || item.imdb_id || '',
+    id: item.id || item.imdb_id || item.spfxId || '',
+    imdbId: /^tt\d{6,10}$/i.test(item.imdbId || item.imdb_id || '') ? (item.imdbId || item.imdb_id).toLowerCase() : '',
+    spfxId: item.spfxId || '',
+    spfxKind: item.spfxKind || '',
+    spfxSlug: item.spfxSlug || '',
+    spinoffUrl: item.spinoffUrl || '',
     type: item.type || fallbackType,
     name: item.name || item.title || 'Sin título',
     poster: item.poster || '',
@@ -31,7 +43,7 @@ function normalize(item = {}, fallbackType = 'movie') {
     releaseInfo,
     year: releaseInfo.split('–')[0].split('-')[0],
     rating: Number(item.imdbRating || item.rating || 0),
-    tmdbId: Number(item.moviedb_id || item.tmdb_id || 0) || null,
+    tmdbId: Number(item.moviedb_id || item.tmdb_id || item.tmdbId || 0) || null,
     genres: Array.isArray(item.genres) ? item.genres : [],
     runtime: item.runtime || '',
     cast: Array.isArray(item.cast) ? item.cast.slice(0, 8) : [],
@@ -79,6 +91,15 @@ export async function searchAll(query, { signal } = {}) {
 }
 
 export async function getMeta(type, id, { signal } = {}) {
+  const spfx = parseSpfxId(id);
+  if (spfx) {
+    const expectedType = spfx.kind === 'pelicula' ? 'movie' : 'series';
+    if (type !== expectedType) throw new Error('Título inválido');
+    const data = await fetchJSON(`/api/bot/detail?kind=${encodeURIComponent(spfx.kind)}&slug=${encodeURIComponent(spfx.slug)}`, { signal, timeout: 12000 });
+    const item = metaFrom(data);
+    if (!item || typeof item.name !== 'string' || !item.name.trim()) throw new Error('Respuesta de catálogo inválida');
+    return normalize(item, expectedType);
+  }
   if (!['movie', 'series'].includes(type) || !/^tt\d{6,10}$/.test(id || '')) throw new Error('Título inválido');
   const data = await cinemeta(`/meta/${type}/${id}.json`, {
     signal,
@@ -88,6 +109,43 @@ export async function getMeta(type, id, { signal } = {}) {
     }
   });
   return normalize(metaFrom(data), type);
+}
+
+/* ---------------- SpinFlix Bot (LaMovieBot, web principal) ---------------- */
+
+export async function getBotCatalog(kind = 'peliculas', page = 1, { signal } = {}) {
+  const data = await fetchJSON(`/api/bot/catalog?kind=${encodeURIComponent(kind)}&page=${Number(page) || 1}`, { signal, timeout: 12000 });
+  const fallbackType = kind === 'peliculas' ? 'movie' : 'series';
+  const items = Array.isArray(data?.items)
+    ? data.items.map(item => normalize(item, fallbackType)).filter(item => item?.id)
+    : [];
+  return { items, page: Number(data?.page || page), hasMore: Boolean(data?.hasMore) };
+}
+
+export async function searchBot(query, page = 1, { signal } = {}) {
+  const q = String(query || '').trim();
+  if (!q) return { items: [], page: 1, hasMore: false };
+  const data = await fetchJSON(`/api/bot/search?q=${encodeURIComponent(q)}&page=${Number(page) || 1}`, { signal, timeout: 12000 });
+  const items = Array.isArray(data?.items)
+    ? data.items.map(item => normalize(item, item?.type || 'movie')).filter(item => item?.id)
+    : [];
+  return { items, page: Number(data?.page || page), hasMore: Boolean(data?.hasMore) };
+}
+
+export async function resolveBotStreams(params = {}, { signal } = {}) {
+  const query = new URLSearchParams();
+  for (const key of ['type', 'id', 'kind', 'slug', 'season', 'episode', 'title', 'altTitle', 'year', 'tmdbId']) {
+    const val = params[key];
+    if (val !== undefined && val !== null && String(val).trim() !== '') {
+      query.set(key, String(val).trim());
+    }
+  }
+  const data = await fetchJSON(`/api/bot/resolve?${query.toString()}`, { signal, timeout: 18000 });
+  return {
+    found: Boolean(data?.found && Array.isArray(data?.options) && data.options.length),
+    match: data?.match || null,
+    options: Array.isArray(data?.options) ? data.options : []
+  };
 }
 
 /* ---------------- Datos demo (sin conexión) ---------------- */

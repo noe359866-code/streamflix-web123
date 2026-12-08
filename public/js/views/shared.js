@@ -8,6 +8,16 @@ export function validImdb(id) {
   return /^tt\d{6,10}$/.test(id || '');
 }
 
+export function parseSpfxId(id) {
+  const match = /^spfx:(pelicula|serie|anime):([a-z0-9_-]+)$/i.exec(String(id || '').trim());
+  if (!match) return null;
+  return { kind: match[1].toLowerCase(), slug: match[2] };
+}
+
+export function validMediaId(id) {
+  return validImdb(id) || Boolean(parseSpfxId(id));
+}
+
 export function renderNotFound({ view }) {
   document.title = 'No encontrado — StreamFlix';
   view.innerHTML = emptyHTML(
