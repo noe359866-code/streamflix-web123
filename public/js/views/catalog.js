@@ -26,7 +26,7 @@ export async function renderCatalog(context, type) {
   const items = type === 'movie' ? await getTopMovies({ signal }) : await getTopSeries({ signal });
   if (!isCurrent()) return;
 
-  view.insertAdjacentHTML('afterbegin', catalogNoticeHTML(items));
+  view.querySelector('.page-head')?.insertAdjacentHTML('afterend', catalogNoticeHTML(items));
   bindCatalogNotice(view, reload);
   const grid = view.querySelector('#catalog-grid');
   if (!grid) return;
@@ -73,7 +73,7 @@ export async function renderAnime(context) {
 
   const [movies, series] = await Promise.all([getTopMovies({ signal }), getTopSeries({ signal })]);
   if (!isCurrent()) return;
-  view.insertAdjacentHTML('afterbegin', catalogNoticeHTML([...movies, ...series]));
+  view.querySelector('.page-head')?.insertAdjacentHTML('afterend', catalogNoticeHTML([...movies, ...series]));
   bindCatalogNotice(view, reload);
   const allAnime = [...movies, ...series].filter((item) =>
     (item.genres || []).some((genre) => /^(anime|animation|animación)$/i.test(genre))

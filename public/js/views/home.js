@@ -1,7 +1,34 @@
 import { getTopMovies, getTopSeries } from '../api.js';
 import { getContinueWatching, isFavorite } from '../store.js';
-import { esc, cardHTML, skeletonGrid, emptyHTML, yearOf, typeLabel, detailHref, posterUrl, backdropUrl, bindFavButtons } from '../ui.js';
-import { sectionHead, catalogNoticeHTML, bindCatalogNotice } from './shared.js';
+import { esc, cardHTML, skeletonGrid, emptyHTML, yearOf, detailHref, posterUrl, backdropUrl, bindFavButtons } from '../ui.js';
+import { catalogNoticeHTML, bindCatalogNotice } from './shared.js';
+
+/* Logotipos oficiales de plataformas (TMDb), como en los catálogos de referencia. */
+const PLATFORMS = [
+  { name: 'Netflix', logo: 'https://image.tmdb.org/t/p/w154/rK1KljqmbvO9HQa1PBFLILWah72.png' },
+  { name: 'Prime Video', logo: 'https://image.tmdb.org/t/p/w154/gMZdpavHmxFNnLpMHwVxfqeux2g.png' },
+  { name: 'Disney+', logo: 'https://image.tmdb.org/t/p/w154/5eZ872CghnHFLB1j8grszbrx0dx.png' },
+  { name: 'Apple TV+', logo: 'https://image.tmdb.org/t/p/w154/v9SnyvYt0U3KGgBH3Sbh3z4yODe.png' },
+  { name: 'Hulu', logo: 'https://image.tmdb.org/t/p/w154/44uAnmSqvA4yBOdbPWN8YgQHjWm.png' },
+  { name: 'HBO Max', logo: 'https://image.tmdb.org/t/p/w154/skypuy7SXuugIQeYg0IglmzoKaS.png' },
+  { name: 'Paramount+', logo: 'https://image.tmdb.org/t/p/w154/4N4BMd0Mm0kHAmF7RZgL5lW3cwc.png' },
+  { name: 'Peacock', logo: 'https://image.tmdb.org/t/p/w154/a1UIdq5BrkcAxnxcUhFsNbXnxeu.png' },
+  { name: 'Crunchyroll', logo: 'https://image.tmdb.org/t/p/w154/uFL3c4Cq8M6WoLymlC5Y8bmGytV.png' },
+  { name: 'Starz', logo: 'https://image.tmdb.org/t/p/w154/h25xjouKmiSmFiiqw0aDXbxGZo7.png' },
+  { name: 'AMC+', logo: 'https://image.tmdb.org/t/p/w154/wsCUflcmL4dCkzBUaGP8cj1cTkh.png' },
+  { name: 'MGM+', logo: 'https://image.tmdb.org/t/p/w154/q63Uzpu7JAs566vA2G23Lk7LcID.png' },
+  { name: 'MUBI', logo: 'https://image.tmdb.org/t/p/w154/k7iSlvgWzZuO4zU5PcBjhABMuia.png' },
+  { name: 'Tubi', logo: 'https://image.tmdb.org/t/p/w154/9dEuvA8wg5TSeFBZlPxSVxFdimJ.png' }
+];
+
+const ICON = {
+  play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.1v13.8L19.4 12 8 5.1Z"/></svg>',
+  star: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2 2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.2 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8Z"/></svg>',
+  calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4m8-4v4M3 11h18"/></svg>',
+  tag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12.6 12.6 20a2 2 0 0 1-2.8 0L3 13.2V3h10.2l6.8 6.8a2 2 0 0 1 0 2.8Z"/><circle cx="7.5" cy="7.5" r="1.4" fill="currentColor" stroke="none"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5.4l3.2 1.9"/></svg>',
+  info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r="1.1" fill="currentColor" stroke="none"/></svg>'
+};
 
 export async function renderHome(context) {
   const { view, signal, isCurrent, reload } = context;
@@ -11,76 +38,238 @@ export async function renderHome(context) {
   const [movies, series] = await Promise.all([getTopMovies({ signal }), getTopSeries({ signal })]);
   if (!isCurrent()) return;
 
-  const featured = movies.find((item) => item.id === 'tt0816692') || movies.find((item) => item.background) || movies[0] || series[0];
   const all = [...movies, ...series];
   if (!all.length) {
     view.innerHTML = emptyHTML('Catálogo vacío', 'No hay títulos en esta selección. Puedes volver a consultar el catálogo.', '<button class="btn btn-primary" type="button" data-retry-catalog>Reintentar catálogo</button>');
     bindCatalogNotice(view, reload);
     return;
   }
-  const topRated = all
-    .filter((item) => item.rating)
-    .sort((a, b) => b.rating - a.rating)
-    .slice(0, 14);
-  const recent = all
-    .filter((item) => Number(yearOf(item)) >= 2023)
+
+  const highlights = [...movies.filter((item) => backdropUrl(item) || posterUrl(item)), ...series.filter((item) => backdropUrl(item) || posterUrl(item))]
+    .slice(0, 5);
+  const featured = highlights.length ? highlights : all.slice(0, 5);
+  const topRated = all.filter((item) => Number(item.rating) > 0).sort((a, b) => b.rating - a.rating).slice(0, 10);
+  const recent = [...all]
+    .filter((item) => Number(yearOf(item)) >= 2022)
     .sort((a, b) => Number(yearOf(b)) - Number(yearOf(a)))
-    .slice(0, 14);
+    .slice(0, 16);
 
   view.innerHTML = `
+    <section class="hero-full" id="hero-stage" aria-label="Título destacado" aria-live="off">${heroSlideHTML(featured[0], featured)}</section>
+
     ${catalogNoticeHTML(all)}
-    <div class="home-heading"><div><span class="eyebrow">TU PRÓXIMA GRAN HISTORIA</span><h1>Ver ahora</h1></div><span class="home-note">El cine se vive aquí.</span></div>
-    <div id="featured-stage">${featured ? heroHTML(featured) : ''}</div>
-    <div class="featured-selector" aria-label="Seleccionar destacado">${[featured, ...series.slice(0, 2)].filter(Boolean).map((item, index) => `<button class="feature-dot ${index === 0 ? 'selected' : ''}" data-feature="${index}" aria-label="Ver destacado: ${esc(item.name)}" aria-pressed="${index === 0}"></button>`).join('')}</div>
+
+    <section class="provider-section" aria-labelledby="provider-title">
+      <h2 id="provider-title">Explorar por plataforma</h2>
+      <div class="provider-rail">
+        ${PLATFORMS.map((platform) => `
+          <a class="provider-tile" href="#/plataformas" aria-label="Explorar ${esc(platform.name)}">
+            <span class="provider-logo"><img src="${esc(platform.logo)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" /></span>
+            <span>${esc(platform.name)}</span>
+          </a>`).join('')}
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="trending-title">
+      <div class="section-head">
+        <h2 id="trending-title">Tendencias</h2>
+        <div class="media-tabs" role="group" aria-label="Filtrar tendencias">
+          <button class="media-tab active" type="button" data-trend="movie" aria-pressed="true">Películas</button>
+          <button class="media-tab" type="button" data-trend="series" aria-pressed="false">Series</button>
+        </div>
+        <a class="link" href="#/peliculas">Ver todo →</a>
+      </div>
+      <div class="row" id="trending-row">${movies.slice(0, 16).map((item) => cardHTML(item)).join('')}</div>
+    </section>
+
     ${continueRowHTML()}
-    <section class="section platform-section" aria-label="Explorar contenido"><div class="platform-strip">
-      <a href="#/plataformas" class="platform-tile platform-apple"><span>Plataformas</span><strong>Todo en un lugar.</strong><small>Explorar canales ↗</small></a>
-      <a href="#/peliculas" class="platform-tile"><span class="tile-symbol">◉</span><strong>Películas</strong><small>Una noche de cine</small></a>
-      <a href="#/series" class="platform-tile"><span class="tile-symbol">▤</span><strong>Series</strong><small>Un episodio más</small></a>
-      <a href="#/anime" class="platform-tile"><span class="tile-symbol">✦</span><strong>Anime</strong><small>Otros universos</small></a>
-      <a href="#/mi-lista" class="platform-tile"><span class="tile-symbol">＋</span><strong>Mi lista</strong><small>Tus próximos favoritos</small></a>
-    </div></section>
-    <section class="section">
-      ${sectionHead('Una buena noche empieza aquí', '#/peliculas')}
-      <div class="row">${movies.slice(0, 14).map(item => cardHTML(item, { landscape: true })).join('')}</div>
+
+    <section class="section" aria-labelledby="movies-title">
+      ${headHTML('Películas populares', '#/peliculas', 'movies-title')}
+      <div class="row">${movies.slice(0, 16).map((item) => cardHTML(item)).join('')}</div>
     </section>
-    <section class="section">
-      ${sectionHead('Series destacadas', '#/series')}
-      <div class="row">${series.slice(0, 14).map(item => cardHTML(item, { landscape: true })).join('')}</div>
+
+    <section class="section" aria-labelledby="series-title">
+      ${headHTML('Series para maratonear', '#/series', 'series-title')}
+      <div class="row">${series.slice(0, 16).map((item) => cardHTML(item)).join('')}</div>
     </section>
-    ${recent.length ? `<section class="section">${sectionHead('Estrenos recientes', '#/peliculas')}<div class="row">${recent.map(cardHTML).join('')}</div></section>` : ''}
-    ${topRated.length ? `<section class="section ranked-section"><div class="collection-kicker">LAS FAVORITAS DEL PÚBLICO</div>${sectionHead('Top 10 · Mejor valoradas', '#/peliculas')}<div class="row ranked-row">${topRated.slice(0, 10).map((item, index) => `<div class="ranked-item"><span class="rank-number" aria-hidden="true">${index + 1}</span>${cardHTML(item)}</div>`).join('')}</div></section>` : ''}
-    <section class="section discover-section"><div class="collection-kicker">ENCUENTRA TU MOMENTO</div>${sectionHead('¿Qué te apetece ver?', '')}
+
+    ${topRated.length >= 5 ? `
+    <section class="section" aria-labelledby="top10-title">
+      <div class="section-head">
+        <h2 id="top10-title">Top 10 de hoy</h2>
+        <span class="link" aria-hidden="true">Mejor valoradas</span>
+      </div>
+      <div class="row ranked-row">
+        ${topRated.map((item, index) => `
+          <div class="ranked-item">
+            <span class="rank-number" aria-hidden="true">${index + 1}</span>
+            ${cardHTML(item)}
+          </div>`).join('')}
+      </div>
+    </section>` : ''}
+
+    ${recent.length >= 5 ? `
+    <section class="section" aria-labelledby="recent-title">
+      ${headHTML('Estrenos recientes', '#/peliculas', 'recent-title')}
+      <div class="row">${recent.map((item) => cardHTML(item)).join('')}</div>
+    </section>` : ''}
+
+    <section class="section" aria-labelledby="mood-title">
+      <div class="section-head">
+        <h2 id="mood-title">¿Qué te apetece ver?</h2>
+      </div>
       <div class="mood-filters" role="group" aria-label="Filtrar recomendaciones por género">
-        ${[['all','Para ti'],['action','Acción'],['drama','Drama'],['comedy','Comedia'],['sci-fi','Ciencia ficción'],['thriller','Suspenso']].map(([genre, label], i) => `<button class="mood-chip ${i === 0 ? 'active' : ''}" data-mood="${genre}" aria-pressed="${i === 0}">${label}</button>`).join('')}
-      </div><div id="mood-results" aria-live="polite"><div class="row">${all.slice(0, 10).map(item => cardHTML(item, { landscape: true })).join('')}</div></div>
+        ${[['all', 'Para ti'], ['action', 'Acción'], ['drama', 'Drama'], ['comedy', 'Comedia'], ['sci-fi', 'Ciencia ficción'], ['thriller', 'Suspenso'], ['animation', 'Animación']].map(([genre, label], i) => `<button class="mood-chip ${i === 0 ? 'active' : ''}" type="button" data-mood="${genre}" aria-pressed="${i === 0}">${label}</button>`).join('')}
+      </div>
+      <div id="mood-results" aria-live="polite"><div class="row">${all.slice(0, 14).map((item) => cardHTML(item)).join('')}</div></div>
     </section>
-    <aside class="cinema-signoff"><span class="signoff-mark">▶</span><h2>Grandes historias.<br><span>En cualquier pantalla.</span></h2><p>Tu espacio para descubrir, guardar y volver a ver.</p><a href="#/mi-lista">Explora tu lista <span aria-hidden="true">↗</span></a></aside>
+
+    <aside class="cinema-signoff">
+      <span class="signoff-mark" aria-hidden="true">▶</span>
+      <h2>Grandes historias.<br><span>En cualquier pantalla.</span></h2>
+      <p>Tu espacio para descubrir, guardar y volver a ver. Sin registros, sin ruido.</p>
+      <a href="#/mi-lista">Explora tu lista <span aria-hidden="true">↗</span></a>
+    </aside>
   `;
 
   bindCatalogNotice(view, reload);
   bindFavButtons(view);
-  view.querySelectorAll('[data-mood]').forEach(button => button.addEventListener('click', () => {
-    view.querySelectorAll('[data-mood]').forEach(chip => {
-      chip.classList.toggle('active', chip === button);
-      chip.setAttribute('aria-pressed', String(chip === button));
+  bindHero(view, featured, context);
+  bindTrending(view);
+  bindMood(view, all);
+}
+
+/* ---------------- Héroe con diapositivas ---------------- */
+
+function heroSlideHTML(item, highlights, activeIndex = 0) {
+  if (!item) return '';
+  const isSeries = item.type === 'series';
+  const continued = getContinueWatching().find((entry) => entry.id === item.id && entry.type === item.type);
+  const playHref = isSeries
+    ? `#/ver/series/${encodeURIComponent(item.id)}/${Number(continued?.season) || 1}/${Number(continued?.episode) || 1}`
+    : `#/ver/movie/${encodeURIComponent(item.id)}`;
+  const favorite = isFavorite(item.id);
+  const image = backdropUrl(item) || posterUrl(item);
+  const genre = (item.genres || [])[0] || '';
+  const rating = Number(item.rating);
+
+  return `
+    <div class="hero-bg" aria-hidden="true">
+      ${image ? `<img src="${esc(image)}" alt="" referrerpolicy="no-referrer" data-remove-on-error />` : ''}
+    </div>
+    <div class="hero-inner">
+      <span class="hero-kicker">${isSeries ? 'Serie destacada' : 'Película destacada'}</span>
+      <h1 class="hero-title">${esc(item.name)}</h1>
+      <div class="hero-meta">
+        ${rating > 0 ? `<span class="hm rating">${ICON.star}${rating.toFixed(1)}/10</span>` : ''}
+        ${yearOf(item) ? `<span class="hm">${ICON.calendar}${esc(yearOf(item))}</span>` : ''}
+        ${genre ? `<span class="hm">${ICON.tag}${esc(genre)}</span>` : ''}
+        ${item.runtime ? `<span class="hm">${ICON.clock}${esc(item.runtime)}</span>` : ''}
+      </div>
+      <p class="hero-desc">${esc(item.description || 'Sin sinopsis disponible.')}</p>
+      <div class="hero-actions">
+        <a class="btn-play" href="${playHref}">${ICON.play}Reproducir</a>
+        <button class="icon-circle ${favorite ? 'active' : ''}" type="button" data-fav
+          data-id="${esc(item.id)}" data-type="${esc(item.type)}" data-name="${esc(item.name)}"
+          data-poster="${esc(posterUrl(item))}" data-year="${esc(yearOf(item))}" data-rating="${rating || ''}"
+          aria-label="${favorite ? 'Quitar de Mi lista' : 'Agregar a Mi lista'}" aria-pressed="${favorite}" title="Mi lista">
+          <span class="icon-plus" aria-hidden="true">+</span><span class="icon-check" aria-hidden="true">✓</span>
+        </button>
+        <a class="icon-circle" href="${detailHref(item)}" aria-label="Más información" title="Más información">${ICON.info}</a>
+      </div>
+    </div>
+    ${highlights.length > 1 ? `<div class="hero-dots" aria-label="Destacados">
+      ${highlights.map((entry, index) => `<button class="hero-dot ${index === activeIndex ? 'selected' : ''}" type="button" data-hero="${index}" aria-label="Ver ${esc(entry.name)}" aria-current="${index === activeIndex ? 'true' : 'false'}"></button>`).join('')}
+    </div>` : ''}`;
+}
+
+function bindHero(view, highlights, context) {
+  const stage = view.querySelector('#hero-stage');
+  if (!stage) return;
+  let index = 0;
+  let timer = null;
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+  const paint = (next) => {
+    index = next;
+    stage.innerHTML = heroSlideHTML(highlights[index], highlights, index);
+    stage.classList.remove('hero-fade');
+    void stage.offsetWidth;
+    stage.classList.add('hero-fade');
+    bindFavButtons(stage);
+    stage.querySelectorAll('[data-hero]').forEach((dot) => {
+      dot.addEventListener('click', () => {
+        paint(Number(dot.dataset.hero));
+        restart();
+      });
     });
-    const genre = button.dataset.mood;
-    const aliases = { action: ['action', 'acción'], drama: ['drama'], comedy: ['comedy', 'comedia'], 'sci-fi': ['sci-fi', 'science fiction', 'ciencia ficción'], thriller: ['thriller', 'suspenso'] };
-    const items = genre === 'all' ? all : all.filter(item => (item.genres || []).some(g => aliases[genre]?.includes(g.toLowerCase())));
-    document.getElementById('mood-results').innerHTML = items.length ? `<div class="row">${items.slice(0, 14).map(item => cardHTML(item, { landscape: true })).join('')}</div>` : '<p class="mood-empty">No hay títulos de este género en la selección actual. Prueba otro género o usa la búsqueda.</p>';
-    bindFavButtons(view);
-  }));
-  const highlights = [featured, ...series.slice(0, 2)].filter(Boolean);
-  view.querySelectorAll('[data-feature]').forEach(button => button.addEventListener('click', () => {
-    document.getElementById('featured-stage').innerHTML = heroHTML(highlights[Number(button.dataset.feature)]);
-    view.querySelectorAll('[data-feature]').forEach(dot => {
-      const selected = dot === button;
-      dot.classList.toggle('selected', selected);
-      dot.setAttribute('aria-pressed', String(selected));
+  };
+
+  const start = () => {
+    if (reduced || highlights.length < 2 || timer) return;
+    timer = setInterval(() => paint((index + 1) % highlights.length), 9000);
+  };
+  const stop = () => {
+    if (timer) clearInterval(timer);
+    timer = null;
+  };
+  const restart = () => {
+    stop();
+    start();
+  };
+
+  stage.querySelectorAll('[data-hero]').forEach((dot) => {
+    dot.addEventListener('click', () => {
+      paint(Number(dot.dataset.hero));
+      restart();
     });
-    bindFavButtons(view);
-  }));
+  });
+  stage.addEventListener('pointerenter', stop);
+  stage.addEventListener('pointerleave', start);
+  context.onCleanup(stop);
+  start();
+}
+
+/* ---------------- Tendencias ---------------- */
+
+function bindTrending(view) {
+  const row = view.querySelector('#trending-row');
+  if (!row) return;
+  const cache = new Map();
+  view.querySelectorAll('[data-trend]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const type = button.dataset.trend;
+      view.querySelectorAll('[data-trend]').forEach((tab) => {
+        const active = tab === button;
+        tab.classList.toggle('active', active);
+        tab.setAttribute('aria-pressed', String(active));
+      });
+      const link = view.querySelector('#trending-title')?.parentElement?.querySelector('.link');
+      if (link) {
+        link.href = type === 'movie' ? '#/peliculas' : '#/series';
+        link.textContent = 'Ver todo →';
+      }
+      row.scrollLeft = 0;
+      if (cache.has(type)) {
+        row.innerHTML = cache.get(type);
+        bindFavButtons(row);
+        return;
+      }
+      row.innerHTML = '<div class="skeleton skel-poster"></div>'.repeat(6);
+      const items = type === 'movie' ? await getTopMovies() : await getTopSeries();
+      const html = items.slice(0, 16).map((item) => cardHTML(item)).join('');
+      cache.set(type, html);
+      row.innerHTML = html;
+      bindFavButtons(row);
+    });
+  });
+}
+
+/* ---------------- Filas auxiliares ---------------- */
+
+function headHTML(title, href, id) {
+  return `<div class="section-head"><h2 id="${esc(id)}">${esc(title)}</h2>${href ? `<a class="link" href="${href}">Ver todo →</a>` : ''}</div>`;
 }
 
 function continueRowHTML() {
@@ -88,8 +277,8 @@ function continueRowHTML() {
   if (!entries.length) return '';
 
   return `
-    <section class="section">
-      ${sectionHead('Abiertos recientemente', '')}
+    <section class="section" aria-labelledby="continue-title">
+      ${headHTML('Seguir viendo', '', 'continue-title')}
       <div class="row">
         ${entries.map((entry) => {
           const isSeries = entry.type === 'series';
@@ -98,52 +287,39 @@ function continueRowHTML() {
             : `#/ver/movie/${encodeURIComponent(entry.id)}`;
           return cardHTML(entry, {
             href,
-            badge: isSeries ? `T${entry.season || 1} · E${entry.episode || 1}` : 'Película'
+            landscape: true,
+            badge: isSeries ? `T${entry.season || 1} · E${entry.episode || 1}` : 'Película',
+            showType: true
           });
         }).join('')}
       </div>
     </section>`;
 }
 
-function heroHTML(item) {
-  const isSeries = item.type === 'series';
-  const href = detailHref(item);
-  const favorite = isFavorite(item.id);
-  const continued = getContinueWatching().find(entry => entry.id === item.id && entry.type === item.type);
-  const playHref = isSeries
-    ? `#/ver/series/${encodeURIComponent(item.id)}/${Number(continued?.season) || 1}/${Number(continued?.episode) || 1}`
-    : `#/ver/movie/${encodeURIComponent(item.id)}`;
-  const image = backdropUrl(item);
-  const genres = (item.genres || []).slice(0, 3);
-
-  return `
-    <section class="hero">
-      <div class="hero-bg">
-        ${image ? `<img src="${esc(image)}" alt="" referrerpolicy="no-referrer" data-remove-on-error />` : ''}
-      </div>
-      <div class="hero-content">
-        <span class="hero-kicker"><span class="dot"></span> SELECCIÓN STREAMFLIX · ${typeLabel(item.type)}</span>
-        <h1 class="hero-title">${esc(item.name)}</h1>
-        <div class="hero-meta">
-          ${yearOf(item) ? `<span class="chip">${esc(yearOf(item))}</span>` : ''}
-          ${item.rating ? `<span class="chip rating">★ ${esc(item.rating.toFixed(1))}</span>` : ''}
-          ${genres.map((genre) => `<span class="chip">${esc(genre)}</span>`).join('')}
-          ${item.runtime ? `<span class="chip">${esc(item.runtime)}</span>` : ''}
-        </div>
-        <p class="hero-desc">${esc(item.description || 'Sin sinopsis disponible.')}</p>
-        <div class="hero-actions">
-          <a class="btn btn-primary" href="${playHref}">
-            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13L19 12z"/></svg>
-            Ver ahora
-          </a>
-          <a class="btn btn-ghost" href="${href}">Más información</a>
-          <button class="btn btn-ghost ${favorite ? 'active' : ''}" type="button" data-fav
-            data-id="${esc(item.id)}" data-type="${esc(item.type)}" data-name="${esc(item.name)}"
-            data-poster="${esc(posterUrl(item))}" data-year="${esc(yearOf(item))}" data-rating="${item.rating || ''}"
-            aria-pressed="${favorite}">
-            ♥ ${favorite ? 'En Mi lista' : 'Mi lista'}
-          </button>
-        </div>
-      </div>
-    </section>`;
+function bindMood(view, all) {
+  const results = view.querySelector('#mood-results');
+  if (!results) return;
+  view.querySelectorAll('[data-mood]').forEach((button) => {
+    button.addEventListener('click', () => {
+      view.querySelectorAll('[data-mood]').forEach((chip) => {
+        const active = chip === button;
+        chip.classList.toggle('active', active);
+        chip.setAttribute('aria-pressed', String(active));
+      });
+      const genre = button.dataset.mood;
+      const aliases = {
+        action: ['action', 'acción'],
+        drama: ['drama'],
+        comedy: ['comedy', 'comedia'],
+        'sci-fi': ['sci-fi', 'science fiction', 'ciencia ficción'],
+        thriller: ['thriller', 'suspenso'],
+        animation: ['animation', 'animación', 'anime']
+      };
+      const items = genre === 'all' ? all : all.filter((item) => (item.genres || []).some((value) => aliases[genre]?.includes(String(value).toLowerCase())));
+      results.innerHTML = items.length
+        ? `<div class="row">${items.slice(0, 14).map((item) => cardHTML(item)).join('')}</div>`
+        : '<p class="mood-empty">No hay títulos de este género en la selección actual. Prueba otro género o usa la búsqueda.</p>';
+      bindFavButtons(results);
+    });
+  });
 }

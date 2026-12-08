@@ -23,6 +23,16 @@ export function bindSearch() {
     input.blur();
   });
 
+  // La lupa enfoca el campo y despliega el buscador dentro de la píldora.
+  form.querySelector('svg')?.addEventListener('click', () => {
+    form.classList.add('expanded');
+    input.focus();
+  });
+  input.addEventListener('blur', () => form.classList.remove('expanded'));
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') input.blur();
+  });
+
   window.addEventListener('hashchange', syncSearchInput);
   syncSearchInput();
 }

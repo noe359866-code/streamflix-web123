@@ -52,28 +52,28 @@ export async function renderDetail(context, type, id) {
           ${posterUrl(item) ? `<img src="${esc(posterUrl(item))}" alt="${esc(item.name)}" referrerpolicy="no-referrer" />` : ''}
         </div>
         <div class="detail-info">
-          <div class="detail-kicker">${typeLabel(item.type)} · ${esc(item.id)}</div>
+          <div class="detail-kicker">${typeLabel(item.type)} · StreamFlix</div>
           <h1 class="detail-title">${esc(item.name)}</h1>
           <div class="detail-meta">
-            ${yearOf(item) ? `<span class="chip">${esc(yearOf(item))}</span>` : ''}
             ${item.rating ? `<span class="chip rating">★ ${esc(item.rating.toFixed(1))}</span>` : ''}
+            ${yearOf(item) ? `<span class="chip">${esc(yearOf(item))}</span>` : ''}
             ${item.runtime ? `<span class="chip">${esc(item.runtime)}</span>` : ''}
             ${item.country ? `<span class="chip">${esc(item.country)}</span>` : ''}
             ${(item.genres || []).map((genre) => `<span class="chip">${esc(genre)}</span>`).join('')}
           </div>
           <p class="detail-desc">${esc(item.description || 'Sin sinopsis disponible.')}</p>
           <div class="detail-actions">
-            <a class="btn btn-primary" href="${playHref}">
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13L19 12z"/></svg>
-              Ver ahora
+            <a class="btn-play" href="${playHref}">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.1v13.8L19.4 12 8 5.1Z"/></svg>
+              Reproducir
             </a>
-            <button class="btn btn-ghost ${favorite ? 'active' : ''}" type="button" data-fav
+            <button class="icon-circle button-icon ${favorite ? 'active' : ''}" type="button" data-fav
               data-id="${esc(item.id)}" data-type="${esc(item.type)}" data-name="${esc(item.name)}"
               data-poster="${esc(posterUrl(item))}" data-year="${esc(yearOf(item))}" data-rating="${item.rating || ''}"
-              aria-pressed="${favorite}">
-              ♥ ${favorite ? 'En Mi lista' : 'Mi lista'}
+              aria-label="${favorite ? 'Quitar de Mi lista' : 'Agregar a Mi lista'}" aria-pressed="${favorite}" title="Mi lista">
+              <span class="icon-plus" aria-hidden="true">+</span><span class="icon-check" aria-hidden="true">✓</span>
             </button>
-            ${youtubeId(trailer) ? `<button class="btn btn-ghost" type="button" data-trailer="${esc(youtubeId(trailer))}">Ver tráiler</button>` : ''}
+            ${youtubeId(trailer) ? `<button class="btn btn-ghost" type="button" data-trailer="${esc(youtubeId(trailer))}">Tráiler</button>` : ''}
             <a class="btn btn-ghost" href="#/servidores">Servidores</a>
           </div>
           ${item.cast?.length ? `<p class="detail-cast"><strong>Reparto:</strong> ${item.cast.map((actor) => esc(actor)).join(', ')}</p>` : ''}
