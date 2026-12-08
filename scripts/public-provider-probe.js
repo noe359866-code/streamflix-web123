@@ -58,7 +58,11 @@ async function inspect(probe) {
 
 const results = await Promise.all(probes.map(inspect));
 console.log('Resultados de una consulta pública fija desde GitHub Actions:');
-for (const result of results) console.log(JSON.stringify(result));
+for (const result of results) {
+  console.log(JSON.stringify(result));
+  const detail = [`HTTP ${result.status ?? '—'}`, result.verdict, `server: ${result.server || '—'}`, `tipo: ${result.type || '—'}`, ...(result.items !== undefined ? [`items: ${result.items}`] : []), ...(result.magnets !== undefined ? [`magnets: ${result.magnets}`, `hashes: ${result.hashes}`] : []), ...(result.error ? [`error: ${result.error}`] : [])].join('; ');
+  console.log(`::notice title=${result.name}::${detail}`);
+}
 console.log('Nota: una respuesta exitosa no prueba ausencia de protección, compatibilidad sostenida ni reproducción.');
 if (process.env.GITHUB_STEP_SUMMARY) {
   const { appendFile } = await import('node:fs/promises');
