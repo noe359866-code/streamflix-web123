@@ -127,3 +127,76 @@ test('modo compatible es voluntario y se reinicia al cambiar de proveedor', asyn
   assert.doesNotMatch(view.querySelector('iframe').getAttribute('sandbox'), /allow-same-origin/);
   assert.equal(view.querySelector('#compatibility-mode').disabled, false);
 });
+
+test('la respuesta tardía del bot no interrumpe un reproductor en marcha', async t => {
+  const browser = await setupWeb(t, '#/ver/movie/tt9101001');
+  let resolveBot;
+  const pendingBot = new Promise(resolve => { resolveBot = resolve; });
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (String(url).includes('/api/bot/resolve')) return pendingBot;
+    return ok({ meta: { id: 'tt9101001', name: 'Prueba', type: 'movie', moviedb_id: 1234 } });
+  });
+  const context = routeContext(browser.document.querySelector('#view'));
+  t.after(context.dispose);
+  await renderPlayer(context, 'movie', 'tt9101001');
+  const view = context.view;
+  view.querySelector('#load-provider').click();
+  const frame = view.querySelector('iframe');
+  frame.dispatchEvent(new browser.Event('load'));
+  resolveBot(ok({ found: true, options: [{ id: 'bot-0', name: 'Bot', embedUrl: 'https://player.example/video', language: 'Latino' }] }));
+  await waitFor(() => view.querySelector('[data-server="bot-0"]'));
+  assert.equal(view.querySelector('iframe'), frame, 'el iframe original no se reemplaza');
+  assert.equal(view.querySelector('#player-status').dataset.state, 'loaded-unverified');
+  assert.equal(view.querySelector('[data-server="playlatinsrc"]').getAttribute('aria-pressed'), 'true');
+});
+
+test('la búsqueda tardía respeta la selección manual incluso antes de cargar', async t => {
+  const browser = await setupWeb(t, '#/ver/movie/tt9101002');
+  let resolveBot;
+  const pendingBot = new Promise(resolve => { resolveBot = resolve; });
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (String(url).includes('/api/bot/resolve')) return pendingBot;
+    return ok({ meta: { id: 'tt9101002', name: 'Prueba', type: 'movie', moviedb_id: 1234 } });
+  });
+  const context = routeContext(browser.document.querySelector('#view'));
+  t.after(context.dispose);
+  await renderPlayer(context, 'movie', 'tt9101002');
+  const view = context.view;
+  view.querySelector('[data-server="embedwave"]').click();
+  resolveBot(ok({ found: true, options: [{ id: 'bot-0', name: 'Bot', embedUrl: 'https://player.example/video', language: 'Latino' }] }));
+  await waitFor(() => view.querySelector('[data-server="bot-0"]'));
+  assert.equal(view.querySelector('[data-server="embedwave"]').getAttribute('aria-pressed'), 'true');
+  view.querySelector('#load-provider').click();
+  assert.match(view.querySelector('iframe').src, /embedwave/);
+});
+
+test('un resultado solo HLS se ofrece y usa vídeo nativo cuando el navegador lo admite', async t => {
+  const browser = await setupWeb(t, '#/ver/movie/spfx%3Apelicula%3Aprueba-hls');
+  t.mock.method(browser.HTMLMediaElement.prototype, 'canPlayType', () => 'maybe');
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (String(url).includes('/api/bot/detail')) return ok({ item: { id: 'spfx:pelicula:prueba-hls', name: 'Prueba HLS', type: 'movie' } });
+    if (String(url).includes('/api/bot/resolve')) return ok({ found: true, options: [{ id: 'bot-hls-0', name: 'HLS', mode: 'hls', hlsUrl: 'https://media.example/playlist.m3u8', language: 'Latino' }] });
+    throw new Error('unexpected');
+  });
+  const context = routeContext(browser.document.querySelector('#view'));
+  t.after(context.dispose);
+  await renderPlayer(context, 'movie', 'spfx:pelicula:prueba-hls');
+  context.view.querySelector('#load-provider').click();
+  assert.equal(context.view.querySelector('video').getAttribute('src'), 'https://media.example/playlist.m3u8');
+  assert.equal(context.view.querySelector('#compatibility-options').hidden, true);
+});
+
+test('HLS sin soporte nativo explica el problema sin fingir reproducción', async t => {
+  const browser = await setupWeb(t, '#/ver/movie/spfx%3Apelicula%3Aprueba-hls-incompatible');
+  t.mock.method(browser.HTMLMediaElement.prototype, 'canPlayType', () => '');
+  t.mock.method(globalThis, 'fetch', async url => String(url).includes('/api/bot/detail')
+    ? ok({ item: { id: 'spfx:pelicula:prueba-hls-incompatible', name: 'HLS', type: 'movie' } })
+    : ok({ found: true, options: [{ id: 'bot-hls-0', name: 'HLS', mode: 'hls', hlsUrl: 'https://media.example/playlist.m3u8' }] }));
+  const context = routeContext(browser.document.querySelector('#view'));
+  t.after(context.dispose);
+  await renderPlayer(context, 'movie', 'spfx:pelicula:prueba-hls-incompatible');
+  context.view.querySelector('#load-provider').click();
+  assert.equal(context.view.querySelector('video').hasAttribute('src'), false);
+  assert.equal(context.view.querySelector('#player-status').dataset.state, 'hls-unsupported');
+  assert.match(context.view.querySelector('#player-status').textContent, /no admite HLS/);
+});

@@ -112,6 +112,7 @@ test('la ficha muestra reintento si el catálogo falla', async t => {
   await renderDetail(context, 'movie', 'tt1234567');
   assert.ok(context.view.querySelector('[data-detail-retry]'));
   assert.match(context.view.textContent, /No se pudo cargar la ficha/);
+  assert.equal(context.view.querySelector('a[href="#/ver/movie/tt1234567"]').textContent, 'Probar reproductores por IMDb');
 });
 
 test('la API de plataformas aplica un plazo', async () => {

@@ -23,10 +23,10 @@ function toBotProvider(option, spinoffUrl = '') {
   return {
     id: String(option.id || 'bot-0'),
     name: String(option.name || 'SpinFlix Bot'),
-    flag: option.mode === 'mp4' ? '🎬' : '⚡',
+    flag: option.mode === 'mp4' || option.mode === 'hls' ? '🎬' : '⚡',
     spanish: true,
     isBot: true,
-    mode: mp4Url ? 'mp4' : 'embed',
+    mode: mp4Url ? 'mp4' : embedUrl ? 'embed' : hlsUrl ? 'hls' : '',
     mp4Url,
     embedUrl,
     hlsUrl,
@@ -34,6 +34,19 @@ function toBotProvider(option, spinoffUrl = '') {
     quality: option.quality || 'HD',
     spinoffUrl: safeHttps(spinoffUrl)
   };
+}
+
+// El bot puede devolver una URL HLS sin iframe, o una alternativa HLS al iframe.
+// No garantiza CORS ni que el enlace siga vigente; el usuario decide cargarla.
+function expandBotProviders(options, spinoffUrl) {
+  return options.flatMap(option => {
+    const primary = toBotProvider(option, spinoffUrl);
+    const result = primary.mp4Url || primary.embedUrl || primary.hlsUrl ? [primary] : [];
+    if (primary.hlsUrl && (primary.mp4Url || primary.embedUrl)) {
+      result.push({ ...primary, id: `${primary.id}-hls`, name: `${primary.name} · HLS`, flag: '🎬', mode: 'hls', mp4Url: '', embedUrl: '' });
+    }
+    return result;
+  });
 }
 
 function pickPreferredBotProvider(botProviders, subsLang = 'es') {
@@ -89,9 +102,7 @@ export async function renderPlayer(context, type, id, season = 1, episode = 1, s
     if (!isCurrent()) return;
   }
 
-  const initialBotProviders = (initialBotData?.found ? initialBotData.options : [])
-    .map(opt => toBotProvider(opt, initialBotData?.match?.spinoffUrl))
-    .filter(p => p.mp4Url || p.embedUrl);
+  const initialBotProviders = expandBotProviders(initialBotData?.found ? initialBotData.options : [], initialBotData?.match?.spinoffUrl);
 
   const providers = [...initialBotProviders, ...fallbackProviders];
   if (!providers.length) {
@@ -220,12 +231,14 @@ function bindPlayerControls(context, { type, id, effectiveImdb, season, episode,
   let frameState = 'awaiting-consent';
   let allowedProvider = null;
   let compatibilityProvider = null;
+  let userSelectedProvider = false;
   let disposeVideo = () => {};
   const messages = {
     'awaiting-consent': 'Elige cargar el reproductor externo para continuar.',
     loading: 'Cargando la página del proveedor…',
     'loaded-unverified': 'El marco terminó de cargar. No podemos confirmar que el vídeo esté disponible. Si no inicia, prueba otro servidor.',
-    'loaded-mp4': 'Vídeo MP4 directo listo.',
+    'loaded-mp4': 'Vídeo directo listo.',
+    'hls-unsupported': 'Este navegador no admite HLS de forma nativa. Prueba otro servidor o abre el enlace fuera.',
     timeout: 'El proveedor está tardando demasiado. Puedes recargar, probar otro servidor o abrirlo fuera.',
     error: 'No se pudo cargar el reproductor externo. Prueba otro servidor o ábrelo fuera.'
   };
@@ -254,7 +267,7 @@ function bindPlayerControls(context, { type, id, effectiveImdb, season, episode,
     browser.removeEventListener('offline', drawStatus);
   });
 
-  const loadMp4 = (url, title) => {
+  const loadVideo = (url, title, mode) => {
     clearVideo();
     controller.clear();
     const video = frameHost.ownerDocument.createElement('video');
@@ -278,14 +291,19 @@ function bindPlayerControls(context, { type, id, effectiveImdb, season, episode,
       video.removeAttribute('src');
       video.remove();
     };
+    frameHost.replaceChildren(video);
+    if (mode === 'hls' && !video.canPlayType('application/vnd.apple.mpegurl')) {
+      frameState = 'hls-unsupported';
+      drawStatus();
+      return;
+    }
     frameState = 'loading';
     drawStatus();
     video.src = url;
-    frameHost.replaceChildren(video);
   };
 
   const resolveUrlFor = provider => {
-    if (provider.isBot) return provider.mode === 'mp4' ? provider.mp4Url : provider.embedUrl;
+    if (provider.isBot) return provider.mode === 'mp4' ? provider.mp4Url : provider.mode === 'hls' ? provider.hlsUrl : provider.embedUrl;
     return buildUrl(provider, { type, imdb: effectiveImdb || id, tmdb: item?.tmdbId, season, episode, lang: getPrefs().subsLang });
   };
 
@@ -317,8 +335,8 @@ function bindPlayerControls(context, { type, id, effectiveImdb, season, episode,
     });
     browser.history.replaceState(null, '', playerHref(type, id, season, episode, provider.id));
     if (allowedProvider === provider.id) {
-      if (provider.isBot && provider.mode === 'mp4') {
-        loadMp4(url, `${item?.name || id} — ${provider.name}`);
+      if (provider.isBot && (provider.mode === 'mp4' || provider.mode === 'hls')) {
+        loadVideo(url, `${item?.name || id} — ${provider.name}`, provider.mode);
       } else {
         clearVideo();
         controller.load(url, `${item?.name || id} — ${provider.name}`, { compatibility: compatibilityProvider === provider.id });
@@ -332,7 +350,7 @@ function bindPlayerControls(context, { type, id, effectiveImdb, season, episode,
     view.querySelector('#player-gate').hidden = allowedProvider === provider.id;
     let compatibleOrigin = false;
     try { const target = new URL(url); compatibleOrigin = target.protocol === 'https:' && target.origin !== browser.location.origin; } catch { /* URL inválida */ }
-    view.querySelector('#compatibility-options').hidden = allowedProvider !== provider.id || (provider.isBot && provider.mode === 'mp4') || !compatibleOrigin;
+    view.querySelector('#compatibility-options').hidden = allowedProvider !== provider.id || (provider.isBot && (provider.mode === 'mp4' || provider.mode === 'hls')) || !compatibleOrigin;
     const compatibilityButton = view.querySelector('#compatibility-mode');
     compatibilityButton.disabled = compatibilityProvider === provider.id;
     compatibilityButton.textContent = compatibilityProvider === provider.id ? 'Modo compatible activado' : 'Probar modo compatible';
@@ -341,7 +359,7 @@ function bindPlayerControls(context, { type, id, effectiveImdb, season, episode,
   const bindServerButtons = () => {
     view.querySelectorAll('[data-server]').forEach(button => button.addEventListener('click', () => {
       const provider = providers.find(entry => entry.id === button.dataset.server);
-      if (provider) update(provider);
+      if (provider) { userSelectedProvider = true; update(provider); }
     }));
   };
 
@@ -352,7 +370,7 @@ function bindPlayerControls(context, { type, id, effectiveImdb, season, episode,
     update(current);
   });
   bindServerButtons();
-  view.querySelector('#next-server').addEventListener('click', () => update(providers[(providers.indexOf(current) + 1) % providers.length]));
+  view.querySelector('#next-server').addEventListener('click', () => { userSelectedProvider = true; update(providers[(providers.indexOf(current) + 1) % providers.length]); });
   view.querySelector('#reload-frame').addEventListener('click', () => update(current));
   view.querySelector('[data-player-retry]')?.addEventListener('click', reload);
   update(selected);
@@ -374,9 +392,7 @@ function bindPlayerControls(context, { type, id, effectiveImdb, season, episode,
         if (botStatus) botStatus.textContent = '';
         return;
       }
-      const botProviders = botData.options
-        .map(opt => toBotProvider(opt, botData.match?.spinoffUrl))
-        .filter(p => p.mp4Url || p.embedUrl);
+      const botProviders = expandBotProviders(botData.options, botData.match?.spinoffUrl);
       if (!botProviders.length) {
         if (botStatus) botStatus.textContent = '';
         return;
@@ -399,9 +415,18 @@ function bindPlayerControls(context, { type, id, effectiveImdb, season, episode,
 
       const prefs = getPrefs();
       const requestedBot = serverId ? botProviders.find(p => p.id === serverId) : null;
-      const shouldAutoSwitch = !allowedProvider && (requestedBot || (!serverId && prefs.defaultServer === 'spinflix-bot'));
-      const nextSelected = requestedBot || (shouldAutoSwitch ? pickPreferredBotProvider(botProviders, prefs.subsLang) : current);
-      update(nextSelected);
+      const shouldAutoSwitch = !userSelectedProvider && !allowedProvider && (requestedBot || (!serverId && prefs.defaultServer === 'spinflix-bot'));
+      const nextSelected = shouldAutoSwitch ? (requestedBot || pickPreferredBotProvider(botProviders, prefs.subsLang)) : current;
+      if (nextSelected !== current) {
+        update(nextSelected);
+      } else {
+        // Actualizar solo los botones: recargar el frame detendría un vídeo en curso.
+        view.querySelectorAll('[data-server]').forEach(button => {
+          const active = button.dataset.server === current.id;
+          button.classList.toggle('active', active);
+          button.setAttribute('aria-pressed', String(active));
+        });
+      }
     }).catch(() => {
       if (isCurrent() && botStatus) botStatus.textContent = '';
     });

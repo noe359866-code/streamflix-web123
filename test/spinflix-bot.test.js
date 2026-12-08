@@ -329,3 +329,19 @@ test('UI web: ficha, reproductor (MP4 directo + embed), búsqueda combinada y an
   assert.match(animeCtx.view.textContent, /Naruto/);
   animeCtx.dispose();
 });
+
+test('no expone como HLS una URL que el extractor marca como bloqueada', async () => {
+  const blocked = 'https://media.example/blocked.m3u8';
+  const fetcher = async raw => {
+    const url = new URL(raw);
+    if (url.pathname === '/pelicula/fixture-hls') return jsonRes({
+      title: 'Fixture HLS', embeds: { video: [{ link: 'https://media.example/embed', language: 'Latino' }] }
+    });
+    if (url.pathname === '/streamurl') return jsonRes({ videos: { hls: [blocked], hls_status: [{ url: blocked, status: '403 bloqueado' }] } });
+    return jsonRes({}, 404);
+  };
+  const result = await resolveBotStreams({ type: 'movie', id: 'spfx:pelicula:fixture-hls' }, fetcher, { SPINFLIX_SKIP_LAMOVIE: '1' });
+  assert.equal(result.found, true);
+  assert.equal(result.options[0].embedUrl, 'https://media.example/embed');
+  assert.equal(result.options[0].hlsUrl, '');
+});
