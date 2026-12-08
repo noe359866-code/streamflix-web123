@@ -1,6 +1,7 @@
+import { fetchUpstream } from './request.js';
 import { createRequestGate, normalize, urlWith } from './common.js';
 
-const gate = createRequestGate({ ttlMs: 30 * 60_000, emptyTtlMs: 10 * 60_000, minIntervalMs: 1000 });
+const gate = createRequestGate({ propagateErrors: true, ttlMs: 30 * 60_000, emptyTtlMs: 10 * 60_000, minIntervalMs: 1000 });
 const safeUrl = value => {
   try {
     const url = new URL(value);
@@ -12,7 +13,7 @@ const matchingTitle = (value, name) => normalize(first(value)) === normalize(nam
 const yearOf = value => String(first(value) || '').match(/(?:19|20)\d{2}/)?.[0];
 
 async function json(fetcher, url) {
-  const response = await fetcher(url, { signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json' } });
+  const response = await fetchUpstream(fetcher, url, { signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json' } });
   if (!response.ok) throw new Error(`LOC HTTP ${response.status}`);
   return response.json();
 }

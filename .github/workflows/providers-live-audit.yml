@@ -1,26 +1,27 @@
 name: Auditoría real de fuentes torrent
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'scripts/providers-live-audit.js'
-      - '.github/workflows/providers-live-audit.yml'
 permissions:
   contents: read
 jobs:
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      LIVE_PROVIDER_AUDIT: '1'
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
-      - name: Comprobar proveedores 1 a 9
+          cache: npm
+      - name: Instalar transporte de producción
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+      - name: Comprobar grupo 1 de 4
         run: AUDIT_GROUP=0 node scripts/providers-live-audit.js
-      - name: Comprobar proveedores 10 a 18
+      - name: Comprobar grupo 2 de 4
         run: AUDIT_GROUP=1 node scripts/providers-live-audit.js
-      - name: Comprobar proveedores 19 a 27
+      - name: Comprobar grupo 3 de 4
         run: AUDIT_GROUP=2 node scripts/providers-live-audit.js
-      - name: Comprobar proveedores 28 a 34
+      - name: Comprobar grupo 4 de 4
         run: AUDIT_GROUP=3 node scripts/providers-live-audit.js

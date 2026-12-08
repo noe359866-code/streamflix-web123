@@ -1,3 +1,4 @@
+import { fetchUpstream } from './request.js';
 // uindex: índice público de la DHT. La búsqueda es `GET /search.php?search=<texto>&c=0` y la tabla
 // publica magnet completo, tamaño y pares reales por fila, así que basta una petición por consulta.
 // No se accede a `/details.php` ni a `/download.php` (solo metadatos de la lista).
@@ -66,13 +67,13 @@ export async function queryUindex(fetcher, query) {
   const search = String(query || '').replace(/\bS\d{1,2}E\d{1,3}\b/gi, '').replace(/\s+/g, ' ').trim().slice(0, 120);
   if (!search) return [];
   const url = `${UINDEX_BASE}/search.php?search=${encodeURIComponent(search)}&c=0`;
-  const response = await fetcher(url, {
+  const response = await fetchUpstream(fetcher, url, {
     signal: AbortSignal.timeout(8000),
     headers: { Accept: 'text/html, */*;q=0.8', 'User-Agent': USER_AGENT }
   });
   if (!response.ok) throw new Error(`uindex HTTP ${response.status}`);
   const html = await response.text();
-  if (typeof html !== 'string' || html.length > 2_000_000) return [];
+  if (typeof html !== 'string' || html.length > 2_000_000) throw new SyntaxError('HTML inválido');
   if (!/uindex\.org/i.test(html)) throw new Error('HTML inválido');
   return parseUindexHtml(html);
 }

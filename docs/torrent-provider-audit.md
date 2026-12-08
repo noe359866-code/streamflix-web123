@@ -1,0 +1,124 @@
+# Auditoría del solicitador de torrents
+
+**Fecha:** 8 de diciembre de 2026. **Alcance:** los 42 adaptadores torrent predeterminados y Torznab opcional. Las otras cuatro fuentes del addon —Archive, LOC, NASA y Europeana— no son indexadores torrent.
+
+## Veredicto
+
+La separación entre búsqueda, parseo y selección es una base aprovechable, pero **no estaba completamente bien construido el manejo de peticiones y resultados**. Había fallos reproducibles en diagnósticos, cancelación, enlaces y selección de episodios. Se corrigieron los casos descritos abajo y se añadieron regresiones.
+
+**Esto es una revisión de código con respuestas controladas, no una certificación de las webs actuales.** No se consultaron las 42 fuentes en vivo ni se descargó vídeo o se contactó con peers BitTorrent. Las pruebas de rutas comprueban qué petición construye cada adaptador; no prueban que una web siga aceptando ese contrato hoy.
+
+## Hallazgos corregidos
+
+| Hallazgo reproducido | Cambio |
+| --- | --- |
+| 11 adaptadores ocultaban un HTTP 503 como `[]` exitoso: YTS, TheRARBG, RuTor, Nyaa y las siete fuentes españolas | Los mirrors agotados y los cooldowns conservan el error. Las fuentes españolas tienen resultado, diagnóstico y gate independientes. |
+| Fuentes no aplicables —por ejemplo EZTV al pedir una película— contaban como respuestas satisfactorias | Se omiten antes de consultar y se registran en `diagnostics.skipped`; no ocultan la caída de las fuentes aplicables. |
+| Un plazo vencido solo dejaba de esperar, pero no detenía necesariamente consultas anidadas o en cola | El contexto de la consulta transmite un `AbortSignal` a transporte, lectura y gates; no se inicia otro mirror tras vencer. |
+| Colas sin límite y algunas APIs sin gate | Scheduler compartido y acotado; caché/coalescing también para Knaben, Black Hole Bay, Torrents-CSV, APiBay y Torznab. |
+| Respuestas grandes se comprobaban después de descargarlas enteras | Límite de bytes durante la lectura; se cancela el cuerpo al excederlo, incluso sin `Content-Length`. |
+| JSON sin campos esperados, XML de error y páginas genéricas de mantenimiento se aceptaban como vacíos | Validación de estructuras en los adaptadores y señales de búsqueda HTML. Un esquema cambiado puede producir error, no un supuesto «sin resultados». |
+| YTS marcaba como verificada una película sin IMDb explícito; TheRARBG confiaba ciegamente en el filtro de su petición | Sin identificación suficiente se aplica título/año. Un pack de TheRARBG con temporada o episodio contradictorios se descarta. `verified` sigue siendo una marca interna de emparejamiento, no prueba de reproducción. |
+| Un archivo `Season 1/Example - 02.mkv` podía seleccionarse al pedir temporada 2 | Se comprueban temporadas de archivo/carpeta, etiquetas explícitas y rangos. Un número desnudo no corrige una etiqueta contradictoria. Sin temporada declarada solo se admite la primera, no se adivinan conversiones de numeración absoluta. |
+| AniRena/ACG.RIP podían ofrecer un pack aunque no se encontrara el archivo solicitado | Se exige selección de vídeo válida antes de emitir el stream. |
+| Torrent9, Torlock y rargb no recibían el episodio desde el orquestador, aunque sus funciones sabían priorizarlo | Se conserva en la consulta interna y la clave de caché; se elimina solo del texto enviado al buscador cuando corresponde. Regresión con 16 filas y máximo 12 fichas. |
+| DonTorrent resolvía enlaces relativos contra `placeholder.invalid` | Ahora se resuelven contra el origen de la ficha y se filtran los destinos no permitidos. |
+| Mirar únicamente el texto del host no cubría redirecciones, IPv6 o DNS hacia una IP privada | Se valida cada salto y la IP que el socket va a usar, mediante un dispatcher con lookup comprobado. Torznab puede usar una red privada solo por configuración del administrador y no admite redirecciones. |
+| El trabajo SHA-256 de DonTorrent podía bloquear el event loop | En el camino HTTP tiene un presupuesto de 500 ms, valida el reto y cede el event loop cada 512 intentos. |
+| Un `.torrent` con dos claves `info` podía mezclar el hash de una con los archivos de otra | Se rechazan claves duplicadas, datos sobrantes, listas excesivas y torrents v2 puros sin hash v1 utilizable. |
+| El script de auditoría pasaba un wrapper y desactivaba los caminos `fetcher === fetch` | Instrumenta el fetch global del proceso con contexto por prueba, conservando gates/cooldowns. La auditoría de red queda explícitamente opt-in. |
+
+También se corrigió un problema lateral en NASA/Europeana: se creaban promesas de red antes de entrar al gate, incluso cuando existía un resultado en caché. Ahora las consultas se crean dentro de la tarea gated.
+
+## Política de transporte
+
+- **Plazo por adaptador:** 12 segundos, incluidos sus pasos y esperas. Metadatos de Cinemeta: 8,5 segundos. Cada operación HTTP tiene un máximo de 8 segundos o el plazo menor que le indique el adaptador. No son 12 segundos para todo el recorrido, que primero obtiene metadatos.
+- **Concurrencia por proceso:** 24 operaciones HTTP simultáneas, como máximo 4 por origen; cola global de 256 pendientes. Los gates tienen un máximo de 64 claves pendientes por instancia, además de TTL, intervalo y cupos particulares.
+- **Los intervalos son por búsqueda lógica.** Una búsqueda con varias fichas comparte el límite HTTP por origen; no implica una petición cada dos segundos a todas las páginas internas.
+- **Cuerpos:** máximo predeterminado de 4 MiB para JSON/binarios; el helper HTML/RSS limita a 2.000.000 bytes. showRSS tiene un límite explícito de 6.000.000 bytes para su feed global. `.torrent`: 4 MiB y hasta 2.000 archivos.
+- **Redirecciones:** hasta cuatro saltos comprobados. No se sigue un cambio de origen con credenciales o un envío POST. Torznab no sigue ninguno, para no reenviar la clave.
+- **Errores:** un fallo no se guarda como una lista vacía. Los cooldowns/errores negativos conservan su condición de fallo. Un vacío válido de una fuente aplicable sigue contando como respuesta correcta; la política HTTP existente permite `200` vacío si otra fuente sí respondió, y reserva `503/504` para el fallo efectivo total.
+- **Seguridad:** URLs HTTP(S), sin credenciales embebidas; destinos públicos por defecto, incluidas las resoluciones DNS. No se desactiva la verificación TLS. `undici` e `ipaddr.js` son dependencias del backend para el dispatcher y la clasificación IPv4/IPv6.
+
+Estas medidas son **locales a un proceso**, no límites distribuidos entre instancias. Tampoco pueden detener por fuerza un transporte personalizado que ignore su contrato de cancelación; el transporte nativo usado por la aplicación recibe la señal.
+
+## Revisión por fuente
+
+Todas las filas siguientes tienen una comprobación controlada de ruta/método/parámetros y de error HTTP. No significan «web disponible».
+
+| Fuente | Petición construida | Observación de construcción |
+| --- | --- | --- |
+| Knaben | `POST api.knaben.org/v1`, JSON `query`, filtros y orden por seeders | Cuerpo JSON, máximo 100 hits, gate añadido. |
+| Black Hole Bay | `GET theblackholebay.lol/api/search?q=…&category=200` | Exige `results` como array. |
+| Torrents-CSV | `GET torrents-csv.com/service/search?q=…&size=100` | Exige `torrents` como array. |
+| APiBay | `GET apibay.org/q.php?q=…&cat=200` | Exige array; filtros finales de título/hash. |
+| YTS | `GET …/api/v2/list_movies.json?query_term=tt…` | Solo películas; mirrors y comprobación IMDb. |
+| SolidTorrents | `GET solidtorrents.eu/api/v1/search?q=…&sort=seeders` | Título/año o episodio; valida lista y categorías. |
+| Bitsearch | `GET bitsearch.eu/api/v1/search?q=…&category=2/3&limit=100` | Película/serie diferenciadas; errores del API no son vacíos. |
+| EZTV | `GET eztvx.to/api/get-torrents?imdb_id=…&limit=100&page=1` | Solo series; IMDb numérico. Se limita a la primera página. |
+| TheRARBG | `GET /api/torznab` y, para series, `/stremio/stream/series/…json` | Mirrors; preserva resultados parciales y valida identidad/episodio. |
+| YourBittorrent | `GET yourbittorrent.com/api/search.json` | `q`, categoría movies/television, sort=seeds, order=desc, limit=50. |
+| TorrentFunk | `GET www.torrentfunk.com/api/search.json` | Mismo contrato JSON; rechaza estructura ausente. |
+| Youplex | `GET youplex.cc/api/torrents` | Título/año, movies/tv; temporada y `ep`/`episode` para compatibilidad. |
+| Nyaa | `GET /?page=rss&q=…`; fallback HTML | Categorías permitidas, hashes RSS/HTML, cooldown de mirrors. |
+| nekoBT | `GET nekobt.to/api/torznab/api` | TVDb/TMDb cuando existen; búsqueda textual como alternativa. |
+| AnimeTosho | `GET feed.animetosho.net/json?q=…` | Exige array; descarta resultados sin hash válido. |
+| SubsPlease | `GET subsplease.org/api/?f=search&tz=UTC&s=…` | Solo series; valida temporada, episodio y descargas. Un objeto vacío es un vacío válido de este API. |
+| TokyoTosho | `GET www.tokyotosho.info/rss.php` | `filter=1,7,8,10`, `magnet=1`, `terms`; cupo 30 búsquedas/h por proceso. HTTP 500 se registra como fallo. |
+| AniRena | `GET www.anirena.com/rss?q=…` | Hasta dos `.torrent`, derivados de UUID de la ficha. |
+| ACG.RIP | `GET acg.rip/.xml?term=…` | Hasta dos `.torrent`, derivados del ID; valida archivo seleccionado. |
+| AnimeGarden | `GET api.animes.garden/resources` | Tipo animación, búsqueda o ID Bangumi, pageSize=100 y trackers. |
+| Tsukihime | `GET api.tsukihime.org/v1/search/torrents` + `/v1/torrents/:id` | Solo metadata animación; hasta diez detalles y archivo comprobado. HTTP 429 conserva error/cooldown. |
+| BT4G | `GET bt4gprx.com/search?q=…&category=movie&orderby=seeders&page=rss` | La categoría está fijada a `movie`; su cobertura actual de series requiere comprobación externa. |
+| TorrentDownload | `GET www.torrentdownload.info/feed?q=…` | RSS con hash/tamaño/seeders cuando constan. |
+| TorrentDownloads | `GET www.torrentdownloads.pro/rss.xml` | `type=search`, `cid=4/8`, `search`; película/serie. |
+| LimeTorrents | `GET www.limetorrents.fun/searchrss/:consulta/` | Consulta codificada como segmento; filtra categorías. |
+| showRSS | `GET showrss.info/other/all.rss` | Solo series recientes; feed único compartido, no búsqueda histórica. |
+| Torrentela | `GET torrentela.com/all/torrents/:slug/lang-all.html` | Hasta tres fichas candidatas; hash del detalle. Slug basado en caracteres latinos. |
+| RuTor | `GET /search/0/0/010/2/:imdb` o `/search/0/0/100/2/:consulta` | IMDb para películas; título/episodio para series; mirrors. |
+| Yggtorrent.my | `GET /recherche/:consulta` + `/detail/:id` | Hasta cuatro fichas; rechaza redirecciones. No es el tracker privado Ygg original. |
+| torrent.by | `GET torrent.by/search/?search=…` | Magnets en la lista; no descarga `.torrent`. |
+| Torrent9 | `GET www7.torrent9.to/search_torrent/:slug.html` | Hasta doce fichas; episodio solicitado primero. |
+| UIndex | `GET uindex.org/search.php?search=…&c=0` | Magnets en la lista; título filtrado posteriormente. |
+| RuTracker.ru | `GET http://rutracker.ru/tracker.php` | `f[]=-1`, `nm`, orden y filtros. **HTTP sin cifrado; riesgo abierto. No es rutracker.org.** |
+| Torlock | `GET www.torlock.com/movie|television/torrents/:slug.html` | Hasta doce fichas; episodio primero. Slug latino. |
+| rargb.to | `GET rargb.to/movies|tv/?search=…` | Hasta doce fichas; episodio primero. Distinto de TheRARBG. |
+| MejorTorrent | `GET /busqueda/page/1/?q=…` | Títulos alternativos, fichas y `.torrent`, con mirrors. |
+| DonTorrent | `POST /buscar`, formulario `valor` | Ficha, reto acotado o enlace directo y `.torrent`; episodios vinculados a su fila. |
+| DivxTotal | `GET /?s=…` | Ficha y resolución de `download_tt.php`; solo destinos validados. |
+| EliteTorrent | `GET /?s=…` | Ficha con magnet o `.torrent`; episodio/rangos comprobados. |
+| HackTorrent | `GET /wp-json/wpreact/v1/search?query=…` | Detalle movie/anime o tabla de serie; IDs/título/año. |
+| Pelispanda | `GET /wp-json/wpreact/v1/search?query=…` | Mismo adaptador de motor, con gate y errores independientes. |
+| PasateaTorrent | `GET /wp-json/wp/v2/pages|series?search=…` | Campos seleccionados, detalle/descarga y reescritura de hosts heredados conocida. |
+| Torznab opcional | `GET TORZNAB_URL?t=movie|tvsearch&…` | IMDb, título/año, season/ep; clave solo del servidor. Red privada permitida explícitamente; sin redirecciones. |
+
+## Límites que siguen abiertos
+
+1. **Disponibilidad externa:** dominios caducados, cambios de API/HTML, anti-bot, bloqueos geográficos y requisitos de acceso no pueden certificarse con mocks. No se intentó sortear barreras de acceso.
+2. **Cobertura, no exhaustividad:** límites de filas, detalles y páginas pueden omitir torrents existentes. showRSS solo sirve novedades; EZTV consulta una página; BT4G y los slugs latinos señalados necesitan contraste con las webs actuales.
+3. **Metadatos no son vídeo:** un infoHash válido o un `fileIdx` coherente no demuestran contenido auténtico, peers disponibles, reproducción ni idioma real. El audio/subtítulo de ciertos adaptadores anime todavía comparte etiquetas heredadas; no se verificó ni corrigió aquí esa semántica.
+4. **Transporte HTTP legado:** RuTracker.ru sigue configurado con HTTP. No se cambió a otro dominio ni se inventó un endpoint HTTPS sin comprobar su compatibilidad.
+5. **Carga de producción:** no se hizo prueba de capacidad multiinstancia ni se implementó caché/rate limiting distribuidos.
+
+## Validación final realizada
+
+- Instalación limpia con `npm ci --ignore-scripts --no-audit --no-fund`.
+- **269/269 pruebas aprobadas**, sin fallos, cancelaciones ni omisiones; 26,81 segundos en la última ejecución. Son 68 pruebas más que las 201 de la revisión anterior.
+- HTTP smoke aprobado: rutas, configuración, manifiesto, validación y CORS, con upstreams simulados.
+- `git diff --check` y comprobaciones de sintaxis de los módulos: correctos. Sin avisos de listeners o rechazos no manejados en la ejecución final.
+- Transporte nativo y dispatcher comprobados con un GET a `api.github.com`: HTTP 200. En este sandbox fue necesario usar la CA del sistema (`node --use-system-ca`) para validar su cadena TLS; no se desactivó TLS ni se alteró su validación en el proyecto.
+- **Cero fuentes torrent contactadas en vivo**. No se ejecutó el script opt-in. Ni la prueba HTTPS anterior ni los mocks acreditan disponibilidad de los proveedores, reproducción o capacidad bajo carga.
+
+## Cómo comprobarlo
+
+```sh
+npm ci --ignore-scripts --no-audit --no-fund
+npm test
+node scripts/http-smoke.js
+
+# Solo en un entorno autorizado con salida a las fuentes; no se ejecutó en esta revisión.
+LIVE_PROVIDER_AUDIT=1 AUDIT_GROUP=0 node scripts/providers-live-audit.js
+# Repetir con AUDIT_GROUP=1, 2 y 3.
+```
+
+La auditoría de red también se puede iniciar manualmente con el workflow correspondiente. No se dispara al hacer push. Consulta índices y puede leer metadatos `.torrent`, pero no reproduce ni descarga vídeo. El resultado debe interpretarse por tipo de contenido y fecha; cero hashes por sí solo no demuestra una caída.

@@ -9,6 +9,13 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
 
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'X-Frame-Options': 'SAMEORIGIN',
+  'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; media-src https:; frame-src https:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+};
+
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -57,7 +64,12 @@ export async function handleRequest(req, res) {
     try {
       data = await readFile(filePath);
     } catch {
-      // SPA fallback: any unknown route serves the shell
+      const requestedExt = path.extname(pathname).toLowerCase();
+      if (requestedExt && requestedExt !== '.html' && MIME[requestedExt]) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS, 'Cache-Control': 'no-store' });
+        res.end(req.method === 'HEAD' ? undefined : 'Not found');
+        return;
+      }
       try {
         data = await readFile(path.join(PUBLIC_DIR, 'index.html'));
       } catch {
@@ -68,7 +80,7 @@ export async function handleRequest(req, res) {
       res.writeHead(200, {
         'Content-Type': MIME['.html'],
         'Cache-Control': 'no-cache',
-        'X-Content-Type-Options': 'nosniff'
+        ...SECURITY_HEADERS
       });
       res.end(req.method === 'HEAD' ? undefined : data);
       return;
@@ -79,19 +91,24 @@ export async function handleRequest(req, res) {
     res.writeHead(200, {
       'Content-Type': MIME[ext] || 'application/octet-stream',
       'Cache-Control': isHtml ? 'no-cache' : 'public, max-age=300',
-      'X-Content-Type-Options': 'nosniff',
-      'Referrer-Policy': 'strict-origin-when-cross-origin'
+      ...SECURITY_HEADERS
     });
     res.end(req.method === 'HEAD' ? undefined : data);
   } catch (error) {
-    console.error(error);
-    if (!res.headersSent) res.writeHead(500);
-    res.end('Internal server error');
+    console.error(error?.name || 'Error');
+    if (!res.headersSent) res.writeHead(500, { 'Cache-Control': 'no-store' });
+    if (!res.writableEnded) res.end('Internal server error');
   }
 }
 
 const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isDirectRun) {
+  process.on('unhandledRejection', error => {
+    console.error('unhandledRejection', error?.name || 'Error');
+  });
+  process.on('uncaughtException', error => {
+    console.error('uncaughtException', error?.name || 'Error');
+  });
   const server = http.createServer(handleRequest);
   server.listen(PORT, HOST, () => {
     console.log(`StreamFlix corriendo en http://${HOST}:${PORT}`);

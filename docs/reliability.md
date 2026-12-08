@@ -1,0 +1,47 @@
+# Comprobaciones antes de publicar
+
+## Qué garantiza el código y qué no
+
+- Se validan las URLs, los IDs y la configuración; se gestionan cancelación, errores, tiempos de espera y navegación.
+- Un catálogo contiene metadatos, no garantiza derechos de acceso ni disponibilidad del vídeo.
+- Un HTTP 200, una cabecera que permite iframes o el evento `load` del marco no verifican reproducción, audio, calidad ni publicidad.
+- Las pruebas automáticas locales utilizan respuestas controladas. No son una auditoría en vivo de proveedores ni una prueba de capacidad de producción.
+- El historial guarda títulos abiertos, no minutos de reproducción: un iframe de otro origen no permite leer el progreso sin una API documentada y validada del proveedor.
+
+## Recorrido crítico
+
+Antes de añadir funciones o fuentes, comprobar:
+
+1. Buscar una película y una serie, abrir su ficha, elegir un episodio y abrir el reproductor.
+2. Hacer una búsqueda sin coincidencias y otra sin conexión: deben mostrar estados distintos.
+3. Navegar varias veces con una red lenta, incluyendo volver a la misma ficha. Una respuesta anterior no debe sustituir la vista actual.
+4. Cambiar de servidor; comprobar enlace de apertura externa, nombre, selección y aviso de episodios. Recargar debe generar un intento nuevo.
+5. Pasar de episodio y temporada; mantener el servidor seleccionado. Probar una serie sin listado y usar los campos manuales.
+6. Dejar un iframe sin responder: a los 15 segundos debe aparecer el aviso de espera, sin cambiar automáticamente ni afirmar que el vídeo funciona.
+7. Volver al catálogo: el iframe y sus listeners deben destruirse. No debe continuar audio de una vista abandonada.
+8. Comprobar ancho de 320, 390 y 768 px, teclado y un dispositivo móvil real. Búsqueda, configuración, recuperación y controles de episodio deben ser alcanzables, sin desbordamiento horizontal.
+
+## Proveedores y producción
+
+- Revisar manualmente los proveedores permitidos con contenido autorizado, incluyendo película/serie, idioma anunciado, publicidad, restricciones de región y comportamiento del sandbox. Registrar fecha y contexto; no convertir una comprobación puntual en garantía permanente.
+- Mantener una vía explícita para abrir un proveedor fuera cuando el sandbox impida funciones necesarias. No relajar el aislamiento global ni permitir redirecciones de la página principal para solucionar un solo proveedor.
+- Revisar permisos, derechos y términos de las fuentes y del alojamiento. La compatibilidad técnica con un despliegue no implica que su política de uso lo permita.
+- Medir latencia y errores en staging con carga representativa antes de afirmar una capacidad concreta. La caché en memoria es por proceso; para muchas búsquedas diferentes considerar caché compartida y límites globales solo después de medir.
+- Nunca registrar tokens, claves de API ni URLs privadas completas en diagnósticos compartidos.
+
+
+## Revisión local del 8 de diciembre de 2026
+
+- `npm ci --ignore-scripts --no-audit --no-fund` y `npm test`: 201 pruebas aprobadas, sin fallos ni omisiones.
+- `node scripts/http-smoke.js`: rutas HTTP, manifiesto, configuración, validación y CORS comprobados con fuentes simuladas.
+- Chromium con respuestas controladas a 320, 390, 768 y 1440 px: búsqueda → ficha → reproductor, cambio y recarga de servidor, preferencias, episodios manuales y reintento; sin desbordamiento horizontal ni errores de JavaScript en esos recorridos.
+- No se verificó reproducción real de terceros, un teléfono físico, concurrencia de producción ni cumplimiento de condiciones de alojamiento. La comprobación visual tampoco demuestra disponibilidad de los proveedores.
+
+
+## Revisión posterior de peticiones torrent — 8 de diciembre de 2026
+
+- Auditoría de los 42 adaptadores torrent y Torznab opcional: [informe por fuente](torrent-provider-audit.md).
+- Tras los arreglos: **269/269 pruebas aprobadas**, HTTP smoke correcto y `git diff --check` limpio. La suite incluye contratos de petición, HTTP 503/429, respuestas malformadas, selección de archivos, colas cancelables, cuerpos acotados y destinos/DNS/redirecciones.
+- El smoke del transporte nativo contra un host de desarrollo permitido pasó usando la CA del sistema del sandbox; no se desactivó la verificación TLS.
+- No se consultaron las webs torrent en vivo ni se repitió una prueba visual Chromium para estos cambios de backend. La comprobación visual de la revisión anterior sigue siendo solo una prueba con respuestas controladas.
+- Pendientes destacados: HTTP legado de RuTracker.ru, contratos/HTML actuales, semántica audio/subtítulo de anime y carga multiinstancia. El workflow de auditoría externa es manual y advierte que puede leer metadatos `.torrent`, nunca vídeo.

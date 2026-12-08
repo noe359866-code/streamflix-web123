@@ -1,6 +1,8 @@
+import { collectResults } from './provider-support.js';
+import { fetchUpstream } from './request.js';
 // rargb.to: índice público heredero de RARBG. La búsqueda es por categoría
 // (`/movies/?search=` o `/tv/?search=`), la tabla publica tamaño, seeders y leechers reales y el
-// magnet está en la ficha `/torrent/<slug>-<id>.html` (se leen como máximo 6 por búsqueda).
+// magnet está en la ficha `/torrent/<slug>-<id>.html` (se leen como máximo 12 por búsqueda).
 // Sigue la misma pauta que el resto: solo HTML público, nunca el `.torrent`.
 import { PUBLIC_TRACKERS, hashOf, htmlText, magnetUri, parseSize, sanitizeTrackers } from './common.js';
 
@@ -84,13 +86,13 @@ export async function queryRargb(fetcher, type, query) {
   if (!search) return [];
   const section = type === 'series' ? 'tv' : 'movies';
   const listUrl = `${RARGB_BASE}/${section}/?search=${encodeURIComponent(search)}`;
-  const response = await fetcher(listUrl, {
+  const response = await fetchUpstream(fetcher, listUrl, {
     signal: AbortSignal.timeout(8000),
     headers: { Accept: 'text/html, */*;q=0.8', 'User-Agent': USER_AGENT }
   });
   if (!response.ok) throw new Error(`rargb HTTP ${response.status}`);
   const listHtml = await response.text();
-  if (typeof listHtml !== 'string' || listHtml.length > 2_000_000) return [];
+  if (typeof listHtml !== 'string' || listHtml.length > 2_000_000) throw new SyntaxError('HTML inválido');
   if (!/rargb\.to/i.test(listHtml)) throw new Error('HTML inválido');
   const rows = parseRargbListHtml(listHtml)
     .sort((a, b) => (b.seeders || 0) - (a.seeders || 0))
@@ -98,14 +100,14 @@ export async function queryRargb(fetcher, type, query) {
   if (!rows.length) return [];
   const ordered = rows.filter(row => matchesEpisodeTag(row.name, query))
     .concat(rows.filter(row => !matchesEpisodeTag(row.name, query)));
-  const details = await Promise.allSettled(ordered.slice(0, MAX_DETAILS).map(async row => {
-    const detail = await fetcher(`${RARGB_BASE}/torrent/${row.slug}.html`, {
+  const details = await collectResults(ordered.slice(0, MAX_DETAILS).map(async row => {
+    const detail = await fetchUpstream(fetcher, `${RARGB_BASE}/torrent/${row.slug}.html`, {
       signal: AbortSignal.timeout(8000),
       headers: { Accept: 'text/html, */*;q=0.8', 'User-Agent': USER_AGENT }
     });
     if (!detail.ok) throw new Error(`rargb ficha HTTP ${detail.status}`);
     const body = await detail.text();
-    if (typeof body !== 'string' || body.length > 2_000_000) return [];
+    if (typeof body !== 'string' || body.length > 2_000_000) throw new SyntaxError('HTML inválido');
     const found = parseRargbMagnetHtml(body);
     if (!found) return [];
     return [{
@@ -118,5 +120,5 @@ export async function queryRargb(fetcher, type, query) {
       ...(row.languages ? { languages: row.languages } : {})
     }];
   }));
-  return details.flatMap(result => result.status === 'fulfilled' ? result.value : []);
+  return details;
 }

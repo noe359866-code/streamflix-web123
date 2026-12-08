@@ -59,7 +59,7 @@ test('platform catalogs map IMDb IDs and keep skip pages continuous for See all'
   assert.equal(metas[0].id, 'tt0000021');
   assert.equal(metas.at(-1).id, 'tt0000040');
   assert.equal(metas[0].type, 'movie');
-  assert.equal(requested.filter(url => url.includes('/discover/movie?')).length, 2);
+  assert.equal(requested.filter(url => url.includes('/discover/movie?')).length, 1);
   const cachedFirstPage = await getPlatformCatalog('movie', '8', 'MX', 0, fetcher, env);
   assert.equal(cachedFirstPage[0].id, 'tt0000001');
   assert.equal(cachedFirstPage[0].poster, 'https://image.tmdb.org/t/p/w500/poster.jpg');
@@ -94,6 +94,14 @@ test('platform catalog scans ahead to fill a 20-result page when TMDb entries la
   assert.deepEqual(discoverPages, [1, 2]);
   assert.equal(metas[0].id, 'tt0000001');
   assert.equal(metas[1].id, 'tt0000003');
+});
+
+test('una respuesta TMDb que no es JSON no se trata como catálogo vacío', async () => {
+  clearPlatformCache();
+  await assert.rejects(platformCatalogs('NI', async () => ({
+    ok: true,
+    json: async () => { throw new SyntaxError('Unexpected token <'); }
+  }), env), SyntaxError);
 });
 
 test('invalid region is rejected and missing TMDb credentials report an error', async () => {
@@ -141,7 +149,7 @@ test('read access token is sent as a bearer token without adding the API key to 
   assert.equal(calls.length, 2);
   for (const [url, options] of calls) {
     assert.equal(url.searchParams.has('api_key'), false);
-    assert.equal(options.headers.Authorization, 'Bearer my-token');
+    assert.equal(new Headers(options.headers).get('authorization'), 'Bearer my-token');
   }
 });
 

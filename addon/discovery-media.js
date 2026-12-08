@@ -1,6 +1,7 @@
+import { fetchUpstream } from './request.js';
 import { createRequestGate, normalize, urlWith } from './common.js';
 
-const gate = createRequestGate({ ttlMs: 30 * 60_000, emptyTtlMs: 10 * 60_000, minIntervalMs: 1000 });
+const gate = createRequestGate({ propagateErrors: true, ttlMs: 30 * 60_000, emptyTtlMs: 10 * 60_000, minIntervalMs: 1000 });
 const first = value => Array.isArray(value) ? value[0] : value;
 const exactTitle = (value, title) => normalize(first(value)) === normalize(title);
 const yearOf = value => String(first(value) || '').match(/(?:19|20)\d{2}/)?.[0];
@@ -11,7 +12,7 @@ const safeHttps = (raw, hosts) => {
   } catch { return null; }
 };
 async function getJson(fetcher, url) {
-  const response = await fetcher(url, { signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json' } });
+  const response = await fetchUpstream(fetcher, url, { signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json' } });
   if (!response.ok) throw new Error(`Media API HTTP ${response.status}`);
   return response.json();
 }
@@ -64,10 +65,10 @@ async function europeanaLookup(fetcher, meta, apiKey) {
 export async function getDiscoveryMediaStreams(fetcher, type, meta, selected = [], env = process.env) {
   if (type !== 'movie') return [];
   const jobs = [];
-  if (selected.includes('nasa')) jobs.push(nasaLookup(fetcher, meta));
-  if (selected.includes('europeana') && env.EUROPEANA_API_KEY) jobs.push(europeanaLookup(fetcher, meta, env.EUROPEANA_API_KEY));
+  if (selected.includes('nasa')) jobs.push(() => nasaLookup(fetcher, meta));
+  if (selected.includes('europeana') && env.EUROPEANA_API_KEY) jobs.push(() => europeanaLookup(fetcher, meta, env.EUROPEANA_API_KEY));
   if (!jobs.length) return [];
-  const task = async () => (await Promise.allSettled(jobs)).flatMap(result => result.status === 'fulfilled' ? result.value : []);
+  const task = async () => (await Promise.allSettled(jobs.map(job => job()))).flatMap(result => result.status === 'fulfilled' ? result.value : []);
   const key = `${meta.name}:${meta.year}:${selected.filter(p => p === 'nasa' || p === 'europeana').sort().join(',')}:${Boolean(env.EUROPEANA_API_KEY)}`;
   return fetcher === fetch ? gate(key, task) : task();
 }

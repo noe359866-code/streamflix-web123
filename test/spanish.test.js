@@ -200,12 +200,11 @@ test('flujo español valida título traducido + año, etiqueta Trial/VOSE y hace
   assert.deepEqual(languagesOf(trial.name, 'Deadpool & Wolverine'), ['latino', 'castellano', 'ingles']);
   const voseItem = items.find(i => i.hash === parseTorrent(vose).infoHash);
   assert.deepEqual(languagesOf(voseItem.name, 'Deadpool & Wolverine'), ['unknown']);
-  // Failover real cuando el dominio principal responde anti-bot.
-  const failover = await querySpanishDirect(fetcher, {
+  // Una URL configurada sustituye los mirrors: su fallo debe notificarse, no cachearse como vacío.
+  await assert.rejects(querySpanishDirect(fetcher, {
     type: 'movie', imdb: 'tt6263850', meta: { name: 'Deadpool & Wolverine', year: 2024 }, season: 0, episode: 0,
     providers: ['mejortorrent'], env: { MEJORTORRENT_BASE_URL: 'https://fail.mejortorrent.eu' }
-  });
-  assert.deepEqual(failover, []);
+  }), /Desafío de acceso/);
 });
 
 test('reserva cupo para doblaje en español cuando hay más torrents en inglés que el límite', async () => {
