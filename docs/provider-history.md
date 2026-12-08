@@ -1,0 +1,56 @@
+# Historial de investigación de proveedores
+
+> Registro heredado del repositorio. Estas notas recogen comprobaciones anotadas anteriormente, no repetidas ni verificadas en esta revisión. **No prueban disponibilidad actual, reproducción ni ausencia de anuncios.** No deben convertirse en garantías de la interfaz.
+
+## Servidores verificados (sin anuncios)
+
+Solo se incluyen proveedores que pasaron la prueba del 23 de noviembre de 2026: **sin anuncios ni popups**, **iframe permitido** y **reproductor cargando**.
+
+| Servidor | Idiomas | ID | Notas |
+| --- | --- | --- | --- |
+| **PlayLatinSRC** | Latino, Castellano, Subtitulado | IMDb | Selector de idioma y servidores (Dropload, Supervideo, Doodstream, Mixdrop). En series abre la lista de episodios |
+| **EmbedWave** | Español, Latino, Subtitulado, VO | TMDb | API gratuita sin anuncios inyectados, multi-servidor con cambio en vivo |
+| **BingeAPI** | Español, Latino, Subtitulado, VO | IMDb | +100.000 películas y +540.000 episodios, 12 servidores con conmutación automática |
+| **VidCore** | Español, Subtitulado, VO | TMDb | Player 4K sin anuncios, subtítulos en 30+ idiomas y audio en español |
+
+### Proveedores descartados al buscar fuentes nuevas (dic. 2026)
+
+#### Turquía
+
+Las webs turcas de referencia son **trackers privados con invitación o solicitud**, así que no sirven para un addon público (no se puede automatizar el acceso ni depende de una cuenta del usuario):
+
+| Fuente | Tipo | Estado |
+| --- | --- | --- |
+| BiTTuRK (`bitturk.net`) | Privado, invitación | Activo. **Comprobado en su formulario**: «Üyelikler kapalıdır… davetiyenizin olması gereklidir» (registro cerrado, solo invitación) |
+| Turktorrent (`turktorrent.us`) | Privado, invitación | Activo; abre **solicitud** con aprobación manual, sin registro libre |
+| HDTurk (`hdturk.club`) | Privado, invitación | Activo, vetado |
+| TurkSeed (`turkseed.com`) | Privado, invitación/solicitud | Activo (`trendfilm.net` redirige aquí); solicitud con aprobación manual y cupo |
+| TOrrent-tuRK (`torrent-turk.de`) | Privado, invitación | Activo, vetado |
+| TurkNova (`turknova.net`) | Privado | **Cerrado** tras ~10 años; hay un `turknova.org` sin relación verificada |
+| TorrentMafya (`torrentmafya.org`) | Antiguo público | **Muerto**: el dominio es hoy un casino indonesio |
+| FilmTorrentIndir | Antiguo público | **Muerto**: no responde |
+| TorrentHane | Antiguo público | **Muerto**: no responde |
+| TorrentOyunIndir | Público | Solo **juegos**, no películas ni series |
+
+Lo que sí hay en abierto es **streaming en turco** (hdfilmcehennemi, dizipal, filmekseni, siyahfilm…): funcionan con su propia web y no ofrecen API por IMDb/TMDb, sino reproductores propios con varios hosts. Integrarlos exigiría imitar su reproductor y quedan fuera del alcance del addon de torrents; además, el reproductor web que ya incluye el proyecto está pensado para *spanish* y no para doblaje turco.
+
+**Conclusión técnica:** el contenido turco no vive en trackers públicos. Knaben (ya integrado) solo indexa trackers públicos, y una búsqueda real de `turkce dublaj` devuelve **4 resultados de 2009-2011 con 0 seeders**. Las películas turcas sí aparecen en YTS (`Bildigin Gibi Degil`, 2024) y los releases `MULTI`/`MULTi14` pueden llevar pista turca, pero nada de eso lo aporta una «fuente turca»: ya se consulta hoy.
+
+**Otros candidatos ya investigados:**
+
+- **MagnetDL**: el dominio murió el 11-11-2026 y redirige a un clon sin API de búsqueda. No se reintenta.
+- **AniDex**: la tabla de resultados tiene la estructura conocida (magnet + seeds en `td`), pero `anidex.info` y su espejo `.moe` devuelven HTTP 500 tras el cortafuegos de la web desde este entorno. Queda pendiente de verificar antes de integrarlo.
+- **GranTorrent** (`grantorrent.foo`): está viva y tiene búsqueda WordPress (`?s=`), pero sus descargas pasan por un dominio externo ofuscado con doble base64 + ROT13. Se puede descifrar, pero depende de un tercero que cambia a menudo: demasiado frágil frente a las fuentes directas. Descartado por ahora.
+- **Sinsitio / ZonaLeros**: la primera es sobre todo juegos y está en listas de reputación dudosa; la segunda es de juegos, no de películas.
+- **Pelispanda**: el dominio `.com` ya lleva a un portal de películas sin torrents propios; se mantiene la integración existente en `.org`.
+- **Nyaa, Torrents-CSV, Knaben, RuTracker, AniRena, ACG.RIP**: siguen vivos, pero ya estaban integrados antes de esta prueba.
+
+### Descartados en la prueba (servidores de streaming)
+
+- **UnLimPlay**: muestra prerroll ("Anuncio 1 de 1") a pesar de anunciar "sin publicidad".
+- **Embed69, 2Embed, VidSrc (todos los dominios), Vidlink, Videasy, AutoEmbed, Embed.su**: anuncios, popups o popunders.
+- **MultiEmbed Clean**: HTTP 500 en el momento de la prueba.
+- **VidSrc.pm**: dominio caído (404).
+
+Los dominios y la disponibilidad cambian con frecuencia; si un servidor deja de cargar, se puede probar otro desde el reproductor.
+

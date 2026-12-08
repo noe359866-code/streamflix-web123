@@ -1,3 +1,7 @@
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
+import { getRequestSignal } from './errors.js';
+import { fetchUpstream } from './request.js';
+import { isPublicHttpUrl } from './destinations.js';
 import { createHash } from 'node:crypto';
 import { decodeXml, htmlHref, htmlText, normalize } from './common.js';
 
@@ -28,6 +32,25 @@ export function resolucionPow(reto, dificultad = 3, maxIntentos = 2_000_000) {
   const ceros = Math.max(1, Math.min(8, Number(dificultad) || 3));
   const objetivo = '0'.repeat(ceros);
   for (let nonce = 0; nonce < maxIntentos; nonce++) {
+    if (createHash('sha256').update(`${reto}${nonce}`, 'utf8').digest('hex').startsWith(objetivo)) return nonce;
+  }
+  return null;
+}
+
+// En el camino HTTP el cálculo cede el event loop y tiene presupuesto de CPU propio.
+// Un reto malicioso no puede bloquear todas las peticiones hasta agotar millones de hashes.
+async function resolverPowAcotado(reto, dificultad) {
+  if (typeof reto !== 'string' || !reto || reto.length > 256
+    || !Number.isInteger(dificultad) || dificultad < 1 || dificultad > 6) throw new SyntaxError('Reto inválido');
+  const objetivo = '0'.repeat(dificultad);
+  const end = performance.now() + 500;
+  const signal = getRequestSignal();
+  for (let nonce = 0; nonce < 2_000_000; nonce++) {
+    if (nonce % 512 === 0) {
+      signal?.throwIfAborted();
+      if (performance.now() >= end) return null;
+      await yieldToEventLoop();
+    }
     if (createHash('sha256').update(`${reto}${nonce}`, 'utf8').digest('hex').startsWith(objetivo)) return nonce;
   }
   return null;
@@ -97,7 +120,7 @@ function etiquetaEpisodio(celdas, texto) {
 }
 
 /** Extrae enlaces de descarga (protegidos por PoW o directos) de una ficha. */
-function enlacesDeDescarga(html) {
+function enlacesDeDescarga(html, base) {
   const protegidos = [];
   const directos = [];
   const vistos = new Set();
@@ -115,9 +138,9 @@ function enlacesDeDescarga(html) {
     }
     if (!esBoton || !href) continue;
     let url;
-    try { url = new URL(decodeXml(href), 'https://placeholder.invalid'); } catch { continue; }
+    try { url = new URL(decodeXml(href), base); } catch { continue; }
     // Descartar navegación interna (fichas, contacto, aviso legal): solo valen descargas.
-    if (!url.protocol.startsWith('http') || /\/(?:pelicula|serie|contacto|aviso|dmca|dominios|ayuda|tor)\b/i.test(url.pathname)) continue;
+    if (!isPublicHttpUrl(url) || /\/(?:pelicula|serie|contacto|aviso|dmca|dominios|ayuda|tor)\b/i.test(url.pathname)) continue;
     if (!/(?:\.torrent|descarg|download|bajar)|\/torrents?\//i.test(url.href)) continue;
     if (vistos.has(`d:${url.href}`)) continue;
     vistos.add(`d:${url.href}`);
@@ -160,7 +183,7 @@ export function parseDonTorrentFicha(html, url = 'https://dontorrent.bargains/')
     const celdas = [...fila[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]\s*>/gi)].map(m => htmlText(m[1]));
     const etiqueta = etiquetaEpisodio(celdas, '');
     if (!etiqueta) continue;
-    const { protegidos, directos } = enlacesDeDescarga(fila[1]);
+    const { protegidos, directos } = enlacesDeDescarga(fila[1], origen);
     for (const item of protegidos) {
       idsDeFilas.add(`p:${item.contentId}:${item.tabla}`);
       porEpisodio.push({ ...etiqueta, ...item, torrentUrl: null });
@@ -172,7 +195,7 @@ export function parseDonTorrentFicha(html, url = 'https://dontorrent.bargains/')
   }
   // Escaneo global: en una ficha de serie solo interesan los enlaces que NO pertenecen a una fila,
   // es decir, el pack de temporada o el enlace de la ficha. Los de episodio ya viven en porEpisodio.
-  const general = enlacesDeDescarga(raw);
+  const general = enlacesDeDescarga(raw, origen);
   for (const item of general.protegidos) {
     if (idsDeFilas.has(`p:${item.contentId}:${item.tabla}`)) continue;
     sueltos.push({ ...item, torrentUrl: null });
@@ -205,7 +228,7 @@ export function descargasParaEpisodio(ficha, { type, season, episode }) {
 }
 
 async function json(fetcher, url, init, timeoutMs) {
-  const response = await fetcher(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+  const response = await fetchUpstream(fetcher, url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const body = await response.text();
   if (body.length > 200_000) throw new Error('Respuesta demasiado grande');
@@ -231,7 +254,7 @@ export async function resolverDescargaProtegida(fetcher, origen, fichaUrl, { con
     body: JSON.stringify({ action: 'generate', content_id: Number.parseInt(contentId, 10), tabla })
   }, timeoutMs);
   if (!generar?.success || !generar.challenge) throw new Error(generar?.error || 'sin reto');
-  const nonce = resolucionPow(generar.challenge, generar.difficulty ?? 3);
+  const nonce = await resolverPowAcotado(generar.challenge, Number(generar.difficulty ?? 3));
   if (nonce === null) throw new Error('reto no resuelto');
   const validar = await json(fetcher, api, {
     method: 'POST',
@@ -247,21 +270,14 @@ export async function resolverDescargaProtegida(fetcher, origen, fichaUrl, { con
   return esDestinoPublico(destino) ? destino : null;
 }
 
-// Loopback, redes privadas, link-local (metadatos de nube) y nombres internos habituales.
-const HOSTS_INTERNOS = /^(?:localhost|.*\.localhost|.*\.internal|.*\.local|metadata\.google\.internal|0\.0\.0\.0|\[?::1?\]?|10\.\d+\.\d+\.\d+|127\.\d+\.\d+\.\d+|169\.254\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|::ffff:(?:127|10|192\.168|169\.254)\.\d+\.\d+\.\d+|\[::ffff:[0-9a-f]{1,4}:[0-9a-f]{1,4}\])$/i;
-
-export function esDestinoPublico(value) {
-  try {
-    const u = new URL(String(value));
-    if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password) return false;
-    return !HOSTS_INTERNOS.test(u.hostname);
-  } catch { return false; }
-}
+// Filtro sintáctico de enlaces. El transporte comprueba además cada redirección
+// y resuelve DNS con validación en el socket (no basta con mirar el texto del host).
+export const esDestinoPublico = isPublicHttpUrl;
 
 /** Busca en DonTorrent y devuelve las fichas candidatas que casan con el título. */
 export async function buscarDonTorrent(fetcher, base, termino, { timeoutMs = 6000 } = {}) {
   const cuerpo = new URLSearchParams({ valor: termino }).toString();
-  const response = await fetcher(`${base}/buscar`, {
+  const response = await fetchUpstream(fetcher, `${base}/buscar`, {
     method: 'POST',
     signal: AbortSignal.timeout(timeoutMs),
     headers: {

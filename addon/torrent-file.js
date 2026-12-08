@@ -1,3 +1,5 @@
+import { episodeMatches, seasonNumbers } from './episodes.js';
+import { fetchUpstream } from './request.js';
 import { createHash } from 'node:crypto';
 import { PUBLIC_TRACKERS, magnetUri, sanitizeTrackers } from './common.js';
 
@@ -13,13 +15,13 @@ function decodeString(bytes) {
 
 // Decodificador bencode acotado que conserva los bytes exactos del diccionario `info` para calcular el SHA-1 v1.
 function readValue(buf, pos, depth, onKey) {
-  if (depth > MAX_DEPTH || pos >= buf.length) throw new Error('bencode inválido');
+  if (depth > MAX_DEPTH || pos >= buf.length) throw new SyntaxError('bencode inválido');
   const byte = buf[pos];
   if (byte === 0x69) { // 'i'
     const end = buf.indexOf(0x65, pos + 1); // 'e'
-    if (end === -1 || end - pos > 24) throw new Error('entero inválido');
+    if (end === -1 || end - pos > 24) throw new SyntaxError('entero inválido');
     const raw = latin1.decode(buf.subarray(pos + 1, end));
-    if (!/^-?(?:0|[1-9]\d*)$/.test(raw)) throw new Error('entero inválido');
+    if (!/^-?(?:0|[1-9]\d*)$/.test(raw)) throw new SyntaxError('entero inválido');
     const value = Number(raw);
     return { value: Number.isSafeInteger(value) ? value : 0, next: end + 1 };
   }
@@ -27,7 +29,7 @@ function readValue(buf, pos, depth, onKey) {
     const list = [];
     let cursor = pos + 1;
     while (true) {
-      if (cursor >= buf.length) throw new Error('lista sin cerrar');
+      if (cursor >= buf.length) throw new SyntaxError('lista sin cerrar');
       if (buf[cursor] === 0x65) return { value: list, next: cursor + 1 };
       const item = readValue(buf, cursor, depth + 1, onKey);
       if (list.length < MAX_FILES * 4) list.push(item.value);
@@ -38,12 +40,13 @@ function readValue(buf, pos, depth, onKey) {
     const dict = Object.create(null);
     let cursor = pos + 1;
     while (true) {
-      if (cursor >= buf.length) throw new Error('diccionario sin cerrar');
+      if (cursor >= buf.length) throw new SyntaxError('diccionario sin cerrar');
       if (buf[cursor] === 0x65) return { value: dict, next: cursor + 1 };
       const key = readValue(buf, cursor, depth + 1, null);
-      if (!key.value?.bytes) throw new Error('clave no es cadena');
+      if (!key.value?.bytes) throw new SyntaxError('clave no es cadena');
       const keyName = decodeString(key.value.bytes);
       const value = readValue(buf, key.next, depth + 1, onKey);
+      if (Object.hasOwn(dict, keyName)) throw new SyntaxError('Clave bencode duplicada');
       dict[keyName] = value.value;
       if (depth === 0 && onKey) onKey(keyName, key.next, value.next);
       cursor = value.next;
@@ -51,16 +54,16 @@ function readValue(buf, pos, depth, onKey) {
   }
   if (byte >= 0x30 && byte <= 0x39) { // dígito: cadena de bytes
     const colon = buf.indexOf(0x3a, pos); // ':'
-    if (colon === -1 || colon - pos > 10) throw new Error('longitud inválida');
+    if (colon === -1 || colon - pos > 10) throw new SyntaxError('longitud inválida');
     const rawLen = latin1.decode(buf.subarray(pos, colon));
-    if (!/^(?:0|[1-9]\d*)$/.test(rawLen)) throw new Error('longitud inválida');
+    if (!/^(?:0|[1-9]\d*)$/.test(rawLen)) throw new SyntaxError('longitud inválida');
     const length = Number(rawLen);
     const start = colon + 1;
     const end = start + length;
-    if (end > buf.length) throw new Error('cadena truncada');
+    if (end > buf.length) throw new SyntaxError('cadena truncada');
     return { value: { bytes: buf.subarray(start, end), length }, next: end };
   }
-  throw new Error('tipo bencode desconocido');
+  throw new SyntaxError('tipo bencode desconocido');
 }
 
 const asText = value => value && value.bytes ? decodeString(value.bytes) : '';
@@ -68,16 +71,19 @@ const asInt = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
 
 export function parseTorrent(input) {
   const buf = Buffer.isBuffer(input) ? input : Buffer.from(input || []);
-  if (buf.length < 20 || buf.length > MAX_TORRENT_BYTES || buf[0] !== 0x64) throw new Error('Archivo .torrent inválido o demasiado grande');
+  if (buf.length < 20 || buf.length > MAX_TORRENT_BYTES || buf[0] !== 0x64) throw new SyntaxError('Archivo .torrent inválido o demasiado grande');
   let infoSlice = null;
   const root = readValue(buf, 0, 0, (key, start, end) => {
     if (key === 'info' && !infoSlice) infoSlice = buf.subarray(start, end);
   });
+  if (root.next !== buf.length) throw new SyntaxError('Datos tras el bencode');
   const info = root.value?.info;
-  if (!infoSlice || !info || typeof info !== 'object') throw new Error('Falta diccionario info');
+  if (!infoSlice || !info || typeof info !== 'object') throw new SyntaxError('Falta diccionario info');
+  if (info['meta version'] === 2 && !info.pieces?.bytes) throw new SyntaxError('Torrent v2 sin hash v1');
+  if (Array.isArray(info.files) && info.files.length > MAX_FILES) throw new SyntaxError('Demasiados archivos');
   const infoHash = createHash('sha1').update(infoSlice).digest('hex');
   const name = (asText(info['name.utf-8']) || asText(info.name)).replace(/[\u0000-\u001f/\\]/g, ' ').trim();
-  if (!name) throw new Error('Torrent sin nombre');
+  if (!name) throw new SyntaxError('Torrent sin nombre');
 
   const files = [];
   let size = 0;
@@ -97,7 +103,7 @@ export function parseTorrent(input) {
     size = asInt(info.length);
     files.push({ index: 0, path: name, length: size });
   }
-  if (!files.length || size <= 0 || !Number.isSafeInteger(size)) throw new Error('Torrent sin archivos válidos');
+  if (!files.length || size <= 0 || !Number.isSafeInteger(size)) throw new SyntaxError('Torrent sin archivos válidos');
 
   const trackerList = [];
   if (root.value.announce) trackerList.push(asText(root.value.announce));
@@ -120,37 +126,14 @@ export function isVideoPath(path) {
   return !/(?:^|[.\s_-])sample[.\s_-]/i.test(base) && !/(?:^|\/)samples?\//i.test(clean);
 }
 
-// Anime: "Serie - 10", "Serie 10 [1080p]" o "第10集" sin temporada explícita.
-function absoluteEpisodeInName(base, episode) {
-  const patterns = [/(?:^|[\s._\[(\-])(\d{1,3})(?:v\d+)?(?!\d|p\b|kb|mb|gb|bit)/gi, /第\s*(\d{1,3})\s*[集话話]/g];
-  for (const pattern of patterns) {
-    for (const [, digits] of String(base).matchAll(pattern)) {
-      if (Number(digits) === Number(episode)) return true;
-    }
-  }
-  return false;
-}
-
-function fileMatchesEpisode(filePath, season, episode) {
-  const clean = String(filePath).replace(/\\/g, '/');
-  const base = clean.split('/').pop().replace(/\.[^.]+$/, '');
-  const s = String(season).padStart(2, '0'), e = String(episode).padStart(2, '0');
-  const sePattern = new RegExp(`(?:^|[^a-z0-9])s0*${season}e0*${episode}(?!\\d)`, 'i');
-  const xPattern = new RegExp(`(?:^|[^a-z0-9])0*${season}x0*${episode}(?!\\d)`, 'i');
-  const capPattern = new RegExp(`(?:^|[^a-z0-9])cap(?:itulo)?[.\\s_-]*0*${season}${e}(?!\\d)`, 'i');
-  const multiEpisode = /\bS\d{1,2}E\d{1,3}(?:E\d{1,3}|-E?\d{1,3})(?![\dp])/i.test(base)
-    || /\b\d{1,2}x\d{1,3}[-x]\d{1,3}(?!\d)/i.test(base)
-    || /\bcap(?:itulo)?[.\s_-]*\d{3,4}(?:[._-]|al|\s+al\s+)\d{3,4}(?!\d)/i.test(base);
-  if (!multiEpisode && (sePattern.test(base) || xPattern.test(base) || capPattern.test(base))) return true;
-  // Anime sin temporada en el nombre: "[Grupo] Serie - 10 [1080p]". Se veta la numeración absoluta (>=100).
-  if (!multiEpisode && Number(episode) < 100 && absoluteEpisodeInName(base, episode)) return true;
-  // Carpetas o nombres con temporada explícita y numeración tipo "02 - Episodio.mkv", "E02.mkv" o "Cap.02.mkv".
-  const seasonFolder = new RegExp(`(?:temporada|season|temp|s)\\s*0*${season}(?!\\d)`, 'i').test(clean.slice(0, -base.length));
-  if (!seasonFolder) return false;
-  if (new RegExp(`(?:^|[^a-z0-9])(?:e|ep|episodio|capitulo|cap)[.\\s_-]*0*${episode}(?!\\d)`, 'i').test(base)) return true;
-  return new RegExp(`^0*${episode}(?:[\\s._-]|$)`, 'i').test(base)
-    || new RegExp(`(?:^|[^0-9])${s}${e}(?!\\d)`, 'i').test(base)
-    || absoluteEpisodeInName(base, episode);
+function fileMatchesEpisode(filePath, season, episode, torrentName = '') {
+  const parts = String(filePath).replace(/\\/g, '/').split('/');
+  const base = parts.pop() || '';
+  const folders = parts.join('/');
+  // La carpeta más específica tiene prioridad sobre el título genérico de un pack completo.
+  const context = seasonNumbers(folders).length ? folders
+    : (!seasonNumbers(base).length && !/\b\d{1,3}x\d{1,3}/i.test(base) ? torrentName : '');
+  return episodeMatches(base, season, episode, context);
 }
 
 // Devuelve fileIdx y tamaño del vídeo concreto; rechaza packs ambiguos o releases solo en RAR/ZIP.
@@ -162,7 +145,7 @@ export function selectVideoFile(torrent, { type, season, episode }) {
   const videos = torrent.files.filter(file => (isVideoPath(file.path) || singleWithoutExt) && file.length > 0);
   if (!videos.length) return null;
   if (type === 'series') {
-    const matching = videos.filter(file => fileMatchesEpisode(file.path, season, episode));
+    const matching = videos.filter(file => fileMatchesEpisode(file.path, season, episode, torrent.name));
     if (!matching.length) return null;
     matching.sort((a, b) => b.length - a.length);
     const chosen = matching[0];
@@ -178,7 +161,7 @@ export function selectVideoFile(torrent, { type, season, episode }) {
 }
 
 export async function readTorrent(fetcher, url, timeoutMs = 4500) {
-  const response = await fetcher(url, {
+  const response = await fetchUpstream(fetcher, url, {
     signal: AbortSignal.timeout(timeoutMs),
     headers: { Accept: 'application/x-bittorrent, application/octet-stream;q=0.9, */*;q=0.5' }
   });

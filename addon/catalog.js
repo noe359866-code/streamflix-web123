@@ -1,3 +1,4 @@
+import { fetchUpstream } from './request.js';
 // Catálogo del addon. Los catálogos «de plataforma» dependen de TMDb (TMDB_API_KEY), y
 // CinemaMeta publica listas públicas sin clave con las
 // mismas fichas IMDb que ya consumimos para los streams, y se usan como base siempre disponible.
@@ -130,7 +131,7 @@ export async function getCinemetaCatalog(type, catalogId, skip = 0, fetcher = fe
     if (pageSkip) extras.set('skip', String(pageSkip));
     const extraPath = extras.toString();
     const path = extraPath ? catalog.path.replace(/\.json$/, `/${extraPath}.json`) : catalog.path;
-    const response = await fetcher(new URL(`${CINEMETA_BASE}${path}`), {
+    const response = await fetchUpstream(fetcher, new URL(`${CINEMETA_BASE}${path}`), {
       signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json' }
     });
     if (!response.ok) throw new Error(`CinemaMeta HTTP ${response.status}`);

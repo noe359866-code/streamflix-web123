@@ -14,14 +14,22 @@ async function request(path, fetcher, method = 'GET') {
   return res;
 }
 
+test('classifyError no filtra códigos HTTP ni TypeError de red a mensajes internos', () => {
+  assert.equal(classifyError(Object.assign(new Error('TMDb HTTP 504'), { status: 504 })).status, 504);
+  assert.equal(classifyError(Object.assign(new Error('HTTP 503'), { status: 503 })).code, 'UPSTREAM_UNAVAILABLE');
+  assert.equal(classifyError(new TypeError('fetch failed')).code, 'UPSTREAM_UNAVAILABLE');
+  assert.equal(classifyError(new SyntaxError('Unexpected token')).code, 'INVALID_RESPONSE');
+  assert.doesNotMatch(classifyError(new Error('https://secret.example/token=1')).message, /secret\.example|token=/);
+});
+
 test('deadline limita adaptadores colgados y consume rechazos tardíos', async () => {
   await assert.rejects(withDeadline(() => new Promise(() => {}), 5), { code: 'UPSTREAM_TIMEOUT' });
   await assert.rejects(withDeadline(() => new Promise((_, reject) => setTimeout(() => reject(Error('late')), 15)), 2), { code: 'UPSTREAM_TIMEOUT' });
   assert.equal(await withDeadline(() => 42, 100), 42);
 });
 
-test('valida IDs incluyendo temporadas especiales y rechaza episodios inválidos', () => {
-  assert.equal(validStreamId('series', 'tt123:0:1'), true);
+test('valida IDs de episodio y rechaza temporadas especiales u otros inválidos', () => {
+  assert.equal(validStreamId('series', 'tt123:0:1'), false);
   for (const id of ['tt123', 'tt123:1:0', 'tt123:1000:1', 'tt123:1:1000', 'tt123:1:1:2']) assert.equal(validStreamId('series', id), false);
   assert.equal(validStreamId('movie', 'tt123:1:1'), false);
 });
@@ -44,7 +52,7 @@ test('fallos reales responden JSON seguro, CORS y sin caché; vacío válido sig
   assert.equal(JSON.parse(fail.body).code, 'SOURCES_UNAVAILABLE');
   assert.doesNotMatch(fail.body, /SECRET|private/);
   const diagnostics = { errors: [] };
-  const empty = await getStreams('movie', 'tt123', async url => response(String(url).includes('cinemeta') ? { meta: { name: 'Example' } } : {}), config, diagnostics);
+  const empty = await getStreams('movie', 'tt123', async url => response(String(url).includes('cinemeta') ? { meta: { name: 'Example' } } : { hits: [], results: [] }), config, diagnostics);
   assert.deepEqual(empty, []);
   assert.deepEqual(diagnostics.errors, []);
 });

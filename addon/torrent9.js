@@ -1,3 +1,5 @@
+import { collectResults, requireSearchPage } from './provider-support.js';
+import { fetchUpstream } from './request.js';
 // torrent9: tracker público francés. La búsqueda es `GET /search_torrent/<clave>.html` y la tabla
 // de resultados ya trae tamaño y pares reales, pero el magnet vive en la ficha de cada torrent
 // (la lista solo tiene el enlace `/torrent/<id>/<slug>`). Solo se leen esas fichas HTML: nunca se
@@ -100,27 +102,28 @@ export async function queryTorrent9(fetcher, query) {
   if (!search) return [];
   const slug = search.replace(/\s+/g, '-');
   const listUrl = `${TORRENT9_BASE}/search_torrent/${encodeURIComponent(slug)}.html`;
-  const response = await fetcher(listUrl, {
+  const response = await fetchUpstream(fetcher, listUrl, {
     signal: AbortSignal.timeout(8000),
     headers: { Accept: 'text/html, */*;q=0.8', 'User-Agent': USER_AGENT }
   });
   if (!response.ok) throw new Error(`torrent9 HTTP ${response.status}`);
   const listHtml = await response.text();
-  if (typeof listHtml !== 'string' || listHtml.length > 2_000_000) return [];
+  if (typeof listHtml !== 'string' || listHtml.length > 2_000_000) throw new SyntaxError('HTML inválido');
   const rows = parseTorrent9SearchHtml(listHtml);
+  requireSearchPage(listHtml, rows.length > 0);
   if (!rows.length) return [];
   // Se abren primero las fichas que ya declaran el episodio pedido en el título; el resto queda
   // como relleno. Así una temporada con muchos episodios no deja fuera el que se está viendo.
   const wanted = rows.filter(row => matchesEpisodeTag(row.name, query))
     .concat(rows.filter(row => !matchesEpisodeTag(row.name, query)));
-  const details = await Promise.allSettled(wanted.slice(0, MAX_DETAILS).map(async row => {
-    const detail = await fetcher(`${TORRENT9_BASE}${row.path}`, {
+  const details = await collectResults(wanted.slice(0, MAX_DETAILS).map(async row => {
+    const detail = await fetchUpstream(fetcher, `${TORRENT9_BASE}${row.path}`, {
       signal: AbortSignal.timeout(8000),
       headers: { Accept: 'text/html, */*;q=0.8', 'User-Agent': USER_AGENT }
     });
     if (!detail.ok) throw new Error(`torrent9 ficha HTTP ${detail.status}`);
     const body = await detail.text();
-    if (typeof body !== 'string' || body.length > 2_000_000) return [];
+    if (typeof body !== 'string' || body.length > 2_000_000) throw new SyntaxError('HTML inválido');
     const found = parseTorrent9DetailMagnet(body);
     if (!found) return [];
     return [{
@@ -133,5 +136,5 @@ export async function queryTorrent9(fetcher, query) {
       ...(row.languages ? { languages: row.languages } : {})
     }];
   }));
-  return details.flatMap(result => result.status === 'fulfilled' ? result.value : []);
+  return details;
 }

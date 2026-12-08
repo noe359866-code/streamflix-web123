@@ -1,3 +1,4 @@
+import { fetchUpstream } from './request.js';
 // rutracker.ru: tracker ruso sin registro con magnets en la lista de resultados. Solo habla HTTP
 // (no hay HTTPS en el dominio), la búsqueda es `GET /tracker.php?f[]=-1&nm=<texto>&o=10&s=2&tm=-1`
 // y cada fila trae magnet `btih`, tamaño y pares reales. Nunca se pide `dl.php` ni `viewtopic.php`.
@@ -94,13 +95,13 @@ export async function queryRutrackerRu(fetcher, query) {
   const search = String(query || '').replace(/\bS(\d{1,2})E(\d{1,3})\b/gi, 'сезон $1 сери $2').replace(/\s+/g, ' ').trim().slice(0, 120);
   if (!search) return [];
   const url = `${RUTRACKER_RU_BASE}/tracker.php?f%5B%5D=-1&nm=${encodeURIComponent(search)}&o=10&s=2&tm=-1`;
-  const response = await fetcher(url, {
+  const response = await fetchUpstream(fetcher, url, {
     signal: AbortSignal.timeout(8000),
     headers: { Accept: 'text/html, */*;q=0.8', 'User-Agent': USER_AGENT }
   });
   if (!response.ok) throw new Error(`rutracker.ru HTTP ${response.status}`);
   const html = await response.text();
-  if (typeof html !== 'string' || html.length > 2_000_000) return [];
+  if (typeof html !== 'string' || html.length > 2_000_000) throw new SyntaxError('HTML inválido');
   if (!/rutracker\.ru/i.test(html)) throw new Error('HTML inválido');
   return parseRutrackerRuHtml(html);
 }

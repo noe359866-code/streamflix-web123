@@ -24,16 +24,20 @@ function read(key, fallback) {
 function write(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    /* almacenamiento lleno o bloqueado: se ignora */
+    return false;
   }
+}
+
+function asList(value) {
+  return Array.isArray(value) ? value.filter(item => item && typeof item === 'object' && typeof item.id === 'string' && item.id) : [];
 }
 
 /* ---------------- Favoritos ---------------- */
 
 export function getFavorites() {
-  const list = read(profileKey(FAVORITES_KEY), []);
-  return Array.isArray(list) ? list : [];
+  return asList(read(profileKey(FAVORITES_KEY), []));
 }
 
 export function isFavorite(id) {
@@ -45,12 +49,11 @@ export function toggleFavorite(item) {
   const index = favorites.findIndex((entry) => entry.id === item.id);
 
   if (index >= 0) {
-    favorites.splice(index, 1);
-    write(profileKey(FAVORITES_KEY), favorites);
-    return false;
+    const next = favorites.filter((_, i) => i !== index);
+    return write(profileKey(FAVORITES_KEY), next) ? false : true;
   }
 
-  favorites.unshift({
+  const next = [{
     id: item.id,
     type: item.type,
     name: item.name,
@@ -58,16 +61,14 @@ export function toggleFavorite(item) {
     rating: Number(item.rating || 0),
     poster: item.poster || '',
     genres: Array.isArray(item.genres) ? item.genres : []
-  });
-  write(profileKey(FAVORITES_KEY), favorites);
-  return true;
+  }, ...favorites];
+  return write(profileKey(FAVORITES_KEY), next);
 }
 
 /* ---------------- Continuar viendo ---------------- */
 
 export function getContinueWatching() {
-  const list = read(profileKey(CONTINUE_KEY), []);
-  return Array.isArray(list) ? list : [];
+  return asList(read(profileKey(CONTINUE_KEY), []));
 }
 
 export function saveContinueWatching(entry) {
@@ -75,8 +76,9 @@ export function saveContinueWatching(entry) {
     (item) => !(item.id === entry.id && item.type === entry.type)
   );
   list.unshift({ ...entry, updatedAt: Date.now() });
-  write(profileKey(CONTINUE_KEY), list.slice(0, 20));
-  return list;
+  const next = list.slice(0, 20);
+  write(profileKey(CONTINUE_KEY), next);
+  return next;
 }
 
 /* ---------------- Preferencias ---------------- */
@@ -94,8 +96,7 @@ export function savePrefs(patch = {}) {
 /* ---------------- Servidores personalizados ---------------- */
 
 export function getCustomProviders() {
-  const list = read(CUSTOM_PROVIDERS_KEY, []);
-  return Array.isArray(list) ? list : [];
+  return asList(read(CUSTOM_PROVIDERS_KEY, []));
 }
 
 export function addCustomProvider(provider) {

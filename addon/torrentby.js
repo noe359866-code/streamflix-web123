@@ -1,3 +1,4 @@
+import { fetchUpstream } from './request.js';
 // torrent.by: tracker ruso con magnets públicos en las listas de resultados. La búsqueda es
 // `GET /search/?search=<texto>`; el sitio no ofrece API ni feed filtrado (`/rss.xml` solo lista
 // las últimas subidas). Nunca se accede a `/d/` (descarga de .torrent) ni a rutas privadas.
@@ -74,13 +75,13 @@ export async function queryTorrentBy(fetcher, query) {
   const search = String(query || '').replace(/\bS\d{1,2}E\d{1,3}\b/gi, '').replace(/\s+/g, ' ').trim().slice(0, 120);
   if (!search) return [];
   const url = `${TORRENTBY_BASE}${SEARCH_PATH}?search=${encodeURIComponent(search)}`;
-  const response = await fetcher(url, {
+  const response = await fetchUpstream(fetcher, url, {
     signal: AbortSignal.timeout(8000),
     headers: { Accept: 'text/html, */*;q=0.8', 'User-Agent': USER_AGENT }
   });
   if (!response.ok) throw new Error(`torrent.by HTTP ${response.status}`);
   const html = await response.text();
-  if (typeof html !== 'string' || html.length > 2_000_000) return [];
+  if (typeof html !== 'string' || html.length > 2_000_000) throw new SyntaxError('HTML inválido');
   if (!/torrent\.by/i.test(html) || !/Поиск/i.test(html)) throw new Error('HTML inválido');
   return parseTorrentByHtml(html);
 }

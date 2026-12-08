@@ -1,0 +1,64 @@
+import { isValidStreamStyle } from './presentation.js';
+import { cinemetaCatalogs } from './catalog.js';
+
+export const manifest = {
+  id: 'org.streamflix.torrents', version: '1.9.2', name: 'Torrent Pro',
+  description: 'Catálogos por plataforma y región, torrents en varios idiomas y MP4 de Internet Archive.',
+  behaviorHints: { configurable: true, p2p: true },
+  // El manifiesto estático ya declara las listas sin clave; el servidor añade las de plataforma.
+  resources: ['stream', 'catalog'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: cinemetaCatalogs()
+};
+
+export const defaults = {
+  providers: [
+    'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid', 'bitsearch', 'archive', 'loc', 'nasa', 'europeana', 'yggmy',
+    'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents',
+    'yourbittorrent', 'torrentfunk', 'torrentela', 'rutor',
+    'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip', 'animegarden', 'tsukihime', 'youplex',
+    'torrentby', 'torrent9', 'uindex', 'rutrackerru', 'torlock', 'rargb', 'showrss', 'mejortorrent', 'dontorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
+  ],
+  languages: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino',
+    'turco', 'arabe', 'polaco', 'hungaro', 'tailandes', 'holandes', 'sueco', 'danes', 'noruego',
+    'finlandes', 'griego', 'hebreo', 'ucraniano', 'rumano', 'checo', 'tamil', 'hindi',
+    'unknown'],
+  qualities: ['2160p', '1080p', '720p', 'other'],
+  sort: 'seeders',
+  limit: 50
+};
+const KNOWN_PROVIDERS = [...defaults.providers, 'torznab'];
+
+export function validTorznabUrl(raw) {
+  if (!raw) return null;
+  try {
+    const endpoint = new URL(String(raw).trim());
+    if (!['http:', 'https:'].includes(endpoint.protocol) || !endpoint.hostname || endpoint.username || endpoint.password) return null;
+    return endpoint;
+  } catch { return null; }
+}
+
+// Todas las fuentes integradas están siempre activas; las de servidor se suman solas al definir sus variables de entorno.
+export function serverProviders(env = process.env) {
+  return validTorznabUrl(env.TORZNAB_URL) ? [...defaults.providers, 'torznab'] : [...defaults.providers];
+}
+export function serverConfig(env = process.env) {
+  return { ...defaults, providers: serverProviders(env) };
+}
+
+export function parseConfig(token, env = process.env) {
+  if (!token || token.length > 1024 || !/^[A-Za-z0-9_-]+$/.test(token)) return null;
+  try {
+    const c = JSON.parse(Buffer.from(token, 'base64url').toString('utf8'));
+    if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
+    const qualities = c.qualities ?? defaults.qualities, sort = c.sort ?? defaults.sort;
+    const region = c.region ?? 'NI';
+    let languages = c.languages ?? defaults.languages;
+    if (c.languageVersion !== undefined && c.languageVersion !== 2) return null;
+    if (c.languageVersion === undefined && languages.includes('portugues') && !languages.includes('portugues-br')) languages = [...languages, 'portugues-br'];
+    const validList = (list, allowed, empty = false) => Array.isArray(list) && (empty || list.length > 0) && list.every(x => allowed.includes(x)) && new Set(list).size === list.length;
+    // Los campos heredados providers/direct/formats se aceptan, pero no seleccionan fuentes ni opciones de reproducción.
+    if (c.providers !== undefined && !validList(c.providers, KNOWN_PROVIDERS, true)) return null;
+    if (!validList(qualities, defaults.qualities) || !validList(languages, defaults.languages) || !['seeders', 'quality'].includes(sort) || !/^[A-Z]{2}$/.test(region) || !Number.isInteger(c.limit) || c.limit < 1 || c.limit > 100) return null;
+    if (c.streamStyle !== undefined && !isValidStreamStyle(c.streamStyle)) return null;
+    return { providers: serverProviders(env), qualities, languages, sort, limit: c.limit, region, ...(c.streamStyle ? { streamStyle: c.streamStyle } : {}) };
+  } catch { return null; }
+}

@@ -366,6 +366,7 @@ input, select, textarea { font: inherit; color: inherit; }
 }
 
 /* ---------- Tarjetas ---------- */
+.card-wrap { position: relative; display: block; scroll-snap-align: start; min-width: 0; }
 .card { position: relative; display: block; scroll-snap-align: start; }
 .card-poster {
   position: relative;
@@ -450,7 +451,8 @@ input, select, textarea { font: inherit; color: inherit; }
   transform: scale(0.9);
   transition: 0.2s;
 }
-.card:hover .fav-btn, .fav-btn.active, .fav-btn:focus-visible { opacity: 1; transform: scale(1); }
+.card-wrap .fav-btn { right: 8px; top: 8px; }
+.card-wrap:hover .fav-btn, .card:hover .fav-btn, .fav-btn.active, .fav-btn:focus-visible { opacity: 1; transform: scale(1); }
 .fav-btn:hover { background: rgba(7, 9, 15, 0.92); }
 .fav-btn.active { color: #ff4d6d; border-color: rgba(255, 77, 109, 0.55); }
 .card-hover {

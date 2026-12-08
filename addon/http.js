@@ -1,4 +1,5 @@
-import { classifyError, validStreamId, withDeadline } from './errors.js';
+import { fetchUpstream } from './request.js';
+import { classifyError, getRequestSignal, runWithRequestSignal, validStreamId, withDeadline } from './errors.js';
 import { manifest, getStreams, parseConfig } from './index.js';
 import { DEFAULT_REGION, getPlatformCatalog, platformCatalogs, isValidRegion } from './platforms.js';
 import { cinemetaCatalogs, getCinemetaCatalog, isCinemetaCatalog } from './catalog.js';
@@ -155,7 +156,42 @@ export function resolveRequestUrl(req) {
   return url;
 }
 
+function clientAbortController(req, res) {
+  const controller = new AbortController();
+  const abort = () => {
+    if (!res?.writableEnded) controller.abort();
+  };
+  req?.once?.('aborted', abort);
+  req?.once?.('close', () => {
+    if (!res?.writableEnded && !res?.headersSent) abort();
+  });
+  return controller;
+}
+
+const inboundHits = new Map();
+function allowInbound(req) {
+  const ip = firstHeader(req.headers?.['x-forwarded-for']) || req.socket?.remoteAddress || '';
+  if (!ip || !req.socket) return true;
+  const now = Date.now();
+  const windowMs = 10_000;
+  const maxHits = 80;
+  const stamps = (inboundHits.get(ip) || []).filter(ts => now - ts < windowMs);
+  stamps.push(now);
+  inboundHits.set(ip, stamps);
+  if (inboundHits.size > 2_000) inboundHits.delete(inboundHits.keys().next().value);
+  return stamps.length <= maxHits;
+}
+
 export async function handleApiRequest(req, res, fetcher = fetch) {
+  if (!getRequestSignal()) {
+    const controller = clientAbortController(req, res);
+    return runWithRequestSignal(controller.signal, () => handleApiRequest(req, res, fetcher));
+  }
+  if (!allowInbound(req)) {
+    res.writeHead(429, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Retry-After': '10' });
+    res.end(req.method === 'HEAD' ? undefined : JSON.stringify({ error: 'Demasiadas solicitudes' }));
+    return true;
+  }
   const url = resolveRequestUrl(req);
   const method = req.method || 'GET';
 
@@ -175,13 +211,26 @@ export async function handleApiRequest(req, res, fetcher = fetch) {
     if (method === 'HEAD') { res.writeHead(200, headers); res.end(); return true; }
     try {
       const data = platformRoute[1]
-        ? { metas: await getPlatformCatalog(platformRoute[1], platformRoute[2], region, Number(skipText), fetcher) }
-        : { catalogs: await platformCatalogs(region, fetcher) };
+        ? { metas: await withDeadline(() => getPlatformCatalog(platformRoute[1], platformRoute[2], region, Number(skipText), fetcher), 40_000) }
+        : { catalogs: await withDeadline(() => platformCatalogs(region, fetcher), 12_000) };
       res.writeHead(200, { ...headers, 'Cache-Control': CATALOG_CACHE_CONTROL });
       res.end(JSON.stringify(data));
-    } catch {
-      res.writeHead(503, headers);
-      res.end(JSON.stringify({ error: 'No se pudo consultar TMDb. Revisa la configuración del servidor o inténtalo de nuevo.' }));
+    } catch (error) {
+      if (getRequestSignal()?.aborted) {
+        if (!res.headersSent) {
+          res.writeHead(503, headers);
+          res.end(JSON.stringify({ error: 'La consulta se canceló', code: 'UPSTREAM_TIMEOUT' }));
+        }
+        return true;
+      }
+      const safe = classifyError(error);
+      if (!res.headersSent) {
+        res.writeHead(safe.status === 504 ? 504 : 503, headers);
+        res.end(JSON.stringify({
+          error: 'No se pudo consultar TMDb. Revisa la configuración del servidor o inténtalo de nuevo.',
+          code: safe.code
+        }));
+      }
     }
     return true;
   }
@@ -227,9 +276,12 @@ export async function handleApiRequest(req, res, fetcher = fetch) {
         : match && match[1] === type
           ? await withDeadline(() => getPlatformCatalog(type, match[2], config?.region ?? DEFAULT_REGION, skip, fetcher, process.env, 100))
           : [];
-    } catch {
-      res.writeHead(503, { ...headers, 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ error: 'No se pudo consultar el catálogo' }));
+    } catch (error) {
+      const safe = classifyError(error);
+      if (!res.headersSent) {
+        res.writeHead(safe.status === 504 ? 504 : 503, { ...headers, 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ error: 'No se pudo consultar el catálogo', code: safe.code }));
+      }
       return true;
     }
     res.writeHead(200, headers);
@@ -375,7 +427,7 @@ export async function handleApiRequest(req, res, fetcher = fetch) {
       return true;
     }
     try {
-      const upstream = await fetcher(UPSTREAM + apiPath, {
+      const upstream = await fetchUpstream(fetcher, UPSTREAM + apiPath, {
         headers: { Accept: 'application/json' },
         signal: AbortSignal.timeout(8000)
       });
@@ -385,9 +437,12 @@ export async function handleApiRequest(req, res, fetcher = fetch) {
         'Cache-Control': upstream.ok ? CINEMETA_PROXY_CACHE_CONTROL : 'no-store'
       });
       res.end(method === 'HEAD' ? undefined : body);
-    } catch {
-      res.writeHead(502, { ...baseHeaders, 'Cache-Control': 'no-store' });
-      res.end(method === 'HEAD' ? undefined : JSON.stringify({ error: 'No se pudo conectar al catálogo' }));
+    } catch (error) {
+      const safe = classifyError(error);
+      if (!res.headersSent) {
+        res.writeHead(safe.status === 504 ? 504 : 502, { ...baseHeaders, 'Cache-Control': 'no-store' });
+        res.end(method === 'HEAD' ? undefined : JSON.stringify({ error: 'No se pudo conectar al catálogo', code: safe.code }));
+      }
     }
     return true;
   }

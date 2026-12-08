@@ -1,3 +1,4 @@
+import { fetchUpstream } from './request.js';
 const TMDB_BASE = 'https://api.themoviedb.org/3';
 const CACHE_TTL = 15 * 60_000;
 const cache = new Map();
@@ -5,7 +6,10 @@ const inflight = new Map();
 const TMDB_PAGE_SIZE = 20;
 const STREMIO_PAGE_SIZE = 100;
 const catalogStates = new Map();
+const MAX_CACHE_ENTRIES = 200;
+const MAX_CATALOG_STATES = 40;
 const MAX_TMDB_CONCURRENCY = 8;
+const MAX_LOOKAHEAD_PAGES = 5;
 let activeTmdbRequests = 0;
 const tmdbQueue = [];
 
@@ -28,7 +32,7 @@ async function tmdb(path, fetcher = fetch, env = process.env) {
   if (activeTmdbRequests >= MAX_TMDB_CONCURRENCY) await new Promise(resolve => tmdbQueue.push(resolve));
   else activeTmdbRequests++;
   try {
-    const response = await fetcher(url, {
+    const response = await fetchUpstream(fetcher, url, {
       headers: { Accept: 'application/json', ...(readToken ? { Authorization: `Bearer ${readToken}` } : {}) },
       signal: AbortSignal.timeout(8000)
     });
@@ -37,7 +41,20 @@ async function tmdb(path, fetcher = fetch, env = process.env) {
       error.status = response.status;
       throw error;
     }
-    return response.json();
+    let data;
+    try {
+      data = await response.json();
+    } catch {
+      const error = new SyntaxError('TMDb JSON inválido');
+      error.status = 502;
+      throw error;
+    }
+    if (!data || typeof data !== 'object') {
+      const error = new SyntaxError('TMDb JSON inválido');
+      error.status = 502;
+      throw error;
+    }
+    return data;
   } finally {
     const next = tmdbQueue.shift();
     if (next) next(); // La plaza se entrega directamente al siguiente solicitante.
@@ -45,11 +62,20 @@ async function tmdb(path, fetcher = fetch, env = process.env) {
   }
 }
 
+function pruneMap(map, max) {
+  const now = Date.now();
+  for (const [key, entry] of map) {
+    if (entry?.expires && entry.expires <= now) map.delete(key);
+  }
+  while (map.size >= max) map.delete(map.keys().next().value);
+}
+
 async function cached(key, task) {
   const entry = cache.get(key);
   if (entry && entry.expires > Date.now()) return entry.value;
   if (inflight.has(key)) return inflight.get(key);
   const pending = task().then(value => {
+    pruneMap(cache, MAX_CACHE_ENTRIES);
     cache.set(key, { value, expires: Date.now() + CACHE_TTL });
     return value;
   }).finally(() => inflight.delete(key));
@@ -140,7 +166,10 @@ async function mapCatalogItem(item, type, tmdbType, fetcher, env) {
 
 async function ensureCatalogItems(state, type, tmdbType, provider, region, target, fetcher, env) {
   const deadline = Date.now() + 40_000;
-  while (state.metas.length < target && !state.done && state.nextPage <= 500) {
+  const lastAllowedPage = state.sequential
+    ? 500
+    : state.startPage + Math.max(1, Math.ceil(target / TMDB_PAGE_SIZE)) + MAX_LOOKAHEAD_PAGES - 1;
+  while (state.metas.length < target && !state.done && state.nextPage <= Math.min(500, lastAllowedPage)) {
     if (Date.now() > deadline) throw new Error('La consulta de TMDb tardó demasiado');
     if (state.pending) {
       await state.pending;
@@ -163,7 +192,7 @@ async function ensureCatalogItems(state, type, tmdbType, provider, region, targe
       const metas = await Promise.all(items.map(item => mapCatalogItem(item, type, tmdbType, fetcher, env)));
       // Solo se confirma la página una vez resueltos sus IDs; un fallo permite reintentar.
       state.nextPage++;
-      if (!items.length || (Number.isInteger(response.total_pages) && page >= response.total_pages)) state.done = true;
+      if (!items.length || (Number.isInteger(response.total_pages) && page >= response.total_pages) || page >= lastAllowedPage) state.done = true;
       for (const meta of metas) {
         if (meta && !state.seenIds.has(meta.id)) {
           state.seenIds.add(meta.id);
@@ -187,14 +216,29 @@ export async function getPlatformCatalog(type, providerId, region, skip = 0, fet
   if (!providers.some(item => item.id === provider)) return [];
   const cacheKey = `catalog:${tmdbType}:${provider}:${region}:${offset}:${pageSize}`;
   return cached(cacheKey, async () => {
-    const stateKey = `catalog-data:${tmdbType}:${provider}:${region}`;
+    const sequential = pageSize === STREMIO_PAGE_SIZE;
+    const startPage = sequential ? 1 : Math.min(500, Math.floor(offset / TMDB_PAGE_SIZE) + 1);
+    const fillTarget = sequential ? offset + pageSize : pageSize;
+    const stateKey = sequential
+      ? `catalog-data:${tmdbType}:${provider}:${region}:stremio`
+      : `catalog-data:${tmdbType}:${provider}:${region}:${startPage}:${pageSize}`;
     let state = catalogStates.get(stateKey);
     if (!state || state.expires <= Date.now()) {
-      state = { metas: [], seenIds: new Set(), nextPage: 1, done: false, pending: null, expires: Date.now() + CACHE_TTL };
+      pruneMap(catalogStates, MAX_CATALOG_STATES);
+      state = {
+        metas: [],
+        seenIds: new Set(),
+        nextPage: startPage,
+        startPage,
+        sequential,
+        done: false,
+        pending: null,
+        expires: Date.now() + CACHE_TTL
+      };
       catalogStates.set(stateKey, state);
     }
-    await ensureCatalogItems(state, type, tmdbType, provider, region, target, fetcher, env);
-    return state.metas.slice(offset, target);
+    await ensureCatalogItems(state, type, tmdbType, provider, region, fillTarget, fetcher, env);
+    return sequential ? state.metas.slice(offset, offset + pageSize) : state.metas.slice(0, pageSize);
   });
 }
 

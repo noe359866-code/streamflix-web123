@@ -11,13 +11,15 @@ export default async function handler(req, res) {
       res.end(req.method === 'HEAD' ? undefined : JSON.stringify({ error: 'Not found' }));
     }
   } catch (error) {
-    console.error(error);
+    console.error(error?.name || 'Error');
     if (!res.headersSent) {
       res.writeHead(500, {
         'Content-Type': 'application/json; charset=utf-8',
         'Cache-Control': 'no-store'
       });
     }
-    res.end(req.method === 'HEAD' ? undefined : JSON.stringify({ error: 'Internal server error' }));
+    if (!res.writableEnded) {
+      res.end(req.method === 'HEAD' ? undefined : JSON.stringify({ error: 'Internal server error' }));
+    }
   }
 }

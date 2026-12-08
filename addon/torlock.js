@@ -1,6 +1,8 @@
+import { collectResults } from './provider-support.js';
+import { fetchUpstream } from './request.js';
 // Torlock: índice público con la tabla de resultados ordenada por seeders reales. La lista publica
 // nombre, fecha, tamaño y pares, pero el magnet solo está en la ficha (`/torrent/<id>/<slug>.html`),
-// así que se leen como máximo 6 fichas por búsqueda. Nunca se descarga el `.torrent`.
+// así que se leen como máximo 12 fichas por búsqueda. Nunca se descarga el `.torrent`.
 import { PUBLIC_TRACKERS, hashOf, htmlText, magnetUri, parseSize, sanitizeTrackers } from './common.js';
 
 // En series el episodio pedido llega como «Título S02E05»: esas fichas se abren primero.
@@ -66,13 +68,13 @@ export async function queryTorlock(fetcher, type, query) {
   const slug = search.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   if (!slug) return [];
   const listUrl = `${TORLOCK_BASE}/${section}/torrents/${encodeURIComponent(slug)}.html`;
-  const response = await fetcher(listUrl, {
+  const response = await fetchUpstream(fetcher, listUrl, {
     signal: AbortSignal.timeout(8000),
     headers: { Accept: 'text/html, */*;q=0.8', 'User-Agent': USER_AGENT }
   });
   if (!response.ok) throw new Error(`torlock HTTP ${response.status}`);
   const listHtml = await response.text();
-  if (typeof listHtml !== 'string' || listHtml.length > 2_000_000) return [];
+  if (typeof listHtml !== 'string' || listHtml.length > 2_000_000) throw new SyntaxError('HTML inválido');
   if (!/torlock\.com/i.test(listHtml)) throw new Error('HTML inválido');
   const rows = parseTorlockListHtml(listHtml)
     .sort((a, b) => (b.seeders || 0) - (a.seeders || 0))
@@ -80,14 +82,14 @@ export async function queryTorlock(fetcher, type, query) {
   if (!rows.length) return [];
   const ordered = rows.filter(row => matchesEpisodeTag(row.name, query))
     .concat(rows.filter(row => !matchesEpisodeTag(row.name, query)));
-  const details = await Promise.allSettled(ordered.slice(0, MAX_DETAILS).map(async row => {
-    const detail = await fetcher(`${TORLOCK_BASE}/${row.path}`, {
+  const details = await collectResults(ordered.slice(0, MAX_DETAILS).map(async row => {
+    const detail = await fetchUpstream(fetcher, `${TORLOCK_BASE}/${row.path}`, {
       signal: AbortSignal.timeout(8000),
       headers: { Accept: 'text/html, */*;q=0.8', 'User-Agent': USER_AGENT }
     });
     if (!detail.ok) throw new Error(`torlock ficha HTTP ${detail.status}`);
     const body = await detail.text();
-    if (typeof body !== 'string' || body.length > 2_000_000) return [];
+    if (typeof body !== 'string' || body.length > 2_000_000) throw new SyntaxError('HTML inválido');
     const found = parseTorlockMagnetHtml(body);
     if (!found) return [];
     return [{
@@ -99,5 +101,5 @@ export async function queryTorlock(fetcher, type, query) {
       ...(row.seeders !== undefined ? { seeders: row.seeders } : {})
     }];
   }));
-  return details.flatMap(result => result.status === 'fulfilled' ? result.value : []);
+  return details;
 }

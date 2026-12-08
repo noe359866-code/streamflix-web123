@@ -61,9 +61,10 @@ export async function queryShowRss(fetcher) {
     fetcher,
     `${SHOWRSS_BASE}${SHOWRSS_FEED_PATH}`,
     'application/rss+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5',
-    9000,
-    { 'User-Agent': USER_AGENT, 'Accept-Encoding': 'gzip, deflate' }
+    8000,
+    { 'User-Agent': USER_AGENT, 'Accept-Encoding': 'gzip, deflate' },
+    MAX_FEED_BYTES
   );
-  if (typeof body !== 'string' || !body.length || body.length > MAX_FEED_BYTES) return [];
+  if (typeof body !== 'string' || !body.length || Buffer.byteLength(body) > MAX_FEED_BYTES) throw new SyntaxError('Feed RSS inválido');
   return parseShowRssFeed(body);
 }

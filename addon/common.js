@@ -1,4 +1,4 @@
-import { AddonError } from './errors.js';
+import { fetchUpstream } from './request.js';
 export const PUBLIC_TRACKERS = [
   'udp://tracker.opentrackr.org:1337/announce',
   'udp://open.stealth.si:80/announce',
@@ -8,11 +8,11 @@ export const PUBLIC_TRACKERS = [
   'https://2.tracker.eu.org/announce'
 ];
 
-export async function text(fetcher, url, accept = 'application/xml, text/xml;q=0.9, */*;q=0.8', timeoutMs = 8000, headers = {}) {
-  const response = await fetcher(url, { signal: AbortSignal.timeout(timeoutMs), headers: { Accept: accept, ...headers } });
+export async function text(fetcher, url, accept = 'application/xml, text/xml;q=0.9, */*;q=0.8', timeoutMs = 8000, headers = {}, maxBytes = 2_000_000) {
+  const response = await fetchUpstream(fetcher, url, { signal: AbortSignal.timeout(timeoutMs), maxBytes, headers: { Accept: accept, ...headers } });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const body = await response.text();
-  if (typeof body !== 'string' || body.length > 2_000_000) throw new Error('Respuesta demasiado grande');
+  if (typeof body !== 'string' || Buffer.byteLength(body) > maxBytes) throw new SyntaxError('Respuesta demasiado grande');
   return body;
 }
 
@@ -174,54 +174,4 @@ export function parseSize(value) {
   return Number.isSafeInteger(bytes) ? bytes : 0;
 }
 
-// Caché + coalescing + límite por proceso: solo se usa con el fetch real en producción (Render comparte IP entre usuarios).
-export function createRequestGate({ ttlMs, emptyTtlMs = ttlMs, maxEntries = 200, minIntervalMs = 0, hourlyCap = Infinity, windowMs = 3_600_000, propagateErrors = false }) {
-  const cache = new Map();
-  const inflight = new Map();
-  const stamps = [];
-  let queue = Promise.resolve();
-  let lastStart = 0;
-  const store = (key, value, ttl) => {
-    if (cache.size >= maxEntries) cache.delete(cache.keys().next().value);
-    cache.set(key, { value, expires: Date.now() + ttl });
-  };
-  const acquire = () => {
-    const turn = queue.then(async () => {
-      const now = Date.now();
-      while (stamps.length && now - stamps[0] >= windowMs) stamps.shift();
-      if (stamps.length >= hourlyCap) return false;
-      const wait = Math.max(0, lastStart + minIntervalMs - Date.now());
-      if (wait > 0 && wait <= 4000) await new Promise(resolve => setTimeout(resolve, wait));
-      lastStart = Date.now();
-      stamps.push(lastStart);
-      return true;
-    });
-    queue = turn.then(() => {}, () => {});
-    return turn;
-  };
-  return (key, task) => {
-    const hit = cache.get(key);
-    if (hit && hit.expires > Date.now()) return Promise.resolve(hit.value);
-    if (hit) cache.delete(key);
-    if (inflight.has(key)) return inflight.get(key);
-    const pending = (async () => {
-      try {
-        if (!(await acquire())) {
-          if (propagateErrors) throw new AddonError('RATE_LIMITED', 'Límite temporal de consultas alcanzado.', 503);
-          return [];
-        }
-        const value = await task();
-        store(key, value, value.length ? ttlMs : emptyTtlMs);
-        return value;
-      } catch (error) {
-        if (propagateErrors) throw error;
-        store(key, [], Math.min(emptyTtlMs, 60_000));
-        return [];
-      } finally {
-        inflight.delete(key);
-      }
-    })();
-    inflight.set(key, pending);
-    return pending;
-  };
-}
+export { createRequestGate } from './request-gate.js';

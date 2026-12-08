@@ -1,10 +1,12 @@
+import { collectResults, requireSearchPage } from './provider-support.js';
+import { fetchUpstream } from './request.js';
 import { createRequestGate, decodeXml, hashOf, htmlText, magnetUri, matches, PUBLIC_TRACKERS, sanitizeTrackers } from './common.js';
 
 // yggtorrent.my is a third-party site, not the original private Ygg tracker.
 const base = 'https://www.yggtorrent.my';
-const gate = createRequestGate({ ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
+const gate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
 async function html(fetcher, url) {
-  const response = await fetcher(url, { redirect: 'error', signal: AbortSignal.timeout(8000), headers: { Accept: 'text/html', 'User-Agent': 'StreamFlix/1.0 (torrent indexer)' } });
+  const response = await fetchUpstream(fetcher, url, { redirect: 'error', signal: AbortSignal.timeout(8000), headers: { Accept: 'text/html', 'User-Agent': 'StreamFlix/1.0 (torrent indexer)' } });
   if (!response.ok) throw Error(`HTTP ${response.status}`);
   const body = await response.text();
   if (body.length > 2_000_000) throw Error('Respuesta demasiado grande');
@@ -15,6 +17,7 @@ export async function queryYgg(fetcher, type, meta, season, episode) {
   if (!search || search.length > 180) return [];
   const lookup = async () => {
     const page = await html(fetcher, `${base}/recherche/${encodeURIComponent(search)}`);
+    requireSearchPage(page, /<tr\b/i.test(page));
     const details = [];
     const seen = new Set();
     for (const [, row] of page.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
@@ -28,7 +31,7 @@ export async function queryYgg(fetcher, type, meta, season, episode) {
       seen.add(match[1]); details.push({ path: match[1], name });
       if (details.length >= 4) break;
     }
-    const result = await Promise.allSettled(details.map(async ({ path, name }) => {
+    const result = await collectResults(details.map(async ({ path, name }) => {
       const page = await html(fetcher, base + path);
       const raw = decodeXml(page.match(/magnet:\?xt=urn:btih:[^\s"'<>]+/i)?.[0] || '');
       const hash = hashOf(raw);
@@ -37,7 +40,7 @@ export async function queryYgg(fetcher, type, meta, season, episode) {
       try { trs = new URL(raw).searchParams.getAll('tr'); } catch { /* ignore */ }
       return [{ source: 'Yggtorrent.my', name, hash, magnet: magnetUri(hash, name, sanitizeTrackers([...PUBLIC_TRACKERS, ...trs])) }];
     }));
-    return result.flatMap(r => r.status === 'fulfilled' ? r.value : []);
+    return result;
   };
   return fetcher === fetch ? gate(`${type}:${search}:${meta.year || ''}`, lookup) : lookup();
 }

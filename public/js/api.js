@@ -2,49 +2,14 @@
    StreamFlix — catálogo (Cinemeta, sin API key) + datos demo
    ============================================================ */
 
-const BASES = [
-  'https://v3-cinemeta.strem.io',
-  'https://cinemeta.strem.io',
-  '/api/cinemeta'
-];
-const cache = new Map();
-const TIMEOUT = 8000;
+import { createCatalogClient } from './catalog-client.js';
 
-async function fetchJSON(url, timeout = TIMEOUT) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeout);
-  try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: { Accept: 'application/json' }
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function cinemeta(path) {
-  if (cache.has(path)) return cache.get(path);
-  let lastError;
-  for (const base of BASES) {
-    try {
-      const data = await fetchJSON(base + path);
-      cache.set(path, data);
-      return data;
-    } catch (error) {
-      lastError = error;
-    }
-  }
-  throw lastError || new Error('No se pudo conectar al catálogo');
-}
+const { fetchJSON, cinemeta } = createCatalogClient();
+const validList = data => Array.isArray(data) || Array.isArray(data?.metas) || Array.isArray(data?.items);
 
 function listFrom(data) {
-  if (Array.isArray(data)) return data;
-  if (Array.isArray(data?.metas)) return data.metas;
-  if (Array.isArray(data?.items)) return data.items;
-  return [];
+  const list = Array.isArray(data) ? data : Array.isArray(data?.metas) ? data.metas : Array.isArray(data?.items) ? data.items : [];
+  return list.filter(item => item && typeof item === 'object');
 }
 
 function metaFrom(data) {
@@ -54,6 +19,7 @@ function metaFrom(data) {
 }
 
 function normalize(item = {}, fallbackType = 'movie') {
+  if (!item || typeof item !== 'object') return null;
   const releaseInfo = String(item.releaseInfo || item.year || '');
   return {
     id: item.id || item.imdb_id || '',
@@ -79,42 +45,49 @@ function normalize(item = {}, fallbackType = 'movie') {
 /* ---------------- Catálogos ---------------- */
 
 // Las claves TMDb solo viven en el servidor; estas rutas son del mismo origen.
-export async function getPlatformLists(region) {
-  const data = await fetchJSON(`/api/platforms?region=${encodeURIComponent(region)}`, 58000);
+export async function getPlatformLists(region, { signal } = {}) {
+  const data = await fetchJSON(`/api/platforms?region=${encodeURIComponent(region)}`, { signal, timeout: 58000 });
   return Array.isArray(data.catalogs) ? data.catalogs : [];
 }
 
-export async function getPlatformTitles(type, providerId, region, skip = 0) {
+export async function getPlatformTitles(type, providerId, region, skip = 0, { signal } = {}) {
   const query = new URLSearchParams({ region, skip: String(skip) });
-  const data = await fetchJSON(`/api/platforms/${encodeURIComponent(type)}/${encodeURIComponent(providerId)}?${query}`, 58000);
-  return listFrom(data).map(item => normalize(item, type));
+  const data = await fetchJSON(`/api/platforms/${encodeURIComponent(type)}/${encodeURIComponent(providerId)}?${query}`, { signal, timeout: 58000 });
+  return listFrom(data).map(item => normalize(item, type)).filter(item => item?.id);
 }
 
-export async function getCatalog(type) {
-  const list = listFrom(await cinemeta(`/catalog/${type}/top.json`));
-  return list.map((item) => normalize(item, type));
+export async function getCatalog(type, { signal } = {}) {
+  const list = listFrom(await cinemeta(`/catalog/${type}/top.json`, { signal, validate: validList }));
+  return list.map((item) => normalize(item, type)).filter(item => item?.id);
 }
 
-export async function searchAll(query) {
+export async function searchAll(query, { signal } = {}) {
   const q = encodeURIComponent(query);
+  // CinemaMeta recibe la búsqueda como extra de catálogo del protocolo Stremio.
   const results = await Promise.allSettled([
-    cinemeta(`/catalog/search/movie/${q}.json`),
-    cinemeta(`/catalog/search/series/${q}.json`)
+    cinemeta(`/catalog/movie/top/search=${q}.json`, { signal, validate: validList }),
+    cinemeta(`/catalog/series/top/search=${q}.json`, { signal, validate: validList })
   ]);
-  const items = [];
-  results.forEach((result, index) => {
-    if (result.status === 'fulfilled') {
-      const type = index === 0 ? 'movie' : 'series';
-      items.push(...listFrom(result.value).map((item) => normalize(item, type)));
+  signal?.throwIfAborted();
+  const successes = results.filter(result => result.status === 'fulfilled');
+  if (!successes.length) throw new Error('No se pudo consultar el buscador');
+  const items = results.flatMap((result, index) => result.status === 'fulfilled'
+    ? listFrom(result.value).map(item => normalize(item, index === 0 ? 'movie' : 'series')).filter(item => item?.id)
+    : []);
+  // Un resultado vacío válido no es un fallo de red, ni se reemplaza por datos de ejemplo.
+  return { items, partial: successes.length !== results.length };
+}
+
+export async function getMeta(type, id, { signal } = {}) {
+  if (!['movie', 'series'].includes(type) || !/^tt\d{6,10}$/.test(id || '')) throw new Error('Título inválido');
+  const data = await cinemeta(`/meta/${type}/${id}.json`, {
+    signal,
+    validate: value => {
+      const item = metaFrom(value);
+      return item && typeof item.name === 'string' && Boolean(item.name.trim()) && (item.id || item.imdb_id) === id;
     }
   });
-  if (!items.length) throw new Error('Sin resultados');
-  return items;
-}
-
-export async function getMeta(type, id) {
-  const raw = metaFrom(await cinemeta(`/meta/${type}/${id}.json`));
-  return normalize(raw, type);
+  return normalize(metaFrom(data), type);
 }
 
 /* ---------------- Datos demo (sin conexión) ---------------- */
@@ -122,6 +95,7 @@ export async function getMeta(type, id) {
 const demo = (id, tmdbId, type, name, year, rating, genres, description) => ({
   id,
   type,
+  isDemo: true,
   name,
   poster: '',
   background: '',
@@ -162,25 +136,27 @@ export const DEMO = {
   ]
 };
 
-export async function getTopMovies() {
+export async function getTopMovies({ signal } = {}) {
   try {
-    const items = await getCatalog('movie');
-    return items.length ? items : DEMO.movies;
+    const items = await getCatalog('movie', { signal });
+    return items;
   } catch {
+    signal?.throwIfAborted();
     return DEMO.movies;
   }
 }
 
-export async function getTopSeries() {
+export async function getTopSeries({ signal } = {}) {
   try {
-    const items = await getCatalog('series');
-    return items.length ? items : DEMO.series;
+    const items = await getCatalog('series', { signal });
+    return items;
   } catch {
+    signal?.throwIfAborted();
     return DEMO.series;
   }
 }
 
-export async function searchDemo(query) {
+export function searchDemo(query) {
   const q = query.toLowerCase();
   return [...DEMO.movies, ...DEMO.series].filter((item) => item.name.toLowerCase().includes(q));
 }
