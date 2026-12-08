@@ -19,7 +19,7 @@ Web de catálogo de películas y series con reproductores externos y un addon pa
 
 Los enlaces configurados son plantillas de terceros, **no servidores verificados en tiempo real**. La web valida HTTPS, identificadores y compatibilidad por tipo de contenido. La reproducción, los idiomas, la calidad y la publicidad siguen dependiendo de cada proveedor.
 
-- El reproductor muestra carga, espera prolongada, error o desconexión, con recarga, cambio de servidor y apertura externa.
+- El reproductor muestra carga, espera prolongada, error o desconexión, con recarga, cambio de servidor y apertura externa. El bot no interrumpe el reproductor seleccionado al responder en segundo plano; los enlaces HLS se ofrecen como alternativa solo con reproducción nativa cuando el navegador la admite. La disponibilidad y las restricciones de cada fuente siguen dependiendo de terceros.
 - El evento `load` del iframe **no confirma que el vídeo funcione**: también puede producirse ante un bloqueo. No se hace cambio automático de servidor, para no interrumpir una reproducción que ya esté funcionando.
 - Los iframes se aíslan sin permisos para redirigir la página principal ni abrir ventanas por su cuenta. Si un proveedor no funciona, se puede activar para él el modo compatible: permite su origen y almacenamiento y comparte el origen de la web, reduciendo el aislamiento. También se puede abrir fuera por decisión explícita del usuario.
 - Una búsqueda vacía es distinta de una caída del catálogo. Los errores permiten reintentar; los resultados parciales se indican. Si falla el catálogo de inicio, los ejemplos se etiquetan como tales.

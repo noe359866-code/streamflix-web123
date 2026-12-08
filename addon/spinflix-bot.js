@@ -474,8 +474,8 @@ async function probeStreamUrl(embedUrl, fetcher, env) {
     const hls = Array.isArray(data?.videos?.hls) ? data.videos.hls : [];
     const qualities = Array.isArray(data?.qualities) ? data.qualities : [];
     const all = [...hls, ...qualities.map(q => q?.url)].filter(isHlsUrl);
-    const sorted = [...new Set(all)].sort((a, b) => Number(failed.has(a)) - Number(failed.has(b)));
-    return sorted[0] || null;
+    // No presentar como alternativa una URL que el propio extractor marca fallida.
+    return [...new Set(all)].find(url => !failed.has(url)) || null;
   } catch {
     return null;
   }

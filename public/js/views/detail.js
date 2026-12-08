@@ -2,7 +2,7 @@ import { getMeta, resolveBotStreams } from '../api.js';
 import { getProviders, isProviderCompatible } from '../providers.js';
 import { isFavorite } from '../store.js';
 import { esc, toast, openModal, posterUrl, backdropUrl, skeletonGrid, emptyHTML, yearOf, typeLabel, initials, bindFavButtons } from '../ui.js';
-import { validMediaId, validEpisode, renderNotFound, sectionHead } from './shared.js';
+import { validMediaId, validImdb, validEpisode, renderNotFound, sectionHead } from './shared.js';
 
 export async function renderDetail(context, type, id) {
   const { view, signal, isCurrent, reload } = context;
@@ -17,10 +17,13 @@ export async function renderDetail(context, type, id) {
     signal.throwIfAborted();
     if (!isCurrent()) return;
     document.title = 'No se pudo cargar — StreamFlix';
+    const playerPath = type === 'movie' ? `#/ver/movie/${encodeURIComponent(id)}` : `#/ver/series/${encodeURIComponent(id)}/1/1`;
+    const playerFallback = validImdb(id) && ['movie', 'series'].includes(type)
+      ? ` <a class="btn btn-ghost" href="${playerPath}">Probar reproductores por IMDb${type === 'series' ? ' · T1 E1' : ''}</a>` : '';
     view.innerHTML = emptyHTML(
       'No se pudo cargar la ficha',
       'El catálogo no devolvió este título. Revisa tu conexión y vuelve a intentarlo.',
-      '<button class="btn btn-primary" type="button" data-detail-retry>Reintentar</button> <a class="btn btn-ghost" href="#/">Volver al inicio</a>'
+      `<button class="btn btn-primary" type="button" data-detail-retry>Reintentar</button>${playerFallback} <a class="btn btn-ghost" href="#/">Volver al inicio</a>`
     );
     view.querySelector('[data-detail-retry]').addEventListener('click', reload);
     return;
