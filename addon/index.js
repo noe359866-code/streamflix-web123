@@ -26,6 +26,7 @@ export {
 } from './spanish.js';
 
 export { manifest, defaults, parseConfig, serverProviders, serverConfig } from './config.js';
+export { DEBRID_SERVICES, DEBRID_ADAPTERS, enhanceStreamsWithDebrid, pickDebridFile, isValidDebridCredential, resetDebridUsageLimiter } from './debrid.js';
 export { LANGUAGE_BADGES, languagesOf } from './languages.js';
 export { parseNyaaRss, parseNyaaHtml } from './providers/nyaa.js';
 export { parseTokyoToshoRss, parseNekoBtTitle, parseAniRenaRss, parseAcgRipXml, animeReleaseMatches, anirenaCandidateTitle, parseAnimeToshoJson, parseSubsPleaseJson } from './providers/anime.js';
@@ -42,8 +43,8 @@ export async function getStreams(type, id, fetcher = fetch, config, diagnostics)
   const match = String(id).match(/^(tt\d+)(?::(\d+):(\d+))?$/);
   if (!match || !['movie', 'series'].includes(type) || (type === 'series' && (!match[2] || !match[3] || +match[2] > 999 || +match[3] > 999 || +match[3] < 1)) || (type === 'movie' && match[2])) return [];
   const activeConfig = config
-    ? { providers: config.providers ?? serverProviders(), qualities: config.qualities ?? defaults.qualities, languages: config.languages ?? defaults.languages, sort: config.sort ?? defaults.sort, limit: config.limit ?? defaults.limit, streamStyle: config.streamStyle }
-    : serverConfig();
+    ? { providers: config.providers ?? serverProviders(), qualities: config.qualities ?? defaults.qualities, languages: config.languages ?? defaults.languages, sort: config.sort ?? defaults.sort, limit: config.limit ?? defaults.limit, streamStyle: config.streamStyle, debrid: Array.isArray(config.debrid) ? config.debrid : [] }
+    : { ...serverConfig(), debrid: [] };
   const season = Number(match[2]), episode = Number(match[3]);
   const catalog = (async () => {
     if (!activeConfig.providers.length) return { torrents: [], archive: [], loc: [], discovery: [] };

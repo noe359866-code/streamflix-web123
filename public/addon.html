@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0a0c14">
+  <meta name="referrer" content="no-referrer">
   <title>Configurar Torrent Pro</title>
   <link rel="icon" type="image/png" href="/images/torrent-pro-favicon.png">
   <style>
@@ -87,6 +88,14 @@
     select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px #a38bff22; }
     .select-wrap::after { position: absolute; top: 50%; right: 14px; color: var(--muted); content: "⌄"; pointer-events: none; transform: translateY(-58%); }
     .field-block + .field-block { margin-top: 17px; }
+    .debrid-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .debrid-service { display: grid; gap: 8px; min-width: 0; padding: 12px; border: 1px solid #30364a; border-radius: 13px; background: #171b28; }
+    .debrid-service .choice { min-height: 0; padding: 0; border: 0; background: transparent; }
+    .debrid-service .choice:hover { transform: none; }
+    .debrid-service:has(input[type="checkbox"]:checked) { border-color: #8570df; background: linear-gradient(135deg, #2a2441, #1b2030); }
+    .debrid-key-label { display: grid; gap: 5px; color: var(--subtle); font-size: 10px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
+    .debrid-key-label input { width: 100%; padding: 10px 11px; border: 1px solid #3a4156; border-radius: 10px; background: #121521; color: var(--text); outline: none; font: inherit; font-size: 12px; letter-spacing: 0; text-transform: none; }
+    .debrid-key-label input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px #a38bff22; }
     .language-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 11px; }
     .toolbar-label { color: var(--subtle); font-size: 10px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
     .quick-select-wrap { flex: 0 1 290px; min-width: 210px; }
@@ -122,7 +131,7 @@
       .footer { flex-direction: column; }
     }
     @media (max-width: 410px) {
-      .choice-grid, .language-grid { grid-template-columns: 1fr; }
+      .choice-grid, .language-grid, .debrid-grid { grid-template-columns: 1fr; }
       .choice { min-height: 55px; }
       .language-grid .choice { min-height: 54px; }
       .buttons .button { flex: 1 1 100%; }
@@ -134,9 +143,8 @@
   <link rel="stylesheet" href="/css/config.css">
   <link rel="stylesheet" href="/css/config-cinema.css">
   <link rel="stylesheet" href="/css/config-experience.css">
-  <!-- Vercel Web Analytics para HTML estático: habilitar en el dashboard del proyecto. -->
-  <script src="/js/analytics-init.js"></script>
-  <script defer src="/_vercel/insights/script.js"></script>
+  <!-- Sin analíticas en esta página: la URL /:token/configure puede contener claves debrid
+       del usuario y no debe enviarse a ningún tercero. La SPA principal sí usa Web Analytics. -->
 </head>
 <body>
   <noscript><p>Activa JavaScript para configurar Torrent Pro. Enable JavaScript to configure Torrent Pro.</p></noscript>
@@ -196,6 +204,7 @@
       <a href="#region-section"><span aria-hidden="true">01</span> Preferencias</a>
       <a href="#language-section"><span aria-hidden="true">02</span> Audio</a>
       <a href="#style-section"><span aria-hidden="true">03</span> Estilo</a>
+      <a href="#debrid-section"><span aria-hidden="true">☁</span> Debrid</a>
       <a href="#install-section"><span aria-hidden="true">04</span> Instalar</a>
     </nav>
     <form id="config" novalidate>
@@ -435,6 +444,18 @@
           </div>
         </section>
 
+        <section class="panel panel--wide" id="debrid-section" aria-labelledby="debrid-title">
+          <div class="section-heading">
+            <span class="step" aria-hidden="true">☁</span>
+            <div class="heading-copy">
+              <h2 id="debrid-title">Tu servicio debrid (opcional)</h2>
+              <p class="section-help">Con tu propia cuenta, Torrent Pro marca los torrents ya en caché con [xx+] y añade enlaces directos de los mejores resultados, sin depender de que haya seeders. Máximo 3 servicios.</p>
+            </div>
+          </div>
+          <div class="debrid-grid" id="debrid-services"></div>
+          <div class="notice"><span class="notice-icon" aria-hidden="true">☁</span><span>Si un servicio no tiene comprobación previa de caché, el magnet se añade a tu nube y solo se usa el enlace si queda listo al instante. Tu clave solo viaja dentro de tu enlace de instalación: trátalo como una contraseña y no lo compartas.</span></div>
+        </section>
+
         <aside class="panel panel--wide summary-panel" aria-labelledby="summary-title">
           <p class="eyebrow">Tu configuración · En directo</p>
           <h2 id="summary-title">Todo en su sitio.</h2>
@@ -444,6 +465,7 @@
             <div><dt>Calidades</dt><dd id="summary-quality"></dd></div>
             <div><dt>Audio</dt><dd id="summary-language"></dd></div>
             <div><dt>Resultados</dt><dd id="summary-results"></dd></div>
+            <div><dt>Debrid</dt><dd id="summary-debrid"></dd></div>
           </dl>
           <div class="notice"><span class="notice-icon" aria-hidden="true">↗</span><span>Todas las fuentes activas se consultan automáticamente. Tú solo eliges qué resultados recibir.</span></div>
         </aside>
@@ -457,7 +479,7 @@
             </div>
           </div>
           <p class="notice" id="platform-instructions"></p>
-          <p class="install-copy">Los ajustes de idioma, calidad, orden y límite se codifican en el enlace. No introduzcas claves ni información privada aquí.</p>
+          <p class="install-copy">Los ajustes de idioma, calidad, orden y límite —y tu clave debrid si la añades— se codifican en el enlace. Trata ese enlace como una contraseña: quien lo tenga podrá usar tu cuenta debrid.</p>
           <div class="buttons">
             <a class="button" id="install" href="#">Añadir a Stremio <span aria-hidden="true">&nbsp;↗</span></a>
             <button class="button button--secondary" type="button" id="copy">Copiar enlace</button>

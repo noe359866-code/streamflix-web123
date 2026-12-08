@@ -1,5 +1,8 @@
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import ipaddr from 'ipaddr.js';
 import { fetchUpstream } from './request.js';
+import { classifyInboundRoute, getDefaultRateLimiter, resetDefaultRateLimiter } from './rate-limit.js';
+import { getAuditLogger } from './audit.js';
 import { classifyError, getRequestSignal, runWithRequestSignal, validStreamId, waitForAbort, withDeadline } from './errors.js';
 import { manifest, getStreams, parseConfig } from './index.js';
 import { DEFAULT_REGION, getPlatformCatalog, platformCatalogs, isValidRegion } from './platforms.js';
@@ -175,8 +178,6 @@ function clientAbortController(req, res) {
   return controller;
 }
 
-const inboundHits = new Map();
-
 // Solo aceptar X-Forwarded-For desde proxies expresamente configurados.
 // Se recorre la cadena desde el socket hacia el cliente, parando en el primer salto no confiable.
 export function inboundClientAddress(req, trustedCidrs = process.env.TRUSTED_PROXY_CIDRS || '') {
@@ -202,31 +203,149 @@ export function inboundClientAddress(req, trustedCidrs = process.env.TRUSTED_PRO
   return client.toString();
 }
 
-function allowInbound(req) {
-  const ip = inboundClientAddress(req);
-  if (!ip || !req.socket) return true;
-  const now = Date.now();
-  const windowMs = 10_000;
-  const maxHits = 80;
-  const stamps = (inboundHits.get(ip) || []).filter(ts => now - ts < windowMs);
-  stamps.push(now);
-  inboundHits.set(ip, stamps);
-  if (inboundHits.size > 2_000) inboundHits.delete(inboundHits.keys().next().value);
-  return stamps.length <= maxHits;
+export function inboundRequestId(req) {
+  const incoming = firstHeader(req.headers?.['x-request-id']);
+  return /^[A-Za-z0-9_-]{1,64}$/.test(incoming) ? incoming : randomUUID();
 }
 
-export async function handleApiRequest(req, res, fetcher = fetch) {
+function digest(value) {
+  return createHash('sha256').update(String(value || '')).digest();
+}
+
+function bearerMatches(req, expectedToken) {
+  const header = firstHeader(req.headers?.authorization);
+  const provided = /^Bearer\s+(.+)$/i.exec(header)?.[1] || '';
+  return timingSafeEqual(digest(provided), digest(expectedToken));
+}
+
+function rateLimitHeaders(decision) {
+  if (!decision || decision.exempt || decision.limit === null || decision.limit === undefined) return {};
+  return {
+    'RateLimit-Limit': String(decision.limit),
+    'RateLimit-Remaining': String(decision.remaining ?? 0),
+    'RateLimit-Reset': String(Math.ceil((decision.resetAt || 0) / 1000))
+  };
+}
+
+function deniedHeaders(decision, requestId) {
+  return {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Retry-After': String(Math.max(1, Math.ceil((decision.retryAfterMs || 1000) / 1000))),
+    ...rateLimitHeaders(decision),
+    ...(requestId ? { 'X-Request-Id': requestId } : {})
+  };
+}
+
+/**
+ * Comprueba el límite de entrada para una categoría. Sin socket/IP
+ * identificable (llamadas internas y pruebas) no limita, como antes;
+ * en producción el socket siempre existe. Devuelve la decisión o null
+ * si la petición está exenta. Un fallo del almacén distribuido cae al
+ * almacén local de la instancia (fail-open acotado) y queda auditado.
+ */
+export async function checkInboundRateLimit(req, categories, { limiter, audit, requestId, method } = {}) {
+  const ip = inboundClientAddress(req);
+  if (!ip || !req.socket) return null;
+  const activeLimiter = limiter || getDefaultRateLimiter(process.env, {
+    onStoreError: error => getAuditLogger()('rate_limit.store_error', {
+      errorName: error?.name || 'Error',
+      rateLimitMode: 'distributed'
+    })
+  });
+  const decision = await activeLimiter.consume(ip, categories);
+  if (decision?.allowed || decision?.exempt) return decision;
+  (audit || getAuditLogger())('rate_limit.denied', {
+    requestId,
+    ip,
+    category: decision.category || undefined,
+    status: 429,
+    limit: decision.limit ?? undefined,
+    remaining: 0,
+    retryAfterMs: decision.retryAfterMs,
+    rateLimitMode: activeLimiter.mode,
+    method: method || req.method || undefined
+  });
+  return decision;
+}
+
+export function resetInboundRateLimiterForTests() {
+  resetDefaultRateLimiter();
+}
+
+export async function handleApiRequest(req, res, fetcher = fetch, options = {}) {
+  const requestId = options.requestId || inboundRequestId(req);
   if (!getRequestSignal()) {
     const controller = clientAbortController(req, res);
-    return runWithRequestSignal(controller.signal, () => handleApiRequest(req, res, fetcher));
+    return runWithRequestSignal(controller.signal, () => handleApiRequest(req, res, fetcher, { ...options, requestId }));
   }
-  if (!allowInbound(req)) {
-    res.writeHead(429, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Retry-After': '10' });
-    res.end(req.method === 'HEAD' ? undefined : JSON.stringify({ error: 'Demasiadas solicitudes' }));
-    return true;
-  }
+  const audit = options.audit || getAuditLogger();
+  const limiter = options.rateLimiter || getDefaultRateLimiter(process.env, {
+    onStoreError: error => audit('rate_limit.store_error', {
+      requestId,
+      errorName: error?.name || 'Error',
+      rateLimitMode: 'distributed'
+    })
+  });
+  res.setHeader?.('X-Request-Id', requestId);
   const url = resolveRequestUrl(req);
   const method = req.method || 'GET';
+
+  // Métricas para la monitorización externa: sin token configurado la ruta
+  // no existe (404); con token exige Bearer y está limitada por IP.
+  if (url.pathname === '/api/metrics') {
+    const metricsToken = options.metricsToken !== undefined ? options.metricsToken : (process.env.METRICS_TOKEN || '');
+    const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Request-Id': requestId };
+    if (method === 'OPTIONS') { res.writeHead(204, { ...headers, Allow: 'GET, HEAD, OPTIONS' }); res.end(); return true; }
+    if (!['GET', 'HEAD'].includes(method)) { res.writeHead(405, { ...headers, Allow: 'GET, HEAD, OPTIONS' }); res.end(); return true; }
+    const decision = await checkInboundRateLimit(req, ['global', 'metrics'], { limiter, audit, requestId, method });
+    if (decision && !decision.allowed) {
+      res.writeHead(429, deniedHeaders(decision, requestId));
+      res.end(method === 'HEAD' ? undefined : JSON.stringify({ error: 'Demasiadas solicitudes', code: 'RATE_LIMITED' }));
+      return true;
+    }
+    if (!metricsToken) {
+      res.writeHead(404, headers);
+      res.end(method === 'HEAD' ? undefined : JSON.stringify({ error: 'Not found' }));
+      return true;
+    }
+    if (!bearerMatches(req, metricsToken)) {
+      audit('metrics.unauthorized', { requestId, ip: inboundClientAddress(req) || undefined, status: 401, method });
+      res.writeHead(401, { ...headers, 'WWW-Authenticate': 'Bearer' });
+      res.end(method === 'HEAD' ? undefined : JSON.stringify({ error: 'No autorizado' }));
+      return true;
+    }
+    const memory = process.memoryUsage();
+    const body = JSON.stringify({
+      ok: true,
+      service: 'streamflix-web',
+      uptime: process.uptime(),
+      timestamp: new Date().toISOString(),
+      rateLimit: {
+        mode: limiter.mode || 'memory',
+        distributed: Boolean(limiter.distributed),
+        limits: limiter.limits || {},
+        stats: limiter.stats ? limiter.stats() : null
+      },
+      memory: { rss: memory.rss, heapUsed: memory.heapUsed, heapTotal: memory.heapTotal }
+    });
+    res.writeHead(200, { ...headers, ...rateLimitHeaders(decision) });
+    res.end(method === 'HEAD' ? undefined : body);
+    return true;
+  }
+
+  const inboundCategory = classifyInboundRoute(url.pathname);
+  if (inboundCategory) {
+    const decision = await checkInboundRateLimit(req, ['global', inboundCategory], { limiter, audit, requestId, method });
+    if (decision && !decision.allowed) {
+      res.writeHead(429, deniedHeaders(decision, requestId));
+      res.end(method === 'HEAD' ? undefined : JSON.stringify({ error: 'Demasiadas solicitudes', code: 'RATE_LIMITED' }));
+      return true;
+    }
+    if (decision && !decision.exempt) {
+      for (const [name, value] of Object.entries(rateLimitHeaders(decision))) res.setHeader?.(name, value);
+    }
+  }
 
   // API propia de la web: no expone las credenciales y permite cambiar de región.
   const platformRoute = url.pathname.match(/^\/api\/platforms(?:\/(movie|series)\/(\d+))?$/);
@@ -373,7 +492,13 @@ export async function handleApiRequest(req, res, fetcher = fetch) {
 
     let id;
     try { id = decodeURIComponent(rawId); } catch { id = ''; }
-    const cacheKey = `${token || 'default'}\n${type}\n${id}`;
+    // Con debrid, el token contiene claves de la cuenta: la clave de caché en memoria es un
+    // hash (nunca el token en claro) y la respuesta no se cachea ni en memoria ni en el CDN,
+    // porque puede contener URLs firmadas de corta vida ligadas a esa cuenta.
+    const hasDebrid = Array.isArray(config?.debrid) && config.debrid.length > 0;
+    const cacheKey = hasDebrid && token
+      ? `debrid:${createHash('sha256').update(token).digest('hex')}\n${type}\n${id}`
+      : `${token || 'default'}\n${type}\n${id}`;
     const createStreamResponse = async () => {
       const diagnostics = { errors: [] };
       let streams;
@@ -396,13 +521,13 @@ export async function handleApiRequest(req, res, fetcher = fetch) {
           : streams
       });
       const hasResults = streams.length > 0;
-      if (!hasResults) return degraded
+      if (!hasResults) return degraded || hasDebrid
         ? { body, ttlMs: 0, cacheControl: 'no-store' }
         : { body, ttlMs: EMPTY_STREAM_CACHE_TTL_MS, cacheControl: EMPTY_STREAM_CACHE_CONTROL };
       return {
         body,
-        ttlMs: degraded ? 0 : STREAM_CACHE_TTL_MS,
-        cacheControl: degraded ? 'no-store' : STREAM_CACHE_CONTROL
+        ttlMs: degraded || hasDebrid ? 0 : STREAM_CACHE_TTL_MS,
+        cacheControl: degraded || hasDebrid ? 'no-store' : STREAM_CACHE_CONTROL
       };
     };
 
@@ -436,7 +561,12 @@ export async function handleApiRequest(req, res, fetcher = fetch) {
       return true;
     }
     res.writeHead(200, headers);
-    res.end(method === 'HEAD' ? undefined : JSON.stringify({ ok: true, service: 'streamflix-web', uptime: process.uptime() }));
+    res.end(method === 'HEAD' ? undefined : JSON.stringify({
+      ok: true,
+      service: 'streamflix-web',
+      uptime: process.uptime(),
+      rateLimit: { mode: limiter.mode || 'memory', distributed: Boolean(limiter.distributed) }
+    }));
     return true;
   }
 

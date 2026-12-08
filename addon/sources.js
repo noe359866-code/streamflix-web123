@@ -28,6 +28,7 @@ import { queryEztv, queryTheRarbg, queryYts, queryBitsearch, querySolidTorrents,
 import { queryBt4g, queryTorrentDownload, queryTorrentDownloads, queryLimeTorrents } from './providers/rss.js';
 import { queryTorrentelaStreams, queryRutor } from './providers/web-search.js';
 import { fetchTorznab } from './providers/torznab.js';
+import { enhanceStreamsWithDebrid } from './debrid.js';
 
 export async function sources(fetcher, type, imdb, meta, season, episode, config, report = () => {}, diagnostics = null) {
   const query = type === 'series' ? `${meta.name} S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}` : meta.name;
@@ -259,5 +260,14 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
     diagnostics.successes = (diagnostics.successes ?? 0) + results.filter(result => result.status === 'fulfilled').length;
   }
   const candidates = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
-  return selectStreams(candidates, { meta, type, season, episode, config });
+  const selected = selectStreams(candidates, { meta, type, season, episode, config });
+  if (!Array.isArray(config.debrid) || !config.debrid.length || !selected.length) return selected;
+  try {
+    return await withDeadline(
+      () => enhanceStreamsWithDebrid({ streams: selected, candidates, debrid: config.debrid, fetcher, diagnostics }),
+      15000
+    );
+  } catch {
+    return selected;
+  }
 }

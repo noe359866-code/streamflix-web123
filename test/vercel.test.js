@@ -118,14 +118,16 @@ test('vercel.json configura CDN estático en public/ y función única api/index
   }
 });
 
-test('las páginas HTML usan Web Analytics estático con el endpoint raíz de Vercel', async () => {
-  for (const page of ['index.html', 'addon.html']) {
-    const html = await readFile(path.join(PUBLIC_DIR, page), 'utf8');
-    assert.match(html, /<script src="\/js\/analytics-init\.js"><\/script>/);
-    assert.match(await readFile(path.join(PUBLIC_DIR, 'js/analytics-init.js'), 'utf8'), /window\.va = window\.va \|\| function/);
-    assert.match(html, /<script defer src="\/_vercel\/insights\/script\.js"><\/script>/);
-    assert.doesNotMatch(html, /@vercel\/analytics\/next|<unique-path>/);
-  }
+test('la SPA usa Web Analytics estático; /configure no, porque su URL puede llevar claves debrid', async () => {
+  const index = await readFile(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
+  assert.match(index, /<script src="\/js\/analytics-init\.js"><\/script>/);
+  assert.match(await readFile(path.join(PUBLIC_DIR, 'js/analytics-init.js'), 'utf8'), /window\.va = window\.va \|\| function/);
+  assert.match(index, /<script defer src="\/_vercel\/insights\/script\.js"><\/script>/);
+  assert.doesNotMatch(index, /@vercel\/analytics\/next|<unique-path>/);
+
+  const addon = await readFile(path.join(PUBLIC_DIR, 'addon.html'), 'utf8');
+  assert.doesNotMatch(addon, /analytics-init|_vercel\/insights/);
+  assert.match(addon, /<meta name="referrer" content="no-referrer">/);
 });
 
 test('resolveRequestUrl reconstruye rutas reescritas por Vercel, preserva query/caracteres y bloquea spoofing', () => {

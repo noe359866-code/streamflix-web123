@@ -2,9 +2,9 @@
 
 > Registro heredado del repositorio. Estas notas recogen comprobaciones anotadas anteriormente, no repetidas ni verificadas en esta revisión. **No prueban disponibilidad actual, reproducción ni ausencia de anuncios.** No deben convertirse en garantías de la interfaz.
 
-## Servidores verificados (sin anuncios)
+## Servidores que pasaron la prueba del 23 de noviembre de 2026
 
-Solo se incluyen proveedores que pasaron la prueba del 23 de noviembre de 2026: **sin anuncios ni popups**, **iframe permitido** y **reproductor cargando**.
+Solo se incluyen proveedores que pasaron aquella prueba en esa fecha: **sin anuncios ni popups**, **iframe permitido** y **reproductor cargando**. Es una foto de ese día, no una garantía actual (ver la advertencia inicial).
 
 | Servidor | Idiomas | ID | Notas |
 | --- | --- | --- | --- |

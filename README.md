@@ -11,6 +11,7 @@ Web de catálogo de películas y series con reproductores externos y un addon pa
 - Navegación de temporada/episodio con anterior y siguiente.
 - Índice de enlaces externos y soporte de IDs IMDb y TMDb.
 - Mi lista (favoritos) y configuración persistidas en `localStorage`.
+- Servicios debrid opcionales (12) con la cuenta del propio usuario: marca los torrents en caché `[XX+]` y añade enlaces directos de los mejores resultados. Detalle en [docs/debrid.md](docs/debrid.md).
 - Servidores personalizados con plantillas `{imdb}`, `{s}` y `{e}`.
 - Interfaz oscura responsive, sin dependencias ni build step.
 
@@ -24,7 +25,7 @@ Los enlaces configurados son plantillas de terceros, **no servidores verificados
 - Una búsqueda vacía es distinta de una caída del catálogo. Los errores permiten reintentar; los resultados parciales se indican. Si falla el catálogo de inicio, los ejemplos se etiquetan como tales.
 - Al navegar se cancelan las consultas pendientes y se retiran los recursos del reproductor anterior. La caché del navegador está limitada y caduca.
 
-Consulta la [arquitectura](docs/architecture.md), la [lista de comprobación antes de publicar](docs/reliability.md), la [auditoría del solicitador de torrents](docs/torrent-provider-audit.md) y el [historial de proveedores](docs/provider-history.md). Las pruebas controladas y el historial no sustituyen una comprobación actual en vivo.
+Consulta la [arquitectura](docs/architecture.md), la [lista de comprobación antes de publicar](docs/reliability.md), la [auditoría del solicitador de torrents](docs/torrent-provider-audit.md), el [historial de proveedores](docs/provider-history.md), la [operación de rate limiting/monitorización/auditoría](docs/operations.md) y los [servicios debrid](docs/debrid.md). Las pruebas controladas y el historial no sustituyen una comprobación actual en vivo.
 
 ## Seguridad y privacidad
 
@@ -32,7 +33,8 @@ Consulta la [arquitectura](docs/architecture.md), la [lista de comprobación ant
 - En torrents P2P, otros pares y trackers pueden ver la IP del usuario. El addon no puede garantizar la privacidad de la aplicación cliente ni de las fuentes externas. Las preferencias e historial de la web se guardan en `localStorage` del navegador, accesible para scripts del mismo origen y otros usuarios del dispositivo.
 - Las respuestas incluyen políticas de contenido, permisos y referente; en Vercel se añade HSTS. El servidor local no fuerza HTTPS: en producción debe estar detrás de TLS. Las imágenes de metadatos se restringen a URLs HTTPS sin credenciales ni direcciones IP o nombres locales evidentes; no se verifica su DNS y pueden seguir conectando con terceros.
 - Los iframes usan un origen aislado (`sandbox` sin `allow-same-origin`); algunos proveedores o tráileres pueden dejar de funcionar. Es posible abrir un reproductor externo por decisión del usuario, con las precauciones anteriores. La CSP no permite scripts inline; aún permite estilos inline, imágenes HTTPS y frames HTTPS, necesarios para la interfaz actual y proveedores personalizados. No es una garantía contra todas las inyecciones.
-- El límite de entrada usa por defecto la IP del socket y es por proceso, no distribuido. No confía en `X-Forwarded-For` salvo que el administrador configure `TRUSTED_PROXY_CIDRS` como lista separada por comas de redes CIDR **de proxies bajo su control** (por ejemplo `10.0.0.2/32,2001:db8::1/128`). El proxy debe agregar el origen real al extremo derecho de la cadena y no permitir acceso directo que lo suplante. No uses rangos amplios o redes de clientes como proxies confiables. Configura redes solo después de verificar la topología real; con proxies no configurados, muchos clientes pueden compartir el límite de una IP del proxy. En Vercel u otras plataformas, aplica además límites/WAF en el borde y consulta su documentación para la identidad del cliente: esta configuración no proporciona por sí sola protección global contra abusos.
+- Si configuras un servicio debrid con tu cuenta, tu clave viaja codificada en el enlace de instalación del addon: trátalo como una contraseña y no lo compartas (quien lo tenga podrá usar tu cuota debrid). El servidor solo la usa para pedir al servicio; nunca aparece en los streams, los diagnósticos ni los logs de auditoría, y cualquier URL de descarga que la contuviera literalmente se descarta. Las respuestas de streams con debrid no se cachean (`no-store`), hay un límite de 30 mejoras por minuto y credencial, y `/configure` no carga analíticas de terceros. Las peticiones salen desde el servidor, así que el servicio ve la IP del servidor y registra en tu cuenta los magnets añadidos o resueltos. Detalle en [docs/debrid.md](docs/debrid.md).
+- El límite de entrada usa por defecto la IP del socket y distingue rutas caras (`stream`: 30/min) de catálogos, métricas y estáticos, con límite global adicional, `Retry-After` calculado y ventana deslizante; en IPv6 agrupa por `/64`. Sin almacén externo es por proceso; definiendo `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` (o `KV_REST_API_*`) los contadores se comparten entre instancias en Redis, con degradación auditada al límite local si Redis falla. `/health` está exento para la monitorización externa, `/api/metrics` solo existe si se define `METRICS_TOKEN`, y los rechazos y fallos del almacén se auditan en JSON sin IPs ni tokens en claro. Detalle, variables y límites de esta protección en [docs/operations.md](docs/operations.md). No confía en `X-Forwarded-For` salvo que el administrador configure `TRUSTED_PROXY_CIDRS` como lista separada por comas de redes CIDR **de proxies bajo su control** (por ejemplo `10.0.0.2/32,2001:db8::1/128`). El proxy debe agregar el origen real al extremo derecho de la cadena y no permitir acceso directo que lo suplante. No uses rangos amplios o redes de clientes como proxies confiables. Configura redes solo después de verificar la topología real; con proxies no configurados, muchos clientes pueden compartir el límite de una IP del proxy. En Vercel u otras plataformas, aplica además límites/WAF en el borde y consulta su documentación para la identidad del cliente: esta configuración no proporciona por sí sola protección global contra abusos.
 
 ## Ejecutar
 
@@ -61,7 +63,7 @@ La SPA (`public/index.html`) y el configurador (`public/addon.html`) cargan la i
 
 ### Tráfico concurrente
 
-Los archivos de la web se sirven desde el CDN. Para la API, el caché del CDN ayuda sobre todo cuando muchas solicitudes piden **la misma URL**; la caché en memoria y la coalescencia solo cubren una instancia caliente y no son un almacén distribuido. Por eso, esta configuración mejora los picos repetidos, pero **no garantiza 5.000 búsquedas simultáneas diferentes sin caché**: cada búsqueda puede consultar muchas fuentes externas y está sujeta a los límites de Vercel y de esas fuentes. Para ese patrón hace falta medir en el plan de Vercel que se usará y añadir una caché compartida (por ejemplo Redis) y/o una cola/worker con límites globales, además de una prueba de carga en un entorno de staging.
+Los archivos de la web se sirven desde el CDN. Para la API, el caché del CDN ayuda sobre todo cuando muchas solicitudes piden **la misma URL**; la caché en memoria y la coalescencia solo cubren una instancia caliente y no son un almacén distribuido. Por eso, esta configuración mejora los picos repetidos, pero **no garantiza 5.000 búsquedas simultáneas diferentes sin caché**: cada búsqueda puede consultar muchas fuentes externas y está sujeta a los límites de Vercel y de esas fuentes. Para ese patrón hace falta medir en el plan de Vercel que se usará y añadir una caché compartida (por ejemplo Redis) y/o una cola/worker con límites globales, además de una prueba de carga en un entorno de staging. El rate limiting de entrada sí puede compartirse entre instancias con un Redis REST (`UPSTASH_REDIS_REST_*`); la caché de respuestas sigue siendo por instancia y por CDN (ver [docs/operations.md](docs/operations.md)).
 
 **Compatibilidad con Vercel:** este addon consulta sitios externos y analiza sus resultados. Las [guías actuales de uso justo de Vercel](https://vercel.com/docs/limits/fair-use-guidelines) clasifican los *scrapers* como uso no permitido en sus planes; confirma la política antes de alojar ahí el backend de búsqueda. Vercel aún puede servir la parte estática, mientras que el backend debe usar APIs autorizadas y un alojamiento compatible con las condiciones de las fuentes consultadas.
 
@@ -73,6 +75,7 @@ Pasos para desplegar:
    - `TORZNAB_URL` y `TORZNAB_API_KEY`: añade un endpoint Torznab privado en el servidor.
    - `EUROPEANA_API_KEY`: habilita vídeos abiertos de Europeana.
    - `NYAA_BASE_URL`, `THERARBG_BASE_URL`, `YTS_API_URL`, `TORRENTELA_BASE_URL`, `RUTOR_BASE_URL`, `MEJORTORRENT_BASE_URL`, `DONTORRENT_BASE_URL`, `DIVXTOTAL_BASE_URL`, `ELITETORRENT_BASE_URL`, `HACKTORRENT_BASE_URL`, `PELISPANDA_BASE_URL`, `PASATEATORRENT_BASE_URL`: dominios HTTPS alternativos opcionales.
+   - `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN` (o `KV_REST_API_URL` y `KV_REST_API_TOKEN`): activan el rate limiting distribuido entre instancias; sin ellas el límite es por proceso. `METRICS_TOKEN` habilita `/api/metrics` para la monitorización externa y `AUDIT_IP_SALT` protege el hash de IPs de los logs de auditoría. Ver [docs/operations.md](docs/operations.md).
 3. Despliega y abre `https://TU-PROYECTO.vercel.app/` para la web o `https://TU-PROYECTO.vercel.app/configure` para instalar el addon en Stremio.
 
 > También puedes desplegar desde la terminal con `npx vercel --prod`.
@@ -93,7 +96,8 @@ La API de TMDb proporciona **metadatos y disponibilidad**, no vídeos ni acceso 
 ```
 public/
   index.html          Shell de la SPA
-  css/styles.css      Diseño responsive
+  addon.html          Página /configure del addon (incluida la sección debrid)
+  css/                styles.css (diseño responsive), player.css, cinema/experience/polish y config*.css del configurador
   js/api.js           Cliente Cinemeta + catálogo demo sin conexión
   js/providers.js     Índice de servidores y construcción de URLs
   js/store.js         Favoritos, preferencias y servidores personalizados
@@ -102,30 +106,50 @@ public/
   js/router.js        Ciclo de vida, cancelación, errores y reintento
   js/views/           Inicio, catálogos, ficha, reproductor, biblioteca y servidores
   js/dialogs.js       Perfiles locales y preferencias
+  js/navigation.js    Controles de navegación compartidos
   js/catalog-client.js Transporte, timeout y caché acotada del catálogo
   js/embed-controller.js Ciclo de vida y estados del iframe (no del vídeo)
-  css/player.css      Recuperación del reproductor y controles móviles
+  js/errors.js        Errores compartidos de la interfaz
+  js/cinema.js        Modo cine de la web
+  js/analytics-init.js Inicialización de Vercel Web Analytics
+  js/config-*.js     Configurador del addon: tema, i18n, generación del token (con debrid), plataforma y navegación
 addon/
   archive.js          Búsqueda de MP4 en Internet Archive
-  http.js             Router HTTP compartido (addon Stremio, proxy Cinemeta y `/health`)
-  index.js            Fachada pública compatible y coordinación de streams
-  config.js           Manifiesto, defaults y validación de configuración
-  sources.js          Registro y coordinación de proveedores
-  providers/          Adaptadores agrupados por familia y transporte compartido
-  provider-gates.js   Cachés y límites por proceso
-  languages.js        Detección de etiquetas de audio
-  stream-results.js   Filtrado, ordenación y deduplicación
-  common.js           Normalización, magnets, trackers y limitador con caché
-  spanish.js          Proveedores en castellano/latino (MejorTorrent, DivxTotal, EliteTorrent, HackTorrent, Pelispanda, PasateaTorrent) y AKA de IMDb
-  torrent-file.js     Decodificador bencode acotado, infoHash SHA-1 y fileIdx en packs
-  torrentby.js        Buscador de torrent.by: magnets, tamaño, seeders y filtros de pack
-  torrent9.js         Buscador francés de torrent9: tabla de resultados y magnet en cada ficha
-  uindex.js           Índice DHT de uindex.org: magnet, tamaño y pares reales en la lista
-  rutracker-ru.js     Tracker ruso rutracker.ru: magnets en la lista y episodios «Сезон/Серия»
-  torlock.js          Torlock: tabla con pares reales y magnet en cada ficha
-  rargb.js            rargb.to: sección cine/TV con seeders reales y magnet en la ficha
-  showrss.js          showRSS: feed global de episodios recién publicados con magnet directo
+  audit.js            Eventos de auditoría JSON por stdout (sin IPs ni tokens en claro)
+  catalog.js          Catálogos Cinemeta del addon
+  common.js           Normalización, magnets, trackers y utilidades compartidas
+  config.js           Manifiesto, defaults y validación de configuración (incluido el bloque debrid del token)
+  debrid.js           Adaptadores de los 12 servicios debrid de la cuenta del usuario (ver docs/debrid.md)
+  destinations.js     Validación de destinos públicos y DNS del transporte
+  discovery-media.js  NASA/Europeana para películas
   dontorrent.js       DonTorrent: buscador POST, reto SHA-256 y .torrent → magnet
+  episodes.js         Coincidencia y selección de episodios
+  errors.js           Errores tipados, plazos y señales de cancelación
+  feed.js             Extracción acotada de feeds RSS/XML
+  http.js             Router HTTP compartido (addon Stremio, proxy Cinemeta, `/health` y `/api/metrics`)
+  index.js            Fachada pública compatible y coordinación de streams
+  languages.js        Detección de etiquetas de audio
+  open-cinema.js      Library of Congress Open Cinema
+  platforms.js        Catálogos por plataforma y país vía TMDb
+  presentation.js     Estilos de presentación de los streams
+  provider-gates.js   Cachés y límites por proveedor y proceso
+  provider-support.js Contratos de respuesta de proveedores
+  providers/          Adaptadores agrupados por familia (anime, general, nyaa, rss, web-search, tsukihime, torznab) y transporte compartido
+  rate-limit.js       Rate limiting de entrada por categoría (memoria o Redis REST)
+  request-gate.js     Caché/coalescing por proceso para consultas repetidas
+  request.js          Scheduler de transporte compartido por origen
+  rargb.js            rargb.to: sección cine/TV con seeders reales y magnet en la ficha
+  rutracker-ru.js     Tracker ruso rutracker.ru: magnets en la lista y episodios «Сезон/Серия»
+  showrss.js          showRSS: feed global de episodios recién publicados con magnet directo
+  sources.js          Registro y coordinación de proveedores; tras seleccionar, aplica la mejora debrid si está configurada
+  spanish.js          Proveedores en castellano/latino (MejorTorrent, DivxTotal, EliteTorrent, HackTorrent, Pelispanda, PasateaTorrent) y AKA de IMDb
+  stream-results.js   Filtrado, ordenación y deduplicación
+  torrent-file.js     Decodificador bencode acotado, infoHash SHA-1 y fileIdx en packs
+  torrent9.js         Buscador francés de torrent9: tabla de resultados y magnet en cada ficha
+  torrentby.js        Buscador de torrent.by: magnets, tamaño, seeders y filtros de pack
+  torlock.js          Torlock: tabla con pares reales y magnet en cada ficha
+  uindex.js           Índice DHT de uindex.org: magnet, tamaño y pares reales en la lista
+  ygg.js              Yggtorrent.my: buscador y fichas en francés/multilingüe
 api/
   index.js            Función serverless de Vercel (Node.js 22 ESM) para rutas dinámicas
 vercel.json           Configuración de despliegue en Vercel (CDN estático + rewrites + headers)
@@ -149,16 +173,17 @@ StreamFlix no aloja, sube ni distribuye contenido. Es un índice de reproductore
 
 ## Torrent Pro para Stremio
 
-Torrent Pro (`org.streamflix.torrents`, manifiesto `1.9.2`) entrega **torrents con todas las fuentes activadas por defecto**, catálogos por plataforma y región, y puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 22. Ejecuta `npm install` y `npm start` y abre `/configure`. En Vercel, despliega con `vercel.json` y abre `https://TU-PROYECTO.vercel.app/configure`.
+Torrent Pro (`org.streamflix.torrents`, manifiesto `1.9.2`) entrega **torrents con todas las fuentes activadas por defecto**, catálogos por plataforma y región, y puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 22. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Vercel, despliega con `vercel.json` y abre `https://TU-PROYECTO.vercel.app/configure`.
 
 ### Sin selector de proveedores
 
-- **El usuario nunca elige proveedores y no se muestran en `/configure`.** La página permite ajustar calidad, orden y límite, e idiomas de audio (con filtros rápidos como latino, castellano o español en general).
-- **Fuentes públicas siempre activas (46 proveedores de torrents):** Knaben, Black Hole Bay, Torrents-CSV, ApiBay, **YTS**, **SolidTorrents**, **Bitsearch**, **Yggtorrent.my**, EZTV, TheRARBG (con espejo automático **TorrentGalaxy**), **BT4G**, **TorrentDownload**, **TorrentDownloads**, **LimeTorrents**, **YourBittorrent**, **TorrentFunk**, **Torrentela**, **RuTor**, Nyaa, nekoBT, **AnimeTosho**, **SubsPlease**, TokyoTosho, **AniRena**, **ACG.RIP**, **AnimeGarden**, **Tsukihime**, **Youplex**, **torrent.by**, **Torrent9**, **UIndex**, **RuTracker.RU**, **Torlock**, **RARBG**, **showRSS**, **MejorTorrent**, **DonTorrent**, **DivxTotal**, **EliteTorrent**, **HackTorrent**, **Pelispanda** y **PasateaTorrent**. Se consultan en paralelo; si una falla o no responde, las demás siguen entregando resultados.
+- **El usuario nunca elige proveedores de torrents y estos no se muestran en `/configure`.** La página permite ajustar calidad, orden y límite, e idiomas de audio (con filtros rápidos como latino, castellano o español en general). La única elección de servicios visible es la cuenta debrid propia (abajo), porque la clave la aporta el usuario.
+- **Fuentes públicas siempre activas (42 proveedores de torrents; 46 fuentes en total con Internet Archive, LOC, NASA y Europeana, que no son indexadores torrent):** Knaben, Black Hole Bay, Torrents-CSV, ApiBay, **YTS**, **SolidTorrents**, **Bitsearch**, **Yggtorrent.my**, EZTV, TheRARBG (con espejo automático **TorrentGalaxy**), **BT4G**, **TorrentDownload**, **TorrentDownloads**, **LimeTorrents**, **YourBittorrent**, **TorrentFunk**, **Torrentela**, **RuTor**, Nyaa, nekoBT, **AnimeTosho**, **SubsPlease**, TokyoTosho, **AniRena**, **ACG.RIP**, **AnimeGarden**, **Tsukihime**, **Youplex**, **torrent.by**, **Torrent9**, **UIndex**, **RuTracker.RU**, **Torlock**, **RARBG**, **showRSS**, **MejorTorrent**, **DonTorrent**, **DivxTotal**, **EliteTorrent**, **HackTorrent**, **Pelispanda** y **PasateaTorrent**. Se consultan en paralelo; si una falla o no responde, las demás siguen entregando resultados.
 - **Catálogo siempre disponible, sin claves:** el addon presenta seis listas propias construidas con el catálogo público de Cinemeta (el mismo que resuelve las fichas IMDb de los streams): **Películas populares**, **Series populares**, **Películas recientes**, **Series recientes**, **Películas destacadas** y **Series destacadas**. Cada una pagina con `skip` y acepta filtro por `genre` —o por año en las listas de recientes—; las rutas admiten tanto extras en la ruta de Stremio (`/genre=Drama&skip=100.json`) como parámetros en la consulta. Se sirven desde `GET /catalog/movie|series/<id>.json`, con caché de 10 minutos; si Cinemeta falla, el servidor devuelve un error sin cachear, no una lista vacía. Al elegir una película o serie, la app busca los torrents de ese título con las 46 fuentes activas.
 - **Catálogos por plataforma y país (opcional):** define `TMDB_API_KEY` (o `TMDB_READ_ACCESS_TOKEN`) como variable privada en Vercel. `/configure` deja elegir entre 249 códigos de país/región; el manifiesto presenta catálogos de películas y series de las plataformas que TMDb informa para ese país, incluidas plataformas regionales, ordenadas según la prioridad de presentación regional de TMDb. Los resultados se convierten a IDs IMDb para conservar la compatibilidad de reproducción de Stremio, y las fichas que TMDb no trae con póster usan el de MetaHub para ese id IMDb cuando está disponible. Los resultados de catálogo se cachean por 15 minutos. Para «Ver todo» en Stremio se devuelven hasta 100 fichas por página y se aceptan `skip=100`, `skip=200`, etc., hasta que se agoten los títulos que TMDb informa con ID IMDb (límite de TMDb de 500 páginas y hasta 10.000 fichas solicitadas). En la web se mantienen bloques de 20. Cada ficha requiere consultar su ID IMDb; los catálogos grandes pueden tardar, especialmente en una instancia fría de Vercel, y la disponibilidad o los resultados pueden variar con el tiempo. Un fallo o timeout se devuelve como error sin caché, no como fin del catálogo.
 - **Fuentes activadas por el servidor:** si defines `TORZNAB_URL` (con `TORZNAB_API_KEY` opcional) se suma tu endpoint **Torznab**. Las claves y URLs privadas permanecen en el servidor y nunca se codifican en el enlace de Stremio.
 - **Compatibilidad con enlaces antiguos:** los tokens anteriores que incluyan campos de selección de proveedores o reproducción siguen siendo aceptados; esos campos se ignoran y se usan las fuentes actuales del servidor.
+- **Servicios debrid opcionales (tu cuenta):** en `/configure` puedes marcar hasta 3 de 12 servicios (Real-Debrid, AllDebrid, Premiumize, TorBox, Debrid-Link, OffCloud, EasyDebrid, Debrider, Torrin, Put.io, Seedr y PikPak), pegar tu clave y Torrent Pro marcará los torrents en caché `[XX+]` y antepondrá enlaces directos de los mejores resultados. La clave viaja solo dentro de tu enlace de instalación: trátalo como una contraseña. Si el servicio no tiene sonda de caché, el magnet se añade a tu nube y solo se usa si queda listo al instante. Detalle, credenciales y límites en [docs/debrid.md](docs/debrid.md).
 
 ### torrent.by
 
@@ -259,7 +284,7 @@ Indexan películas, series y anime doblados en castellano y latino (incluidos re
 
 Los filtros de idioma y calidad afectan a los torrents; el audio y la calidad de los MP4 de Internet Archive no se analizan. El idioma se infiere de etiquetas del release: español latino (Latino/LATAM/ES-LA), castellano (Castellano/ES-ES), español genérico, inglés (English/ENG), francés (FR/FRA), portugués de Portugal o genérico (PT/PT-PT), portugués brasileño (PT-BR/Brazilian), alemán (DE/GER), italiano (IT/ITA), japonés (JP/JPN), coreano (KO/KOR), ruso (RU/RUS) y chino (ZH/ZHO/Mandarin). Desde la 1.7.0 el config cubre además **31 idiomas de audio**: a los anteriores se suman turco (TR), árabe (AR), polaco (PL), húngaro (HU), tailandés (TH), neerlandés (NL), sueco (SV), danés (DA), noruego (NO/NB), finlandés (FI), griego (EL), hebreo (HE), ucraniano (UK), rumano (RO), checo (CS) y tamil (TA/TAM) e hindi (HI/HIN), cada uno con su casilla en `/configure`, su insignia en los resultados y su validación en el servidor. Se reconoce por nombre completo o por código entre corchetes (p. ej. `[Turco]`, `Arabic audio`, `[PL]`, `Tamil audio`, `[TA]`, `Hindi audio` o `[HI]`) y, como en el resto, una mención de subtítulos (`Turco subtitles`, `subs in Hebrew`, `Tamil subtitles`, `Hindi subtitles`) **no** cuenta como idioma de audio. Reinstala el addon en Stremio tras cambiar ajustes.
 
-`npm test` ejecuta las pruebas unitarias y de extremo a extremo con respuestas simuladas (incluidos bencode/`fileIdx`, AKA de IMDb, MejorTorrent, DivxTotal, validación SSRF, Nyaa, TokyoTosho, Tsukihime, Torznab, Internet Archive y la UI `/configure` con jsdom). `node scripts/http-smoke.js` comprueba las rutas HTTP, el manifiesto y que `/configure` no expone proveedores. GitHub Actions ejecuta las pruebas unitarias y la comprobación HTTP.
+`npm test` ejecuta las pruebas unitarias y de extremo a extremo con respuestas simuladas (incluidos bencode/`fileIdx`, AKA de IMDb, MejorTorrent, DivxTotal, validación SSRF, Nyaa, TokyoTosho, Tsukihime, Torznab, Internet Archive, rate limiting/monitorización/auditoría, servicios debrid y la UI `/configure` con jsdom). `node scripts/http-smoke.js` comprueba las rutas HTTP, el manifiesto y que `/configure` no expone proveedores de torrents (los servicios debrid de la cuenta del usuario sí se muestran, con su clave solo dentro del enlace generado). GitHub Actions ejecuta las pruebas unitarias y la comprobación HTTP.
 
 Los torrents pueden exponer tu dirección IP a otros participantes del enjambre. Si una fuente falla, las demás siguen resolviéndose de forma independiente.
 
@@ -267,7 +292,7 @@ Los torrents pueden exponer tu dirección IP a otros participantes del enjambre.
 
 Versión 1.9.2 del manifiesto (`org.streamflix.torrents`). Incluye, además de los arreglos de resultados escasos:
 
-- **Dos fuentes nuevas (46 proveedores en total):** **showRSS** para episodios recién emitidos con magnet en el propio feed y **DonTorrent** para películas y series en castellano (buscador POST, reto SHA-256 y `.torrent` convertido a magnet con el `infoHash` real).
+- **Dos fuentes nuevas (46 fuentes en total: 42 de torrents más Internet Archive, LOC, NASA y Europeana):** **showRSS** para episodios recién emitidos con magnet en el propio feed y **DonTorrent** para películas y series en castellano (buscador POST, reto SHA-256 y `.torrent` convertido a magnet con el `infoHash` real).
 - **DonTorrent endurecido tras revisión:** se compara el *Título original* de la ficha cuando el título español no casa con el de Stremio; el pack de temporada no se mezcla con los episodios; un capítulo que la ficha no publica devuelve vacío en vez del capítulo de al lado; los dominios caducados que responden con un 200 genérico no bloquean la rotación; la URL de descarga que devuelve el servidor no puede apuntar a `localhost` ni a rangos privados.
 - **Idioma turco más fino:** el marcador `Yerli` («Yerli Film», «Yerli Dizi») cuenta como turco, que antes se perdía y filtraba fuera ese cine.
 - **Pruebas de la base 1.9.2:** 173. Las revisiones posteriores amplían esa cobertura; consulta el resultado actual en [fiabilidad](docs/reliability.md) y la [auditoría de adaptadores](docs/torrent-provider-audit.md).
@@ -286,7 +311,7 @@ Estos fallos hacían que Stremio mostrara menos resultados de los que existen, o
 ### Control de errores del addon
 
 - Las rutas de streams validan el ID IMDb y el episodio antes de consultar fuentes (también en `HEAD`). Un ID inválido devuelve `400`, código `INVALID_ID` y `Cache-Control: no-store`.
-- La consulta de metadatos tiene un límite de 8,5 segundos; cada adaptador de streams y las consultas HTTP de catálogos tienen un límite de 12 segundos. El plazo se propaga a su transporte y colas mediante `AbortSignal`; no se inician nuevos pasos después de vencer. Un transporte personalizado que ignore esa señal sigue fuera de esa garantía.
+- La consulta de metadatos tiene un límite de 8,5 segundos; cada adaptador de streams y las consultas HTTP de catálogos tienen un límite de 12 segundos. La mejora debrid posterior a la selección tiene su propio plazo de 15 segundos (ver [docs/debrid.md](docs/debrid.md)). El plazo se propaga a su transporte y colas mediante `AbortSignal`; no se inician nuevos pasos después de vencer. Un transporte personalizado que ignore esa señal sigue fuera de esa garantía.
 - Los fallos detectados de proveedores no eliminan los streams de otras fuentes. Una respuesta parcial se entrega con `200` y `no-store`, sin agregar streams ficticios de error.
 - Una búsqueda vacía en la que **alguna fuente sí respondió** (aunque devolviera vacío) se entrega como `200` con `{ streams: [] }` para compatibilidad con clientes. Si alguna fuente falló, se responde `no-store` para que una recuperación posterior no quede oculta por la caché; un vacío sin fallos sí se cachea 1 minuto. El `503` (o `504` si hubo tiempo de espera agotado) con `Retry-After: 15` queda reservado para cuando **ninguna** fuente pudo responder o fallan los metadatos.
 - Las cachés estrictas de consultas propagan errores en lugar de convertirlos en vacíos cacheados. Se conserva la agrupación de peticiones simultáneas, incluso ante fallos.
