@@ -36,6 +36,7 @@ const routeContracts = {
   tokyotosho: ['www.tokyotosho.info', '/rss.php', { filter: '1,7,8,10', magnet: '1', terms: 'Example Story' }],
   anirena: ['www.anirena.com', '/rss', { q: 'Example Story' }],
   acgrip: ['acg.rip', '/.xml', { term: 'Example Story' }],
+  acgnx: ['www.acgnx.se', '/rss.xml', { keyword: 'Example Story' }],
   animegarden: ['api.animes.garden', '/resources', { search: metadata.name, type: '动画', pageSize: '100', tracker: 'true' }],
   tsukihime: ['api.tsukihime.org', '/v1/search/torrents', { q: 'Example Story 2020', is_adult: '0', limit: '100' }],
   youplex: ['youplex.cc', '/api/torrents', { q: metadata.name, year: '2020', category: 'movies' }],
@@ -56,7 +57,7 @@ const routeContracts = {
 };
 
 // No se consulta ninguna web real: el contrato es la petición que construiría el adaptador.
-test('los 42 adaptadores construyen su ruta/método/parámetros y no ocultan HTTP 503', async t => {
+test('los 43 adaptadores construyen su ruta/método/parámetros y no ocultan HTTP 503', async t => {
   assert.deepEqual(Object.keys(routeContracts).sort(), [...torrentProviders].sort());
   for (const provider of torrentProviders) await t.test(provider, async () => {
     const calls = [];

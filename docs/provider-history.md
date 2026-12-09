@@ -44,6 +44,7 @@ Lo que sí hay en abierto es **streaming en turco** (hdfilmcehennemi, dizipal, f
 - **Sinsitio / ZonaLeros**: la primera es sobre todo juegos y está en listas de reputación dudosa; la segunda es de juegos, no de películas.
 - **Pelispanda**: el dominio `.com` ya lleva a un portal de películas sin torrents propios; se mantiene la integración existente en `.org`.
 - **Nyaa, Torrents-CSV, Knaben, RuTracker, AniRena, ACG.RIP**: siguen vivos, pero ya estaban integrados antes de esta prueba.
+- **AcgnX (`acgnx.se`)**: comprobado el 9-12-2026. El RSS global solo lista novedades, pero `rss.xml?keyword=<título>` sí filtra y trae magnet con BTIH, tamaño y categoría, así que se integró como fuente de anime (ver [reliability](reliability.md)).
 
 ### Descartados en la prueba (servidores de streaming)
 

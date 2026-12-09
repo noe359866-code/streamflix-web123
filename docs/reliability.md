@@ -41,7 +41,7 @@ Antes de añadir funciones o fuentes, comprobar:
 
 ## Revisión posterior de peticiones torrent — 8 de diciembre de 2026
 
-- Auditoría de los 42 adaptadores torrent y Torznab opcional: [informe por fuente](torrent-provider-audit.md).
+- Auditoría de los 42 adaptadores torrent de esa fecha (hoy 43 con AcgnX) y Torznab opcional: [informe por fuente](torrent-provider-audit.md).
 - Tras los arreglos: **269/269 pruebas aprobadas**, HTTP smoke correcto y `git diff --check` limpio. La suite incluye contratos de petición, HTTP 503/429, respuestas malformadas, selección de archivos, colas cancelables, cuerpos acotados y destinos/DNS/redirecciones.
 - El smoke del transporte nativo contra un host de desarrollo permitido pasó usando la CA del sistema del sandbox; no se desactivó la verificación TLS.
 - No se consultaron las webs torrent en vivo ni se repitió una prueba visual Chromium para estos cambios de backend. La comprobación visual de la revisión anterior sigue siendo solo una prueba con respuestas controladas.
@@ -56,7 +56,7 @@ Antes de añadir funciones o fuentes, comprobar:
 
 ## Idiomas
 
-Los filtros y etiquetas de audio emplean la misma detección, excluyen el título de la obra y procesan por separado el nombre y el campo de idioma del proveedor. Un bloque identificado solo como subtítulos no se considera audio. AniRena, ACG.RIP y AnimeGarden no infieren idiomas por ser anime ni por etiquetas de subtítulos: sin audio declarado se usa `unknown`. Los títulos y metadatos siguen siendo heurísticos y algunos proveedores pueden etiquetar mal o ambiguamente; no se inspeccionan las pistas reales y `unknown` puede ocultarse si el usuario no lo selecciona.
+Los filtros y etiquetas de audio emplean la misma detección, excluyen el título de la obra y procesan por separado el nombre y el campo de idioma del proveedor. Un bloque identificado solo como subtítulos no se considera audio. AniRena, ACG.RIP, AcgnX y AnimeGarden no infieren idiomas por ser anime ni por etiquetas de subtítulos: sin audio declarado se usa `unknown`. Los títulos y metadatos siguen siendo heurísticos y algunos proveedores pueden etiquetar mal o ambiguamente; no se inspeccionan las pistas reales y `unknown` puede ocultarse si el usuario no lo selecciona.
 
 ## Rate limiting, monitorización y auditoría externa
 
@@ -67,8 +67,15 @@ Los filtros y etiquetas de audio emplean la misma detección, excluyen el títul
 
 ## Revisión de documentación y debrid — 8 de diciembre de 2026
 
-- Revisión cruzada de README y `docs/` contra el código: conteos (42 proveedores de torrents + 4 fuentes no torrent = 46; 31 idiomas; 249 regiones; 17 estilos), límites de rate limiting, plazos (12 s por adaptador, 8,5 s metadatos, 15 s mejora debrid, 30 s tarea compartida) y árbol de estructura actualizados.
+- Revisión cruzada de README y `docs/` contra el código: conteos (42 proveedores de torrents + 4 fuentes no torrent = 46 en esa fecha; 31 idiomas; 249 regiones; 17 estilos), límites de rate limiting, plazos (12 s por adaptador, 8,5 s metadatos, 15 s mejora debrid, 30 s tarea compartida) y árbol de estructura actualizados.
 - `npm test`: **336/336 pruebas aprobadas** (incluye `test/debrid.test.js`, `test/rate-limit.test.js` y la UI de `/configure` con jsdom). `node scripts/http-smoke.js`: correcto.
 - Correcciones de comportamiento para que la documentación fuera exacta: Put.io ya no resuelve un archivo ajeno de la cuenta cuando ni el hash ni el tamaño coinciden con el torrent buscado (antes podía anteponer el archivo más grande de la cuenta), y cualquier URL de descarga que contenga literalmente la clave configurada se descarta antes de llegar al cliente; regresiones añadidas en `test/debrid.test.js`.
 - Endurecimiento de seguridad de debrid y del usuario («superseguridad»): validación estricta de credenciales en un solo punto (`isValidDebridCredential`: sin espacios ni controles; Seedr/PikPak con `usuario:contraseña`) aplicada al parsear el token y en la propia mejora, límite de 30 mejoras/minuto por credencial (índice SHA-256, `RATE_LIMITED` en diagnósticos), respuestas `/stream` con debrid en `no-store` con clave de caché hasheada, y `/configure` sin analíticas de terceros, `referrer=no-referrer` y limpieza del token de la URL tras restaurar claves debrid. Detalle en [debrid.md](debrid.md).
 - Sin verificación en vivo: ningún servicio debrid se probó con una cuenta real (sin credenciales en el entorno), y el Redis distribuido sigue probado solo con almacenes simulados. Los adaptadores Debrid-Link, OffCloud, EasyDebrid, Debrider y Torrin carecen aún de flujo simulado dedicado.
+
+## AcgnX: fuente nueva y revisión del 9 de diciembre de 2026
+
+- **AcgnX (`acgnx.se`) queda integrado** como 43.º adaptador torrent (47 fuentes con Archive, LOC, NASA y Europeana). Se comprobó en vivo el 9-12-2026 que `rss.xml` sin parámetros es solo una lista de novedades, mientras que `rss.xml?keyword=Reincarnated%20as%20a%20Sword` devuelve los items de ese título con categoría (`NyaaAnime`, `NyaaLive`, `NyaaBook`, `NyaaMusic`), tamaño, grupo y magnet con BTIH ya calculado. `sort_id` no cambia el contenido del feed, así que el filtro de categoría se aplica en el parser.
+- **Qué no se hace:** no se leen fichas ni se descargan `.torrent` (el magnet ya viene en la `<description>`), no se inventan seeders ni tamaño ausentes y no se ofrecen libros, música, software, imágenes ni categorías de adultos (lista blanca `NyaaAnime`/`NyaaLive`). Al no existir lista de archivos, estos resultados no se marcan como verificados: siguen sujetos al filtro estricto de título, temporada y episodio, y en películas se descarta la numeración suelta de episodio.
+- `npm test`: **324/324 pruebas aprobadas** (incluye `test/acgnx.test.js` con el feed real recortado, filtro de categorías, tamaño con barras en el título y descarte de episodios vecinos). `node scripts/http-smoke.js` sigue sin exponer proveedores en `/configure`.
+- **Límite abierto:** el RSS no informa seeders, así que al ordenar por seeders estos resultados quedan detrás de las fuentes que sí los publican; y su búsqueda es por texto, no por ID de IMDb/TMDb.

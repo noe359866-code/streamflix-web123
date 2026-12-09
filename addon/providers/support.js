@@ -25,6 +25,7 @@ export const endpoints = {
   tokyotosho: 'https://www.tokyotosho.info/rss.php',
   anirena: 'https://www.anirena.com',
   acgrip: 'https://acg.rip',
+  acgnx: 'https://www.acgnx.se/rss.xml',
   nyaa: ['https://nyaa.si', 'https://nyaa.media'],
   animegarden: 'https://api.animes.garden/resources',
   youplex: 'https://youplex.cc/api/torrents',
