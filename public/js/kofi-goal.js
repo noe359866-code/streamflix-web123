@@ -1,11 +1,16 @@
 (() => {
+  // La meta cambia con cada donación, no cada segundo: se consulta al cargar,
+  // al volver a la pestaña y cada 5 min como máximo. El CDN y la caché de la
+  // instancia ya sirven el valor; refrescar más a menudo solo gasta comandos
+  // del almacén compartido sin mostrar nada más nuevo.
+  const REFRESH_MS = 5 * 60_000;
   let pending = false;
   async function refresh() {
     const blocks = document.querySelectorAll('[data-kofi-goal]');
     if (!blocks.length || document.hidden || pending) return;
     pending = true;
     try {
-      const response = await fetch('/api/kofi/goal');
+      const response = await fetch('/api/kofi/goal', { headers: { Accept: 'application/json' } });
       if (!response.ok) throw new Error('unavailable');
       const data = await response.json();
       if (!Number.isSafeInteger(data.amountCents) || data.amountCents < 0 || data.targetCents !== 5000 || data.currency !== 'USD') throw new Error('invalid');
@@ -22,5 +27,5 @@
   document.addEventListener('kofi-notice-rendered', refresh);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   refresh();
-  setInterval(refresh, 120000);
+  setInterval(refresh, REFRESH_MS);
 })();

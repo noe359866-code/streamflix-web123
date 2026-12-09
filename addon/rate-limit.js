@@ -12,6 +12,20 @@ import ipaddr from 'ipaddr.js';
  * actual: reintentar en bucle no es gratis y el castigo decae con la ventana.
  * `/health` queda exento (lo sondea la monitorización externa); ver
  * docs/operations.md para los límites por categoría y sus variables.
+ *
+ * Coste en Redis: cada categoría consumida cuesta 3 comandos facturables
+ * (INCR + GET + PEXPIRE) y una petición de API consume dos categorías. Para no
+ * gastar la cuota gratuita de Upstash con usuarios normales, el limitador
+ * lleva un contador local por instancia y por categoría, y solo consulta el
+ * almacén distribuido cuando el cliente se acerca a su límite
+ * (`RATE_LIMIT_REMOTE_MARGIN`). Mientras nadie se acerque, el tráfico normal
+ * no gasta ningún comando. Cerca del umbral se suma el consumo de las demás
+ * instancias y el rechazo es exacto; lejos del umbral cada instancia decide
+ * con su contador, así que un cliente repartido entre varias instancias puede
+ * superar el total hasta en `margen × instancias` por ventana. Es el
+ * compromiso a cambio de no gastar 3 comandos por petición (ver
+ * docs/operations.md). Si el almacén falla se mantiene el límite local y se
+ * audita (`rate_limit.store_error`).
  */
 export const DEFAULT_RATE_LIMITS = Object.freeze({
   global: Object.freeze({ limit: 240, windowMs: 60_000 }),
@@ -21,6 +35,22 @@ export const DEFAULT_RATE_LIMITS = Object.freeze({
   static: Object.freeze({ limit: 600, windowMs: 60_000 }),
   default: Object.freeze({ limit: 120, windowMs: 60_000 })
 });
+
+/**
+ * Margen del contador local antes de consultar el almacén compartido.
+ * 10 por defecto: un cliente que hace 5 peticiones/min de 30 no gasta ni un
+ * comando; uno que llega a 20 sí, y entonces se comprueba el total compartido
+ * hasta el límite. Por encima del límite no se consulta: ya toca rechazar.
+ */
+export const DEFAULT_REMOTE_MARGIN = 10;
+
+export function remoteMarginFromEnv(env = process.env) {
+  const raw = env?.RATE_LIMIT_REMOTE_MARGIN;
+  if (raw === undefined || raw === '') return DEFAULT_REMOTE_MARGIN;
+  const value = Number(raw);
+  // Fuera de rango o no entero: se ignora y se usa el valor por defecto.
+  return Number.isInteger(value) && value >= 0 && value <= 100_000 ? value : DEFAULT_REMOTE_MARGIN;
+}
 
 const ENV_LIMIT_KEYS = {
   global: 'RATE_LIMIT_GLOBAL_PER_MIN',
@@ -172,14 +202,25 @@ function retryAfterMsFor({ limit, windowMs, windowStart, elapsed, current, previ
   return Math.min(Math.max(1, Math.ceil(wait)), windowMs * 2);
 }
 
-export function createRateLimiter({ store, fallbackStore, now = Date.now, limits = DEFAULT_RATE_LIMITS, prefix = 'sf:rl:', onStoreError } = {}) {
+export function createRateLimiter({ store, fallbackStore, now = Date.now, limits = DEFAULT_RATE_LIMITS, prefix = 'sf:rl:', onStoreError, remoteMargin } = {}) {
   if (!store) throw new TypeError('createRateLimiter requiere un store');
   const byCategory = {};
   let allowed = 0;
   let denied = 0;
   let storeErrors = 0;
   let fallbackUses = 0;
+  let remoteChecks = 0;
   let lastStoreErrorNoticeAt = -Infinity;
+  // Con dos almacenes, el local es el primero en contar y los comandos de
+  // Redis solo se gastan cerca del umbral. Sin almacén distribuido el margen
+  // no aplica y todo pasa por el almacén (que ya es local).
+  const distributed = Boolean(fallbackStore && store !== fallbackStore);
+  const margin = distributed
+    ? (Number.isInteger(remoteMargin) && remoteMargin >= 0 && remoteMargin <= 100_000 ? remoteMargin : DEFAULT_REMOTE_MARGIN)
+    : Infinity;
+  // Peticiones de esta instancia ya enviadas a Redis, por clave de ventana.
+  // Se descuentan de la lectura compartida para no contar dos veces lo mismo.
+  const pushed = new Map(); // windowKey -> peticiones enviadas en esa ventana
 
   const noteStoreError = error => {
     storeErrors += 1;
@@ -192,6 +233,34 @@ export function createRateLimiter({ store, fallbackStore, now = Date.now, limits
       try { onStoreError?.(error); } catch { /* la auditoría nunca rompe la petición */ }
     }
   };
+
+  const forgetOldPushes = windowIndex => {
+    if (pushed.size < 64) return;
+    for (const key of pushed.keys()) {
+      const index = Number(key.split(':').pop());
+      if (Number.isFinite(index) && index < windowIndex - 1) pushed.delete(key);
+    }
+  };
+
+  async function remoteCount(currentKey, previousKey, ttlMs) {
+    remoteChecks += 1;
+    const alreadyCurrent = pushed.get(currentKey) || 0;
+    const alreadyPrevious = pushed.get(previousKey) || 0;
+    try {
+      // La lectura compartida incluye esta misma petición (INCR antes de
+      // leer); se descuenta junto con las anteriores de esta instancia.
+      const counts = await store.incrementWindow(currentKey, previousKey, ttlMs);
+      pushed.set(currentKey, alreadyCurrent + 1);
+      return {
+        current: Math.max(0, (Number(counts?.current) || 0) - alreadyCurrent - 1),
+        previous: Math.max(0, (Number(counts?.previous) || 0) - alreadyPrevious)
+      };
+    } catch (error) {
+      pushed.set(currentKey, alreadyCurrent + 1);
+      noteStoreError(error);
+      return null;
+    }
+  }
 
   async function consume(rawKey, categories) {
     const key = rateLimitKeyForIp(rawKey);
@@ -211,17 +280,40 @@ export function createRateLimiter({ store, fallbackStore, now = Date.now, limits
       const currentKey = `${prefix}${category}:${key}:${windowIndex}`;
       const previousKey = `${prefix}${category}:${key}:${windowIndex - 1}`;
       const ttlMs = (windowMs - elapsed) + windowMs;
+
       let counts;
-      try {
-        counts = await store.incrementWindow(currentKey, previousKey, ttlMs);
-      } catch (error) {
-        noteStoreError(error);
-        if (!fallbackStore) throw error;
+      if (distributed) {
         counts = await fallbackStore.incrementWindow(currentKey, previousKey, ttlMs);
+        forgetOldPushes(windowIndex);
+      } else {
+        try {
+          counts = await store.incrementWindow(currentKey, previousKey, ttlMs);
+        } catch (error) {
+          noteStoreError(error);
+          throw error;
+        }
       }
-      const current = Number(counts?.current) || 0;
-      const previous = Number(counts?.previous) || 0;
-      const estimated = previous * (1 - elapsed / windowMs) + current;
+      // `current` incluye esta petición; `previous` es la ventana anterior local.
+      let current = Number(counts?.current) || 0;
+      let previous = Number(counts?.previous) || 0;
+      let estimated = previous * (1 - elapsed / windowMs) + current;
+
+      // Paso 2: solo al acercarse al límite se suma el consumo de otras
+      // instancias (una llamada pipeline a Redis ≈ 3 comandos). Mientras el
+      // contador local esté lejos, el tráfico normal no gasta ni un comando.
+      // Si el contador local ya superó el límite, la decisión es rechazar de
+      // todos modos (el compartido solo puede sumar), así que tampoco se
+      // consulta: un cliente en bucle no fuerza otra petición a Redis.
+      const nearLimit = estimated >= (limit - margin) && estimated <= limit;
+      if (distributed && nearLimit) {
+        const shared = await remoteCount(currentKey, previousKey, ttlMs);
+        if (shared) {
+          current += shared.current;
+          previous += shared.previous;
+          estimated = previous * (1 - elapsed / windowMs) + current;
+        }
+      }
+
       const remaining = Math.max(0, Math.floor(limit - estimated));
       const decision = {
         allowed: estimated <= limit,
@@ -250,14 +342,16 @@ export function createRateLimiter({ store, fallbackStore, now = Date.now, limits
   return {
     consume,
     limits,
-    mode: fallbackStore && store !== fallbackStore ? 'distributed' : 'memory',
-    get distributed() { return this.mode === 'distributed'; },
+    mode: distributed ? 'distributed' : 'memory',
+    get distributed() { return distributed; },
+    get remoteMargin() { return margin; },
     stats() {
       return {
         allowed,
         denied,
         storeErrors,
         fallbackUses,
+        remoteChecks,
         byCategory: Object.fromEntries(Object.entries(byCategory).map(([name, counters]) => [name, { ...counters }]))
       };
     }
@@ -277,12 +371,13 @@ export function createRateLimiterFromEnv(env = process.env, { fetcher = fetch, n
     const timeoutMs = Number.isFinite(timeoutRaw) && timeoutRaw >= 50 && timeoutRaw <= 5_000 ? timeoutRaw : 750;
     try {
       const store = createUpstashStore({ url, token, fetcher, timeoutMs });
-      return createRateLimiter({ store, fallbackStore, now, limits, onStoreError });
+      return createRateLimiter({ store, fallbackStore, now, limits, onStoreError, remoteMargin: remoteMarginFromEnv(env) });
     } catch {
       // Configuración inválida: se sigue con el límite local y se audita.
       try { onStoreError?.(new TypeError('Configuración del almacén de rate limiting inválida')); } catch { /* noop */ }
     }
   }
+  // Sin almacén en Redis el limitador es solo local: no hay nada que ahorrar.
   return createRateLimiter({ store: fallbackStore, now, limits, onStoreError });
 }
 

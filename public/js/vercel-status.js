@@ -113,6 +113,9 @@
 
 /**
  * Muestra el porcentaje de donaciones y el alcance estimado en meses.
+ * La meta se mueve con cada donación, no en tiempo real: se consulta al
+ * cargar y cada 5 min solo con la pestaña visible. Así muchas pestañas
+ * abiertas no multiplican lecturas del almacén compartido (Upstash).
  */
 (() => {
   const card = document.getElementById('donation-card');
@@ -163,7 +166,7 @@
     amountEl.textContent = currency.format(amountCents / 100);
     targetEl.textContent = `${currency.format(targetCents / 100)} USD`;
     monthsEl.textContent = formatMonths(months);
-    noteEl.textContent = 'Cálculo aproximado: el VPS cuesta unos USD 5/mes · actualiza cada 2 min';
+    noteEl.textContent = 'Cálculo aproximado: el VPS cuesta unos USD 5/mes · actualiza cada 5 min';
     barEl.setAttribute('aria-valuenow', String(Math.round(pct)));
     fillEl.style.width = `${pct}%`;
   };
@@ -188,7 +191,8 @@
     }
   };
 
+  const REFRESH_MS = 5 * 60_000;
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
   load();
-  window.setInterval(load, 120000);
+  window.setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
 })();

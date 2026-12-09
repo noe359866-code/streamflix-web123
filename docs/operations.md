@@ -57,6 +57,50 @@ El limitador funciona igual con dos almacenes:
    anterior, `PEXPIRE`), con timeout de 750 ms por defecto
    (`RATE_LIMIT_STORE_TIMEOUT_MS`, 50–5000).
 
+### Coste en Upstash: por qué no gasta comandos en tráfico normal
+
+Cada categoría consumida en Redis cuesta 3 comandos facturables
+(`INCR` + `GET` + `PEXPIRE`) y una petición de API consume dos categorías
+(`global` + la de su ruta): **6 comandos por petición** si se consultara
+siempre. Con la cuota gratuita de 500K comandos/mes (~16K/día) una web con
+tráfico normal la agotaría en horas y cualquier comando adicional se cobra
+como Pay-as-you-go.
+
+Para evitarlo el limitador usa dos pasos:
+
+1. **Contador local por instancia** (sin red): todas las peticiones se
+   cuentan primero aquí. Mientras el cliente esté lejos de su límite, la
+   petición se acepta **sin gastar ningún comando**.
+2. **Contador compartido solo cerca del umbral**, con
+   `RATE_LIMIT_REMOTE_MARGIN` (por defecto **10**): cuando el contador
+   local está a menos de 10 del límite, se consulta Redis (3 comandos por
+   categoría) y se suma el consumo de otras instancias. El margen se mide
+   en peticiones, no en porcentaje. Con `0` se consulta justo al nivel del
+   límite; valores altos comprueban antes (más comandos, menos desfase
+   entre instancias). Por encima del límite local no se consulta nada: la
+   decisión de rechazar ya es definitiva, así que un cliente en bucle no
+   fuerza peticiones a Redis. El consumo propio ya enviado a Redis se
+   descuenta para no contarlo dos veces.
+
+Compromiso y límites de este diseño:
+
+- El coste real es proporcional a las *peticiones que se acercan al umbral*,
+  no al tráfico total. Rechazos ya decididos en local, `/health` y las
+  peticiones de clientes normales no generan comandos.
+- Mientras un cliente está a más de `RATE_LIMIT_REMOTE_MARGIN` del límite,
+  cada instancia decide con su contador local. Si el mismo cliente reparte
+  peticiones entre varias instancias calientes, el total permitido puede
+  superar el límite global hasta en `margen × instancias` por ventana. Es el
+  precio de no gastar 3 comandos por petición; para abuso volumétrico la
+  primera línea sigue siendo el WAF/límites del borde. Baja el margen (o
+  pon `0`) si prefieres exactitud distribuida a costa de más comandos.
+- Cerca del umbral sí se suma el consumo compartido y el rechazo es exacto:
+  un cliente que agota el límite en una instancia lo ve agotado en las demás
+  en cuanto se acerca, no al superarlo.
+- El contador local se reinicia si Vercel recicla la instancia; la primera
+  petición de un cliente en una instancia nueva empieza desde cero, igual que
+  en el modo solo-memoria.
+
 Si el almacén distribuido falla o la configuración es inválida, el limitador
 **cae al almacén local de esa instancia** en vez de dejar pasar todo o
 tumbar el servicio, y emite un evento de auditoría
@@ -68,7 +112,8 @@ pon el límite en el WAF del borde y trata `store_error` como alerta crítica.
 
 Cómo comprobar el modo activo sin acceder al servidor: `GET /health`
 responde con `rateLimit: { mode: "memory" | "distributed", distributed:
-true|false }`. Las pruebas automáticas usan un almacén compartido falso y
+true|false }`. `/api/metrics` incluye `rateLimit.stats.remoteChecks` (cuántas
+veces se consultó Redis en esa instancia) para ver el gasto real. Las pruebas automáticas usan un almacén compartido falso y
 un `fetcher` simulado para la REST API; no prueban un Redis real ni la
 capacidad multiinstancia en producción — eso sigue pendiente de una prueba
 en staging con el Redis real antes de afirmar cifras.
@@ -81,8 +126,8 @@ en staging con el Redis real antes de afirmar cifras.
   `rateLimit.distributed` no sea `true` en producción.
 - **Métricas:** `GET /api/metrics` devuelve uptime, memoria del proceso,
   límites configurados y contadores del limitador de **esa instancia**
-  (permitidas/rechazadas por categoría, errores del almacén y usos del
-  fallback local). Sin `METRICS_TOKEN` configurada, la ruta responde 404
+  (permitidas/rechazadas por categoría, errores del almacén, usos del
+  fallback local y `remoteChecks`, las consultas a Redis de esa instancia). Sin `METRICS_TOKEN` configurada, la ruta responde 404
   (no existe para el público). Con token, exige `Authorization: Bearer …`
   (comparación en tiempo constante) y está limitada a 30/min por IP.
 
@@ -154,6 +199,7 @@ así que no se configura en el servidor (a diferencia de `TORZNAB_URL`).
 | --- | --- |
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` (o `KV_REST_API_URL` / `KV_REST_API_TOKEN`) | Activa el limitador distribuido en Redis |
 | `RATE_LIMIT_STORE_TIMEOUT_MS` | Timeout de cada comprobación distribuida (50–5000, defecto 750) |
+| `RATE_LIMIT_REMOTE_MARGIN` | Peticiones que faltan para el límite antes de consultar Redis (0–100000, defecto 10; más alto = más comandos y menos desfase) |
 | `RATE_LIMIT_GLOBAL_PER_MIN`, `RATE_LIMIT_STREAM_PER_MIN`, `RATE_LIMIT_CATALOG_PER_MIN`, `RATE_LIMIT_METRICS_PER_MIN`, `RATE_LIMIT_STATIC_PER_MIN`, `RATE_LIMIT_DEFAULT_PER_MIN` | Límites por categoría (enteros 1–100000; fuera de rango se ignora la variable) |
 | `RATE_LIMIT_DISABLED=1` | Desactiva el limitador (emergencia) |
 | `METRICS_TOKEN` | Habilita `/api/metrics` y fija el Bearer exigido |
