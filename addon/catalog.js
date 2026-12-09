@@ -1,3 +1,4 @@
+import { runtimeFetch } from './compat.js';
 import { fetchUpstream } from './request.js';
 // Catálogo del addon. Los catálogos «de plataforma» dependen de TMDb (TMDB_API_KEY), y
 // CinemaMeta publica listas públicas sin clave con las
@@ -112,7 +113,7 @@ export function cinemetaCatalogs() {
   return CINEMETA_CATALOGS.map(({ type, id, name, extra }) => ({ type, id, name, extra }));
 }
 
-export async function getCinemetaCatalog(type, catalogId, skip = 0, fetcher = fetch, genre = null) {
+export async function getCinemetaCatalog(type, catalogId, skip = 0, fetcher = runtimeFetch, genre = null) {
   const catalog = CINEMETA_IDS.get(`${type}:${catalogId}`);
   const offset = Number(skip);
   if (!catalog || !Number.isInteger(offset) || offset < 0 || offset > 10_000) return [];

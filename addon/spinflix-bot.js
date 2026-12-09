@@ -1,3 +1,4 @@
+import { isLiveFetcher, runtimeFetch } from './compat.js';
 import { AddonError, getRequestSignal } from './errors.js';
 import { fetchUpstream } from './request.js';
 
@@ -344,7 +345,7 @@ async function fetchBotJson(path, fetcher, env, timeoutMs = 7000) {
   return fetchJsonUpstream(fetcher, `${botBaseUrl(env)}${path}`, { Accept: 'application/json' }, timeoutMs);
 }
 
-export async function getBotCatalog(kind, page = 1, fetcher = fetch, env = process.env) {
+export async function getBotCatalog(kind, page = 1, fetcher = runtimeFetch, env = process.env) {
   const endpointMap = {
     peliculas: { listKey: 'movies', itemKind: 'pelicula' },
     series: { listKey: 'series', itemKind: 'serie' },
@@ -354,7 +355,7 @@ export async function getBotCatalog(kind, page = 1, fetcher = fetch, env = proce
   if (!cfg) throw new AddonError('INVALID_INPUT', 'Catálogo de bot inválido', 400);
   const safePage = Math.max(1, Math.min(100, Math.floor(Number(page) || 1)));
   const cacheKey = `${botBaseUrl(env)}/${kind}?page=${safePage}`;
-  if (fetcher === fetch) {
+  if (isLiveFetcher(fetcher)) {
     const cached = readCache(CATALOG_CACHE, cacheKey);
     if (cached) return cached;
   }
@@ -370,11 +371,11 @@ export async function getBotCatalog(kind, page = 1, fetcher = fetch, env = proce
     hasMore: items.length >= 20,
     items
   };
-  if (fetcher === fetch && items.length) writeCache(CATALOG_CACHE, cacheKey, result, 15 * 60_000);
+  if (isLiveFetcher(fetcher) && items.length) writeCache(CATALOG_CACHE, cacheKey, result, 15 * 60_000);
   return result;
 }
 
-export async function searchBot(query, page = 1, fetcher = fetch, env = process.env) {
+export async function searchBot(query, page = 1, fetcher = runtimeFetch, env = process.env) {
   const q = String(query || '').trim();
   if (!q) return { page: 1, hasMore: false, items: [] };
   const safePage = Math.max(1, Math.min(50, Math.floor(Number(page) || 1)));
@@ -391,7 +392,7 @@ export async function searchBot(query, page = 1, fetcher = fetch, env = process.
   }
 
   const cacheKey = `${botBaseUrl(env)}/search:${q.toLowerCase()}:${safePage}`;
-  if (fetcher === fetch) {
+  if (isLiveFetcher(fetcher)) {
     const cached = readCache(CATALOG_CACHE, cacheKey);
     if (cached) return cached;
   }
@@ -400,16 +401,16 @@ export async function searchBot(query, page = 1, fetcher = fetch, env = process.
   const raw = Array.isArray(data?.results) ? data.results : (Array.isArray(data?.items) ? data.items : []);
   const items = raw.map(entry => normalizeBotItem(entry)).filter(Boolean);
   const result = { page: safePage, hasMore: items.length >= 20, items };
-  if (fetcher === fetch) writeCache(CATALOG_CACHE, cacheKey, result, 10 * 60_000);
+  if (isLiveFetcher(fetcher)) writeCache(CATALOG_CACHE, cacheKey, result, 10 * 60_000);
   return result;
 }
 
-export async function getBotDetail(kind, slug, fetcher = fetch, env = process.env) {
+export async function getBotDetail(kind, slug, fetcher = runtimeFetch, env = process.env) {
   if (!['pelicula', 'serie', 'anime'].includes(kind) || !/^[a-z0-9_-]+$/i.test(slug || '')) {
     throw new AddonError('INVALID_INPUT', 'Identificador inválido', 400);
   }
   const cacheKey = `${botBaseUrl(env)}/${kind}/${slug}`;
-  if (fetcher === fetch) {
+  if (isLiveFetcher(fetcher)) {
     const cached = readCache(DETAIL_CACHE, cacheKey);
     if (cached) return cached;
   }
@@ -426,7 +427,7 @@ export async function getBotDetail(kind, slug, fetcher = fetch, env = process.en
     cast: Array.isArray(detail?.cast) ? detail.cast.slice(0, 8).map(c => String(c || '').trim()).filter(Boolean) : [],
     videos: kind === 'pelicula' ? [] : buildVideosFromDetail(detail, kind, slug)
   };
-  if (fetcher === fetch) writeCache(DETAIL_CACHE, cacheKey, result, 15 * 60_000);
+  if (isLiveFetcher(fetcher)) writeCache(DETAIL_CACHE, cacheKey, result, 15 * 60_000);
   return result;
 }
 
@@ -550,7 +551,7 @@ async function resolveEpisodeTarget(detail, kind, slug, season, episode, fetcher
   }
 }
 
-export async function resolveBotStreams(params = {}, fetcher = fetch, env = process.env) {
+export async function resolveBotStreams(params = {}, fetcher = runtimeFetch, env = process.env) {
   const type = params.type === 'series' ? 'series' : 'movie';
   const rawId = String(params.id || '').trim();
   const season = Math.max(1, Math.min(999, Math.floor(Number(params.season) || 1)));
@@ -571,7 +572,7 @@ export async function resolveBotStreams(params = {}, fetcher = fetch, env = proc
     season: type === 'series' ? season : 0,
     episode: type === 'series' ? episode : 0
   });
-  if (fetcher === fetch) {
+  if (isLiveFetcher(fetcher)) {
     const cached = readCache(RESOLVE_CACHE, cacheKey);
     if (cached) return cached;
   }
@@ -649,7 +650,7 @@ export async function resolveBotStreams(params = {}, fetcher = fetch, env = proc
 
   if (!target || !matchedKind || !matchedSlug) {
     const empty = { found: false, match: null, options: [] };
-    if (fetcher === fetch) writeCache(RESOLVE_CACHE, cacheKey, empty, 2 * 60_000);
+    if (isLiveFetcher(fetcher)) writeCache(RESOLVE_CACHE, cacheKey, empty, 2 * 60_000);
     return empty;
   }
 
@@ -737,6 +738,6 @@ export async function resolveBotStreams(params = {}, fetcher = fetch, env = proc
     options
   };
 
-  if (fetcher === fetch && result.found) writeCache(RESOLVE_CACHE, cacheKey, result, 10 * 60_000);
+  if (isLiveFetcher(fetcher) && result.found) writeCache(RESOLVE_CACHE, cacheKey, result, 10 * 60_000);
   return result;
 }

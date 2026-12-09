@@ -1,3 +1,4 @@
+import './compat.js'; // Antes que undici: en Node 18 falta el global File.
 import { lookup as dnsLookup } from 'node:dns';
 import { isIP } from 'node:net';
 import ipaddr from 'ipaddr.js';
@@ -40,6 +41,15 @@ export function createPublicLookup(lookup = dnsLookup) {
 }
 
 export const publicDispatcher = new Agent({ connect: { lookup: createPublicLookup() } });
+
+/*
+ * El DNS se valida en el `lookup` del socket, no con una resolución previa:
+ * entre la comprobación y la conexión no hay una segunda resolución sin
+ * validar. Para que se aplique en todos los Node, el transporte del servidor
+ * usa `runtimeFetch()` (el fetch de undici); el fetch nativo antiguo podía
+ * ignorar el `dispatcher` en algunas rutas. `assertPublicDestination` sigue
+ * como comprobación barata del esquema/host antes de encolar la petición.
+ */
 export function assertPublicDestination(url) {
   if (!isPublicHttpUrl(url)) throw blocked();
 }

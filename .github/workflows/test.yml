@@ -8,15 +8,24 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # Los planes gratuitos no todos ofrecen la misma versión: se prueba la
+        # suite completa en la mínima soportada, en la del .nvmrc y en la LTS
+        # más nueva. Node 18 es el caso límite (sin `File` ni `AbortSignal.any`
+        # nativos), así que no puede quedarse fuera de la matriz.
+        node-version: ['18', '20', '22']
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
-          node-version: '22'
+          node-version: ${{ matrix.node-version }}
       - name: Instalar dependencias
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Auditar dependencias de producción
+        if: matrix.node-version == '22'
         run: npm audit --omit=dev --audit-level=high
       - name: Pruebas unitarias
         run: npm test

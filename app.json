@@ -1,0 +1,38 @@
+{
+  "name": "streamflix-web",
+  "description": "Addon de Stremio + web de catálogos (Node, sin build).",
+  "repository": "https://github.com/noe359866-code/streamflix-web123",
+  "logo": "https://raw.githubusercontent.com/noe359866-code/streamflix-web123/main/public/images/torrent-pro-icon.png",
+  "keywords": ["stremio", "addon", "node"],
+  "env": {
+    "NODE_ENV": {
+      "description": "Fijado a production.",
+      "value": "production"
+    },
+    "UPSTASH_REDIS_REST_URL": {
+      "description": "Opcional. URL REST de Upstash para el limitador distribuido.",
+      "required": false
+    },
+    "UPSTASH_REDIS_REST_TOKEN": {
+      "description": "Opcional. Token REST de Upstash.",
+      "required": false
+    },
+    "TMDB_API_KEY": {
+      "description": "Opcional. Habilita la pestaña de plataformas de streaming.",
+      "required": false
+    },
+    "KOFI_VERIFICATION_TOKEN": {
+      "description": "Opcional. Token de verificación del webhook de Ko-fi.",
+      "required": false
+    },
+    "KOFI_GOAL_ENABLED": {
+      "description": "Opcional. Pon 1 para publicar el progreso de donaciones.",
+      "required": false
+    }
+  },
+  "scripts": {
+    "start": "npm start"
+  },
+  "stack": "heroku-22",
+  "buildpacks": [{ "url": "heroku/nodejs" }]
+}

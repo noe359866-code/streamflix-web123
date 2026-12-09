@@ -205,9 +205,18 @@ así que no se configura en el servidor (a diferencia de `TORZNAB_URL`).
 | `METRICS_TOKEN` | Habilita `/api/metrics` y fija el Bearer exigido |
 | `AUDIT_IP_SALT` | Sal del hash de IPs en auditoría |
 | `AUDIT_LOG=off` | Silencia los eventos de auditoría |
+| `REQUEST_BUDGET_MS` | Tope de tiempo por petición (1000–120000, defecto 24000). En hosts con funciones de 10 s (Netlify Free) ponlo en 9000 para responder 503 en vez de que la plataforma corte |
+| `CLIENT_IP_HEADER` | Cabecera con la IP real que escribe la plataforma (`fly-client-ip` en Fly.io). Sin ella solo cuenta el socket y `X-Forwarded-For` de `TRUSTED_PROXY_CIDRS` |
 
 Siguen pendientes, y este cambio no los resuelve: configurar el Redis real
 en producción y medir con carga multiinstancia en staging, agregar las
 métricas entre instancias si se necesitan totales globales, y la primera
 línea de defensa en el borde (WAF/límites del proveedor) contra tráfico
 volumétrico, que ningún limitador por IP en la función puede absorber.
+
+## Otros hosts gratuitos
+
+Las configuraciones por plataforma (Render, Railway, Koyeb, Fly.io, Netlify,
+Docker) y sus límites de cold start, tiempo de función y cuotas están en
+[docs/deploy.md](deploy.md). Allí también está la matriz de variables de
+entorno por host.

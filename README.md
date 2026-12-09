@@ -38,7 +38,7 @@ Consulta la [arquitectura](docs/architecture.md), la [lista de comprobación ant
 
 ## Ejecutar
 
-Requiere Node.js 22+.
+Requiere Node.js 18.17 o superior (probado en 18, 20 y 22; la app también funciona en el plan free de Render, Railway, Koyeb, Fly.io y Netlify: ver [docs/deploy.md](docs/deploy.md)).
 
 ```bash
 npm ci --ignore-scripts
@@ -52,7 +52,7 @@ Variables de entorno locales: `PORT` (por defecto `3000`) y `HOST` (por defecto 
 
 ## Despliegue en Vercel
 
-El repositorio incluye una configuración técnica de referencia para Vercel en `vercel.json`: la web estática se sirve desde el CDN y las rutas API se enrutan a una función Node.js 22 (`api/index.js`). Revisa la nota de compatibilidad con Vercel antes de alojar allí el backend de búsqueda:
+El repositorio incluye una configuración técnica de referencia para Vercel en `vercel.json`: la web estática se sirve desde el CDN y las rutas API se enrutan a una función Node.js (`api/index.js`, runtime 22 en Vercel). Revisa la nota de compatibilidad con Vercel antes de alojar allí el backend de búsqueda:
 
 - **Web SPA y configurador (`/`, `/configure`, `/:token/configure`, `/css/*`, `/js/*`, `/images/*`)**: se sirven como archivos estáticos desde `public/` en el CDN de Vercel (`outputDirectory: "public"`, `framework: null`).
 - **Addon Stremio (`/manifest.json`, `/:token/manifest.json`, `/catalog/...`, `/stream/...`), proxy Cinemeta (`/api/cinemeta/...`) y `/health`**: se enrutan a `api/index.js` (`maxDuration: 60`), compartiendo `addon/http.js` con el servidor local `server.js`. Las rutas públicas usan `s-maxage` y `stale-while-revalidate` para que el CDN de Vercel pueda reutilizar respuestas; las búsquedas `/stream` sin fallos se cachean 15 minutos cuando encuentran resultados y 1 minuto cuando no encuentran; las respuestas parciales no se cachean. La metadata de Cinemeta se comparte 30 minutos entre distintas configuraciones para el mismo título, las respuestas iguales se coalescen dentro de una instancia caliente y las solicitudes `HEAD` no consultan fuentes externas.
@@ -151,9 +151,16 @@ addon/
   uindex.js           Índice DHT de uindex.org: magnet, tamaño y pares reales en la lista
   ygg.js              Yggtorrent.my: buscador y fichas en francés/multilingüe
 api/
-  index.js            Función serverless de Vercel (Node.js 22 ESM) para rutas dinámicas
-vercel.json           Configuración de despliegue en Vercel (CDN estático + rewrites + headers)
-server.js             Servidor HTTP local sin dependencias (SPA, addon Stremio y proxy Cinemeta)
+  index.js            Función serverless (Vercel; la reutiliza Netlify) para rutas dinámicas
+addon/
+  compat.js           Polyfills de Node 18 (`File`, `AbortSignal.any`) y `runtimeFetch` (fetch de undici)
+vercel.json           Despliegue en Vercel (CDN estático + rewrites + headers)
+netlify/
+  functions/api.js    Adaptador de Netlify Functions sobre api/index.js
+render.yaml, railway.json, koyeb.yaml, fly.toml,
+netlify.toml, Dockerfile, Procfile, app.json
+                      Configuraciones listas para el plan free de cada host (ver docs/deploy.md)
+server.js             Servidor HTTP sin framework (SPA, addon Stremio y proxy Cinemeta)
 ```
 
 ## Agregar un servidor
@@ -173,7 +180,7 @@ StreamFlix no aloja, sube ni distribuye contenido. Es un índice de reproductore
 
 ## Torrent Pro para Stremio
 
-Torrent Pro (`org.streamflix.torrents`, manifiesto `1.9.2`) entrega **torrents con todas las fuentes activadas por defecto**, catálogos por plataforma y región, y puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 22. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Vercel, despliega con `vercel.json` y abre `https://TU-PROYECTO.vercel.app/configure`.
+Torrent Pro (`org.streamflix.torrents`, manifiesto `1.9.2`) entrega **torrents con todas las fuentes activadas por defecto**, catálogos por plataforma y región, y puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Vercel, despliega con `vercel.json` y abre `https://TU-PROYECTO.vercel.app/configure`.
 
 ### Sin selector de proveedores
 

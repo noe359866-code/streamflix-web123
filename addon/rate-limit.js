@@ -1,3 +1,4 @@
+import { runtimeFetch } from './compat.js';
 import ipaddr from 'ipaddr.js';
 
 /*
@@ -150,7 +151,7 @@ export function createMemoryStore({ maxKeys = 10_000, now = Date.now } = {}) {
  * El TTL de la clave actual cubre lo que queda de ventana más la siguiente,
  * para que sobreviva como «anterior» en la ventana siguiente.
  */
-export function createUpstashStore({ url, token, fetcher = fetch, timeoutMs = 750, keyPrefix = 'sf:rl:' } = {}) {
+export function createUpstashStore({ url, token, fetcher = runtimeFetch, timeoutMs = 750, keyPrefix = 'sf:rl:' } = {}) {
   const base = String(url || '').replace(/\/+$/, '');
   if (!/^https:\/\//.test(base)) throw new TypeError('La URL del almacén de rate limiting debe ser HTTPS');
   if (!token) throw new TypeError('Falta el token del almacén de rate limiting');
@@ -358,7 +359,7 @@ export function createRateLimiter({ store, fallbackStore, now = Date.now, limits
   };
 }
 
-export function createRateLimiterFromEnv(env = process.env, { fetcher = fetch, now = Date.now, onStoreError } = {}) {
+export function createRateLimiterFromEnv(env = process.env, { fetcher = runtimeFetch, now = Date.now, onStoreError } = {}) {
   const limits = rateLimitsFromEnv(env);
   if (env?.RATE_LIMIT_DISABLED === '1') {
     return createRateLimiter({ store: createMemoryStore({ now }), now, limits: {}, onStoreError });

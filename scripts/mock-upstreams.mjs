@@ -1,6 +1,7 @@
 // Test fixtures only; never used by the production server.
 import { makeTorrent } from './torrent-fixture.mjs';
 import { parseTorrent } from '../addon/torrent-file.js';
+import { setRuntimeFetch } from '../addon/compat.js';
 
 const realFetch = globalThis.fetch;
 const nyaaRss = `<?xml version="1.0"?><rss xmlns:nyaa="https://nyaa.si/xmlns/nyaa"><channel>
@@ -206,7 +207,7 @@ const torrentelaTable = `<html><body><table>
 </table></body></html>`;
 const torrentelaDetail = `<html><body><h1>Example 2020 1080p</h1><p>${'c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1'.toUpperCase()}</p></body></html>`;
 
-globalThis.fetch = async (url, options) => {
+setRuntimeFetch(async (url, options) => {
   const value = String(url);
   if (value.startsWith('https://v3-cinemeta.strem.io/meta/')) return Response.json({ meta: { name: 'Example', releaseInfo: '2020' } });
   if (value.startsWith('https://images-api.nasa.gov/search')) return Response.json({ collection: { items: [] } });
@@ -272,4 +273,4 @@ globalThis.fetch = async (url, options) => {
   if (value === 'https://torrentela.com/torrent/333/example-2020-1080p.html') return new Response(torrentelaDetail, { headers: { 'Content-Type': 'text/html' } });
   if (value.startsWith('https://torznab.mock/')) return new Response(`<rss><channel><item><title>Example 2020 1080p Latino</title><link>magnet:?xt=urn:btih:ffffffffffffffffffffffffffffffffffffffff</link><torznab:attr name="seeders" value="4"/></item></channel></rss>`, { headers: { 'Content-Type': 'application/xml' } });
   return realFetch(url, options);
-};
+});

@@ -1,3 +1,4 @@
+import { isLiveFetcher } from './compat.js';
 import { collectResults, requireSearchPage } from './provider-support.js';
 import { fetchUpstream } from './request.js';
 import { createRequestGate, decodeXml, hashOf, htmlText, magnetUri, matches, PUBLIC_TRACKERS, sanitizeTrackers } from './common.js';
@@ -42,5 +43,5 @@ export async function queryYgg(fetcher, type, meta, season, episode) {
     }));
     return result;
   };
-  return fetcher === fetch ? gate(`${type}:${search}:${meta.year || ''}`, lookup) : lookup();
+  return isLiveFetcher(fetcher) ? gate(`${type}:${search}:${meta.year || ''}`, lookup) : lookup();
 }

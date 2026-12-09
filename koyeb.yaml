@@ -1,0 +1,41 @@
+# Koyeb — instancia free (https://www.koyeb.com/docs)
+#
+# Despliegue declarativo: `koyeb deploy .` desde la raíz del repositorio.
+# En la consola equivale a: Builder = Buildpack, Run command = npm start,
+# Port = 8000 (HTTP, ruta /), Health check = HTTP 8000 /health.
+#
+# Límites del plan free: se escala a cero tras una hora sin tráfico (el
+# siguiente acceso espera el arranque), una instancia por organización y
+# filesystem efímero (la app no escribe en disco).
+# Koyeb lee la versión de Node del campo `engines` de package.json (>=18.17)
+# e inyecta `PORT` (8000 por defecto), que `server.js` ya respeta.
+name: streamflix-web
+type: web
+instance_type: free
+regions:
+  - was
+git:
+  repository: github.com/noe359866-code/streamflix-web123
+  branch: main
+  build_command: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+  run_command: npm start
+scaling:
+  min: 1
+  max: 1
+ports:
+  - port: 8000
+    protocol: http
+routes:
+  - path: /
+    port: 8000
+health_checks:
+  - type: http
+    port: 8000
+    path: /health
+    interval: 30
+    timeout: 10
+    healthy_threshold: 2
+    unhealthy_threshold: 3
+env:
+  - key: NODE_ENV
+    value: production

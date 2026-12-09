@@ -1,3 +1,4 @@
+import { isLiveFetcher } from './compat.js';
 import { fetchUpstream } from './request.js';
 import { createRequestGate, normalize, urlWith } from './common.js';
 
@@ -50,5 +51,5 @@ async function lookup(fetcher, meta) {
 export async function getArchiveStreams(fetcher, type, meta) {
   if (type !== 'movie') return [];
   const task = () => lookup(fetcher, meta);
-  return fetcher === fetch ? gate(`${meta.name}:${meta.year}`, task) : task();
+  return isLiveFetcher(fetcher) ? gate(`${meta.name}:${meta.year}`, task) : task();
 }

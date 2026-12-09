@@ -1,3 +1,4 @@
+import { runtimeFetch } from './compat.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 // El total y la deduplicación se actualizan en la misma operación atómica.
@@ -72,7 +73,7 @@ export function clearKofiGoalCache() {
 }
 
 // Comparte la misma validación entre la API pública y el aviso del addon.
-export async function readKofiGoal({ env = process.env, fetcher = fetch, now = Date.now } = {}) {
+export async function readKofiGoal({ env = process.env, fetcher = runtimeFetch, now = Date.now } = {}) {
   const cfg = config(env);
   if (!cfg) throw new Error('Not configured');
   const key = cacheKey(env);
@@ -124,7 +125,7 @@ function reply(res, status, data, extra = {}) {
   res.end(JSON.stringify(data));
 }
 
-export async function handleKofiGoal(req, res, pathname, { env = process.env, fetcher = fetch, now = Date.now } = {}) {
+export async function handleKofiGoal(req, res, pathname, { env = process.env, fetcher = runtimeFetch, now = Date.now } = {}) {
   if (pathname !== '/api/kofi/webhook' && pathname !== '/api/kofi/goal') return false;
   const isWebhook = pathname.endsWith('/webhook');
   const expectedMethod = isWebhook ? 'POST' : 'GET';

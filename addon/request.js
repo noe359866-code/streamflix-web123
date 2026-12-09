@@ -1,3 +1,4 @@
+import { runtimeFetch } from './compat.js';
 import { AddonError, getRequestSignal, waitForAbort } from './errors.js';
 import { assertPublicDestination, publicDispatcher } from './destinations.js';
 
@@ -88,7 +89,7 @@ const scheduler = createRequestScheduler();
  * Cada salto se valida y pasa por la cola de su origen; el plazo incluye el cuerpo.
  * Solo Torznab, configurado por el administrador, puede permitir una red privada.
  */
-export async function fetchUpstream(fetcher, url, options = {}) {
+export async function fetchUpstream(fetcher = runtimeFetch, url, options = {}) {
   const { allowPrivate = false, maxBytes = MAX_UPSTREAM_BYTES, ...init } = options;
   const signal = AbortSignal.any([getRequestSignal(), init.signal, AbortSignal.timeout(8000)].filter(Boolean));
   let destination = new URL(String(url));

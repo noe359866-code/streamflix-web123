@@ -1,4 +1,7 @@
 // Fachada pública del addon: conserva los imports de clientes, scripts y pruebas.
+import { isLiveFetcher, runtimeFetch } from './compat.js';
+
+export { isLiveFetcher };
 import { AddonError, classifyError, withDeadline, validStreamId } from './errors.js';
 import { defaults, serverProviders, serverConfig } from './config.js';
 import { cinemetaMetaGate } from './provider-gates.js';
@@ -36,7 +39,7 @@ export { parseTheRarbgStremioStreams, parseYtsMovies, parseSeedJson, parseYouple
 export { parseBt4gRss, parseTorrentDownloadRss, parseTorrentDownloadsRss, parseLimeTorrentsRss } from './providers/rss.js';
 export { parseTorrentelaSearch, parseTorrentelaDetail, parseRutorHtml } from './providers/web-search.js';
 
-export async function getStreams(type, id, fetcher = fetch, config, diagnostics) {
+export async function getStreams(type, id, fetcher = runtimeFetch, config, diagnostics) {
   const report = (source, error) => {
     if (Array.isArray(diagnostics?.errors)) diagnostics.errors.push({ source, code: classifyError(error).code });
   };
@@ -56,7 +59,9 @@ export async function getStreams(type, id, fetcher = fetch, config, diagnostics)
         if (!data?.meta?.name) throw new AddonError('INVALID_RESPONSE', 'Metadatos no disponibles', 502);
         return data.meta?.name ? [data.meta] : [];
       };
-      const metadata = fetcher === fetch
+      // El transporte real del servidor es `runtimeFetch` (undici pinneado);
+      // solo un fetcher inyectado por pruebas/integraciones se salta los gates.
+      const metadata = isLiveFetcher(fetcher)
         ? await cinemetaMetaGate(`${type}:${match[1]}`, loadMetadata)
         : await loadMetadata();
       const meta = metadata[0] ? { ...metadata[0] } : null;

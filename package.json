@@ -11,14 +11,14 @@
     "test": "node --test"
   },
   "engines": {
-    "node": "22.x"
+    "node": ">=18.17.0"
   },
   "license": "MIT",
   "devDependencies": {
-    "jsdom": "^31.0.1"
+    "jsdom": "^26.1.0"
   },
   "dependencies": {
     "ipaddr.js": "^2.5.0",
-    "undici": "^7.30.5"
+    "undici": "6.21.3"
   }
 }

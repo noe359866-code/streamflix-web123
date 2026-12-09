@@ -1,0 +1,57 @@
+# Netlify — despliegue serverless del mismo handler que Vercel.
+#
+# Netlify ejecuta funciones en AWS Lambda: la versión de Node se elige en
+# Site settings → Environment → "Functions" (Node 20 o 22). El handler
+# `netlify/functions/api.js` reenvía `/api/*` y las rutas del addon al
+# manejador compartido `api/index.js`, y `public/` se publica como estático.
+#
+# Límite del plan free: 125K invocaciones/mes, 10 s por función
+# (configurable hasta 26 s). Las rutas pesadas ya tienen deadline interno
+# menor (12–15 s) y devuelven 503 en vez de cortarse.
+[build]
+  publish = "public"
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+  directory = "netlify/functions"
+
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/manifest.json"
+  to = "/.netlify/functions/api?__path=/manifest.json"
+  status = 200
+
+[[redirects]]
+  from = "/health"
+  to = "/.netlify/functions/api?__path=/health"
+  status = 200
+
+[[redirects]]
+  from = "/api/kofi/*"
+  to = "/.netlify/functions/api?__path=/api/kofi/:splat"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+    X-Frame-Options = "SAMEORIGIN"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+    Strict-Transport-Security = "max-age=31536000"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' https://storage.ko-fi.com/cdn/scripts/overlay-widget.js; style-src 'self' 'unsafe-inline' https://storage.ko-fi.com; img-src 'self' https: data:; media-src 'self' https:; frame-src https:; connect-src 'self' https://v3-cinemeta.strem.io https://cinemeta.strem.io; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+
+[[headers]]
+  for = "/(index|addon|donation).html"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/(css|js|images|audio)/*"
+  [headers.values]
+    Cache-Control = "public, max-age=300"
