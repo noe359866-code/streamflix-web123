@@ -65,6 +65,7 @@ export async function handleRequest(req, res) {
     }
 
     if (pathname === '/') pathname = '/index.html';
+    if (pathname === '/donation' || pathname === '/donation/') pathname = '/donation.html';
     if (/^\/(?:[A-Za-z0-9_-]+\/)?configure\/?$/.test(pathname)) pathname = '/addon.html';
 
     const filePath = path.resolve(PUBLIC_DIR, `.${pathname}`);

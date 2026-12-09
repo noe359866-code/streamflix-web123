@@ -27,7 +27,7 @@
       ]
     },
     {
-      "source": "/(index|addon).html",
+      "source": "/(index|addon|donation).html",
       "headers": [
         { "key": "Cache-Control", "value": "no-cache" }
       ]
@@ -147,6 +147,14 @@
     {
       "source": "/api/metrics",
       "destination": "/api/index?__path=/api/metrics"
+    },
+    {
+      "source": "/donation",
+      "destination": "/donation.html"
+    },
+    {
+      "source": "/donation/",
+      "destination": "/donation.html"
     },
     {
       "source": "/configure",
