@@ -2,7 +2,7 @@
 
 **Fecha:** 8 de diciembre de 2026. **Alcance:** los 42 adaptadores torrent predeterminados y Torznab opcional. Las otras cuatro fuentes del addon —Archive, LOC, NASA y Europeana— no son indexadores torrent.
 
-> Nota posterior: esta auditoría es anterior a dos cambios y no los cubre. El rate limiting de entrada distribuido opcional (Redis REST) ya está implementado después; ver [operations.md](operations.md). Y los servicios debrid de la cuenta del usuario son una mejora posterior a la selección de torrents, con su propio documento: [debrid.md](debrid.md). Las cifras de pruebas de este informe (269) son las de su fecha; el resultado actual está en [reliability.md](reliability.md).
+> Nota posterior: esta auditoría es anterior a varios cambios y no los cubre. El 9 de diciembre de 2026 se añadió el adaptador **AcgnX** (43.º), cuyo contrato se incluye en la tabla de adaptadores. El rate limiting de entrada distribuido opcional (Redis REST) ya está implementado después; ver [operations.md](operations.md). Y los servicios debrid de la cuenta del usuario son una mejora posterior a la selección de torrents, con su propio documento: [debrid.md](debrid.md). Las cifras de pruebas de este informe (269) son las de su fecha; el resultado actual está en [reliability.md](reliability.md).
 
 ## Veredicto
 
@@ -76,6 +76,7 @@ Todas las filas siguientes tienen una comprobación controlada de ruta/método/p
 | TokyoTosho | `GET www.tokyotosho.info/rss.php` | `filter=1,7,8,10`, `magnet=1`, `terms`; cupo 30 búsquedas/h por proceso. HTTP 500 se registra como fallo. |
 | AniRena | `GET www.anirena.com/rss?q=…` | Hasta dos `.torrent`, derivados de UUID de la ficha. |
 | ACG.RIP | `GET acg.rip/.xml?term=…` | Hasta dos `.torrent`, derivados del ID; valida archivo seleccionado. |
+| AcgnX | `GET www.acgnx.se/rss.xml?keyword=…` | Magnet e `infoHash` en la propia `<description>`; solo `NyaaAnime`/`NyaaLive`, sin seeders. |
 | AnimeGarden | `GET api.animes.garden/resources` | Tipo animación, búsqueda o ID Bangumi, pageSize=100 y trackers. |
 | Tsukihime | `GET api.tsukihime.org/v1/search/torrents` + `/v1/torrents/:id` | Solo metadata animación; hasta diez detalles y archivo comprobado. HTTP 429 conserva error/cooldown. |
 | BT4G | `GET bt4gprx.com/search?q=…&category=movie&orderby=seeders&page=rss` | La categoría está fijada a `movie`; su cobertura actual de series requiere comprobación externa. |

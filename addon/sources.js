@@ -6,7 +6,7 @@ import { querySpanish } from './spanish.js';
 import { selectStreams } from './stream-results.js';
 import { endpoints, json } from './providers/support.js';
 import {
-  basicProviderGates, acgRipGate, aniRenaGate, animeGardenGate, animeToshoGate, bitsearchGate, bt4gGate,
+  basicProviderGates, acgRipGate, acgnxGate, aniRenaGate, animeGardenGate, animeToshoGate, bitsearchGate, bt4gGate,
   eztvGate, limeTorrentsGate, nekoBtGate, nyaaGate, rargbGate, rutorGate,
   rutrackerRuGate, showRssGate, solidGate, subsPleaseGate, theRarbgGate,
   tokyoToshoGate, torlockGate, torrent9Gate, torrentByGate, torrentDownloadGate,
@@ -23,6 +23,7 @@ import { queryRargb } from './rargb.js';
 import { queryShowRss } from './showrss.js';
 import { queryNyaa } from './providers/nyaa.js';
 import { queryTokyoTosho, queryAniRenaStreams, queryAcgRipStreams, queryAnimeGardenStreams, queryNekoBt, queryAnimeTosho, querySubsPlease } from './providers/anime.js';
+import { queryAcgnx } from './providers/acgnx.js';
 import { tsukihimeNormalizeTitle, queryTsukihime } from './providers/tsukihime.js';
 import { queryEztv, queryTheRarbg, queryYts, queryBitsearch, querySolidTorrents, querySeedJson, queryYouplex } from './providers/general.js';
 import { queryBt4g, queryTorrentDownload, queryTorrentDownloads, queryLimeTorrents } from './providers/rss.js';
@@ -162,6 +163,14 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
       const key = `${type}:${rssQuery}`;
       const task = () => queryAcgRipStreams(fetcher, type, meta, season, episode, rssQuery);
       return live ? acgRipGate(key, task) : task();
+    },
+    acgnx: () => {
+      const live = fetcher === fetch;
+      // Se busca por título limpio: el episodio se valida después con `matches`.
+      const searchQ = cleanName || meta.name;
+      const key = `${type}:${searchQ}`;
+      const task = () => queryAcgnx(fetcher, type, meta, season, episode, searchQ);
+      return live ? acgnxGate(key, task) : task();
     },
     animegarden: () => {
       const live = fetcher === fetch;

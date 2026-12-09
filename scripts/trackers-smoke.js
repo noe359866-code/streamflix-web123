@@ -1,5 +1,5 @@
-// Solo metadatos: consulta las búsquedas de torrent9, uindex, rutracker.ru, torlock y rargb y valida lo que
-// devuelven sus parsers. No se descarga ningún .torrent ni vídeo.
+// Solo metadatos: consulta las búsquedas de torrent9, uindex, rutracker.ru, torlock, rargb, showRSS, DonTorrent
+// y AcgnX y valida lo que devuelven sus parsers. No se descarga ningún .torrent ni vídeo.
 const cases = [
   {
     name: 'torrent9',
@@ -57,6 +57,16 @@ const cases = [
       const items = await queryShowRss(fetch);
       const episodes = items.filter(item => /\bS\d{1,2}[\s._-]*E\d{1,3}\b/i.test(item.name));
       return `items ${items.length}; con episodio ${episodes.length}; con magnet ${items.filter(item => /^magnet:\?xt=urn:btih:/.test(item.magnet || '')).length}; muestra ${episodes.slice(0, 2).map(item => item.name).join(' | ') || 'ninguna'}`;
+    }
+  },
+  {
+    name: 'acgnx',
+    module: '../addon/providers/acgnx.js',
+    // Su RSS de búsqueda es el contrato: keyword + items con magnet/infohash, sin fichas ni .torrent.
+    probe: async query => {
+      const { queryAcgnx } = await import('../addon/providers/acgnx.js');
+      const items = await queryAcgnx(fetch, 'series', { name: query, year: 2026 }, 2, 11, query);
+      return `items ${items.length}; con magnet ${items.filter(item => /^magnet:\?xt=urn:btih:[0-9a-f]{40}/.test(item.magnet || '')).length}; con tamaño ${items.filter(item => item.size > 0).length}; muestra ${items.slice(0, 2).map(item => item.name).join(' | ') || 'ninguna'}`;
     }
   },
   {

@@ -26,6 +26,8 @@ export const rutorGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 
 // AniRena y ACG.RIP no publican el infoHash en sus listas: hay que leer el .torrent de cada resultado.
 export const aniRenaGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
 export const acgRipGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
+// AcgnX publica el magnet en el propio RSS; se cachea igual que los demás buscadores de anime.
+export const acgnxGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
 export const animeGardenGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
 export const youplexGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
 export const torrentByGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
