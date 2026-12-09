@@ -1,6 +1,6 @@
 # Meta de Ko-fi: webhook y contador estimado
 
-El sitio puede mostrar una estimación de la meta de **50 USD**, partiendo de 0 USD al activarla. Ko-fi envía eventos de pago nuevos, no el saldo histórico ni cambios manuales de la meta. El contador **no es una lectura en vivo de Ko-fi**: no detecta reembolsos, eventos no entregados, cambios manuales o cambios de meta. Comprueba y concilia con Ko-fi periódicamente. La barra se oculta si el servicio no está configurado, el almacén falla o se detecta un pago en otra moneda/tipo desconocido.
+El sitio puede mostrar una estimación de la meta de **50 USD para comprar el VPS**, partiendo de 0 USD al activarla. Ko-fi envía eventos de pago nuevos, no el saldo histórico ni cambios manuales de la meta. El contador **no es una lectura en vivo de Ko-fi**: no detecta reembolsos, eventos no entregados, cambios manuales o cambios de meta. Comprueba y concilia con Ko-fi periódicamente. La barra se oculta si el servicio no está configurado, el almacén falla o se detecta un pago en otra moneda/tipo desconocido.
 
 ## Activación
 

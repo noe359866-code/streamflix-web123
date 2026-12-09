@@ -8,6 +8,7 @@
   <meta name="color-scheme" content="dark" />
   <title>Horas de vida en Vercel</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%230a0a0a' stroke='%2343d17a' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%2343d17a'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/css/background-music.css">
   <!-- Vercel Web Analytics para HTML estático: habilitar en el dashboard del proyecto. -->
   <script src="/js/analytics-init.js"></script>
   <script defer src="/_vercel/insights/script.js"></script>
@@ -334,18 +335,18 @@
       <div class="donation-head">
         <div>
           <p class="counter-label" id="donation-title">Donaciones</p>
-          <p class="donation-sub">Meta para mantener el VPS</p>
+          <p class="donation-sub">Meta para la compra del VPS</p>
         </div>
         <p class="donation-percent" id="donation-percent">—%</p>
       </div>
 
-      <div class="donation-bar" role="progressbar" aria-label="Porcentaje de donación" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="donation-bar">
+      <div class="donation-bar" role="progressbar" aria-label="Porcentaje estimado de la meta" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="donation-bar">
         <div class="donation-bar-fill" id="donation-bar-fill"></div>
       </div>
 
       <div class="donation-stats">
         <div class="donation-stat">
-          <span class="donation-stat-label">Recaudado</span>
+          <span class="donation-stat-label">Recaudado estimado</span>
           <strong class="donation-stat-value" id="donation-amount">—</strong>
         </div>
         <div class="donation-stat">
@@ -364,5 +365,6 @@
   </main>
 
   <script defer src="/js/vercel-status.js"></script>
+  <script defer src="/js/background-music.js"></script>
 </body>
 </html>

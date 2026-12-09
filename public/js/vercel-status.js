@@ -163,7 +163,7 @@
     amountEl.textContent = currency.format(amountCents / 100);
     targetEl.textContent = `${currency.format(targetCents / 100)} USD`;
     monthsEl.textContent = formatMonths(months);
-    noteEl.textContent = 'Cálculo aproximado: USD 5/mes de VPS · actualiza cada 2 min';
+    noteEl.textContent = 'Cálculo aproximado: el VPS cuesta unos USD 5/mes · actualiza cada 2 min';
     barEl.setAttribute('aria-valuenow', String(Math.round(pct)));
     fillEl.style.width = `${pct}%`;
   };

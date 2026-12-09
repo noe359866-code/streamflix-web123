@@ -322,4 +322,8 @@ Pruebas específicas: `node --test test/torrent-requests.test.js test/upstream-t
 
 ### Meta de Ko-fi
 
-El contador opcional de la meta de VPS se alimenta de webhooks y necesita Redis REST y configuración en Vercel y Ko-fi. Es una estimación de pagos nuevos, no una lectura del saldo histórico. Consulta [la guía de activación y conciliación](docs/kofi-goal.md) antes de habilitarlo o enviar pruebas.
+El contador opcional de la meta de compra del VPS se alimenta de webhooks y necesita Redis REST y configuración en Vercel y Ko-fi. Es una estimación de pagos nuevos, no una lectura del saldo histórico. Consulta [la guía de activación y conciliación](docs/kofi-goal.md) antes de habilitarlo o enviar pruebas.
+
+### Música de fondo
+
+Todas las páginas incluyen música de fondo con un control para pausar o silenciar. Reproduce `public/audio/toska.mp3` si existe («Toska» de Molchat Doma, aportada por quien despliega) y, mientras no, una demo instrumental generada. Consulta [la guía de música de fondo](docs/background-music.md) para añadir tu archivo y los detalles de derechos de autor.
