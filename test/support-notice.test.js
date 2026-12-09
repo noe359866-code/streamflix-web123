@@ -14,7 +14,7 @@ test('aviso de apoyo es visible antes de elegir plataforma y enlaza a Ko-fi', ()
   assert.equal(notice.querySelector('a').href, 'https://ko-fi.com/torrentpro');
   assert.match(notice.textContent, /podría quedar fuera de línea durante varios días/);
   assert.match(notice.textContent, /50 USD/);
-  assert.match(notice.textContent, /varios meses o más, según los costos/);
+  assert.match(notice.textContent, /compra del VPS/);
   assert.match(notice.textContent, /totalmente opcional/);
   dom.window.close();
 });

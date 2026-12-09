@@ -125,7 +125,7 @@
   const fillEl = document.getElementById('donation-bar-fill');
   if (!card || !percentEl || !amountEl || !targetEl || !monthsEl || !noteEl || !barEl || !fillEl) return;
 
-  const USD_PER_MONTH_CENTS = 500; // Estimación aproximada del costo mensual del VPS (USD 5/mes).
+  const USD_PER_MONTH_CENTS = 500; // Estimación aproximada: USD 5/mes para el VPS.
   const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
   const percentFmt = new Intl.NumberFormat('es', { maximumFractionDigits: 1 });
   const monthsFmt = new Intl.NumberFormat('es', { maximumFractionDigits: 1 });
@@ -163,7 +163,7 @@
     amountEl.textContent = currency.format(amountCents / 100);
     targetEl.textContent = `${currency.format(targetCents / 100)} USD`;
     monthsEl.textContent = formatMonths(months);
-    noteEl.textContent = 'Cálculo aproximado: USD 5/mes de VPS · actualiza cada 2 min';
+    noteEl.textContent = 'Cálculo aproximado: USD 5/mes para el VPS · actualiza cada 2 min';
     barEl.setAttribute('aria-valuenow', String(Math.round(pct)));
     fillEl.style.width = `${pct}%`;
   };
