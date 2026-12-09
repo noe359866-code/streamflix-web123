@@ -46,6 +46,17 @@ Lo que sí hay en abierto es **streaming en turco** (hdfilmcehennemi, dizipal, f
 - **Nyaa, Torrents-CSV, Knaben, RuTracker, AniRena, ACG.RIP**: siguen vivos, pero ya estaban integrados antes de esta prueba.
 - **AcgnX (`acgnx.se`)**: comprobado el 9-12-2026. El RSS global solo lista novedades, pero `rss.xml?keyword=<título>` sí filtra y trae magnet con BTIH, tamaño y categoría, así que se integró como fuente de anime (ver [reliability](reliability.md)).
 
+#### feeds RSS rusos propuestos el 9 de diciembre de 2026
+
+Dos feeds RSS de trackers rusos que llegaron como candidatos. **Ninguno se integró**: ambos publican solo novedades de catálogo y ninguno entrega el `infoHash` ni el magnet, que es lo mínimo que un stream de Stremio necesita.
+
+| Fuente | Tipo | Estado |
+| --- | --- | --- |
+| **fast-torrent.ru** (`/feeds/rss/`) | Público ruso, motor DLE | El feed solo lista estrenos con sinopsis, carátula y enlace a la ficha: **sin tamaño, sin hash, sin magnet y sin `<enclosure>`**, y sin parámetro de búsqueda. Además, el resto del dominio responde **HTTP 500** desde este entorno (`/`, `/film/<slug>.html` y todos los intentos de búsqueda, incluido `index.php?do=search`). Descartado: no hay búsqueda ni forma de obtener el `.torrent`. |
+| **bitru.org** (`rss.xml?content=torrents&category=movie`) | Público ruso | El feed es una lista de novedades **por categoría**: ignora `search` (probado con `search=`, `name=` y en el propio `browse.php`) y sus items no incluyen hash ni magnet. La ficha sí aporta título original, año, tamaño, seeders/pares e incluso el ID de IMDb, pero el magnet y el `.torrent` están en `download.php?id=…`, detrás de un **reto JavaScript de Cloudflare** («Performing security verification»). Descartado: resolverlo exigiría sortear la protección anti-bot, algo que el addon no hace (detecta el reto y lo reporta como fallo). |
+
+El hueco ruso ya está cubierto por **RuTor** y **RuTracker.RU**, que sí publican magnet o `.torrent` y permiten buscar por título o IMDb.
+
 ### Descartados en la prueba (servidores de streaming)
 
 - **UnLimPlay**: muestra prerroll ("Anuncio 1 de 1") a pesar de anunciar "sin publicidad".
