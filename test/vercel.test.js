@@ -78,7 +78,7 @@ test('vercel.json configura CDN estático en public/ y función única api/index
   assert.equal(config.framework, null);
   assert.equal(config.buildCommand, '');
   assert.equal(config.outputDirectory, 'public');
-  assert.equal(config.functions['api/index.js']?.maxDuration, 60);
+  assert.equal(config.functions['api/index.js']?.maxDuration, 300);
   // Fluid compute rechaza `memory` dentro de `functions` en vercel.json.
   assert.equal('memory' in config.functions['api/index.js'], false);
 
