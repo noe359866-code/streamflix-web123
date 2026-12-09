@@ -149,6 +149,10 @@
       "destination": "/api/index?__path=/api/metrics"
     },
     {
+      "source": "/api/status",
+      "destination": "/api/index?__path=/api/status"
+    },
+    {
       "source": "/donation",
       "destination": "/donation.html"
     },

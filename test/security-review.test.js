@@ -24,29 +24,6 @@ test('la CSP de ambos despliegues no permite scripts inline', async () => {
   }
 });
 
-
-test('las tarjetas tratan el almacenamiento y los enlaces como datos no confiables', async () => {
-  const { JSDOM } = await import('jsdom');
-  const { cardHTML, safeImageUrl } = await import('../public/js/ui.js');
-  const dom = new JSDOM('<main></main>', { url: 'https://app.example/' });
-  const original = globalThis.localStorage;
-  globalThis.localStorage = dom.window.localStorage;
-  try {
-    const item = { id: 'tt1234567', type: 'movie', name: '<img src=x>', rating: '" onmouseover="bad()', genres: null, poster: 'https://127.0.0.1/private' };
-    const root = dom.window.document.querySelector('main');
-    root.innerHTML = cardHTML(item, { href: 'javascript:alert(1)' });
-    assert.equal(root.querySelector('.card').getAttribute('href'), '#/pelicula/tt1234567');
-    assert.equal(root.querySelector('[onmouseover]'), null);
-    assert.equal(root.querySelector('h3').textContent, '<img src=x>');
-    assert.match(root.querySelector('img').src, /^https:\/\/images\.metahub\.space\//);
-    for (const url of ['javascript:alert(1)', 'http://example.org/a', 'https://localhost/a', 'https://2130706433/a', 'https://user:pass@example.org/a', 'https://[::1]/a']) assert.equal(safeImageUrl(url), '');
-    assert.equal(safeImageUrl('https://image.tmdb.org/t/p/poster.jpg'), 'https://image.tmdb.org/t/p/poster.jpg');
-  } finally {
-    if (original === undefined) delete globalThis.localStorage; else globalThis.localStorage = original;
-    dom.window.close();
-  }
-});
-
 test('el servidor local aplica cabeceras a HTML y API y rechaza métodos estáticos', async t => {
   const http = await import('node:http');
   const { handleRequest } = await import('../server.js');

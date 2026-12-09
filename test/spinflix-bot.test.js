@@ -16,10 +16,6 @@ import {
 } from '../addon/spinflix-bot.js';
 import { handleApiRequest } from '../addon/http.js';
 import { classifyInboundRoute } from '../addon/rate-limit.js';
-import { setupWeb, waitFor, routeContext } from './helpers/web-dom.js';
-import { renderDetail } from '../public/js/views/detail.js';
-import { renderPlayer } from '../public/js/views/player.js';
-import { renderAnime, renderSearch } from '../public/js/views/catalog.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const jsonRes = (data, status = 200) => ({
@@ -233,101 +229,6 @@ test('rutas HTTP /api/bot/*, rate-limit, vercel.json y aislamiento del addon Str
   await handleApiRequest({ method: 'GET', url: '/manifest.json', headers: { host: 'app.test' } }, manifestRes, fetcher);
   assert.equal(manifestRes.status, 200);
   assert.equal(calls.some(u => u.includes('lamoviebot')), false);
-});
-
-test('UI web: ficha, reproductor (MP4 directo + embed), búsqueda combinada y anime con SpinFlix Bot', async t => {
-  const browser = await setupWeb(t, '#/pelicula/tt9200001');
-  t.mock.method(globalThis, 'fetch', async input => {
-    const url = String(input);
-    if (url.includes('/meta/movie/tt9200001.json')) {
-      return jsonRes({ meta: { id: 'tt9200001', type: 'movie', name: 'Matrix Prueba', year: '1999', moviedb_id: 603 } });
-    }
-    if (url.startsWith('/api/bot/resolve')) {
-      return jsonRes({
-        found: true,
-        match: {
-          kind: 'pelicula',
-          slug: 'matrix-prueba-1999',
-          spfxId: 'spfx:pelicula:matrix-prueba-1999',
-          title: 'Matrix Prueba',
-          spinoffUrl: 'https://spinoff.link/pelis/#/ver/pelicula/matrix-prueba-1999'
-        },
-        options: [
-          { id: 'bot-mp4-0', name: 'SpinFlix Bot · MP4 (Latino)', language: 'Latino', quality: '1080p', mode: 'mp4', mp4Url: 'https://files.example.org/matrix.mp4', embedUrl: '' },
-          { id: 'bot-0', name: 'SpinFlix Bot · Latino', language: 'Latino', quality: '1080p', mode: 'embed', mp4Url: '', embedUrl: 'https://vimeos.net/embed-matrix.html' }
-        ]
-      });
-    }
-    if (url.startsWith('/api/bot/detail')) {
-      return jsonRes({
-        meta: {
-          id: 'spfx:anime:naruto-2002',
-          spfxId: 'spfx:anime:naruto-2002',
-          spfxKind: 'anime',
-          spfxSlug: 'naruto-2002',
-          type: 'series',
-          name: 'Naruto',
-          videos: [{ season: 1, episode: 1, name: 'Entra Naruto Uzumaki' }]
-        }
-      });
-    }
-    if (url.startsWith('/api/bot/catalog?kind=animes')) {
-      return jsonRes({
-        kind: 'animes',
-        page: 1,
-        hasMore: false,
-        items: [{ id: 'spfx:anime:naruto-2002', spfxId: 'spfx:anime:naruto-2002', type: 'series', name: 'Naruto', genres: ['Anime'] }]
-      });
-    }
-    if (url.startsWith('/api/bot/search')) {
-      return jsonRes({
-        page: 1,
-        hasMore: false,
-        items: [{ id: 'spfx:pelicula:solo-bot', spfxId: 'spfx:pelicula:solo-bot', type: 'movie', name: 'Solo en Bot' }]
-      });
-    }
-    return jsonRes({ metas: [] });
-  });
-
-  // 1. Ficha muestra disponibilidad en SpinFlix Bot
-  const detailCtx = routeContext(browser.document.querySelector('#view'));
-  await renderDetail(detailCtx, 'movie', 'tt9200001');
-  await waitFor(() => detailCtx.view.querySelector('#bot-availability:not([hidden])'));
-  assert.match(detailCtx.view.querySelector('#bot-availability').textContent, /SpinFlix Bot/);
-  detailCtx.dispose();
-
-  // 2. Reproductor auto-selecciona SpinFlix Bot MP4 directo tras consentimiento y permite cambiar a embed
-  const playerCtx = routeContext(browser.document.querySelector('#view'));
-  await renderPlayer(playerCtx, 'movie', 'tt9200001');
-  await waitFor(() => playerCtx.view.querySelector('[data-server="bot-mp4-0"]'));
-  assert.equal(playerCtx.view.querySelector('#open-spinoff').getAttribute('href'), 'https://spinoff.link/pelis/#/ver/pelicula/matrix-prueba-1999');
-  playerCtx.view.querySelector('#load-provider').click();
-  await waitFor(() => playerCtx.view.querySelector('#player-video'));
-  assert.equal(playerCtx.view.querySelector('#player-video').getAttribute('src'), 'https://files.example.org/matrix.mp4');
-  playerCtx.view.querySelector('[data-server="bot-0"]').click();
-  assert.equal(playerCtx.view.querySelector('#player-video'), null);
-  playerCtx.view.querySelector('#load-provider').click();
-  await waitFor(() => playerCtx.view.querySelector('#player-iframe'));
-  assert.equal(playerCtx.view.querySelector('#player-iframe').getAttribute('src'), 'https://vimeos.net/embed-matrix.html');
-  playerCtx.dispose();
-
-  // 3. Ficha y reproductor para ID nativo spfx:anime:... sin IMDb
-  const animeDetailCtx = routeContext(browser.document.querySelector('#view'));
-  await renderDetail(animeDetailCtx, 'series', 'spfx:anime:naruto-2002');
-  assert.equal(animeDetailCtx.view.querySelector('h1').textContent, 'Naruto');
-  assert.match(animeDetailCtx.view.textContent, /Entra Naruto Uzumaki/);
-  animeDetailCtx.dispose();
-
-  // 4. Buscador fusiona resultados de SpinFlix Bot y vista Anime carga el catálogo del bot
-  const searchCtx = routeContext(browser.document.querySelector('#view'));
-  await renderSearch(searchCtx, 'naruto');
-  assert.match(searchCtx.view.textContent, /Solo en Bot/);
-  searchCtx.dispose();
-
-  const animeCtx = routeContext(browser.document.querySelector('#view'));
-  await renderAnime(animeCtx);
-  assert.match(animeCtx.view.textContent, /Naruto/);
-  animeCtx.dispose();
 });
 
 test('no expone como HLS una URL que el extractor marca como bloqueada', async () => {

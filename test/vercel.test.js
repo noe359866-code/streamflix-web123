@@ -87,8 +87,8 @@ test('vercel.json configura CDN estático en public/ y función única api/index
     ['/', 'static', 'index.html'],
     ['/index.html', 'static', 'index.html'],
     ['/addon.html', 'static', 'addon.html'],
-    ['/css/styles.css', 'static', 'css/styles.css'],
-    ['/js/app.js', 'static', 'js/app.js'],
+    ['/js/vercel-status.js', 'static', 'js/vercel-status.js'],
+    ['/css/support.css', 'static', 'css/support.css'],
     ['/images/torrent-pro-icon.png', 'static', 'images/torrent-pro-icon.png'],
     ['/configure', 'static', 'addon.html'],
     ['/configure/', 'static', 'addon.html'],
@@ -106,6 +106,7 @@ test('vercel.json configura CDN estático en public/ y función única api/index
     ['/api/platforms?region=MX', 'function', '/api/index?__path=/api/platforms&region=MX'],
     ['/api/platforms/movie/8?region=NI&skip=20', 'function', '/api/index?__path=/api/platforms/movie/8&region=NI&skip=20'],
     ['/api/cinemeta/catalog/movie/top.json', 'function', '/api/index?__path=/api/cinemeta/catalog/movie/top.json'],
+    ['/api/status', 'function', '/api/index?__path=/api/status'],
     ['/ruta/desconocida', 'static', 'index.html'],
     ['/api/no-existe', 'not_found', undefined]
   ];

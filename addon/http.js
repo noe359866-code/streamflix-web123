@@ -22,6 +22,7 @@ const EMPTY_STREAM_CACHE_CONTROL = 'public, max-age=0, s-maxage=60, stale-while-
 const GOAL_STREAM_CACHE_CONTROL = 'public, max-age=0, s-maxage=60';
 const STREAM_CACHE_TTL_MS = 15 * 60_000;
 const EMPTY_STREAM_CACHE_TTL_MS = 60_000;
+const PROCESS_STARTED_AT_MS = Date.now();
 
 /**
  * Small bounded response cache with in-process request coalescing.
@@ -691,6 +692,40 @@ export async function handleApiRequest(req, res, fetcher = fetch, options = {}) 
       uptime: process.uptime(),
       rateLimit: { mode: limiter.mode || 'memory', distributed: Boolean(limiter.distributed) }
     }));
+    return true;
+  }
+
+  // Estado público para la web: hora de inicio del proceso y marca de despliegue.
+  // Permite mostrar en la interfaz un contador "en vivo" de horas de vida en Vercel.
+  if (url.pathname === '/api/status') {
+    const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
+    if (method === 'OPTIONS') {
+      res.writeHead(204, { ...headers, 'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS' });
+      res.end();
+      return true;
+    }
+    if (!['GET', 'HEAD'].includes(method)) {
+      res.writeHead(405, { ...headers, Allow: 'GET, HEAD, OPTIONS', 'Cache-Control': 'no-store' });
+      res.end(method === 'HEAD' ? undefined : JSON.stringify({ error: 'Método no permitido' }));
+      return true;
+    }
+    const now = Date.now();
+    const vercel = Boolean(process.env.VERCEL);
+    const body = JSON.stringify({
+      ok: true,
+      service: 'streamflix-web',
+      startedAt: new Date(PROCESS_STARTED_AT_MS).toISOString(),
+      startedAtMs: PROCESS_STARTED_AT_MS,
+      now: new Date(now).toISOString(),
+      nowMs: now,
+      uptimeSeconds: Math.max(0, Math.floor((now - PROCESS_STARTED_AT_MS) / 1000)),
+      vercel,
+      vercelRegion: process.env.VERCEL_REGION || null,
+      vercelEnv: process.env.VERCEL_ENV || null,
+      commit: process.env.VERCEL_GIT_COMMIT_SHA ? String(process.env.VERCEL_GIT_COMMIT_SHA).slice(0, 7) : null
+    });
+    res.writeHead(200, headers);
+    res.end(method === 'HEAD' ? undefined : body);
     return true;
   }
 
