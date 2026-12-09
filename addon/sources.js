@@ -1,3 +1,4 @@
+import { isLiveFetcher } from './compat.js';
 import { objectRows } from './provider-support.js';
 import { validTorznabUrl } from './config.js';
 import { withDeadline } from './errors.js';
@@ -61,21 +62,21 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
       }));
     },
     yts: () => {
-      const live = fetcher === fetch;
+      const live = isLiveFetcher(fetcher);
       const task = () => queryYts(fetcher, type, imdb, live);
       return live ? ytsGate(`${type}:${imdb}`, task) : task();
     },
     solid: () => {
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
       const task = () => querySolidTorrents(fetcher, searchQ);
-      return fetcher === fetch ? solidGate(searchQ, task) : task();
+      return isLiveFetcher(fetcher) ? solidGate(searchQ, task) : task();
     },
     eztv: () => {
       const task = () => queryEztv(fetcher, type, imdb);
-      return fetcher === fetch ? eztvGate(`${type}:${imdb}`, task) : task();
+      return isLiveFetcher(fetcher) ? eztvGate(`${type}:${imdb}`, task) : task();
     },
     therarbg: () => {
-      const live = fetcher === fetch;
+      const live = isLiveFetcher(fetcher);
       const key = `${type}:${imdb}:${season || 0}:${episode || 0}`;
       const task = () => queryTheRarbg(fetcher, type, imdb, meta, season, episode, query, live);
       return live ? theRarbgGate(key, task) : task();
@@ -84,88 +85,88 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
     bitsearch: () => {
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
       const task = () => queryBitsearch(fetcher, type, searchQ);
-      return fetcher === fetch ? bitsearchGate(`${type}:${searchQ}`, task) : task();
+      return isLiveFetcher(fetcher) ? bitsearchGate(`${type}:${searchQ}`, task) : task();
     },
     bt4g: () => {
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
       const task = () => queryBt4g(fetcher, searchQ);
-      return fetcher === fetch ? bt4gGate(searchQ, task) : task();
+      return isLiveFetcher(fetcher) ? bt4gGate(searchQ, task) : task();
     },
     torrentdownload: () => {
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
       const task = () => queryTorrentDownload(fetcher, searchQ);
-      return fetcher === fetch ? torrentDownloadGate(searchQ, task) : task();
+      return isLiveFetcher(fetcher) ? torrentDownloadGate(searchQ, task) : task();
     },
     torrentdownloads: () => {
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
       const task = () => queryTorrentDownloads(fetcher, type, searchQ);
-      return fetcher === fetch ? torrentDownloadsGate(`${type}:${searchQ}`, task) : task();
+      return isLiveFetcher(fetcher) ? torrentDownloadsGate(`${type}:${searchQ}`, task) : task();
     },
     limetorrents: () => {
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
       const task = () => queryLimeTorrents(fetcher, searchQ);
-      return fetcher === fetch ? limeTorrentsGate(searchQ, task) : task();
+      return isLiveFetcher(fetcher) ? limeTorrentsGate(searchQ, task) : task();
     },
     yourbittorrent: () => {
       // La API ya filtra por categoría y año no está disponible: se busca por título limpio y se valida en `matches`.
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
       const task = () => querySeedJson(fetcher, endpoints.yourbittorrent, type, searchQ);
-      return fetcher === fetch ? yourBittorrentGate(`${type}:${searchQ}`, task) : task();
+      return isLiveFetcher(fetcher) ? yourBittorrentGate(`${type}:${searchQ}`, task) : task();
     },
     torrentfunk: () => {
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
       const task = () => querySeedJson(fetcher, endpoints.torrentfunk, type, searchQ);
-      return fetcher === fetch ? torrentFunkGate(`${type}:${searchQ}`, task) : task();
+      return isLiveFetcher(fetcher) ? torrentFunkGate(`${type}:${searchQ}`, task) : task();
     },
     torrentela: () => {
-      const live = fetcher === fetch;
+      const live = isLiveFetcher(fetcher);
       const key = `${type}:${rssQuery}`;
       const task = () => queryTorrentelaStreams(fetcher, type, meta, season, episode, rssQuery);
       return live ? torrentelaGate(key, task) : task();
     },
     rutor: () => {
-      const live = fetcher === fetch;
+      const live = isLiveFetcher(fetcher);
       const key = `${type}:${imdb}:${rssQuery}`;
       const task = () => queryRutor(fetcher, type, imdb, rssQuery, live);
       return live ? rutorGate(key, task) : task();
     },
     nyaa: () => {
-      const live = fetcher === fetch;
+      const live = isLiveFetcher(fetcher);
       const task = () => queryNyaa(fetcher, rssQuery, live);
       return live ? nyaaGate(rssQuery, task) : task();
     },
     nekobt: () => {
       const key = `${type}:${meta.tvdb_id || meta.moviedb_id || rssQuery}:${season || 0}:${episode || 0}`;
       const task = () => queryNekoBt(fetcher, type, meta, season, episode, rssQuery);
-      return fetcher === fetch ? nekoBtGate(key, task) : task();
+      return isLiveFetcher(fetcher) ? nekoBtGate(key, task) : task();
     },
     animetosho: () => {
       const task = () => queryAnimeTosho(fetcher, rssQuery);
-      return fetcher === fetch ? animeToshoGate(rssQuery, task) : task();
+      return isLiveFetcher(fetcher) ? animeToshoGate(rssQuery, task) : task();
     },
     subsplease: () => {
       const key = `${type}:${meta.name}:${season || 0}:${episode || 0}`;
       const task = () => querySubsPlease(fetcher, type, meta, season, episode);
-      return fetcher === fetch ? subsPleaseGate(key, task) : task();
+      return isLiveFetcher(fetcher) ? subsPleaseGate(key, task) : task();
     },
     tokyotosho: () => {
       const task = () => queryTokyoTosho(fetcher, rssQuery);
-      return fetcher === fetch ? tokyoToshoGate(rssQuery, task) : task();
+      return isLiveFetcher(fetcher) ? tokyoToshoGate(rssQuery, task) : task();
     },
     anirena: () => {
-      const live = fetcher === fetch;
+      const live = isLiveFetcher(fetcher);
       const key = `${type}:${rssQuery}`;
       const task = () => queryAniRenaStreams(fetcher, type, meta, season, episode, rssQuery);
       return live ? aniRenaGate(key, task) : task();
     },
     acgrip: () => {
-      const live = fetcher === fetch;
+      const live = isLiveFetcher(fetcher);
       const key = `${type}:${rssQuery}`;
       const task = () => queryAcgRipStreams(fetcher, type, meta, season, episode, rssQuery);
       return live ? acgRipGate(key, task) : task();
     },
     acgnx: () => {
-      const live = fetcher === fetch;
+      const live = isLiveFetcher(fetcher);
       // Se busca por título limpio: el episodio se valida después con `matches`.
       const searchQ = cleanName || meta.name;
       const key = `${type}:${searchQ}`;
@@ -173,60 +174,60 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
       return live ? acgnxGate(key, task) : task();
     },
     animegarden: () => {
-      const live = fetcher === fetch;
+      const live = isLiveFetcher(fetcher);
       const key = `${type}:${normalize(meta.name)}:${meta.year || ''}:${season || 0}:${episode || 0}`;
       const task = () => queryAnimeGardenStreams(fetcher, type, meta, season, episode);
       return live ? animeGardenGate(key, task) : task();
     },
     tsukihime: () => {
-      const live = fetcher === fetch;
+      const live = isLiveFetcher(fetcher);
       const key = `${type}:${tsukihimeNormalizeTitle(meta.name)}:${meta.year || ''}:${season || 0}:${episode || 0}`;
       const task = () => queryTsukihime(fetcher, type, meta, season, episode, rssQuery);
       return live ? tsukihimeGate(key, task) : task();
     },
     youplex: () => {
-      const live = fetcher === fetch;
+      const live = isLiveFetcher(fetcher);
       const key = `${type}:${normalize(meta.name)}:${meta.year || ''}:${season || 0}:${episode || 0}`;
       const task = () => queryYouplex(fetcher, type, meta, season, episode);
       return live ? youplexGate(key, task) : task();
     },
     torrentby: () => {
-      const live = fetcher === fetch;
+      const live = isLiveFetcher(fetcher);
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : (cleanName || meta.name);
       const key = `${type}:${searchQ}`;
       const task = () => queryTorrentBy(fetcher, searchQ);
       return live ? torrentByGate(key, task) : task();
     },
     torrent9: () => {
-      const live = fetcher === fetch;
+      const live = isLiveFetcher(fetcher);
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
       const key = `${type}:${searchQ}`;
       const task = () => queryTorrent9(fetcher, searchQ);
       return live ? torrent9Gate(key, task) : task();
     },
     uindex: () => {
-      const live = fetcher === fetch;
+      const live = isLiveFetcher(fetcher);
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
       const key = `${type}:${searchQ}`;
       const task = () => queryUindex(fetcher, searchQ);
       return live ? uindexGate(key, task) : task();
     },
     rutrackerru: () => {
-      const live = fetcher === fetch;
+      const live = isLiveFetcher(fetcher);
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : (cleanName || meta.name);
       const key = `${type}:${searchQ}`;
       const task = () => queryRutrackerRu(fetcher, searchQ);
       return live ? rutrackerRuGate(key, task) : task();
     },
     torlock: () => {
-      const live = fetcher === fetch;
+      const live = isLiveFetcher(fetcher);
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
       const key = `${type}:${searchQ}`;
       const task = () => queryTorlock(fetcher, type, searchQ);
       return live ? torlockGate(key, task) : task();
     },
     rargb: () => {
-      const live = fetcher === fetch;
+      const live = isLiveFetcher(fetcher);
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
       const key = `${type}:${searchQ}`;
       const task = () => queryRargb(fetcher, type, searchQ);
@@ -236,7 +237,7 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
       // Solo series: el feed no tiene películas y solo lista episodios recién publicados.
       if (type !== 'series') return [];
       const task = () => queryShowRss(fetcher);
-      return fetcher === fetch ? showRssGate('all', task) : task();
+      return isLiveFetcher(fetcher) ? showRssGate('all', task) : task();
     },
     mejortorrent: () => spanishItems('mejortorrent'),
     dontorrent: () => spanishItems('dontorrent'),
@@ -259,7 +260,7 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
   const results = await Promise.allSettled(requested.filter(isApplicable).map(async p => {
     try {
       const task = providers[p];
-      const gate = fetcher === fetch && basicProviderGates[p];
+      const gate = isLiveFetcher(fetcher) && basicProviderGates[p];
       return await withDeadline(() => gate ? gate(`${type}:${imdb}:${season}:${episode}`, task) : task());
     } catch (error) { report(p, error); throw error; }
   }));

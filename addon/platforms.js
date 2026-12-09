@@ -1,4 +1,6 @@
+import { runtimeFetch } from './compat.js';
 import { fetchUpstream } from './request.js';
+import { budgetMs } from './errors.js';
 const TMDB_BASE = 'https://api.themoviedb.org/3';
 const CACHE_TTL = 15 * 60_000;
 const cache = new Map();
@@ -23,7 +25,7 @@ function credentials(env = process.env) {
   };
 }
 
-async function tmdb(path, fetcher = fetch, env = process.env) {
+async function tmdb(path, fetcher = runtimeFetch, env = process.env) {
   const { apiKey, readToken } = credentials(env);
   if (!apiKey && !readToken) throw new Error('Falta la credencial de TMDb en el servidor');
   const url = new URL(`${TMDB_BASE}${path}`);
@@ -83,7 +85,7 @@ async function cached(key, task) {
   return pending;
 }
 
-export async function getWatchProviders(type, region = DEFAULT_REGION, fetcher = fetch, env = process.env) {
+export async function getWatchProviders(type, region = DEFAULT_REGION, fetcher = runtimeFetch, env = process.env) {
   if (!['movie', 'series'].includes(type) || !isValidRegion(region)) return [];
   const tmdbType = type === 'series' ? 'tv' : 'movie';
   return cached(`providers:${tmdbType}:${region}`, async () => {
@@ -115,7 +117,7 @@ function safeImage(path) {
     : undefined;
 }
 
-export async function platformCatalogs(region = DEFAULT_REGION, fetcher = fetch, env = process.env) {
+export async function platformCatalogs(region = DEFAULT_REGION, fetcher = runtimeFetch, env = process.env) {
   if (!isValidRegion(region)) return [];
   const [movies, series] = await Promise.all([
     getWatchProviders('movie', region, fetcher, env),
@@ -165,7 +167,7 @@ async function mapCatalogItem(item, type, tmdbType, fetcher, env) {
 }
 
 async function ensureCatalogItems(state, type, tmdbType, provider, region, target, fetcher, env) {
-  const deadline = Date.now() + 40_000;
+  const deadline = Date.now() + budgetMs(40_000);
   const lastAllowedPage = state.sequential
     ? 500
     : state.startPage + Math.max(1, Math.ceil(target / TMDB_PAGE_SIZE)) + MAX_LOOKAHEAD_PAGES - 1;
@@ -204,7 +206,7 @@ async function ensureCatalogItems(state, type, tmdbType, provider, region, targe
   }
 }
 
-export async function getPlatformCatalog(type, providerId, region, skip = 0, fetcher = fetch, env = process.env, pageSize = TMDB_PAGE_SIZE) {
+export async function getPlatformCatalog(type, providerId, region, skip = 0, fetcher = runtimeFetch, env = process.env, pageSize = TMDB_PAGE_SIZE) {
   const tmdbType = type === 'series' ? 'tv' : type === 'movie' ? 'movie' : '';
   const provider = Number(providerId);
   const offset = Number(skip);

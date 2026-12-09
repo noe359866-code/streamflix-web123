@@ -1,0 +1,12 @@
+# Contexto de build mínimo para la imagen (Fly, Koyeb Docker, Coolify…).
+.git
+.github
+node_modules
+test
+docs
+scripts
+.vercel
+.env
+.env.*
+*.log
+.DS_Store

@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { handleApiRequest, resolveRequestUrl } from '../addon/http.js';
+import { setRuntimeFetch } from '../addon/compat.js';
 import vercelHandler from '../api/index.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -258,12 +259,11 @@ test('api/index.js atiende health, manifest, catalog, stream y proxy Cinemeta vÃ
 });
 
 test('coalesces 5,000 identical stream requests into one upstream lookup per warm instance', async () => {
-  const originalFetch = globalThis.fetch;
   let upstreamCalls = 0;
-  globalThis.fetch = async () => {
+  const restoreFetch = setRuntimeFetch(async () => {
     upstreamCalls += 1;
     return { ok: false, status: 503, json: async () => ({}), text: async () => '' };
-  };
+  });
 
   try {
     const results = await Promise.all(Array.from({ length: 5_000 }, async () => {
@@ -282,7 +282,7 @@ test('coalesces 5,000 identical stream requests into one upstream lookup per war
     assert.ok(results.every(res => res.json().code === 'SOURCES_UNAVAILABLE'));
     assert.ok(results.every(res => res.headers['cache-control'] === 'no-store'));
   } finally {
-    globalThis.fetch = originalFetch;
+    restoreFetch();
   }
 });
 
@@ -319,12 +319,11 @@ test('HEAD requests for addon, catalog, and manifest avoid upstream lookups', as
 });
 
 test('shares Cinemeta metadata lookups across different addon configurations', async () => {
-  const originalFetch = globalThis.fetch;
   let upstreamCalls = 0;
-  globalThis.fetch = async () => {
+  const restoreFetch = setRuntimeFetch(async () => {
     upstreamCalls += 1;
     return { ok: true, status: 200, json: async () => ({ meta: {} }), text: async () => '' };
-  };
+  });
 
   const makeToken = languages => Buffer.from(JSON.stringify({
     qualities: ['1080p'], languages, sort: 'seeders', limit: 10, region: 'NI'
@@ -345,7 +344,7 @@ test('shares Cinemeta metadata lookups across different addon configurations', a
     assert.ok(responses.every(res => res.status === 503));
     assert.ok(responses.every(res => res.json().code === 'SOURCES_UNAVAILABLE'));
   } finally {
-    globalThis.fetch = originalFetch;
+    restoreFetch();
   }
 });
 

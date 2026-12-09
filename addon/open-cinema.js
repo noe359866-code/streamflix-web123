@@ -1,3 +1,4 @@
+import { isLiveFetcher } from './compat.js';
 import { fetchUpstream } from './request.js';
 import { createRequestGate, normalize, urlWith } from './common.js';
 
@@ -48,7 +49,7 @@ async function locLookup(fetcher, meta) {
 export async function getOpenCinemaStreams(fetcher, type, meta) {
   if (type !== 'movie') return [];
   const task = () => locLookup(fetcher, meta);
-  return fetcher === fetch ? gate(`${meta.name}:${meta.year}`, task) : task();
+  return isLiveFetcher(fetcher) ? gate(`${meta.name}:${meta.year}`, task) : task();
 }
 
 export const OPEN_CINEMA_SOURCES = [

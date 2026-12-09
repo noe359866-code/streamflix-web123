@@ -2,13 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
+  DEFAULT_REMOTE_MARGIN,
   classifyInboundRoute,
   createMemoryStore,
   createRateLimiter,
   createRateLimiterFromEnv,
   createUpstashStore,
   rateLimitKeyForIp,
-  rateLimitsFromEnv
+  rateLimitsFromEnv,
+  remoteMarginFromEnv
 } from '../addon/rate-limit.js';
 import { createAuditLogger, hashIpForAudit } from '../addon/audit.js';
 import { handleApiRequest, resetInboundRateLimiterForTests } from '../addon/http.js';
@@ -114,20 +116,25 @@ test('el store Upstash usa pipeline INCR/GET/PEXPIRE y valida la respuesta', asy
 test('si el store distribuido falla se cae al límite local y se audita una vez por minuto', async () => {
   let now = 0;
   const notices = [];
+  // Margen 0: se consulta Redis en cada petición (en el umbral), así se
+  // comprueba la degradación auditada al contador local.
   const limiter = createRateLimiter({
     store: { async incrementWindow() { throw new Error('sin conexión'); } },
     fallbackStore: createMemoryStore({ now: () => now }),
     now: () => now,
-    limits: { catalog: { limit: 1, windowMs: 60_000 } },
-    onStoreError: error => notices.push(error.name)
+    limits: { catalog: { limit: 2, windowMs: 60_000 } },
+    onStoreError: error => notices.push(error.name),
+    remoteMargin: 0
   });
   assert.equal(limiter.mode, 'distributed');
-  assert.equal((await limiter.consume('203.0.113.30', 'catalog')).allowed, true);
+  for (let i = 0; i < 2; i++) assert.equal((await limiter.consume('203.0.113.30', 'catalog')).allowed, true);
   assert.equal((await limiter.consume('203.0.113.30', 'catalog')).allowed, false);
   assert.equal(notices.length, 1);
+  // Con margen 0 solo la petición que llega al umbral consulta Redis; por eso
+  // hubo un único intento fallido y el resto se resolvió en local.
   const stats = limiter.stats();
-  assert.equal(stats.storeErrors, 2);
-  assert.equal(stats.fallbackUses, 2);
+  assert.equal(stats.storeErrors, 1);
+  assert.equal(stats.fallbackUses, 1);
   assert.equal(stats.denied, 1);
 });
 
@@ -141,6 +148,124 @@ test('la clasificación de rutas separa stream, catálogo, metrics y salud exent
   assert.equal(classifyInboundRoute('/api/cinemeta/catalog/movie/top.json'), 'catalog');
   assert.equal(classifyInboundRoute('/api/metrics'), 'metrics');
   assert.equal(classifyInboundRoute('/api/no-existe'), 'default');
+});
+
+test('tráfico normal no gasta comandos de Redis; el límite distribuido se sigue respetando', async () => {
+  // Simula el Redis compartido de Upstash: INCR actual, GET anterior.
+  const shared = new Map();
+  let commands = 0;
+  const remote = {
+    async incrementWindow(currentKey) {
+      commands += 3; // INCR + GET + PEXPIRE
+      const value = (shared.get(currentKey) || 0) + 1;
+      shared.set(currentKey, value);
+      return { current: value, previous: 0 };
+    }
+  };
+  let now = 1_000;
+  const local = createMemoryStore({ now: () => now });
+  const limiter = createRateLimiter({
+    store: remote,
+    fallbackStore: local,
+    now: () => now,
+    limits: { stream: { limit: 10, windowMs: 60_000 } },
+    remoteMargin: 3
+  });
+  for (let i = 0; i < 6; i++) assert.equal((await limiter.consume('203.0.113.40', 'stream')).allowed, true);
+  assert.equal(commands, 0, 'por debajo del umbral no debe haber comandos');
+  assert.equal(limiter.stats().remoteChecks, 0);
+  // Al acercarse al límite se consulta Redis y se cuentan las peticiones
+  // enviadas (no se duplica el consumo de esta instancia).
+  for (let i = 0; i < 4; i++) assert.equal((await limiter.consume('203.0.113.40', 'stream')).allowed, true);
+  assert.ok(commands > 0);
+  assert.equal((await limiter.consume('203.0.113.40', 'stream')).allowed, false);
+  // El rechazo local no necesita más red.
+  assert.equal((await limiter.consume('203.0.113.40', 'stream')).allowed, false);
+});
+
+test('un cliente en bucle se rechaza en local sin seguir gastando comandos de Redis', async () => {
+  const shared = new Map();
+  let commands = 0;
+  const remote = {
+    async incrementWindow(currentKey) {
+      commands += 3;
+      const value = (shared.get(currentKey) || 0) + 1;
+      shared.set(currentKey, value);
+      return { current: value, previous: 0 };
+    }
+  };
+  const limiter = createRateLimiter({
+    store: remote,
+    fallbackStore: createMemoryStore({}),
+    limits: { stream: { limit: 30, windowMs: 60_000 } },
+    remoteMargin: 10
+  });
+  let allowed = 0;
+  for (let i = 0; i < 200; i++) if ((await limiter.consume('203.0.113.50', 'stream')).allowed) allowed += 1;
+  assert.equal(allowed, 30);
+  // Solo se consultó Redis en la franja cerca del umbral (30 ± 10).
+  assert.equal(limiter.stats().remoteChecks, 11);
+  assert.equal(commands, 33);
+});
+
+test('los comandos remotos dejan de gastarse mientras el cliente está claro por debajo', async () => {
+  const shared = new Map();
+  let commands = 0;
+  const remote = {
+    async incrementWindow(currentKey) {
+      commands += 3;
+      const value = (shared.get(currentKey) || 0) + 1;
+      shared.set(currentKey, value);
+      return { current: value, previous: 0 };
+    }
+  };
+  let now = 0;
+  const limiter = createRateLimiter({
+    store: remote,
+    fallbackStore: createMemoryStore({ now: () => now }),
+    now: () => now,
+    limits: { global: { limit: 240, windowMs: 60_000 }, catalog: { limit: 120, windowMs: 60_000 } },
+    remoteMargin: 10
+  });
+  // Un cliente que carga 50 catálogos por minuto nunca se acerca al umbral.
+  for (let i = 0; i < 50; i++) assert.equal((await limiter.consume('203.0.113.41', ['global', 'catalog'])).allowed, true);
+  assert.equal(commands, 0);
+  // Se mantiene el modo distribuido y las cabeceras informan del límite.
+  assert.equal(limiter.mode, 'distributed');
+  assert.equal(limiter.distributed, true);
+  assert.ok(limiter.remoteMargin >= 0);
+});
+
+test('RATE_LIMIT_REMOTE_MARGIN se valida y define cuándo se consulta Redis', async () => {
+  assert.equal(remoteMarginFromEnv({}), DEFAULT_REMOTE_MARGIN);
+  assert.equal(remoteMarginFromEnv({ RATE_LIMIT_REMOTE_MARGIN: '0' }), 0);
+  assert.equal(remoteMarginFromEnv({ RATE_LIMIT_REMOTE_MARGIN: '25' }), 25);
+  assert.equal(remoteMarginFromEnv({ RATE_LIMIT_REMOTE_MARGIN: '-1' }), DEFAULT_REMOTE_MARGIN);
+  assert.equal(remoteMarginFromEnv({ RATE_LIMIT_REMOTE_MARGIN: 'abc' }), DEFAULT_REMOTE_MARGIN);
+  // Con límite 120 y margen 40 se consulta Redis al llegar a 80 peticiones.
+  let checks = 0;
+  const limiter = createRateLimiter({
+    store: { async incrementWindow() { checks += 1; return { current: 0, previous: 0 }; } },
+    fallbackStore: createMemoryStore({}),
+    limits: { default: { limit: 120, windowMs: 60_000 } },
+    remoteMargin: 40
+  });
+  for (let i = 0; i < 79; i++) await limiter.consume('203.0.113.42', 'default');
+  assert.equal(checks, 0);
+  await limiter.consume('203.0.113.42', 'default');
+  assert.equal(checks, 1);
+  // Con margen 0 solo se consulta al alcanzar el límite local (120).
+  let checksZero = 0;
+  const exact = createRateLimiter({
+    store: { async incrementWindow() { checksZero += 1; return { current: 0, previous: 0 }; } },
+    fallbackStore: createMemoryStore({}),
+    limits: { default: { limit: 2, windowMs: 60_000 } },
+    remoteMargin: 0
+  });
+  await exact.consume('203.0.113.43', 'default');
+  assert.equal(checksZero, 0);
+  await exact.consume('203.0.113.43', 'default');
+  assert.equal(checksZero, 1);
 });
 
 test('los límites se pueden ajustar por entorno con validación', async () => {

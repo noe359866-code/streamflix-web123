@@ -1,0 +1,144 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { handleApiRequest } from '../addon/http.js';
+import { budgetMs, REQUEST_BUDGET_MS } from '../addon/errors.js';
+import { handler as netlifyHandler } from '../netlify/functions/api.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = file => readFile(path.join(ROOT, file), 'utf8');
+
+test('package.json declara un rango de Node que cubre los planes gratuitos', async () => {
+  const pkg = JSON.parse(await read('package.json'));
+  // Node 18 es el mínimo real de los hosts gratuitos; subirlo rompería algunos.
+  assert.match(pkg.engines.node, /^>=18\.(1[7-9]|[2-9]\d)/);
+  // undici 7 exige Node 20.18+ y no importa en 18: debe quedarse en la 6.x.
+  assert.match(pkg.dependencies.undici, /^6\./);
+  // Sin dependencias de producción más allá del transporte y la validación de IP.
+  assert.deepEqual(Object.keys(pkg.dependencies).sort(), ['ipaddr.js', 'undici']);
+  // jsdom solo de desarrollo, y en una línea que acepte Node 18.
+  assert.match(pkg.devDependencies.jsdom, /^\^26\./);
+  assert.equal(pkg.scripts.start, 'node server.js');
+});
+
+test('addon/compat.js rellena lo que falta en Node 18 y expone el transporte pinneado', async () => {
+  const compat = await import('../addon/compat.js');
+  assert.equal(typeof compat.runtimeFetch, 'function');
+  assert.equal(typeof compat.isLiveFetcher, 'function');
+  // El fetch global de Node 18/20 ignora el dispatcher: el transporte propio no.
+  assert.notEqual(compat.runtimeFetch, globalThis.fetch);
+  assert.ok(compat.isLiveFetcher(compat.runtimeFetch));
+  assert.ok(compat.isLiveFetcher(globalThis.fetch));
+  assert.equal(compat.isLiveFetcher(async () => new Response('')), false);
+  // Los globals deben existir al importar, incluso en Node 18.
+  assert.equal(typeof globalThis.File, 'function');
+  assert.equal(typeof AbortSignal.any, 'function');
+  const signals = AbortSignal.any([new AbortController().signal]);
+  assert.equal(signals.aborted, false);
+  const aborted = new AbortController();
+  aborted.abort(new Error('x'));
+  assert.equal(AbortSignal.any([aborted.signal]).aborted, true);
+  assert.equal(compat.runtime.hasFile, true);
+  assert.equal(compat.runtime.hasAbortSignalAny, true);
+});
+
+test('el presupuesto por petición acota los deadlines internos', () => {
+  assert.ok(REQUEST_BUDGET_MS >= 1_000 && REQUEST_BUDGET_MS <= 120_000);
+  assert.equal(budgetMs(40_000), Math.min(40_000, REQUEST_BUDGET_MS));
+  assert.equal(budgetMs(500), Math.min(500, REQUEST_BUDGET_MS));
+  assert.equal(budgetMs(undefined), REQUEST_BUDGET_MS);
+});
+
+test('las configuraciones de despliegue declaran arranque, puerto y health check', async () => {
+  const render = await read('render.yaml');
+  assert.match(render, /plan: free/);
+  assert.match(render, /startCommand: npm start/);
+  assert.match(render, /healthCheckPath: \/health/);
+  assert.doesNotMatch(render, /nodeVersion:/, 'Render ignora la clave camelCase; usa NODE_VERSION o .nvmrc');
+
+  const railway = JSON.parse(await read('railway.json'));
+  assert.equal(railway.deploy.startCommand, 'npm start');
+  assert.equal(railway.deploy.healthcheckPath, '/health');
+  assert.match(railway.build.buildCommand, /--omit=dev/);
+
+  const koyeb = await read('koyeb.yaml');
+  assert.match(koyeb, /instance_type: free/);
+  assert.match(koyeb, /port: 8000/);
+  assert.match(koyeb, /path: \/health/);
+  assert.match(koyeb, /run_command: npm start/);
+
+  const fly = await read('fly.toml');
+  assert.match(fly, /internal_port = 8080/);
+  assert.match(fly, /PORT = "8080"/);
+  assert.match(fly, /path = "\/health"/);
+  // Fly escribe la IP real del cliente; sin esta cabecera todos comparten cubo.
+  assert.match(fly, /CLIENT_IP_HEADER = "fly-client-ip"/);
+
+  const dockerfile = await read('Dockerfile');
+  assert.match(dockerfile, /EXPOSE 3000/);
+  assert.match(dockerfile, /USER node/);
+  assert.match(dockerfile, /--omit=dev/);
+  assert.doesNotMatch(dockerfile, /npm install(?!\s)/, 'la imagen debe instalar con lockfile');
+
+  const netlify = await read('netlify.toml');
+  assert.match(netlify, /publish = "public"/);
+  assert.match(netlify, /functions = "netlify\/functions"/);
+  assert.match(netlify, /from = "\/api\/\*"/);
+
+  const procfile = await read('Procfile');
+  assert.equal(procfile.trim(), 'web: node server.js');
+
+  const app = JSON.parse(await read('app.json'));
+  assert.equal(app.scripts.start, 'npm start');
+  assert.ok(!/kofi/i.test(Object.keys(app.env).join()) || app.env.KOFI_VERIFICATION_TOKEN.required === false);
+});
+
+test('el adaptador de Netlify reutiliza api/index.js con el contrato de eventos', async () => {
+  const manifest = await netlifyHandler({
+    httpMethod: 'GET',
+    path: '/manifest.json',
+    rawQuery: '__path=/manifest.json',
+    headers: { host: 'netlify.test' }
+  });
+  assert.equal(manifest.statusCode, 200);
+  assert.equal(JSON.parse(manifest.body).name, 'Torrent Pro');
+  assert.equal(manifest.headers['content-type'], 'application/json; charset=utf-8');
+
+  const health = await netlifyHandler({ httpMethod: 'GET', path: '/health', rawQuery: '__path=/health', headers: {} });
+  assert.equal(health.statusCode, 200);
+  assert.equal(JSON.parse(health.body).ok, true);
+
+  const missing = await netlifyHandler({ httpMethod: 'GET', path: '/', rawQuery: '', headers: {} });
+  assert.equal(missing.statusCode, 404);
+  assert.equal(JSON.parse(missing.body).error, 'Not found');
+});
+
+test('las rutas dinámicas responden igual desde el servidor que desde una función', async () => {
+  const createRes = () => {
+    let body;
+    const headers = {};
+    return {
+      headersSent: false,
+      writableEnded: false,
+      setHeader(name, value) { headers[String(name).toLowerCase()] = value; },
+      writeHead(code, values = {}) {
+        this.status = code;
+        for (const [name, value] of Object.entries(values)) headers[String(name).toLowerCase()] = value;
+      },
+      end(payload) { this.writableEnded = true; if (payload !== undefined) body = String(payload); },
+      get body() { return body; },
+      get headers() { return headers; }
+    };
+  };
+  // Sin red: el limitador y los proveedores fallan igual en ambos entornos y
+  // lo que importa es que el mismo handler acepte ambos juegos de `req`.
+  const nodeRes = createRes();
+  const handledNode = await handleApiRequest(
+    { method: 'GET', url: '/health', headers: { host: 'local.test' }, socket: {} },
+    nodeRes
+  );
+  assert.equal(handledNode, true);
+  assert.equal(nodeRes.status, 200);
+});

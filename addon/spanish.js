@@ -1,3 +1,4 @@
+import { isLiveFetcher } from './compat.js';
 import { requireArray, collectResults, sourceUnavailable, checkCancellation, requireSearchPage } from './provider-support.js';
 import { getRequestSignal, waitForAbort } from './errors.js';
 import { createDecipheriv, createHash } from 'node:crypto';
@@ -137,7 +138,7 @@ async function loadTitleCandidates(fetcher, imdb, meta) {
     });
     return parseImdbSpanishTitles(html);
   };
-  const parsed = fetcher === fetch
+  const parsed = isLiveFetcher(fetcher)
     ? await akaCache(imdb, 24 * 3_600_000, 30 * 60_000, task).catch(() => null)
     : await task().catch(() => null);
   checkCancellation();
@@ -1192,7 +1193,7 @@ const donTorrentCooldown = new Map();
 export const SPANISH_PROVIDERS = ['mejortorrent', 'dontorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'];
 
 export async function querySpanishDirect(fetcher, { type, imdb, meta, season, episode, providers = SPANISH_PROVIDERS, env = process.env }) {
-  const live = fetcher === fetch;
+  const live = isLiveFetcher(fetcher);
   const acceptedTitles = await loadTitleCandidates(fetcher, imdb, meta);
   if (!acceptedTitles.length) return [];
   const context = { fetcher, live, type, season, episode, meta, acceptedTitles };

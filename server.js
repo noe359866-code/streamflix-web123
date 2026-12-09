@@ -50,7 +50,9 @@ export async function handleRequest(req, res) {
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader?.(name, value);
     const requestId = inboundRequestId(req);
     res.setHeader?.('X-Request-Id', requestId);
-    if (await handleApiRequest(req, res, fetch, { requestId })) return;
+    // Sin `fetch` explícito: `handleApiRequest` usa el transporte pinneado (undici)
+    // para que el `dispatcher` con DNS validado se aplique en cualquier Node.
+    if (await handleApiRequest(req, res, undefined, { requestId })) return;
     if (!['GET', 'HEAD'].includes(req.method || 'GET')) {
       res.writeHead(405, { Allow: 'GET, HEAD', 'Cache-Control': 'no-store' });
       res.end('Method not allowed');

@@ -34,11 +34,19 @@ Consulta la [arquitectura](docs/architecture.md), la [lista de comprobación ant
 - Las respuestas incluyen políticas de contenido, permisos y referente; en Vercel se añade HSTS. El servidor local no fuerza HTTPS: en producción debe estar detrás de TLS. Las imágenes de metadatos se restringen a URLs HTTPS sin credenciales ni direcciones IP o nombres locales evidentes; no se verifica su DNS y pueden seguir conectando con terceros.
 - Por defecto los iframes usan un origen aislado (`sandbox` sin `allow-same-origin`); algunos proveedores o tráileres pueden dejar de funcionar. El modo compatible es opcional y solo se ofrece para URLs HTTPS de otro origen; permite `allow-same-origin` y envía el origen como Referer, con menor privacidad y aislamiento. Es posible abrir un reproductor externo por decisión del usuario, con las precauciones anteriores. La CSP no permite scripts inline; aún permite estilos inline, imágenes HTTPS y frames HTTPS, necesarios para la interfaz actual y proveedores personalizados. No es una garantía contra todas las inyecciones.
 - Si configuras un servicio debrid con tu cuenta, tu clave viaja codificada en el enlace de instalación del addon: trátalo como una contraseña y no lo compartas (quien lo tenga podrá usar tu cuota debrid). El servidor solo la usa para pedir al servicio; nunca aparece en los streams, los diagnósticos ni los logs de auditoría, y cualquier URL de descarga que la contuviera literalmente se descarta. Las respuestas de streams con debrid no se cachean (`no-store`), hay un límite de 30 mejoras por minuto y credencial, y `/configure` no carga analíticas de terceros. Las peticiones salen desde el servidor, así que el servicio ve la IP del servidor y registra en tu cuenta los magnets añadidos o resueltos. Detalle en [docs/debrid.md](docs/debrid.md).
-- El límite de entrada usa por defecto la IP del socket y distingue rutas caras (`stream`: 30/min) de catálogos, métricas y estáticos, con límite global adicional, `Retry-After` calculado y ventana deslizante; en IPv6 agrupa por `/64`. Sin almacén externo es por proceso; definiendo `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` (o `KV_REST_API_*`) los contadores se comparten entre instancias en Redis, con degradación auditada al límite local si Redis falla. `/health` está exento para la monitorización externa, `/api/metrics` solo existe si se define `METRICS_TOKEN`, y los rechazos y fallos del almacén se auditan en JSON sin IPs ni tokens en claro. Detalle, variables y límites de esta protección en [docs/operations.md](docs/operations.md). No confía en `X-Forwarded-For` salvo que el administrador configure `TRUSTED_PROXY_CIDRS` como lista separada por comas de redes CIDR **de proxies bajo su control** (por ejemplo `10.0.0.2/32,2001:db8::1/128`). El proxy debe agregar el origen real al extremo derecho de la cadena y no permitir acceso directo que lo suplante. No uses rangos amplios o redes de clientes como proxies confiables. Configura redes solo después de verificar la topología real; con proxies no configurados, muchos clientes pueden compartir el límite de una IP del proxy. En Vercel u otras plataformas, aplica además límites/WAF en el borde y consulta su documentación para la identidad del cliente: esta configuración no proporciona por sí sola protección global contra abusos.
+- El límite de entrada usa por defecto la IP del socket y distingue rutas caras (`stream`: 30/min) de catálogos, métricas y estáticos, con límite global adicional, `Retry-After` calculado y ventana deslizante; en IPv6 agrupa por `/64`. Sin almacén externo es por proceso; definiendo `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` (o `KV_REST_API_*`) los contadores se comparten entre instancias en Redis, con degradación auditada al límite local si Redis falla. Para no agotar la cuota gratuita de Upstash, cada instancia cuenta primero en memoria y solo consulta Redis cuando un cliente se acerca a su límite (`RATE_LIMIT_REMOTE_MARGIN`, 10 peticiones por defecto): el tráfico normal no gasta comandos y el límite distribuido se sigue respetando. `/health` está exento para la monitorización externa, `/api/metrics` solo existe si se define `METRICS_TOKEN`, y los rechazos y fallos del almacén se auditan en JSON sin IPs ni tokens en claro. Detalle, variables y límites de esta protección en [docs/operations.md](docs/operations.md). No confía en `X-Forwarded-For` salvo que el administrador configure `TRUSTED_PROXY_CIDRS` como lista separada por comas de redes CIDR **de proxies bajo su control** (por ejemplo `10.0.0.2/32,2001:db8::1/128`). El proxy debe agregar el origen real al extremo derecho de la cadena y no permitir acceso directo que lo suplante. No uses rangos amplios o redes de clientes como proxies confiables. Configura redes solo después de verificar la topología real; con proxies no configurados, muchos clientes pueden compartir el límite de una IP del proxy. En Vercel u otras plataformas, aplica además límites/WAF en el borde y consulta su documentación para la identidad del cliente: esta configuración no proporciona por sí sola protección global contra abusos.
+
+## Qué cuesta y qué financia la meta
+
+El proyecto pide 50 USD para el servidor. **Cuánto duran y qué incluyen está
+explicado con cifras medidas** (fuentes consultadas por búsqueda, CPU, tráfico
+y meses por host) en [docs/costes.md](docs/costes.md): 50 USD son ~10 meses de
+un VPS de 5 USD/mes, no hay sueldos ni pago por contenido, no se promete
+disponibilidad y no se puede garantizar la legalidad en todos los países.
 
 ## Ejecutar
 
-Requiere Node.js 22+.
+Requiere Node.js 18.17 o superior (probado en 18, 20 y 22; la app también funciona en el plan free de Render, Railway, Koyeb, Fly.io y Netlify: ver [docs/deploy.md](docs/deploy.md)).
 
 ```bash
 npm ci --ignore-scripts
@@ -52,7 +60,7 @@ Variables de entorno locales: `PORT` (por defecto `3000`) y `HOST` (por defecto 
 
 ## Despliegue en Vercel
 
-El repositorio incluye una configuración técnica de referencia para Vercel en `vercel.json`: la web estática se sirve desde el CDN y las rutas API se enrutan a una función Node.js 22 (`api/index.js`). Revisa la nota de compatibilidad con Vercel antes de alojar allí el backend de búsqueda:
+El repositorio incluye una configuración técnica de referencia para Vercel en `vercel.json`: la web estática se sirve desde el CDN y las rutas API se enrutan a una función Node.js (`api/index.js`, runtime 22 en Vercel). Revisa la nota de compatibilidad con Vercel antes de alojar allí el backend de búsqueda:
 
 - **Web SPA y configurador (`/`, `/configure`, `/:token/configure`, `/css/*`, `/js/*`, `/images/*`)**: se sirven como archivos estáticos desde `public/` en el CDN de Vercel (`outputDirectory: "public"`, `framework: null`).
 - **Addon Stremio (`/manifest.json`, `/:token/manifest.json`, `/catalog/...`, `/stream/...`), proxy Cinemeta (`/api/cinemeta/...`) y `/health`**: se enrutan a `api/index.js` (`maxDuration: 60`), compartiendo `addon/http.js` con el servidor local `server.js`. Las rutas públicas usan `s-maxage` y `stale-while-revalidate` para que el CDN de Vercel pueda reutilizar respuestas; las búsquedas `/stream` sin fallos se cachean 15 minutos cuando encuentran resultados y 1 minuto cuando no encuentran; las respuestas parciales no se cachean. La metadata de Cinemeta se comparte 30 minutos entre distintas configuraciones para el mismo título, las respuestas iguales se coalescen dentro de una instancia caliente y las solicitudes `HEAD` no consultan fuentes externas.
@@ -151,9 +159,16 @@ addon/
   uindex.js           Índice DHT de uindex.org: magnet, tamaño y pares reales en la lista
   ygg.js              Yggtorrent.my: buscador y fichas en francés/multilingüe
 api/
-  index.js            Función serverless de Vercel (Node.js 22 ESM) para rutas dinámicas
-vercel.json           Configuración de despliegue en Vercel (CDN estático + rewrites + headers)
-server.js             Servidor HTTP local sin dependencias (SPA, addon Stremio y proxy Cinemeta)
+  index.js            Función serverless (Vercel; la reutiliza Netlify) para rutas dinámicas
+addon/
+  compat.js           Polyfills de Node 18 (`File`, `AbortSignal.any`) y `runtimeFetch` (fetch de undici)
+vercel.json           Despliegue en Vercel (CDN estático + rewrites + headers)
+netlify/
+  functions/api.js    Adaptador de Netlify Functions sobre api/index.js
+render.yaml, railway.json, koyeb.yaml, fly.toml,
+netlify.toml, Dockerfile, Procfile, app.json
+                      Configuraciones listas para el plan free de cada host (ver docs/deploy.md)
+server.js             Servidor HTTP sin framework (SPA, addon Stremio y proxy Cinemeta)
 ```
 
 ## Agregar un servidor
@@ -173,7 +188,7 @@ StreamFlix no aloja, sube ni distribuye contenido. Es un índice de reproductore
 
 ## Torrent Pro para Stremio
 
-Torrent Pro (`org.streamflix.torrents`, manifiesto `1.9.2`) entrega **torrents con todas las fuentes activadas por defecto**, catálogos por plataforma y región, y puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 22. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Vercel, despliega con `vercel.json` y abre `https://TU-PROYECTO.vercel.app/configure`.
+Torrent Pro (`org.streamflix.torrents`, manifiesto `1.9.2`) entrega **torrents con todas las fuentes activadas por defecto**, catálogos por plataforma y región, y puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Vercel, despliega con `vercel.json` y abre `https://TU-PROYECTO.vercel.app/configure`.
 
 ### Sin selector de proveedores
 
@@ -323,7 +338,7 @@ Pruebas específicas: `node --test test/torrent-requests.test.js test/upstream-t
 
 ### Meta de Ko-fi
 
-El contador opcional de la meta de compra del VPS se alimenta de webhooks y necesita Redis REST y configuración en Vercel y Ko-fi. Es una estimación de pagos nuevos, no una lectura del saldo histórico. Consulta [la guía de activación y conciliación](docs/kofi-goal.md) antes de habilitarlo o enviar pruebas.
+El contador opcional de la meta de compra del VPS se alimenta de webhooks y necesita Redis REST y configuración en Vercel y Ko-fi. Es una estimación de pagos nuevos, no una lectura del saldo histórico. La lectura usa 1 comando (`HMGET`) y se cachea 60 s por instancia; la web la refresca cada 5 min solo con la pestaña visible. Consulta [la guía de activación, coste y conciliación](docs/kofi-goal.md) antes de habilitarlo o enviar pruebas.
 
 ### Música de fondo
 

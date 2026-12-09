@@ -1,3 +1,4 @@
+import { isLiveFetcher } from './compat.js';
 import { fetchUpstream } from './request.js';
 import { createRequestGate, normalize, urlWith } from './common.js';
 
@@ -70,5 +71,5 @@ export async function getDiscoveryMediaStreams(fetcher, type, meta, selected = [
   if (!jobs.length) return [];
   const task = async () => (await Promise.allSettled(jobs.map(job => job()))).flatMap(result => result.status === 'fulfilled' ? result.value : []);
   const key = `${meta.name}:${meta.year}:${selected.filter(p => p === 'nasa' || p === 'europeana').sort().join(',')}:${Boolean(env.EUROPEANA_API_KEY)}`;
-  return fetcher === fetch ? gate(key, task) : task();
+  return isLiveFetcher(fetcher) ? gate(key, task) : task();
 }

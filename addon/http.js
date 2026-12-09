@@ -1,11 +1,12 @@
 import { handleKofiGoal, readKofiGoal } from './kofi-goal.js';
 import { supportTitle } from './support-message.js';
+import { isLiveFetcher, runtimeFetch } from './compat.js';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import ipaddr from 'ipaddr.js';
 import { fetchUpstream } from './request.js';
 import { classifyInboundRoute, getDefaultRateLimiter, resetDefaultRateLimiter } from './rate-limit.js';
 import { getAuditLogger } from './audit.js';
-import { classifyError, getRequestSignal, runWithRequestSignal, validStreamId, waitForAbort, withDeadline } from './errors.js';
+import { budgetMs, classifyError, getRequestSignal, runWithRequestSignal, validStreamId, waitForAbort, withDeadline } from './errors.js';
 import { manifest, getStreams, parseConfig } from './index.js';
 import { DEFAULT_REGION, getPlatformCatalog, platformCatalogs, isValidRegion } from './platforms.js';
 import { cinemetaCatalogs, getCinemetaCatalog, isCinemetaCatalog } from './catalog.js';
@@ -183,6 +184,24 @@ function clientAbortController(req, res) {
   return controller;
 }
 
+/**
+ * Cabecera con la IP real del cliente cuando la plataforma la escribe ella
+ * misma y el proceso no es alcanzable directamente: `fly-client-ip` en
+ * Fly.io, o la que use cualquier otro host. Se configura con
+ * `CLIENT_IP_HEADER=fly-client-ip`; sin ella solo cuenta el socket y
+ * `X-Forwarded-For` de proxies de confianza.
+ */
+export function inboundClientHeader(req, name) {
+  const header = String(name ?? process.env.CLIENT_IP_HEADER ?? '').trim().toLowerCase();
+  if (!/^[a-z0-9-]{1,64}$/.test(header)) return '';
+  // Sin `firstHeader`: una lista de IPs en esta cabecera es sospechosa y se descarta.
+  const raw = req.headers?.[header];
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof value !== 'string' || value.length > 64 || value.includes(',')) return '';
+  if (!value.trim()) return '';
+  try { return ipaddr.process(value.trim()).toString(); } catch { return ''; }
+}
+
 // Solo aceptar X-Forwarded-For desde proxies expresamente configurados.
 // Se recorre la cadena desde el socket hacia el cliente, parando en el primer salto no confiable.
 export function inboundClientAddress(req, trustedCidrs = process.env.TRUSTED_PROXY_CIDRS || '') {
@@ -193,6 +212,11 @@ export function inboundClientAddress(req, trustedCidrs = process.env.TRUSTED_PRO
     try { return ipaddr.parseCIDR(value.trim()); } catch { return null; }
   }).filter(Boolean);
   const trusted = address => address && networks.some(([network, bits]) => address.kind() === network.kind() && address.match(network, bits));
+  // Plataformas que escriben la IP del cliente en una cabecera propia
+  // (p. ej. `fly-client-ip`): se acepta solo si está configurada a mano,
+  // porque una cabecera arbitraria sí puede suplantarse.
+  const platformClient = inboundClientHeader(req);
+  if (platformClient) return platformClient;
   const peer = parseAddress(req.socket?.remoteAddress || '');
   if (!peer) return '';
   let client = peer;
@@ -278,7 +302,7 @@ export function resetInboundRateLimiterForTests() {
   resetDefaultRateLimiter();
 }
 
-export async function handleApiRequest(req, res, fetcher = fetch, options = {}) {
+export async function handleApiRequest(req, res, fetcher = runtimeFetch, options = {}) {
   const requestId = options.requestId || inboundRequestId(req);
   if (!getRequestSignal()) {
     const controller = clientAbortController(req, res);
@@ -378,7 +402,7 @@ export async function handleApiRequest(req, res, fetcher = fetch, options = {}) 
     if (method === 'HEAD') { res.writeHead(200, headers); res.end(); return true; }
     try {
       const data = platformRoute[1]
-        ? { metas: await withDeadline(() => getPlatformCatalog(platformRoute[1], platformRoute[2], region, Number(skipText), fetcher), 40_000) }
+        ? { metas: await withDeadline(() => getPlatformCatalog(platformRoute[1], platformRoute[2], region, Number(skipText), fetcher), budgetMs(40_000)) }
         : { catalogs: await withDeadline(() => platformCatalogs(region, fetcher), 12_000) };
       res.writeHead(200, { ...headers, 'Cache-Control': CATALOG_CACHE_CONTROL });
       res.end(JSON.stringify(data));
@@ -640,7 +664,7 @@ export async function handleApiRequest(req, res, fetcher = fetch, options = {}) 
     // uses the shared module cache so mock responses cannot leak between tests.
     let streamResponse;
     try {
-      streamResponse = fetcher === fetch
+      streamResponse = isLiveFetcher(fetcher)
         ? await waitForAbort(streamResponseCache.get(cacheKey, () => runSharedStreamTask(createStreamResponse)), getRequestSignal())
         : await createStreamResponse();
     } catch (error) {

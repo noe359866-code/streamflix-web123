@@ -43,6 +43,26 @@ export function waitForAbort(promise, signal) {
   });
 }
 
+/**
+ * Tiempo máximo que una petición puede ocupar el proceso antes de que la
+ * plataforma la corte en duro. Los hosts serverless difieren: Vercel Hobby
+ * permite 60 s, Netlify Free 10 s, Render/Railway no lo limitan. La variable
+ * `REQUEST_BUDGET_MS` (1000–120000, defecto 24000) fija el tope; si la
+ * plataforma corta antes, la respuesta se pierde, así que conviene bajarla
+ * en Netlify Free. Ver `docs/deploy.md`.
+ */
+export const REQUEST_BUDGET_MS = (() => {
+  const value = Number(process.env.REQUEST_BUDGET_MS);
+  if (!Number.isFinite(value)) return 24_000;
+  return Math.min(120_000, Math.max(1_000, Math.floor(value)));
+})();
+
+/* Ningún paso interno debe esperar más que el presupuesto total de la petición. */
+export function budgetMs(preferred, ceiling = REQUEST_BUDGET_MS) {
+  const value = Number(preferred);
+  return Number.isFinite(value) && value > 0 ? Math.min(value, ceiling) : ceiling;
+}
+
 /* Acota la espera y cancela transporte/colas; consume también rechazos tardíos. */
 export async function withDeadline(task, timeoutMs = 12_000) {
   const parent = getRequestSignal();
@@ -50,7 +70,7 @@ export async function withDeadline(task, timeoutMs = 12_000) {
   const controller = new AbortController();
   const cancel = () => controller.abort(parent.reason);
   parent?.addEventListener('abort', cancel, { once: true });
-  const timer = setTimeout(() => controller.abort(new AddonError('UPSTREAM_TIMEOUT', 'La fuente tardó demasiado en responder.', 504)), timeoutMs);
+  const timer = setTimeout(() => controller.abort(new AddonError('UPSTREAM_TIMEOUT', 'La fuente tardó demasiado en responder.', 504)), budgetMs(timeoutMs));
   try {
     return await requestScope.run(controller.signal, () => waitForAbort(Promise.resolve().then(() => {
       controller.signal.throwIfAborted();

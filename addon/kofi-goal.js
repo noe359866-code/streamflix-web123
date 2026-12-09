@@ -1,3 +1,4 @@
+import { runtimeFetch } from './compat.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 // El total y la deduplicación se actualizan en la misma operación atómica.
@@ -13,12 +14,14 @@ elseif ARGV[2] == 'count' then
   redis.call('HINCRBY', KEYS[1], 'cents', ARGV[3])
 end
 return 'ok'`;
-export const READ_GOAL_LUA = `
-redis.call('HSETNX', KEYS[1], 'cents', '0')
-redis.call('HSETNX', KEYS[1], 'review', '0')
-return redis.call('HMGET', KEYS[1], 'cents', 'review')`;
+// Lectura de solo lectura: HMGET es 1 comando facturable. La versión anterior
+// ejecutaba un EVAL con HSETNX x2 + HMGET (4 comandos) en cada lectura, y la
+// web la pide periódicamente en cada visita.
 const MAX_BODY = 16 * 1024;
 const TARGET_CENTS = 5000;
+const GOAL_KEY = 'streamflix:kofi:vps:goal';
+const READ_CACHE_TTL_MS = 60_000;
+const MAX_CACHE_ENTRIES = 8;
 
 function config(env) {
   if (env.KOFI_GOAL_ENABLED !== '1' || !env.KOFI_VERIFICATION_TOKEN) return null;
@@ -44,17 +47,52 @@ async function redis(cfg, command, fetcher) {
   if (result.error || !Object.hasOwn(result, 'result')) throw new Error('Store unavailable');
   return result.result;
 }
+
+// Caché por instancia (los contenedores serverless son de un solo proceso):
+// varias peticiones seguidas comparten una sola lectura de Redis. No se
+// conserva el valor del CDN ni de otros procesos; el webhook sigue siendo la
+// fuente de verdad y no se cachean datos personales.
+const readCache = new Map(); // clave -> { value, expiresAt }
+
+function cacheKey(env) {
+  // La clave no contiene el token: solo se usa para aislar configuraciones.
+  return `${env.UPSTASH_REDIS_REST_URL || env.KV_REST_API_URL || ''}|${env.UPSTASH_REDIS_REST_TOKEN || env.KV_REST_API_TOKEN ? 'token' : ''}`;
+}
+
+function remember(key, value, at = Date.now()) {
+  for (const [entryKey, entry] of readCache) {
+    if (entry.expiresAt <= at) readCache.delete(entryKey);
+  }
+  readCache.delete(key);
+  readCache.set(key, { value, expiresAt: at + READ_CACHE_TTL_MS });
+  while (readCache.size > MAX_CACHE_ENTRIES) readCache.delete(readCache.keys().next().value);
+}
+
+export function clearKofiGoalCache() {
+  readCache.clear();
+}
+
 // Comparte la misma validación entre la API pública y el aviso del addon.
-export async function readKofiGoal({ env = process.env, fetcher = fetch } = {}) {
+export async function readKofiGoal({ env = process.env, fetcher = runtimeFetch, now = Date.now } = {}) {
   const cfg = config(env);
   if (!cfg) throw new Error('Not configured');
-  const data = await redis(cfg, ['EVAL', READ_GOAL_LUA, '1', 'streamflix:kofi:vps:goal'], fetcher);
-  if (!Array.isArray(data) || !/^\d+$/.test(String(data[0])) || !['0', '1'].includes(String(data[1]))) throw new Error('Invalid data');
-  if (String(data[1]) === '1') throw new Error('Needs review');
-  const cents = Number(data[0]);
-  if (!Number.isSafeInteger(cents)) throw new Error('Invalid data');
-  return { amountCents: cents, targetCents: TARGET_CENTS, currency: 'USD', estimated: true };
+  const key = cacheKey(env);
+  const cached = readCache.get(key);
+  if (cached && cached.expiresAt > now()) return { ...cached.value };
+  // HMGET (1 comando). Los campos pueden faltar en una base nueva; el webhook
+  // los crea con HSETNX antes de contar, así que un nulo equivale a cero.
+  const data = await redis(cfg, ['HMGET', GOAL_KEY, 'cents', 'review'], fetcher);
+  if (!Array.isArray(data) || data.length < 2) throw new Error('Invalid data');
+  const centsText = data[0] === null || data[0] === undefined ? '0' : String(data[0]);
+  const reviewText = data[1] === null || data[1] === undefined ? '0' : String(data[1]);
+  if (!/^\d+$/.test(centsText) || !['0', '1'].includes(reviewText)) throw new Error('Invalid data');
+  const value = { amountCents: Number(centsText), targetCents: TARGET_CENTS, currency: 'USD', estimated: true };
+  if (!Number.isSafeInteger(value.amountCents)) throw new Error('Invalid data');
+  if (reviewText === '1') throw new Error('Needs review');
+  remember(key, value, now());
+  return { ...value };
 }
+
 async function readBody(req) {
   // Vercel puede entregar el cuerpo ya interpretado; Node local lo entrega como stream.
   if (req.body !== undefined) {
@@ -87,7 +125,7 @@ function reply(res, status, data, extra = {}) {
   res.end(JSON.stringify(data));
 }
 
-export async function handleKofiGoal(req, res, pathname, { env = process.env, fetcher = fetch } = {}) {
+export async function handleKofiGoal(req, res, pathname, { env = process.env, fetcher = runtimeFetch, now = Date.now } = {}) {
   if (pathname !== '/api/kofi/webhook' && pathname !== '/api/kofi/goal') return false;
   const isWebhook = pathname.endsWith('/webhook');
   const expectedMethod = isWebhook ? 'POST' : 'GET';
@@ -96,8 +134,10 @@ export async function handleKofiGoal(req, res, pathname, { env = process.env, fe
   if (!cfg) { reply(res, 503, { error: 'Not configured' }); return true; }
   if (!isWebhook) {
     try {
-      const data = await readKofiGoal({ env, fetcher });
-      reply(res, 200, data, { 'Cache-Control': 'public, max-age=0, s-maxage=60, stale-while-revalidate=60' });
+      const data = await readKofiGoal({ env, fetcher, now });
+      // La caché por instancia ya limita las lecturas; el CDN solo sirve una
+      // copia como máximo 2 minutos (antes 1) para no multiplicar comandos.
+      reply(res, 200, data, { 'Cache-Control': 'public, max-age=0, s-maxage=120, stale-while-revalidate=60' });
     } catch (error) { reply(res, 503, { error: error?.message === 'Needs review' ? 'Needs review' : 'Goal unavailable' }); }
     return true;
   }
@@ -124,8 +164,11 @@ export async function handleKofiGoal(req, res, pathname, { env = process.env, fe
     else cents = 0;
   }
   try {
-    const result = await redis(cfg, ['EVAL', APPLY_EVENT_LUA, '2', 'streamflix:kofi:vps:goal', 'streamflix:kofi:vps:events', id, action, String(cents)], fetcher);
+    const result = await redis(cfg, ['EVAL', APPLY_EVENT_LUA, '2', GOAL_KEY, 'streamflix:kofi:vps:events', id, action, String(cents)], fetcher);
     if (result !== 'ok' && result !== 'duplicate') throw new Error('Invalid store response');
+    // Tras un pago nuevo, la siguiente lectura debe reflejarlo. Un duplicado
+    // no cambia el total, así que conserva la caché y no provoca otra lectura.
+    if (result === 'ok') clearKofiGoalCache();
     reply(res, 200, { ok: true });
   } catch { reply(res, 503, { error: 'Store unavailable' }); }
   return true;

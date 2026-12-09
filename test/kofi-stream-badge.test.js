@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleApiRequest } from '../addon/http.js';
-import { READ_GOAL_LUA } from '../addon/kofi-goal.js';
+import { clearKofiGoalCache } from '../addon/kofi-goal.js';
 import { supportLanguage, supportTitle } from '../addon/support-message.js';
 
 const ENV = { KOFI_GOAL_ENABLED: '1', KOFI_VERIFICATION_TOKEN: 'test-only', UPSTASH_REDIS_REST_URL: 'https://redis.example', UPSTASH_REDIS_REST_TOKEN: 'test-redis' };
@@ -14,7 +14,10 @@ test('el primer resultado conserva los streams y muestra solo porcentajes verifi
     const url = String(input);
     if (url.startsWith('https://redis.example')) {
       redisCalls++;
-      assert.equal(JSON.parse(opts.body)[1], READ_GOAL_LUA);
+      // Lectura de solo lectura: HMGET (1 comando), nunca una escritura.
+      const command = JSON.parse(opts.body);
+      assert.equal(command[0], 'HMGET');
+      assert.equal(command[1], 'streamflix:kofi:vps:goal');
       if (goal === null) throw new Error('offline');
       return Response.json({ result: goal });
     }
@@ -23,6 +26,9 @@ test('el primer resultado conserva los streams y muestra solo porcentajes verifi
     return Response.json({ hits: [], results: [], torrents: [], data: [], response: [] });
   };
   async function request(region = 'NI') {
+    // La lectura de la meta se cachea 60 s por instancia; aquí cada caso
+    // simula una donación nueva, así que se invalida como haría el webhook.
+    clearKofiGoalCache();
     const encoded = Buffer.from(JSON.stringify({ region, qualities: ['1080p'], languages: ['latino'], languageVersion: 2, sort: 'seeders', limit: 5 })).toString('base64url');
     const res = { writeHead(status, headers) { this.status = status; this.headers = headers; }, end(body) { this.body = body; } };
     await handleApiRequest({ url: `/${encoded}/stream/movie/tt1234567.json`, method: 'GET', headers: { host: 'example.test' } }, res, fetcher);

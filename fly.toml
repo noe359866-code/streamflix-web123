@@ -1,0 +1,37 @@
+# Fly.io (plan free con límites de cuenta). Despliegue:
+#   fly launch --no-deploy --copy-config   (usa este archivo)
+#   fly deploy
+#
+# La app escucha en 0.0.0.0:${PORT}; Fly inyecta PORT y publica el 8080
+# interno. `internal_port` debe coincidir con PORT (8080 aquí).
+# Fly escribe la IP real del cliente en `fly-client-ip`; al no haber acceso
+# directo al contenedor, se puede confiar en ella con CLIENT_IP_HEADER.
+app = "streamflix-torrent-pro"
+primary_region = "mia"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  NODE_ENV = "production"
+  PORT = "8080"
+  CLIENT_IP_HEADER = "fly-client-ip"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ["app"]
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "20s"
+    method = "GET"
+    path = "/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
