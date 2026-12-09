@@ -105,6 +105,12 @@ Detalle del limitador y del coste en Redis en
 [docs/operations.md](operations.md); la meta de Ko-fi en
 [docs/kofi-goal.md](kofi-goal.md).
 
+## Tráfico y coste
+
+Cada búsqueda de Stremio cuesta ~170 KB de descarga de fuentes y ~50 ms de CPU
+(medido con los fixtures). Qué implica para las cuotas gratuitas y cuántos
+meses alcanzan 50 USD: [docs/costes.md](costes.md).
+
 ## Comprobaciones antes de publicar
 
 ```bash

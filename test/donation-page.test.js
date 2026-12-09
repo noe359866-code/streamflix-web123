@@ -48,6 +48,28 @@ test('un error o respuesta inválida oculta las cifras en lugar de mostrar cero'
   dom.window.close();
 });
 
+test('la página explica el coste real, la duración de la meta y lo que no incluye', async () => {
+  const dom = new JSDOM(html, { url: 'https://example.com/donation', runScripts: 'outside-only' });
+  const doc = dom.window.document;
+  const text = doc.body.textContent.replace(/\s+/g, ' ');
+  // Cifras medidas, no promesas: fuentes por búsqueda, CPU y duración en un VPS.
+  assert.match(text, /~60 fuentes/);
+  assert.match(text, /~50 ms/);
+  assert.match(text, /~10 meses/);
+  // Honestidad explícita: lo que no se financia y lo que no se promete.
+  assert.match(text, /No pagamos contenido ni licencias/);
+  assert.match(text, /No hay sueldos/);
+  assert.match(text, /Disponibilidad/);
+  assert.match(text, /60 USD\/año/);
+  assert.match(text, /Legalidad en todos los países/);
+  assert.match(text, /Vercel/);
+  // Enlace a la explicación técnica, sin romper la CSP (target+rel).
+  const link = doc.querySelector('.transparency-note a[href$="docs/costes.md"]');
+  assert.ok(link);
+  assert.equal(link.getAttribute('rel'), 'noopener noreferrer');
+  dom.window.close();
+});
+
 test('la ruta /donation funciona en el servidor y está reescrita en Vercel', async () => {
   const server = http.createServer(handleRequest);
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));

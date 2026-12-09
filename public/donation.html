@@ -31,7 +31,7 @@
           <div><span class="overline">NUESTRA META</span><h2 id="goal-title">Un hogar para StreamFlix</h2></div>
           <span class="goal-icon" aria-hidden="true">♡</span>
         </div>
-        <p class="card-description">Una meta de 50 USD para comprar el servidor y futuras mejoras.</p>
+        <p class="card-description">Una meta de 50 USD para comprar el servidor y futuras mejoras. Abajo explicamos, con cifras medidas en este proyecto, cuánto dura ese dinero y qué no incluye.</p>
         <div class="progress-summary">
           <div><span class="metric-label">RECAUDADO ESTIMADO</span><div class="amount" data-amount>—</div></div>
           <div class="percent-wrap"><span data-percent>—</span><small>completado</small></div>
@@ -60,6 +60,46 @@
         <section class="note"><span aria-hidden="true">ⓘ</span><p><strong>Transparencia ante todo</strong><br>El progreso es una estimación de pagos recibidos desde la activación, no el saldo oficial de Ko-fi. Puede diferir por reembolsos, pagos no recibidos o ajustes.</p></section>
       </aside>
     </div>
+    <section class="transparency" aria-labelledby="costes-title">
+      <span class="overline">SIN HUMO</span>
+      <h2 id="costes-title">Qué cuestan 50 USD y cuánto duran</h2>
+      <p class="transparency-intro">Cada vez que pides una película o un episodio desde Stremio, el servidor consulta decenas de fuentes públicas, descarga sus fichas y te devuelve los enlaces. Eso tiene un coste real. Estas son las cifras que hemos medido en este proyecto, no una estimación de folleto.</p>
+
+      <div class="facts">
+        <div class="fact"><span class="fact-label">UNA BÚSQUEDA EN FRÍO</span><strong>~60 fuentes</strong><small>y unos 170 KB de descarga de media (película ~506 KB, episodio ~166 KB)</small></div>
+        <div class="fact"><span class="fact-label">CPU POR BÚSQUEDA</span><strong>~50 ms</strong><small>tiempo de proceso medido; el vídeo no pasa por el servidor</small></div>
+        <div class="fact"><span class="fact-label">VPS DE 5 USD/MES</span><strong>~10 meses</strong><small>50 USD duran unos 10 meses; 12 si el servidor cuesta 4,16 USD/mes</small></div>
+        <div class="fact"><span class="fact-label">PLANES GRATUITOS</span><strong>0 USD</strong><small>no gastan la meta: se agota la cuota del host, no el dinero</small></div>
+      </div>
+
+      <div class="two-col">
+        <div>
+          <h3>Qué financiamos</h3>
+          <ul>
+            <li>El servidor (VPS de ~5 USD/mes o un plan gratuito).</li>
+            <li>El dominio y, si hace falta, el almacén del contador.</li>
+            <li>Tiempo para mantener las fuentes y arreglar extracciones.</li>
+          </ul>
+          <h3>Qué no financiamos</h3>
+          <ul>
+            <li><strong>No pagamos contenido ni licencias.</strong> No compramos películas ni pagamos plataformas.</li>
+            <li><strong>No hay sueldos.</strong> Nadie cobra por esto.</li>
+            <li><strong>No hay anuncios</strong> ni venta de datos.</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Lo que no podemos prometer</h3>
+          <ul>
+            <li><strong>Disponibilidad.</strong> Un plan gratuito puede dormirse o caerse, y sus condiciones pueden cambiar.</li>
+            <li><strong>Que 50 USD duren un año.</strong> Un VPS de 5 USD/mes son 60 USD/año: la meta cubre el primer año con holgura o dos justos.</li>
+            <li><strong>Legalidad en todos los países.</strong> Consultamos sitios de terceros; cada uno tiene sus términos. Eres responsable de lo que descargas y compartes.</li>
+            <li><strong>Que un host lo tolere.</strong> Algunos, como Vercel, clasifican los <em>scrapers</em> como uso no permitido en sus planes gratuitos.</li>
+          </ul>
+        </div>
+      </div>
+
+      <p class="fine-print transparency-note">Si el dinero no llega, el servicio sigue funcionando como pueda en planes gratuitos, con sus límites de peticiones y sus caídas. No prometemos más de lo que podemos cumplir. Puedes ver el detalle técnico y cómo repetir las mediciones en <a href="https://github.com/noe359866-code/streamflix-web123/blob/main/docs/costes.md" target="_blank" rel="noopener noreferrer">docs/costes.md</a>.</p>
+    </section>
     <p class="closing">Gracias por ser parte de esta historia. <span>♥</span></p>
   </main>
   <footer>STREAMFLIX <span>·</span> HECHO PARA LA COMUNIDAD</footer>
