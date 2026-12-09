@@ -298,9 +298,9 @@ test('el servidor local también limita los estáticos con 429', async t => {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   const origin = `http://127.0.0.1:${server.address().port}`;
-  const first = await fetch(`${origin}/css/styles.css`);
+  const first = await fetch(`${origin}/js/vercel-status.js`);
   assert.equal(first.status, 200);
-  const second = await fetch(`${origin}/css/styles.css`);
+  const second = await fetch(`${origin}/js/vercel-status.js`);
   assert.equal(second.status, 429);
   assert.ok(Number(second.headers.get('retry-after')) >= 1);
   assert.equal(second.headers.get('ratelimit-limit'), '1');
