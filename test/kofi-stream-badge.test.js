@@ -31,7 +31,7 @@ test('el primer resultado conserva los streams y muestra solo porcentajes verifi
   }
   try {
     let res = await request();
-    assert.match(res.json.streams[0].title, /Meta VPS: 0% \(estimado\)/);
+    assert.match(res.json.streams[0].title, /Compra del VPS: 0% \(estimado\)/);
     assert.equal(res.json.streams[0].externalUrl, 'https://ko-fi.com/torrentpro');
     const torrents = res.json.streams.slice(1);
     assert.ok(torrents.some(item => item.infoHash === 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'));
@@ -52,7 +52,7 @@ test('el primer resultado conserva los streams y muestra solo porcentajes verifi
     }
     goal = ['1250', '0'];
     res = await request('US');
-    assert.equal(res.json.streams[0].title, '☕ Support us on Ko-fi\nVPS goal: 25% (estimated)');
+    assert.equal(res.json.streams[0].title, '☕ Support us on Ko-fi\nVPS purchase: 25% (estimated)');
     assert.deepEqual(res.json.streams.slice(1), torrents);
     goal = ['1250', '1'];
     res = await request('BR');
@@ -71,9 +71,9 @@ test('idioma del sello se aproxima por región, con respaldo inglés y formato r
   for (const [region, lang] of [['NI', 'es'], ['MX', 'es'], ['US', 'en'], ['BR', 'pt'], ['FR', 'fr'], ['DE', 'de'], ['JP', 'ja'], ['CA', 'en'], ['ZZ', 'en'], ['NP', 'en']]) {
     assert.equal(supportLanguage(region), lang, region);
   }
-  assert.equal(supportTitle('NI', 0), '☕ Apóyanos en Ko-fi\nMeta VPS: 0% (estimado)');
-  assert.equal(supportTitle('FR', 25.5), '☕ Soutenez-nous sur Ko-fi\nObjectif VPS: 25,5% (estimé)');
-  assert.equal(supportTitle('US', 25.5), '☕ Support us on Ko-fi\nVPS goal: 25.5% (estimated)');
+  assert.equal(supportTitle('NI', 0), '☕ Apóyanos en Ko-fi\nCompra del VPS: 0% (estimado)');
+  assert.equal(supportTitle('FR', 25.5), '☕ Soutenez-nous sur Ko-fi\nAchat du VPS: 25,5% (estimé)');
+  assert.equal(supportTitle('US', 25.5), '☕ Support us on Ko-fi\nVPS purchase: 25.5% (estimated)');
   assert.equal(supportTitle('NI'), '☕ Apóyanos en Ko-fi');
   assert.equal(supportTitle('US', -1), '☕ Support us on Ko-fi');
   assert.match(supportTitle('US', 150), /100%/);
