@@ -44,6 +44,17 @@ async function redis(cfg, command, fetcher) {
   if (result.error || !Object.hasOwn(result, 'result')) throw new Error('Store unavailable');
   return result.result;
 }
+// Comparte la misma validación entre la API pública y el aviso del addon.
+export async function readKofiGoal({ env = process.env, fetcher = fetch } = {}) {
+  const cfg = config(env);
+  if (!cfg) throw new Error('Not configured');
+  const data = await redis(cfg, ['EVAL', READ_GOAL_LUA, '1', 'streamflix:kofi:vps:goal'], fetcher);
+  if (!Array.isArray(data) || !/^\d+$/.test(String(data[0])) || !['0', '1'].includes(String(data[1]))) throw new Error('Invalid data');
+  if (String(data[1]) === '1') throw new Error('Needs review');
+  const cents = Number(data[0]);
+  if (!Number.isSafeInteger(cents)) throw new Error('Invalid data');
+  return { amountCents: cents, targetCents: TARGET_CENTS, currency: 'USD', estimated: true };
+}
 async function readBody(req) {
   // Vercel puede entregar el cuerpo ya interpretado; Node local lo entrega como stream.
   if (req.body !== undefined) {
@@ -85,14 +96,9 @@ export async function handleKofiGoal(req, res, pathname, { env = process.env, fe
   if (!cfg) { reply(res, 503, { error: 'Not configured' }); return true; }
   if (!isWebhook) {
     try {
-      const data = await redis(cfg, ['EVAL', READ_GOAL_LUA, '1', 'streamflix:kofi:vps:goal'], fetcher);
-      if (!Array.isArray(data) || !/^\d+$/.test(String(data[0])) || !['0', '1'].includes(String(data[1]))) throw new Error('Invalid data');
-      // Al detectar monedas o tipos no soportados, no se publica un total engañoso.
-      if (String(data[1]) === '1') { reply(res, 503, { error: 'Needs review' }); return true; }
-      const cents = Number(data[0]);
-      if (!Number.isSafeInteger(cents)) throw new Error('Invalid data');
-      reply(res, 200, { amountCents: cents, targetCents: TARGET_CENTS, currency: 'USD', estimated: true }, { 'Cache-Control': 'public, max-age=0, s-maxage=60, stale-while-revalidate=60' });
-    } catch { reply(res, 503, { error: 'Goal unavailable' }); }
+      const data = await readKofiGoal({ env, fetcher });
+      reply(res, 200, data, { 'Cache-Control': 'public, max-age=0, s-maxage=60, stale-while-revalidate=60' });
+    } catch (error) { reply(res, 503, { error: error?.message === 'Needs review' ? 'Needs review' : 'Goal unavailable' }); }
     return true;
   }
   if (!/^application\/x-www-form-urlencoded(?:\s*;|\s*$)/i.test(String(req.headers?.['content-type'] || ''))) {

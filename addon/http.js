@@ -1,4 +1,5 @@
-import { handleKofiGoal } from './kofi-goal.js';
+import { handleKofiGoal, readKofiGoal } from './kofi-goal.js';
+import { supportTitle } from './support-message.js';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import ipaddr from 'ipaddr.js';
 import { fetchUpstream } from './request.js';
@@ -18,6 +19,7 @@ const MANIFEST_CACHE_CONTROL = 'public, max-age=60, s-maxage=300, stale-while-re
 const CINEMETA_PROXY_CACHE_CONTROL = 'public, max-age=60, s-maxage=300, stale-while-revalidate=900';
 const STREAM_CACHE_CONTROL = 'public, max-age=0, s-maxage=900, stale-while-revalidate=900';
 const EMPTY_STREAM_CACHE_CONTROL = 'public, max-age=0, s-maxage=60, stale-while-revalidate=120';
+const GOAL_STREAM_CACHE_CONTROL = 'public, max-age=0, s-maxage=60';
 const STREAM_CACHE_TTL_MS = 15 * 60_000;
 const EMPTY_STREAM_CACHE_TTL_MS = 60_000;
 
@@ -619,7 +621,7 @@ export async function handleApiRequest(req, res, fetcher = fetch, options = {}) 
       }
       const body = JSON.stringify({
         streams: streams.length
-          ? [{ name: 'Torrent Pro', title: '☕ Apóyanos en Ko-fi', externalUrl: 'https://ko-fi.com/torrentpro' }, ...streams]
+          ? [{ name: 'Torrent Pro', title: supportTitle(config?.region ?? 'NI'), externalUrl: 'https://ko-fi.com/torrentpro' }, ...streams]
           : streams
       });
       const hasResults = streams.length > 0;
@@ -645,8 +647,28 @@ export async function handleApiRequest(req, res, fetcher = fetch, options = {}) 
       throw error;
     }
     if (getRequestSignal()?.aborted) return true;
-    res.writeHead(streamResponse.status || 200, { ...headers, 'Cache-Control': streamResponse.cacheControl, ...(streamResponse.status ? { 'Retry-After': '15' } : {}) });
-    res.end(method === 'HEAD' ? undefined : streamResponse.body);
+    // La lista de torrents sigue cacheada independientemente; el aviso de la meta
+    // se incorpora al final para no conservar el porcentaje 15 minutos en memoria.
+    let body = streamResponse.body;
+    let cacheControl = streamResponse.cacheControl;
+    if (!streamResponse.status && process.env.KOFI_GOAL_ENABLED === '1') {
+      const result = JSON.parse(body);
+      if (result.streams.length) {
+        try {
+          const goal = await readKofiGoal({ fetcher });
+          const percent = Math.min(100, goal.amountCents / goal.targetCents * 100);
+          result.streams[0].title = supportTitle(config?.region ?? 'NI', percent);
+          body = JSON.stringify(result);
+          if (cacheControl !== 'no-store') cacheControl = GOAL_STREAM_CACHE_CONTROL;
+        } catch {
+          // Si falla la lectura o necesita revisión, conserva el aviso sin cifra.
+          cacheControl = 'no-store';
+        }
+      }
+    }
+    if (getRequestSignal()?.aborted) return true;
+    res.writeHead(streamResponse.status || 200, { ...headers, 'Cache-Control': cacheControl, ...(streamResponse.status ? { 'Retry-After': '15' } : {}) });
+    res.end(method === 'HEAD' ? undefined : body);
     return true;
   }
 

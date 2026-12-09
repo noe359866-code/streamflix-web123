@@ -1,0 +1,63 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { JSDOM } from 'jsdom';
+import http from 'node:http';
+import { handleRequest } from '../server.js';
+
+const html = await readFile(new URL('../public/donation.html', import.meta.url), 'utf8');
+const script = await readFile(new URL('../public/js/donation.js', import.meta.url), 'utf8');
+const tick = () => new Promise(resolve => setTimeout(resolve, 15));
+
+test('la página muestra cero real, calcula el progreso y no inventa un ranking', async () => {
+  const dom = new JSDOM(html, { url: 'https://example.com/donation', runScripts: 'outside-only', pretendToBeVisual: true });
+  let data = { amountCents: 0, targetCents: 5000, currency: 'USD', estimated: true };
+  dom.window.fetch = async () => ({ ok: true, json: async () => data });
+  dom.window.eval(script);
+  await tick();
+  const doc = dom.window.document;
+  assert.equal(doc.querySelector('[data-amount]').textContent, '$0.00');
+  assert.equal(doc.querySelector('[data-percent]').textContent, '0%');
+  assert.equal(doc.querySelector('[data-remaining]').textContent, '$50.00');
+  assert.equal(doc.querySelector('[data-progress]').hidden, false);
+  assert.match(doc.querySelector('.empty-rank').textContent, /no está disponible/);
+  data = { ...data, amountCents: 6000 };
+  doc.dispatchEvent(new dom.window.Event('visibilitychange'));
+  await tick();
+  assert.equal(doc.querySelector('[data-amount]').textContent, '$60.00');
+  assert.equal(doc.querySelector('[data-percent]').textContent, '100%');
+  assert.equal(doc.querySelector('[data-remaining]').textContent, '$0.00');
+  assert.equal(doc.querySelector('[data-progress]').value, 5000);
+  dom.window.close();
+});
+
+test('un error o respuesta inválida oculta las cifras en lugar de mostrar cero', async () => {
+  const dom = new JSDOM(html, { url: 'https://example.com/donation', runScripts: 'outside-only', pretendToBeVisual: true });
+  dom.window.fetch = async () => ({ ok: false });
+  dom.window.eval(script);
+  await tick();
+  const doc = dom.window.document;
+  assert.equal(doc.querySelector('[data-amount]').textContent, '—');
+  assert.equal(doc.querySelector('[data-percent]').textContent, '—');
+  assert.equal(doc.querySelector('[data-progress]').hidden, true);
+  assert.match(doc.querySelector('[data-progress-status]').textContent, /no disponible/);
+  dom.window.fetch = async () => ({ ok: true, json: async () => ({ amountCents: 0, targetCents: 5000, currency: 'USD' }) });
+  doc.dispatchEvent(new dom.window.Event('visibilitychange'));
+  await tick();
+  assert.equal(doc.querySelector('[data-amount]').textContent, '—');
+  dom.window.close();
+});
+
+test('la ruta /donation funciona en el servidor y está reescrita en Vercel', async () => {
+  const server = http.createServer(handleRequest);
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    for (const path of ['/donation', '/donation/']) {
+      const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`);
+      assert.equal(response.status, 200);
+      assert.match(await response.text(), /Un hogar para StreamFlix/);
+    }
+    const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
+    for (const path of ['/donation', '/donation/']) assert.ok(config.rewrites.some(rule => rule.source === path && rule.destination === '/donation.html'));
+  } finally { await new Promise(resolve => server.close(resolve)); }
+});

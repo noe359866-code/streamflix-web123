@@ -23,7 +23,7 @@ test('aviso de apoyo es visible antes de elegir plataforma y enlaza a Ko-fi', ()
 test('aviso de inicio no depende de que el catálogo tenga resultados', () => {
   assert.match(home, /emptyHTML\([^\n]+\) \+ supportNoticeHTML/);
   assert.match(home, /\$\{supportNoticeHTML\}/);
-  assert.match(home, /https:\/\/ko-fi\.com\/torrentpro/);
+  assert.match(home, /href="\/donation"/);
   assert.doesNotMatch(home, /3h 43m|3h 43m \/ 4h/);
 });
 

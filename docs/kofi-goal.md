@@ -20,3 +20,13 @@ El sitio puede mostrar una estimación de la meta de **50 USD**, partiendo de 0 
 - La suma y el registro del evento se ejecutan atómicamente en Redis. Las claves `streamflix:kofi:vps:goal` y `streamflix:kofi:vps:events` no caducan. Usa una base separada para pruebas y conserva una copia de seguridad.
 
 Para conciliar una diferencia o una alerta, pausa la entrada de pagos y la entrega de webhooks, compara con Ko-fi y ajusta de forma segura en Redis el campo `cents` del hash `streamflix:kofi:vps:goal` al total real en centavos; cambia `review` a `0` solo tras verificarlo. Conserva el hash de eventos para evitar duplicados y reanuda la entrega; revisa también posibles eventos pendientes o perdidos. No hay una interfaz de administración incluida. Si se cambia la meta, el objetivo fijo y el contador deben revisarse antes de volver a activarlo.
+
+## Página de apoyo
+
+`/donation` presenta la meta y el porcentaje a partir del mismo endpoint estimado. Consulta el estado al abrirla, al volver a la pestaña y aproximadamente cada dos minutos mientras está visible (la caché puede añadir retraso). Solo muestra 0 % cuando la API confirma cero; si no está configurada o falla muestra que el progreso no está disponible. No es una sincronización en tiempo real con Ko-fi. La sección de top donadores es informativa y todavía no contiene un ranking: el webhook actual no guarda identidades ni importes por donante. No se pueden reconstruir donantes anteriores a partir del total.
+
+## Sello de apoyo en el addon
+
+Cuando hay resultados de reproducción, el primer resultado es el aviso de Ko-fi y muestra el porcentaje **estimado** si la meta está configurada y disponible. El porcentaje se limita a 100 %. Si falta configuración, Redis falla o hay una alerta de revisión, se conserva el aviso sin porcentaje y no se alteran los resultados de reproducción. Si no hay streams, no se añade el aviso. La lista de streams sigue cacheándose por separado; la respuesta pública con porcentaje puede quedar en la caché del CDN hasta 60 segundos, y cada cliente de Stremio puede aplicar su propia caché. La apariencia y apertura de enlaces externos dependen del cliente.
+
+El texto del sello se traduce según un idioma habitual de la región elegida en el enlace de configuración del addon, usando los datos regionales de `Intl`. Se ofrecen traducciones para varios idiomas y se usa inglés cuando no hay una traducción disponible. Es una aproximación: los países pueden tener varios idiomas y el selector de idioma de la página o los filtros de audio no determinan el idioma del sello. Sin región configurada se usa Nicaragua y español. Para cambiar de región hay que generar e instalar el nuevo enlace; la caché del cliente puede retrasar el cambio.

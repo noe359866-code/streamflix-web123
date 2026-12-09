@@ -43,7 +43,7 @@ const supportNoticeHTML = `
         <progress max="5000" value="0" aria-label="Progreso estimado de la meta"></progress>
       </div>
     </div>
-    <a class="support-notice__button" href="https://ko-fi.com/torrentpro" target="_blank" rel="noopener noreferrer">Ver la meta y apoyar <span aria-hidden="true">↗</span></a>
+    <a class="support-notice__button" href="/donation">Ver progreso y apoyar <span aria-hidden="true">↗</span></a>
   </aside>`;
 
 export async function renderHome(context) {
