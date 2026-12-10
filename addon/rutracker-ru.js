@@ -1,10 +1,26 @@
-import { fetchUpstream } from './request.js';
-// rutracker.ru: tracker ruso sin registro con magnets en la lista de resultados. Solo habla HTTP
-// (no hay HTTPS en el dominio), la búsqueda es `GET /tracker.php?f[]=-1&nm=<texto>&o=10&s=2&tm=-1`
-// y cada fila trae magnet `btih`, tamaño y pares reales. Nunca se pide `dl.php` ni `viewtopic.php`.
-import { PUBLIC_TRACKERS, hashOf, htmlText, magnetUri, parseSize, sanitizeTrackers } from './common.js';
+import { assertCompleteResponse, fetchUpstream, isMissingTlsTransportError } from './request.js';
+import { checkCancellation } from './provider-support.js';
+import { budgetMs } from './errors.js';
+import { isAntiBotChallenge } from './providers/support.js';
+// rutracker.ru: tracker ruso sin registro con magnets en la lista de resultados. Se intenta primero
+// HTTPS con validación estricta. El puerto 443 del origen puede responder en texto plano (error de
+// protocolo TLS, no de certificado): solo en ese caso y con `RUTRACKER_RU_REQUIRE_HTTPS=0` se prueba
+// HTTP. Nunca se degrada ante certificado inválido, timeout, 403/429/5xx ni reto anti-bot.
+// Búsqueda: `GET /tracker.php?f[]=-1&nm=<texto>&o=10&s=2&tm=-1`. Nunca se pide `dl.php` ni `viewtopic.php`.
+import { PUBLIC_TRACKERS, hashOf, htmlText, magnetUri, parseCount, parseSize, sanitizeTrackers } from './common.js';
 
-export const RUTRACKER_RU_BASE = 'http://rutracker.ru';
+export const RUTRACKER_RU_BASE = 'https://rutracker.ru';
+const HTTP_BASE = 'http://rutracker.ru';
+function rutrackerBases(env = process.env) {
+  const raw = String(env.RUTRACKER_RU_BASE_URL || '').trim();
+  if (raw) {
+    try {
+      const url = new URL(raw);
+      if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash) return [url.origin];
+    } catch { /* valor inválido: usar origen conocido */ }
+  }
+  return String(env.RUTRACKER_RU_REQUIRE_HTTPS ?? '1') === '0' ? [RUTRACKER_RU_BASE, HTTP_BASE] : [RUTRACKER_RU_BASE];
+}
 const USER_AGENT = 'StreamFlix/1.0 (Torrent Pro Stremio addon)';
 const MAX_ITEMS = 75;
 
@@ -70,9 +86,9 @@ export function parseRutrackerRuHtml(html) {
     const name = episode ? `${rawName} ${episode}` : rawName;
     if (!rawName || name.length > 190) continue;
     const sizeCell = row.match(/<u>([^<]*(?:GB|GiB|MB|MiB|МБ|ГБ|КБ|ТБ)[^<]*)<\/u>/i)?.[1];
-    const seedersCell = row.match(/<td\b[^>]*class=["'][^"']*\bseedmed\b[^"']*["'][^>]*>[\s\S]*?<b>([\d\s]+)<\/b>/i)?.[1];
+    const seedersCell = row.match(/<td\b[^>]*class=["'][^"']*\bseedmed\b[^"']*["'][^>]*>[\s\S]*?<b>([\d\s.,]+)<\/b>/i)?.[1];
     const size = parseRutrackerRuSize(htmlText(sizeCell || ''));
-    const seeders = Number.parseInt(String(seedersCell || '').replace(/[^\d]/g, ''), 10);
+    const seeders = seedersCell !== undefined ? parseCount(htmlText(seedersCell)) : undefined;
     let trackers = [];
     try { trackers = new URL(magnet).searchParams.getAll('tr'); } catch { /* magnet sin trackers */ }
     const language = languageTag(name);
@@ -83,7 +99,7 @@ export function parseRutrackerRuHtml(html) {
       hash,
       magnet: magnetUri(hash, name, sanitizeTrackers([...trackers, ...PUBLIC_TRACKERS])),
       ...(size > 0 ? { size } : {}),
-      ...(Number.isFinite(seeders) ? { seeders } : {}),
+      ...(seeders !== undefined ? { seeders } : {}),
       ...(language ? { languages: language } : {})
     });
     if (items.length >= MAX_ITEMS) break;
@@ -91,17 +107,31 @@ export function parseRutrackerRuHtml(html) {
   return items;
 }
 
-export async function queryRutrackerRu(fetcher, query) {
+export async function queryRutrackerRu(fetcher, query, env = process.env) {
   const search = String(query || '').replace(/\bS(\d{1,2})E(\d{1,3})\b/gi, 'сезон $1 сери $2').replace(/\s+/g, ' ').trim().slice(0, 120);
   if (!search) return [];
-  const url = `${RUTRACKER_RU_BASE}/tracker.php?f%5B%5D=-1&nm=${encodeURIComponent(search)}&o=10&s=2&tm=-1`;
-  const response = await fetchUpstream(fetcher, url, {
-    signal: AbortSignal.timeout(8000),
-    headers: { Accept: 'text/html, */*;q=0.8', 'User-Agent': USER_AGENT }
-  });
-  if (!response.ok) throw new Error(`rutracker.ru HTTP ${response.status}`);
-  const html = await response.text();
-  if (typeof html !== 'string' || html.length > 2_000_000) throw new SyntaxError('HTML inválido');
-  if (!/rutracker\.ru/i.test(html)) throw new Error('HTML inválido');
-  return parseRutrackerRuHtml(html);
+  const bases = rutrackerBases(env);
+  let lastError;
+  for (const [index, base] of bases.entries()) {
+    const url = `${base}/tracker.php?f%5B%5D=-1&nm=${encodeURIComponent(search)}&o=10&s=2&tm=-1`;
+    try {
+      const response = await fetchUpstream(fetcher, url, {
+        redirect: 'error',
+        signal: AbortSignal.timeout(Math.max(1, budgetMs(8000))),
+        headers: { Accept: 'text/html, */*;q=0.8', 'User-Agent': USER_AGENT }
+      });
+      assertCompleteResponse(response, 'rutracker.ru');
+      const html = await response.text();
+      if (typeof html !== 'string' || html.length > 2_000_000) throw new SyntaxError('HTML inválido');
+      if (!/rutracker\.ru/i.test(html) || isAntiBotChallenge(html)) throw new SyntaxError('HTML inválido');
+      checkCancellation();
+      return parseRutrackerRuHtml(html);
+    } catch (error) {
+      lastError = error;
+      const mayTryPlainHttp = index + 1 < bases.length && base.startsWith('https:') && bases[index + 1].startsWith('http:');
+      // Solo un error de transporte («no habla TLS»), jamás un fallo de verificación de certificado.
+      if (!mayTryPlainHttp || !isMissingTlsTransportError(error)) throw error;
+    }
+  }
+  throw lastError;
 }

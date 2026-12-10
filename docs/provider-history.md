@@ -113,3 +113,15 @@ La sonda pública sin cookies, proxy ni evasión (`web-candidates.yml`, [ejecuci
 
 Los dominios y la disponibilidad cambian con frecuencia; si un servidor deja de cargar, se puede probar otro desde el reproductor.
 
+
+#### DMHY, 52BT y Torrentsome aprobados el 10 de diciembre de 2026 — integrados (47.º–49.º)
+
+A petición expresa del usuario («nos sirve») se integran `https://share.dmhy.org/topics/rss/rss.xml` (adaptador `dmhy`, 47.º), `https://torrentsome276.com/` (`torrentsome`, 48.º) y `https://7e1o9rbz.529075.xyz/` (**52BT**, `bt52`, 49.º).
+
+| Fuente | Contrato usado | Comprobación del 10-12-2026 |
+| --- | --- | --- |
+| **DMHY / 動漫花園** | `GET /topics/rss/rss.xml?keyword=<título>&sort_id=2&team_id=0&order=date-desc`; magnet de `<enclosure url>`, tamaño de `length` o `File size : …`. Solo animación (`sort_id=2`, nunca `31` packs), sin fichas ni `.torrent`. | El RSS responde con items reales (`zh-cn`, títulos `[Grupo] 中文 / Romaji - NN`, enlaces `http://share.dmhy.org/topics/view/…`). `curl` directo desde el sandbox corta TLS; el formato de `<enclosure>` se contrastó con `Nahuimi/rss2pan` (`src/rss_site/dmhy.rs`). |
+| **Torrentsome / 토렌트썸** | `GET /search/index?keywords=<texto>&search_type=0&order=time&page=1` → `div.topic-item`; hasta **4** fichas `/v/<id>` mismo origen con `magnet:` + `Info Hash`, `<h1 class="text-base">` y `Total Size`. | Buscador y ficha `/v/312468` (`Striking Rescue`, `Info Hash: 24f17fd0…a15b`, `Total Size: 4.6GB`, magnet directo y `.smi` aparte) leídos en vivo. La búsqueda devuelve ruido parcial (`Cave.Rescue.2022…`), por eso se filtra antes de abrir fichas. Los números grandes del listado (`2,097`) son **visitas**, no seeders. El dominio numérico rota (`tzip.top`) → `TORRENTSOME_BASE_URL`. |
+| **52BT** | `GET /search-<slug>-1-2-1.html?lang=en` (cat. `1` Film & TV, orden `created`) → `article.resource-card` con `/hash/<40hex>`, `Added：` y `Size：`; magnet construido localmente, sin fichas. | **Bloqueo externo:** `7e1o9rbz.529075.xyz`, `is290ll2.529075.xyz` y `kpjcy8rw.529075.xyz` devolvieron **HTTP 500** en las sondas con `/search-<q>-1-2-1.html?lang=en` (las definiciones mantenidas anotan `Internal Server Error` y posible reto FlareSolverr). Ruta y selectores contrastados con definiciones públicas (`52bt.yml`). El subdominio rota semanalmente en `529075.xyz`/`529076.xyz` (direcciones en `https://www.52btbt.icu/`) → `BT52_BASE_URL` / `BT52_BASE_URLS`. No se integra FlareSolverr ni evasión: el 500 queda aislado como fallo de esa fuente. |
+
+Reglas comunes: solo HTTPS (un override `http://` desactiva el origen), `seeders: undefined` en las tres (no se copia el `seeders: 1` fijo de Jackett), CHT/CHS/简繁 → `[Sub Chinese]` y KORSUB/`[자막]`/`.smi` → `[Sub Korean]` (subtítulos, nunca audio); audio chino/coreano solo ante marca explícita de doblaje o categoría doméstica coreana. Pruebas herméticas en `test/cjk-providers.test.js` y contratos de ruta en `test/torrent-requests.test.js`.

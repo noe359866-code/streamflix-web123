@@ -52,7 +52,7 @@ test('torlock consulta la sección de series y solo abre las fichas más sembrad
   const streams = await getStreams('series', 'tt123:2:1', fetcher, {
     providers: ['torlock'], qualities: ['1080p'], languages: ['ingles', 'unknown'], sort: 'seeders', limit: 10
   });
-  assert.equal(calls.filter(call => call.hostname === 'www.torlock.com').length, 3, 'lista + 2 fichas');
+  assert.equal(calls.filter(call => call.hostname === 'www.torlock.com').length, 2, 'lista + solo la ficha del S02E01');
   assert.deepEqual(streams.map(item => item.infoHash), [hash], 'solo el S02E01, no el episodio vecino');
   assert.match(streams[0].title, /Torlock/);
   assert.match(streams[0].title, /👤 761/);
@@ -85,6 +85,6 @@ test('torlock prioriza la ficha del episodio pedido antes de abrir 12', async ()
   const streams = await getStreams('series', 'tt123:2:6', fetcher, {
     providers: ['torlock'], qualities: ['1080p'], languages: ['ingles', 'unknown'], sort: 'seeders', limit: 10
   });
-  assert.equal(calls.filter(call => call.hostname === 'www.torlock.com').length, 9, 'lista + 8 fichas');
+  assert.equal(calls.filter(call => call.hostname === 'www.torlock.com').length, 2, 'lista + solo la ficha del S02E06');
   assert.deepEqual(streams.map(item => item.infoHash), ['6666666666666666666666666666666666666666']);
 });

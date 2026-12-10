@@ -27,8 +27,22 @@ export function classifyError(error) {
 }
 
 // El contexto llega a las consultas anidadas sin sustituir la identidad del fetcher.
+// Conserva la señal y el vencimiento absoluto de la petición: las etapas encadenadas
+// comparten un mismo presupuesto en vez de reiniciarlo en cada `withDeadline`.
 const requestScope = new AsyncLocalStorage();
-export const getRequestSignal = () => requestScope.getStore();
+const asContext = value => {
+  if (!value) return null;
+  return typeof value === 'object' && 'signal' in value
+    ? { signal: value.signal ?? null, deadlineAt: Number.isFinite(value.deadlineAt) ? value.deadlineAt : null }
+    : { signal: value, deadlineAt: null };
+};
+export const getRequestContext = () => asContext(requestScope.getStore());
+export const getRequestSignal = () => getRequestContext()?.signal;
+
+export function remainingRequestMs() {
+  const deadlineAt = getRequestContext()?.deadlineAt;
+  return Number.isFinite(deadlineAt) ? deadlineAt - Date.now() : Infinity;
+}
 
 export function waitForAbort(promise, signal) {
   if (!signal) return Promise.resolve(promise);
@@ -51,28 +65,48 @@ export function waitForAbort(promise, signal) {
  * plataforma corta antes, la respuesta se pierde, así que conviene bajarla
  * en Netlify Free. Ver `docs/deploy.md`.
  */
-export const REQUEST_BUDGET_MS = (() => {
-  const value = Number(process.env.REQUEST_BUDGET_MS);
-  if (!Number.isFinite(value)) return 24_000;
-  return Math.min(120_000, Math.max(1_000, Math.floor(value)));
-})();
-
-/* Ningún paso interno debe esperar más que el presupuesto total de la petición. */
-export function budgetMs(preferred, ceiling = REQUEST_BUDGET_MS) {
-  const value = Number(preferred);
-  return Number.isFinite(value) && value > 0 ? Math.min(value, ceiling) : ceiling;
+export function defaultRequestBudgetMs(env = process.env) {
+  const raw = env.REQUEST_BUDGET_MS;
+  if (raw !== undefined && String(raw).trim() !== '') {
+    const value = Number(raw);
+    if (Number.isFinite(value)) return Math.min(120_000, Math.max(1_000, Math.floor(value)));
+  }
+  // Netlify Free corta la función a los 10 s: mejor devolver un error limpio
+  // antes del corte salvo que el operador fije otro valor (p. ej. plan de 26 s).
+  return String(env.NETLIFY || '').toLowerCase() === 'true' ? 9_000 : 24_000;
 }
+
+export const REQUEST_BUDGET_MS = defaultRequestBudgetMs();
+
+/* Ningún paso interno debe esperar más que el presupuesto total restante de la petición. */
+export function budgetMs(preferred, ceiling = REQUEST_BUDGET_MS) {
+  const capValue = Number(ceiling);
+  const cap = Number.isFinite(capValue) && capValue > 0 ? capValue : REQUEST_BUDGET_MS;
+  const value = Number(preferred);
+  let ms = Number.isFinite(value) && value > 0 ? Math.min(value, cap) : cap;
+  const remaining = remainingRequestMs();
+  if (Number.isFinite(remaining)) ms = Math.min(ms, Math.max(0, Math.ceil(remaining)));
+  return ms;
+}
+
+const timeoutError = () => new AddonError('UPSTREAM_TIMEOUT', 'La fuente tardó demasiado en responder.', 504);
 
 /* Acota la espera y cancela transporte/colas; consume también rechazos tardíos. */
 export async function withDeadline(task, timeoutMs = 12_000) {
-  const parent = getRequestSignal();
+  const context = getRequestContext();
+  const parent = context?.signal;
   parent?.throwIfAborted();
+  const ms = budgetMs(timeoutMs);
+  if (ms <= 0) throw timeoutError();
+  const startedAt = Date.now();
+  const parentDeadline = context?.deadlineAt;
+  const deadlineAt = Number.isFinite(parentDeadline) ? Math.min(parentDeadline, startedAt + ms) : startedAt + ms;
   const controller = new AbortController();
-  const cancel = () => controller.abort(parent.reason);
+  const cancel = () => controller.abort(parent.reason?.name === 'TimeoutError' ? timeoutError() : parent.reason);
   parent?.addEventListener('abort', cancel, { once: true });
-  const timer = setTimeout(() => controller.abort(new AddonError('UPSTREAM_TIMEOUT', 'La fuente tardó demasiado en responder.', 504)), budgetMs(timeoutMs));
+  const timer = setTimeout(() => controller.abort(timeoutError()), ms);
   try {
-    return await requestScope.run(controller.signal, () => waitForAbort(Promise.resolve().then(() => {
+    return await requestScope.run({ signal: controller.signal, deadlineAt }, () => waitForAbort(Promise.resolve().then(() => {
       controller.signal.throwIfAborted();
       return task(controller.signal);
     }), controller.signal));
@@ -92,5 +126,19 @@ export function validStreamId(type, id) {
 }
 
 export function runWithRequestSignal(signal, fn) {
-  return requestScope.run(signal, fn);
+  // Una señal suelta anidada conserva el vencimiento de la petición envolvente;
+  // si trae uno propio más corto, manda el más estricto de los dos.
+  const parentDeadline = requestScope.getStore()?.deadlineAt;
+  if (signal && typeof signal === 'object' && 'signal' in signal) {
+    const ownDeadline = Number.isFinite(signal.deadlineAt) ? signal.deadlineAt : null;
+    const hasParent = Number.isFinite(parentDeadline);
+    const deadlineAt = ownDeadline !== null && hasParent ? Math.min(ownDeadline, parentDeadline) : (ownDeadline ?? (hasParent ? parentDeadline : null));
+    return requestScope.run({ signal: signal.signal ?? null, deadlineAt }, fn);
+  }
+  return requestScope.run({ signal: signal || null, deadlineAt: Number.isFinite(parentDeadline) ? parentDeadline : null }, fn);
+}
+
+/** Ámbito explícito: usado por la tarea compartida para no heredar el plazo de un solo cliente. */
+export function runWithRequestContext(context, fn) {
+  return requestScope.run(asContext(context), fn);
 }

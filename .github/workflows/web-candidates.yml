@@ -31,7 +31,7 @@ jobs:
       - name: Comprobar integración de Internet Archive
         continue-on-error: true
         run: node scripts/archive-smoke.js
-      - name: Comprobar búsqueda de Yggtorrent.my
+      - name: Comprobar búsqueda de Yggtorrent
         run: node scripts/ygg-smoke.js
   public-provider-probe:
     name: Comprobar proveedores públicos sin evasión

@@ -146,6 +146,8 @@ test('la clasificación de rutas separa stream, catálogo, metrics y salud exent
   assert.equal(classifyInboundRoute('/abc123/manifest.json'), 'catalog');
   assert.equal(classifyInboundRoute('/api/platforms/movie/8'), 'catalog');
   assert.equal(classifyInboundRoute('/api/cinemeta/catalog/movie/top.json'), 'catalog');
+  assert.equal(classifyInboundRoute('/api/torrent-search'), 'stream');
+  assert.equal(classifyInboundRoute('/api/torrent-search/titles'), 'catalog');
   assert.equal(classifyInboundRoute('/api/metrics'), 'metrics');
   assert.equal(classifyInboundRoute('/api/no-existe'), 'default');
 });

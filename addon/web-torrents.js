@@ -1,0 +1,608 @@
+import { getStreams } from './index.js';
+import { defaults, serverConfig, serverProviders } from './config.js';
+import { isLiveFetcher } from './compat.js';
+import { PUBLIC_TRACKERS, comparableTitle, createRequestGate, hashOf, magnetUri, normalize } from './common.js';
+import { AddonError, budgetMs, classifyError, getRequestSignal, waitForAbort, withDeadline } from './errors.js';
+import { cinemetaMetaGate } from './provider-gates.js';
+import { checkCancellation } from './provider-support.js';
+import { hasTmdbCredentials, requestTmdb } from './platforms.js';
+import { assertCompleteResponse, fetchUpstream } from './request.js';
+
+// Buscador de la web principal (`/`): identifica la obra SOLO por nombre, ID TMDb
+// e ID IMDb (sin token de Stremio, sin debrid y sin parámetros de proveedores) y
+// reutiliza `getStreams` con los filtros estrictos de título/año/episodio del addon.
+// Archive/LOC/NASA/Europeana entregan archivos directos, no torrents: no se invocan aquí.
+const CINEMETA_BASE = 'https://v3-cinemeta.strem.io';
+const NON_TORRENT_PROVIDERS = new Set(['archive', 'loc', 'nasa', 'europeana']);
+const MAX_TMDb_ID = 2_147_483_647;
+const MAX_NAME = 120;
+const MAX_SUGGESTIONS = 8;
+const MAX_TORRENTS = 50;
+const STREAM_CACHE_CONTROL = 'public, max-age=0, s-maxage=900, stale-while-revalidate=900';
+const EMPTY_CACHE_CONTROL = 'public, max-age=0, s-maxage=60, stale-while-revalidate=120';
+const TITLES_CACHE_CONTROL = 'public, max-age=60, s-maxage=300, stale-while-revalidate=900';
+const STREAM_CACHE_TTL_MS = 15 * 60_000;
+const EMPTY_CACHE_TTL_MS = 60_000;
+const LEADING_ARTICLE = /^(?:the|a|an|el|la|los|las|lo)\s+/;
+
+const catalogSearchGate = createRequestGate({ propagateErrors: true, ttlMs: 10 * 60_000, emptyTtlMs: 60_000, minIntervalMs: 250, maxEntries: 400 });
+const tmdbLookupGate = createRequestGate({ propagateErrors: true, ttlMs: 30 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 300, maxEntries: 400 });
+
+class WebSearchError extends AddonError {
+  constructor(code, message, status = 400, extra = null) {
+    super(code, message, status);
+    if (extra && typeof extra === 'object') this.extra = extra;
+  }
+}
+
+const cleanSpace = value => String(value || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+export function parseImdbInput(raw) {
+  const value = String(raw || '').trim();
+  if (!value) return null;
+  if (value.length > 220) throw new WebSearchError('INVALID_IMDB_ID', 'El ID de IMDb es demasiado largo.', 400, { field: 'imdb' });
+  const direct = value.match(/^tt(\d{1,14})$/i);
+  if (direct) return `tt${direct[1]}`;
+  const link = value.match(/^https?:\/\/(?:www\.)?imdb\.com\/title\/(tt\d{1,14})(?:[/?#][^\s]*)?$/i);
+  if (link) return link[1].toLowerCase();
+  throw new WebSearchError('INVALID_IMDB_ID', 'Usa un ID de IMDb como tt0133093 o su enlace imdb.com/title/tt…', 400, { field: 'imdb' });
+}
+
+export function parseTmdbInput(raw) {
+  const value = String(raw || '').trim();
+  if (!value) return null;
+  if (value.length > 220) throw new WebSearchError('INVALID_TMDB_ID', 'El ID de TMDb es demasiado largo.', 400, { field: 'tmdb' });
+  let digits = '';
+  let hint = null;
+  const prefixed = value.match(/^(?:(movie|tv|series)[:\s/]+)?(\d{1,10})$/i);
+  if (prefixed) {
+    hint = prefixed[1] ? (prefixed[1].toLowerCase() === 'movie' ? 'movie' : 'series') : null;
+    digits = prefixed[2];
+  } else {
+    const link = value.match(/^https?:\/\/(?:www\.)?themoviedb\.org\/(movie|tv)\/(\d{1,10})(?:[-/?#][^\s]*)?$/i);
+    if (!link) throw new WebSearchError('INVALID_TMDB_ID', 'Usa un ID numérico de TMDb (p. ej. 603) o su enlace themoviedb.org/movie/… o /tv/…', 400, { field: 'tmdb' });
+    hint = link[1].toLowerCase() === 'movie' ? 'movie' : 'series';
+    digits = link[2];
+  }
+  const id = Number(digits);
+  if (!Number.isSafeInteger(id) || id < 1 || id > MAX_TMDb_ID) {
+    throw new WebSearchError('INVALID_TMDB_ID', 'El ID de TMDb debe ser un entero positivo válido.', 400, { field: 'tmdb' });
+  }
+  return { id, hint };
+}
+
+function positivePart(raw, fallback, field) {
+  if (raw === null || raw === undefined || String(raw).trim() === '') return fallback;
+  const text = String(raw).trim();
+  if (!/^\d{1,3}$/.test(text)) {
+    throw new WebSearchError('INVALID_EPISODE', 'Temporada y episodio deben ser enteros entre 1 y 999.', 400, { field });
+  }
+  const n = Number(text);
+  if (n < 1 || n > 999) throw new WebSearchError('INVALID_EPISODE', 'Temporada y episodio deben ser enteros entre 1 y 999.', 400, { field });
+  return n;
+}
+
+export function splitNameYear(raw) {
+  const name = cleanSpace(raw);
+  const match = name.match(/^(.*?)\s*\(?\b((?:19|20)\d{2})\b\)?$/);
+  if (match && match[1].trim()) return { title: match[1].trim(), year: Number(match[2]) };
+  return { title: name, year: null };
+}
+
+function withoutArticle(value) {
+  return comparableTitle(value).replace(LEADING_ARTICLE, '').trim();
+}
+
+// «Matrix» y «The Matrix» son el mismo título; «Dune» y «Dune: Part Two» nunca lo son.
+export function sameWorkTitle(a, b) {
+  const left = comparableTitle(a);
+  const right = comparableTitle(b);
+  if (!left || !right) return false;
+  return left === right || (withoutArticle(a) !== '' && withoutArticle(a) === withoutArticle(b));
+}
+
+export function parseWebSearchParams(params) {
+  const rawName = params.get('name') ?? params.get('q') ?? '';
+  if (String(rawName).length > 240) throw new WebSearchError('INVALID_NAME', 'El nombre es demasiado largo.', 400, { field: 'name' });
+  const { title: name, year: nameYear } = splitNameYear(rawName);
+  if (name.length > MAX_NAME) throw new WebSearchError('INVALID_NAME', `El nombre no puede superar ${MAX_NAME} caracteres.`, 400, { field: 'name' });
+  const imdbId = parseImdbInput(params.get('imdb'));
+  const tmdb = parseTmdbInput(params.get('tmdb'));
+  if (!name && !imdbId && !tmdb) {
+    throw new WebSearchError('MISSING_QUERY', 'Indica el nombre, el ID de TMDb o el ID de IMDb.', 400, { field: 'name' });
+  }
+  if (name && !comparableTitle(name)) {
+    throw new WebSearchError('INVALID_NAME', 'El nombre no contiene letras ni números válidos.', 400, { field: 'name' });
+  }
+  const rawType = (params.get('type') || '').trim().toLowerCase();
+  if (rawType && !['movie', 'series', 'auto'].includes(rawType)) {
+    throw new WebSearchError('INVALID_TYPE', 'El tipo debe ser movie o series.', 400, { field: 'type' });
+  }
+  if (tmdb?.hint && rawType && rawType !== 'auto' && rawType !== tmdb.hint) {
+    throw new WebSearchError('TYPE_MISMATCH', 'El enlace de TMDb y el tipo elegido no coinciden.', 400, { field: 'type' });
+  }
+  const type = rawType || tmdb?.hint || (imdbId ? 'auto' : 'movie');
+  const hasSeason = params.has('season') && String(params.get('season')).trim() !== '';
+  const hasEpisode = params.has('episode') && String(params.get('episode')).trim() !== '';
+  const season = positivePart(params.get('season'), 1, 'season');
+  const episode = positivePart(params.get('episode'), 1, 'episode');
+  if (type === 'movie' && (hasSeason || hasEpisode)) {
+    throw new WebSearchError('INVALID_EPISODE', 'Temporada y episodio solo aplican a series.', 400, { field: hasSeason ? 'season' : 'episode' });
+  }
+  return { name, nameYear, imdbId, tmdbId: tmdb?.id ?? null, tmdbHint: tmdb?.hint ?? null, type, season, episode };
+}
+
+function safeTmdbId(value) {
+  if (value === null || value === undefined || value === '' || typeof value === 'boolean') return null;
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n >= 1 && n <= MAX_TMDb_ID ? n : null;
+}
+
+function safeYear(meta) {
+  const raw = meta?.year ?? meta?.releaseInfo ?? meta?.released ?? '';
+  const found = String(raw).match(/\b((?:19|20)\d{2})\b/)?.[1];
+  return found ? Number(found) : null;
+}
+
+export function safePosterUrl(value) {
+  if (typeof value !== 'string' || value.length > 400) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.username || url.password) return null;
+    if (url.hostname === 'images.metahub.space') {
+      return url.href.replace('/poster/small/', '/poster/medium/');
+    }
+    if (url.hostname === 'image.tmdb.org' && /^\/t\/p\/(?:w185|w342|w500|original)\/[A-Za-z0-9._-]+$/.test(url.pathname)) return url.href;
+    return null;
+  } catch { return null; }
+}
+
+async function readJson(fetcher, url, timeoutMs = 6000) {
+  const response = await fetchUpstream(fetcher, url, {
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(Math.max(1, budgetMs(timeoutMs))),
+    maxBytes: 750_000
+  });
+  if (response.status === 404) return null;
+  assertCompleteResponse(response);
+  let data;
+  try { data = await response.json(); } catch { throw new SyntaxError('JSON de metadatos inválido'); }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new SyntaxError('Respuesta de metadatos inválida');
+  return data;
+}
+
+function previewOf(raw, type) {
+  if (!raw || typeof raw !== 'object') return null;
+  const imdbId = String(raw.imdb_id || raw.id || '').toLowerCase();
+  if (!/^tt\d{1,14}$/.test(imdbId)) return null;
+  if (raw.type && raw.type !== type) return null;
+  const name = cleanSpace(raw.name).slice(0, 200);
+  if (!name) return null;
+  return {
+    type,
+    name,
+    year: safeYear(raw),
+    imdbId,
+    tmdbId: safeTmdbId(raw.moviedb_id ?? raw.tmdb_id),
+    poster: safePosterUrl(raw.poster)
+  };
+}
+
+async function fetchCinemetaMeta(fetcher, type, imdbId) {
+  const load = async () => {
+    const data = await readJson(fetcher, `${CINEMETA_BASE}/meta/${type}/${imdbId}.json`, 6000);
+    const raw = data?.meta;
+    if (!raw || typeof raw !== 'object' || !cleanSpace(raw.name)) return [];
+    const echoed = String(raw.imdb_id || raw.id || imdbId).toLowerCase();
+    if (echoed !== imdbId) return [];
+    return [raw];
+  };
+  const rows = isLiveFetcher(fetcher)
+    ? await cinemetaMetaGate(`${type}:${imdbId}`, load)
+    : await load();
+  return rows[0] || null;
+}
+
+async function searchCinemetaType(fetcher, type, query) {
+  const load = async () => {
+    const data = await readJson(fetcher, `${CINEMETA_BASE}/catalog/${type}/top/search=${encodeURIComponent(query)}.json`, 5000);
+    if (!data) return [];
+    if (!Array.isArray(data.metas)) throw new SyntaxError('Búsqueda de Cinemeta inválida');
+    const seen = new Set();
+    const out = [];
+    for (const raw of data.metas.slice(0, 40)) {
+      const item = previewOf(raw, type);
+      if (!item || seen.has(item.imdbId)) continue;
+      seen.add(item.imdbId);
+      out.push(item);
+      if (out.length >= 20) break;
+    }
+    return out;
+  };
+  return isLiveFetcher(fetcher) ? catalogSearchGate(`${type}:${normalize(query)}`, load) : load();
+}
+
+function targetTypes(input) {
+  if (input.tmdbHint) return [input.tmdbHint];
+  if (input.type === 'auto') return ['movie', 'series'];
+  return [input.type];
+}
+
+async function searchCinemeta(fetcher, types, query) {
+  const groups = await Promise.all(types.map(type => searchCinemetaType(fetcher, type, query)));
+  const seen = new Set();
+  const merged = [];
+  // Intercala películas y series conservando el ranking de Cinemeta dentro de cada tipo.
+  for (let i = 0; i < 20; i++) {
+    for (const group of groups) {
+      const item = group[i];
+      if (!item) continue;
+      const key = `${item.type}:${item.imdbId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(item);
+    }
+  }
+  return merged;
+}
+
+function rankSuggestions(items, query) {
+  const needle = comparableTitle(splitNameYear(query).title);
+  const shortNeedle = withoutArticle(splitNameYear(query).title);
+  return items
+    .map((item, index) => {
+      const candidate = comparableTitle(item.name);
+      const rank = candidate === needle ? 0
+        : withoutArticle(item.name) === shortNeedle ? 1
+          : candidate.startsWith(`${needle} `) ? 2 : 3;
+      return { item, rank, index };
+    })
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map(entry => entry.item)
+    .slice(0, MAX_SUGGESTIONS);
+}
+
+function workFromMeta(meta, type, imdbId, fallbackPoster = null) {
+  const genres = Array.isArray(meta.genres) ? meta.genres : Array.isArray(meta.genre) ? meta.genre : [];
+  return {
+    type,
+    name: cleanSpace(meta.name).slice(0, 200),
+    year: safeYear(meta),
+    imdbId,
+    tmdbId: safeTmdbId(meta.moviedb_id),
+    poster: safePosterUrl(meta.poster) || fallbackPoster,
+    genres: genres.filter(g => typeof g === 'string').map(g => cleanSpace(g).slice(0, 40)).filter(Boolean).slice(0, 5)
+  };
+}
+
+async function fetchTmdbWork(fetcher, env, tmdbId, types) {
+  const live = isLiveFetcher(fetcher);
+  for (const type of types) {
+    checkCancellation();
+    const tmdbType = type === 'series' ? 'tv' : 'movie';
+    const load = () => requestTmdb(`/${tmdbType}/${tmdbId}?append_to_response=external_ids`, fetcher, env);
+    try {
+      const data = live ? await tmdbLookupGate(`${tmdbType}:${tmdbId}`, load) : await load();
+      return { type, data };
+    } catch (error) {
+      if (error?.status === 404) continue;
+      throw error;
+    }
+  }
+  return null;
+}
+
+function nameMatchOf(inputName, ...canonicalNames) {
+  if (!inputName) return null;
+  const { title } = splitNameYear(inputName);
+  return canonicalNames.some(candidate => sameWorkTitle(title, candidate)) ? 'exact' : 'id-authoritative';
+}
+
+async function enrichCandidates(fetcher, candidates, limit = 4) {
+  const head = candidates.slice(0, limit);
+  const metas = await Promise.allSettled(head.map(item => fetchCinemetaMeta(fetcher, item.type, item.imdbId)));
+  return candidates.map((item, index) => {
+    const settled = index < limit ? metas[index] : null;
+    const meta = settled?.status === 'fulfilled' ? settled.value : null;
+    if (!meta) return item;
+    return { ...item, tmdbId: safeTmdbId(meta.moviedb_id) ?? item.tmdbId, poster: safePosterUrl(meta.poster) || item.poster };
+  });
+}
+
+export async function resolveWebWork(input, fetcher, env = process.env) {
+  const types = targetTypes(input);
+  const tmdbAvailable = hasTmdbCredentials(env);
+
+  // 1) IMDb explícito: es autoritativo; si también llega TMDb se cruzan ambos IDs.
+  if (input.imdbId) {
+    let found = null;
+    for (const type of types) {
+      const meta = await fetchCinemetaMeta(fetcher, input.type === 'auto' ? type : input.type, input.imdbId);
+      if (meta) { found = { type, meta }; break; }
+    }
+    if (!found) throw new WebSearchError('TITLE_NOT_FOUND', 'No se encontró ese ID de IMDb en el catálogo para el tipo indicado.', 404, { tmdbLookup: tmdbAvailable });
+    const work = workFromMeta(found.meta, found.type, input.imdbId);
+    if (input.tmdbId) {
+      if (work.tmdbId) {
+        if (work.tmdbId !== input.tmdbId) {
+          throw new WebSearchError('ID_MISMATCH', `Los IDs no apuntan a la misma obra: IMDb ${work.imdbId} es «${work.name}»${work.year ? ` (${work.year})` : ''}, TMDb ${work.tmdbId}.`, 409, { tmdbLookup: tmdbAvailable });
+        }
+      } else if (tmdbAvailable) {
+        const tmdbHit = await fetchTmdbWork(fetcher, env, input.tmdbId, [found.type]);
+        const tmdbImdb = String(tmdbHit?.data?.external_ids?.imdb_id || tmdbHit?.data?.imdb_id || '').toLowerCase();
+        if (tmdbImdb !== work.imdbId) {
+          throw new WebSearchError('ID_MISMATCH', 'El ID de TMDb y el ID de IMDb pertenecen a títulos distintos.', 409, { tmdbLookup: tmdbAvailable });
+        }
+        work.tmdbId = input.tmdbId;
+      } else {
+        throw new WebSearchError('ID_CROSSCHECK_UNAVAILABLE', 'Cinemeta no declara el ID de TMDb de esta obra y el servidor no tiene credencial de TMDb para cruzarlo. Busca con un solo ID o con el nombre.', 409, { tmdbLookup: false });
+      }
+    }
+    if (found.type === 'movie' && (input.type === 'movie') && input.nameYear && work.year && input.nameYear !== work.year) {
+      // El ID manda, pero se señala en la ficha para no ocultar una discrepancia de año en el nombre.
+      work.yearNote = `El nombre llevaba el año ${input.nameYear}; la ficha de IMDb indica ${work.year}.`;
+    }
+    work.nameMatch = nameMatchOf(input.name, work.name);
+    if (found.type === 'series') { work.season = input.season; work.episode = input.episode; }
+    return { kind: 'work', work };
+  }
+
+  // 2) Solo TMDb (o TMDb + nombre): con credencial de servidor se resuelve en TMDb;
+  //    sin ella, nombre + `moviedb_id` de Cinemeta permite cruzarlo sin clave.
+  if (input.tmdbId) {
+    if (tmdbAvailable) {
+      const hit = await fetchTmdbWork(fetcher, env, input.tmdbId, types);
+      if (!hit) throw new WebSearchError('TITLE_NOT_FOUND', 'TMDb no encontró ese ID para el tipo indicado.', 404, { tmdbLookup: true });
+      const imdbId = String(hit.data?.external_ids?.imdb_id || hit.data?.imdb_id || '').toLowerCase();
+      if (!/^tt\d{1,14}$/.test(imdbId)) {
+        throw new WebSearchError('NO_IMDB_ID', 'Esa ficha de TMDb no tiene un ID de IMDb asociado; prueba a buscar por nombre.', 422, { tmdbLookup: true });
+      }
+      const meta = await fetchCinemetaMeta(fetcher, hit.type, imdbId);
+      if (!meta) throw new WebSearchError('TITLE_NOT_FOUND', 'El título existe en TMDb pero no tiene metadatos en Cinemeta.', 404, { tmdbLookup: true });
+      const work = { ...workFromMeta(meta, hit.type, imdbId), tmdbId: input.tmdbId };
+      if (!work.poster) work.poster = safePosterUrl(hit.data?.poster_path ? `https://image.tmdb.org/t/p/w342${hit.data.poster_path}` : '');
+      const tmdbTitles = [hit.data?.title, hit.data?.name, hit.data?.original_title, hit.data?.original_name];
+      work.nameMatch = nameMatchOf(input.name, work.name, ...tmdbTitles);
+      if (hit.type === 'series') { work.season = input.season; work.episode = input.episode; }
+      return { kind: 'work', work };
+    }
+    if (!input.name) {
+      throw new WebSearchError('TMDB_LOOKUP_UNAVAILABLE', 'Para buscar solo con un ID de TMDb el servidor necesita TMDB_API_KEY o TMDB_READ_ACCESS_TOKEN. Añade también el nombre o usa el ID de IMDb.', 400, { field: 'tmdb', tmdbLookup: false });
+    }
+    const matches = await exactNameMatches(fetcher, types, input.name, input.nameYear);
+    if (!matches.exact.length) {
+      throw new WebSearchError('TITLE_NOT_FOUND', 'No hay una coincidencia exacta de nombre para cruzar ese ID de TMDb.', 404, { candidates: matches.suggestions, tmdbLookup: false });
+    }
+    const enriched = await enrichCandidates(fetcher, matches.exact, 4);
+    const chosen = enriched.find(item => item.tmdbId === input.tmdbId);
+    if (!chosen) {
+      const knownOther = enriched.some(item => item.tmdbId && item.tmdbId !== input.tmdbId);
+      throw new WebSearchError(
+        knownOther ? 'ID_MISMATCH' : 'ID_CROSSCHECK_UNAVAILABLE',
+        knownOther
+          ? 'El nombre y el ID de TMDb no corresponden a la misma obra.'
+          : 'No se pudo confirmar ese ID de TMDb sin credencial de TMDb en el servidor; elige la ficha por nombre o aporta el ID de IMDb.',
+        409,
+        { candidates: enriched, tmdbLookup: false }
+      );
+    }
+    const meta = await fetchCinemetaMeta(fetcher, chosen.type, chosen.imdbId);
+    const work = { ...(meta ? workFromMeta(meta, chosen.type, chosen.imdbId, chosen.poster) : { ...chosen, genres: [] }), tmdbId: input.tmdbId, nameMatch: 'exact' };
+    if (work.type === 'series') { work.season = input.season; work.episode = input.episode; }
+    return { kind: 'work', work };
+  }
+
+  // 3) Solo nombre: nunca se elige una secuela ni un título parecido en silencio.
+  const { title } = splitNameYear(input.name);
+  if (title.length < 2 && !/[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(title)) {
+    throw new WebSearchError('INVALID_NAME', 'Escribe al menos 2 caracteres del nombre o indica un ID.', 400, { field: 'name' });
+  }
+  const { exact, all } = await exactNameMatches(fetcher, types, input.name, input.nameYear);
+  const suggestions = rankSuggestions(all, input.name);
+  if (!exact.length) {
+    throw new WebSearchError(
+      'TITLE_NOT_FOUND',
+      input.nameYear
+        ? `No se encontró «${title}» (${input.nameYear}) con ese año exacto.`
+        : `No se encontró una coincidencia exacta para «${title}». Elige una sugerencia o aporta su ID.`,
+      404,
+      { candidates: suggestions, tmdbLookup: tmdbAvailable }
+    );
+  }
+  if (exact.length > 1) {
+    return { kind: 'disambiguation', candidates: await enrichCandidates(fetcher, exact, 4), tmdbLookup: tmdbAvailable };
+  }
+  const [only] = exact;
+  const meta = await fetchCinemetaMeta(fetcher, only.type, only.imdbId);
+  if (!meta) throw new WebSearchError('TITLE_NOT_FOUND', 'No se pudieron cargar los metadatos completos de ese título.', 404, { tmdbLookup: tmdbAvailable });
+  const work = { ...workFromMeta(meta, only.type, only.imdbId, only.poster), nameMatch: 'exact' };
+  if (work.type === 'series') { work.season = input.season; work.episode = input.episode; }
+  return { kind: 'work', work };
+}
+
+async function exactNameMatches(fetcher, types, rawName, wantedYear) {
+  const { title } = splitNameYear(rawName);
+  const all = await searchCinemeta(fetcher, types, title);
+  const exactTitle = all.filter(item => sameWorkTitle(item.name, title));
+  const exact = wantedYear ? exactTitle.filter(item => item.year === wantedYear) : exactTitle;
+  return { exact, all };
+}
+
+function fallbackTorrent(stream) {
+  const infoHash = hashOf(stream.infoHash || '');
+  if (!infoHash) return null;
+  const name = String(stream.title || '').split('\n')[0].trim().slice(0, 300) || infoHash;
+  const tr = (Array.isArray(stream.sources) ? stream.sources : [])
+    .filter(value => typeof value === 'string' && value.startsWith('tracker:'))
+    .map(value => value.slice(8));
+  return {
+    infoHash,
+    name,
+    magnet: magnetUri(infoHash, name, [...tr, ...PUBLIC_TRACKERS]),
+    quality: /\b(?:2160p?|4k|uhd)\b/i.test(name) ? '2160p' : /\b1080[pi]?\b/i.test(name) ? '1080p' : /\b720[pi]?\b/i.test(name) ? '720p' : 'other',
+    sizeBytes: null,
+    totalSizeBytes: null,
+    seeders: null,
+    languages: [],
+    subtitles: [],
+    source: null,
+    fileIdx: Number.isInteger(stream.fileIdx) ? stream.fileIdx : null
+  };
+}
+
+export async function searchWebTorrents(input, fetcher, { cache = null, env = process.env, runShared = task => task(), providers: forcedProviders = null } = {}) {
+  const tmdbLookup = hasTmdbCredentials(env);
+  const resolved = await resolveWebWork(input, fetcher, env);
+  checkCancellation();
+  if (resolved.kind === 'disambiguation') {
+    return {
+      status: 200,
+      body: JSON.stringify({ ok: true, status: 'choose', work: null, candidates: resolved.candidates, torrents: [], tmdbLookup }),
+      ttlMs: 60_000,
+      cacheControl: TITLES_CACHE_CONTROL
+    };
+  }
+  const { work } = resolved;
+  const streamId = work.type === 'series' ? `${work.imdbId}:${work.season}:${work.episode}` : work.imdbId;
+  const produce = async () => {
+    const baseProviders = Array.isArray(forcedProviders) ? forcedProviders : serverProviders(env);
+    const providers = baseProviders.filter(id => !NON_TORRENT_PROVIDERS.has(id));
+    const config = { ...serverConfig(env), providers, debrid: [], limit: Math.min(MAX_TORRENTS, Math.max(1, defaults.limit)) };
+    const diagnostics = { errors: [], webItems: [] };
+    const streams = await getStreams(work.type, streamId, fetcher, config, diagnostics);
+    const byHash = new Map(diagnostics.webItems.map(item => [item.infoHash, item]));
+    const torrents = streams
+      .filter(stream => hashOf(stream.infoHash || ''))
+      .map(stream => byHash.get(stream.infoHash) || fallbackTorrent(stream))
+      .filter(Boolean);
+    const failures = (Array.isArray(diagnostics.errors) ? diagnostics.errors : []).slice(0, 60).map(entry => {
+      const rawCode = typeof entry?.code === 'string' ? entry.code : classifyError(entry).code;
+      return {
+        source: String(entry?.source || 'unknown').replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 40) || 'unknown',
+        code: /^[A-Z][A-Z0-9_]{1,40}$/.test(rawCode) ? rawCode : 'UPSTREAM_UNAVAILABLE'
+      };
+    });
+    const succeeded = Number.isInteger(diagnostics.successes) ? diagnostics.successes : 0;
+    const skipped = (Array.isArray(diagnostics.skipped) ? diagnostics.skipped : []).map(id => String(id).slice(0, 40)).slice(0, 60);
+    const degraded = failures.length > 0;
+    if (!torrents.length && degraded && succeeded === 0) {
+      const timedOut = failures.some(entry => entry.code === 'UPSTREAM_TIMEOUT');
+      return {
+        status: timedOut ? 504 : 503,
+        body: JSON.stringify({
+          ok: false,
+          code: timedOut ? 'UPSTREAM_TIMEOUT' : 'SOURCES_UNAVAILABLE',
+          error: 'Ninguna fuente de torrents pudo responder. Inténtalo de nuevo en unos segundos.',
+          work,
+          torrents: [],
+          tmdbLookup,
+          stats: { total: 0, succeeded, failed: failures.length, skipped: skipped.length, degraded: true }
+        }),
+        ttlMs: 0,
+        cacheControl: 'no-store',
+        retryAfter: 15
+      };
+    }
+    return {
+      status: 200,
+      body: JSON.stringify({
+        ok: true,
+        status: torrents.length ? 'results' : 'empty',
+        work,
+        torrents,
+        tmdbLookup,
+        stats: {
+          total: torrents.length,
+          succeeded,
+          failed: failures.length,
+          skipped: skipped.length,
+          degraded,
+          failures
+        }
+      }),
+      ttlMs: degraded ? 0 : torrents.length ? STREAM_CACHE_TTL_MS : EMPTY_CACHE_TTL_MS,
+      cacheControl: degraded ? 'no-store' : torrents.length ? STREAM_CACHE_CONTROL : EMPTY_CACHE_CONTROL
+    };
+  };
+
+  if (isLiveFetcher(fetcher) && cache && !forcedProviders) {
+    const key = `web-torrent-search\n${work.type}\n${streamId}\n${env.TORZNAB_URL ? 'torznab' : 'public'}`;
+    return waitForAbort(cache.get(key, () => runShared(produce)), getRequestSignal());
+  }
+  return produce();
+}
+
+export async function lookupWebTitles(params, fetcher, env = process.env) {
+  const rawQuery = params.get('q') ?? params.get('name') ?? '';
+  if (String(rawQuery).length > 160) throw new WebSearchError('INVALID_NAME', 'La búsqueda es demasiado larga.', 400, { field: 'name' });
+  const query = cleanSpace(rawQuery).slice(0, 100);
+  const rawType = (params.get('type') || 'auto').trim().toLowerCase();
+  if (!['movie', 'series', 'auto'].includes(rawType)) throw new WebSearchError('INVALID_TYPE', 'Tipo inválido.', 400, { field: 'type' });
+  const tmdbLookup = hasTmdbCredentials(env);
+  if (query.length < 2 || !comparableTitle(query)) {
+    return { status: 200, body: JSON.stringify({ ok: true, query, titles: [], tmdbLookup }), cacheControl: 'no-store' };
+  }
+  const { title } = splitNameYear(query);
+  const types = rawType === 'auto' ? ['movie', 'series'] : [rawType];
+  const items = await withDeadline(() => searchCinemeta(fetcher, types, title), Math.max(1, budgetMs(6500)));
+  return {
+    status: 200,
+    body: JSON.stringify({ ok: true, query, titles: rankSuggestions(items, query), tmdbLookup }),
+    cacheControl: TITLES_CACHE_CONTROL
+  };
+}
+
+function sendJson(req, res, method, status, headers, body) {
+  if (res.headersSent) return;
+  res.writeHead(status, headers);
+  res.end(method === 'HEAD' ? undefined : body);
+}
+
+/** Maneja `/api/torrent-search` y `/api/torrent-search/titles`; devuelve false para otras rutas. */
+export async function handleWebTorrentSearch(req, res, url, { fetcher, cache = null, runShared = task => task(), env = process.env } = {}) {
+  const isTitles = url.pathname === '/api/torrent-search/titles';
+  if (!isTitles && url.pathname !== '/api/torrent-search') return false;
+  const method = req.method || 'GET';
+  const base = { 'Content-Type': 'application/json; charset=utf-8', 'X-Content-Type-Options': 'nosniff' };
+  if (method === 'OPTIONS') {
+    sendJson(req, res, method, 204, { ...base, Allow: 'GET, HEAD, OPTIONS', 'Cache-Control': 'no-store' }, '');
+    return true;
+  }
+  if (!['GET', 'HEAD'].includes(method)) {
+    sendJson(req, res, method, 405, { ...base, Allow: 'GET, HEAD, OPTIONS', 'Cache-Control': 'no-store' }, JSON.stringify({ ok: false, error: 'Método no permitido', code: 'METHOD_NOT_ALLOWED' }));
+    return true;
+  }
+  try {
+    const result = isTitles
+      ? await lookupWebTitles(url.searchParams, fetcher, env)
+      : await searchWebTorrents(parseWebSearchParams(url.searchParams), fetcher, { cache, env, runShared });
+    if (getRequestSignal()?.aborted) return true;
+    sendJson(req, res, method, result.status || 200, {
+      ...base,
+      'Cache-Control': result.cacheControl || 'no-store',
+      ...(result.retryAfter ? { 'Retry-After': String(result.retryAfter) } : {})
+    }, result.body);
+  } catch (error) {
+    if (getRequestSignal()?.aborted && !(error instanceof WebSearchError)) {
+      if (!res.headersSent) {
+        const safe = classifyError(error);
+        sendJson(req, res, method, safe.status === 504 ? 504 : 503, { ...base, 'Cache-Control': 'no-store' }, JSON.stringify({ ok: false, error: 'La búsqueda agotó su tiempo disponible.', code: 'UPSTREAM_TIMEOUT' }));
+      }
+      return true;
+    }
+    const safe = classifyError(error);
+    const status = error instanceof WebSearchError ? error.status : safe.status;
+    const payload = {
+      ok: false,
+      error: error instanceof WebSearchError ? error.message : safe.message,
+      code: error instanceof WebSearchError ? error.code : safe.code,
+      ...(error instanceof WebSearchError && error.extra ? error.extra : {})
+    };
+    sendJson(req, res, method, status, {
+      ...base,
+      'Cache-Control': 'no-store',
+      ...(status === 503 || status === 504 ? { 'Retry-After': '15' } : {})
+    }, JSON.stringify(payload));
+  }
+  return true;
+}

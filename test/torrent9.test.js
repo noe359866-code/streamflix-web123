@@ -91,7 +91,7 @@ test('torrent9 abre primero la ficha del episodio pedido aunque la temporada ten
   const streams = await getStreams('series', 'tt123:1:7', fetcher, {
     providers: ['torrent9'], qualities: ['1080p'], languages: ['unknown'], sort: 'seeders', limit: 10
   });
-  assert.equal(calls.filter(call => call.hostname === 'www7.torrent9.to').length, 9, 'lista + 8 fichas');
+  assert.equal(calls.filter(call => call.hostname === 'www7.torrent9.to').length, 2, 'lista + solo la ficha del S01E07');
   assert.deepEqual(streams.map(item => item.infoHash), ['7777777777777777777777777777777777777777']);
   assert.match(streams[0].title, /S01E07/);
 });

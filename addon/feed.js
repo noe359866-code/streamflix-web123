@@ -1,15 +1,17 @@
-// Extract only bounded RSS/Atom item blocks. This is deliberately not a general XML
-// parser: it never resolves entities, DTDs or external resources. It skips comments
-// and CDATA while looking for tags and bounds scanning/individual entries.
+// Extract only bounded RSS <item> or Atom <entry> blocks. This is deliberately
+// not a general XML parser: it never resolves entities, DTDs or external
+// resources. It skips comments and CDATA while looking for tags and bounds
+// scanning/individual entries.
 const MAX_FEED_BYTES = 6_000_000;
 const MAX_ITEM_BYTES = 128_000;
 const MAX_TAG_BYTES = 8_192;
 const MAX_ITEMS = 1000;
+const localName = name => String(name || '').split(':').pop().toLowerCase();
 
 export function feedItems(xml, { allowFeed = false } = {}) {
   if (typeof xml !== 'string' || Buffer.byteLength(xml) > MAX_FEED_BYTES) throw new SyntaxError('Feed demasiado grande o inválido');
   const items = [];
-  let cursor = 0, root = '', closed = false, itemStart = -1, contentStart = -1;
+  let cursor = 0, root = '', entryTag = '', closed = false, itemStart = -1, contentStart = -1;
   while (cursor < xml.length) {
     const start = xml.indexOf('<', cursor);
     if (start < 0) break;
@@ -42,12 +44,15 @@ export function feedItems(xml, { allowFeed = false } = {}) {
     const match = tag.match(/^\s*(\/?)\s*([A-Za-z_][\w.:-]*)(?=\s|\/|$)/);
     if (!match) throw new SyntaxError('Etiqueta XML inválida');
     const closing = Boolean(match[1]);
-    const name = match[2].toLowerCase();
+    const name = localName(match[2]);
     const selfClosing = /\/\s*$/.test(tag);
     if (!root) {
       if (closing || selfClosing || (name !== 'rss' && !(allowFeed && name === 'feed'))) throw new SyntaxError('Raíz RSS/Atom inválida');
       root = name;
-    } else if (name === 'item') {
+      // Un feed Atom real usa <entry>; uno RSS usa <item>. Aceptar <feed> y
+      // extraer solo <item> convertía cualquier Atom válido en un vacío falso.
+      entryTag = name === 'feed' ? 'entry' : 'item';
+    } else if (name === entryTag) {
       if (!closing && !selfClosing) {
         if (itemStart !== -1) throw new SyntaxError('Entrada XML anidada');
         itemStart = start; contentStart = end + 1;

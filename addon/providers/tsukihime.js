@@ -1,56 +1,17 @@
-import { AddonError } from '../errors.js';
-import { requireArray, collectResults } from '../provider-support.js';
-import { fetchUpstream } from '../request.js';
-import { PUBLIC_TRACKERS, hashOf, magnetUri, normalize, urlWith } from '../common.js';
-import { endpoints, json, magnetTrackerList } from './support.js';
+import { isLiveFetcher } from '../compat.js';
+import { AddonError, budgetMs } from '../errors.js';
+import { requireArray, collectResults, isAnimationMeta } from '../provider-support.js';
+import { assertCompleteResponse, fetchUpstream } from '../request.js';
+import { PUBLIC_TRACKERS, hashOf, magnetUri, safeSeeders, urlWith } from '../common.js';
+import { audioLanguageTags } from '../language-codes.js';
+import { endpoints, magnetTrackerList } from './support.js';
 import { isVideoPath, selectVideoFile } from '../torrent-file.js';
 import { tsukihimeApiGate, tsukihimeTorrentGate } from '../provider-gates.js';
 
 let tsukihimeCooldownUntil = 0;
 
-const TSUKIHIME_AUDIO_LANGUAGE_LABELS = {
-  ar: 'Arabic', 'ar-sa': 'Arabic', ara: 'Arabic',
-  cs: 'Czech', ces: 'Czech', cze: 'Czech',
-  da: 'Danish', dan: 'Danish',
-  de: 'German', 'de-de': 'German', deu: 'German', ger: 'German',
-  el: 'Greek', ell: 'Greek', gre: 'Greek',
-  en: 'English', 'en-us': 'English', 'en-gb': 'English', eng: 'English', enm: 'English',
-  es: 'Spanish', spa: 'Spanish',
-  'es-419': 'Latin Spanish', es419: 'Latin Spanish', 'es-la': 'Latin Spanish', esla: 'Latin Spanish', 'es-mx': 'Latin Spanish', esmx: 'Latin Spanish',
-  'es-es': 'Castilian Spanish', eses: 'Castilian Spanish',
-  fi: 'Finnish', fin: 'Finnish',
-  fr: 'French', 'fr-fr': 'French', fra: 'French', fre: 'French',
-  he: 'Hebrew', heb: 'Hebrew',
-  hu: 'Hungarian', hun: 'Hungarian',
-  it: 'Italian', 'it-it': 'Italian', ita: 'Italian',
-  ja: 'Japanese', jpn: 'Japanese', jp: 'Japanese',
-  ko: 'Korean', 'ko-kr': 'Korean', kor: 'Korean', kr: 'Korean',
-  nl: 'Dutch', nld: 'Dutch', dut: 'Dutch',
-  no: 'Norwegian', nb: 'Norwegian', nob: 'Norwegian', nor: 'Norwegian',
-  pl: 'Polish', pol: 'Polish',
-  pt: 'Portuguese', por: 'Portuguese', 'pt-pt': 'Portuguese', ptpt: 'Portuguese',
-  'pt-br': 'Brazilian Portuguese', ptbr: 'Brazilian Portuguese',
-  ro: 'Romanian', ron: 'Romanian', rum: 'Romanian',
-  ru: 'Russian', 'ru-ru': 'Russian', rus: 'Russian',
-  sv: 'Swedish', swe: 'Swedish',
-  th: 'Thai', tha: 'Thai',
-  tr: 'Turkish', tur: 'Turkish',
-  uk: 'Ukrainian', ukr: 'Ukrainian',
-  zh: 'Chinese', 'zh-cn': 'Chinese', 'zh-tw': 'Chinese', 'zh-hans': 'Chinese', 'zh-hant': 'Chinese', zho: 'Chinese', chi: 'Chinese', cn: 'Chinese',
-  hi: 'Hindi', hin: 'Hindi', 'hi-in': 'Hindi',
-  ta: 'Tamil', tam: 'Tamil', 'ta-in': 'Tamil'
-};
-
 const TSUKIHIME_MAX_DETAIL_REQUESTS = 10;
-
-function tsukihimeAudioLanguages(codes) {
-  const labels = [];
-  for (const code of Array.isArray(codes) ? codes : []) {
-    const label = TSUKIHIME_AUDIO_LANGUAGE_LABELS[String(code || '').trim().toLowerCase().replace(/_/g, '-')];
-    if (label && !labels.includes(label)) labels.push(label);
-  }
-  return labels.map(label => `[${label}]`).join(' ');
-}
+const tsukihimeAudioLanguages = codes => audioLanguageTags(codes);
 
 export function tsukihimeNormalizeTitle(value) {
   return String(value || '').normalize('NFKC').normalize('NFD')
@@ -71,10 +32,7 @@ function tsukihimeAnimeTitleMatches(title, anime) {
   return [anime?.english_title, anime?.title].some(candidate => tsukihimeTitleMatchesText(title, candidate));
 }
 
-function tsukihimeIsAnimationMeta(meta) {
-  const genres = Array.isArray(meta?.genres) ? meta.genres : String(meta?.genres || '').split(/[,/|]/);
-  return genres.some(genre => /\b(?:animation|anime)\b/i.test(String(genre || '').trim()));
-}
+const tsukihimeIsAnimationMeta = isAnimationMeta;
 
 function tsukihimeSeasonNumbers(value) {
   const source = String(value || '');
@@ -192,20 +150,21 @@ function tsukihimeRetryAfterMs(response) {
 }
 
 async function tsukihimeJson(fetcher, key, url) {
+  const live = isLiveFetcher(fetcher);
   const request = async () => {
-    if (fetcher === fetch && Date.now() < tsukihimeCooldownUntil) throw new AddonError('RATE_LIMITED', 'Fuente en pausa temporal.', 503);
+    if (live && Date.now() < tsukihimeCooldownUntil) throw new AddonError('RATE_LIMITED', 'Fuente en pausa temporal.', 503);
     const response = await fetchUpstream(fetcher, url, {
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(Math.max(1, budgetMs(8000))),
       headers: { Accept: 'application/json' }
     });
     if (response.status === 429) {
-      if (fetcher === fetch) tsukihimeCooldownUntil = Math.max(tsukihimeCooldownUntil, Date.now() + tsukihimeRetryAfterMs(response));
+      if (live) tsukihimeCooldownUntil = Math.max(tsukihimeCooldownUntil, Date.now() + tsukihimeRetryAfterMs(response));
       throw new AddonError('RATE_LIMITED', 'La fuente alcanzó su límite temporal de consultas.', 503);
     }
-    if (!response.ok) throw new Error(`Tsukihime HTTP ${response.status}`);
+    assertCompleteResponse(response, 'Tsukihime');
     return [await response.json()];
   };
-  const results = fetcher === fetch ? await tsukihimeApiGate(key, request) : await request();
+  const results = live ? await tsukihimeApiGate(key, request) : await request();
   return results[0] ?? null;
 }
 
@@ -220,7 +179,7 @@ async function tsukihimeTorrentDetail(fetcher, candidate) {
     if (!detail) throw new SyntaxError('Detalle de torrent inválido');
     return [detail];
   };
-  const details = fetcher === fetch ? await tsukihimeTorrentGate(String(candidate.id), task) : await task();
+  const details = isLiveFetcher(fetcher) ? await tsukihimeTorrentGate(String(candidate.id), task) : await task();
   return details[0] || null;
 }
 
@@ -267,8 +226,7 @@ function parseTsukihimeCandidate(candidate, detail, meta, type, season, episode)
 
   const hashFromMagnet = hashOf(entry?.magnetUrl || entry?.magnet || detail?.magnetUrl || detail?.magnet);
   const magnetUrl = String(entry?.magnetUrl || entry?.magnet || detail?.magnetUrl || detail?.magnet || '').trim();
-  const rawSeeders = entry?.seeders ?? entry?.seeds ?? detail?.seeders;
-  const seeders = rawSeeders === null || rawSeeders === undefined || rawSeeders === '' ? NaN : Number(rawSeeders);
+  const seeders = safeSeeders(entry?.seeders ?? entry?.seeds ?? detail?.seeders);
   const languages = tsukihimeAudioLanguages(detail.audiolangs.length ? detail.audiolangs : entry?.audiolangs);
   const totalSize = Number(detail.totalsize || entry?.totalsize || 0);
   const magnetHash = hashFromMagnet && hashFromMagnet === hash ? magnetUrl : '';
@@ -281,7 +239,7 @@ function parseTsukihimeCandidate(candidate, detail, meta, type, season, episode)
     magnet: magnetUri(hash, name, [...magnetTrackerList(magnetHash), ...PUBLIC_TRACKERS]),
     size: selectedFile.size,
     ...(Number.isSafeInteger(totalSize) && totalSize > selectedFile.size ? { totalSize } : {}),
-    ...(Number.isFinite(seeders) ? { seeders: Math.max(0, Math.floor(seeders)) } : {}),
+    ...(seeders !== undefined ? { seeders } : {}),
     ...(languages ? { languages } : {})
   };
 }

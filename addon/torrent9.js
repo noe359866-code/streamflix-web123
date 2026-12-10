@@ -1,10 +1,10 @@
-import { collectResults, requireSearchPage } from './provider-support.js';
-import { fetchUpstream } from './request.js';
+import { checkCancellation, collectResults, requireSearchPage, selectDetailRows } from './provider-support.js';
 // torrent9: tracker público francés. La búsqueda es `GET /search_torrent/<clave>.html` y la tabla
 // de resultados ya trae tamaño y pares reales, pero el magnet vive en la ficha de cada torrent
 // (la lista solo tiene el enlace `/torrent/<id>/<slug>`). Solo se leen esas fichas HTML: nunca se
 // descarga el `.torrent` ni se usa la cuenta de la que habla el aviso de registro de la ficha.
-import { PUBLIC_TRACKERS, decodeXml, hashOf, htmlText, magnetUri, sanitizeTrackers } from './common.js';
+import { PUBLIC_TRACKERS, asciiSlug, decodeXml, hashOf, htmlText, magnetUri, sanitizeTrackers, text } from './common.js';
+import { bracketLanguageTags, mergeLanguageTags } from './language-codes.js';
 
 // El episodio pedido llega como «Título S01E07»; se usa para priorizar fichas antes de abrirlas.
 function matchesEpisodeTag(name, query) {
@@ -21,23 +21,12 @@ const MAX_ITEMS = 60;
 // episodios: con 6, el S01E07 nunca llegaba a abrirse y la serie parecía no tener fuentes.
 const MAX_DETAILS = 12;
 
-const AUDIO_LANGUAGE_LABELS = {
-  es: 'Spanish', 'es-419': 'Latin Spanish', 'es-la': 'Latin Spanish', 'es-mx': 'Latin Spanish',
-  'es-es': 'Castilian Spanish', en: 'English', pt: 'Portuguese', 'pt-br': 'Brazilian Portuguese',
-  fr: 'French', de: 'German', it: 'Italian', ja: 'Japanese', ko: 'Korean', ru: 'Russian',
-  uk: 'Ukrainian', zh: 'Chinese', tr: 'Turkish', pl: 'Polish', hi: 'Hindi', ta: 'Tamil'
-};
-
 function languageTag(name) {
-  const tags = [];
-  // Etiquetas del propio tracker: TRUEFRENCH/MULTi son doblaje francés; VOSTFR solo subtitula.
-  if (/\b(?:truefrench|french|vff|multi)\b/i.test(name) && !/\bvostfr\b/i.test(name)) tags.push('[French]');
-  if (/\bvostfr\b/i.test(name)) tags.push('[Sub French]');
-  for (const [, code] of String(name).matchAll(/\[(es(?:-[a-z0-9]{2,3})?|en|pt(?:-br)?|fr|de|it|ja|ko|zh|uk|tr|pl|hi|ta)\]/gi)) {
-    const label = AUDIO_LANGUAGE_LABELS[String(code).toLowerCase()];
-    if (label && !tags.includes(`[${label}]`)) tags.push(`[${label}]`);
-  }
-  return tags.join(' ');
+  // Etiquetas del propio tracker: TRUEFRENCH/MULTi son doblaje francés; VOSTFR solo subtitula
+  // ([Sub French] queda como información y `languagesOf` no lo cuenta como audio).
+  const audio = /\b(?:truefrench|french|vff|multi)\b/i.test(name) && !/\bvostfr\b/i.test(name) ? '[French]' : '';
+  const sub = /\bvostfr\b/i.test(name) ? '[Sub French]' : '';
+  return mergeLanguageTags(audio, sub, bracketLanguageTags(name));
 }
 
 // El sitio publica «18.9Go» / «1.1Go» (octetos en francés) además de los sufijos habituales.
@@ -97,33 +86,24 @@ export function parseTorrent9DetailMagnet(html) {
   return { hash, trackers };
 }
 
-export async function queryTorrent9(fetcher, query) {
+export async function queryTorrent9(fetcher, query, context = {}) {
+  const type = context.type || 'movie';
   const search = String(query || '').replace(/\bS\d{1,2}E\d{1,3}\b/gi, '').replace(/\s+/g, ' ').trim().slice(0, 120);
   if (!search) return [];
-  const slug = search.replace(/\s+/g, '-');
+  const slug = asciiSlug(search, { lower: false, maxLength: 120 });
+  if (!slug) return [];
   const listUrl = `${TORRENT9_BASE}/search_torrent/${encodeURIComponent(slug)}.html`;
-  const response = await fetchUpstream(fetcher, listUrl, {
-    signal: AbortSignal.timeout(8000),
-    headers: { Accept: 'text/html, */*;q=0.8', 'User-Agent': USER_AGENT }
-  });
-  if (!response.ok) throw new Error(`torrent9 HTTP ${response.status}`);
-  const listHtml = await response.text();
-  if (typeof listHtml !== 'string' || listHtml.length > 2_000_000) throw new SyntaxError('HTML inválido');
+  const headers = { 'User-Agent': USER_AGENT };
+  const listHtml = await text(fetcher, listUrl, 'text/html, */*;q=0.8', 8000, headers);
   const rows = parseTorrent9SearchHtml(listHtml);
   requireSearchPage(listHtml, rows.length > 0);
-  if (!rows.length) return [];
-  // Se abren primero las fichas que ya declaran el episodio pedido en el título; el resto queda
-  // como relleno. Así una temporada con muchos episodios no deja fuera el que se está viendo.
-  const wanted = rows.filter(row => matchesEpisodeTag(row.name, query))
-    .concat(rows.filter(row => !matchesEpisodeTag(row.name, query)));
-  const details = await collectResults(wanted.slice(0, MAX_DETAILS).map(async row => {
-    const detail = await fetchUpstream(fetcher, `${TORRENT9_BASE}${row.path}`, {
-      signal: AbortSignal.timeout(8000),
-      headers: { Accept: 'text/html, */*;q=0.8', 'User-Agent': USER_AGENT }
-    });
-    if (!detail.ok) throw new Error(`torrent9 ficha HTTP ${detail.status}`);
-    const body = await detail.text();
-    if (typeof body !== 'string' || body.length > 2_000_000) throw new SyntaxError('HTML inválido');
+  checkCancellation();
+  // Solo se abren filas que aún pueden superar `matches` con su propio título: abrir
+  // episodios vecinos u otra película gastaba peticiones para descartarlas al final.
+  const wanted = selectDetailRows(rows, { type, query, meta: context.meta, season: context.season, episode: context.episode, maxDetails: MAX_DETAILS, matchesEpisodeTag });
+  if (!wanted.length) return [];
+  return collectResults(wanted.map(async row => {
+    const body = await text(fetcher, `${TORRENT9_BASE}${row.path}`, 'text/html, */*;q=0.8', 8000, headers);
     const found = parseTorrent9DetailMagnet(body);
     if (!found) return [];
     return [{
@@ -136,5 +116,4 @@ export async function queryTorrent9(fetcher, query) {
       ...(row.languages ? { languages: row.languages } : {})
     }];
   }));
-  return details;
 }

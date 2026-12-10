@@ -2,20 +2,20 @@ import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const port = 18983;
+const port = Number(process.env.HTTP_SMOKE_PORT || 18983);
 const env = { ...process.env, PORT: String(port), HOST: '127.0.0.1' };
-delete env.TMDB_API_KEY;
-delete env.TMDB_READ_ACCESS_TOKEN;
-delete env.TMDB_ACCESS_TOKEN;
+for (const key of ['TMDB_API_KEY', 'TMDB_READ_ACCESS_TOKEN', 'TMDB_ACCESS_TOKEN', 'PUBLIC_ORIGIN', 'REQUEST_BUDGET_MS', 'NETLIFY', 'TORZNAB_URL', 'TORZNAB_API_KEY', 'EUROPEANA_API_KEY', 'KOFI_GOAL_ENABLED']) delete env[key];
 const child = spawn(process.execPath, ['--import', './scripts/http-smoke-upstreams.mjs', 'server.js'], { env, stdio: 'inherit' });
+let exited = null;
+child.once('exit', (code, signal) => { exited = { code, signal }; });
 const origin = `http://127.0.0.1:${port}`;
 try {
   let ready = false;
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 50 && !exited; i++) {
     try { const res = await fetch(`${origin}/health`); if (res.ok) { ready = true; break; } } catch {}
     await delay(100);
   }
-  assert.ok(ready, 'El servidor no arrancó');
+  assert.ok(ready, `El servidor no arrancó en ${origin}${exited ? ` (salió con código ${exited.code ?? exited.signal}; ¿puerto ocupado?)` : ''}`);
   const config = { qualities: ['1080p'], languages: ['latino'], sort: 'seeders', limit: 10, languageVersion: 2 };
   const token = Buffer.from(JSON.stringify(config)).toString('base64url');
   const forbidden = /knaben|black hole|torrents-csv|apibay|yts|solidtorrents|eztv|therarbg|1337x|torrentgalaxy|bt4g|btdig|torrentdownload|limetorrents|yourbittorrent|torrentfunk|torrentela|rutor|nyaa|nekobt|animetosho|subsplease|tokyotosho|anirena|acgrip|acgnx|animegarden|tsukihime|youplex|frozenlayer|torrentby|torrent9|uindex|rutrackerru|torlock|rargb|showrss|showrss\.info|dontorrent|dontorrent\.(?:bargains|meme|gs)|torznab|mejortorrent|divxtotal|elitetorrent|hacktorrent|pelispanda|pasateatorrent|name="providers"|name="direct"|name="formats"|HLS/i;
@@ -73,5 +73,48 @@ try {
   assert.deepEqual(invalidStream.streams, []);
   assert.equal(invalidStream.code, 'INVALID_ID');
   res = await fetch(`${origin}/${token}/stream/movie/tt123.json`, { method: 'OPTIONS' }); assert.equal(res.status, 204);
-  console.log('Rutas HTTP, configuración sin selector de proveedores, manifest, validación y CORS: OK');
-} finally { child.kill(); }
+
+  // Portada: buscador por Nombre / TMDb / IMDb conservando estado y donaciones, con sus estáticos y CSP sin inline.
+  const homeRes = await fetch(origin + '/');
+  assert.equal(homeRes.status, 200);
+  assert.doesNotMatch(homeRes.headers.get('content-security-policy').match(/script-src [^;]+/)[0], /'unsafe-inline'/);
+  const homeHtml = await homeRes.text();
+  for (const id of ['id="ts-form"', 'id="ts-name"', 'id="ts-tmdb"', 'id="ts-imdb"', 'id="vercel-uptime"', 'id="donation-card"']) assert.ok(homeHtml.includes(id), id);
+  for (const [asset, mime] of [['/css/torrent-search.css', /text\/css/], ['/js/torrent-search.js', /javascript/]]) {
+    const assetRes = await fetch(origin + asset);
+    assert.equal(assetRes.status, 200);
+    assert.match(assetRes.headers.get('content-type'), mime);
+  }
+  const titlesRes = await fetch(`${origin}/api/torrent-search/titles?q=Matrix&type=movie`);
+  assert.equal(titlesRes.status, 200);
+  const titles = await titlesRes.json();
+  assert.equal(titles.titles[0].imdbId, 'tt0133093');
+
+  // Resultado parcial real: Knaben responde y el resto del fixture da 503 → 200, no-store, magnet saneado y seeders reales.
+  const webRes = await fetch(`${origin}/api/torrent-search?name=The%20Matrix&tmdb=603&imdb=tt0133093`);
+  assert.equal(webRes.status, 200);
+  assert.equal(webRes.headers.get('cache-control'), 'no-store');
+  const webBody = await webRes.json();
+  assert.equal(webBody.work.imdbId, 'tt0133093');
+  assert.equal(webBody.work.tmdbId, 603);
+  assert.equal(webBody.tmdbLookup, false);
+  assert.equal(webBody.stats.degraded, true);
+  const hit = webBody.torrents.find(t => t.infoHash === '0123456789abcdef0123456789abcdef01234567');
+  assert.ok(hit && hit.seeders === 25);
+  const hitTrackers = new URL(hit.magnet).searchParams.getAll('tr');
+  assert.ok(hitTrackers.includes('udp://tracker.opentrackr.org:1337/announce'));
+  assert.ok(hitTrackers.every(tr => !/127\.0\.0\.1|secret/.test(tr)));
+  assert.doesNotMatch(JSON.stringify(webBody), /api_key|read_access_token|secret/i);
+
+  const conflictRes = await fetch(`${origin}/api/torrent-search?tmdb=999999&imdb=tt0133093`);
+  assert.equal(conflictRes.status, 409);
+  const badWebRes = await fetch(`${origin}/api/torrent-search?imdb=no-es-un-id`);
+  assert.equal(badWebRes.status, 400);
+  assert.equal((await badWebRes.json()).code, 'INVALID_IMDB_ID');
+  console.log('Rutas HTTP, buscador web Nombre/TMDb/IMDb, configuración sin selector de proveedores, manifest, validación y CORS: OK');
+} finally {
+  if (!exited) {
+    child.kill('SIGTERM');
+    await Promise.race([new Promise(resolve => child.once('exit', resolve)), delay(2000).then(() => child.kill('SIGKILL'))]);
+  }
+}

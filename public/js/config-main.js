@@ -71,6 +71,43 @@
       apiKey: 'Clave API', oauthToken: 'Token OAuth',
       emailPassword: 'Correo: contraseña', usernamePassword: 'Usuario: contraseña'
     };
+    const t = text => window.configI18n?.t ? window.configI18n.t(text) : text;
+
+    // Base64URL sobre UTF-8: para ASCII produce exactamente los mismos bytes que
+    // btoa(JSON.stringify(config)), y con claves con acentos o «€» no lanza
+    // InvalidCharacterError ni genera Latin-1 que el servidor leería corrupto.
+    const bytesToBinary = bytes => {
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      return binary;
+    };
+    function encodeConfigToken(config) {
+      const json = JSON.stringify(config);
+      const base64 = typeof TextEncoder === 'function'
+        ? btoa(bytesToBinary(new TextEncoder().encode(json)))
+        : btoa(unescape(encodeURIComponent(json)));
+      return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+    function decodeConfigToken(raw) {
+      const token = String(raw).replace(/-/g, '+').replace(/_/g, '/');
+      const binary = atob(token + '='.repeat((4 - token.length % 4) % 4));
+      const bytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
+      const json = typeof TextDecoder === 'function'
+        ? new TextDecoder('utf-8').decode(bytes)
+        : decodeURIComponent(escape(binary));
+      return JSON.parse(json);
+    }
+    // Misma regla que isValidDebridCredential en addon/debrid.js: mejor avisar aquí
+    // que generar un enlace cuyo manifiesto el servidor rechazará con 400.
+    function validDebridCredential(service, raw) {
+      const value = raw.trim();
+      if (!value || value.length > 512 || /[\s\u0000-\u001f\u007f]/.test(value)) return false;
+      if (service.credential === 'emailPassword' || service.credential === 'usernamePassword') {
+        const separator = value.indexOf(':');
+        return separator > 0 && separator < value.length - 1;
+      }
+      return true;
+    }
     const debridContainer = document.querySelector('#debrid-services');
     for (const service of debridServices) {
       const box = document.createElement('div');
@@ -91,17 +128,32 @@
       choice.append(checkbox, copy);
       const keyLabel = document.createElement('label');
       keyLabel.className = 'debrid-key-label';
-      keyLabel.append(document.createTextNode(debridCredentialLabels[service.credential]));
+      const keyText = document.createTextNode(t(debridCredentialLabels[service.credential]));
+      keyLabel.append(keyText);
       const keyInput = document.createElement('input');
       keyInput.type = 'password';
       keyInput.name = 'debrid-key';
       keyInput.dataset.service = service.id;
       keyInput.autocomplete = 'off';
       keyInput.spellcheck = false;
-      keyInput.setAttribute('aria-label', `${service.name} — ${debridCredentialLabels[service.credential]}`);
+      keyInput.maxLength = 600; // permite pegar y ver el aviso si supera el máximo de 512
+      keyInput.setAttribute('aria-label', `${service.name} — ${t(debridCredentialLabels[service.credential])}`);
       keyLabel.append(keyInput);
       box.append(choice, keyLabel);
+      box.dataset.credential = service.credential;
+      service.ui = { box, hint, keyText, keyInput, checkbox };
       debridContainer.append(box);
+    }
+    function translateDebridCards() {
+      for (const service of debridServices) {
+        if (!service.ui) continue;
+        const { hint, keyText, keyInput, checkbox } = service.ui;
+        hint.textContent = t(`${service.probe ? 'Comprueba la caché antes de resolver' : 'Sin sonda de caché: solo enlaces inmediatos'}${service.experimental ? ' · experimental' : ''}`);
+        keyText.textContent = t(debridCredentialLabels[service.credential]);
+        keyInput.setAttribute('aria-label', `${service.name} — ${t(debridCredentialLabels[service.credential])}`);
+        keyInput.setAttribute('data-original-aria-label', `${service.name} — ${debridCredentialLabels[service.credential]}`);
+        checkbox.closest('.debrid-service')?.toggleAttribute('data-credential-invalid', checkbox.checked && keyInput.value.trim() !== '' && !validDebridCredential(service, keyInput.value));
+      }
     }
     function selectedDebrid() {
       const entries = [];
@@ -115,8 +167,7 @@
     const parts = location.pathname.split('/').filter(Boolean);
     if (parts.length === 2 && parts[1] === 'configure') {
       try {
-        const token = parts[0].replace(/-/g, '+').replace(/_/g, '/');
-        const config = JSON.parse(atob(token + '='.repeat((4 - token.length % 4) % 4)));
+        const config = decodeConfigToken(parts[0]);
         if (!config || typeof config !== 'object' || Array.isArray(config)) throw new Error('Configuración inválida');
         if (validStreamStyles.includes(config.streamStyle)) document.querySelector('#stream-style').value = config.streamStyle;
         if (regionCodes.includes(config.region)) regionSelect.value = config.region;
@@ -176,7 +227,10 @@
       const style = document.querySelector('#stream-style').value;
       if (style !== 'classic' && validStreamStyles.includes(style)) config.streamStyle = style;
       const debrid = selectedDebrid();
-      const debridValid = debrid.length <= 3;
+      const debridWithinLimit = debrid.length <= 3;
+      const debridFormatValid = debrid.every(entry => validDebridCredential(debridServices.find(s => s.id === entry.service), entry.apiKey));
+      const debridValid = debridWithinLimit && debridFormatValid;
+      translateDebridCards();
       if (debrid.length) config.debrid = debrid.map(entry => ({ s: entry.service, k: entry.apiKey }));
       for (const card of document.querySelectorAll('[data-style-pick]')) {
         card.setAttribute('aria-pressed', String(card.dataset.stylePick === style));
@@ -189,9 +243,11 @@
           : 'Sintel (2010) 1080p\n🔊 🇲🇽 Latino  |  ⚡ Demo  |  👤 125  |  💾 2.40 GB';
       }
       const valid = config.qualities.length && config.languages.length && debridValid;
-      status.textContent = !debridValid
-        ? window.configI18n.t('Elige como máximo 3 servicios debrid.')
-        : window.configI18n.t(valid ? loadError : 'Elige al menos una calidad y un idioma.');
+      status.textContent = !debridWithinLimit
+        ? t('Elige como máximo 3 servicios debrid.')
+        : !debridFormatValid
+          ? t('Revisa la credencial debrid: máximo 512 caracteres, sin espacios; en Seedr y PikPak usa usuario:contraseña.')
+          : t(valid ? loadError : 'Elige al menos una calidad y un idioma.');
       copy.disabled = !valid;
       install.setAttribute('aria-disabled', String(!valid));
       updatePresetState(config.languages);
@@ -211,7 +267,7 @@
         install.removeAttribute('href');
         return;
       }
-      const token = btoa(JSON.stringify(config)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      const token = encodeConfigToken(config);
       const url = new URL(`/${token}/manifest.json`, location.origin).href;
       display.textContent = url;
       install.href = url.replace(/^https?:/, 'stremio:');
@@ -226,13 +282,44 @@
       loadError = '';
       update();
     });
-    copy.addEventListener('click', async () => {
+    function selectGeneratedLink() {
       try {
-        await navigator.clipboard.writeText(display.textContent);
-        status.textContent = window.configI18n.t('Enlace copiado.');
-      } catch {
-        status.textContent = window.configI18n.t('No se pudo copiar; selecciona el enlace y cópialo manualmente.');
+        const selection = window.getSelection?.();
+        if (!selection || typeof document.createRange !== 'function' || !display.textContent) return;
+        const range = document.createRange();
+        range.selectNodeContents(display);
+        selection.removeAllRanges();
+        selection.addRange(range);
+      } catch { /* selección opcional */ }
+    }
+    function legacyCopy(text) {
+      if (typeof document.execCommand !== 'function' || !document.body) return false;
+      const field = document.createElement('textarea');
+      field.value = text;
+      field.setAttribute('readonly', '');
+      field.style.cssText = 'position:fixed;top:0;left:-9999px;opacity:0';
+      document.body.append(field);
+      field.select();
+      field.setSelectionRange(0, field.value.length);
+      try { return document.execCommand('copy') === true; }
+      catch { return false; }
+      finally { field.remove(); }
+    }
+    copy.addEventListener('click', async () => {
+      const value = display.textContent;
+      if (!value || copy.disabled) return;
+      try {
+        if (!navigator.clipboard?.writeText) throw new Error('Clipboard API no disponible');
+        await navigator.clipboard.writeText(value);
+        status.textContent = t('Enlace copiado.');
+        return;
+      } catch { /* contexto no seguro o permiso denegado: probar respaldo local */ }
+      if (legacyCopy(value)) {
+        status.textContent = t('Enlace copiado.');
+        return;
       }
+      selectGeneratedLink();
+      status.textContent = t('No se pudo copiar; selecciona el enlace y cópialo manualmente.');
     });
     for (const button of document.querySelectorAll('[data-audio-preset]')) button.addEventListener('click', () => {
       const preset = document.querySelector('#language-preset');
@@ -263,7 +350,12 @@
         regionSelect.replaceChildren(...[...regionCodes].sort((a,b) => names.of(a).localeCompare(names.of(b), window.configI18n.locale)).map(code => new Option(`${names.of(code)} (${code})`, code)));
         regionSelect.value = savedRegion;
       } catch { /* Keep existing region options when Intl is unavailable. */ }
+      translateDebridCards();
       update();
       languageSearch.dispatchEvent(new Event('input'));
     });
+    // Al volver con Atrás/Adelante desde bfcache los campos conservan su estado,
+    // pero puede haber cambiado el idioma o quedar un aviso/URL desincronizado.
+    window.addEventListener('pageshow', event => { if (event.persisted) update(); });
+    translateDebridCards();
     update();

@@ -1,4 +1,5 @@
 import { runtimeFetch } from './compat.js';
+import { budgetMs, getRequestSignal } from './errors.js';
 import ipaddr from 'ipaddr.js';
 
 /*
@@ -81,10 +82,11 @@ export function rateLimitsFromEnv(env = process.env, base = DEFAULT_RATE_LIMITS)
 export function classifyInboundRoute(pathname = '') {
   const path = String(pathname || '');
   if (path === '/health') return null;
-  if (/(?:^|\/)stream\/(?:movie|series)\//.test(path)) return 'stream';
+  if (path === '/api/torrent-search' || /(?:^|\/)stream\/(?:movie|series)\//.test(path)) return 'stream';
   if (path === '/api/metrics') return 'metrics';
   if (
-    path.startsWith('/api/cinemeta/')
+    path === '/api/torrent-search/titles'
+    || path.startsWith('/api/cinemeta/')
     || path.startsWith('/api/platforms')
     || path.startsWith('/api/bot/')
     || /(?:^|\/)catalog\//.test(path)
@@ -166,7 +168,7 @@ export function createUpstashStore({ url, token, fetcher = runtimeFetch, timeout
           ['GET', fullKey(previousKey)],
           ['PEXPIRE', fullKey(currentKey), Math.max(1, Math.round(ttlMs))]
         ]),
-        signal: AbortSignal.timeout(Math.max(1, timeoutMs))
+        signal: AbortSignal.any([getRequestSignal(), AbortSignal.timeout(Math.max(1, budgetMs(timeoutMs)))].filter(Boolean))
       });
       if (!response?.ok) throw new Error(`Rate limit store HTTP ${response?.status || 'sin respuesta'}`);
       const data = await response.json();

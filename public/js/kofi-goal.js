@@ -26,6 +26,7 @@
   }
   document.addEventListener('kofi-notice-rendered', refresh);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
   refresh();
   setInterval(refresh, REFRESH_MS);
 })();

@@ -1,4 +1,19 @@
 import { AddonError, getRequestSignal } from './errors.js';
+import { matches } from './common.js';
+
+export function declaredGenres(meta) {
+  const list = Array.isArray(meta?.genres) ? meta.genres : String(meta?.genres || '').split(/[,/|]/);
+  return list.map(genre => String(genre || '').trim()).filter(Boolean);
+}
+
+export function isAnimationMeta(meta) {
+  return declaredGenres(meta).some(genre => /\b(?:animation|anime|animaci[oó]n)\b/i.test(genre));
+}
+
+/** Solo excluye fuentes exclusivas de anime cuando Cinemeta declara otros géneros. */
+export function isKnownNonAnimationMeta(meta) {
+  return declaredGenres(meta).length > 0 && !isAnimationMeta(meta);
+}
 
 export function requireArray(value) {
   if (!Array.isArray(value)) throw new SyntaxError('Formato de respuesta inesperado');
@@ -38,6 +53,36 @@ export function sourceUnavailable() {
 }
 
 export function checkCancellation() { getRequestSignal()?.throwIfAborted(); }
+
+/**
+ * Adaptadores cuya ficha solo aporta el magnet y conservan `row.name` como título:
+ * si la fila ya no pasa `matches`, abrir su ficha nunca puede producir un stream.
+ * Filtrar antes ahorra hasta 11 peticiones por búsqueda y protege el cupo horario.
+ * Sin `meta` (llamadas directas/scripts) se mantiene la priorización por episodio/año.
+ */
+export function selectDetailRows(rows, { type, query = '', meta = null, season, episode, maxDetails = 12, matchesEpisodeTag = null } = {}) {
+  const list = Array.isArray(rows) ? rows : [];
+  if (meta?.name) {
+    return list.filter(row => matches(meta.name, row.name, type, season ?? meta.season, episode ?? meta.episode, meta.year)).slice(0, maxDetails);
+  }
+  const tag = String(query).match(/\bS(\d{1,2})[\s._-]*E(\d{1,3})\b/i);
+  const wantedYear = type !== 'series' ? String(query).match(/\b((?:19|20)\d{2})\b/)?.[1] : '';
+  const hasExplicitEpisode = name => /\bS\d{1,3}[\s._-]*E\d{1,3}(?!\d)|\b\d{1,3}x\d{1,3}(?!\d)/i.test(String(name || ''));
+  const eligible = list.filter(row => {
+    if (type !== 'series' && (hasExplicitEpisode(row.name) || /\bS\d{1,2}\b|\bseason\s+\d{1,2}\b/i.test(row.name))) return false;
+    if (wantedYear) {
+      const years = String(row.name).match(/\b(?:19|20)\d{2}\b/g);
+      if (years && !years.includes(wantedYear)) return false;
+    }
+    return true;
+  });
+  if (!tag || type !== 'series') return eligible.slice(0, maxDetails);
+  const prefer = matchesEpisodeTag || (name => new RegExp(`\\bS0?${Number(tag[1])}[\\s._-]*E0?${Number(tag[2])}(?!\\d)`, 'i').test(String(name || '')));
+  const exact = eligible.filter(row => prefer(row.name));
+  // Con episodios explícitos que coinciden no se abren otros capítulos de relleno.
+  if (exact.length) return exact.slice(0, maxDetails);
+  return eligible.filter(row => !hasExplicitEpisode(row.name)).slice(0, maxDetails);
+}
 
 // Las páginas de mantenimiento/aparcadas no son una búsqueda válida sin coincidencias.
 export function requireSearchPage(body, hasRows, emptyMarker = /<table\b|no (?:results|torrents)|aucun (?:résultat|torrent)|sin resultados|no se (?:han )?encontra/i) {

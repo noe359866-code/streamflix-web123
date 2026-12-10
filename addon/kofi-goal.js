@@ -1,4 +1,5 @@
 import { runtimeFetch } from './compat.js';
+import { budgetMs, getRequestSignal } from './errors.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 // El total y la deduplicación se actualizan en la misma operación atómica.
@@ -40,7 +41,8 @@ function matchesToken(actual, expected) {
 async function redis(cfg, command, fetcher) {
   const response = await fetcher(cfg.url, {
     method: 'POST', headers: { Authorization: `Bearer ${cfg.token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(command), signal: AbortSignal.timeout(3000)
+    body: JSON.stringify(command),
+    signal: AbortSignal.any([getRequestSignal(), AbortSignal.timeout(Math.max(1, budgetMs(3000)))].filter(Boolean))
   });
   if (!response.ok) throw new Error('Store unavailable');
   const result = await response.json();

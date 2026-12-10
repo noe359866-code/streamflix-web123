@@ -37,6 +37,29 @@ test('el plazo incluye el cuerpo lento y cancela su lectura', async () => {
   assert.equal(cancelled, true);
 });
 
+test('el plazo del salto devuelve UPSTREAM_TIMEOUT (504) y distingue la cancelación del cliente', async () => {
+  let cancelledByTimeout = false;
+  const slowBody = new ReadableStream({ cancel() { cancelledByTimeout = true; } });
+  const hop = new AbortController();
+  // Temporizador con ref (AbortSignal.timeout va unref y puede vaciar el event loop del runner).
+  const hopTimer = setTimeout(() => hop.abort(new DOMException('Plazo del salto agotado', 'TimeoutError')), 10);
+  try {
+    await assert.rejects(
+      fetchUpstream(async () => new Response(slowBody), 'https://public.example/torrent', { signal: hop.signal }),
+      error => error instanceof Error && error.name === 'AddonError' && error.code === 'UPSTREAM_TIMEOUT' && error.status === 504
+    );
+  } finally { clearTimeout(hopTimer); }
+  await nextTurn();
+  assert.equal(cancelledByTimeout, true);
+
+  const client = new AbortController();
+  const pending = fetchUpstream((_url, { signal }) => new Promise((_, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+  }), 'https://public.example/search', { signal: client.signal });
+  client.abort(new DOMException('El cliente cerró la conexión', 'AbortError'));
+  await assert.rejects(pending, { name: 'AbortError' });
+});
+
 test('la cola limita concurrencia global/por origen, rechaza exceso y retira tareas canceladas', async () => {
   const scheduler = createRequestScheduler({ maxConcurrent: 2, perOrigin: 1, maxQueued: 2 });
   const first = deferred(), other = deferred();

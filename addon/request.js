@@ -1,8 +1,22 @@
 import { runtimeFetch } from './compat.js';
-import { AddonError, getRequestSignal, waitForAbort } from './errors.js';
+import { AddonError, budgetMs, getRequestSignal, remainingRequestMs, waitForAbort } from './errors.js';
 import { assertPublicDestination, publicDispatcher } from './destinations.js';
 
 export const MAX_UPSTREAM_BYTES = 4 * 1024 * 1024;
+
+/**
+ * Búsquedas, feeds, fichas y APIs de consulta deben entregar contenido ya.
+ * Un 202 Accepted suele ser un intersticial anti-bot o una cola del origen:
+ * tratarlo como `response.ok` lo convertía en un vacío cacheable y frenaba
+ * la rotación de mirrors. No se usa en las altas debrid, cuyo contrato difiere.
+ */
+export function assertCompleteResponse(response, label = '') {
+  if (response.status === 202) {
+    throw new AddonError('UPSTREAM_UNAVAILABLE', 'Una fuente devolvió una respuesta provisional.', 503);
+  }
+  if (!response.ok) throw new Error(`${label ? `${label} ` : ''}HTTP ${response.status}`);
+  return response;
+}
 
 /** Límite compartido por proceso, no por usuario ni distribuido entre instancias. */
 export function createRequestScheduler({ maxConcurrent = 24, perOrigin = 4, maxQueued = 256 } = {}) {
@@ -83,6 +97,23 @@ export async function boundResponse(response, signal, maxBytes = MAX_UPSTREAM_BY
 }
 
 const scheduler = createRequestScheduler();
+const TLS_CERT_CODE = /^(?:UNABLE_TO_|DEPTH_ZERO|SELF_SIGNED|CERT_|ERR_TLS|SSL routines|Hostname\/IP)/i;
+const NO_TLS_CODE = /^(?:ECONNREFUSED|ECONNRESET|EPROTO|ENETUNREACH|EHOSTUNREACH|ERR_SSL_WRONG_VERSION_NUMBER|ERR_SSL_PACKET_LENGTH_TOO_LONG|UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET)$/i;
+
+/**
+ * ¿El origen no ha llegado a negociar TLS/HTTP (puerto cerrado o socket cortado)?
+ * Un certificado inválido, una respuesta HTTP, un anti-bot o un timeout de
+ * petición devuelven `false`: nunca justifican bajar de HTTPS a HTTP en claro.
+ */
+export function isMissingTlsTransportError(error) {
+  if (!error || error instanceof AddonError || error instanceof SyntaxError) return false;
+  if (['AbortError', 'TimeoutError'].includes(error.name) || error.code === 'ABORT_ERR') return false;
+  if (/\bHTTP \d{3}\b/i.test(String(error.message || ''))) return false;
+  const codes = [error.code, error.cause?.code, ...((Array.isArray(error.cause?.errors) ? error.cause.errors : []).map(e => e?.code))].filter(Boolean);
+  if (codes.some(code => TLS_CERT_CODE.test(String(code))) || /certificate|certificado/i.test(String(error.cause?.message || error.message || ''))) return false;
+  if (codes.some(code => NO_TLS_CODE.test(String(code)))) return true;
+  return error instanceof TypeError && !error.cause?.code;
+}
 
 /**
  * Mantiene la identidad de fetcher: no desactiva los gates de producción.
@@ -91,48 +122,67 @@ const scheduler = createRequestScheduler();
  */
 export async function fetchUpstream(fetcher = runtimeFetch, url, options = {}) {
   const { allowPrivate = false, maxBytes = MAX_UPSTREAM_BYTES, ...init } = options;
-  const signal = AbortSignal.any([getRequestSignal(), init.signal, AbortSignal.timeout(8000)].filter(Boolean));
+  const remaining = remainingRequestMs();
+  if (remaining <= 0) {
+    getRequestSignal()?.throwIfAborted();
+    throw new AddonError('UPSTREAM_TIMEOUT', 'La fuente tardó demasiado en responder.', 504);
+  }
+  const hopTimeout = Number.isFinite(remaining)
+    ? Math.max(1, Math.min(budgetMs(8000), Math.floor(remaining)))
+    : budgetMs(8000);
+  const signal = AbortSignal.any([getRequestSignal(), init.signal, AbortSignal.timeout(hopTimeout)].filter(Boolean));
   let destination = new URL(String(url));
   let method = String(init.method || 'GET').toUpperCase();
   let body = init.body;
   const headers = new Headers(init.headers);
   for (let redirects = 0; ; redirects++) {
-    signal.throwIfAborted();
-    if (!['http:', 'https:'].includes(destination.protocol) || destination.username || destination.password) {
-      throw new AddonError('INVALID_RESPONSE', 'URL de fuente inválida.', 502);
-    }
-    if (!allowPrivate) assertPublicDestination(destination);
-    const response = await scheduler.run(destination.origin, async () => {
-      const result = await waitForAbort(Promise.resolve().then(() => {
-        signal.throwIfAborted();
-        return fetcher(redirects === 0 && url instanceof URL ? new URL(destination) : destination.href, {
-          ...init, method, body, headers: Object.fromEntries(headers), signal,
-          redirect: init.redirect === 'error' ? 'error' : 'manual', ...(!allowPrivate ? { dispatcher: publicDispatcher } : {})
-        });
-      }), signal);
-      if ([301, 302, 303, 307, 308].includes(result.status)) {
-        Promise.resolve(result.body?.cancel?.()).catch(() => {});
-        return result;
+    try {
+      signal.throwIfAborted();
+      if (!['http:', 'https:'].includes(destination.protocol) || destination.username || destination.password) {
+        throw new AddonError('INVALID_RESPONSE', 'URL de fuente inválida.', 502);
       }
-      return boundResponse(result, signal, maxBytes);
-    }, signal);
-    if (![301, 302, 303, 307, 308].includes(response.status)) return response;
-    const location = response.headers?.get?.('location');
-    if (init.redirect === 'error' || redirects >= 4 || !location) {
-      throw new AddonError('INVALID_RESPONSE', 'Redirección de fuente no permitida.', 502);
+      if (!allowPrivate) assertPublicDestination(destination);
+      const response = await scheduler.run(destination.origin, async () => {
+        const result = await waitForAbort(Promise.resolve().then(() => {
+          signal.throwIfAborted();
+          return fetcher(redirects === 0 && url instanceof URL ? new URL(destination) : destination.href, {
+            ...init, method, body, headers: Object.fromEntries(headers), signal,
+            redirect: init.redirect === 'error' ? 'error' : 'manual', ...(!allowPrivate ? { dispatcher: publicDispatcher } : {})
+          });
+        }), signal);
+        if ([301, 302, 303, 307, 308].includes(result.status)) {
+          Promise.resolve(result.body?.cancel?.()).catch(() => {});
+          return result;
+        }
+        return boundResponse(result, signal, maxBytes);
+      }, signal);
+      if (![301, 302, 303, 307, 308].includes(response.status)) return response;
+      const location = response.headers?.get?.('location');
+      if (init.redirect === 'error' || redirects >= 4 || !location) {
+        throw new AddonError('INVALID_RESPONSE', 'Redirección de fuente no permitida.', 502);
+      }
+      if (init.redirect === 'manual') return response;
+      const next = new URL(location, destination);
+      if (next.origin !== destination.origin) {
+        const hasCredentials = [...headers.keys()].some(header => /^(?:authorization|proxy-authorization|cookie|x-api-key|x-auth-token|x-access-token|private-token)$/i.test(header))
+          || [...destination.searchParams.keys()].some(key => /^(?:api_?key|apikey|wskey|key|access_?token|auth_?token|refresh_?token|token|secret|passkey|password|signature|sig)$/i.test(key));
+        if (hasCredentials || !['GET', 'HEAD'].includes(method)) throw new AddonError('INVALID_RESPONSE', 'Redirección de envío no permitida.', 502);
+        for (const header of ['authorization', 'proxy-authorization', 'cookie', 'x-api-key', 'x-auth-token', 'x-access-token', 'private-token', 'referer', 'origin']) headers.delete(header);
+      }
+      if (([301, 302].includes(response.status) && method === 'POST') || (response.status === 303 && method !== 'HEAD')) {
+        method = 'GET'; body = undefined;
+        for (const header of ['content-type', 'content-length', 'transfer-encoding']) headers.delete(header);
+      }
+      destination = next;
+    } catch (error) {
+      // `Math.floor(remaining)` puede hacer saltar el plazo del salto un milisegundo antes
+      // que `withDeadline`: el contrato de transporte sigue siendo `UPSTREAM_TIMEOUT` (504),
+      // nunca un DOMException `TimeoutError` crudo. `AbortError` del cliente se conserva.
+      if (!(error instanceof AddonError)
+        && (error?.name === 'TimeoutError' || (signal.aborted && signal.reason?.name === 'TimeoutError'))) {
+        throw new AddonError('UPSTREAM_TIMEOUT', 'La fuente tardó demasiado en responder.', 504);
+      }
+      throw error;
     }
-    if (init.redirect === 'manual') return response;
-    const next = new URL(location, destination);
-    if (next.origin !== destination.origin) {
-      const hasCredentials = ['authorization', 'cookie', 'x-api-key'].some(header => headers.has(header))
-        || [...destination.searchParams.keys()].some(key => /^(?:api_?key|wskey|access_token|token)$/i.test(key));
-      if (hasCredentials || !['GET', 'HEAD'].includes(method)) throw new AddonError('INVALID_RESPONSE', 'Redirección de envío no permitida.', 502);
-      for (const header of ['authorization', 'cookie', 'proxy-authorization', 'referer', 'origin']) headers.delete(header);
-    }
-    if (([301, 302].includes(response.status) && method === 'POST') || (response.status === 303 && method !== 'HEAD')) {
-      method = 'GET'; body = undefined;
-      for (const header of ['content-type', 'content-length', 'transfer-encoding']) headers.delete(header);
-    }
-    destination = next;
   }
 }

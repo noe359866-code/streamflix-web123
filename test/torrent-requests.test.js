@@ -18,7 +18,7 @@ const routeContracts = {
   yts: ['movies-api.accel.li', '/api/v2/list_movies.json', { query_term: 'tt123' }],
   solid: ['solidtorrents.eu', '/api/v1/search', { q: 'Example Story 2020', sort: 'seeders' }],
   bitsearch: ['bitsearch.eu', '/api/v1/search', { q: 'Example Story 2020', category: '2', limit: '100' }],
-  yggmy: ['www.yggtorrent.my', '/recherche/Example & Story', {}],
+  yggmy: ['www.yggtorrent.rest', '/recherche/Example & Story', {}],
   eztv: ['eztvx.to', '/api/get-torrents', { imdb_id: '123', limit: '100', page: '1' }],
   therarbg: ['therarbg.com', '/api/torznab', { t: 'movie', imdbid: 'tt123' }],
   '1337x': ['1337x.to', '/search/Example Story 2020/1/', {}],
@@ -39,6 +39,7 @@ const routeContracts = {
   anirena: ['www.anirena.com', '/rss', { q: 'Example Story' }],
   acgrip: ['acg.rip', '/.xml', { term: 'Example Story' }],
   acgnx: ['www.acgnx.se', '/rss.xml', { keyword: 'Example Story' }],
+  dmhy: ['share.dmhy.org', '/topics/rss/rss.xml', { keyword: 'Example Story', sort_id: '2', team_id: '0', order: 'date-desc' }],
   animegarden: ['api.animes.garden', '/resources', { search: metadata.name, type: '动画', pageSize: '100', tracker: 'true' }],
   tsukihime: ['api.tsukihime.org', '/v1/search/torrents', { q: 'Example Story 2020', is_adult: '0', limit: '100' }],
   frozenlayer: ['www.frozen-layer.com', '/buscar/descargas/anime/Example Story', { search: 'Buscar' }],
@@ -46,6 +47,8 @@ const routeContracts = {
   torrentby: ['torrent.by', '/search/', { search: 'Example Story 2020' }],
   torrent9: ['www7.torrent9.to', '/search_torrent/Example-Story-2020.html', {}],
   uindex: ['uindex.org', '/search.php', { search: 'Example Story 2020', c: '0' }],
+  torrentsome: ['torrentsome276.com', '/search/index', { keywords: 'Example Story 2020', search_type: '0', order: 'time', page: '1' }],
+  bt52: ['7e1o9rbz.529075.xyz', '/search-example-story-2020-1-2-1.html', { lang: 'en' }],
   rutrackerru: ['rutracker.ru', '/tracker.php', { 'f[]': '-1', nm: 'Example Story 2020', o: '10', s: '2', tm: '-1' }],
   torlock: ['www.torlock.com', '/movie/torrents/example-story-2020.html', {}],
   rargb: ['rargb.to', '/movies/', { search: 'Example Story 2020' }],
@@ -60,7 +63,7 @@ const routeContracts = {
 };
 
 // No se consulta ninguna web real: el contrato es la petición que construiría el adaptador.
-test('los 46 adaptadores construyen su ruta/método/parámetros y no ocultan HTTP 503', async t => {
+test('los 49 adaptadores construyen su ruta/método/parámetros y no ocultan HTTP 503', async t => {
   assert.deepEqual(Object.keys(routeContracts).sort(), [...torrentProviders].sort());
   for (const provider of torrentProviders) await t.test(provider, async () => {
     const calls = [];
@@ -78,6 +81,7 @@ test('los 46 adaptadores construyen su ruta/método/parámetros y no ocultan HTT
     assert.ok(calls.length > 0, 'debe haber intentado consultar la fuente');
     const [host, path, params, method = 'GET'] = routeContracts[provider];
     const { url, options } = calls[0];
+    assert.equal(url.protocol, 'https:', provider);
     assert.equal(url.hostname, host);
     assert.equal(decodeURIComponent(url.pathname), path);
     assert.equal(options.method, method);
@@ -268,7 +272,7 @@ test('Torrent9, Torlock y rargb conservan el episodio para abrir primero su fich
     assert.equal(streams.length, 1, provider);
     assert.match(streams[0].title, /S01E16/);
     assert.match(detailCalls[0], /s01e16/i, provider);
-    assert.equal(detailCalls.length, 12);
+    assert.equal(detailCalls.length, 1, 'los episodios vecinos se descartan antes de abrir su ficha');
   }
 });
 

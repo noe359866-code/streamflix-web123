@@ -1,5 +1,6 @@
 import { runtimeFetch } from './compat.js';
 import { fetchUpstream } from './request.js';
+import { budgetMs } from './errors.js';
 // Catálogos base de Cinemeta: son públicos y no requieren clave. Los catálogos
 // externos de Nuvio se descubren y se reenvían desde nuvio-catalogs.js.
 const CINEMETA_BASE = 'https://v3-cinemeta.strem.io';
@@ -132,7 +133,7 @@ export async function getCinemetaCatalog(type, catalogId, skip = 0, fetcher = ru
     const extraPath = extras.toString();
     const path = extraPath ? catalog.path.replace(/\.json$/, `/${extraPath}.json`) : catalog.path;
     const response = await fetchUpstream(fetcher, new URL(`${CINEMETA_BASE}${path}`), {
-      signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json' }
+      signal: AbortSignal.timeout(Math.max(1, budgetMs(8000))), headers: { Accept: 'application/json' }
     });
     if (!response.ok) throw new Error(`CinemaMeta HTTP ${response.status}`);
     const data = await response.json();

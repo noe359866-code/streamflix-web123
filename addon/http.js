@@ -2,16 +2,19 @@ import { handleKofiGoal, readKofiGoal } from './kofi-goal.js';
 import { supportTitle } from './support-message.js';
 import { isLiveFetcher, runtimeFetch } from './compat.js';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { isIP } from 'node:net';
 import ipaddr from 'ipaddr.js';
-import { fetchUpstream } from './request.js';
+import { isPublicAddress } from './destinations.js';
+import { assertCompleteResponse, fetchUpstream } from './request.js';
 import { classifyInboundRoute, getDefaultRateLimiter, resetDefaultRateLimiter } from './rate-limit.js';
 import { getAuditLogger } from './audit.js';
-import { budgetMs, classifyError, getRequestSignal, runWithRequestSignal, validStreamId, waitForAbort, withDeadline } from './errors.js';
+import { AddonError, REQUEST_BUDGET_MS, budgetMs, classifyError, getRequestSignal, runWithRequestContext, validStreamId, waitForAbort, withDeadline } from './errors.js';
 import { manifest, getStreams, parseConfig } from './index.js';
 import { DEFAULT_REGION, getPlatformCatalog, platformCatalogs, isValidRegion } from './platforms.js';
 import { cinemetaCatalogs, getCinemetaCatalog, isCinemetaCatalog } from './catalog.js';
 import { getNuvioCatalog, getNuvioCatalogs } from './nuvio-catalogs.js';
 import { getBotCatalog, getBotDetail, resolveBotStreams, searchBot } from './spinflix-bot.js';
+import { handleWebTorrentSearch } from './web-torrents.js';
 
 const UPSTREAM = 'https://v3-cinemeta.strem.io';
 const API_MOUNT_PATHS = new Set(['/api/index', '/api/index.js']);
@@ -108,10 +111,13 @@ export function createResponseCache({ maxEntries = 256, maxBytes = 8 * 1024 * 10
 
 const streamResponseCache = createResponseCache({ maxEntries: 512 });
 
-// El trabajo compartido no pertenece al primer cliente: su desconexión no debe
-// cancelar a los demás. Sigue teniendo un plazo propio y límites por proveedor.
-export function runSharedStreamTask(task, timeoutMs = 30_000) {
-  return runWithRequestSignal(AbortSignal.timeout(timeoutMs), task);
+// El trabajo compartido no pertenece al primer cliente: su desconexión o un
+// presupuesto más corto no cancelan a los demás. Aun así nunca supera el tope
+// global `REQUEST_BUDGET_MS`, para no seguir trabajando tras el corte del host.
+export function runSharedStreamTask(task, timeoutMs = REQUEST_BUDGET_MS) {
+  const preferred = Number(timeoutMs);
+  const ms = Number.isFinite(preferred) && preferred > 0 ? Math.min(preferred, REQUEST_BUDGET_MS) : REQUEST_BUDGET_MS;
+  return runWithRequestContext({ signal: AbortSignal.timeout(ms), deadlineAt: Date.now() + ms }, task);
 }
 
 function firstHeader(value) {
@@ -119,21 +125,39 @@ function firstHeader(value) {
   return typeof value === 'string' ? value.split(',')[0].trim() : '';
 }
 
+const CATALOG_EXTRA_PART = /^[A-Za-z][A-Za-z0-9_-]{0,39}=[A-Za-z0-9%._~+-]{0,200}$/;
+const SPLIT_CATALOG_PATH = /^\/(?:[A-Za-z0-9_-]{1,512}\/)?catalog\/(?:movie|series)\/[^/?#\\]{1,200}\/[^/?#\\]{1,300}$/;
+
 function readRewrittenPath(url) {
   const search = url.search;
-  if (search.length > 1) {
-    for (const part of search.slice(1).split('&')) {
-      const eq = part.indexOf('=');
-      const key = eq === -1 ? part : part.slice(0, eq);
-      if (key === '__path') {
-        const value = eq === -1 ? '' : part.slice(eq + 1);
-        try {
-          return decodeURIComponent(value);
-        } catch {
-          return url.searchParams.get('__path');
-        }
+  if (search.length <= 1) return null;
+  const parts = search.slice(1).split('&');
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    const eq = part.indexOf('=');
+    const key = eq === -1 ? part : part.slice(0, eq);
+    if (key !== '__path') continue;
+    const value = eq === -1 ? '' : part.slice(eq + 1);
+    let decoded;
+    try { decoded = decodeURIComponent(value); }
+    catch { decoded = url.searchParams.get('__path'); }
+    if (!decoded) return null;
+    // Vercel interpola capturas en la query sin volver a codificar `&`: un extra
+    // Stremio `genre=Drama&skip=20` llega como `__path=.../genre=Drama&skip=20.json`.
+    // Solo se reincorporan pares `clave=valor` estrictamente seguros hasta el `.json`
+    // final; los parámetros de query posteriores siguen siendo query.
+    if (SPLIT_CATALOG_PATH.test(decoded)) {
+      let rebuilt = decoded;
+      const consumed = new Set([i]);
+      for (let j = i + 1; j < Math.min(parts.length, i + 6); j++) {
+        const candidate = parts[j];
+        if (!CATALOG_EXTRA_PART.test(candidate)) break;
+        rebuilt += `&${candidate}`;
+        consumed.add(j);
+        if (/\.json$/i.test(candidate)) return { path: rebuilt, consumed };
       }
     }
+    return { path: decoded, consumed: new Set([i]) };
   }
   return null;
 }
@@ -148,18 +172,41 @@ function readRewrittenPath(url) {
 // Un `Host`/`X-Forwarded-Host` llega como nombre DNS, IPv4 (con puerto
 // opcional) o IPv6 entre corchetes. Cualquier otra cosa se descarta entera:
 // ese valor se interpola en una URL absoluta del manifiesto.
-const PUBLIC_HOST_RE = /^(?:\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?)(?::\d{1,5})?$/;
+const PUBLIC_HOST_RE = /^(?:\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*)(?::\d{1,5})?$/;
+
+function configuredPublicOrigin(env = process.env) {
+  const raw = String(env.PUBLIC_ORIGIN || '').trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password
+      || (url.pathname && url.pathname !== '/') || url.search || url.hash) return null;
+    return url;
+  } catch { return null; }
+}
+
+function validPublicHost(value) {
+  if (!value || !PUBLIC_HOST_RE.test(value)) return false;
+  const port = value.match(/:(\d+)$/)?.[1];
+  return !port || (Number(port) >= 1 && Number(port) <= 65535);
+}
 
 function publicHost(req) {
+  const configured = configuredPublicOrigin();
+  if (configured) return configured.host;
   // Orden: primero lo que el proxy declara (`X-Forwarded-Host`), luego `Host`.
   // En un proxy que no reescribe `Host` (algunos despliegues de Dokku/nginx)
   // el segundo es `127.0.0.1:PUERTO`, que no sirve para el logo del manifiesto.
+  // Con `PUBLIC_ORIGIN` el operador fija el host y se ignora X-Forwarded-Host.
   const candidates = [firstHeader(req.headers?.['x-forwarded-host']), firstHeader(req.headers?.host)]
     .map(value => String(value || '').split(',')[0].trim())
-    .filter(value => value && PUBLIC_HOST_RE.test(value));
+    .filter(validPublicHost);
   const publicName = value => {
     const hostname = value.replace(/^\[/, '').replace(/\](?::\d+)?$/, '').replace(/:\d+$/, '').toLowerCase();
-    return hostname && !['localhost', '127.0.0.1', '0.0.0.0', '::1'].includes(hostname);
+    if (!hostname || hostname === 'localhost' || hostname.endsWith('.localhost') || hostname.endsWith('.local') || hostname.endsWith('.internal')) return false;
+    // Una IP privada/loopback tiene puntos y sin esta comprobación ganaba al dominio de `Host`.
+    if (isIP(hostname)) return isPublicAddress(hostname);
+    return true;
   };
   // Un nombre corto de contenedor no es un dominio público, aunque no sea
   // localhost. Algunos proxies Beamup lo envían en X-Forwarded-Host y dejan
@@ -181,11 +228,13 @@ function publicHost(req) {
 }
 
 export function resolveRequestUrl(req) {
+  const configured = configuredPublicOrigin();
   const forwardedProtocol = firstHeader(req.headers?.['x-forwarded-proto']).toLowerCase();
   // All production hosts for this addon are served publicly over HTTPS. Some
   // Dokku/Beamup proxy paths omit X-Forwarded-Proto, which would otherwise
   // publish an http:// logo URL in the Stremio manifest.
-  const protocol = process.env.NODE_ENV === 'production' || forwardedProtocol === 'https' ? 'https:' : 'http:';
+  const protocol = configured?.protocol
+    || (process.env.NODE_ENV === 'production' || forwardedProtocol === 'https' ? 'https:' : 'http:');
   const rawHost = publicHost(req);
   let url;
   try {
@@ -197,14 +246,17 @@ export function resolveRequestUrl(req) {
   // En Vercel, las reglas de `rewrites` envían las rutas dinámicas a `/api/index`
   // pasando la ruta original en `__path`, ya que la plataforma puede entregar la ruta de destino.
   if (API_MOUNT_PATHS.has(url.pathname)) {
-    const rewritten = readRewrittenPath(url);
+    const rewrite = readRewrittenPath(url);
+    const rewritten = rewrite?.path;
     if (rewritten && rewritten.startsWith('/') && !rewritten.startsWith('//') && !/[\\\r\n]/.test(rewritten)) {
       const safePath = rewritten.replace(/\?/g, '%3F').replace(/#/g, '%23');
       try {
         const target = new URL(safePath, url.origin);
         if (target.origin === url.origin) {
+          // `url.searchParams` itera en el mismo orden que los pares crudos examinados.
+          let index = 0;
           for (const [key, value] of url.searchParams.entries()) {
-            if (key === '__path') continue;
+            if (rewrite.consumed.has(index++)) continue;
             target.searchParams.append(key, value);
           }
           return target;
@@ -351,8 +403,25 @@ export function resetInboundRateLimiterForTests() {
 export async function handleApiRequest(req, res, fetcher = runtimeFetch, options = {}) {
   const requestId = options.requestId || inboundRequestId(req);
   if (!getRequestSignal()) {
-    const controller = clientAbortController(req, res);
-    return runWithRequestSignal(controller.signal, () => handleApiRequest(req, res, fetcher, { ...options, requestId }));
+    // Presupuesto absoluto de la petición: todas las etapas (`withDeadline`,
+    // colas y transporte) descuentan del mismo `deadlineAt` y se cancelan aquí.
+    const client = clientAbortController(req, res);
+    const requested = Number(options.requestBudgetMs);
+    const totalMs = Number.isFinite(requested) && requested > 0
+      ? Math.min(Math.max(1, Math.floor(requested)), REQUEST_BUDGET_MS)
+      : REQUEST_BUDGET_MS;
+    const deadlineAt = Date.now() + totalMs;
+    const controller = new AbortController();
+    const onClientAbort = () => controller.abort(client.signal.reason);
+    if (client.signal.aborted) onClientAbort();
+    else client.signal.addEventListener('abort', onClientAbort, { once: true });
+    const timer = setTimeout(() => controller.abort(new AddonError('UPSTREAM_TIMEOUT', 'La petición agotó su tiempo disponible.', 504)), totalMs);
+    try {
+      return await runWithRequestContext({ signal: controller.signal, deadlineAt }, () => handleApiRequest(req, res, fetcher, { ...options, requestId }));
+    } finally {
+      clearTimeout(timer);
+      client.signal.removeEventListener('abort', onClientAbort);
+    }
   }
   const audit = options.audit || getAuditLogger();
   const limiter = options.rateLimiter || getDefaultRateLimiter(process.env, {
@@ -430,6 +499,15 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
     if (decision && !decision.exempt) {
       for (const [name, value] of Object.entries(rateLimitHeaders(decision))) res.setHeader?.(name, value);
     }
+  }
+
+  // Buscador de la portada: solo nombre + ID TMDb + ID IMDb; ya pasó por `global` + `stream`/`catalog`.
+  if (url.pathname === '/api/torrent-search' || url.pathname === '/api/torrent-search/titles') {
+    return handleWebTorrentSearch(req, res, url, {
+      fetcher,
+      cache: streamResponseCache,
+      runShared: task => runSharedStreamTask(task)
+    });
   }
 
   // API propia de la web: no expone las credenciales y permite cambiar de región.
@@ -783,6 +861,11 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
     }
     const now = Date.now();
     const vercel = Boolean(process.env.VERCEL);
+    const rawCommit = process.env.VERCEL_GIT_COMMIT_SHA
+      || process.env.SOURCE_COMMIT || process.env.GIT_COMMIT_SHA || process.env.COMMIT_SHA
+      || process.env.RENDER_GIT_COMMIT || process.env.RAILWAY_GIT_COMMIT_SHA
+      || process.env.HEROKU_SLUG_COMMIT || process.env.SOURCE_VERSION || '';
+    const commit = /^[a-f0-9]{7,40}$/i.test(rawCommit.trim()) ? rawCommit.trim().slice(0, 7) : null;
     const body = JSON.stringify({
       ok: true,
       service: 'streamflix-web',
@@ -794,7 +877,7 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       vercel,
       vercelRegion: process.env.VERCEL_REGION || null,
       vercelEnv: process.env.VERCEL_ENV || null,
-      commit: process.env.VERCEL_GIT_COMMIT_SHA ? String(process.env.VERCEL_GIT_COMMIT_SHA).slice(0, 7) : null
+      commit
     });
     res.writeHead(200, headers);
     res.end(method === 'HEAD' ? undefined : body);
@@ -827,12 +910,18 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       res.end(method === 'HEAD' ? undefined : JSON.stringify({ error: 'Ruta no permitida' }));
       return true;
     }
+    // Un sondeo HEAD valida ruta sin descargar el cuerpo del catálogo aguas arriba.
+    if (method === 'HEAD') {
+      res.writeHead(200, { ...baseHeaders, 'Cache-Control': 'no-store' });
+      res.end();
+      return true;
+    }
     try {
       const upstream = await fetchUpstream(fetcher, UPSTREAM + apiPath, {
         headers: { Accept: 'application/json' },
-        signal: AbortSignal.timeout(8000)
+        signal: AbortSignal.timeout(Math.max(1, budgetMs(8000)))
       });
-      if (!upstream.ok) throw new Error(`HTTP ${upstream.status}`);
+      assertCompleteResponse(upstream);
       const body = await upstream.text();
       const parsed = JSON.parse(body);
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new SyntaxError('Respuesta de catálogo inválida');

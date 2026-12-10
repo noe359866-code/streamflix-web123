@@ -3,14 +3,41 @@ const EXPLICIT = /\bS(\d{1,3})[\s._-]*E(\d{1,3})(?!\d)|\b(\d{1,3})x(\d{1,3})(?!\
 const SEASON_PATTERNS = [
   /\b(\d{1,3})(?:st|nd|rd|th)\s+season\b/gi,
   /\b(\d{1,3})[ªº]?\s*temporada\b/gi,
-  /\b(?:season|temporada|temp|s)[\s._-]*0*(\d{1,3})(?!\d)/gi
+  /\b(?:season|temporada|temp|s)[\s._-]*0*(\d{1,3})(?!\d)/gi,
+  // DMHY / releases asiáticos: «第2季» o «第二季» (sin \b: entre puntuación CJK e ideograma
+  // JS no hay frontera ASCII) y marcador coreano «시즌 2» / «시즌2».
+  /第\s*(\d{1,3}|[零〇一二两三四五六七八九十]{1,3})\s*季/g,
+  /시즌\s*0*(\d{1,3})(?!\d)/g
 ];
+
+const CJK_DIGITS = { 零: 0, 〇: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+
+/** Solo se evalúa dentro de marcadores explícitos «第X季» / «第X集»: nunca sobre el título suelto. */
+function cjkOrdinal(token) {
+  const raw = String(token || '');
+  if (/^\d{1,3}$/.test(raw)) return Number(raw);
+  if (!raw || raw.length > 3) return NaN;
+  const ten = raw.indexOf('十');
+  if (ten === -1) {
+    if (raw.length !== 1 || !(raw in CJK_DIGITS)) return NaN;
+    return CJK_DIGITS[raw];
+  }
+  const tens = ten === 0 ? 1 : ten === 1 && raw[0] in CJK_DIGITS ? CJK_DIGITS[raw[0]] : NaN;
+  const rest = raw.slice(ten + 1);
+  const units = rest === '' ? 0 : rest.length === 1 && rest in CJK_DIGITS ? CJK_DIGITS[rest] : NaN;
+  if (!Number.isFinite(tens) || !Number.isFinite(units) || tens === 0) return NaN;
+  return tens * 10 + units;
+}
 
 export function seasonNumbers(value) {
   const numbers = [];
   let remaining = String(value || '');
   for (const pattern of SEASON_PATTERNS) {
-    remaining = remaining.replace(pattern, (_, digits) => { numbers.push(Number(digits)); return ' '; });
+    remaining = remaining.replace(pattern, (_, token) => {
+      const n = cjkOrdinal(token);
+      if (Number.isInteger(n) && n >= 0 && n <= 999) numbers.push(n);
+      return ' ';
+    });
   }
   return numbers;
 }
@@ -28,9 +55,12 @@ function absoluteEpisode(value) {
     /\b(?:episode|episodio|ep|cap[ií]tulo|cap|e)[.\s_-]*(\d{1,3})(?:v\d+)?(?![\da-z])/gi,
     /[-–]\s*(\d{1,3})(?:v\d+)?(?=$|[\s._\[\]()])/gi,
     /[\[(](\d{1,3})(?:v\d+)?[\])]/gi,
-    /第\s*(\d{1,3})\s*[集话話]/g
+    /第\s*(\d{1,3}|[零〇一二两三四五六七八九十]{1,3})\s*[集话話]/g,
+    /제\s*(\d{1,3})\s*화/g
   ];
-  let matches = explicit.flatMap(pattern => [...value.matchAll(pattern)]);
+  let matches = explicit.flatMap(pattern => [...value.matchAll(pattern)])
+    .map(match => (/^\d+$/.test(match[1]) ? match : Object.assign([match[0], String(cjkOrdinal(match[1]))], { index: match.index })))
+    .filter(match => /^\d{1,3}$/.test(match[1]));
   if (!matches.length) {
     // Solo se usa un número desnudo si es único; nunca 1080p, 10bit o un tamaño decimal.
     matches = [...value.matchAll(/(?:^|[\s._])(\d{1,3})(?:v\d+)?(?=$|[\s._\[\]()])/gi)];

@@ -1,5 +1,7 @@
+import { isLiveFetcher } from '../compat.js';
 import { collectResults, sourceUnavailable, checkCancellation, requireSearchPage } from '../provider-support.js';
-import { PUBLIC_TRACKERS, decodeXml, hashOf, htmlHref, htmlText, magnetUri, matches, parseSize, sanitizeTrackers, text } from '../common.js';
+import { PUBLIC_TRACKERS, asciiSlug, decodeXml, hashOf, htmlHref, htmlText, magnetUri, matches, parseCount, parseSize, sanitizeTrackers, text } from '../common.js';
+import { audioLanguageLabel, mergeLanguageTags } from '../language-codes.js';
 import { endpoints, httpsMirrorUrls, UPSTREAM_COOLDOWN_MS, isAntiBotChallenge } from './support.js';
 
 // Torrentela no publica API ni feed de búsqueda: se lee su tabla de resultados por título.
@@ -16,24 +18,13 @@ export function parseTorrentelaSearch(html, base = 'https://torrentela.com') {
     if (!detail) continue;
     const name = htmlText(detail[3]);
     const size = parseSize(htmlText(cells[2]));
-    const seeders = Math.max(0, Number(htmlText(cells[3]).replace(/[^\d]/g, '')) || 0);
-    const peers = cells[4] ? Math.max(0, Number(htmlText(cells[4]).replace(/[^\d]/g, '')) || 0) : 0;
+    const seeders = parseCount(htmlText(cells[3]).replace(/[^\d.,\s]/g, ''));
+    const peers = cells[4] ? parseCount(htmlText(cells[4]).replace(/[^\d.,\s]/g, '')) : undefined;
     const uploader = cells[5] && !/^<\s*(?:img|svg|a)/i.test(cells[5].trim()) ? htmlText(cells[5]) : '';
     // La bandera de idioma es una imagen por cada fila; el texto alternativo no siempre viene en el HTML.
     const languageFlag = row.match(/(?:\/lang\/|images\/flags\/)([a-z]{2,3})\.(?:svg|png)/i)?.[1]?.toLowerCase() || '';
-    const languageTags = languageFlag === 'es' ? ' [Español]'
-      : languageFlag === 'e2' ? ' [Latino]'
-      : languageFlag === 'en' ? ' [English]'
-      : languageFlag === 'pt' ? ' [Portuguese]'
-      : languageFlag === 'fr' ? ' [French]'
-      : languageFlag === 'de' ? ' [German]'
-      : languageFlag === 'it' ? ' [Italian]'
-      : languageFlag === 'ru' ? ' [Russian]'
-      : languageFlag === 'jp' ? ' [Japanese]'
-      : languageFlag === 'zh' ? ' [Chinese]'
-      : languageFlag === 'hi' ? ' [Hindi]'
-      : languageFlag === 'ta' ? ' [Tamil]'
-      : '';
+    const flagLabel = languageFlag === 'es' ? 'Español' : languageFlag === 'e2' ? 'Latino' : audioLanguageLabel(languageFlag);
+    const languageTags = flagLabel ? ` [${flagLabel}]` : '';
     let detailHref;
     try {
       const url = new URL(detail[2], base);
@@ -45,7 +36,7 @@ export function parseTorrentelaSearch(html, base = 'https://torrentela.com') {
       name: `${name}${languageTags}`,
       // No hay magnet en la tabla: el detalle expone el .torrent. Sin hash no sirve como stream de Stremio.
       detailUrl: detailHref,
-      seeders,
+      ...(seeders !== undefined ? { seeders } : {}),
       ...(peers > 0 ? { peers } : {}),
       ...(uploader ? { uploader } : {}),
       size: Number.isSafeInteger(size) ? size : 0
@@ -62,7 +53,7 @@ async function queryTorrentela(fetcher, type, query, trackHealth = false) {
     const parsed = new URL(base);
     if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return [];
   } catch { return []; }
-  const slug = String(query || '').trim().toLowerCase().replace(/['’ʼ`´]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+  const slug = asciiSlug(query, { maxLength: 80 });
   if (!slug) return [];
   // `lang-all` no filtra por los idiomas del visitante: imprescindible para no perder los doblajes en español.
   const url = `${base}/all/torrents/${encodeURIComponent(slug)}/lang-all.html`;
@@ -88,13 +79,14 @@ export function parseTorrentelaDetail(html) {
 }
 
 export async function queryTorrentelaStreams(fetcher, type, meta, season, episode, query) {
-  const candidates = await queryTorrentela(fetcher, type, query, fetcher === fetch);
+  const live = isLiveFetcher(fetcher);
+  const candidates = await queryTorrentela(fetcher, type, query, live);
   const picked = candidates
     .filter(item => matches(meta.name, item.name, type, season, episode, meta.year))
-    .sort((a, b) => (Number(b.seeders) || 0) - (Number(a.seeders) || 0))
+    .sort((a, b) => (b.seeders ?? -1) - (a.seeders ?? -1))
     .slice(0, 3);
   const items = await collectResults(picked.map(async item => {
-    const html = await text(fetcher, item.detailUrl, 'text/html, */*;q=0.8', fetcher === fetch ? 6000 : 8000);
+    const html = await text(fetcher, item.detailUrl, 'text/html, */*;q=0.8', live ? 6000 : 8000);
     const detail = parseTorrentelaDetail(html);
     if (!detail) return null;
     return {
@@ -103,7 +95,7 @@ export async function queryTorrentelaStreams(fetcher, type, meta, season, episod
       hash: detail.hash,
       magnet: magnetUri(detail.hash, item.name, [...PUBLIC_TRACKERS, ...detail.magnetTrackers]),
       size: item.size,
-      seeders: item.seeders
+      ...(item.seeders !== undefined ? { seeders: item.seeders } : {})
     };
   }));
   return items.filter(Boolean);
@@ -125,7 +117,7 @@ function rutorAudioTags(rawTitle) {
   const tags = [];
   if (hasRussianDub) tags.push('[Russian]');
   if (hasOriginalTrack) tags.push('[English]');
-  return tags.join(' ');
+  return mergeLanguageTags(tags.join(' '));
 }
 
 export function parseRutorHtml(html) {
@@ -157,7 +149,7 @@ export function parseRutorHtml(html) {
     const greenMatch = row.match(/class=["'][^"']*\bgreen\b[^"']*["'][^>]*>([\s\S]*?)<\//i)
       || row.match(/arrowup\.gif["'][^>]*>\s*(?:&nbsp;|\s)*(\d+)/i);
     const seedersText = greenMatch ? htmlText(greenMatch[1]) : '';
-    const seeders = Math.max(0, Number(seedersText.replace(/\D+/g, '')) || 0);
+    const seeders = parseCount(seedersText);
     let trList = [];
     try { trList = new URL(rawMagnet).searchParams.getAll('tr'); } catch { /* ignorar */ }
     const languages = rutorAudioTags(normalizedTitle);
@@ -167,7 +159,7 @@ export function parseRutorHtml(html) {
       hash,
       magnet: magnetUri(hash, normalizedTitle, sanitizeTrackers([...PUBLIC_TRACKERS, ...trList])),
       size,
-      seeders,
+      ...(seeders !== undefined ? { seeders } : {}),
       ...(languages ? { languages } : {})
     });
     if (items.length >= 75) break;

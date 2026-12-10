@@ -1,12 +1,12 @@
 # Auditoría del solicitador de torrents
 
-**Fecha de la revisión original:** 8 de diciembre de 2026; **revisado el 10 de diciembre de 2026** con el árbol actual: **46 adaptadores torrent predeterminados** y Torznab opcional, más cuatro fuentes que no son indexadores torrent (Archive, LOC, NASA y Europeana), 50 en total. Las fichas históricas se mantienen y se añadieron los contratos de 1337x y BTDig.
+**Fecha de la revisión original:** 8 de diciembre de 2026; **revisado el 10 de diciembre de 2026** con el árbol actual: **49 adaptadores torrent predeterminados** y Torznab opcional, más cuatro fuentes que no son indexadores torrent (Archive, LOC, NASA y Europeana), 53 en total. Las fichas históricas se mantienen; se añadieron los contratos de 1337x y BTDig y, posteriormente ese mismo día, los de DMHY, Torrentsome y 52BT.
 
-> Nota de vigencia: AcgnX (43.º) y Frozen-Layer (44.º) se añadieron el 9 y 10 de diciembre; 1337x (45.º) y BTDig (46.º) se incorporan en esta revisión. El rate limiting de entrada distribuido opcional (Redis REST) y los servicios debrid de la cuenta del usuario tienen su propio documento ([operations.md](operations.md), [debrid.md](debrid.md)). Las cifras históricas de pruebas se conservan en cada sección; la verificación actual está en [reliability.md](reliability.md).
+> Nota de vigencia: AcgnX (43.º) y Frozen-Layer (44.º) se añadieron el 9 y 10 de diciembre; 1337x (45.º), BTDig (46.º), DMHY (47.º), Torrentsome (48.º) y 52BT (49.º) se incorporan el 10 de diciembre. El rate limiting de entrada distribuido opcional (Redis REST) y los servicios debrid de la cuenta del usuario tienen su propio documento ([operations.md](operations.md), [debrid.md](debrid.md)). Las cifras históricas de pruebas se conservan en cada sección; la verificación actual está en [reliability.md](reliability.md).
 
 ## Ampliación de la revisión: todas las fuentes (10 de diciembre de 2026)
 
-- Matriz sin red: las **50 fuentes predeterminadas**, en películas y series,
+- Matriz sin red: las **53 fuentes predeterminadas**, en películas y series,
   ante HTTP 503, JSON de esquema inesperado y fallos de conexión (300 casos).
   Los casos no aplicables comprueban que no se consulta la fuente. Europeana
   sin clave comprueba la ausencia de peticiones; se prueba además por separado
@@ -46,7 +46,7 @@ Un resultado vacío para las muestras no demuestra que el proveedor esté caído
 
 La separación entre búsqueda, parseo y selección es una base aprovechable, pero **no estaba completamente bien construido el manejo de peticiones y resultados**. Había fallos reproducibles en diagnósticos, cancelación, enlaces y selección de episodios. Se corrigieron los casos descritos abajo y se añadieron regresiones.
 
-**Esto es una revisión de código con respuestas controladas, no una certificación de las webs actuales.** No se consultaron sistemáticamente las 46 fuentes en vivo ni se descargó vídeo o se contactó con peers BitTorrent. La sonda puntual de 1337x y BTDig se documenta en [provider-history.md](provider-history.md); las pruebas de rutas comprueban qué petición construye cada adaptador, no que una web siga aceptando ese contrato hoy.
+**Esto es una revisión de código con respuestas controladas, no una certificación de las webs actuales.** No se consultaron sistemáticamente las 49 fuentes en vivo ni se descargó vídeo o se contactó con peers BitTorrent. Las sondas puntuales (1337x, BTDig, DMHY, Torrentsome y 52BT) se documentan en [provider-history.md](provider-history.md); las pruebas de rutas comprueban qué petición construye cada adaptador, no que una web siga aceptando ese contrato hoy.
 
 ## Hallazgos corregidos
 
@@ -116,6 +116,7 @@ Todas las filas siguientes tienen una comprobación controlada de ruta/método/p
 | AniRena | `GET www.anirena.com/rss?q=…` | Hasta dos `.torrent`, derivados de UUID de la ficha. |
 | ACG.RIP | `GET acg.rip/.xml?term=…` | Hasta dos `.torrent`, derivados del ID; valida archivo seleccionado. |
 | AcgnX | `GET www.acgnx.se/rss.xml?keyword=…` | Magnet e `infoHash` en la propia `<description>`; solo `NyaaAnime`/`NyaaLive`, sin seeders. |
+| DMHY (`DMHY_BASE_URL`) | `GET share.dmhy.org/topics/rss/rss.xml?keyword=…&sort_id=2&team_id=0&order=date-desc` | Magnet en `<enclosure>`; tamaño de `length` o `File size : …`. Solo animación, sin `sort_id=31` ni rangos; valida alias `/`, prefijo CJK+romaji, `第N季`/`第N集`. CHT/CHS/简繁 → `[Sub Chinese]`; sin seeders. Gate 2 s / 120 h. |
 | Frozen-Layer | `GET www.frozen-layer.com/buscar/descargas/anime/:texto?search=Buscar` | Magnet base32 en la propia tabla; packs verificados con `.torrent` y `fileIdx` (máx. 3). Solo anime, sin API ni fichas. |
 | AnimeGarden | `GET api.animes.garden/resources` | Tipo animación, búsqueda o ID Bangumi, pageSize=100 y trackers. |
 | Tsukihime | `GET api.tsukihime.org/v1/search/torrents` + `/v1/torrents/:id` | Solo metadata animación; hasta diez detalles y archivo comprobado. HTTP 429 conserva error/cooldown. |
@@ -127,11 +128,13 @@ Todas las filas siguientes tienen una comprobación controlada de ruta/método/p
 | showRSS | `GET showrss.info/other/all.rss` | Solo series recientes; feed único compartido, no búsqueda histórica. |
 | Torrentela | `GET torrentela.com/all/torrents/:slug/lang-all.html` | Hasta tres fichas candidatas; hash del detalle. Slug basado en caracteres latinos. |
 | RuTor | `GET /search/0/0/010/2/:imdb` o `/search/0/0/100/2/:consulta` | IMDb para películas; título/episodio para series; mirrors. |
-| Yggtorrent.my | `GET /recherche/:consulta` + `/detail/:id` | Hasta cuatro fichas; rechaza redirecciones. No es el tracker privado Ygg original. |
+| Yggtorrent (`.rest` principal, `.my` respaldo; `YGG_BASE_URL`) | `GET /recherche/:consulta` + `/detail/:id` | Hasta cuatro fichas en el mismo origen; rechaza redirecciones. No es el tracker privado Ygg original. |
 | torrent.by | `GET torrent.by/search/?search=…` | Magnets en la lista; no descarga `.torrent`. |
 | Torrent9 | `GET www7.torrent9.to/search_torrent/:slug.html` | Hasta doce fichas; episodio solicitado primero. |
 | UIndex | `GET uindex.org/search.php?search=…&c=0` | Magnets en la lista; título filtrado posteriormente. |
-| RuTracker.ru | `GET http://rutracker.ru/tracker.php` | `f[]=-1`, `nm`, orden y filtros. **HTTP sin cifrado; riesgo abierto. No es rutracker.org.** |
+| Torrentsome (`TORRENTSOME_BASE_URL`) | `GET torrentsome276.com/search/index?keywords=…&search_type=0&order=time&page=1` + `/v/:id` | Hasta 4 fichas en el mismo origen tras filtrar categoría vídeo, título, año y episodio; exige magnet coherente con `Info Hash`. Las visitas no son seeders (`undefined`). KORSUB/`[자막]`/`.smi` → `[Sub Korean]`; `더빙`/obra coreana → `[Korean]`. Gate 2,5 s / 120 h. |
+| 52BT (`BT52_BASE_URL`, `BT52_BASE_URLS`) | `GET <espejo>/search-<slug>-1-2-1.html?lang=en` | BTIH de `/hash/<40hex>` en `article.resource-card` (cat. 1 Film & TV), sin fichas; `Size：` opcional y sin seeders inventados. Rota hasta 3 orígenes HTTPS ante 500/anti-bot, nunca ante timeout/cancelación; HTML irreconocible es fallo, no vacío. Gate 2 s / 120 h. |
+| RuTracker.ru | `GET https://rutracker.ru/tracker.php` | `f[]=-1`, `nm`, orden y filtros. HTTPS estricto primero; HTTP solo con `RUTRACKER_RU_REQUIRE_HTTPS=0` y ausencia de transporte TLS (nunca por certificado inválido). **No es rutracker.org.** |
 | Torlock | `GET www.torlock.com/movie|television/torrents/:slug.html` | Hasta doce fichas; episodio primero. Slug latino. |
 | rargb.to | `GET rargb.to/movies|tv/?search=…` | Hasta doce fichas; episodio primero. Distinto de TheRARBG. |
 | MejorTorrent | `GET /busqueda/page/1/?q=…` | Títulos alternativos, fichas y `.torrent`, con mirrors. |
@@ -153,13 +156,13 @@ Todas las filas siguientes tienen una comprobación controlada de ruta/método/p
 
 ## Validación final realizada
 
-- Cruce estático del registro: los 50 proveedores por defecto de `addon/config.js` se corresponden con los 46 adaptadores torrent más Archive/LOC/NASA/Europeana, que se despachan por separado en `addon/index.js`; Torznab es opcional y su handler está registrado en `addon/sources.js`. No hay IDs predeterminados sin ruta de despacho ni adaptadores torrent extra fuera de la configuración. La lista explícita de proveedores del test de orquestación cubre los 50 IDs.
+- Cruce estático del registro: los 53 proveedores por defecto de `addon/config.js` se corresponden con los 49 adaptadores torrent más Archive/LOC/NASA/Europeana, que se despachan por separado en `addon/index.js`; Torznab es opcional y su handler está registrado en `addon/sources.js`. No hay IDs predeterminados sin ruta de despacho ni adaptadores torrent extra fuera de la configuración. La lista explícita de proveedores del test de orquestación cubre los 53 IDs.
 - Instalación limpia con `npm ci --ignore-scripts --no-audit --no-fund`.
 - **269/269 pruebas aprobadas** en la fecha del informe; la revisión anterior a estas dos fuentes registró 660/660. En la revisión actual, `npm test` aprobó **682/682 pruebas** y `node scripts/http-smoke.js` fue correcto.
 - HTTP smoke: rutas, configuración sin selector de proveedores, manifiesto, validación y CORS; usa upstreams simulados y no consulta los sitios de los proveedores.
 - `git diff --check` y comprobaciones de sintaxis de los módulos: correctos en la verificación final. Sin avisos de listeners o rechazos no manejados en la ejecución final.
 - Transporte nativo y dispatcher comprobados con un GET a `api.github.com`: HTTP 200. En este sandbox fue necesario usar la CA del sistema (`node --use-system-ca`) para validar su cadena TLS; no se desactivó TLS ni se alteró su validación en el proyecto.
-- No se ejecutó la auditoría opt-in de las 46 fuentes. Una sonda de candidatos en GitHub Actions consultó páginas públicas fijas de 1337x y BTDig; ambas dieron los bloqueos descritos en [provider-history.md](provider-history.md). Ni esa muestra ni los mocks acreditan disponibilidad sostenida, reproducción o capacidad bajo carga.
+- No se ejecutó la auditoría opt-in de las 49 fuentes. Una sonda de candidatos en GitHub Actions consultó páginas públicas fijas de 1337x y BTDig; ambas dieron los bloqueos descritos en [provider-history.md](provider-history.md). Para DMHY, Torrentsome y 52BT se leyeron el RSS/buscador/ficha servidos el 10-12-2026 mediante el lector de páginas (52BT devolvió HTTP 500 en los subdominios probados) y se contrastaron los selectores con definiciones públicas mantenidas; el `curl` directo del sandbox corta TLS hacia esos hosts. Ni esa muestra ni los mocks acreditan disponibilidad sostenida, reproducción o capacidad bajo carga.
 
 ## Cómo comprobarlo
 

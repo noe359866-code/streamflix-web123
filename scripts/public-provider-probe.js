@@ -1,7 +1,10 @@
 // Public, fixed example queries only. No cookies, proxies, challenge solving or secrets.
 // A successful response is a point-in-time observation, not a guarantee about the host.
 const probes = [
-  { name: 'DMHY RSS', url: 'https://share.dmhy.org/topics/rss/rss.xml?keyword=Big%20Buck%20Bunny', kind: 'rss' },
+  { name: 'DMHY RSS', url: 'https://share.dmhy.org/topics/rss/rss.xml?keyword=Big%20Buck%20Bunny&sort_id=2&team_id=0&order=date-desc', kind: 'rss' },
+  { name: 'Torrentsome búsqueda', url: 'https://torrentsome276.com/search/index?keywords=Striking%20Rescue&search_type=0&order=time&page=1', kind: 'html' },
+  { name: 'Torrentsome ficha', url: 'https://torrentsome276.com/v/312468', kind: 'detail' },
+  { name: '52BT búsqueda', url: 'https://7e1o9rbz.529075.xyz/search-sintel-1-2-1.html?lang=en', kind: 'html' },
   { name: 'Bangumi.moe RSS', url: 'https://bangumi.moe/rss/search/Big%20Buck%20Bunny', kind: 'rss' },
   { name: 'Mikan RSS', url: 'https://mikanani.me/RSS/Search?searchstr=Big%20Buck%20Bunny', kind: 'rss' },
   { name: '1337x búsqueda', url: 'https://1337x.to/search/Big%20Buck%20Bunny/1/', kind: 'html' },

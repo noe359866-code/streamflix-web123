@@ -1,5 +1,6 @@
 import { formatStreamPresentation, isValidStreamStyle } from './presentation.js';
-import { hashOf, matches, trackers } from './common.js';
+import { PUBLIC_TRACKERS, hashOf, magnetUri, matches, safeBytes, safeSeeders, trackers } from './common.js';
+import { magnetTrackerList } from './providers/support.js';
 import { LANGUAGE_BADGES, SPANISH_AUDIO, languagesOf } from './languages.js';
 import { defaults } from './config.js';
 
@@ -14,14 +15,17 @@ function itemLanguages(item, mediaTitle) {
   return known.length ? known : ['unknown'];
 }
 
+export { safeSeeders };
+
 function stream(item, style, mediaTitle) {
   const declaredHash = hashOf(item.hash);
   const magnetHash = hashOf(item.magnet);
   if (declaredHash && magnetHash && declaredHash !== magnetHash) return null;
   const infoHash = declaredHash || magnetHash;
   if (!infoHash) return null;
-  const size = Number(item.size);
-  const totalSize = Number(item.totalSize);
+  const size = safeBytes(item.size);
+  const totalSize = safeBytes(item.totalSize);
+  const seeders = safeSeeders(item.seeders);
   const detected = itemLanguages(item, mediaTitle);
   const badges = detected.filter(l => LANGUAGE_BADGES[l]).map(l => LANGUAGE_BADGES[l]);
   const sizeLabel = size > 0
@@ -30,7 +34,7 @@ function stream(item, style, mediaTitle) {
   const metaLine = [
     badges.length ? `🔊 ${badges.join(' · ')}` : '',
     item.source ? `⚡ ${item.source}` : '',
-    Number.isFinite(Number(item.seeders)) ? `👤 ${Number(item.seeders)}` : '',
+    seeders !== undefined ? `👤 ${seeders}` : '',
     sizeLabel
   ].filter(Boolean).join('  |  ');
   const details = [item.name, metaLine].filter(Boolean).join('\n');
@@ -57,15 +61,67 @@ function quality(item) {
   if (/\b720[pi]?\b/i.test(name)) return '720p';
   return 'other';
 }
-export function selectStreams(candidates, { meta, type, season, episode, config }) {
+function subtitleBadges(raw) {
+  if (typeof raw !== 'string') return [];
+  const out = [];
+  const seen = new Set();
+  for (const [, body] of raw.matchAll(/\[\s*Subs?\s+([^\]\r\n]{1,40})\]/gi)) {
+    const label = body.trim();
+    const ids = languagesOf(label).filter(id => id !== 'unknown' && LANGUAGE_BADGES[id]);
+    if (!ids.length) {
+      const clean = label.replace(/[<>&"']/g, '').trim().slice(0, 24);
+      if (clean && !seen.has(clean.toLowerCase())) {
+        seen.add(clean.toLowerCase());
+        out.push({ id: 'sub-other', label: `Sub ${clean}` });
+      }
+      continue;
+    }
+    for (const id of ids) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push({ id: `sub-${id}`, label: `Sub ${LANGUAGE_BADGES[id]}` });
+    }
+  }
+  return out.slice(0, 6);
+}
+
+/**
+ * Vista estructurada SOLO para `/api/torrent-search`: conserva bytes, seeders nulos,
+ * subtítulos y un magnet reconstruido con trackers públicos validados (sin `xs`/`dn` ajenos).
+ * Nunca se adjunta al objeto stream de Stremio.
+ */
+function webTorrentDetail(item, candidate, detected) {
+  const name = String(item.name || '').slice(0, 300);
+  const size = safeBytes(item.size);
+  const totalSize = safeBytes(item.totalSize);
+  const seeders = safeSeeders(item.seeders);
+  return {
+    infoHash: candidate.infoHash,
+    name,
+    magnet: magnetUri(candidate.infoHash, name, [...magnetTrackerList(item.magnet), ...PUBLIC_TRACKERS]),
+    quality: quality(item),
+    sizeBytes: size > 0 ? size : null,
+    totalSizeBytes: totalSize > 0 ? totalSize : null,
+    seeders: seeders ?? null,
+    languages: detected.map(id => ({ id, label: LANGUAGE_BADGES[id] || 'Idioma sin etiqueta' })),
+    subtitles: subtitleBadges(`${typeof item.languages === 'string' ? item.languages.slice(0, 1024) : ''}\n${name}`),
+    source: typeof item.source === 'string' && item.source.trim() ? item.source.trim().slice(0, 80) : null,
+    fileIdx: Number.isInteger(candidate.fileIdx) ? candidate.fileIdx : null
+  };
+}
+
+export function selectStreams(candidates, { meta, type, season, episode, config, collect = null }) {
   const items = candidates
     .filter(t => t && typeof t === 'object' && typeof t.name === 'string' && t.name.length > 0 && t.name.length <= 512
       && (typeof t.languages !== 'string' || t.languages.length <= 1024)
       && (t.verified || matches(meta.name, t.name, type, season, episode, meta.year)) && config.qualities.includes(quality(t)) && itemLanguages(t, meta.name).some(language => (config.languages || defaults.languages).includes(language)));
   const rank = { '2160p': 3, '1080p': 2, '720p': 1, other: 0 };
-  items.sort((a, b) => config.sort === 'quality' ? rank[quality(b)] - rank[quality(a)] || (Number(b.seeders) || 0) - (Number(a.seeders) || 0) : (Number(b.seeders) || 0) - (Number(a.seeders) || 0));
+  items.sort((a, b) => config.sort === 'quality'
+    ? rank[quality(b)] - rank[quality(a)] || (safeSeeders(b.seeders) ?? 0) - (safeSeeders(a.seeders) ?? 0)
+    : (safeSeeders(b.seeders) ?? 0) - (safeSeeders(a.seeders) ?? 0));
   const streams = [];
   const byHash = new Map();
+  const details = Array.isArray(collect) ? new Map() : null;
   for (const item of items) {
     const candidate = stream(item, config.streamStyle, meta.name);
     if (!candidate) continue;
@@ -73,15 +129,26 @@ export function selectStreams(candidates, { meta, type, season, episode, config 
     if (previous === undefined) {
       byHash.set(candidate.infoHash, streams.length);
       streams.push(candidate);
+      details?.set(candidate.infoHash, webTorrentDetail(item, candidate, itemLanguages(item, meta.name)));
     } else if (type === 'series' && item.verified && candidate.fileIdx !== undefined && streams[previous].fileIdx === undefined) {
       // La misma descarga, pero con archivo verificado: conservar la selección segura.
       streams[previous] = candidate;
+      details?.set(candidate.infoHash, webTorrentDetail(item, candidate, itemLanguages(item, meta.name)));
     }
   }
-  if (streams.length <= config.limit) return streams.map(stripInternal);
+  const finish = list => {
+    if (details) {
+      for (const entry of list) {
+        const detail = details.get(entry.infoHash);
+        if (detail) collect.push(detail);
+      }
+    }
+    return list.map(stripInternal);
+  };
+  if (streams.length <= config.limit) return finish(streams);
   // Los indexadores en castellano/latino no publican seeders: reservamos hasta 1/3 del cupo para que no queden ocultos tras el doblaje en inglés.
   const spanish = streams.filter(s => s._spanishAudio);
-  if (!spanish.length || config.limit < 3) return streams.slice(0, config.limit).map(stripInternal);
+  if (!spanish.length || config.limit < 3) return finish(streams.slice(0, config.limit));
   const topSpanish = spanish.slice(0, Math.min(spanish.length, Math.ceil(config.limit / 3)));
   const reserved = new Set(topSpanish);
   const picked = [...streams.slice(0, config.limit)];
@@ -91,7 +158,7 @@ export function selectStreams(candidates, { meta, type, season, episode, config 
       if (!reserved.has(picked[i]) && !picked[i]._spanishAudio) { reserved.add(s); picked[i] = s; break; }
     }
   }
-  return picked.map(stripInternal);
+  return finish(picked);
 }
 function stripInternal({ _spanishAudio, ...streamObject }) {
   return streamObject;

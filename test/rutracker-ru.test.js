@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { getStreams, parseRutrackerRuHtml, rutrackerRuEpisodeTag } from '../addon/index.js';
+import { queryRutrackerRu } from '../addon/rutracker-ru.js';
 
 const hash = 'dbb06a29848af820e62660ddf77b2b9bd8504297';
 const secondHash = '523825ea22e28c4f10430b0d8f878c88c56c01b2';
@@ -40,7 +41,7 @@ test('rutracker.ru consulta tracker.php con f[]=-1 y nm=', async () => {
     calls.push(url);
     if (url.hostname === 'v3-cinemeta.strem.io') return response({ meta: { name: 'Clayface', year: 2026 } });
     if (url.hostname === 'rutracker.ru') {
-      assert.equal(url.protocol, 'http:');
+      assert.equal(url.protocol, 'https:');
       assert.equal(url.pathname, '/tracker.php');
       assert.equal(url.searchParams.get('f[]'), '-1');
       assert.equal(url.searchParams.get('nm'), 'Clayface 2026');

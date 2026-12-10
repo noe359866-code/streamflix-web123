@@ -69,18 +69,24 @@ cada una con esas cifras:
 | Host | Límite gratuito que se agota primero | Peticiones que aguanta antes de agotarse |
 | --- | --- | --- |
 | **Vercel Hobby** | 4 h de CPU activa/mes | ~**280.000** peticiones/mes por CPU (o 1 M por invocaciones) |
-| **Vercel Hobby** | 360 GB-h de memoria provisionada | ~**81.000** peticiones si cada búsqueda retiene ~2 s de reloj con 8 GB (1.024 MB) |
+| **Vercel Hobby** | 360 GB-h de memoria provisionada | ~**648.000** a 1 GB (1.024 MB) × ~2 s de reloj; ~**162.000** a 1 GB × ~8 s; ~**81.000** a 2 GB × ~8 s |
 | **Render free** | 750 h-instancia/mes (~31 días) | **Ilimitadas** mientras la instancia esté despierta; se suspende el mes si se consumen |
-| **Netlify free** | 125.000 invocaciones/mes | ~**125.000** peticiones/mes (y 10 s por función) |
+| **Netlify free** | 125.000 invocaciones/mes | ~**125.000** peticiones/mes (10 s por función; presupuesto propio de 9.000 ms salvo `REQUEST_BUDGET_MS`) |
 | **Koyeb / Fly free** | se duermen por inactividad | sin cuota de peticiones; la instancia se apaga sola |
 | **Beamup** | 1,2 CPU / 1 GB por app y 20 apps por cuenta | sin cuota de peticiones ni suspensión; el nginx cachea 2 h en el borde y el despliegue desde GitHub Actions no cuesta nada |
 | **Upstash free** | 500.000 comandos/mes | ~**500.000** lecturas de la meta de Ko-fi, no depende de las peticiones |
 
-La conclusión incómoda: **en Vercel la memoria provisionada, no la CPU, es lo
-que se agota primero**. Con las medidas de este repositorio (2 s de espera y
-~1 GB de instancia por búsqueda) quedan ~81.000 búsquedas/mes, ocho veces
-menos que el tope de CPU. Cambiar la memoria de la función de 1.024 MB a 512 MB
-duplica ese número; no lo inventamos, es aritmética del límite publicado.
+En Vercel **qué cuota se agota primero depende de la espera de reloj**, no solo
+de la CPU. La aritmética: 4 h de CPU son 14.400 s → `14.400 / 0,05 ≈ 288.000`
+búsquedas (~280.000 redondeando a la baja). Y 360 GB-h son `360 × 3.600 =
+1.296.000 GB-s`: con 1 GB (1.024 MB = 1 GiB), el cruce entre ambas cuotas está en
+`1.296.000 / 288.000 = 4,5 s` de reloj por búsqueda. Por debajo de ~4,5 s se
+agota antes la CPU; por encima (índices lentos o fichas `.torrent` pesadas), la
+memoria provisionada: a ~8 s y 1 GB quedan ~162.000 búsquedas/mes, y si la
+función tiene 2 GB asignados, ~81.000. Reducir la memoria de 1.024 MB a 512 MB
+duplica el tope por memoria; es aritmética del límite publicado, no una medición
+de Vercel. Además, Vercel puede considerar los *scrapers* uso no permitido en su
+plan gratuito, límite contractual que ninguna cuenta de cuotas elimina.
 Si quieres que los 50 USD duren, Vercel es el peor sitio para un addon que abre
 decenas de descargas en paralelo; Render/Koyeb/Fly son más baratos pero se
 duermen, y Beamup no tiene cuota de peticiones pero es un servicio de Stremio
@@ -164,12 +170,16 @@ maquilla.
 ## 7. Reproducir las mediciones
 
 ```bash
-# Peticiones salientes y bytes por una consulta de stream (fixtures locales)
+# Bytes de la RESPUESTA al cliente (no el tráfico saliente a fuentes):
 node --import ./scripts/mock-upstreams.mjs server.js &
 curl -s http://127.0.0.1:3000/stream/movie/tt7654321.json | wc -c
 
-# CPU por petición
-node --test test/deploy-hosts.test.js   # incluye el presupuesto de tiempo
+# Llamadas salientes y bytes descargados de fuentes: envolver el transporte en
+# un contador de peticiones y bytes de cuerpo (como hace scripts/providers-live-audit.js
+# para peticiones y códigos HTTP) sobre los mismos fixtures locales.
+
+# Presupuesto de tiempo y adaptadores por host (no mide CPU por petición):
+node --test test/deploy-hosts.test.js
 ```
 
 Los números de esta página salen de ejecutar el servidor con

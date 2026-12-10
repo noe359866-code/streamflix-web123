@@ -2,14 +2,15 @@
 
 Este documento describe **lo que hay en este repositorio**. La SPA de catálogo
 con reproductor de iframes que aparece en textos antiguos **no está aquí**: el
-frontend se reduce a tres páginas estáticas (contador, configurador y apoyo) y
-todo lo demás es backend del addon.
+frontend se reduce a tres páginas estáticas (buscador de torrents + contador,
+configurador y apoyo) y todo lo demás es backend del addon.
 
 ## Frontend sin build
 
 | Archivo | Responsabilidad |
 | --- | --- |
-| `public/index.html` + `js/vercel-status.js` + `js/kofi-goal.js` | Contador de horas en línea (lee `/api/status` una vez y cuenta en el cliente) y barra de la meta de Ko-fi (lee `/api/kofi/goal` al cargar, al volver a la pestaña y cada 5 min) |
+| `public/index.html` + `css/torrent-search.css` + `js/torrent-search.js` | Portada `/`: buscador de torrents solo por **Nombre**, **ID TMDb** e **ID IMDb** (Película/Serie y S/E en series). Autocompletado vía `GET /api/torrent-search/titles`, elección de ficha ante homónimos, cruce de IDs vía `GET /api/torrent-search`, filtros locales sin repetir consultas y copia de magnet/hash con fallback |
+| `js/vercel-status.js` + `js/kofi-goal.js` | Bloques inferiores de `/`: contador de horas en línea (lee `/api/status` una vez y cuenta en el cliente) y barra de la meta de Ko-fi (lee `/api/kofi/goal` al cargar, al volver a la pestaña y cada 5 min) |
 | `public/donation.html` + `js/donation.js` | Página `/donation`: estado de la meta, nota de transparencia y enlace a Ko-fi |
 | `public/addon.html` + `js/config-*.js` | Configurador `/configure`: plataforma de destino, región para el idioma del aviso de apoyo, idiomas de audio, calidad, orden, límite, estilo y debrid. Genera el token base64url del enlace de instalación |
 | `js/config-theme.js` | Temas visuales del configurador; **nunca** entra en el token |
@@ -26,6 +27,9 @@ Reglas que se mantienen:
   los servicios debrid, porque la credencial la aporta el usuario.
 - `localStorage` sólo guarda preferencias de tema, música y plataforma; el token
   de configuración vive en la URL.
+- El buscador de `/` no pide cuenta ni clave debrid, no envía tokens de Stremio
+  y renderiza títulos/etiquetas con `textContent`; si el usuario edita el
+  nombre, descarta los IDs que hubiera autorrellenado una sugerencia anterior.
 
 ## Backend del addon
 
@@ -34,11 +38,13 @@ las pruebas; los parsers exportados siguen disponibles desde esa ruta.
 
 | Módulo | Responsabilidad |
 | --- | --- |
-| `http.js` | Rutas y validación: manifiesto, `stream`, `catalog`, proxy Cinemeta, `/api/platforms`, `/api/bot/*`, `/api/kofi/*`, `/api/metrics`, `/api/status`, `/health`; cabeceras de caché y CORS |
+| `http.js` | Rutas y validación: manifiesto, `stream`, `catalog`, proxy Cinemeta, `/api/torrent-search[/titles]`, `/api/platforms`, `/api/bot/*`, `/api/kofi/*`, `/api/metrics`, `/api/status`, `/health`; cabeceras de caché y CORS |
+| `web-torrents.js` | Búsqueda web de la portada: parseo de Nombre (con año opcional), IMDb (`tt…` o URL) y TMDb (numérico, `movie:`/`tv:` o URL); resolución por búsqueda/meta de Cinemeta y `requestTmdb` cuando el servidor tiene credencial; desambiguación de homónimos (`choose`) y cruce de IDs (`409`); ejecuta `getStreams` sobre los proveedores torrent del servidor (sin `archive`, `loc`, `nasa`, `europeana`, sin debrid y con `serverConfig`) |
 | `config.js` | Manifiesto, valores predeterminados y validación del token (incluido el bloque `debrid`) |
 | `catalog.js` / `nuvio-catalogs.js` | Listas base de Cinemeta y descubrimiento/reenvío con caché acotada de los catálogos anunciados por Nuvio |
-| `sources.js` | Registro de adaptadores, consultas concurrentes con plazos e Intelligent Debrid Search (IDS) sobre candidatos filtrados |
-| `stream-results.js` | Filtrado por idioma/calidad, orden, deduplicación y límite |
+| `sources.js` | Registro de adaptadores, consultas concurrentes con plazos e Intelligent Debrid Search (IDS) sobre candidatos filtrados; entrega `diagnostics.webItems` al colector opcional de `selectStreams` |
+| `stream-results.js` | Filtrado por idioma/calidad, orden, deduplicación y límite; colector opcional (`collect`) que reconstruye el detalle web (magnet saneado con `PUBLIC_TRACKERS`, calidad, tamaños, `seeders` o `null`, idiomas y `Sub …`) sin cambiar el formato de streams de Stremio |
+| `platforms.js` | Catálogos por plataforma/región y transporte TMDb del servidor (`hasTmdbCredentials` / `requestTmdb`: Bearer `TMDB_READ_ACCESS_TOKEN`/`TMDB_ACCESS_TOKEN` o `TMDB_API_KEY`, nunca devueltos al cliente) |
 | `common.js` | Normalización de títulos, magnets/trackers, `matches` y utilidades |
 | `languages.js` | Detección de las 31 etiquetas de audio |
 | `episodes.js` | Coincidencia de temporada/episodio y packs |
@@ -80,7 +86,8 @@ node scripts/beamup-check.js
 ```
 
 Las pruebas cubren parsers con fixtures, validación SSRF, rate limiting,
-auditoría, debrid, la UI del configurador con jsdom y las rutas HTTP reales.
+auditoría, debrid, la UI del configurador y del buscador de `/` con jsdom,
+los contratos de `/api/torrent-search[/titles]` y las rutas HTTP reales.
 Son pruebas controladas: validan nuestra lógica, no la disponibilidad de las
 fuentes externas.
 

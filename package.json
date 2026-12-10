@@ -1,6 +1,6 @@
 {
   "name": "streamflix-web",
-  "version": "1.0.0",
+  "version": "1.9.4",
   "private": true,
   "type": "module",
   "description": "Torrent Pro — addon de Stremio con torrents, catálogos TMDb, debrid y configurador web.",

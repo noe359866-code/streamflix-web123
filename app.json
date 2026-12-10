@@ -28,6 +28,46 @@
     "KOFI_GOAL_ENABLED": {
       "description": "Opcional. Pon 1 para publicar el progreso de donaciones.",
       "required": false
+    },
+    "PUBLIC_ORIGIN": {
+      "description": "Opcional. Origen público fijo (https://addon.example) si el proxy no expone el dominio en Host/X-Forwarded-Host.",
+      "required": false
+    },
+    "REQUEST_BUDGET_MS": {
+      "description": "Opcional. Presupuesto total por petición (1000–120000 ms; defecto 24000, en Netlify Free 9000).",
+      "required": false
+    },
+    "EUROPEANA_API_KEY": {
+      "description": "Opcional. Clave de Europeana para habilitar su archivo audiovisual abierto.",
+      "required": false
+    },
+    "TORZNAB_URL": {
+      "description": "Opcional. URL de un indexador Torznab del administrador (no se expone al cliente).",
+      "required": false
+    },
+    "TORZNAB_API_KEY": {
+      "description": "Opcional. Clave del indexador Torznab del servidor.",
+      "required": false
+    },
+    "YGG_BASE_URL": {
+      "description": "Opcional. Espejo HTTPS de Yggtorrent (defecto https://www.yggtorrent.rest con respaldo .my).",
+      "required": false
+    },
+    "RUTRACKER_RU_REQUIRE_HTTPS": {
+      "description": "Opcional. Por defecto 1 (solo HTTPS estricto); 0 permite probar HTTP únicamente si el puerto 443 no habla TLS.",
+      "required": false
+    },
+    "DMHY_BASE_URL": {
+      "description": "Opcional. Origen HTTPS de DMHY (defecto https://share.dmhy.org).",
+      "required": false
+    },
+    "TORRENTSOME_BASE_URL": {
+      "description": "Opcional. Origen HTTPS vigente de Torrentsome (defecto https://torrentsome276.com; el número rota).",
+      "required": false
+    },
+    "BT52_BASE_URLS": {
+      "description": "Opcional. Hasta tres orígenes HTTPS de 52BT separados por comas (defecto 7e1o9rbz e is290ll2 en 529075.xyz).",
+      "required": false
     }
   },
   "scripts": {

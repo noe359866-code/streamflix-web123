@@ -1,5 +1,6 @@
 import { episodeMatches } from './episodes.js';
-import { fetchUpstream } from './request.js';
+import { budgetMs } from './errors.js';
+import { assertCompleteResponse, fetchUpstream } from './request.js';
 import { isPublicHttpUrl } from './destinations.js';
 export const PUBLIC_TRACKERS = [
   'udp://tracker.opentrackr.org:1337/announce',
@@ -11,8 +12,8 @@ export const PUBLIC_TRACKERS = [
 ];
 
 export async function text(fetcher, url, accept = 'application/xml, text/xml;q=0.9, */*;q=0.8', timeoutMs = 8000, headers = {}, maxBytes = 2_000_000) {
-  const response = await fetchUpstream(fetcher, url, { signal: AbortSignal.timeout(timeoutMs), maxBytes, headers: { Accept: accept, ...headers } });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const response = await fetchUpstream(fetcher, url, { signal: AbortSignal.timeout(budgetMs(timeoutMs)), maxBytes, headers: { Accept: accept, ...headers } });
+  assertCompleteResponse(response);
   const body = await response.text();
   if (typeof body !== 'string' || Buffer.byteLength(body) > maxBytes) throw new SyntaxError('Respuesta demasiado grande');
   return body;
@@ -82,14 +83,89 @@ export function normalize(s) {
   return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’ʼ`´]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
+/** Quita diacríticos para rutas latinas: «Amélie» → «amelie», no «am-lie». */
+export function deburr(value) {
+  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[æÆ]/g, 'ae').replace(/[œŒ]/g, 'oe').replace(/[ßẞ]/g, 'ss')
+    .replace(/[øØ]/g, 'o').replace(/[đĐðÐ]/g, 'd').replace(/[þÞ]/g, 'th').replace(/[łŁ]/g, 'l');
+}
+
+/** Slug para buscadores de ruta (`/torrents/<slug>.html`), cortado en límite de palabra. */
+export function asciiSlug(value, { lower = true, maxLength = 80 } = {}) {
+  const source = lower ? deburr(value).toLowerCase() : deburr(value);
+  const parts = source.replace(/['’ʼ`´]/g, '').split(/[^A-Za-z0-9]+/).filter(Boolean);
+  let slug = '';
+  for (const part of parts) {
+    const next = slug ? `${slug}-${part}` : part;
+    if (next.length > maxLength) {
+      if (!slug) slug = part.slice(0, maxLength);
+      break;
+    }
+    slug = next;
+  }
+  return slug;
+}
+
+/** Recuento entero >= 0; `undefined` cuando el origen no informa (nunca un 0 inventado). */
+export function parseCount(value) {
+  if (value === null || value === undefined) return undefined;
+  const raw = String(value).trim();
+  if (!raw) return undefined;
+  const digits = /^\d{1,3}(?:[.,\s\u00a0]\d{3})+$/.test(raw) ? raw.replace(/[.,\s\u00a0]/g, '') : raw;
+  if (!/^\d+$/.test(digits)) return undefined;
+  const count = Number(digits);
+  return Number.isFinite(count) ? Math.min(Number.MAX_SAFE_INTEGER, count) : undefined;
+}
+
+/** Seeders numéricos de APIs JSON: admite `"12"`, rechaza `''`, `null`, negativos e `Infinity`. */
+export function safeSeeders(value) {
+  if (value === null || value === undefined || typeof value === 'boolean') return undefined;
+  if (typeof value === 'string' && !value.trim()) return undefined;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? Math.min(Number.MAX_SAFE_INTEGER, Math.floor(n)) : undefined;
+}
+
+export function safeBytes(value) {
+  if (value === null || value === undefined || value === '' || typeof value === 'boolean') return 0;
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n > 0 ? n : 0;
+}
+
 // Variante para comparar títulos: «Fast & Furious» y «Fast.and.Furious» son el mismo título y
 // «and» no aporta significado al emparejar, así que se omite en ambos lados.
-function comparable(value) {
+export function comparableTitle(value) {
   return normalize(String(value || '').replace(/&/g, ' and ')).replace(/\band\b/g, ' ').replace(/\s+/g, ' ').trim();
 }
+const comparable = comparableTitle;
 
 // Acepta S01E02, S01.E02, S01 E02, S01-E02 y 1x02.
 const EPISODE_TAG = /\bS(\d{1,2})[\s._-]*E(\d{1,3})(?!\d)|\b(\d{1,2})x(\d{1,3})(?!\d)/i;
+const QUALITY_START = /^(?:(?:2160|1080|720|576|480)p?(?!\d)|4k|uhd|hdr|dv|bluray|blu-ray|bdremux|remux|web(?:-?dl|-?rip)?|hdtv|hdrip|dvdrip|dvd|brrip|x26[45]|h\.?26[45]|hevc|avc|10bit|8bit|aac|ac3|dts|atmos|proper|repack|extended|unrated|directors?|theatrical|remastered|multi|dual|vostfr|truefrench|french|spanish|latino|castellano|english|ita|ger|rus|jpn|sub|subs|dubbed|mkv|mp4|avi|mov|webm)\b/i;
+const SEQUEL_PREFIX = /^(?:part|pt|chapter)\s*[._-]*(?:[2-9]|i{2,3}|iv|v|two|three|four|five)\b/i;
+
+// Sin año en el release, `Heat` no debe casar con `Heat 2 1080p` ni `Dune` con
+// `Dune Part Two 1080p`. Solo se mira el comienzo del resto antes de la calidad;
+// el grupo release al final (`...x264-GROUP`) nunca se penaliza.
+export function impliesAnotherMovie(release, title) {
+  const normRelease = comparable(release);
+  const index = ` ${normRelease} `.indexOf(` ${title} `);
+  if (index < 0) return false;
+  // `index` ya incluye el espacio inicial de la cadena acolchada: sumar otro +1
+  // se comía el primer carácter del resto («2 1080p» → «1080p», «ii» → «i»).
+  const tail = normRelease.slice(index + title.length).trim();
+  if (!tail) return false;
+  const words = tail.split(' ');
+  const lead = [];
+  for (const word of words) {
+    if (QUALITY_START.test(word)) break;
+    lead.push(word);
+    if (lead.length >= 3) break;
+  }
+  const prefix = lead.join(' ');
+  // En anime «Obra II - 11» / «Obra III - 02» es otra entrega, no «Obra» T1.
+  const romanSequel = /^(?:ii|iii|iv)(?:\s+\d{1,3}(?:\s|$)|$)/.test(prefix);
+  return SEQUEL_PREFIX.test(prefix) || /^[2-9]$/.test(lead[0] || '') || romanSequel;
+}
 
 export function matches(title, name, type, season, episode, year) {
   const release = String(name || '');
@@ -102,7 +178,10 @@ export function matches(title, name, type, season, episode, year) {
   }
   if (/\bS\d{1,2}(?:[\s._-]*E\d{1,3})?\b/i.test(release)) return false;
   const years = release.match(/\b(?:19|20)\d{2}\b/g);
-  return !year || !years || years.includes(String(year));
+  // Antes `if (!year || years) return !year || ...` cortocircuitaba con `!year`
+  // y nunca llegaba a `impliesAnotherMovie` cuando faltaba el año en metadatos.
+  if (year && years && !years.includes(String(year))) return false;
+  return !impliesAnotherMovie(release, normalizedTitle);
 }
 
 export function decodeXml(value) {
@@ -124,8 +203,24 @@ export function decodeXml(value) {
 }
 
 export function xmlText(xml, tag) {
-  const match = String(xml).match(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}\\s*>`, 'i'));
+  const match = String(xml).match(new RegExp(`<(?:[\\w.-]+:)?${tag}\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?${tag}\\s*>`, 'i'));
   return match ? decodeXml(match[1]).trim() : '';
+}
+
+/** En RSS <link> es texto; en Atom es `<link rel="alternate" href="…"/>`. */
+export function xmlLink(xml) {
+  const source = String(xml || '');
+  const plain = xmlText(source, 'link');
+  if (plain) return plain;
+  let fallback = '';
+  for (const [, attrs] of source.matchAll(/<(?:[\w.-]+:)?link\b([^>]*)\/?\s*>/gi)) {
+    const href = xmlAttribute(attrs, 'href');
+    if (!href) continue;
+    const rel = xmlAttribute(attrs, 'rel').toLowerCase();
+    if (!rel || rel === 'alternate') return href;
+    if (!fallback) fallback = href;
+  }
+  return fallback;
 }
 
 export function xmlAttribute(attributes, name) {
@@ -160,6 +255,11 @@ export function parseSize(value) {
       ? rawAmount.replace(/\./g, '').replace(',', '.')
       : rawAmount.replace(/,/g, '');
   } else if (hasComma && /,\d{1,2}$/.test(rawAmount)) {
+    normalizedAmount = rawAmount.replace(',', '.');
+  } else if (hasComma && /^\d{1,3},\d{3}$/.test(rawAmount) && /^[gt]i?b$/i.test(match[2] || '')) {
+    // En trackers ES/FR/RU «1,234 GB» son 1,234 GB decimales; sin este caso se
+    // mostraba ×1000 (1,23 TB). En bytes/KB/MB («1,024 bytes», «1,234 MB») y con
+    // varios grupos de millares («1,234,567») la coma sigue siendo de miles.
     normalizedAmount = rawAmount.replace(',', '.');
   } else {
     normalizedAmount = rawAmount.replace(/,/g, '');

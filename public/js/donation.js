@@ -43,5 +43,8 @@
   }
 
   document.addEventListener('visibilitychange', schedule);
+  // Al volver desde bfcache no hay recarga ni visibilitychange fiable: reprograma
+  // y refresca con el valor actual del contador.
+  window.addEventListener('pageshow', event => { if (event.persisted) schedule(); });
   schedule();
 })();

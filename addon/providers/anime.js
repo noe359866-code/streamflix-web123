@@ -1,7 +1,9 @@
+import { isLiveFetcher } from '../compat.js';
 import { feedItems } from '../feed.js';
 import { episodeMatches } from '../episodes.js';
-import { requireArray, collectResults } from '../provider-support.js';
-import { PUBLIC_TRACKERS, decodeXml, hashOf, magnetUri, matches, normalize, parseSize, sanitizeTrackers, text, urlWith, xmlText } from '../common.js';
+import { requireArray, collectResults, isAnimationMeta } from '../provider-support.js';
+import { PUBLIC_TRACKERS, comparableTitle, decodeXml, hashOf, impliesAnotherMovie, magnetUri, matches, normalize, parseSize, safeBytes, safeSeeders, sanitizeTrackers, text, urlWith, xmlLink, xmlText } from '../common.js';
+import { LOCAL_AUDIO_LABELS, audioLanguageTags, mergeLanguageTags } from '../language-codes.js';
 import { endpoints, json, magnetTrackerList } from './support.js';
 import { readTorrent, selectVideoFile } from '../torrent-file.js';
 import { parseTorznabItems } from './torznab.js';
@@ -33,53 +35,16 @@ export async function queryTokyoTosho(fetcher, query) {
   return parseTokyoToshoRss(xml);
 }
 
-const NEKOBT_AUDIO_CODES = {
-  es419: 'Latino', 'es-419': 'Latino', esla: 'Latino', 'es-la': 'Latino', esmx: 'Latino', 'es-mx': 'Latino',
-  eses: 'Castellano', 'es-es': 'Castellano',
-  es: 'Español', spa: 'Español',
-  en: 'English', eng: 'English', enm: 'English',
-  fr: 'French', frfr: 'French', 'fr-fr': 'French',
-  pt: 'Portuguese', ptpt: 'Portuguese', 'pt-pt': 'Portuguese',
-  ptbr: 'PT-BR', 'pt-br': 'PT-BR',
-  de: 'German', dede: 'German', 'de-de': 'German',
-  it: 'Italian', itit: 'Italian', 'it-it': 'Italian',
-  ja: 'Japanese', jp: 'Japanese', jpn: 'Japanese',
-  ko: 'Korean', kr: 'Korean',
-  ru: 'Russian',
-  zh: 'Chinese', zhhans: 'Chinese', zhhant: 'Chinese', 'zh-hans': 'Chinese', 'zh-hant': 'Chinese', yue: 'Chinese',
-  tr: 'Turkish', tur: 'Turkish',
-  ar: 'Arabic', ara: 'Arabic',
-  pl: 'Polish', pol: 'Polish',
-  hu: 'Hungarian', hun: 'Hungarian',
-  th: 'Thai', tha: 'Thai',
-  nl: 'Dutch', nld: 'Dutch',
-  sv: 'Swedish', swe: 'Swedish',
-  da: 'Danish', dan: 'Danish',
-  no: 'Norwegian', nor: 'Norwegian', nb: 'Norwegian',
-  fi: 'Finnish', fin: 'Finnish',
-  el: 'Greek', ell: 'Greek', gre: 'Greek',
-  he: 'Hebrew', heb: 'Hebrew',
-  uk: 'Ukrainian', ukr: 'Ukrainian',
-  ro: 'Romanian', ron: 'Romanian',
-  cs: 'Czech', ces: 'Czech',
-  hi: 'Hindi', hin: 'Hindi', 'hi-in': 'Hindi',
-  ta: 'Tamil', tam: 'Tamil', 'ta-in': 'Tamil'
-};
-
 export function parseNekoBtTitle(rawTitle) {
   const raw = String(rawTitle || '').trim();
   const tagBlock = raw.match(/\s*\{Tags:([^}]*)\}\s*$/i);
   if (!tagBlock) return { name: raw, languages: '' };
   const cleanName = raw.slice(0, tagBlock.index).trim();
   const audioField = tagBlock[1].match(/(?:^|;)A=([^;]*)/i)?.[1] || '';
-  const mapped = [];
-  for (const code of audioField.split(',').map(c => c.trim().toLowerCase()).filter(Boolean)) {
-    const label = NEKOBT_AUDIO_CODES[code];
-    if (label && !mapped.includes(label)) mapped.push(label);
-  }
+  const codes = audioField.split(',').map(code => code.trim()).filter(Boolean);
   return {
     name: cleanName || raw,
-    languages: mapped.map(label => `[${label}]`).join(' ')
+    languages: audioLanguageTags(codes, LOCAL_AUDIO_LABELS)
   };
 }
 
@@ -89,7 +54,7 @@ export function parseAniRenaRss(xml) {
   const items = [];
   for (const block of feedItems(xml, { allowFeed: true })) {
     const name = xmlText(block, 'title');
-    const topicUrl = xmlText(block, 'link').replace(/^http:/i, 'https:');
+    const topicUrl = xmlLink(block).replace(/^http:/i, 'https:');
     const uuid = /\/torrent\/([0-9a-f][0-9a-f-]{15,})/i.exec(topicUrl)?.[1] || '';
     if (!name || !uuid) continue;
     items.push({
@@ -109,23 +74,75 @@ export function parseAcgRipXml(xml) {
   for (const block of feedItems(xml, { allowFeed: true })) {
     // <title> es el único campo fiable: la <description> trae HTML e imágenes.
     const name = xmlText(block, 'title');
-    const pageUrl = xmlText(block, 'link').replace(/^http:/i, 'https:');
+    const pageUrl = xmlLink(block).replace(/^http:/i, 'https:');
     const id = /\/t\/(\d+)/i.exec(pageUrl)?.[1] || '';
     if (!name || !id) continue;
-    const size = Math.max(0, Number(xmlText(block, 'size')) || 0);
+    const size = safeBytes(xmlText(block, 'size'));
     items.push({ source: 'ACG.RIP', name, size, torrentUrl: `https://acg.rip/t/${id}.torrent` });
     if (items.length >= 6) break;
   }
   return items;
 }
 
+// Numeración suelta de episodio («Obra - 11», «Obra Ep. 03») que no debe colarse como película.
+const EPISODE_LIKE_RELEASE = /\bS\d{1,3}[\s._-]*E\d{1,3}\b|\b\d{1,2}x\d{1,3}\b|\s[-–]\s*\d{1,3}(?:v\d+)?(?=$|[\s._\[\]()])|\b(?:ep|episode|episodio|cap)\s*\.?\s*\d{1,3}\b/i;
+
+// El designador de episodio se valida en `episodeMatches`; se retira antes de buscar secuelas
+// para que «Obra - 2» no parezca «Obra 2», mientras «Obra 2 - 05» u «Obra II - 11» sí se rechazan.
+const ANIME_EPISODE_TOKEN = /\s[-–]\s*\d{1,3}(?:v\d+)?(?=$|[\s._[\]()])|\b(?:ep|episode|episodio|cap)\s*\.?\s*\d{1,3}\b|\[\s*\d{1,3}\s*\]/gi;
+
+const CJK_PREFIX_BEFORE_LATIN = /^[\s\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\p{P}\d]+?(?=[A-Za-z])/u;
+
+function singleAnimeSegmentMatches(segment, normalizedTitle) {
+  const normSegment = comparableTitle(segment);
+  if (!normSegment.startsWith(`${normalizedTitle} `) && normSegment !== normalizedTitle) return false;
+  const withoutEpisode = String(segment).replace(ANIME_EPISODE_TOKEN, ' ');
+  return !impliesAnotherMovie(withoutEpisode, normalizedTitle);
+}
+
+function animeTitleSegmentMatches(segment, normalizedTitle) {
+  if (singleAnimeSegmentMatches(segment, normalizedTitle)) return true;
+  // Releases de DMHY / indexadores coreanos y chinos anteponen el título local sin «/»:
+  // «弹珠汽水瓶里的千岁同学 Chitose kun wa Ramune Bin no Naka - 22» o «무파사: 라이온 킹 Mufasa…».
+  // El sufijo latino sigue teniendo que empezar exactamente por el título pedido y pasar secuela/episodio.
+  const latinSuffix = String(segment).replace(CJK_PREFIX_BEFORE_LATIN, '');
+  return latinSuffix !== segment && singleAnimeSegmentMatches(latinSuffix, normalizedTitle);
+}
+
 // AniRena y ACG.RIP numeran sin temporada ("Serie - 10", "2nd Season - 10"), cosa que `matches` rechaza a propósito.
-// Aquí se acepta, pero se descartan números de resolución/bitrate y la numeración absoluta de series largas.
+// Aquí se acepta, pero se descartan números de resolución/bitrate, numeración absoluta de series largas,
+// secuelas («Serie II - 10») y obras distintas que solo contienen el título buscado como subtítulo.
 export function animeReleaseMatches(title, name, type, season, episode, year) {
-  if (type !== 'series') return matches(title, name, type, season, episode, year);
-  const normalizedTitle = normalize(title);
-  if (!normalizedTitle || !(` ${normalize(name)} `.includes(` ${normalizedTitle} `))) return false;
+  if (type !== 'series') return matches(title, name, type, season, episode, year) && !EPISODE_LIKE_RELEASE.test(String(name || ''));
+  if (matches(title, name, type, season, episode, year)) return true;
+  const normalizedTitle = comparableTitle(title);
+  if (!normalizedTitle) return false;
+  // Quita prefijos de fansub («[Erai-raws] …») y admite alias separados por « / »
+  // («[LoliHouse] 中文名 / Romaji Title - 10»), exigiendo que un segmento empiece por el título.
+  const stripped = String(name || '').replace(/^(?:\s*(?:\[[^\]]*\]|\([^)]*\)))+\s*/u, '');
+  const segments = [stripped, ...stripped.split('/')].map(part => part.trim()).filter(Boolean);
+  if (!segments.some(segment => animeTitleSegmentMatches(segment, normalizedTitle))) return false;
   return episodeMatches(name, season, episode);
+}
+
+/**
+ * Filtro común para índices anime consultados por título: en series de animación
+ * valida también «Título - 02» y marca el item como verificado para que
+ * `selectStreams` no lo descarte al no llevar etiqueta `SxxEyy`.
+ */
+export function filterAnimeItems(items, { type, meta, season, episode }) {
+  const animation = isAnimationMeta(meta);
+  return (Array.isArray(items) ? items : []).flatMap(item => {
+    if (!item || typeof item.name !== 'string') return [];
+    if (type === 'series' && animation) {
+      if (!animeReleaseMatches(meta.name, item.name, type, season, episode, meta.year)) return [];
+      return [{ ...item, verified: true }];
+    }
+    if (type !== 'series') {
+      return matches(meta.name, item.name, type, season, episode, meta.year) && !EPISODE_LIKE_RELEASE.test(item.name) ? [item] : [];
+    }
+    return matches(meta.name, item.name, type, season, episode, meta.year) ? [item] : [];
+  });
 }
 
 // AniRena publica el grupo al inicio del título.
@@ -139,8 +156,9 @@ export function anirenaCandidateTitle(name) {
 }
 
 async function readTorrentHashes(fetcher, candidates) {
+  const live = isLiveFetcher(fetcher);
   return collectResults(candidates.slice(0, 2).map(async item => {
-    const torrent = await readTorrent(fetcher, item.torrentUrl, fetcher === fetch ? 6000 : 8000);
+    const torrent = await readTorrent(fetcher, item.torrentUrl, live ? 6000 : 8000);
     return { ...item, hash: torrent.infoHash, torrent };
   }));
 }
@@ -236,7 +254,7 @@ export async function queryAnimeGardenStreams(fetcher, type, meta, season, episo
       continue;
     }
 
-    const size = Number(resource.size);
+    const size = safeBytes(resource.size);
     const providerName = ({ dmhy: 'DMHY', mikan: 'Mikan', moe: 'Bangumi Moe', ani: 'ANi' })[resource.provider];
     items.set(hash, {
       source: providerName ? `AnimeGarden · ${providerName}` : 'AnimeGarden',
@@ -244,7 +262,7 @@ export async function queryAnimeGardenStreams(fetcher, type, meta, season, episo
       hash,
       verified: true,
       magnet: magnetUri(hash, name, [...sourceTrackers, ...PUBLIC_TRACKERS]),
-      ...(Number.isFinite(size) && size > 0 ? { size } : {}),
+      ...(size > 0 ? { size } : {}),
     });
   }
   return [...items.values()];
@@ -268,7 +286,7 @@ export async function queryNekoBt(fetcher, type, meta, season, episode, rssQuery
     return {
       ...item,
       name: parsed.name,
-      languages: [item.languages, parsed.languages].filter(Boolean).join(' ')
+      languages: mergeLanguageTags(item.languages, parsed.languages)
     };
   });
 }
@@ -277,9 +295,10 @@ export function parseAnimeToshoJson(list) {
   if (!Array.isArray(list)) return [];
   const items = [];
   for (const entry of list.slice(0, 100)) {
-    // En episodios individuales rechazamos packs multi-archivo cuando AnimeTosho expone num_files > 1 sin fileIdx.
+    // Sin lista de archivos no hay fileIdx fiable: con 2+ archivos Stremio abriría el
+    // índice 0 aunque el episodio pedido fuera otro (o el segundo archivo del par).
     const numFiles = Number(entry?.num_files);
-    if (Number.isInteger(numFiles) && numFiles > 2) continue;
+    if (Number.isInteger(numFiles) && numFiles > 1) continue;
     const rawMagnet = typeof entry?.magnet_uri === 'string' ? entry.magnet_uri : '';
     const hash = hashOf(entry?.info_hash) || hashOf(rawMagnet);
     if (!hash) continue;
@@ -297,8 +316,8 @@ export function parseAnimeToshoJson(list) {
     const parsedTags = parseNekoBtTitle(magnetDn || rawTitle);
     const cleanTitle = parseNekoBtTitle(rawTitle).name || parsedTags.name;
     const trackersMerged = sanitizeTrackers([...NYAA_TRACKERS, ...magnetTrackers]);
-    const size = Number(entry?.total_size) || 0;
-    const seeders = Number.isFinite(Number(entry?.seeders)) ? Math.max(0, Number(entry.seeders)) : undefined;
+    const size = safeBytes(entry?.total_size);
+    const seeders = safeSeeders(entry?.seeders);
     items.push({
       source: entry?.is_seadex ? 'AnimeTosho ★' : 'AnimeTosho',
       name: cleanTitle,

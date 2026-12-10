@@ -1,6 +1,7 @@
 import { episodeMatches, seasonNumbers } from '../episodes.js';
 import { requireArray, sourceUnavailable, checkCancellation } from '../provider-support.js';
-import { PUBLIC_TRACKERS, hashOf, magnetUri, normalize, parseSize, sanitizeTrackers, text, urlWith } from '../common.js';
+import { PUBLIC_TRACKERS, hashOf, magnetUri, normalize, parseSize, safeBytes, safeSeeders, sanitizeTrackers, text, urlWith } from '../common.js';
+import { audioLanguageLabel } from '../language-codes.js';
 import { endpoints, json, httpsMirrorUrls, magnetTrackerList, UPSTREAM_COOLDOWN_MS, isAntiBotChallenge } from './support.js';
 import { parseTorznabItems } from './torznab.js';
 
@@ -10,14 +11,18 @@ export async function queryEztv(fetcher, type, imdb) {
   if (!/^\d+$/.test(imdbDigits)) return [];
   const data = await json(fetcher, urlWith(endpoints.eztv, { imdb_id: imdbDigits, limit: '100', page: '1' }));
   const torrents = data.torrents_count === 0 && data.torrents == null ? [] : requireArray(data.torrents);
-  return torrents.slice(0, 100).map(t => ({
-    source: 'EZTV',
-    name: t.title || t.filename || '',
-    hash: t.hash,
-    magnet: t.magnet_url,
-    size: Number(t.size_bytes) || 0,
-    seeders: Number(t.seeds) || 0
-  }));
+  return torrents.slice(0, 100).map(t => {
+    const size = safeBytes(t.size_bytes);
+    const seeders = safeSeeders(t.seeds);
+    return {
+      source: 'EZTV',
+      name: t.title || t.filename || '',
+      hash: t.hash,
+      magnet: t.magnet_url,
+      size,
+      ...(seeders !== undefined ? { seeders } : {})
+    };
+  });
 }
 
 export function parseTheRarbgStremioStreams(data, meta, type, season, episode) {
@@ -126,19 +131,8 @@ export function parseYtsMovies(data, imdb) {
     const title = String(movie?.title_english || movie?.title || '').trim();
     const year = Number(movie?.year) || '';
     const langCode = String(movie?.language || '').toLowerCase();
-    const langTag = langCode === 'en' ? '[English]'
-      : langCode === 'es' ? '[Español]'
-      : langCode === 'ja' ? '[Japanese]'
-      : langCode === 'fr' ? '[French]'
-      : langCode === 'de' ? '[German]'
-      : langCode === 'it' ? '[Italian]'
-      : langCode === 'pt' ? '[Portuguese]'
-      : langCode === 'ko' ? '[Korean]'
-      : langCode === 'ru' ? '[Russian]'
-      : langCode === 'zh' || langCode === 'cn' ? '[Chinese]'
-      : langCode === 'hi' ? '[Hindi]'
-      : langCode === 'ta' ? '[Tamil]'
-      : '';
+    const langLabel = langCode === 'es' ? 'Español' : langCode === 'cn' ? 'Chinese' : audioLanguageLabel(langCode);
+    const langTag = langLabel ? `[${langLabel}]` : '';
     for (const t of Array.isArray(movie?.torrents) ? movie.torrents : []) {
       const hash = hashOf(t?.hash);
       if (!hash || !title) continue;
@@ -147,6 +141,7 @@ export function parseYtsMovies(data, imdb) {
       const codecStr = String(t.video_codec || '').trim();
       const name = [title, year ? `(${year})` : '', qualityStr, typeStr, codecStr, 'YTS', langTag]
         .filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+      const seeders = safeSeeders(t.seeds);
       items.push({
         source: 'YTS',
         // Sin IMDb explícito se exige después título/año, no basta con que la consulta usase el ID.
@@ -154,8 +149,8 @@ export function parseYtsMovies(data, imdb) {
         name,
         hash,
         magnet: magnetUri(hash, name, PUBLIC_TRACKERS),
-        size: Number(t.size_bytes) || parseSize(t.size),
-        seeders: Number(t.seeds) || 0
+        size: safeBytes(t.size_bytes) || parseSize(t.size),
+        ...(seeders !== undefined ? { seeders } : {})
       });
     }
   }
@@ -195,11 +190,11 @@ export async function queryBitsearch(fetcher, type, query) {
     const hash = hashOf(t?.infohash);
     const name = typeof t?.title === 'string' ? t.title.trim() : '';
     if (!hash || !name) return [];
-    const size = Number(t.size);
-    const seeders = Number(t.seeders);
+    const size = safeBytes(t.size);
+    const seeders = safeSeeders(t.seeders);
     return [{ source: 'Bitsearch', name, hash, magnet: magnetUri(hash, name, PUBLIC_TRACKERS),
-      ...(Number.isFinite(size) && size > 0 ? { size } : {}),
-      ...(t.seeders != null && Number.isFinite(seeders) && seeders >= 0 ? { seeders } : {}) }];
+      ...(size > 0 ? { size } : {}),
+      ...(seeders !== undefined ? { seeders } : {}) }];
   });
 }
 
@@ -214,12 +209,12 @@ export async function querySolidTorrents(fetcher, query) {
     const hash = hashOf(t?.infohash) || hashOf(t?.magnet);
     const name = String(t?.title || '').trim();
     if (!hash || !name) continue;
-    const seeders = Number(t?.seeders ?? t?.swarm?.seeders) || 0;
-    const size = Number(t?.size) || 0;
+    const seeders = safeSeeders(t?.seeders ?? t?.swarm?.seeders);
+    const size = safeBytes(t?.size) || (/^\d[\d.,]*\s*(?:[KMGT]i?B|Bytes?)$/i.test(String(t?.size || '').trim()) ? parseSize(t.size) : 0);
     const magnet = typeof t?.magnet === 'string' && t.magnet.startsWith('magnet:?')
       ? t.magnet
       : magnetUri(hash, name, PUBLIC_TRACKERS);
-    items.push({ source: 'SolidTorrents', name, hash, magnet, size, seeders });
+    items.push({ source: 'SolidTorrents', name, hash, magnet, size, ...(seeders !== undefined ? { seeders } : {}) });
   }
   return items;
 }
@@ -244,16 +239,16 @@ export function parseSeedJson(data, sourceName) {
     if (rawMagnet) {
       try { magnetTrackers = new URL(rawMagnet).searchParams.getAll('tr'); } catch { /* conservar hash */ }
     }
-    const size = Number(entry?.size_bytes) || parseSize(entry?.size);
+    const size = safeBytes(entry?.size_bytes) || parseSize(entry?.size);
     // `seeds` es el nombre real del campo; `seeders` se acepta por si otra instancia usa el mismo formato.
-    const seeders = Number(entry?.seeds ?? entry?.seeders);
+    const seeders = safeSeeders(entry?.seeds ?? entry?.seeders);
     items.push({
       source: sourceName,
       name,
       hash,
       magnet: magnetUri(hash, name, [...PUBLIC_TRACKERS, ...magnetTrackers]),
-      size: Number.isSafeInteger(size) && size > 0 ? size : 0,
-      ...(Number.isFinite(seeders) ? { seeders: Math.max(0, seeders) } : {})
+      size,
+      ...(seeders !== undefined ? { seeders } : {})
     });
     if (items.length >= 75) break;
   }

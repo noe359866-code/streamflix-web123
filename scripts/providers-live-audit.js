@@ -20,11 +20,21 @@ async function audit() {
   const providers = allProviders.slice(group * groupSize, (group + 1) * groupSize);
   const samples = [
     { type: 'movie', id: 'tt1727587', meta: { name: 'Sintel', year: 2010, genres: ['Animation'] } },
-    { type: 'series', id: 'tt0903747:1:1', meta: { name: 'Breaking Bad', year: 2008 } }
+    { type: 'series', id: 'tt0903747:1:1', meta: { name: 'Breaking Bad', year: 2008, genres: ['Crime', 'Drama'] } }
   ];
   const animeSample = {
     type: 'series', id: 'tt20869502:1:1',
     meta: { name: "Frieren: Beyond Journey's End", year: 2023, genres: ['Animation', 'Adventure'] }
+  };
+  const apolloSample = { type: 'movie', id: 'tt8760684', meta: { name: 'Apollo 11', year: 2019, genres: ['Documentary', 'History'] } };
+  // Cada índice se mide con una obra que realmente cataloga: probar Tsukihime/Frozen-Layer
+  // solo con Frieren o NASA solo con Sintel confundía «no aplica / sin obra» con una caída.
+  const ANIME_ONLY_INDEXERS = new Set(['tsukihime', 'frozenlayer', 'dmhy']);
+  const ANIME_INDEXERS = new Set([...ANIME_ONLY_INDEXERS, 'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip', 'acgnx', 'animegarden']);
+  const samplesFor = provider => {
+    if (provider === 'nasa' || provider === 'europeana') return [apolloSample];
+    if (ANIME_INDEXERS.has(provider)) return ANIME_ONLY_INDEXERS.has(provider) ? [animeSample] : [samples[0], animeSample];
+    return samples;
   };
   const scope = new AsyncLocalStorage();
   const nativeFetch = runtimeFetch;
@@ -56,6 +66,7 @@ async function audit() {
       const state = diagnostics.errors.length ? diagnostics.errors.map(error => error.code).join(',')
         : diagnostics.skipped?.includes(provider) ? 'no aplica'
         : provider === 'europeana' && !process.env.EUROPEANA_API_KEY ? 'sin configurar'
+        : provider === 'torznab' && !process.env.TORZNAB_URL ? 'sin configurar'
         : ['archive', 'loc', 'nasa', 'europeana'].includes(provider) && sample.type !== 'movie' ? 'no aplica'
         : hashes || direct ? 'resultados' : 'vacío válido';
       return `${sample.type}: estado=${state}, hashes=${hashes}, directos=${direct}, peticiones=${stats.requests}, HTTP=${status}, erroresRed=${stats.networkErrors}`;
@@ -67,7 +78,7 @@ async function audit() {
     for (let i = 0; i < providers.length; i += 4) {
       const results = await Promise.all(providers.slice(i, i + 4).map(async provider => {
         const findings = [];
-        for (const sample of provider === 'tsukihime' ? [animeSample] : samples) {
+        for (const sample of samplesFor(provider)) {
           try { findings.push(await check(provider, sample)); }
           catch (error) { findings.push(`${sample.type}: ${classifyError(error).code}`); }
         }

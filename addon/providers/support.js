@@ -1,4 +1,4 @@
-import { fetchUpstream } from '../request.js';
+import { assertCompleteResponse, fetchUpstream } from '../request.js';
 // Transporte y política compartida de los adaptadores externos.
 
 export const endpoints = {
@@ -28,16 +28,19 @@ export const endpoints = {
   anirena: 'https://www.anirena.com',
   acgrip: 'https://acg.rip',
   acgnx: 'https://www.acgnx.se/rss.xml',
+  dmhy: 'https://share.dmhy.org',
   nyaa: ['https://nyaa.si', 'https://nyaa.media'],
   animegarden: 'https://api.animes.garden/resources',
   youplex: 'https://youplex.cc/api/torrents',
   tsukihime: 'https://api.tsukihime.org/v1/search/torrents',
-  tsukihimeTorrents: 'https://api.tsukihime.org/v1/torrents'
+  tsukihimeTorrents: 'https://api.tsukihime.org/v1/torrents',
+  torrentsome: 'https://torrentsome276.com',
+  bt52: ['https://7e1o9rbz.529075.xyz', 'https://is290ll2.529075.xyz', 'https://xrzocy76.529076.xyz']
 };
 
 export async function json(fetcher, url, options = {}) {
   const response = await fetchUpstream(fetcher, url, { ...options, headers: { Accept: 'application/json', ...options.headers } });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  assertCompleteResponse(response);
   const data = await response.json();
   if (!data || typeof data !== 'object') throw new SyntaxError('Respuesta JSON inválida');
   return data;

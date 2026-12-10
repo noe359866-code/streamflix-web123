@@ -82,6 +82,9 @@ test('vercel.json configura CDN estático en public/ y función única api/index
   assert.equal(config.functions['api/index.js']?.maxDuration, 60);
   // Fluid compute rechaza `memory` dentro de `functions` en vercel.json.
   assert.equal('memory' in config.functions['api/index.js'], false);
+  const globalHeaders = Object.fromEntries(config.headers[0].headers.map(h => [h.key, h.value]));
+  assert.equal(globalHeaders['X-Frame-Options'], 'DENY');
+  assert.match(globalHeaders['Content-Security-Policy'], /frame-ancestors 'none'/);
 
   const token = Buffer.from(JSON.stringify({ qualities: ['1080p'], languages: ['latino'], limit: 10 })).toString('base64url');
   const checks = [
@@ -100,13 +103,18 @@ test('vercel.json configura CDN estático en public/ y función única api/index
     [`/${token}/manifest.json`, 'function', `/api/index?__path=/${token}/manifest.json`],
     ['/catalog/movie/cm_top.json?skip=20&genre=Drama', 'function', '/api/index?__path=/catalog/movie/cm_top.json&skip=20&genre=Drama'],
     ['/catalog/movie/cm_top/skip=20.json', 'function', '/api/index?__path=/catalog/movie/cm_top/skip=20.json'],
+    ['/catalog/movie/cm_top/genre=Drama&skip=20.json', 'function', '/api/index?__path=/catalog/movie/cm_top/genre=Drama&skip=20.json'],
+    ['/catalog/movie/cm_top/search=Duna%20Parte&skip=0.json', 'function', '/api/index?__path=/catalog/movie/cm_top/search=Duna%20Parte&skip=0.json'],
     [`/${token}/catalog/series/watch_series_8/skip=40.json`, 'function', `/api/index?__path=/${token}/catalog/series/watch_series_8/skip=40.json`],
+    [`/${token}/catalog/movie/cm_top/genre=Drama&skip=20.json`, 'function', `/api/index?__path=/${token}/catalog/movie/cm_top/genre=Drama&skip=20.json`],
     ['/stream/movie/tt0111161.json', 'function', '/api/index?__path=/stream/movie/tt0111161.json'],
     ['/stream/series/tt0903747%3A1%3A2.json', 'function', '/api/index?__path=/stream/series/tt0903747%3A1%3A2.json'],
     [`/${token}/stream/series/tt0903747:1:2.json`, 'function', `/api/index?__path=/${token}/stream/series/tt0903747:1:2.json`],
     ['/api/platforms?region=MX', 'function', '/api/index?__path=/api/platforms&region=MX'],
     ['/api/platforms/movie/8?region=NI&skip=20', 'function', '/api/index?__path=/api/platforms/movie/8&region=NI&skip=20'],
     ['/api/cinemeta/catalog/movie/top.json', 'function', '/api/index?__path=/api/cinemeta/catalog/movie/top.json'],
+    ['/api/torrent-search?imdb=tt0133093&tmdb=603', 'function', '/api/index?__path=/api/torrent-search&imdb=tt0133093&tmdb=603'],
+    ['/api/torrent-search/titles?q=Matrix&type=movie', 'function', '/api/index?__path=/api/torrent-search/titles&q=Matrix&type=movie'],
     ['/api/status', 'function', '/api/index?__path=/api/status'],
     ['/ruta/desconocida', 'static', 'index.html'],
     ['/api/no-existe', 'not_found', undefined]
@@ -166,8 +174,33 @@ test('resolveRequestUrl reconstruye rutas reescritas por Vercel, preserva query/
   }
 });
 
-test('api/index.js atiende health, manifest, catalog, stream y proxy Cinemeta vía rewrite de Vercel', async () => {
+test('api/index.js atiende health, manifest, catalog, stream y proxy Cinemeta vía rewrite de Vercel sin red real', async t => {
   const token = Buffer.from(JSON.stringify({ qualities: ['1080p'], languages: ['latino'], limit: 5, region: 'NI' })).toString('base64url');
+  const { clearNuvioCatalogCache } = await import('../addon/nuvio-catalogs.js');
+  const { clearCatalogCache } = await import('../addon/catalog.js');
+  const upstreams = [];
+  clearNuvioCatalogCache();
+  clearCatalogCache();
+  const restoreRuntimeFetch = setRuntimeFetch(async raw => {
+    const url = new URL(String(raw)); upstreams.push(url);
+    if (url.hostname === 'v3-cinemeta.strem.io') return Response.json({ metas: Array.from({ length: 100 }, (_, i) => ({ id: `tt${1000000 + i}`, type: 'movie', name: `Película ${i}` })) });
+    // Nuvio u otro host no simulado: fallo determinista, nunca red real.
+    return new Response('offline', { status: 503 });
+  });
+  t.after(() => { restoreRuntimeFetch(); clearNuvioCatalogCache(); clearCatalogCache(); });
+
+  // Extras Stremio con `&` que Vercel interpola sin recodificar en la query de destino.
+  const splitExtra = resolveRequestUrl({
+    url: '/api/index?__path=/catalog/movie/cm_top/genre=Drama&skip=20.json',
+    headers: { host: 'app.vercel.app' }
+  });
+  assert.equal(splitExtra.pathname, '/catalog/movie/cm_top/genre=Drama&skip=20.json');
+  assert.equal(splitExtra.search, '');
+  const splitRes = createMockRes();
+  await vercelHandler({ method: 'GET', url: '/api/index?__path=/catalog/movie/cm_top/genre=Drama&skip=20.json', headers: { host: 'app.vercel.app' } }, splitRes);
+  assert.equal(splitRes.status, 200);
+  assert.equal(splitRes.json().metas[0].id, 'tt1000020');
+  assert.ok(upstreams.some(u => u.hostname === 'v3-cinemeta.strem.io' && /\/catalog\/movie\/top\/genre=Drama\.json$/.test(decodeURIComponent(u.pathname))), upstreams.map(u => u.pathname).join(', '));
 
   // GET y HEAD /health
   const healthRes = createMockRes();

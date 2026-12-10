@@ -1,6 +1,7 @@
 import { collectResults, objectRows, requireArray } from './provider-support.js';
 import { isLiveFetcher } from './compat.js';
 import { fetchUpstream } from './request.js';
+import { budgetMs } from './errors.js';
 import { createRequestGate, normalize, urlWith } from './common.js';
 
 const gate = createRequestGate({ propagateErrors: true, ttlMs: 30 * 60_000, emptyTtlMs: 10 * 60_000, minIntervalMs: 1000 });
@@ -8,7 +9,7 @@ const safeId = id => typeof id === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}
 const first = v => Array.isArray(v) ? v[0] : v;
 const blocked = v => v === true || v === 1 || ['true', '1', 'yes'].includes(String(v ?? '').toLowerCase());
 async function readJson(fetcher, url) {
-  const r = await fetchUpstream(fetcher, url, { signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json' } });
+  const r = await fetchUpstream(fetcher, url, { signal: AbortSignal.timeout(Math.max(1, budgetMs(8000))), headers: { Accept: 'application/json' } });
   if (!r.ok) throw Error(`Archive HTTP ${r.status}`);
   return r.json();
 }
