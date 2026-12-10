@@ -6,6 +6,7 @@ on:
       - '.github/workflows/web-candidates.yml'
       - 'scripts/web-candidates-smoke.js'
       - 'scripts/public-provider-probe.js'
+      - 'scripts/made2seed-probe.js'
 permissions:
   contents: read
 jobs:
@@ -33,6 +34,9 @@ jobs:
         run: node scripts/archive-smoke.js
       - name: Comprobar búsqueda de Yggtorrent.my
         run: node scripts/ygg-smoke.js
+      - name: Sondear made2seed.org (candidata)
+        continue-on-error: true
+        run: node scripts/made2seed-probe.js
   public-provider-probe:
     name: Comprobar proveedores públicos sin evasión
     runs-on: ubuntu-latest
