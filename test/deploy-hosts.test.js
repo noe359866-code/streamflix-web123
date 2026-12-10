@@ -107,6 +107,12 @@ test('el repositorio sirve para el buildpack de Beamup (Dokku/Herokuish)', async
   const beamup = JSON.parse(await read('beamup.json'));
   assert.match(beamup.projectName, /^[a-z0-9-]+$/);
 
+  const app = JSON.parse(await read('app.json'));
+  assert.ok(app.healthchecks?.web?.some(check => check.type === 'startup' && check.path === '/health'),
+    'Beamup necesita un healthcheck de arranque para el proceso web en /health');
+  const http = await read('addon/http.js');
+  assert.match(http, /url\.pathname === '\/health'/);
+
   const server = await read('server.js');
   // Beamup inyecta PORT y el proceso debe escuchar en todas las interfaces.
   assert.match(server, /process\.env\.PORT/);
