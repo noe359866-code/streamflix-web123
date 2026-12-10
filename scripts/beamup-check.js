@@ -4,20 +4,28 @@
  * Beamup construye con el buildpack de Node de Dokku cuando la raíz del repo
  * NO tiene un `Dockerfile`, y después valida el addon desplegado con
  * `stremio-addon-linter`. Este script reproduce, en local y sin cuenta, las
- * dos causas de rechazo que no se ven en las pruebas normales:
+ * causas de rechazo que no se ven en las pruebas normales:
  *
  *   1. La detección de buildpack: raíz sin `Dockerfile`, `package.json` con
- *      `start`, y ninguna referencia a un puerto fijo de escucha.
- *   2. El linter del manifiesto, con el `Host` que usará Beamup.
+ *      `start`/`engines`, `Procfile` y escucha en `0.0.0.0:$PORT`.
+ *   2. Con URL (o la calculada para tu cuenta): manifiesto en vivo, si es
+ *      cacheable por el nginx de Beamup, logo absoluto HTTPS y el linter.
  *
  * El linter es opcional (dependencia de desarrollo del repo o `npx`): si no
  * está, se avisa y se valida sólo la forma del manifiesto.
  *
+ * Si no se pasa URL, se calcula la que usará Beamup para tu cuenta
+ * (BEAMUP_GITHUB_USER, o el usuario de `gh` si el CLI está autenticado),
+ * de modo que el mismo comando sirve antes y después de desplegar.
+ *
  * Uso:
  *   node scripts/beamup-check.js
  *   node scripts/beamup-check.js https://HASH-torrent-pro.baby-beamup.club
+ *   node scripts/beamup-check.js --strict   # falla si el addon aún no existe
  */
 import { readFile, access } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -64,8 +72,25 @@ else fail('beamup.json.projectName sólo admite minúsculas, dígitos y guiones'
 // nginx de Beamup cachea 200/302 durante 2 h sin mirar `Cache-Control`.
 // Un manifiesto con `no-store` (por ejemplo, por un fallo de TMDb) quedaría
 // congelado ese tiempo en el borde; conviene no desplegar mientras ocurra.
-const origin = process.argv[2] || '';
+/** Hash del espacio de nombres que usa Beamup: sha256(usuario + "\n")[:12]. */
+const beamupHash = user => createHash('sha256').update(`${String(user).toLowerCase()}\n`).digest('hex').slice(0, 12);
+
+function predictedUrl() {
+  const user = String(process.env.BEAMUP_GITHUB_USER || '').trim()
+    || (() => {
+      try { return execFileSync('gh', ['api', 'user', '--jq', '.login'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; }
+    })();
+  if (!user) return '';
+  const host = String(process.env.BEAMUP_PUBLIC_HOST || 'a.baby-beamup.club').replace(/^https?:\/\//, '').replace(/\/$/, '');
+  const domain = host.split('.').slice(-2).join('.');
+  return `https://${beamupHash(user)}-${slug}.${domain}`;
+}
+
+// El primer argumento que no sea una opción es la URL.
+const explicitUrl = process.argv.slice(2).find(arg => !arg.startsWith('--')) || '';
+const origin = explicitUrl || predictedUrl();
 const target = origin ? new URL('/manifest.json', origin).href : null;
+if (target && !explicitUrl) console.log(`aviso sin URL: se comprueba ${origin} (la que calcula Beamup para tu cuenta)`);
 // Contra un servidor local (prueba del propio script) el origen es HTTP y sin
 // credenciales TMDb el manifiesto sale `no-store`: eso no es un fallo real.
 const localOrigin = Boolean(target) && /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/.test(new URL(target).origin);
@@ -98,9 +123,20 @@ if (!target) {
       }
     }
   } catch (error) {
-    fail(`no se pudo leer ${target}: ${error?.cause?.code || error?.name || 'error'}`);
+    const code = error?.cause?.code || error?.name || 'error';
+    // Antes del primer despliegue el dominio aún no existe: no es un fallo.
+    if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') {
+      // Estado esperado antes del primer despliegue: se avisa y el exit sigue
+      // en 0 para que el comando sirva de preflight. Con --strict (lo usa el
+      // workflow tras el push) se falla: ahí la app ya debería existir.
+      const message = `el addon aún no existe en ${target}: falta el primer despliegue en Beamup`;
+      if (process.argv.includes('--strict')) fail(message); else warn(message);
+    }
+    else fail(`no se pudo leer ${target}: ${code}`);
   }
 }
 
-console.log(failures ? `\n${failures} problema(s): Beamup rechazaría el despliegue o quedaría mal cacheado.` : '\nTodo listo para `beamup deploy`.');
+console.log(failures
+  ? `\n${failures} problema(s): Beamup rechazaría el despliegue o quedaría mal cacheado.`
+  : '\nSin problemas bloqueantes: listo para `beamup deploy` (o para el workflow de GitHub).');
 process.exit(failures ? 1 : 0);

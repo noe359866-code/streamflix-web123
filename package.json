@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "StreamFlix — catálogo de películas y series, reproductores externos y addon Stremio.",
+  "description": "Torrent Pro — addon de Stremio con torrents, catálogos TMDb, debrid y configurador web.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

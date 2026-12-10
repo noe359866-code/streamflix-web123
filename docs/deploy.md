@@ -22,6 +22,7 @@ como alternativas.
 | Arranque | `npm start` → `node server.js` |
 | Puerto | `PORT` (defecto 3000) escuchando en `0.0.0.0` |
 | Health check | `GET /health` (exento del limitador) |
+| CI de despliegue | Node 20+ en el runner (`fetch` global); la app sigue en Node 18.17+ |
 | Disco | Solo lectura de `public/`; no se escribe nada |
 
 `undici` está fijado a la versión `6.x` porque su rango de motores es
@@ -36,6 +37,7 @@ rellena `File` y `AbortSignal.any` cuando el runtime no los trae.
 | Host | Archivo | Cómo se despliega |
 | --- | --- | --- |
 | **Beamup** (principal) | `beamup.json`, `Procfile`, `package.json` | CLI `beamup-cli`: `beamup deploy` (buildpack de Node, sin `Dockerfile` en la raíz) |
+| **Beamup desde GitHub** | `.github/workflows/beamup-deploy.yml`, `scripts/beamup-deploy.js` | Un token en `BEAMUP_GH_TOKEN`; el Action crea la clave SSH, despliega y la revoca |
 | Vercel | `vercel.json` + `api/index.js` | Importar el repo; estático en el CDN y API en una función `maxDuration: 60` |
 | Render | `render.yaml` | Dashboard → New → Blueprint → este repo (plan free) |
 | Railway | `railway.json`, `Procfile` | New Project → Deploy from GitHub; Nixpacks usa el JSON |
@@ -110,7 +112,60 @@ el dominio correcto. El limitador usa la IP del socket salvo que configures
 `CLIENT_IP_HEADER` no aplica (no hay una cabecera propia como
 `fly-client-ip`). La auditoría sigue sin guardar IPs en claro.
 
-### Desplegar
+### Desplegar desde GitHub (sin terminal)
+
+`.github/workflows/beamup-deploy.yml` hace el despliegue completo con **un solo
+secreto**. La clave está en que Beamup autoriza por SSH leyendo
+`https://github.com/<usuario>.keys`, así que el runner genera una clave
+efímera, la registra en tu cuenta, empuja y la borra al terminar:
+
+```
+workflow_dispatch (o push a main) → checkout
+  → scripts/beamup-deploy.js register   (ssh-keygen + POST /user/keys)
+  → git push --force beamup HEAD:master (buildpack + linter de Beamup)
+  → scripts/beamup-check.js --strict <URL>  (manifiesto, caché, linter)
+  → scripts/beamup-deploy.js revoke     (siempre: DELETE /user/keys/<id>)
+```
+
+**Configurarlo (una vez):** Settings → Secrets and variables → Actions → New
+repository secret → nombre `BEAMUP_GH_TOKEN`, valor un **token clásico con el
+scope `admin:public_key`** (o uno *fine-grained* con permiso de escritura en
+«Git SSH keys»). Después: pestaña **Actions → Desplegar en Beamup → Run
+workflow**. No hace falta ninguna clave SSH a mano ni instalar nada. El run
+publica en el resumen la URL del addon y su `/configure`.
+
+Guía dedicada, con resolución de problemas y seguridad:
+[beamup-actions.md](beamup-actions.md).
+
+Variables opcionales (Settings → Variables):
+
+| Variable | Para qué |
+| --- | --- |
+| `BEAMUP_URL` | URL pública ya conocida (si no, se calcula con el hash del usuario) |
+| `BEAMUP_GITHUB_USER` | Cuenta cuyo espacio de nombres usa Beamup (defecto: dueño del token) |
+| `BEAMUP_PROJECT` | Nombre del proyecto (defecto: `beamup.json` → `projectName`) |
+| `BEAMUP_PUBLIC_HOST` | Host de Beamup (defecto `a.baby-beamup.club`) |
+
+Detalles que conviene saber:
+
+- El token **sólo** puede gestionar claves SSH (clásico con `admin:public_key`).
+  No se guarda en el repo y el workflow nunca lo interpola en un `run:`:
+  llegaría a los logs. Si el token no tiene ese permiso, el paso falla con
+  `403` y un mensaje que lo explica.
+- `scripts/beamup-deploy.js` necesita Node 20+ (usa `fetch` global); el
+  `server.js` de la app sigue funcionando desde Node 18.17.
+- El despliegue automático en `main` ignora cambios de documentación,
+  `test/` y `public/audio/`: el nginx de Beamup cachea 2 h, así que no tiene
+  sentido gastar un despliegue por un `.md`.
+- `git push --force beamup HEAD:master` es lo que hace también `beamup-cli`:
+  Beamup publica siempre `master` y el runner hace checkout desacoplado.
+- Si un job se cancela entre `register` y `revoke`, queda una clave pública
+  `beamup-ci …` inerte en tu cuenta: bórrala en Settings → SSH and GPG keys.
+  La privada vivió sólo en ese runner.
+- El primer `push` crea la app. Un repo **no** se puede desplegar dos veces:
+  antes de cambiar de nombre, `beamup delete`.
+
+### Desplegar con el CLI (local)
 
 ```bash
 npm install -g beamup-cli        # o: npx beamup-cli
@@ -208,6 +263,11 @@ memoria.
 | `METRICS_TOKEN` | Habilita `/api/metrics` |
 | `AUDIT_IP_SALT`, `AUDIT_LOG=off` | Auditoría |
 
+Variables del despliegue (no las usa la app, las lee el workflow y los
+scripts de despliegue): `BEAMUP_GH_TOKEN` (secreto), `BEAMUP_URL`,
+`BEAMUP_GITHUB_USER`, `BEAMUP_PROJECT`, `BEAMUP_PUBLIC_HOST`. Ver la sección
+de Beamup.
+
 Detalle del limitador y del coste en Redis en
 [docs/operations.md](operations.md); la meta de Ko-fi en
 [docs/kofi-goal.md](kofi-goal.md).
@@ -229,8 +289,14 @@ PORT=8080 npm start &            # arranque como en el host
 curl -fsS http://127.0.0.1:8080/health
 ```
 
-Con la URL pública ya desplegada, `node scripts/beamup-check.js https://TU-URL`
-comprueba además el manifiesto en vivo, su caché y el linter de Beamup.
+`node scripts/beamup-check.js` sin argumentos calcula la URL a partir de
+`BEAMUP_GITHUB_USER` (o del usuario de `gh`) y comprueba además el manifiesto
+en vivo, si el nginx de Beamup puede cachearlo y el linter que usa Beamup al
+desplegar. Antes del primer despliegue sólo avisa de que la app aún no existe;
+con `--strict` (lo que usa el workflow después del push) eso cuenta como fallo.
+
+El mismo script corre dentro de `.github/workflows/beamup-deploy.yml`, así que
+lo que valida el Action es exactamente lo que puedes reproducir en local.
 
 `GET /api/status` devuelve `startedAtMs`, `uptimeSeconds`, `commit` y
 `vercel`; úsalo para saber si la instancia terminó de arrancar tras un

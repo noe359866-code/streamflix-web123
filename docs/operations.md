@@ -30,9 +30,15 @@ Notas:
   dirección permitiría evadir el límite. En una casa, todos los dispositivos
   comparten ese `/64` (y tras un NAT, la misma IPv4): los límites están
   pensados para varios clientes humanos detrás de la misma IP.
-- En Vercel, los estáticos los sirve el CDN y las respuestas de catálogo y
-  stream se cachean en el borde (`s-maxage`): el limitador de la función
-  solo ve las peticiones que no reutilizan la caché.
+- Detrás de un CDN (Vercel, Netlify) las respuestas de catálogo y stream se
+  cachean en el borde (`s-maxage`): el limitador solo ve las peticiones que no
+  reutilizan la caché. En **Beamup** el nginx cachea `200/302` durante 2 h
+  **ignorando `Cache-Control`**, así que el tráfico repetido casi no llega al
+  proceso; a cambio, un rechazo `429` no se cachea (no es 200) y cada
+  despliegue reinicia los contadores en memoria.
+- En Beamup todos los clientes llegan con la IP del proxy si no configuras
+  `TRUSTED_PROXY_CIDRS`: en la práctica el límite pasa a ser global del
+  proceso. Ver [deploy.md](deploy.md).
 - `/health` está exento a propósito: es lo que sondea la monitorización
   externa y no consulta ninguna fuente. Si un atacante lo inunda, es una
   respuesta JSON estática barata; la primera línea ahí es el límite del
@@ -97,9 +103,10 @@ Compromiso y límites de este diseño:
 - Cerca del umbral sí se suma el consumo compartido y el rechazo es exacto:
   un cliente que agota el límite en una instancia lo ve agotado en las demás
   en cuanto se acerca, no al superarlo.
-- El contador local se reinicia si Vercel recicla la instancia; la primera
-  petición de un cliente en una instancia nueva empieza desde cero, igual que
-  en el modo solo-memoria.
+- El contador local se reinicia si la plataforma recicla la instancia (Vercel,
+  Render tras dormir, cualquier despliegue en Beamup); la primera petición de
+  un cliente en una instancia nueva empieza desde cero, igual que en el modo
+  solo-memoria.
 
 Si el almacén distribuido falla o la configuración es inválida, el limitador
 **cae al almacén local de esa instancia** en vez de dejar pasar todo o
@@ -207,6 +214,7 @@ así que no se configura en el servidor (a diferencia de `TORZNAB_URL`).
 | `AUDIT_LOG=off` | Silencia los eventos de auditoría |
 | `REQUEST_BUDGET_MS` | Tope de tiempo por petición (1000–120000, defecto 24000). En hosts con funciones de 10 s (Netlify Free) ponlo en 9000 para responder 503 en vez de que la plataforma corte |
 | `CLIENT_IP_HEADER` | Cabecera con la IP real que escribe la plataforma (`fly-client-ip` en Fly.io). Sin ella solo cuenta el socket y `X-Forwarded-For` de `TRUSTED_PROXY_CIDRS` |
+| `BEAMUP_GH_TOKEN` | **Sólo CI**: secreto del repositorio que usa `.github/workflows/beamup-deploy.yml` para registrar y revocar la clave SSH efímera del despliegue. Nunca se pasa al proceso de la app |
 
 Siguen pendientes, y este cambio no los resuelve: configurar el Redis real
 en producción y medir con carga multiinstancia en staging, agregar las

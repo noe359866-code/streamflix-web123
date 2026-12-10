@@ -1,0 +1,115 @@
+name: Desplegar en Beamup
+
+# Despliegue en baby-beamup.club desde GitHub, sin terminal y sin claves a mano:
+# el workflow crea una clave SSH efímera, la registra en la cuenta de GitHub
+# (Beamup autoriza leyendo https://github.com/<usuario>.keys), empuja el commit
+# a Beamup y revoca la clave al terminar.
+#
+# Configuración (una sola vez):
+#   Settings → Secrets and variables → Actions → New repository secret
+#     Nombre: BEAMUP_GH_TOKEN
+#     Valor:  token clásico con el scope "admin:public_key"
+#   (o un fine-grained token con permiso de escritura en "Git SSH keys")
+#
+# Opcionales en la pestaña Variables:
+#   BEAMUP_URL            URL pública ya conocida, si no querer calcularla
+#   BEAMUP_GITHUB_USER    cuenta cuyo espacio de nombres usa Beamup (defecto: el dueño del token)
+#   BEAMUP_PROJECT        nombre del proyecto (defecto: beamup.json → projectName)
+#   BEAMUP_PUBLIC_HOST    por defecto a.baby-beamup.club
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: 'URL pública del addon (opcional; vacío = calcular el hash del usuario)'
+        required: false
+        type: string
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - 'public/audio/**'
+      - 'test/**'
+      - '.github/**'
+permissions:
+  contents: read
+
+concurrency:
+  group: beamup-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ secrets.BEAMUP_GH_TOKEN }}
+      PUBLIC_HOST: ${{ vars.BEAMUP_PUBLIC_HOST || 'a.baby-beamup.club' }}
+      BEAMUP_GITHUB_USER: ${{ vars.BEAMUP_GITHUB_USER }}
+      BEAMUP_PROJECT: ${{ vars.BEAMUP_PROJECT }}
+      BEAMUP_URL: ${{ inputs.url || vars.BEAMUP_URL }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Comprobar el token y preparar la clave SSH
+        if: env.GH_TOKEN != ''
+        id: key
+        run: node scripts/beamup-deploy.js register
+
+      - name: Avisar si falta el secreto
+        if: env.GH_TOKEN == ''
+        run: |
+          echo "::error::Falta el secreto BEAMUP_GH_TOKEN. Añádelo en Settings → Secrets and variables → Actions (token clásico con scope admin:public_key)."
+          exit 1
+
+      - name: Añadir el remoto de Beamup
+        id: remote
+        run: |
+          # ssh-keyscan evita el prompt de host desconocido en el runner.
+          ssh-keyscan -T 10 -p 22 "$PUBLIC_HOST" >> ~/.ssh/known_hosts
+          git remote add beamup "${{ steps.key.outputs.remote_url }}"
+
+      - name: Empujar a Beamup (buildpack + linter)
+        id: deploy
+        run: |
+          # El primer push crea la app; los siguientes actualizan.
+          # -f porque Beamup espera `HEAD:master` y el runner hace checkout desacoplado.
+          git push --force beamup "HEAD:master"
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Comprobar el addon desplegado
+        id: verify
+        run: |
+          URL="${{ steps.key.outputs.url }}"
+          for intento in $(seq 1 20); do
+            if code=$(curl -fsS -o /tmp/manifest.json -w '%{http_code}' "$URL/manifest.json"); then
+              echo "Manifiesto OK (HTTP $code)"
+              break
+            fi
+            echo "Intento $intento: el addon aún no responde en $URL"
+            sleep 10
+          done
+          # --strict: después del push la app ya debe existir y responder.
+          node scripts/beamup-check.js --strict "$URL"
+
+      - name: Revocar la clave SSH efímera
+        if: always()
+        env:
+          BEAMUP_KEY_ID: ${{ steps.key.outputs.key_id }}
+        run: node scripts/beamup-deploy.js revoke
+
+      - name: Resumen
+        if: always()
+        run: |
+          {
+            echo "## Beamup"
+            echo ""
+            echo "| Dato | Valor |"
+            echo "| --- | --- |"
+            echo "| URL del addon | \`${{ steps.key.outputs.url }}\` |"
+            echo "| Instalar | \`${{ steps.key.outputs.url }}/configure\` |"
+            echo "| Commit | \`${{ github.sha }}\` |"
+            echo "| Push | \`${{ steps.deploy.outputs.pushed || 'no' }}\` |"
+            echo ""
+            echo "La clave SSH temporal se borra en el paso anterior; si el job se canceló antes, elimínala en Settings → SSH and GPG keys."
+          } >> "$GITHUB_STEP_SUMMARY"

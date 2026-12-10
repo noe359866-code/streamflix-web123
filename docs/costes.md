@@ -73,7 +73,7 @@ cada una con esas cifras:
 | **Render free** | 750 h-instancia/mes (~31 días) | **Ilimitadas** mientras la instancia esté despierta; se suspende el mes si se consumen |
 | **Netlify free** | 125.000 invocaciones/mes | ~**125.000** peticiones/mes (y 10 s por función) |
 | **Koyeb / Fly free** | se duermen por inactividad | sin cuota de peticiones; la instancia se apaga sola |
-| **Beamup** | 1,2 CPU / 1 GB por app y 20 apps por cuenta | sin cuota de peticiones ni suspensión; el nginx cachea 2 h en el borde |
+| **Beamup** | 1,2 CPU / 1 GB por app y 20 apps por cuenta | sin cuota de peticiones ni suspensión; el nginx cachea 2 h en el borde y el despliegue desde GitHub Actions no cuesta nada |
 | **Upstash free** | 500.000 comandos/mes | ~**500.000** lecturas de la meta de Ko-fi, no depende de las peticiones |
 
 La conclusión incómoda: **en Vercel la memoria provisionada, no la CPU, es lo
@@ -178,14 +178,15 @@ las fuentes, cambian los números: vuelve a medir antes de fiarte de la tabla.
 
 ## 8. Privacidad: lo que no hacemos y lo que no podemos prometer
 
-- **No** hay cuentas, perfiles ni historial en el servidor. La web guarda
-  preferencias en `localStorage` de tu navegador.
+- **No** hay cuentas, perfiles ni historial en el servidor. El configurador y la
+  música de fondo guardan preferencias en `localStorage` de tu navegador.
 - El límite de peticiones usa la IP **hasheada** cuando está configurada la
   salt de auditoría; los rechazos se auditan sin IP en claro ni tokens.
 - La búsqueda **sí** sale desde nuestro servidor: las fuentes ven la IP del
   servidor, no la tuya, al consultar sus fichas.
-- Al abrir un proveedor externo o un torrent, **esos terceros sí ven tu IP**.
-  Eso no lo controlamos y es inherente al P2P.
+- Al reproducir un torrent, **otros pares y trackers sí ven tu IP**. Eso no lo
+  controlamos y es inherente al P2P. Si configuras debrid, el servicio ve la IP
+  del servidor y registra en tu cuenta los magnets añadidos o resueltos.
 - El addon no puede garantizar que una fuente no registre la consulta: solo
   puede evitar registrar la tuya.
 
@@ -215,6 +216,7 @@ las fuentes, cambian los números: vuelve a medir antes de fiarte de la tabla.
 | ¿Cuántas peticiones aguanta el plan gratuito de Vercel? | ~280.000/mes por CPU y ~81.000/mes por memoria a 1.024 MB (512 MB lo duplica); se agota antes la memoria |
 | ¿Cuántas aguanta Netlify? | ~125.000/mes |
 | ¿Cuántas Render? | Sin límite de peticiones; 750 h/mes de instancia |
+| ¿Y Beamup? | Sin cuota de peticiones ni suspensión; 1,2 CPU/1 GB por app y caché de 2 h en el borde |
 | ¿Pagan contenido o licencias? | **No** |
 | ¿Hay sueldos? | **No** |
 | ¿Prometemos disponibilidad? | **No** |

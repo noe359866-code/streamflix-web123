@@ -1,43 +1,74 @@
 # Arquitectura y límites de responsabilidad
 
-## Web sin build
+Este documento describe **lo que hay en este repositorio**. La SPA de catálogo
+con reproductor de iframes que aparece en textos antiguos **no está aquí**: el
+frontend se reduce a tres páginas estáticas (contador, configurador y apoyo) y
+todo lo demás es backend del addon.
 
-- `public/js/app.js`: conecta las rutas y los eventos globales. No contiene plantillas de páginas ni lógica de proveedores.
-- `router.js`: crea un contexto por navegación (`view`, `signal`, `isCurrent`, `onCleanup`, `reload`), espera al renderizado y muestra errores recuperables. Cada vista asíncrona comprueba `isCurrent()` después de una espera; al abandonar la ruta se aborta su transporte y se limpian sus recursos. Volver a la misma URL crea una navegación nueva.
-- `views/`: inicio, catálogos/búsqueda, plataformas, ficha, biblioteca, proveedores y reproductor. Comparten únicamente utilidades pequeñas en `views/shared.js`; no guardan un nodo DOM global.
-- `dialogs.js` y `navigation.js`: preferencias/perfiles y controles de navegación respectivamente. Reciben un callback para actualizar la ruta, evitando importar el punto de entrada.
-- `catalog-client.js`: consultas JSON, cancelación, presupuesto de tiempo y caché LRU con caducidad. `api.js` valida/normaliza respuestas y distingue errores, vacíos, resultados parciales y ejemplos.
-- `providers.js`: plantillas HTTPS y compatibilidad por película/serie. Un proveedor personalizado puede usar IMDb para películas y TMDb para series. Nunca es un comprobador de disponibilidad.
-- `embed-controller.js`: crea y destruye un iframe por intento; retira listeners y temporizadores al cambiar o salir. Solo conoce la navegación del marco, no el estado del vídeo externo.
-- `store.js`: conserva los nombres de claves y el aislamiento de perfiles existente; esta reorganización no exige migrar favoritos o preferencias.
-- `cinema.js`, `errors.js` y `ui.js`: modo cine, errores compartidos y utilidades de interfaz (toasts/modales) de la SPA.
-- Configurador (`public/addon.html` + `config-theme.js`, `config-i18n.js`, `config-main.js`, `config-platform.js`, `config-navigation.js`): genera el token base64url de la configuración —incluido el bloque `debrid` con las claves de la cuenta del usuario— y lo restaura al reabrir `/configure`. No muestra proveedores de torrents; los servicios debrid sí aparecen porque la credencial la aporta el usuario.
+## Frontend sin build
 
-## Addon
+| Archivo | Responsabilidad |
+| --- | --- |
+| `public/index.html` + `js/vercel-status.js` + `js/kofi-goal.js` | Contador de horas en línea (lee `/api/status` una vez y cuenta en el cliente) y barra de la meta de Ko-fi (lee `/api/kofi/goal` al cargar, al volver a la pestaña y cada 5 min) |
+| `public/donation.html` + `js/donation.js` | Página `/donation`: estado de la meta, nota de transparencia y enlace a Ko-fi |
+| `public/addon.html` + `js/config-*.js` | Configurador `/configure`: plataforma de destino, región, idiomas de audio, calidad, orden, límite, estilo y debrid. Genera el token base64url del enlace de instalación |
+| `js/config-theme.js` | Temas visuales del configurador; **nunca** entra en el token |
+| `js/config-i18n.js` | Textos en español, inglés, portugués y francés |
+| `js/config-platform.js` | Instrucciones de instalación por app (Stremio, AIOStreams, Nuvio, SkyStream, WuPlay) y vista previa de la ficha del addon |
+| `js/config-navigation.js` | Navegación por secciones; los anclajes funcionan sin JavaScript |
+| `js/background-music.js` | Música de fondo con pausa/silencio recordados en `localStorage` |
+| `js/analytics-init.js` | Vercel Web Analytics; **no** se carga en `/configure` |
 
-`addon/index.js` conserva la API pública utilizada por el router HTTP, scripts y pruebas. Los parsers exportados anteriormente siguen disponibles desde esa ruta.
+Reglas que se mantienen:
+
+- Sin build ni dependencias de navegador: HTML, CSS y JS servidos tal cual.
+- El configurador **no muestra ni permite elegir proveedores de torrents**; sí
+  los servicios debrid, porque la credencial la aporta el usuario.
+- `localStorage` sólo guarda preferencias de tema, música y plataforma; el token
+  de configuración vive en la URL.
+
+## Backend del addon
+
+`addon/index.js` es la fachada pública que usan el router HTTP, los scripts y
+las pruebas; los parsers exportados siguen disponibles desde esa ruta.
 
 | Módulo | Responsabilidad |
 | --- | --- |
-| `config.js` | Manifiesto, valores predeterminados y validación de tokens |
-| `languages.js` | Detección de etiquetas de audio y nombres de idiomas |
-| `sources.js` | Registro de adaptadores y consultas concurrentes con plazos; tras `selectStreams`, aplica la mejora debrid (15 s) si el token la configura |
-| `common.js` | Normalización de títulos, magnets/trackers, `matches` y utilidades compartidas |
-| `catalog.js` / `platforms.js` | Catálogos Cinemeta del addon y catálogos por plataforma/país vía TMDb |
+| `http.js` | Rutas y validación: manifiesto, `stream`, `catalog`, proxy Cinemeta, `/api/platforms`, `/api/bot/*`, `/api/kofi/*`, `/api/metrics`, `/api/status`, `/health`; cabeceras de caché y CORS |
+| `config.js` | Manifiesto, valores predeterminados y validación del token (incluido el bloque `debrid`) |
+| `catalog.js` / `platforms.js` | Catálogos Cinemeta del addon (caché 10 min) y catálogos por plataforma/país vía TMDb (15 min) |
+| `sources.js` | Registro de adaptadores, consultas concurrentes con plazos y mejora debrid posterior |
+| `stream-results.js` | Filtrado por idioma/calidad, orden, deduplicación y límite |
+| `common.js` | Normalización de títulos, magnets/trackers, `matches` y utilidades |
+| `languages.js` | Detección de las 31 etiquetas de audio |
+| `episodes.js` | Coincidencia de temporada/episodio y packs |
+| `torrent-file.js` | Bencode acotado, infoHash SHA-1 y `fileIdx` dentro de packs |
 | `archive.js` / `open-cinema.js` / `discovery-media.js` | MP4 de Internet Archive, Library of Congress y NASA/Europeana |
 | `presentation.js` | Estilos de presentación de los streams (17 formatos) |
-| `providers/` | Adaptadores Nyaa, anime, Tsukihime, índices generales, RSS, búsqueda web y Torznab |
-| `provider-gates.js` / `request-gate.js` | Caché, coalescing y esperas cancelables/acotadas por proceso |
-| `request.js` / `errors.js` | Transporte compartido, límites de concurrencia/cuerpo y plazos propagados |
-| `destinations.js` | URLs/redirecciones y DNS validado en el socket; excepción explícita para Torznab de servidor |
-| `provider-support.js` / `episodes.js` | Contratos de respuesta, resultados parciales y coincidencia de episodios |
-| `stream-results.js` | Filtrar, ordenar, deduplicar, dar formato y reservar resultados en español |
-| `http.js` | Rutas HTTP, validación de solicitudes y caché de respuestas |
-| `rate-limit.js` | Límite de entrada por categoría (ventana deslizante) en memoria o en Redis REST compartido |
-| `audit.js` | Eventos de auditoría JSON por stdout, sin IPs ni tokens en claro |
-| `debrid.js` | Adaptadores de servicios debrid de la cuenta del usuario (clave en el token de instalación): sonda de caché `[XX+]` y enlaces directos antepuestos, con degradación silenciosa (ver [debrid.md](debrid.md)) |
+| `providers/` | Adaptadores agrupados: Nyaa, anime, Tsukihime, índices generales, RSS, búsqueda web y Torznab |
+| `provider-gates.js` / `request-gate.js` | Caché, coalescing y esperas cancelables por proceso y por fuente |
+| `request.js` / `errors.js` | Transporte compartido (concurrencia, límite de cuerpo) y plazos propagados |
+| `destinations.js` / `compat.js` | URLs y DNS validados en el socket; `runtimeFetch` (undici) y polyfills de Node 18 |
+| `rate-limit.js` / `audit.js` | Límite de entrada por categoría (memoria o Redis REST) y auditoría JSON sin IPs ni tokens |
+| `debrid.js` | 12 servicios debrid de la cuenta del usuario: sonda `[XX+]` y enlaces directos ([debrid.md](debrid.md)) |
+| `spinflix-bot.js` | Catálogo, búsqueda y ficha de la API del bot ([README](../README.md)) |
+| `kofi-goal.js` / `support-message.js` | Meta de Ko-fi y texto del sello de apoyo |
 
-Las cachés y pausas de proveedores mantienen una única instancia por proceso. No son límites globales ni una caché distribuida. El rate limiting de entrada sí puede ser distribuido si se configura un Redis REST (ver [operations.md](operations.md)); si el almacén falla, degrada al límite local de la instancia y lo audita. Los adaptadores no importan `addon/index.js`, para evitar dependencias circulares.
+Las cachés y las pausas por fuente son **por proceso**: no son un límite global
+ni una caché distribuida. El rate limiting de entrada puede ser distribuido con
+Redis REST ([operations.md](operations.md)); si el almacén falla, degrada al
+límite local y lo audita. Los adaptadores no importan `addon/index.js`, para
+evitar dependencias circulares.
+
+## Despliegue
+
+`server.js` sirve `public/`, ejecuta `addon/http.js` y aplica cabeceras de
+seguridad (CSP sin scripts inline, `X-Frame-Options` fuera del modo vista
+previa). `api/index.js` reutiliza el mismo router en Vercel y
+`netlify/functions/api.js` en Netlify. El host de referencia es Beamup, que
+construye con el buildpack de Node y pone un nginx con caché de 2 h delante:
+[deploy.md](deploy.md) y, para el despliegue automático desde GitHub,
+[beamup-actions.md](beamup-actions.md).
 
 ## Verificación
 
@@ -45,10 +76,13 @@ Las cachés y pausas de proveedores mantienen una única instancia por proceso. 
 npm ci --ignore-scripts
 npm test
 node scripts/http-smoke.js
+node scripts/beamup-check.js
 ```
 
-Las pruebas de regresión web cubren el recorrido buscar → ficha → reproductor, navegación con respuestas tardías, reintento, búsquedas vacías/parciales, entrada manual de episodios, conservación de servidor entre episodios, offline y limpieza del iframe. Usan respuestas controladas: prueban nuestra lógica, no los servicios externos.
+Las pruebas cubren parsers con fixtures, validación SSRF, rate limiting,
+auditoría, debrid, la UI del configurador con jsdom y las rutas HTTP reales.
+Son pruebas controladas: validan nuestra lógica, no la disponibilidad de las
+fuentes externas.
 
-Mantener los cambios de estructura separados conceptualmente de cambios en parsers. No añadir fuentes nuevas para resolver un fallo de navegación o de interfaz.
-
-La [auditoría de adaptadores torrent](torrent-provider-audit.md) distingue construcción/fixtures de disponibilidad externa. El backend requiere las dependencias de producción `undici` e `ipaddr.js`; no cambia el frontend sin build.
+Mantener los cambios de estructura separados de los cambios de parsers. No
+añadir fuentes nuevas para resolver un fallo de navegación o de interfaz.
