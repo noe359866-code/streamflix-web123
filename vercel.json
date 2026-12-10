@@ -14,7 +14,7 @@
       "headers": [
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "Referrer-Policy", "value": "no-referrer" },
-        { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
+        { "key": "X-Frame-Options", "value": "DENY" },
         { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
         { "key": "Strict-Transport-Security", "value": "max-age=31536000" },
         { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self' https://storage.ko-fi.com/cdn/scripts/overlay-widget.js; style-src 'self' 'unsafe-inline' https://storage.ko-fi.com; img-src 'self' https: data:; media-src 'self' https:; frame-src https:; connect-src 'self' https://v3-cinemeta.strem.io https://cinemeta.strem.io; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" }
@@ -77,44 +77,20 @@
       "destination": "/api/index?__path=/$1/manifest.json"
     },
     {
-      "source": "/catalog/(movie|series)/([^/]+)/genre=([^/&]+)&skip=(\\d+).json",
-      "destination": "/api/index?__path=/catalog/$1/$2.json&genre=$3&skip=$4"
+      "source": "/catalog/(movie|series)/([^/]+)/(.+)\\.json",
+      "destination": "/api/index?__path=/catalog/$1/$2/$3.json"
     },
     {
-      "source": "/catalog/(movie|series)/([^/]+)/skip=(\\d+)&genre=([^/&]+).json",
-      "destination": "/api/index?__path=/catalog/$1/$2.json&skip=$3&genre=$4"
-    },
-    {
-      "source": "/catalog/(movie|series)/([^/]+)/genre=([^/&]+).json",
-      "destination": "/api/index?__path=/catalog/$1/$2.json&genre=$3"
-    },
-    {
-      "source": "/([A-Za-z0-9_-]+)/catalog/(movie|series)/([^/]+)/genre=([^/&]+)&skip=(\\d+).json",
-      "destination": "/api/index?__path=/$1/catalog/$2/$3.json&genre=$4&skip=$5"
-    },
-    {
-      "source": "/([A-Za-z0-9_-]+)/catalog/(movie|series)/([^/]+)/skip=(\\d+)&genre=([^/&]+).json",
-      "destination": "/api/index?__path=/$1/catalog/$2/$3.json&skip=$4&genre=$5"
-    },
-    {
-      "source": "/([A-Za-z0-9_-]+)/catalog/(movie|series)/([^/]+)/genre=([^/&]+).json",
-      "destination": "/api/index?__path=/$1/catalog/$2/$3.json&genre=$4"
+      "source": "/([A-Za-z0-9_-]+)/catalog/(movie|series)/([^/]+)/(.+)\\.json",
+      "destination": "/api/index?__path=/$1/catalog/$2/$3/$4.json"
     },
     {
       "source": "/catalog/(movie|series)/([^/]+).json",
       "destination": "/api/index?__path=/catalog/$1/$2.json"
     },
     {
-      "source": "/catalog/(movie|series)/([^/]+)/skip=(\\d+).json",
-      "destination": "/api/index?__path=/catalog/$1/$2/skip=$3.json"
-    },
-    {
       "source": "/([A-Za-z0-9_-]+)/catalog/(movie|series)/([^/]+).json",
       "destination": "/api/index?__path=/$1/catalog/$2/$3.json"
-    },
-    {
-      "source": "/([A-Za-z0-9_-]+)/catalog/(movie|series)/([^/]+)/skip=(\\d+).json",
-      "destination": "/api/index?__path=/$1/catalog/$2/$3/skip=$4.json"
     },
     {
       "source": "/stream/(movie|series)/([^/]+).json",
@@ -139,6 +115,14 @@
     {
       "source": "/api/cinemeta/(.*)",
       "destination": "/api/index?__path=/api/cinemeta/$1"
+    },
+    {
+      "source": "/api/torrent-search",
+      "destination": "/api/index?__path=/api/torrent-search"
+    },
+    {
+      "source": "/api/torrent-search/titles",
+      "destination": "/api/index?__path=/api/torrent-search/titles"
     },
     {
       "source": "/api/kofi/(webhook|goal)",

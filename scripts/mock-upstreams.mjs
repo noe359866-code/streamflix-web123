@@ -220,7 +220,22 @@ const torrentelaDetail = `<html><body><h1>Example 2020 1080p</h1><p>${'c1c1c1c1c
 
 setRuntimeFetch(async (url, options) => {
   const value = String(url);
-  if (value.startsWith('https://v3-cinemeta.strem.io/meta/')) return Response.json({ meta: { name: 'Example', releaseInfo: '2020' } });
+  if (/^https:\/\/v3-cinemeta\.strem\.io\/catalog\/(movie|series)\/[^/]+\/search=/.test(value)) {
+    const parsed = new URL(value);
+    const type = parsed.pathname.includes('/series/') ? 'series' : 'movie';
+    return Response.json({ metas: [{ id: 'tt123', imdb_id: 'tt123', type, name: 'Example', releaseInfo: '2020' }] });
+  }
+  if (value.startsWith('https://v3-cinemeta.strem.io/meta/')) return Response.json({ meta: { name: 'Example', releaseInfo: '2020', moviedb_id: 999999 } });
+  if (/^https:\/\/api\.themoviedb\.org\/3\/(movie|tv)\/999999/.test(value)) {
+    const isMovie = value.includes('/3/movie/');
+    return Response.json({
+      id: 999999,
+      ...(isMovie ? { title: 'Example', original_title: 'Example', release_date: '2020-05-01' } : { name: 'Example', original_name: 'Example', first_air_date: '2020-05-01' }),
+      external_ids: { imdb_id: 'tt123' },
+      poster_path: null
+    });
+  }
+  if (value.startsWith('https://api.themoviedb.org/')) return new Response('{"status_code":34,"status_message":"The resource you requested could not be found."}', { status: 404, headers: { 'Content-Type': 'application/json' } });
   if (value.startsWith('https://images-api.nasa.gov/search')) return Response.json({ collection: { items: [] } });
   if (value.startsWith('https://api.europeana.eu/record/v2/search.json')) return Response.json({ items: [] });
   if (value.startsWith('https://www.imdb.com/title/')) return new Response(imdbAkas, { headers: { 'Content-Type': 'text/html' } });
@@ -282,6 +297,15 @@ setRuntimeFetch(async (url, options) => {
   if (value.startsWith('https://www.anirena.com/rss')) return new Response(aniRenaRss, { headers: { 'Content-Type': 'application/xml' } });
   if (value === 'https://www.anirena.com/torrents/01a24888-5138-73a1-8fae-b60fd5e51fa0.torrent') return new Response(aniRenaTorrent);
   if (value.startsWith('https://acg.rip/.xml')) return new Response(acgRipXml, { headers: { 'Content-Type': 'application/xml' } });
+  if (value.startsWith('https://share.dmhy.org/topics/rss/rss.xml')) {
+    return new Response('<?xml version="1.0"?><rss version="2.0"><channel><title>動漫花園資源網</title></channel></rss>', { headers: { 'Content-Type': 'application/rss+xml' } });
+  }
+  if (value.startsWith('https://torrentsome276.com/search/index')) {
+    return new Response('<!doctype html><html lang="ko"><title>토렌트썸</title><body>검색결과 0개</body></html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+  }
+  if (/^https:\/\/(?:7e1o9rbz|is290ll2|xrzocy76)\.52907[56]\.xyz\/search-/.test(value)) {
+    return new Response('<!doctype html><html lang="en"><title>52BT</title><body><div class="resource-list">No results</div></body></html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+  }
   if (value === 'https://acg.rip/t/369339.torrent') return new Response(acgRipTorrent);
   if (value === 'https://torrentela.com/all/torrents/example/lang-all.html') return new Response(torrentelaTable, { headers: { 'Content-Type': 'text/html' } });
   if (value === 'https://torrentela.com/torrent/333/example-2020-1080p.html') return new Response(torrentelaDetail, { headers: { 'Content-Type': 'text/html' } });

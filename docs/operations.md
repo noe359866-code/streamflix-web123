@@ -16,8 +16,8 @@ el de la categoría:
 | Categoría | Rutas | Por defecto | Variable |
 | --- | --- | --- | --- |
 | `global` | todas las de la API | 240/min | `RATE_LIMIT_GLOBAL_PER_MIN` |
-| `stream` | `.../stream/movie|series/...` | 30/min | `RATE_LIMIT_STREAM_PER_MIN` |
-| `catalog` | `.../catalog/...`, `manifest.json`, `/api/platforms`, `/api/cinemeta/` | 120/min | `RATE_LIMIT_CATALOG_PER_MIN` |
+| `stream` | `.../stream/movie|series/...`, `/api/torrent-search` | 30/min | `RATE_LIMIT_STREAM_PER_MIN` |
+| `catalog` | `.../catalog/...`, `manifest.json`, `/api/platforms`, `/api/cinemeta/`, `/api/torrent-search/titles` | 120/min | `RATE_LIMIT_CATALOG_PER_MIN` |
 | `metrics` | `/api/metrics` | 30/min | `RATE_LIMIT_METRICS_PER_MIN` |
 | `static` | estáticos del servidor local (`server.js`) | 600/min | `RATE_LIMIT_STATIC_PER_MIN` |
 | `default` | cualquier otra ruta de la API | 120/min | `RATE_LIMIT_DEFAULT_PER_MIN` |
@@ -30,6 +30,12 @@ Notas:
   dirección permitiría evadir el límite. En una casa, todos los dispositivos
   comparten ese `/64` (y tras un NAT, la misma IPv4): los límites están
   pensados para varios clientes humanos detrás de la misma IP.
+- `/api/torrent-search` (buscador de `/`) reutiliza la caché y la tarea
+  compartida por obra resuelta (`tipo`, IMDb y S/E): respuestas limpias con
+  resultados `s-maxage=900`, vacíos limpios `s-maxage=60`, y siempre `no-store`
+  cuando alguna fuente falla (`stats.degraded`) o ninguna responde (`503/504`).
+  `/api/torrent-search/titles` solo consulta los catálogos de búsqueda de
+  Cinemeta a partir de 2 caracteres (`s-maxage=300`).
 - Detrás de un CDN (Vercel, Netlify) las respuestas de catálogo y stream se
   cachean en el borde (`s-maxage`): el limitador solo ve las peticiones que no
   reutilizan la caché. En **Beamup** el nginx cachea `200/302` durante 2 h
@@ -212,7 +218,8 @@ así que no se configura en el servidor (a diferencia de `TORZNAB_URL`).
 | `METRICS_TOKEN` | Habilita `/api/metrics` y fija el Bearer exigido |
 | `AUDIT_IP_SALT` | Sal del hash de IPs en auditoría |
 | `AUDIT_LOG=off` | Silencia los eventos de auditoría |
-| `REQUEST_BUDGET_MS` | Tope de tiempo por petición (1000–120000, defecto 24000). En hosts con funciones de 10 s (Netlify Free) ponlo en 9000 para responder 503 en vez de que la plataforma corte |
+| `REQUEST_BUDGET_MS` | Tope de tiempo por petición (1000–120000, defecto 24000; con `NETLIFY=true` y variable vacía/ausente, 9000 automático para el límite de 10 s de Netlify Free). Al agotarse responde 504 (o 503 en fallos de fuente) en vez de que la plataforma corte |
+| `PUBLIC_ORIGIN` | Origen público fijo (`https://addon.example`) cuando el proxy no expone el dominio en `Host`/`X-Forwarded-Host`; se rechazan IPs privadas y `.localhost`/`.local`/`.internal` |
 | `CLIENT_IP_HEADER` | Cabecera con la IP real que escribe la plataforma (`fly-client-ip` en Fly.io). Sin ella solo cuenta el socket y `X-Forwarded-For` de `TRUSTED_PROXY_CIDRS` |
 | `BEAMUP_GH_TOKEN` | **Sólo CI**: secreto del repositorio que usa `.github/workflows/beamup-deploy.yml` para registrar y revocar la clave SSH efímera del despliegue. Nunca se pasa al proceso de la app |
 

@@ -1,18 +1,21 @@
 import { feedItems } from '../feed.js';
-import { PUBLIC_TRACKERS, decodeXml, hashOf, htmlText, magnetUri, parseSize, sanitizeTrackers, text, urlWith, xmlAttribute, xmlText } from '../common.js';
+import { PUBLIC_TRACKERS, decodeXml, hashOf, htmlText, magnetUri, parseCount, parseSize, safeBytes, sanitizeTrackers, text, urlWith, xmlAttribute, xmlLink, xmlText } from '../common.js';
 import { endpoints, isAntiBotChallenge } from './support.js';
+
+const BT4G_NON_VIDEO_CATEGORY = /^(?:audio|music|e-?books?|books?|software|applications?|apps?|games?|xxx|adult|porn|hentai|jav)$/i;
 
 export function parseBt4gRss(xml) {
   const items = [];
-  for (const block of feedItems(xml)) {
+  for (const block of feedItems(xml, { allowFeed: true })) {
     const name = xmlText(block, 'title');
-    const link = xmlText(block, 'link');
+    const link = xmlLink(block);
     const rawMagnet = /^magnet:\?/i.test(link) ? link : decodeXml(block.match(/magnet:\?[^\s"'<>]+/i)?.[0] || '');
     const description = xmlText(block, 'description');
     const hash = hashOf(rawMagnet) || hashOf(description.match(/\b([a-f\d]{40})\b/i)?.[1]);
     if (!name || !hash) continue;
     if (/\b(?:xxx|porn|hentai|jav|adult)\b/i.test(description)) continue;
     const parts = description.split(/<br\s*\/?>/i).map(p => htmlText(p)).filter(Boolean);
+    if (parts[0] && BT4G_NON_VIDEO_CATEGORY.test(parts[0])) continue;
     let size = 0;
     for (const part of parts) {
       const sizeToken = part.match(/\b(\d[\d.,]*\s*(?:[KMGT]i?B|Bytes?))\b/i)?.[1];
@@ -29,8 +32,10 @@ export function parseBt4gRss(xml) {
   return items;
 }
 
-export async function queryBt4g(fetcher, query) {
-  const xml = await text(fetcher, urlWith(endpoints.bt4g, { q: query, category: 'movie', orderby: 'seeders', page: 'rss' }), 'application/xml, text/xml;q=0.9, */*;q=0.8');
+export async function queryBt4g(fetcher, query, type = 'movie') {
+  // Antes se fijaba `movie` también para series, excluyendo su categoría en origen.
+  const category = type === 'series' ? 'tv' : 'movie';
+  const xml = await text(fetcher, urlWith(endpoints.bt4g, { q: query, category, orderby: 'seeders', page: 'rss' }), 'application/xml, text/xml;q=0.9, */*;q=0.8');
   if (isAntiBotChallenge(xml)) throw new Error('Anti-bot');
   return parseBt4gRss(xml);
 }
@@ -40,20 +45,20 @@ export function parseTorrentDownloadRss(xml) {
   for (const block of feedItems(xml)) {
     const name = xmlText(block, 'title');
     const description = htmlText(xmlText(block, 'description'));
-    const link = xmlText(block, 'link') || xmlText(block, 'guid');
+    const link = xmlLink(block) || xmlText(block, 'guid');
     const hash = hashOf(description.match(/\bHash:\s*([a-f\d]{40})\b/i)?.[1])
       || hashOf(link.match(/\/([a-f\d]{40})\/?$/i)?.[1]);
     if (!name || !hash) continue;
     const size = parseSize(description.match(/\bSize:\s*(\d[\d.,]*\s*(?:[KMGT]i?B|Bytes?))/i)?.[1] || '');
     const seedsMatch = description.match(/\bSeeds:\s*([\d,]+)/i);
-    const seeders = seedsMatch ? Math.max(0, Number(seedsMatch[1].replace(/,/g, '')) || 0) : 0;
+    const seeders = seedsMatch ? parseCount(seedsMatch[1]) : undefined;
     items.push({
       source: 'TorrentDownload',
       name,
       hash,
       magnet: magnetUri(hash, name, PUBLIC_TRACKERS),
       size,
-      seeders
+      ...(seeders !== undefined ? { seeders } : {})
     });
     if (items.length >= 75) break;
   }
@@ -75,15 +80,15 @@ export function parseTorrentDownloadsRss(xml) {
     const hash = hashOf(rawHash) || hashOf(rawMagnet);
     if (!rawTitle || !hash) continue;
     const sizeText = xmlText(block, 'size');
-    const size = /^\d+$/.test(sizeText) ? Number(sizeText) : parseSize(sizeText);
-    const seeders = Math.max(0, Number(xmlText(block, 'seeders').replace(/,/g, '')) || 0);
+    const size = /^\d+$/.test(sizeText) ? safeBytes(sizeText) : parseSize(sizeText);
+    const seeders = parseCount(xmlText(block, 'seeders'));
     items.push({
       source: 'TorrentDownloads',
       name: rawTitle,
       hash,
       magnet: rawMagnet.startsWith('magnet:?') ? rawMagnet : magnetUri(hash, rawTitle, PUBLIC_TRACKERS),
-      size: Number.isSafeInteger(size) ? size : 0,
-      seeders
+      size,
+      ...(seeders !== undefined ? { seeders } : {})
     });
     if (items.length >= 75) break;
   }
@@ -112,17 +117,17 @@ export function parseLimeTorrentsRss(xml) {
       || hashOf(xmlText(block, 'info_hash'));
     if (!name || !hash) continue;
     const sizeTag = xmlText(block, 'size') || xmlAttribute(enclosureTag, 'length');
-    const size = /^\d+$/.test(sizeTag) ? Number(sizeTag) : parseSize(sizeTag);
+    const size = /^\d+$/.test(sizeTag) ? safeBytes(sizeTag) : parseSize(sizeTag);
     const description = htmlText(xmlText(block, 'description'));
     const seedsMatch = description.match(/\bSeeds?\s*:\s*([\d,]+)/i);
-    const seeders = seedsMatch ? Math.max(0, Number(seedsMatch[1].replace(/,/g, '')) || 0) : 0;
+    const seeders = seedsMatch ? parseCount(seedsMatch[1]) : undefined;
     items.push({
       source: 'LimeTorrents',
       name,
       hash,
       magnet: rawMagnet.startsWith('magnet:?') ? rawMagnet : magnetUri(hash, name, PUBLIC_TRACKERS),
-      size: Number.isSafeInteger(size) ? size : 0,
-      seeders
+      size,
+      ...(seeders !== undefined ? { seeders } : {})
     });
     if (items.length >= 75) break;
   }

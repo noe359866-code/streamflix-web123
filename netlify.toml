@@ -5,9 +5,11 @@
 # `netlify/functions/api.js` reenvía `/api/*` y las rutas del addon al
 # manejador compartido `api/index.js`, y `public/` se publica como estático.
 #
-# Límite del plan free: 125K invocaciones/mes, 10 s por función
-# (configurable hasta 26 s). Las rutas pesadas ya tienen deadline interno
-# menor (12–15 s) y devuelven 503 en vez de cortarse.
+# Límite del plan free: 125K invocaciones/mes y 10 s por función (hasta 26 s
+# en planes superiores). Cuando NETLIFY=true y no se define REQUEST_BUDGET_MS,
+# el addon usa 9000 ms para responder un error limpio antes del corte de 10 s.
+# En un plan con 26 s puede fijarse REQUEST_BUDGET_MS = "24000" en las variables
+# de entorno del sitio.
 [build]
   publish = "public"
   functions = "netlify/functions"
@@ -16,14 +18,17 @@
   node_bundler = "esbuild"
   directory = "netlify/functions"
 
+# El orden importa: Netlify usa la primera regla que casa. `/api/*` pasa la ruta
+# completa en `__path` (antes `/.netlify/functions/api/:splat` perdía `/api` y
+# además tapaba `/api/kofi/*`, que quedaba más abajo).
 [[redirects]]
-  from = "/api/*"
-  to = "/.netlify/functions/api/:splat"
+  from = "/api/kofi/*"
+  to = "/.netlify/functions/api?__path=/api/kofi/:splat"
   status = 200
 
 [[redirects]]
-  from = "/manifest.json"
-  to = "/.netlify/functions/api?__path=/manifest.json"
+  from = "/api/*"
+  to = "/.netlify/functions/api?__path=/api/:splat"
   status = 200
 
 [[redirects]]
@@ -32,26 +37,103 @@
   status = 200
 
 [[redirects]]
-  from = "/api/kofi/*"
-  to = "/.netlify/functions/api?__path=/api/kofi/:splat"
+  from = "/manifest.json"
+  to = "/.netlify/functions/api?__path=/manifest.json"
   status = 200
 
+[[redirects]]
+  from = "/:token/manifest.json"
+  to = "/.netlify/functions/api?__path=/:token/manifest.json"
+  status = 200
+
+[[redirects]]
+  from = "/stream/*"
+  to = "/.netlify/functions/api?__path=/stream/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/:token/stream/*"
+  to = "/.netlify/functions/api?__path=/:token/stream/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/catalog/*"
+  to = "/.netlify/functions/api?__path=/catalog/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/:token/catalog/*"
+  to = "/.netlify/functions/api?__path=/:token/catalog/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/donation"
+  to = "/donation.html"
+  status = 200
+
+[[redirects]]
+  from = "/configure"
+  to = "/addon.html"
+  status = 200
+
+[[redirects]]
+  from = "/:token/configure"
+  to = "/addon.html"
+  status = 200
+
+# `X-Frame-Options: DENY` concuerda con `frame-ancestors 'none'` en navegadores antiguos.
 [[headers]]
   for = "/*"
   [headers.values]
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "no-referrer"
-    X-Frame-Options = "SAMEORIGIN"
+    X-Frame-Options = "DENY"
     Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
     Strict-Transport-Security = "max-age=31536000"
     Content-Security-Policy = "default-src 'self'; script-src 'self' https://storage.ko-fi.com/cdn/scripts/overlay-widget.js; style-src 'self' 'unsafe-inline' https://storage.ko-fi.com; img-src 'self' https: data:; media-src 'self' https:; frame-src https:; connect-src 'self' https://v3-cinemeta.strem.io https://cinemeta.strem.io; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 
+# Netlify no expande grupos regex en `for`: cada ruta HTML se declara literal.
 [[headers]]
-  for = "/(index|addon|donation).html"
+  for = "/"
   [headers.values]
     Cache-Control = "no-cache"
 
 [[headers]]
-  for = "/(css|js|images|audio)/*"
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/addon.html"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/donation.html"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/configure"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/css/*"
+  [headers.values]
+    Cache-Control = "public, max-age=300"
+
+[[headers]]
+  for = "/js/*"
+  [headers.values]
+    Cache-Control = "public, max-age=300"
+
+[[headers]]
+  for = "/images/*"
+  [headers.values]
+    Cache-Control = "public, max-age=300"
+
+[[headers]]
+  for = "/audio/*"
   [headers.values]
     Cache-Control = "public, max-age=300"

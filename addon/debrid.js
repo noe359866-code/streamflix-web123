@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { AddonError, classifyError } from './errors.js';
 import { fetchUpstream } from './request.js';
+import { isPublicHttpUrl } from './destinations.js';
 import { hashOf } from './common.js';
 
 /*
@@ -100,23 +101,60 @@ export function isValidDebridCredential(serviceId, apiKey) {
 const VIDEO_EXT = /\.(mkv|mp4|avi|mov|webm|m4v|mpg|mpeg|ts|m2ts|wmv|flv|3gp|ogv)$/i;
 const isVideoName = name => VIDEO_EXT.test(String(name || ''));
 export const baseName = value => String(value || '').split(/[\\/]/).filter(Boolean).pop() || '';
+/** Nombre de archivo seguro para `title` y `behaviorHints`: sin ruta, controles ni saltos de línea. */
+export function cleanDebridFilename(value, fallback = '') {
+  const clean = baseName(String(value ?? '')).replace(/[\r\n\t\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 240);
+  return clean || String(fallback || '').replace(/[\r\n\t\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 240);
+}
 const sizeOf = value => {
   const size = Number(value);
   return Number.isSafeInteger(size) && size > 0 ? size : 0;
 };
 const magnetFor = hash => `magnet:?xt=urn:btih:${hash}`;
 
-/** Una URL de descarga que contenga literalmente la credencial configurada se descarta: nunca llega al cliente. */
-function urlEmbedsCredential(url, credential) {
-  if (!credential || typeof url !== 'string') return false;
-  return url.includes(credential) || url.includes(encodeURIComponent(credential));
+const safeDecode = value => { try { return decodeURIComponent(value); } catch { return value; } };
+const base64Variants = value => {
+  const standard = Buffer.from(value, 'utf8').toString('base64');
+  return [...new Set([standard, standard.replace(/=+$/, ''), standard.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')])];
+};
+
+/**
+ * Nunca entregar al cliente una URL que incluya la clave, `usuario:contraseña`,
+ * su contraseña o usuario (en claro, URL-encoded o ya decodificada) ni un token
+ * Base64/Base64URL de la credencial completa.
+ */
+export function urlEmbedsCredential(rawUrl, credential) {
+  const secret = String(credential || '').trim();
+  if (!secret || typeof rawUrl !== 'string' || !rawUrl) return false;
+  const decoded = safeDecode(rawUrl);
+  const parts = secret.includes(':') ? secret.split(':') : [];
+  const user = parts[0] || '';
+  const password = parts.slice(1).join(':');
+  const literals = [secret, ...(user.length >= 4 ? [user] : []), ...(password.length >= 3 ? [password] : [])];
+  for (const part of literals) {
+    if (rawUrl.includes(part) || rawUrl.includes(encodeURIComponent(part)) || decoded.includes(part)) return true;
+  }
+  try {
+    const parsed = new URL(rawUrl);
+    for (const value of [...parsed.searchParams.values(), safeDecode(parsed.username), safeDecode(parsed.password)]) {
+      if (!value) continue;
+      if (literals.some(part => value.includes(part))) return true;
+    }
+  } catch { /* safeDownloadUrl ya valida antes; aquí solo defensa adicional */ }
+  if (secret.length >= 6) {
+    for (const variant of base64Variants(secret)) {
+      if (rawUrl.includes(variant) || decoded.includes(variant) || rawUrl.includes(encodeURIComponent(variant))) return true;
+    }
+  }
+  return false;
 }
 
+/** Solo destinos HTTP(S) públicos, sin userinfo ni redes internas/loopback/reservadas. */
 function safeDownloadUrl(value) {
   if (typeof value !== 'string' || !value || value.length > 8192) return null;
   try {
     const url = new URL(value.trim());
-    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return null;
+    if (!isPublicHttpUrl(url)) return null;
     return url.href;
   } catch { return null; }
 }
@@ -736,7 +774,7 @@ export async function enhanceStreamsWithDebrid({ streams, searchStreams, candida
   }
 
   const resolvedStreams = perService.flatMap(({ service, resolved }) => resolved.map(result => {
-    const filename = result.filename || baseName(result.hint.name) || result.hint.name || service.name;
+    const filename = cleanDebridFilename(result.filename, cleanDebridFilename(result.hint.name, service.name));
     const size = sizeOf(result.size) || sizeOf(result.hint.size);
     return {
       name: service.name,

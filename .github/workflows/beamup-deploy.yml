@@ -68,6 +68,13 @@ jobs:
       - name: Comprobar imports del addon antes de desplegar
         run: node --input-type=module -e "await import('./addon/http.js'); await import('stremio-addon-linter');"
 
+      # Un push a main ejecuta este workflow de forma independiente de test.yml:
+      # sin esta puerta un commit con pruebas en rojo podía llegar a producción.
+      - name: Ejecutar pruebas y smoke HTTP antes de desplegar
+        run: |
+          npm test
+          node scripts/http-smoke.js
+
       - name: Comprobar el token y preparar la clave SSH
         if: env.GH_TOKEN != ''
         id: key

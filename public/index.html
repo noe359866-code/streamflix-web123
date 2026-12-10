@@ -4,11 +4,12 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#080808" />
-  <meta name="description" content="Tiempo de vida en vivo en Vercel y progreso de donaciones." />
+  <meta name="description" content="Buscador de torrents por nombre, ID de TMDb e ID de IMDb, con horas de vida en Vercel y progreso de donaciones." />
   <meta name="color-scheme" content="dark" />
-  <title>Horas de vida en Vercel</title>
+  <title>Torrent Pro · Buscador de torrents — Horas de vida en Vercel</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%230a0a0a' stroke='%2343d17a' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%2343d17a'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/css/background-music.css">
+  <link rel="stylesheet" href="/css/torrent-search.css">
   <!-- Vercel Web Analytics para HTML estático: habilitar en el dashboard del proyecto. -->
   <script src="/js/analytics-init.js"></script>
   <script defer src="/_vercel/insights/script.js"></script>
@@ -34,8 +35,8 @@
     body {
       min-height: 100vh;
       display: grid;
-      place-items: center;
-      padding: 32px 24px;
+      place-items: start center;
+      padding: 28px 20px 56px;
       background:
         radial-gradient(ellipse 900px 500px at 50% -10%, rgba(67, 209, 122, 0.10), transparent 70%),
         radial-gradient(ellipse 700px 400px at 80% 100%, rgba(255, 255, 255, 0.04), transparent 70%),
@@ -48,9 +49,11 @@
     }
 
     .wrap {
-      width: min(100%, 760px);
+      width: min(100%, 1040px);
       text-align: center;
     }
+
+    [hidden] { display: none !important; }
 
     .eyebrow {
       display: inline-flex;
@@ -313,57 +316,197 @@
 </head>
 <body>
   <main class="wrap">
-    <div class="vercel-uptime" id="vercel-uptime" data-state="loading">
-      <p class="eyebrow">
-        <span class="dot" aria-hidden="true"></span>
-        <span id="vercel-uptime-eyebrow">En vivo</span>
-      </p>
+    <header class="home-topbar">
+      <div class="home-brand"><span class="home-brand-mark" aria-hidden="true"></span><span>Torrent Pro</span></div>
+      <nav class="home-nav" aria-label="Enlaces del addon">
+        <a href="/configure">Configurar en Stremio</a>
+        <a href="/donation">Donaciones</a>
+      </nav>
+    </header>
 
-      <h1 id="vercel-uptime-label">Horas de vida en Vercel</h1>
-      <p class="sub">Contador en tiempo real del tiempo que lleva en línea este servicio.</p>
-
-      <div class="counter-card" aria-label="Contador de horas de vida">
-        <p class="counter-label">Tiempo en línea</p>
-        <p class="counter-value" id="vercel-uptime-value">--:--:--</p>
-        <p class="counter-note" id="vercel-uptime-note">Calculando tiempo en línea…</p>
+    <section class="tsearch-card" id="torrent-search" aria-labelledby="ts-heading">
+      <div class="tsearch-head">
+        <h1 id="ts-heading">Buscador de torrents</h1>
+        <p>Busca usando solo el <strong>nombre</strong>, el <strong>ID de TMDb</strong> o el <strong>ID de IMDb</strong>. Sin cuenta ni token: se comprueba que los IDs y el año correspondan a la misma obra y nunca se inventan seeders ni pistas de audio.</p>
       </div>
 
-      <p class="footer-line">Actualizado en vivo cada segundo</p>
-    </div>
-
-    <section class="donation-card" id="donation-card" data-state="loading" aria-labelledby="donation-title">
-      <div class="donation-head">
-        <div>
-          <p class="counter-label" id="donation-title">Donaciones</p>
-          <p class="donation-sub">Meta para la compra del VPS</p>
+      <form class="tsearch-form" id="ts-form" novalidate aria-busy="false">
+        <div class="tsearch-types" role="radiogroup" aria-label="Tipo de obra">
+          <label class="tsearch-type">
+            <input type="radio" name="ts-type" value="movie" checked>
+            <span>Película</span>
+          </label>
+          <label class="tsearch-type">
+            <input type="radio" name="ts-type" value="series">
+            <span>Serie</span>
+          </label>
         </div>
-        <p class="donation-percent" id="donation-percent">—%</p>
+
+        <div class="tsearch-grid">
+          <div class="tsearch-field">
+            <label for="ts-name">Nombre</label>
+            <input id="ts-name" name="name" type="search" maxlength="120" autocomplete="off" spellcheck="false"
+              placeholder="Título o título y año (p. ej. Dune 2021)"
+              role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ts-suggestions" aria-describedby="ts-name-hint">
+            <small class="tsearch-hint" id="ts-name-hint">Si hay varias obras con el mismo nombre, eliges la ficha exacta.</small>
+            <ul class="tsearch-suggestions" id="ts-suggestions" role="listbox" aria-label="Sugerencias de títulos" hidden></ul>
+          </div>
+
+          <div class="tsearch-field">
+            <label for="ts-tmdb">ID TMDb</label>
+            <input id="ts-tmdb" name="tmdb" type="text" maxlength="200" autocomplete="off" spellcheck="false"
+              placeholder="438631 o enlace de TMDb" aria-describedby="ts-tmdb-hint">
+            <small class="tsearch-hint" id="ts-tmdb-hint">Numérico o URL themoviedb.org/movie/… · /tv/…</small>
+          </div>
+
+          <div class="tsearch-field">
+            <label for="ts-imdb">ID IMDb</label>
+            <input id="ts-imdb" name="imdb" type="text" maxlength="200" autocomplete="off" spellcheck="false"
+              placeholder="tt1160419 o enlace de IMDb" aria-describedby="ts-imdb-hint">
+            <small class="tsearch-hint" id="ts-imdb-hint">Con prefijo tt o URL imdb.com/title/tt…</small>
+          </div>
+        </div>
+
+        <div class="tsearch-ep-row" id="ts-episode-fields" hidden>
+          <div class="tsearch-ep-field">
+            <label for="ts-season">Temporada</label>
+            <input id="ts-season" name="season" type="number" min="1" max="999" step="1" value="1" inputmode="numeric">
+          </div>
+          <div class="tsearch-ep-field">
+            <label for="ts-episode">Episodio</label>
+            <input id="ts-episode" name="episode" type="number" min="1" max="999" step="1" value="1" inputmode="numeric">
+          </div>
+        </div>
+
+        <div class="ts-alert" id="ts-form-error" role="alert" hidden></div>
+
+        <div class="tsearch-actions">
+          <button class="ts-btn ts-btn--primary" type="submit" id="ts-submit">Buscar torrents</button>
+          <button class="ts-btn" type="button" id="ts-clear">Limpiar</button>
+        </div>
+        <p class="tsearch-form-note">Rellena al menos uno de los tres campos; si indicas varios, se cruzan entre sí. Un ID de TMDb sin nombre ni IMDb requiere credencial de TMDb en el servidor. Los resultados son enlaces magnet de índices públicos: comprueba siempre el archivo y respeta la normativa de tu país.</p>
+      </form>
+
+      <p class="ts-status" id="ts-status" role="status" aria-live="polite"></p>
+
+      <section class="ts-work" id="ts-work" aria-label="Obra identificada" hidden>
+        <img class="ts-work-poster" id="ts-work-poster" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" hidden>
+        <div class="ts-work-placeholder" id="ts-work-placeholder" aria-hidden="true">T</div>
+        <div class="ts-work-body">
+          <h2 class="ts-work-title" id="ts-work-title"></h2>
+          <p class="ts-work-meta" id="ts-work-meta"></p>
+          <div class="ts-work-ids" id="ts-work-ids"></div>
+          <p class="ts-work-note" id="ts-work-note"></p>
+        </div>
+      </section>
+
+      <section class="ts-candidates" id="ts-candidates" aria-labelledby="ts-candidates-title" hidden>
+        <h2 id="ts-candidates-title">Elige una obra</h2>
+        <ul class="ts-candidate-grid" id="ts-candidate-list"></ul>
+      </section>
+
+      <div class="ts-toolbar" id="ts-toolbar" aria-label="Filtrar resultados" hidden>
+        <p class="ts-count" id="ts-count"></p>
+        <label class="ts-control">
+          <span>Calidad</span>
+          <select class="ts-select" id="ts-filter-quality">
+            <option value="all">Todas</option>
+            <option value="2160p">2160p / 4K</option>
+            <option value="1080p">1080p</option>
+            <option value="720p">720p</option>
+            <option value="other">Otras</option>
+          </select>
+        </label>
+        <label class="ts-control">
+          <span>Idioma / subtítulos</span>
+          <select class="ts-select" id="ts-filter-language">
+            <option value="all">Todos los idiomas</option>
+          </select>
+        </label>
+        <label class="ts-control">
+          <span>Orden</span>
+          <select class="ts-select" id="ts-sort">
+            <option value="default">Orden del addon</option>
+            <option value="seeders">Seeders conocidos</option>
+            <option value="quality">Calidad</option>
+            <option value="size">Tamaño</option>
+          </select>
+        </label>
+        <label class="ts-check">
+          <input type="checkbox" id="ts-filter-seeded">
+          <span>Solo con seeders conocidos</span>
+        </label>
       </div>
 
-      <div class="donation-bar" role="progressbar" aria-label="Porcentaje estimado de la meta" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="donation-bar">
-        <div class="donation-bar-fill" id="donation-bar-fill"></div>
-      </div>
+      <ol class="ts-results" id="ts-results"></ol>
+      <p class="ts-empty-filter" id="ts-filter-empty" hidden>Ningún resultado de esta página cumple esos filtros. Prueba con «Todas» o quita el filtro de seeders conocidos.</p>
 
-      <div class="donation-stats">
-        <div class="donation-stat">
-          <span class="donation-stat-label">Recaudado estimado</span>
-          <strong class="donation-stat-value" id="donation-amount">—</strong>
-        </div>
-        <div class="donation-stat">
-          <span class="donation-stat-label">Meta</span>
-          <strong class="donation-stat-value" id="donation-target">$50.00 USD</strong>
-        </div>
-        <div class="donation-stat">
-          <span class="donation-stat-label">Alcanza para</span>
-          <strong class="donation-stat-value" id="donation-months">—</strong>
+      <details class="ts-diagnostics" id="ts-diagnostics" hidden>
+        <summary id="ts-diag-summary"></summary>
+        <ul id="ts-diag-list"></ul>
+      </details>
+
+      <div class="ts-copy-fallback" id="ts-copy-fallback" hidden>
+        <label for="ts-copy-fallback-input">Copia manualmente este valor (Ctrl+C o Cmd+C):</label>
+        <input id="ts-copy-fallback-input" type="text" readonly>
+      </div>
+    </section>
+
+    <section class="home-secondary" aria-label="Estado del servicio y donaciones">
+      <div class="vercel-uptime" id="vercel-uptime" data-state="loading">
+        <p class="eyebrow">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="vercel-uptime-eyebrow">En vivo</span>
+        </p>
+
+        <h2 id="vercel-uptime-label">Horas de vida en Vercel</h2>
+        <p class="sub">Contador en tiempo real del tiempo que lleva en línea este servicio.</p>
+
+        <div class="home-secondary-grid">
+          <div class="counter-card" aria-label="Contador de horas de vida">
+            <p class="counter-label">Tiempo en línea</p>
+            <p class="counter-value" id="vercel-uptime-value">--:--:--</p>
+            <p class="counter-note" id="vercel-uptime-note">Calculando tiempo en línea…</p>
+            <p class="footer-line">Actualizado en vivo cada segundo</p>
+          </div>
+
+          <section class="donation-card" id="donation-card" data-state="loading" aria-labelledby="donation-title">
+            <div class="donation-head">
+              <div>
+                <p class="counter-label" id="donation-title">Donaciones</p>
+                <p class="donation-sub">Meta para la compra del VPS</p>
+              </div>
+              <p class="donation-percent" id="donation-percent">—%</p>
+            </div>
+
+            <div class="donation-bar" role="progressbar" aria-label="Porcentaje estimado de la meta" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="donation-bar">
+              <div class="donation-bar-fill" id="donation-bar-fill"></div>
+            </div>
+
+            <div class="donation-stats">
+              <div class="donation-stat">
+                <span class="donation-stat-label">Recaudado estimado</span>
+                <strong class="donation-stat-value" id="donation-amount">—</strong>
+              </div>
+              <div class="donation-stat">
+                <span class="donation-stat-label">Meta</span>
+                <strong class="donation-stat-value" id="donation-target">$50.00 USD</strong>
+              </div>
+              <div class="donation-stat">
+                <span class="donation-stat-label">Alcanza para</span>
+                <strong class="donation-stat-value" id="donation-months">—</strong>
+              </div>
+            </div>
+
+            <p class="donation-note" id="donation-note">Consultando donaciones…</p>
+            <a class="donation-link" href="https://ko-fi.com/torrentpro" target="_blank" rel="noopener noreferrer">Apoyar en Ko-fi <span aria-hidden="true">↗</span></a>
+          </section>
         </div>
       </div>
-
-      <p class="donation-note" id="donation-note">Consultando donaciones…</p>
-      <a class="donation-link" href="https://ko-fi.com/torrentpro" target="_blank" rel="noopener noreferrer">Apoyar en Ko-fi <span aria-hidden="true">↗</span></a>
     </section>
   </main>
 
+  <script defer src="/js/torrent-search.js"></script>
   <script defer src="/js/vercel-status.js"></script>
   <script defer src="/js/background-music.js"></script>
 </body>

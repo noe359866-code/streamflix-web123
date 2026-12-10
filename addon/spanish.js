@@ -39,6 +39,7 @@ const COOLDOWN_MS = 10 * 60_000;
 const MAX_SEARCH_QUERIES = 3;
 const MAX_DETAILS_PER_SITE = 4;
 const MAX_TORRENTS_PER_SITE = 4;
+const MAX_FICHA_PROBES = 3;
 
 const SPANISH_COUNTRIES = new Set([
   'ES', 'MX', 'AR', 'CO', 'CL', 'PE', 'VE', 'UY', 'BO', 'PY', 'EC',
@@ -882,6 +883,9 @@ async function queryDonTorrent({ fetcher, live, configured, cooldowns, type, sea
   return withSiteFallback(fetcher, configured, DONTTORRENT_BASES, cooldowns, live, async base => {
     const candidates = [];
     const seenUrls = new Set();
+    // Las sondas de título original son secuenciales: sin techo, una búsqueda con decenas de
+    // filas homónimas consumía todo el presupuesto antes de llegar a los demás proveedores.
+    let fichaProbes = 0;
     for (const title of acceptedTitles) {
       const cleaned = String(title).replace(/['’ʼ`´]/g, '').replace(/[^\u0020-\u00FF]+/g, ' ').replace(/\s+/g, ' ').trim();
       if (cleaned.length < 2) continue;
@@ -900,6 +904,8 @@ async function queryDonTorrent({ fetcher, live, configured, cooldowns, type, sea
         // ("The Gilded Age"): si la fila no casa, se comprueba contra la ficha, que publica el
         // título original en la cabecera. Sin esto se descartaba el resultado antes de leerla.
         if (!candidateMatches(type === 'series' ? baseSeriesTitle(row.title) : stripEditionTags(row.title), acceptedTitles)) {
+          if (fichaProbes >= MAX_FICHA_PROBES) continue;
+          fichaProbes += 1;
           try {
             const html = await text(fetcher, row.url, 'text/html, */*;q=0.8', 5000, { 'User-Agent': BROWSER_UA, Referer: `${base}/` });
             if (isAntiBot(html)) continue;
@@ -907,6 +913,7 @@ async function queryDonTorrent({ fetcher, live, configured, cooldowns, type, sea
             const titleOk = ficha.originalTitle && acceptedTitles.some(t => normalize(t) === normalize(ficha.originalTitle));
             if (!titleOk) continue;
             row.originalTitle = ficha.originalTitle;
+            row.ficha = ficha;
           } catch { continue; }
         }
         if (type === 'series') {
@@ -923,9 +930,12 @@ async function queryDonTorrent({ fetcher, live, configured, cooldowns, type, sea
     candidates.sort((a, b) => qualityRank(`${b.title} ${b.quality || ''}`) - qualityRank(`${a.title} ${a.quality || ''}`));
     const picked = candidates.slice(0, MAX_DETAILS_PER_SITE);
     const detalles = await collectResults(picked.map(async row => {
-      const html = await text(fetcher, row.url, 'text/html, */*;q=0.8', 5000, { 'User-Agent': BROWSER_UA, Referer: `${base}/` });
-      if (isAntiBot(html)) throw new SyntaxError('Desafío de acceso');
-      const ficha = parseDonTorrentFicha(html, row.url);
+      let ficha = row.ficha;
+      if (!ficha) {
+        const html = await text(fetcher, row.url, 'text/html, */*;q=0.8', 5000, { 'User-Agent': BROWSER_UA, Referer: `${base}/` });
+        if (isAntiBot(html)) throw new SyntaxError('Desafío de acceso');
+        ficha = parseDonTorrentFicha(html, row.url);
+      }
       return descargasParaEpisodio(ficha, { type, season, episode })
         .slice(0, 2)
         .map(download => ({ row, ficha, download }));
@@ -1269,7 +1279,7 @@ export async function querySpanishDirect(fetcher, { type, imdb, meta, season, ep
 }
 
 export function querySpanish(fetcher, context) {
-  if (fetcher !== fetch) return querySpanishDirect(fetcher, context);
+  if (!isLiveFetcher(fetcher)) return querySpanishDirect(fetcher, context);
   // Cada web conserva su propio resultado/error y su propio ritmo, no una cola para las siete.
   return collectResults(context.providers.filter(p => SPANISH_PROVIDERS.includes(p)).map(provider => {
     if (!spanishGates.has(provider)) spanishGates.set(provider, createRequestGate({

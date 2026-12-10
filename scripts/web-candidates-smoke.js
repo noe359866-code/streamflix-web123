@@ -16,7 +16,7 @@ const cases = [
   ['torrent.by búsqueda', 'https://torrent.by/search/?search=Clayface'],
   ['Torrent9 búsqueda', 'https://www7.torrent9.to/search_torrent/Clayface.html'],
   ['uindex búsqueda', 'https://uindex.org/search.php?search=Clayface&c=0'],
-  ['rutracker.ru búsqueda', 'http://rutracker.ru/tracker.php?f%5B%5D=-1&nm=Clayface&o=10&s=2&tm=-1'],
+  ['rutracker.ru búsqueda', 'https://rutracker.ru/tracker.php?f%5B%5D=-1&nm=Clayface&o=10&s=2&tm=-1'],
   ['Torlock búsqueda', 'https://www.torlock.com/movie/torrents/clayface.html'],
   ['RARBG búsqueda', 'https://rargb.to/movies/?search=Clayface'],
   ['Frozen-Layer búsqueda', 'https://www.frozen-layer.com/buscar/descargas/anime/Naruto?search=Buscar'],

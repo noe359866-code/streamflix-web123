@@ -1,8 +1,22 @@
 import { feedItems } from '../feed.js';
 import { requireRss } from '../provider-support.js';
-import { fetchUpstream } from '../request.js';
-import { hashOf, urlWith, xmlAttribute, xmlText } from '../common.js';
+import { assertCompleteResponse, fetchUpstream } from '../request.js';
+import { budgetMs } from '../errors.js';
+import { hashOf, safeBytes, safeSeeders, urlWith, xmlAttribute, xmlLink, xmlText } from '../common.js';
+import { audioLanguageLabel, mergeLanguageTags } from '../language-codes.js';
 import { validTorznabUrl } from '../config.js';
+
+function torznabLanguageTags(values) {
+  const tags = [];
+  for (const raw of values) {
+    for (const token of String(raw || '').split(/[,;|]/).map(part => part.trim()).filter(Boolean)) {
+      if (token.length > 60 || /[\[\]\r\n\u0000-\u001f\u007f]/.test(token)) continue;
+      const canonical = audioLanguageLabel(token);
+      tags.push(`[${canonical || token}]`);
+    }
+  }
+  return mergeLanguageTags(tags.join(' '));
+}
 
 export function parseTorznabItems(xml, sourceName = 'Torznab') {
   requireRss(xml);
@@ -13,17 +27,27 @@ export function parseTorznabItems(xml, sourceName = 'Torznab') {
       attributes.push({ name: xmlAttribute(raw, 'name').toLowerCase(), value: xmlAttribute(raw, 'value') });
     }
     const values = name => attributes.filter(attribute => attribute.name === name).map(attribute => attribute.value);
-    const link = xmlText(block, 'link');
+    const link = xmlLink(block);
     const enclosure = block.match(/<enclosure\b([^>]*)\/?\s*>/i);
     const candidates = [link, enclosure && xmlAttribute(enclosure[1], 'url'), ...values('magneturl'), ...values('download')].filter(Boolean);
     const magnet = candidates.find(value => /^magnet:\?/i.test(value)) || '';
     const rawHash = values('infohash')[0] || values('hash')[0] || '';
     const hash = hashOf(rawHash.replace(/^urn:btih:/i, '')) || hashOf(magnet);
-    const seeders = Number(values('seeders')[0] ?? xmlText(block, 'seeders'));
-    const size = Number(xmlText(block, 'size') || values('size')[0]);
+    const rawSeeders = values('seeders')[0] ?? xmlText(block, 'seeders');
+    const seeders = rawSeeders === '' || rawSeeders === undefined ? undefined : safeSeeders(rawSeeders);
+    const size = safeBytes(xmlText(block, 'size') || values('size')[0]);
     const name = xmlText(block, 'title');
     if (!name || !hash) continue;
-    items.push({ source: sourceName, name, hash, magnet: magnet || undefined, size, seeders, languages: values('language').map(language => `[${language}]`).join(' ') });
+    const languages = torznabLanguageTags([...values('language'), ...values('audiolangs')]);
+    items.push({
+      source: sourceName,
+      name,
+      hash,
+      ...(magnet ? { magnet } : {}),
+      ...(size > 0 ? { size } : {}),
+      ...(seeders !== undefined ? { seeders } : {}),
+      ...(languages ? { languages } : {})
+    });
     if (items.length >= 100) break;
   }
   return items;
@@ -32,24 +56,36 @@ export function parseTorznabItems(xml, sourceName = 'Torznab') {
 export async function fetchTorznab(fetcher, type, imdb, meta, season, episode, env = process.env) {
   const endpoint = validTorznabUrl(env.TORZNAB_URL);
   if (!endpoint) return [];
+  const rawImdb = String(imdb || '').trim();
+  const imdbId = /^tt\d{1,12}$/i.test(rawImdb) ? rawImdb.toLowerCase() : '';
+  const title = String(meta?.name || '').trim().slice(0, 200);
+  if (!title && !imdbId) return [];
   const params = {
     t: type === 'series' ? 'tvsearch' : 'movie',
-    q: meta.name,
-    imdbid: imdb,
     limit: '100',
     offset: '0'
   };
-  if (meta.year) params.year = String(meta.year);
-  if (type === 'series') { params.season = String(season); params.ep = String(episode); }
-  if (env.TORZNAB_API_KEY) params.apikey = env.TORZNAB_API_KEY;
+  if (title) params.q = title;
+  // Nunca enviar `imdbid=undefined` / `imdbid=`: varios indexadores responden 400.
+  if (imdbId) params.imdbid = imdbId;
+  // `year` pertenece a películas; en tvsearch algunos indexadores excluyen temporadas
+  // emitidas después del año de estreno de la serie.
+  if (type === 'series') {
+    if (Number.isInteger(Number(season)) && Number(season) >= 1) params.season = String(season);
+    if (Number.isInteger(Number(episode)) && Number(episode) >= 1) params.ep = String(episode);
+  } else if (/^(?:19|20)\d{2}$/.test(String(meta?.year || ''))) {
+    params.year = String(meta.year);
+  }
+  const apiKey = String(env.TORZNAB_API_KEY || '').trim();
+  if (apiKey) params.apikey = apiKey;
   const response = await fetchUpstream(fetcher, urlWith(endpoint.toString(), params), {
     maxBytes: 2_000_000,
     allowPrivate: true, // Solo configuración del servidor; nunca un enlace dictado por una web.
     redirect: 'error', // No reenviar la clave a otro origen.
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(Math.max(1, budgetMs(8000))),
     headers: { Accept: 'application/xml, text/xml;q=0.9, */*;q=0.8' }
   });
-  if (!response.ok) throw new Error(`Torznab HTTP ${response.status}`);
+  assertCompleteResponse(response, 'Torznab');
   const xml = await response.text();
   if (typeof xml !== 'string' || xml.length > 2_000_000) throw new SyntaxError('Respuesta RSS inválida');
   return parseTorznabItems(xml);

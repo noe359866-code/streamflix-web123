@@ -1,7 +1,7 @@
 import { feedItems } from '../feed.js';
 import { PUBLIC_TRACKERS, decodeXml, hashOf, magnetUri, parseSize, text, urlWith, xmlText } from '../common.js';
 import { endpoints } from './support.js';
-import { animeReleaseMatches } from './anime.js';
+import { filterAnimeItems } from './anime.js';
 
 // AcgnX (acgnx.se) es un espejo global de Nyaa: reúne lo publicado en Nyaa/Nyaa Sukebei, ACG.RIP
 // y los fansubs chinos, y conserva los nombres originales de los releases. Su RSS es el único de
@@ -15,9 +15,6 @@ const ACGNX_ALLOWED_CATEGORIES = new Set(['nyaaanime', 'nyaalive']);
 // incluidos libros, música, software e imágenes, y las categorías de adultos por si aparecen.
 const ACGNX_BLOCKED = /hentai|sukebei|\bjav\b|adult|book|music|audio|photo|graphic|game|software|application/i;
 const MAX_ITEMS = 60;
-// Numeración absoluta («Serie - 11») sin etiqueta de temporada: en `matches` de películas
-// pasaría como si fuera la obra, así que se descarta explícitamente.
-const EPISODE_LIKE = /\bS\d{1,3}[\s._-]*E\d{1,3}\b|\s[-–]\s*\d{1,3}(?:v\d+)?(?=$|[\s._\[\]()])|\b(?:ep|episode|episodio|cap)\s*\.?\s*\d{1,3}\b/i;
 
 // La <description> es «Categoría | Título del release | Tamaño | Grupo | [hash](magnet:?xt=urn:btih:hash)».
 // El título puede contener barras, así que el tamaño se toma contando desde el final.
@@ -63,7 +60,7 @@ export async function queryAcgnx(fetcher, type, meta, season, episode, query) {
     'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8'
   );
   if (typeof body !== 'string' || !/<rss\b/i.test(body)) throw new SyntaxError('Respuesta AcgnX inválida');
-  return parseAcgnxRss(body).filter(item =>
-    animeReleaseMatches(meta.name, item.name, type, season, episode, meta.year)
-    && !(type === 'movie' && EPISODE_LIKE.test(item.name)));
+  // `filterAnimeItems` valida título y episodio (incluida «Obra - 02» en anime) y
+  // marca como verificado lo comprobado aquí para no perderlo en `selectStreams`.
+  return filterAnimeItems(parseAcgnxRss(body), { type, meta, season, episode });
 }

@@ -31,11 +31,19 @@ function innerOfFirstClass(html, tag, className) {
   return String(html).slice(start, close < 0 ? undefined : close);
 }
 
-function anchors(html) {
-  return [...String(html || '').matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi)].slice(0, 200).map(([, attributes, inner]) => ({
-    href: htmlHref(attributes),
-    name: htmlText(inner)
-  }));
+function anchors(html, { max = 200, magnetsFirst = false } = {}) {
+  const found = [];
+  const magnets = [];
+  for (const [, attributes, inner] of String(html || '').matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi)) {
+    const href = htmlHref(attributes);
+    if (magnetsFirst && /^magnet:\?/i.test(href)) {
+      magnets.push({ href, name: htmlText(inner) });
+      continue;
+    }
+    if (found.length < max) found.push({ href, name: htmlText(inner) });
+    else if (!magnetsFirst) break;
+  }
+  return magnetsFirst ? [...magnets.slice(0, 10), ...found] : found;
 }
 
 function blockedPage(html) {
@@ -64,7 +72,8 @@ function hrefHash(href) {
 }
 
 function magnetFrom(html) {
-  const anchor = anchors(html).find(({ href }) => /^magnet:\?/i.test(href));
+  // El magnet suele ir tras cientos de enlaces de navegación: no debe perderse por el tope de 200.
+  const anchor = anchors(html, { magnetsFirst: true }).find(({ href }) => /^magnet:\?/i.test(href));
   const raw = anchor?.href || String(html || '').match(/magnet:\?[^\s"'<>]+/i)?.[0] || '';
   return decodeXml(raw);
 }

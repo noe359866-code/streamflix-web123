@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleApiRequest } from '../addon/http.js';
-import { budgetMs, REQUEST_BUDGET_MS } from '../addon/errors.js';
+import { budgetMs, defaultRequestBudgetMs, REQUEST_BUDGET_MS } from '../addon/errors.js';
 import { handler as netlifyHandler } from '../netlify/functions/api.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -51,6 +51,12 @@ test('el presupuesto por petición acota los deadlines internos', () => {
   assert.equal(budgetMs(40_000), Math.min(40_000, REQUEST_BUDGET_MS));
   assert.equal(budgetMs(500), Math.min(500, REQUEST_BUDGET_MS));
   assert.equal(budgetMs(undefined), REQUEST_BUDGET_MS);
+  assert.equal(defaultRequestBudgetMs({}), 24_000);
+  assert.equal(defaultRequestBudgetMs({ NETLIFY: 'true' }), 9_000);
+  assert.equal(defaultRequestBudgetMs({ NETLIFY: 'true', REQUEST_BUDGET_MS: '24000' }), 24_000);
+  assert.equal(defaultRequestBudgetMs({ REQUEST_BUDGET_MS: '' }), 24_000);
+  assert.equal(defaultRequestBudgetMs({ REQUEST_BUDGET_MS: '50' }), 1_000);
+  assert.equal(defaultRequestBudgetMs({ REQUEST_BUDGET_MS: '999999' }), 120_000);
 });
 
 test('las configuraciones de despliegue declaran arranque, puerto y health check', async () => {
@@ -87,7 +93,13 @@ test('las configuraciones de despliegue declaran arranque, puerto y health check
   const netlify = await read('netlify.toml');
   assert.match(netlify, /publish = "public"/);
   assert.match(netlify, /functions = "netlify\/functions"/);
-  assert.match(netlify, /from = "\/api\/\*"/);
+  assert.match(netlify, /from = "\/api\/\*"\s*\n\s*to = "\/\.netlify\/functions\/api\?__path=\/api\/:splat"/);
+  assert.ok(netlify.indexOf('from = "/api/kofi/*"') < netlify.indexOf('from = "/api/*"'), '/api/kofi/* debe ir antes de /api/*');
+  for (const route of ['/:token/manifest.json', '/stream/*', '/:token/stream/*', '/catalog/*', '/:token/catalog/*', '/:token/configure']) {
+    assert.ok(netlify.includes(`from = "${route}"`), `falta ${route} en netlify.toml`);
+  }
+  assert.match(netlify, /X-Frame-Options = "DENY"/);
+  assert.doesNotMatch(netlify, /for = "\/(?:index\||css\|)/, 'Netlify no expande grupos regex en [[headers]]');
 
   const procfile = await read('Procfile');
   assert.equal(procfile.trim(), 'web: node server.js');
@@ -163,6 +175,39 @@ test('el adaptador de Netlify reutiliza api/index.js con el contrato de eventos'
   const missing = await netlifyHandler({ httpMethod: 'GET', path: '/', rawQuery: '', headers: {} });
   assert.equal(missing.statusCode, 404);
   assert.equal(JSON.parse(missing.body).error, 'Not found');
+
+  // HEAD en minúsculas no devuelve cuerpo aunque la petición viniera marcada base64.
+  const head = await netlifyHandler({ httpMethod: 'head', path: '/health', rawQuery: '__path=/health', headers: {}, isBase64Encoded: true });
+  assert.equal(head.statusCode, 200);
+  assert.equal(head.body, '');
+  assert.equal(head.isBase64Encoded, false);
+
+  // La ruta original en rawUrl sobrevive aunque el redirect haya cambiado event.path.
+  const proxied = await netlifyHandler({
+    httpMethod: 'GET',
+    rawUrl: 'https://netlify.test/api/platforms?region=%2E%2E%2F',
+    path: '/.netlify/functions/api',
+    headers: { host: 'netlify.test', 'x-nf-client-connection-ip': '203.0.113.10' }
+  });
+  assert.equal(proxied.statusCode, 400);
+
+  // Cuerpo POST (urlencoded y base64) llega a readBody: sin Ko-fi configurado da 503 tras aceptar el método,
+  // y un cuerpo excesivo se corta con 413 sin invocar el manejador.
+  const form = 'data=' + encodeURIComponent(JSON.stringify({ verification_token: 'x' }));
+  for (const encoded of [false, true]) {
+    const posted = await netlifyHandler({
+      httpMethod: 'POST',
+      path: '/api/kofi/webhook',
+      rawQuery: '__path=/api/kofi/webhook',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', 'x-nf-client-connection-ip': '198.51.100.7' },
+      body: encoded ? Buffer.from(form, 'utf8').toString('base64') : form,
+      isBase64Encoded: encoded
+    });
+    assert.equal(posted.statusCode, 503, 'llegó al handler Ko-fi (no configurado), no 404 ni cuerpo vacío');
+    assert.deepEqual(JSON.parse(posted.body), { error: 'Not configured' });
+  }
+  const huge = await netlifyHandler({ httpMethod: 'POST', path: '/api/kofi/webhook', headers: {}, body: 'x'.repeat(70 * 1024) });
+  assert.equal(huge.statusCode, 413);
 });
 
 test('las rutas dinámicas responden igual desde el servidor que desde una función', async () => {

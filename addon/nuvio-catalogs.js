@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { runtimeFetch } from './compat.js';
 import { fetchUpstream } from './request.js';
+import { budgetMs } from './errors.js';
 
 export const NUVIO_MANIFEST_URL = 'https://catalog.nuvio.tv/manifest.json';
 const NUVIO_ORIGIN = new URL(NUVIO_MANIFEST_URL).origin;
@@ -67,7 +68,7 @@ function parseManifest(data) {
 async function loadManifest(fetcher) {
   const response = await fetchUpstream(fetcher, NUVIO_MANIFEST_URL, {
     headers: { Accept: 'application/json' },
-    signal: AbortSignal.timeout(8000)
+    signal: AbortSignal.timeout(Math.max(1, budgetMs(8000)))
   });
   if (!response.ok) throw new Error(`Nuvio manifest HTTP ${response.status}`);
   let data;
@@ -132,7 +133,7 @@ export async function getNuvioCatalog(type, localId, pathExtras = '', searchPara
   const pending = (async () => {
     const response = await fetchUpstream(fetcher, target, {
       headers: { Accept: 'application/json' },
-      signal: AbortSignal.timeout(10_000)
+      signal: AbortSignal.timeout(Math.max(1, budgetMs(10_000)))
     });
     if (!response.ok) throw new Error(`Nuvio catalog HTTP ${response.status}`);
     let data;

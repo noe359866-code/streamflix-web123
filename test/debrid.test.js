@@ -613,7 +613,7 @@ test('HTTP: los streams con debrid configurado se sirven no-store y sin la clave
 
   const plain = await request(`/${encode(base)}/stream/movie/tt1234567.json`);
   assert.equal(plain.status, 200);
-  // Sin debrid no afirmamos s-maxage aquí: con 46 fuentes simuladas la respuesta puede salir
+  // Sin debrid no afirmamos s-maxage aquí: con 49 fuentes simuladas la respuesta puede salir
   // degradada (no-store) por otras fuentes. Lo que sí garantiza el código con debrid es
   // no-store siempre, aunque ninguna fuente falle (ver createStreamResponse en http.js).
 

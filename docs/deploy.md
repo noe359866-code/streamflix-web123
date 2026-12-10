@@ -203,7 +203,12 @@ beamup secrets NOMBRE valor       # configura secretos opcionales de la app
 - Recursos por app: 1,2 CPU y 1 GB de memoria (límite del swarm), 20 apps por
   cuenta. Sin límite de horas, sin suspensión por inactividad.
 - Beamup cachea también los estáticos; los cambios de `public/` pueden tardar
-  hasta 2 h en verse en el borde.
+  hasta 2 h en verse en el borde. Su nginx cachea `200/302` 2 h ignorando
+  `Cache-Control`: afecta a un manifiesto degradado y a las URLs debrid firmadas
+  de un mismo token (su caducidad la fija el proveedor debrid).
+- Antes de crear la clave SSH efímera y empujar, `beamup-deploy.yml` ejecuta
+  `npm test` y `node scripts/http-smoke.js` (hermético, sin red real): un push
+  con pruebas en rojo no llega a Beamup aunque `test.yml` sea otro workflow.
 
 
 ### Render (free)
@@ -241,17 +246,26 @@ beamup secrets NOMBRE valor       # configura secretos opcionales de la app
 
 ### Netlify (free)
 
-- Funciones en AWS Lambda: Node 20/22 se elige en Site settings → Environment.
-- **10 s por invocación** en el plan free (hasta 26 s configurable). El addon
-  acota cada paso con `REQUEST_BUDGET_MS` y responde 503 en vez de que la
-  plataforma corte la conexión; para Netlify conviene `REQUEST_BUDGET_MS=9000`.
-- `/api/*` y las rutas del addon van a `netlify/functions/api.js`, que
-  reutiliza `api/index.js` (mismo contrato que Vercel).
+- Funciones en AWS Lambda: Node 20/22 se elige en Site settings → Environment → Functions.
+- **10 s por invocación** en el plan free (hasta 26 s configurable en planes
+  superiores). Con `NETLIFY=true` y sin `REQUEST_BUDGET_MS`, el presupuesto por
+  defecto baja a **9000 ms** para responder 504/503 limpio antes del corte; en un
+  plan de 26 s fija `REQUEST_BUDGET_MS=24000`.
+- `/api/kofi/*`, `/api/*`, `/health`, `/manifest.json`, `/:token/manifest.json`,
+  `/stream/*`, `/catalog/*` y `/:token/{stream,catalog}/*` conservan su ruta en
+  `__path` hacia `netlify/functions/api.js`, que reutiliza `api/index.js` (mismo
+  contrato que Vercel) pasando `event.body` (UTF-8 o Base64), método en
+  mayúsculas, `HEAD` sin cuerpo e IP de `x-nf-client-connection-ip` al limitador.
+- Las cabeceras de caché en `netlify.toml` se declaran por ruta literal: Netlify
+  no expande grupos regex en `[[headers]].for`.
 - 125K invocaciones/mes; el CDN sirve `public/` sin gastar invocaciones.
 
 ### Vercel
 
 - Ver `README.md`. `s-maxage` se apoya en el CDN; `maxDuration: 60`.
+- Los rewrites de `/catalog/...` pasan la ruta de extras completa en `__path`
+  (cualquier `clave=valor&...`, no solo `genre`/`skip`), y `X-Frame-Options: DENY`
+  concuerda con `frame-ancestors 'none'`.
 - Las guías de uso justo de Vercel clasifican los scrapers como uso no
   permitido: confirma la política antes de alojar el backend ahí.
 
@@ -266,7 +280,15 @@ memoria.
 | `NODE_ENV=production` | Desactiva el modo vista previa embebible |
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` (o `KV_REST_API_*`) | Limitador distribuido |
 | `RATE_LIMIT_*` | Límites por categoría y margen de consulta a Redis |
-| `REQUEST_BUDGET_MS` | Tope de tiempo por petición (1000–120000, defecto 24000). Bájalo en hosts con funciones de 10 s |
+| `REQUEST_BUDGET_MS` | Tope de tiempo por petición (1000–120000, defecto 24000; 9000 automático con `NETLIFY=true` salvo que se fije) |
+| `PUBLIC_ORIGIN` | Origen público fijo (`https://addon.example`) detrás de proxies que no reenvían el host público; se valida que sea host público |
+| `EUROPEANA_API_KEY` | Habilita Europeana en películas (solo CC0 / dominio público / CC BY / CC BY-SA) |
+| `TORZNAB_URL`, `TORZNAB_API_KEY` | Indexador Torznab del servidor (permite URL privada del administrador) |
+| `YGG_BASE_URL` | Espejo HTTPS de Yggtorrent (defecto `https://www.yggtorrent.rest`, respaldo `.my`) |
+| `RUTRACKER_RU_REQUIRE_HTTPS` | Defecto `1` (solo HTTPS estricto); `0` permite probar HTTP solo si el puerto 443 no habla TLS |
+| `DMHY_BASE_URL` | Origen HTTPS de DMHY (defecto `https://share.dmhy.org`) |
+| `TORRENTSOME_BASE_URL` | Dominio HTTPS vigente de Torrentsome (defecto `https://torrentsome276.com`; rota el número) |
+| `BT52_BASE_URL` / `BT52_BASE_URLS` | Uno o hasta tres espejos HTTPS de 52BT separados por comas (defecto `https://7e1o9rbz.529075.xyz` y `https://is290ll2.529075.xyz`; el subdominio rota semanalmente) |
 | `CLIENT_IP_HEADER` | Cabecera de IP real del proxy de la plataforma (`fly-client-ip`) |
 | `TRUSTED_PROXY_CIDRS` | Redes de proxies propios cuyo `X-Forwarded-For` se acepta (el rango interno del proxy de Beamup, si lo conoces) |
 | `KOFI_VERIFICATION_TOKEN`, `KOFI_GOAL_ENABLED=1` | Progreso de donaciones |

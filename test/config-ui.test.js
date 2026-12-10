@@ -206,6 +206,58 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     assert.equal(debridDom.window.location.pathname, '/configure');
     debridDom.window.close(); debridDom = null;
 
+    // Claves con caracteres fuera de Latin-1 (ñ, €, 漢): Base64URL sobre UTF-8 sin InvalidCharacterError,
+    // decodificable por Node/servidor y restauración idempotente byte a byte.
+    tbKey.value = '  cláve-ñ-€-漢  ';
+    tbKey.dispatchEvent(new Event('input', { bubbles: true }));
+    assert.equal(document.querySelector('#copy').disabled, false);
+    const utf8Url = document.querySelector('#url').textContent;
+    const utf8Token = new URL(utf8Url).pathname.split('/')[1];
+    assert.deepEqual(JSON.parse(Buffer.from(utf8Token, 'base64url').toString('utf8')).debrid, [{ s: 'torbox', k: 'cláve-ñ-€-漢' }]);
+    assert.equal((await fetch(utf8Url)).status, 200);
+    debridDom = new JSDOM(await withLocalScripts(await (await fetch(utf8Url.replace('/manifest.json', '/configure'))).text()), { url: utf8Url.replace('/manifest.json', '/configure'), runScripts: 'dangerously', virtualConsole: console });
+    assert.equal(debridDom.window.document.querySelector('[name="debrid-key"][data-service="torbox"]').value, 'cláve-ñ-€-漢');
+    assert.equal(debridDom.window.document.querySelector('#url').textContent, utf8Url);
+    assert.equal(debridDom.window.location.pathname, '/configure');
+    debridDom.window.close(); debridDom = null;
+
+    // Seedr/PikPak exigen usuario:contraseña (la contraseña puede llevar más «:») y sin espacios internos.
+    const seedrEnable = document.querySelector('[name="debrid-enabled"][value="seedr"]');
+    const seedrKey = document.querySelector('[name="debrid-key"][data-service="seedr"]');
+    seedrEnable.checked = true;
+    for (const bad of ['sin-dos-puntos', ':secreto', 'correo@example.com:', 'correo@example.com:con espacio']) {
+      seedrKey.value = bad;
+      seedrKey.dispatchEvent(new Event('input', { bubbles: true }));
+      assert.equal(document.querySelector('#copy').disabled, true, `debe rechazar ${bad}`);
+      assert.match(document.querySelector('#status').textContent, /usuario:contraseña/);
+    }
+    seedrKey.value = 'correo@example.com:se:cre:to';
+    seedrKey.dispatchEvent(new Event('input', { bubbles: true }));
+    assert.equal(document.querySelector('#copy').disabled, false);
+    seedrEnable.checked = false;
+    seedrEnable.dispatchEvent(new Event('change', { bubbles: true }));
+    tbKey.value = 'clave-ui-torbox';
+    tbKey.dispatchEvent(new Event('input', { bubbles: true }));
+
+    // Copia sin Clipboard API: usa execCommand cuando existe y, si tampoco hay, deja el enlace seleccionado.
+    let copied = '';
+    document.execCommand = command => { if (command !== 'copy') return false; copied = document.querySelector('textarea')?.value || ''; return true; };
+    document.querySelector('#copy').dispatchEvent(new Event('click', { bubbles: true }));
+    await delay(5);
+    assert.equal(copied, document.querySelector('#url').textContent);
+    assert.match(document.querySelector('#status').textContent, /Enlace copiado/);
+    delete document.execCommand;
+    document.querySelector('#copy').dispatchEvent(new Event('click', { bubbles: true }));
+    await delay(5);
+    assert.match(document.querySelector('#status').textContent, /cópialo manualmente/);
+
+    // Restauración desde bfcache recalcula sin perder el enlace.
+    const beforePageshow = document.querySelector('#url').textContent;
+    const pageshow = new Event('pageshow');
+    Object.defineProperty(pageshow, 'persisted', { value: true });
+    dom.window.dispatchEvent(pageshow);
+    assert.equal(document.querySelector('#url').textContent, beforePageshow);
+
     // Máximo 3 servicios: con 4 activos el enlace se bloquea hasta quitar uno.
     for (const id of ['premiumize', 'alldebrid', 'offcloud']) {
       document.querySelector(`[name="debrid-enabled"][value="${id}"]`).checked = true;

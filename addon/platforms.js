@@ -25,6 +25,17 @@ function credentials(env = process.env) {
   };
 }
 
+export function hasTmdbCredentials(env = process.env) {
+  const { apiKey, readToken } = credentials(env);
+  return Boolean(apiKey || readToken);
+}
+
+// Comparte cola de concurrencia y prioridad Bearer > api_key con los catálogos por plataforma;
+// las credenciales jamás salen en la respuesta HTTP.
+export async function requestTmdb(path, fetcher = runtimeFetch, env = process.env) {
+  return tmdb(path, fetcher, env);
+}
+
 async function tmdb(path, fetcher = runtimeFetch, env = process.env) {
   const { apiKey, readToken } = credentials(env);
   if (!apiKey && !readToken) throw new Error('Falta la credencial de TMDb en el servidor');
@@ -36,7 +47,7 @@ async function tmdb(path, fetcher = runtimeFetch, env = process.env) {
   try {
     const response = await fetchUpstream(fetcher, url, {
       headers: { Accept: 'application/json', ...(readToken ? { Authorization: `Bearer ${readToken}` } : {}) },
-      signal: AbortSignal.timeout(8000)
+      signal: AbortSignal.timeout(Math.max(1, budgetMs(8000)))
     });
     if (!response.ok) {
       const error = new Error(`TMDb HTTP ${response.status}`);

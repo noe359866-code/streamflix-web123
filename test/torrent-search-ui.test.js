@@ -1,0 +1,340 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
+import { JSDOM } from 'jsdom';
+
+const H1 = '0123456789abcdef0123456789abcdef01234567';
+const H2 = 'a'.repeat(40);
+const H3 = 'b'.repeat(40);
+const magnet = (hash, name = 'Release') => `magnet:?xt=urn:btih:${hash}&dn=${encodeURIComponent(name)}&tr=${encodeURIComponent('udp://tracker.opentrackr.org:1337/announce')}`;
+
+const htmlPromise = readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+const scriptPromise = readFile(new URL('../public/js/torrent-search.js', import.meta.url), 'utf8');
+
+const jsonResponse = (body, { status = 200, headers = {} } = {}) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  headers: { get: name => headers[String(name).toLowerCase()] ?? headers[name] ?? null },
+  json: async () => body
+});
+
+async function boot(t, handler) {
+  const [html, script] = await Promise.all([htmlPromise, scriptPromise]);
+  const dom = new JSDOM(html, { url: 'https://app.example/', runScripts: 'outside-only', pretendToBeVisual: true });
+  const calls = [];
+  dom.window.fetch = async (raw, options = {}) => {
+    const url = new URL(String(raw), 'https://app.example');
+    calls.push({ url, signal: options.signal });
+    return handler(url, options, calls.length);
+  };
+  dom.window.eval(script);
+  t.after(() => {
+    dom.window.dispatchEvent(new dom.window.Event('pagehide'));
+    dom.window.close();
+  });
+  const doc = dom.window.document;
+  const submit = () => doc.getElementById('ts-form').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  const input = (el, value) => { el.value = value; el.dispatchEvent(new dom.window.Event('input', { bubbles: true })); };
+  const waitFor = async (predicate, message = 'condición de la UI') => {
+    for (let i = 0; i < 100; i++) {
+      if (predicate()) return;
+      await delay(10);
+    }
+    assert.fail(`No se cumplió: ${message}`);
+  };
+  return { window: dom.window, doc, calls, submit, input, waitFor };
+}
+
+const basePayload = () => ({
+  ok: true,
+  status: 'results',
+  tmdbLookup: false,
+  work: {
+    type: 'movie', name: 'The Matrix', year: 1999, imdbId: 'tt0133093', tmdbId: 603,
+    poster: 'https://images.metahub.space/poster/medium/tt0133093/img', nameMatch: 'exact'
+  },
+  torrents: [
+    {
+      infoHash: H1, name: 'The.Matrix.1999.1080p.BluRay.Latino', magnet: magnet(H1, 'The.Matrix.1999.1080p'),
+      quality: '1080p', sizeBytes: 2 * 1024 ** 3, totalSizeBytes: null, seeders: 12,
+      languages: [{ id: 'latino', label: '🇲🇽 Latino' }], subtitles: [{ id: 'sub-coreano', label: 'Sub 🇰🇷 Coreano' }],
+      source: 'Knaben', fileIdx: null
+    },
+    {
+      infoHash: H2, name: '<img src=x onerror=alert(1)> The.Matrix.1999.2160p.KORSUB', magnet: magnet(H2),
+      quality: '2160p', sizeBytes: null, totalSizeBytes: null, seeders: null,
+      languages: [{ id: 'unknown', label: 'Idioma sin etiqueta' }], subtitles: [{ id: 'sub-coreano', label: 'Sub 🇰🇷 Coreano' }],
+      source: 'Torrentsome', fileIdx: null
+    },
+    {
+      infoHash: H3, name: 'Magnet que no corresponde al hash', magnet: magnet(H1),
+      quality: '1080p', sizeBytes: 10, totalSizeBytes: null, seeders: 99, languages: [], subtitles: [], source: null, fileIdx: null
+    }
+  ],
+  stats: {
+    total: 3, succeeded: 40, failed: 2, skipped: 7, degraded: true,
+    failures: [{ source: 'bt52', code: 'UPSTREAM_UNAVAILABLE' }, { source: 'torrentsome', code: 'RATE_LIMITED' }]
+  }
+});
+
+test('la portada ofrece el buscador solo con Nombre, ID TMDb e ID IMDb y conserva estado, donaciones y CSP', async () => {
+  const [html, css] = await Promise.all([htmlPromise, readFile(new URL('../public/css/torrent-search.css', import.meta.url), 'utf8')]);
+  const doc = new JSDOM(html).window.document;
+  assert.match(doc.title, /Horas de vida en Vercel/);
+  assert.ok(doc.querySelector('link[href="/css/torrent-search.css"]'));
+  assert.ok(doc.querySelector('script[src="/js/torrent-search.js"]'));
+  for (const id of ['ts-form', 'ts-name', 'ts-tmdb', 'ts-imdb', 'ts-season', 'ts-episode', 'ts-submit', 'ts-results', 'ts-status']) {
+    assert.ok(doc.getElementById(id), id);
+  }
+  assert.equal(doc.getElementById('ts-episode-fields').hidden, true);
+  assert.equal(doc.querySelectorAll('#ts-form input[name="debrid"], #ts-form input[name="token"], #ts-form input[name="providers"]').length, 0);
+  // Conserva los bloques previos con sus mismos IDs para vercel-status.js.
+  for (const id of ['vercel-uptime', 'vercel-uptime-label', 'vercel-uptime-value', 'donation-card', 'donation-percent', 'donation-bar-fill']) {
+    assert.ok(doc.getElementById(id), id);
+  }
+  assert.ok(doc.querySelector('script[src="/js/analytics-init.js"]'));
+  assert.doesNotMatch(html, /<script\s*>/i);
+  assert.ok(css.length > 3000);
+});
+
+test('validación en cliente: vacío, IMDb/TMDb inválidos y episodio fuera de rango no hacen fetch', async t => {
+  const ui = await boot(t, async () => jsonResponse(basePayload()));
+  const { doc, submit, input, calls } = ui;
+
+  submit();
+  assert.equal(doc.getElementById('ts-form-error').hidden, false);
+  assert.equal(doc.getElementById('ts-name').getAttribute('aria-invalid'), 'true');
+  assert.equal(calls.length, 0);
+
+  input(doc.getElementById('ts-name'), '');
+  input(doc.getElementById('ts-imdb'), 'javascript:alert(1)');
+  submit();
+  assert.match(doc.getElementById('ts-form-error').textContent, /tt0133093/);
+  assert.equal(doc.getElementById('ts-imdb').getAttribute('aria-invalid'), 'true');
+  assert.equal(calls.length, 0);
+
+  input(doc.getElementById('ts-imdb'), '');
+  input(doc.getElementById('ts-tmdb'), '3.14');
+  submit();
+  assert.equal(doc.getElementById('ts-tmdb').getAttribute('aria-invalid'), 'true');
+  assert.equal(calls.length, 0);
+
+  input(doc.getElementById('ts-tmdb'), '');
+  const seriesRadio = doc.querySelector('input[name="ts-type"][value="series"]');
+  seriesRadio.checked = true;
+  seriesRadio.dispatchEvent(new ui.window.Event('change', { bubbles: true }));
+  assert.equal(doc.getElementById('ts-episode-fields').hidden, false);
+  input(doc.getElementById('ts-name'), 'Example');
+  doc.getElementById('ts-episode').value = '0';
+  submit();
+  assert.equal(doc.getElementById('ts-episode').getAttribute('aria-invalid'), 'true');
+  assert.equal(calls.length, 0);
+});
+
+test('busca por URL de IMDb + TMDb, pinta sin inyectar HTML, muestra seeders nulos y filtra en local sin nuevas peticiones', async t => {
+  const ui = await boot(t, async url => {
+    assert.equal(url.pathname, '/api/torrent-search');
+    return jsonResponse(basePayload());
+  });
+  const { doc, submit, input, calls, waitFor } = ui;
+  input(doc.getElementById('ts-imdb'), 'https://www.imdb.com/title/tt0133093/?ref_=nv_sr');
+  input(doc.getElementById('ts-tmdb'), '603');
+  submit();
+  await waitFor(() => doc.querySelectorAll('#ts-results .ts-torrent').length === 2, '2 torrents válidos (el tercero tiene magnet de otro hash)');
+
+  assert.equal(calls.length, 1);
+  const params = calls[0].url.searchParams;
+  assert.equal(params.get('imdb'), 'tt0133093');
+  assert.equal(params.get('tmdb'), '603');
+  assert.equal(params.get('type'), 'movie');
+  assert.equal(params.has('season'), false);
+  assert.equal(doc.getElementById('ts-imdb').value, 'tt0133093');
+  assert.equal(doc.getElementById('ts-form').getAttribute('aria-busy'), 'false');
+
+  // Ficha resuelta con IDs copiables y póster permitido.
+  assert.equal(doc.getElementById('ts-work').hidden, false);
+  assert.equal(doc.getElementById('ts-work-title').textContent, 'The Matrix');
+  assert.match(doc.getElementById('ts-work-ids').textContent, /IMDb tt0133093/);
+  assert.match(doc.getElementById('ts-work-ids').textContent, /TMDb 603/);
+  assert.equal(doc.getElementById('ts-work-poster').src, 'https://images.metahub.space/poster/medium/tt0133093/img');
+
+  // XSS en el nombre del release queda como texto plano, jamás como <img>.
+  const cards = [...doc.querySelectorAll('#ts-results .ts-torrent')];
+  assert.equal(cards[1].querySelector('.ts-torrent-name img'), null);
+  assert.match(cards[1].querySelector('.ts-torrent-name').textContent, /<img src=x onerror=alert\(1\)>/);
+  assert.match(cards[0].textContent, /2\.00 GB/);
+  assert.match(cards[0].textContent, /12 seeders/);
+  assert.match(cards[0].textContent, /💬 Sub 🇰🇷 Coreano/);
+  assert.match(cards[1].textContent, /Seeders sin dato/);
+  assert.match(cards[1].textContent, /Audio sin etiqueta/);
+  assert.ok(cards[0].querySelector('a.ts-btn--magnet').getAttribute('href').startsWith(`magnet:?xt=urn:btih:${H1}`));
+
+  // Diagnóstico parcial honesto.
+  assert.equal(doc.getElementById('ts-diagnostics').hidden, false);
+  assert.match(doc.getElementById('ts-diag-summary').textContent, /parciales/);
+  assert.match(doc.getElementById('ts-diag-list').textContent, /bt52: no disponible/);
+  assert.match(doc.getElementById('ts-diag-list').textContent, /torrentsome: límite temporal/);
+
+  // Filtros cliente: cero peticiones adicionales.
+  const quality = doc.getElementById('ts-filter-quality');
+  quality.value = '1080p';
+  quality.dispatchEvent(new ui.window.Event('change', { bubbles: true }));
+  assert.equal(doc.querySelectorAll('#ts-results .ts-torrent').length, 1);
+  assert.equal(doc.getElementById('ts-count').textContent, 'Mostrando 1 de 2 torrents');
+
+  quality.value = 'all';
+  quality.dispatchEvent(new ui.window.Event('change', { bubbles: true }));
+  const seeded = doc.getElementById('ts-filter-seeded');
+  seeded.checked = true;
+  seeded.dispatchEvent(new ui.window.Event('change', { bubbles: true }));
+  assert.equal(doc.querySelectorAll('#ts-results .ts-torrent').length, 1);
+
+  seeded.checked = false;
+  seeded.dispatchEvent(new ui.window.Event('change', { bubbles: true }));
+  const lang = doc.getElementById('ts-filter-language');
+  lang.value = 'sub-coreano';
+  lang.dispatchEvent(new ui.window.Event('change', { bubbles: true }));
+  assert.equal(doc.querySelectorAll('#ts-results .ts-torrent').length, 2);
+  lang.value = 'latino';
+  lang.dispatchEvent(new ui.window.Event('change', { bubbles: true }));
+  assert.equal(doc.querySelectorAll('#ts-results .ts-torrent').length, 1);
+  assert.equal(calls.length, 1);
+
+  // Sin clipboard ni execCommand: fallback seleccionable con el magnet exacto.
+  const copyBtn = doc.querySelector('#ts-results .ts-torrent .ts-torrent-actions button');
+  copyBtn.click();
+  await waitFor(() => doc.getElementById('ts-copy-fallback').hidden === false, 'fallback de copia');
+  assert.match(doc.getElementById('ts-copy-fallback-input').value, new RegExp(`^magnet:\\?xt=urn:btih:${H1}`));
+});
+
+test('nombre ambiguo pide elegir ficha; al editar después el nombre no arrastra los IDs autorrellenados', async t => {
+  const ui = await boot(t, async url => {
+    if (url.searchParams.get('imdb') === 'tt0087182') {
+      return jsonResponse({ ...basePayload(), status: 'empty', torrents: [], work: { type: 'movie', name: 'Dune', year: 1984, imdbId: 'tt0087182', tmdbId: 841, poster: null } });
+    }
+    return jsonResponse({
+      ok: true, status: 'choose', work: null, torrents: [], tmdbLookup: false,
+      candidates: [
+        { type: 'movie', name: 'Dune', year: 2021, imdbId: 'tt1160419', tmdbId: 438631 },
+        { type: 'movie', name: 'Dune', year: 1984, imdbId: 'tt0087182', tmdbId: 841 }
+      ]
+    });
+  });
+  const { doc, submit, input, calls, waitFor } = ui;
+  input(doc.getElementById('ts-name'), 'Dune');
+  submit();
+  await waitFor(() => doc.querySelectorAll('#ts-candidate-list .ts-candidate-btn').length === 2, 'candidatos Dune');
+  assert.equal(calls.length, 1);
+  assert.match(doc.getElementById('ts-status').textContent, /No se consultaron torrents todavía/);
+
+  doc.querySelectorAll('#ts-candidate-list .ts-candidate-btn')[1].click();
+  await waitFor(() => calls.length === 2 && doc.getElementById('ts-form').getAttribute('aria-busy') === 'false', 'segunda búsqueda con IDs elegidos');
+  assert.equal(calls[1].url.searchParams.get('imdb'), 'tt0087182');
+  assert.equal(calls[1].url.searchParams.get('tmdb'), '841');
+  assert.match(doc.getElementById('ts-status').textContent, /Sin torrents/);
+
+  input(doc.getElementById('ts-name'), 'The Matrix');
+  assert.equal(doc.getElementById('ts-imdb').value, '');
+  assert.equal(doc.getElementById('ts-tmdb').value, '');
+});
+
+test('enlace TMDb /tv/ cambia a Serie y envía temporada y episodio; /movie/ vuelve a Película', async t => {
+  const ui = await boot(t, async () => jsonResponse({ ...basePayload(), torrents: [], status: 'empty' }));
+  const { doc, submit, input, calls, waitFor } = ui;
+  input(doc.getElementById('ts-tmdb'), 'https://www.themoviedb.org/tv/1399-game-of-thrones');
+  assert.equal(doc.querySelector('input[name="ts-type"][value="series"]').checked, true);
+  assert.equal(doc.getElementById('ts-episode-fields').hidden, false);
+  doc.getElementById('ts-season').value = '2';
+  doc.getElementById('ts-episode').value = '3';
+  submit();
+  await waitFor(() => calls.length === 1 && doc.getElementById('ts-form').getAttribute('aria-busy') === 'false');
+  assert.equal(calls[0].url.searchParams.get('tmdb'), '1399');
+  assert.equal(calls[0].url.searchParams.get('type'), 'series');
+  assert.equal(calls[0].url.searchParams.get('season'), '2');
+  assert.equal(calls[0].url.searchParams.get('episode'), '3');
+
+  input(doc.getElementById('ts-tmdb'), 'https://www.themoviedb.org/movie/603-the-matrix');
+  assert.equal(doc.querySelector('input[name="ts-type"][value="movie"]').checked, true);
+  assert.equal(doc.getElementById('ts-episode-fields').hidden, true);
+});
+
+test('autocompletado de Nombre consulta /titles y el teclado elige sugerencia y lanza la búsqueda', async t => {
+  const ui = await boot(t, async url => {
+    if (url.pathname === '/api/torrent-search/titles') {
+      return jsonResponse({
+        ok: true, tmdbLookup: false,
+        titles: [
+          { type: 'movie', name: 'The Matrix Reloaded', year: 2003, imdbId: 'tt0234215', tmdbId: null },
+          { type: 'movie', name: 'The Matrix', year: 1999, imdbId: 'tt0133093', tmdbId: 603 }
+        ]
+      });
+    }
+    return jsonResponse(basePayload());
+  });
+  const { doc, input, calls, waitFor } = ui;
+  const name = doc.getElementById('ts-name');
+  name.focus();
+  input(name, 'Matrix');
+  await waitFor(() => doc.querySelectorAll('#ts-suggestions .ts-suggestion-btn').length === 2, 'sugerencias tras debounce', 100);
+  assert.equal(doc.getElementById('ts-suggestions').hidden, false);
+  assert.equal(name.getAttribute('aria-expanded'), 'true');
+  assert.equal(calls[0].url.pathname, '/api/torrent-search/titles');
+  assert.equal(calls[0].url.searchParams.get('q'), 'Matrix');
+
+  name.dispatchEvent(new ui.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+  name.dispatchEvent(new ui.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+  name.dispatchEvent(new ui.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  await waitFor(() => calls.some(c => c.url.pathname === '/api/torrent-search' && c.url.searchParams.get('imdb') === 'tt0133093'), 'búsqueda de la sugerencia elegida');
+  assert.equal(doc.getElementById('ts-imdb').value, 'tt0133093');
+  assert.equal(doc.getElementById('ts-tmdb').value, '603');
+  assert.equal(doc.getElementById('ts-suggestions').hidden, true);
+});
+
+test('errores HTTP 409/404/429/503 se distinguen de un vacío y pageshow persisted desbloquea el formulario', async t => {
+  let mode = 'conflict';
+  let resolveSearch;
+  const ui = await boot(t, async (url, options) => {
+    if (mode === 'conflict') return jsonResponse({ ok: false, code: 'ID_MISMATCH', error: 'El ID de TMDb y el ID de IMDb pertenecen a títulos distintos.' }, { status: 409 });
+    if (mode === 'missing') return jsonResponse({ ok: false, code: 'TITLE_NOT_FOUND', error: 'Sin coincidencia exacta.', candidates: [{ type: 'movie', name: 'The Matrix', year: 1999, imdbId: 'tt0133093', tmdbId: 603 }] }, { status: 404 });
+    if (mode === 'limited') return jsonResponse({ ok: false, code: 'RATE_LIMITED', error: 'Demasiadas solicitudes' }, { status: 429, headers: { 'retry-after': '20' } });
+    if (mode === 'down') return jsonResponse({ ok: false, code: 'SOURCES_UNAVAILABLE', error: 'Ninguna fuente pudo responder.' }, { status: 503 });
+    await new Promise(resolve => { resolveSearch = resolve; options.signal?.addEventListener('abort', () => resolve(jsonResponse(basePayload()))); });
+    return jsonResponse(basePayload());
+  });
+  const { doc, submit, input, waitFor } = ui;
+  input(doc.getElementById('ts-imdb'), 'tt0133093');
+  input(doc.getElementById('ts-tmdb'), '999');
+  submit();
+  await waitFor(() => !doc.getElementById('ts-form-error').hidden);
+  assert.match(doc.getElementById('ts-form-error').textContent, /títulos distintos/);
+  assert.equal(doc.getElementById('ts-submit').disabled, false);
+
+  mode = 'missing';
+  input(doc.getElementById('ts-tmdb'), '');
+  submit();
+  await waitFor(() => doc.querySelectorAll('#ts-candidate-list .ts-candidate-btn').length === 1);
+
+  mode = 'limited';
+  submit();
+  await waitFor(() => /20 s/.test(doc.getElementById('ts-form-error').textContent));
+
+  mode = 'down';
+  submit();
+  await waitFor(() => /no es un resultado vacío/.test(doc.getElementById('ts-status').textContent));
+
+  mode = 'slow';
+  submit();
+  await waitFor(() => doc.getElementById('ts-form').getAttribute('aria-busy') === 'true');
+  const pageshow = new ui.window.Event('pageshow');
+  Object.defineProperty(pageshow, 'persisted', { value: true });
+  ui.window.dispatchEvent(pageshow);
+  assert.equal(doc.getElementById('ts-form').getAttribute('aria-busy'), 'false');
+  assert.equal(doc.getElementById('ts-submit').disabled, false);
+  assert.match(doc.getElementById('ts-status').textContent, /Página restaurada/);
+  resolveSearch?.(jsonResponse(basePayload()));
+
+  doc.getElementById('ts-clear').click();
+  assert.equal(doc.getElementById('ts-imdb').value, '');
+  assert.equal(doc.getElementById('ts-form-error').hidden, true);
+});

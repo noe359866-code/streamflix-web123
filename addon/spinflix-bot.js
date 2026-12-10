@@ -1,5 +1,5 @@
 import { isLiveFetcher, runtimeFetch } from './compat.js';
-import { AddonError, getRequestSignal } from './errors.js';
+import { AddonError, budgetMs, getRequestSignal } from './errors.js';
 import { fetchUpstream } from './request.js';
 
 const DEFAULT_BOT_BASE = 'https://lamoviebot.tvymas.workers.dev';
@@ -327,7 +327,7 @@ function buildVideosFromDetail(detail, kind, slug) {
 }
 
 async function fetchJsonUpstream(fetcher, url, headers = { Accept: 'application/json' }, timeoutMs = 7000) {
-  const signal = AbortSignal.any([getRequestSignal(), AbortSignal.timeout(timeoutMs)].filter(Boolean));
+  const signal = AbortSignal.any([getRequestSignal(), AbortSignal.timeout(Math.max(1, budgetMs(timeoutMs)))].filter(Boolean));
   const response = await fetchUpstream(fetcher, url, { headers, signal });
   if (!response?.ok) {
     const err = new AddonError(response?.status === 404 ? 'NOT_FOUND' : 'UPSTREAM_ERROR', `HTTP ${response?.status || 502}`, response?.status || 502);

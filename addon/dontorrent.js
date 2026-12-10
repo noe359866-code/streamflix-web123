@@ -1,5 +1,5 @@
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
-import { getRequestSignal } from './errors.js';
+import { budgetMs, getRequestSignal } from './errors.js';
 import { fetchUpstream } from './request.js';
 import { isPublicHttpUrl } from './destinations.js';
 import { createHash } from 'node:crypto';
@@ -228,7 +228,7 @@ export function descargasParaEpisodio(ficha, { type, season, episode }) {
 }
 
 async function json(fetcher, url, init, timeoutMs) {
-  const response = await fetchUpstream(fetcher, url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+  const response = await fetchUpstream(fetcher, url, { ...init, signal: AbortSignal.timeout(Math.max(1, budgetMs(timeoutMs))) });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const body = await response.text();
   if (body.length > 200_000) throw new Error('Respuesta demasiado grande');
@@ -279,7 +279,7 @@ export async function buscarDonTorrent(fetcher, base, termino, { timeoutMs = 600
   const cuerpo = new URLSearchParams({ valor: termino }).toString();
   const response = await fetchUpstream(fetcher, `${base}/buscar`, {
     method: 'POST',
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: AbortSignal.timeout(Math.max(1, budgetMs(timeoutMs))),
     headers: {
       Accept: 'text/html, */*;q=0.8',
       'Content-Type': 'application/x-www-form-urlencoded',

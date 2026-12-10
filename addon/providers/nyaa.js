@@ -1,6 +1,6 @@
 import { feedItems } from '../feed.js';
 import { sourceUnavailable, checkCancellation } from '../provider-support.js';
-import { PUBLIC_TRACKERS, decodeXml, hashOf, htmlText, magnetUri, parseSize, text, urlWith, xmlNamespacedText, xmlText } from '../common.js';
+import { PUBLIC_TRACKERS, decodeXml, hashOf, htmlText, magnetUri, parseCount, parseSize, text, urlWith, xmlNamespacedText, xmlText } from '../common.js';
 import { endpoints, UPSTREAM_COOLDOWN_MS, isAntiBotChallenge } from './support.js';
 
 export const NYAA_TRACKERS = [
@@ -31,9 +31,9 @@ export function parseNyaaRss(xml) {
     const hash = hashOf(xmlNamespacedText(block, 'infoHash')) || hashOf(feedMagnet);
     if (!name || !hash) continue;
     const magnet = hashOf(feedMagnet) === hash ? feedMagnet : nyaaMagnet(hash, name);
-    const seeders = Math.max(0, Number(xmlNamespacedText(block, 'seeders')) || 0);
+    const seeders = parseCount(xmlNamespacedText(block, 'seeders'));
     const size = parseSize(xmlNamespacedText(block, 'size'));
-    items.push({ source: 'Nyaa', name, hash, magnet, size, seeders });
+    items.push({ source: 'Nyaa', name, hash, magnet, size, ...(seeders !== undefined ? { seeders } : {}) });
     if (items.length >= 75) break;
   }
   return items;
@@ -53,8 +53,8 @@ export function parseNyaaHtml(html) {
     const hash = hashOf(magnet);
     if (!name || !hash) continue;
     const size = parseSize(htmlText(cells[3]));
-    const seeders = Math.max(0, Number(htmlText(cells[5])) || 0);
-    items.push({ source: 'Nyaa', name, hash, magnet, size, seeders });
+    const seeders = parseCount(htmlText(cells[5]));
+    items.push({ source: 'Nyaa', name, hash, magnet, size, ...(seeders !== undefined ? { seeders } : {}) });
     if (items.length >= 75) break;
   }
   return items;

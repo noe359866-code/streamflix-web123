@@ -1,5 +1,6 @@
 import { episodeMatches, seasonNumbers } from './episodes.js';
-import { fetchUpstream } from './request.js';
+import { budgetMs } from './errors.js';
+import { assertCompleteResponse, fetchUpstream } from './request.js';
 import { createHash } from 'node:crypto';
 import { PUBLIC_TRACKERS, magnetUri, sanitizeTrackers } from './common.js';
 
@@ -162,10 +163,11 @@ export function selectVideoFile(torrent, { type, season, episode }) {
 
 export async function readTorrent(fetcher, url, timeoutMs = 4500) {
   const response = await fetchUpstream(fetcher, url, {
-    signal: AbortSignal.timeout(timeoutMs),
+    maxBytes: MAX_TORRENT_BYTES,
+    signal: AbortSignal.timeout(budgetMs(timeoutMs)),
     headers: { Accept: 'application/x-bittorrent, application/octet-stream;q=0.9, */*;q=0.5' }
   });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  assertCompleteResponse(response);
   if (Number(response.headers.get('content-length')) > MAX_TORRENT_BYTES) throw new Error('Torrent demasiado grande');
   const buffer = Buffer.from(await response.arrayBuffer());
   if (buffer.length > MAX_TORRENT_BYTES) throw new Error('Torrent demasiado grande');

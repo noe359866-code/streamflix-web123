@@ -3,10 +3,15 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { JSDOM } from 'jsdom';
 
-test('la web principal muestra el contador en vivo de horas de vida en Vercel y el progreso de donaciones', async () => {
+test('la web principal ofrece el buscador por Nombre/TMDb/IMDb y conserva horas de Vercel y donaciones', async () => {
   const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
   const doc = new JSDOM(html).window.document;
   assert.match(doc.querySelector('title')?.textContent || '', /Horas de vida en Vercel/);
+  assert.ok(doc.querySelector('#ts-form #ts-name'));
+  assert.ok(doc.querySelector('#ts-form #ts-tmdb'));
+  assert.ok(doc.querySelector('#ts-form #ts-imdb'));
+  assert.ok(doc.querySelector('link[href="/css/torrent-search.css"]'));
+  assert.ok(doc.querySelector('script[src="/js/torrent-search.js"]'));
   assert.ok(doc.querySelector('#vercel-uptime'));
   assert.ok(doc.querySelector('#vercel-uptime-label'));
   assert.ok(doc.querySelector('#vercel-uptime-value'));

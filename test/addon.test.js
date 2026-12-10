@@ -6,8 +6,8 @@ const allPublicProviders = [
   'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid', 'bitsearch', 'archive', 'loc', 'nasa', 'europeana', 'yggmy',
   'eztv', 'therarbg', '1337x', 'bt4g', 'btdig', 'torrentdownload', 'torrentdownloads', 'limetorrents',
   'yourbittorrent', 'torrentfunk', 'torrentela', 'rutor',
-  'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip', 'acgnx', 'animegarden', 'tsukihime', 'youplex',
-  'frozenlayer', 'torrentby', 'torrent9', 'uindex', 'rutrackerru', 'torlock', 'rargb', 'showrss', 'mejortorrent', 'dontorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
+  'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip', 'acgnx', 'dmhy', 'animegarden', 'tsukihime', 'youplex',
+  'frozenlayer', 'torrentby', 'torrent9', 'uindex', 'torrentsome', 'bt52', 'rutrackerru', 'torlock', 'rargb', 'showrss', 'mejortorrent', 'dontorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
 ];
 const allLanguages = [
   'latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano',
@@ -494,7 +494,7 @@ test('Nyaa cae de nyaa.si bloqueado al RSS sin hash y al HTML con magnets de nya
     const value = String(url); requested.push(value);
     if (value.includes('cinemeta')) return response({ meta: { name: "Example: Journey's End" } });
     const parsed = new URL(value);
-    assert.equal(parsed.searchParams.get('q'), 'Example Journeys End S01E02');
+    assert.equal(parsed.searchParams.get('q'), 'Example Journeys End', 'Nyaa se consulta por título y el episodio se valida localmente');
     if (parsed.hostname === 'nyaa.si') return { ok: true, text: async () => '<html><head><title>DDOS-GUARD</title></head><body>Checking</body></html>' };
     if (parsed.hostname === 'nyaa.media') {
       assert.equal(parsed.searchParams.get('c'), '0_0');
@@ -533,7 +533,7 @@ Authorized: Yes<br />]]></description></item>
     if (value.includes('tokyotosho')) {
       const parsed = new URL(value);
       assert.equal(parsed.searchParams.get('filter'), '1,7,8,10');
-      assert.equal(parsed.searchParams.get('terms'), 'Example S01E02');
+      assert.equal(parsed.searchParams.get('terms'), 'Example');
       return { ok: true, text: async () => ttXml };
     }
     if (value.includes('nyaa.si')) {
@@ -849,7 +849,7 @@ test('AniRena y ACG.RIP no confunden subtítulos con audio al leer .torrent', as
     if (value.includes('cinemeta')) return response({ meta: { name: 'Black Clover', releaseInfo: '2025' } });
     if (value.startsWith('https://www.anirena.com/rss')) {
       const parsed = new URL(value);
-      assert.equal(parsed.searchParams.get('q'), 'Black Clover S02E10');
+      assert.equal(parsed.searchParams.get('q'), 'Black Clover');
       // El feed real solo trae título y enlace a la ficha; ni hash ni seeders.
       return {
         ok: true,
@@ -885,7 +885,7 @@ test('AniRena y ACG.RIP no confunden subtítulos con audio al leer .torrent', as
     if (value.includes('cinemeta')) return response({ meta: { name: 'Romelia Senki', releaseInfo: '2026' } });
     if (value.startsWith('https://acg.rip/.xml')) {
       const parsed = new URL(value);
-      assert.equal(parsed.searchParams.get('term'), 'Romelia Senki S01E10');
+      assert.equal(parsed.searchParams.get('term'), 'Romelia Senki');
       return {
         ok: true,
         text: async () => `<rss><channel>
@@ -1160,7 +1160,7 @@ test('Tsukihime verifica el episodio y fileIdx en detalles, acepta solo packs co
     if (url.startsWith('https://api.tsukihime.org/v1/search/torrents?')) {
       requested = true;
       const parsed = new URL(url);
-      assert.equal(parsed.searchParams.get('q'), 'Example Anime S01E02');
+      assert.equal(parsed.searchParams.get('q'), 'Example Anime');
       assert.equal(parsed.searchParams.get('limit'), '100');
       assert.equal(parsed.searchParams.get('offset'), '0');
       assert.equal(parsed.searchParams.get('is_adult'), '0');

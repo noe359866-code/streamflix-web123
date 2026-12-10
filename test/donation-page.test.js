@@ -28,6 +28,13 @@ test('la página muestra cero real, calcula el progreso y no inventa un ranking'
   assert.equal(doc.querySelector('[data-percent]').textContent, '100%');
   assert.equal(doc.querySelector('[data-remaining]').textContent, '$0.00');
   assert.equal(doc.querySelector('[data-progress]').value, 5000);
+  data = { ...data, amountCents: 1250 };
+  const pageshow = new dom.window.Event('pageshow');
+  Object.defineProperty(pageshow, 'persisted', { value: true });
+  dom.window.dispatchEvent(pageshow);
+  await tick();
+  assert.equal(doc.querySelector('[data-amount]').textContent, '$12.50');
+  assert.equal(doc.querySelector('[data-remaining]').textContent, '$37.50');
   dom.window.close();
 });
 
@@ -52,15 +59,18 @@ test('la página explica el coste real, la duración de la meta y lo que no incl
   const dom = new JSDOM(html, { url: 'https://example.com/donation', runScripts: 'outside-only' });
   const doc = dom.window.document;
   const text = doc.body.textContent.replace(/\s+/g, ' ');
-  // Cifras medidas, no promesas: fuentes por búsqueda, CPU y duración en un VPS.
-  assert.match(text, /~60 fuentes/);
+  // Cifras medidas, no promesas: peticiones salientes (no «60 proveedores»), CPU y duración en un VPS.
+  assert.match(text, /~60 peticiones/);
+  assert.match(text, /hasta 50 por defecto/);
+  assert.doesNotMatch(text, /~60 fuentes/);
   assert.match(text, /~50 ms/);
   assert.match(text, /~10 meses/);
   // Honestidad explícita: lo que no se financia y lo que no se promete.
   assert.match(text, /No pagamos contenido ni licencias/);
   assert.match(text, /No hay sueldos/);
   assert.match(text, /Disponibilidad/);
-  assert.match(text, /60 USD\/año/);
+  assert.match(text, /60 USD\/año: la meta de 50 USD rinde unos 10 meses/);
+  assert.doesNotMatch(text, /cubre el primer año con holgura|dos justos/);
   assert.match(text, /Legalidad en todos los países/);
   assert.match(text, /Vercel/);
   // Enlace a la explicación técnica, sin romper la CSP (target+rel).

@@ -39,6 +39,10 @@ test('el workflow sincroniza las claves en Beamup antes de empujar', async () =>
   const names = steps.map(step => step.split('\n')[0].trim());
   const syncAt = names.findIndex(name => /Autorizar la clave en Beamup/.test(name));
   const pushAt = names.findIndex(name => /Empujar a Beamup/.test(name));
+  const testAt = names.findIndex(name => /Ejecutar pruebas y smoke HTTP antes de desplegar/.test(name));
+  assert.ok(testAt > 0, 'el despliegue automático en push debe pasar las pruebas primero');
+  assert.ok(testAt < syncAt && testAt < pushAt, 'las pruebas deben pasar antes de tocar claves o desplegar');
+  assert.match(workflow, /Ejecutar pruebas y smoke HTTP antes de desplegar\s*\n\s*run: \|\s*\n\s*npm test\s*\n\s*node scripts\/http-smoke\.js/);
   assert.ok(syncAt > 0, 'falta el paso de sync-github-keys');
   assert.ok(pushAt > syncAt, 'sync-github-keys debe ir antes del push');
   assert.match(workflow, /node scripts\/beamup-sync-keys\.js/);

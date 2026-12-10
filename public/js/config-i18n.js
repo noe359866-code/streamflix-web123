@@ -126,6 +126,7 @@
     ['Usuario: contraseña','Username: password','Usuário: senha','Nom d’utilisateur : mot de passe'],
     ['Ninguno','None','Nenhum','Aucun'],
     ['Elige como máximo 3 servicios debrid.','Choose at most 3 debrid services.','Escolha no máximo 3 serviços debrid.','Choisissez au maximum 3 services debrid.'],
+    ['Revisa la credencial debrid: máximo 512 caracteres, sin espacios; en Seedr y PikPak usa usuario:contraseña.','Check the debrid credential: up to 512 characters, no spaces; for Seedr and PikPak use username:password.','Revise a credencial debrid: no máximo 512 caracteres, sem espaços; no Seedr e PikPak use usuário:senha.','Vérifiez l’identifiant debrid : 512 caractères maximum, sans espaces ; pour Seedr et PikPak utilisez utilisateur:mot de passe.'],
     ['Añadir a Stremio','Add to Stremio','Adicionar ao Stremio','Ajouter à Stremio'],
     ['Copiar enlace','Copy link','Copiar link','Copier le lien'],
     ['Usa solo contenido que tengas derecho a reproducir. En BitTorrent, otros participantes pueden ver tu dirección IP.','Only use content you have the right to play. Other BitTorrent participants can see your IP address.','Use apenas conteúdo que você tem direito de reproduzir. Outros participantes do BitTorrent podem ver seu IP.','Utilisez uniquement des contenus que vous avez le droit de lire. Les autres participants BitTorrent peuvent voir votre adresse IP.'],

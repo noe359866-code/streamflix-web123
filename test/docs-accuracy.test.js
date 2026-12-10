@@ -63,17 +63,23 @@ test('las cifras y el alcance de la documentación coinciden con el código', as
   const manifest = await import('../addon/index.js');
   const torrents = defaults.providers.filter(id => !['archive', 'loc', 'nasa', 'europeana'].includes(id)).length;
 
-  // Conteo de proveedores: 46 torrent + 4 fuentes abiertas.
-  assert.equal(torrents, 46);
-  assert.equal(defaults.providers.length, 50);
+  // Conteo de proveedores: 49 torrent + 4 fuentes abiertas.
+  assert.equal(torrents, 49);
+  assert.equal(defaults.providers.length, 53);
   const readme = await read('README.md');
-  assert.match(readme, /46 adaptadores/);
-  assert.match(readme, /50 fuentes/);
+  assert.match(readme, /49 adaptadores/);
+  assert.match(readme, /53 fuentes/);
 
   // Versión del manifiesto citada en README y en el smoke HTTP.
   const smoke = await read('scripts/http-smoke.js');
   assert.ok(smoke.includes(`manifest.version, '${manifest.manifest.version}'`), 'el smoke debe comprobar la versión del manifiesto');
   assert.match(readme, new RegExp(`manifiesto \`${manifest.manifest.version.replace(/\./g, '\\.')}\``));
+
+  // Versión del paquete y del lock alineadas con el manifiesto de Stremio.
+  assert.equal(pkg.version, manifest.manifest.version);
+  const lock = JSON.parse(await read('package-lock.json'));
+  assert.equal(lock.version, pkg.version);
+  assert.equal(lock.packages[''].version, pkg.version);
 
   // El paquete no debe describirse como una web de catálogo con reproductores.
   assert.doesNotMatch(pkg.description, /reproductores externos/i);

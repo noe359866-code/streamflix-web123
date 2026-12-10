@@ -16,6 +16,8 @@ export { parseTorrent, selectVideoFile } from './torrent-file.js';
 export { parseTorrentByHtml, queryTorrentBy } from './torrentby.js';
 export { parseTorrent9SearchHtml, parseTorrent9DetailMagnet, queryTorrent9 } from './torrent9.js';
 export { parseUindexHtml, queryUindex } from './uindex.js';
+export { parseTorrentsomeListHtml, parseTorrentsomeDetailHtml, queryTorrentsome } from './torrentsome.js';
+export { parse52BtHtml, query52Bt } from './bt52.js';
 export { parseRutrackerRuHtml, queryRutrackerRu, rutrackerRuEpisodeTag } from './rutracker-ru.js';
 export { parseTorlockListHtml, parseTorlockMagnetHtml, queryTorlock } from './torlock.js';
 export { parseRargbListHtml, parseRargbMagnetHtml, queryRargb } from './rargb.js';
@@ -34,6 +36,7 @@ export { LANGUAGE_BADGES, languagesOf } from './languages.js';
 export { parseNyaaRss, parseNyaaHtml } from './providers/nyaa.js';
 export { parseTokyoToshoRss, parseNekoBtTitle, parseAniRenaRss, parseAcgRipXml, animeReleaseMatches, anirenaCandidateTitle, parseAnimeToshoJson, parseSubsPleaseJson } from './providers/anime.js';
 export { parseAcgnxRss, queryAcgnx } from './providers/acgnx.js';
+export { parseDmhyRss, queryDmhy } from './providers/dmhy.js';
 export {
   parseFrozenLayerListHtml, frozenLayerAnimeTitle, frozenLayerKeywords, frozenLayerPackRange,
   frozenLayerResolution, frozenLayerRowTitle, queryFrozenLayer

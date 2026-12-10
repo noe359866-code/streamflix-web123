@@ -53,8 +53,8 @@ test('rargb consulta la sección de películas y ordena por seeders reales', asy
   const streams = await getStreams('movie', 'tt123', fetcher, {
     providers: ['rargb'], qualities: ['1080p'], languages: ['ingles', 'unknown'], sort: 'seeders', limit: 10
   });
-  // 1 lista + 3 fichas (se abren las 6 primeras filas antes de filtrar por título).
-  assert.equal(calls.filter(call => call.hostname === 'rargb.to').length, 4);
+  // 1 lista + 2 fichas de Clayface: «On The Hunt» ya no se abre para descartarla después.
+  assert.equal(calls.filter(call => call.hostname === 'rargb.to').length, 3);
   assert.deepEqual(streams.map(item => item.infoHash), [hash, secondHash]);
   assert.match(streams[0].title, /RARBG/);
 });
@@ -92,6 +92,6 @@ test('rargb prioriza la ficha del episodio pedido antes de abrir 12', async () =
   const streams = await getStreams('series', 'tt123:1:8', fetcher, {
     providers: ['rargb'], qualities: ['1080p'], languages: ['ingles', 'unknown'], sort: 'seeders', limit: 10
   });
-  assert.equal(calls.filter(call => call.hostname === 'rargb.to').length, 9, 'lista + 8 fichas');
+  assert.equal(calls.filter(call => call.hostname === 'rargb.to').length, 2, 'lista + solo la ficha del S01E08');
   assert.deepEqual(streams.map(item => item.infoHash), ['8888888888888888888888888888888888888888']);
 });
