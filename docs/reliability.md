@@ -70,6 +70,9 @@ Los filtros y etiquetas de audio emplean la misma detección, excluyen el títul
 - No se ha vuelto a medir el tráfico de [costes.md](costes.md): sus cifras
   (tráfico, CPU, peticiones por búsqueda) son las de su fecha y siguen marcadas
   como reproducibles con los fixtures.
+- `test/docs-accuracy.test.js` impide volver atrás: falla si la documentación
+  cita módulos inexistentes, si un enlace relativo se rompe o si el número de
+  fuentes o la versión del manifiesto dejan de coincidir con el código.
 
 ## Despliegue y rollback — 10 de diciembre de 2026
 
