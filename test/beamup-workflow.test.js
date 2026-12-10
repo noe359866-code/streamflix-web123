@@ -22,6 +22,12 @@ test('el workflow de Beamup se dispara a mano y no despliega con un token vacío
   // La clave efímera se revoca pase lo que pase y el aviso de secreto ausente aborta.
   assert.match(workflow, /Revocar la clave SSH efímera\s*\n\s*if: always\(\)/);
   assert.match(workflow, /Falta el secreto BEAMUP_GH_TOKEN/);
+  // El remoto Dokku rechaza actualizaciones hechas desde el checkout shallow
+  // predeterminado de actions/checkout.
+  assert.match(workflow, /actions\/checkout@v5[\s\S]*?fetch-depth: 0/);
+  // El aviso de error debe dirigir al stderr del push, no asumir que es SSH.
+  assert.match(workflow, /stderr de git push/);
+  assert.match(workflow, /shallow update not allowed/);
   // Se valida el addon desplegado con el mismo script que en local, y en modo
   // estricto: después del push la app debe existir (antes del primero no).
   assert.match(workflow, /node scripts\/beamup-check\.js --strict "\$URL"/);
