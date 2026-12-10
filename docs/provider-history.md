@@ -71,6 +71,25 @@ La propuesta llegó con dos URLs: la página de descargas y su feed RSS. **Se de
 - **Comprobación:** la estructura de la tabla y los magnets se leyeron de la web servida el 10-12-2026 (1191 resultados para `naruto`, con magnet y pares). El dominio **no es alcanzable desde el entorno de trabajo** —el TLS se corta—, así que el contrato del `.torrent` y el de la búsqueda quedan pendientes de confirmar en el despliegue. También hay una definición mantenida de Prowlarr (`frozenlayer.yml`) que documenta la misma ruta y los selectores de la tabla.
 - **Derechos:** es un índice de fansubs con subtítulos en español. El addon solo devuelve magnets de trackers públicos; no aloja ni sube nada.
 
+#### made2seed.org propuesto el 10 de diciembre de 2026 — evaluado, no integrado
+
+`made2seed.org` es un catálogo privado (una sola persona, sin cuentas ni anuncios, con Cloudflare delante) que cruza fichas de TMDb con magnets de fuentes públicas —YTS, EZTV y buscadores de trackers— y publica seeds, peers y tamaño reales. **No se integró**, aunque el emparejamiento sería casi perfecto, por dos motivos concretos:
+
+| Lo que sí funciona | Detalle |
+| --- | --- |
+| Búsqueda por ID de IMDb | `GET /search?q=tt0848228` devuelve **una sola ficha exacta** (`The Avengers (2012)`) sin ambigüedad de título ni de año. Es el tipo de búsqueda que ninguna otra fuente ofrece. |
+| Datos de la ficha | Página por título (`/movies/<slug>-<año>`, `/series/<slug>-<año>`) con secciones por calidad, tamaño, «health», **seeds y peers reales** y una lista de episodios con su temporada. |
+| Rutas permitidas | `robots.txt` solo veta `/admin`, `/ajax/`, `/catalogue-archive` y `/shield/`: la búsqueda, las fichas y `/torrent/<hash>.torrent` están permitidas. |
+
+| El bloqueo | Detalle |
+| --- | --- |
+| Los magnets **no están en el HTML** | La ficha es una app Alpine.js: las tarjetas se sirven con el nombre, tamaño y pares, pero el `href` del magnet se construye en el navegador. Un cliente HTTP sin JavaScript no obtiene ni un `infoHash`. |
+| El único endpoint con datos es `/ajax/` | El propio código de la página llama a `/ajax/vote/torrent/<id>`; los magnets salen de esa misma API interna, que **`robots.txt` reserva**. El repo ya descartó por esta razón la descarga `/d/` de torrent.by, así que usarla aquí exigiría una decisión explícita del autor. |
+| Sin API ni acuerdo de uso | No hay feed, API documentada, Torznab ni addon propio; el sitio se define como proyecto privado. `manifest.json` y `sitemap.xml` no existen. |
+| Duplicaría lo ya indexado | Sus magnets vienen de YTS, EZTV y buscadores que el addon ya consulta: casi todo serían hashes repetidos, con la única ventaja de la curación y los pares verificados. |
+
+**Comprobación:** la búsqueda por IMDb y las fichas se leyeron de la web servida el 10-12-2026. El dominio **no es alcanzable desde el entorno de trabajo** (el TLS se corta), así que tampoco se ha podido comprobar si Cloudflare desafía al servidor del addon, que sería el siguiente riesgo incluso con un endpoint válido. Queda como candidato: si en el futuro el sitio publica un feed o una API, el emparejamiento por IMDb ya está resuelto.
+
 ### Descartados en la prueba (servidores de streaming)
 
 - **UnLimPlay**: muestra prerroll ("Anuncio 1 de 1") a pesar de anunciar "sin publicidad".
