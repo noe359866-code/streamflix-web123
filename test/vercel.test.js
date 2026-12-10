@@ -494,3 +494,17 @@ test('extras de género y skip atraviesan rewrites de Vercel y llegan a CinemaMe
   }
   clearCatalogCache();
 });
+
+test('el manifiesto de Beamup usa un dominio público aunque el proxy entregue el contenedor', async () => {
+  const internal = '7e2a912be9c9-torrent-pro';
+  for (const headers of [
+    { host: `${internal}.baby-beamup.club`, 'x-forwarded-host': internal },
+    { host: internal, 'x-forwarded-host': internal }
+  ]) {
+    const res = createMockRes();
+    await handleApiRequest({ method: 'GET', url: '/manifest.json', headers: { ...headers, 'x-forwarded-proto': 'https' } }, res,
+      async () => Response.json({ catalogs: [] }));
+    assert.equal(res.status, 200);
+    assert.equal(res.json().logo, `https://${internal}.baby-beamup.club/images/torrent-pro-icon.png`);
+  }
+});

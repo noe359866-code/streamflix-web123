@@ -111,9 +111,15 @@ if (!target) {
       else if (localOrigin) warn(`en local el manifiesto llega con "${cacheControl}" (Nuvio no respondió o devolvió un formato inválido); en producción debe ser cacheable`);
       else fail(`el manifiesto llega con "${cacheControl}": falló la consulta al manifiesto de Nuvio (error HTTP/red o respuesta inválida); Beamup lo cachearía 2 h igualmente. Comprueba https://catalog.nuvio.tv/manifest.json antes de fijar la URL`);
       const logo = String(manifest?.logo || '');
-      if (/^https:/.test(logo)) ok(`logo absoluto y HTTPS: ${logo}`);
+      let publicLogo = false;
+      try {
+        const parsedLogo = new URL(logo);
+        publicLogo = parsedLogo.protocol === 'https:' && !parsedLogo.username && !parsedLogo.password
+          && parsedLogo.hostname.includes('.') && !/^(?:localhost|127\.|0\.)/i.test(parsedLogo.hostname);
+      } catch { /* URL inválida */ }
+      if (publicLogo) ok(`logo absoluto y HTTPS con dominio público: ${logo}`);
       else if (localOrigin && /^http:\/\/(?:127\.0\.0\.1|localhost)/.test(logo)) warn(`en local el logo es ${logo}; en Beamup será HTTPS con el dominio público`);
-      else fail(`logo no absoluto ni HTTPS: ${logo}`);
+      else fail(`logo sin URL HTTPS y dominio público válido (posible nombre interno del proxy): ${logo}`);
       let lintManifest = null;
       try { ({ lintManifest } = await import('stremio-addon-linter')); } catch { warn('instala stremio-addon-linter (npm i -D stremio-addon-linter) para el lint completo'); }
       if (lintManifest) {
