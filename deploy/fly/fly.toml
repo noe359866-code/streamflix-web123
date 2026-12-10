@@ -1,6 +1,9 @@
-# Fly.io (plan free con límites de cuenta). Despliegue:
-#   fly launch --no-deploy --copy-config   (usa este archivo)
-#   fly deploy
+# Fly.io (plan free con límites de cuenta). Despliegue desde la RAÍZ del repo:
+#   fly launch --no-deploy --copy-config deploy/fly/fly.toml   (o copiar este archivo)
+#   fly deploy . --config deploy/fly/fly.toml
+#
+# `[build] dockerfile` se resuelve RELATIVO a este archivo, y el contexto de
+# build es la raíz (`.`) porque el Dockerfile copia `package.json` y `public/`.
 #
 # La app escucha en 0.0.0.0:${PORT}; Fly inyecta PORT y publica el 8080
 # interno. `internal_port` debe coincidir con PORT (8080 aquí).
@@ -10,6 +13,7 @@ app = "streamflix-torrent-pro"
 primary_region = "mia"
 
 [build]
+  # Relativo a este fly.toml (deploy/fly/Dockerfile), no al contexto de build.
   dockerfile = "Dockerfile"
 
 [env]

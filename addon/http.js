@@ -137,10 +137,36 @@ function readRewrittenPath(url) {
   return null;
 }
 
+/**
+ * Host público con el que se construyen las URLs absolutas (logo del
+ * manifiesto, origen de la petición). Detrás de un proxy que no reescribe
+ * `Host` —algunos proxies de Dokku/nginx— el `Host` que llega al proceso es
+ * `127.0.0.1:PUERTO`; en ese caso se prefiere `X-Forwarded-Host` aunque no
+ * haya `X-Forwarded-Proto`, y nunca se devuelve un host local.
+ */
+// Un `Host`/`X-Forwarded-Host` llega como nombre DNS, IPv4 (con puerto
+// opcional) o IPv6 entre corchetes. Cualquier otra cosa se descarta entera:
+// ese valor se interpola en una URL absoluta del manifiesto.
+const PUBLIC_HOST_RE = /^(?:\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?)(?::\d{1,5})?$/;
+
+function publicHost(req) {
+  // Orden: primero lo que el proxy declara (`X-Forwarded-Host`), luego `Host`.
+  // En un proxy que no reescribe `Host` (algunos despliegues de Dokku/nginx)
+  // el segundo es `127.0.0.1:PUERTO`, que no sirve para el logo del manifiesto.
+  const candidates = [firstHeader(req.headers?.['x-forwarded-host']), firstHeader(req.headers?.host)]
+    .map(value => String(value || '').split(',')[0].trim())
+    .filter(value => value && PUBLIC_HOST_RE.test(value));
+  const publicName = value => {
+    const hostname = value.replace(/^\[/, '').replace(/\](?::\d+)?$/, '').replace(/:\d+$/, '').toLowerCase();
+    return hostname && !['localhost', '127.0.0.1', '0.0.0.0', '::1'].includes(hostname);
+  };
+  return candidates.find(publicName) || candidates[0] || 'localhost';
+}
+
 export function resolveRequestUrl(req) {
   const forwardedProtocol = firstHeader(req.headers?.['x-forwarded-proto']).toLowerCase();
   const protocol = forwardedProtocol === 'https' ? 'https:' : 'http:';
-  const rawHost = firstHeader(req.headers?.['x-forwarded-host']) || firstHeader(req.headers?.host) || 'localhost';
+  const rawHost = publicHost(req);
   let url;
   try {
     url = new URL(req.url || '/', `${protocol}//${rawHost}`);
