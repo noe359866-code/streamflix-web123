@@ -1,6 +1,6 @@
 {
   "name": "streamflix-web",
-  "description": "Addon de Stremio + web de catálogos (Node, sin build).",
+  "description": "Addon de Stremio (Node, sin build): torrents, catálogos TMDb y configurador web.",
   "repository": "https://github.com/noe359866-code/streamflix-web123",
   "logo": "https://raw.githubusercontent.com/noe359866-code/streamflix-web123/main/public/images/torrent-pro-icon.png",
   "keywords": ["stremio", "addon", "node"],

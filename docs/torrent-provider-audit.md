@@ -1,14 +1,14 @@
 # Auditoría del solicitador de torrents
 
-**Fecha:** 8 de diciembre de 2026. **Alcance:** los 42 adaptadores torrent predeterminados y Torznab opcional. Las otras cuatro fuentes del addon —Archive, LOC, NASA y Europeana— no son indexadores torrent.
+**Fecha de la revisión original:** 8 de diciembre de 2026; **revisado el 10 de diciembre de 2026** con el árbol actual: **43 adaptadores torrent predeterminados** y Torznab opcional, más cuatro fuentes que no son indexadores torrent (Archive, LOC, NASA y Europeana), 47 en total. Las fichas por fuente son las de la revisión original; sólo se actualizaron el alcance y las cifras.
 
-> Nota posterior: esta auditoría es anterior a varios cambios y no los cubre. El 9 de diciembre de 2026 se añadió el adaptador **AcgnX** (43.º), cuyo contrato se incluye en la tabla de adaptadores. El rate limiting de entrada distribuido opcional (Redis REST) ya está implementado después; ver [operations.md](operations.md). Y los servicios debrid de la cuenta del usuario son una mejora posterior a la selección de torrents, con su propio documento: [debrid.md](debrid.md). Las cifras de pruebas de este informe (269) son las de su fecha; el resultado actual está en [reliability.md](reliability.md).
+> Nota de vigencia: el 9 de diciembre de 2026 se añadió el adaptador **AcgnX** (43.º), cuyo contrato se incluye en la tabla. El rate limiting de entrada distribuido opcional (Redis REST) y los servicios debrid de la cuenta del usuario son posteriores y tienen su propio documento ([operations.md](operations.md), [debrid.md](debrid.md)). Las cifras de pruebas de este informe son las de su fecha (269); **la suite actual tiene 341 pruebas y el resultado vigente está en [reliability.md](reliability.md)**.
 
 ## Veredicto
 
 La separación entre búsqueda, parseo y selección es una base aprovechable, pero **no estaba completamente bien construido el manejo de peticiones y resultados**. Había fallos reproducibles en diagnósticos, cancelación, enlaces y selección de episodios. Se corrigieron los casos descritos abajo y se añadieron regresiones.
 
-**Esto es una revisión de código con respuestas controladas, no una certificación de las webs actuales.** No se consultaron las 42 fuentes en vivo ni se descargó vídeo o se contactó con peers BitTorrent. Las pruebas de rutas comprueban qué petición construye cada adaptador; no prueban que una web siga aceptando ese contrato hoy.
+**Esto es una revisión de código con respuestas controladas, no una certificación de las webs actuales.** No se consultaron las 43 fuentes en vivo ni se descargó vídeo o se contactó con peers BitTorrent. Las pruebas de rutas comprueban qué petición construye cada adaptador; no prueban que una web siga aceptando ese contrato hoy.
 
 ## Hallazgos corregidos
 
@@ -113,7 +113,7 @@ Todas las filas siguientes tienen una comprobación controlada de ruta/método/p
 ## Validación final realizada
 
 - Instalación limpia con `npm ci --ignore-scripts --no-audit --no-fund`.
-- **269/269 pruebas aprobadas**, sin fallos, cancelaciones ni omisiones; 26,81 segundos en la última ejecución. Son 68 pruebas más que las 201 de la revisión anterior.
+- **269/269 pruebas aprobadas** en la fecha del informe. En la revisión del 10 de diciembre de 2026, **341/341 pruebas aprobadas** (la suite creció con debrid, rate limiting distribuido, AcgnX y los chequeos de despliegue).
 - HTTP smoke aprobado: rutas, configuración, manifiesto, validación y CORS, con upstreams simulados.
 - `git diff --check` y comprobaciones de sintaxis de los módulos: correctos. Sin avisos de listeners o rechazos no manejados en la ejecución final.
 - Transporte nativo y dispatcher comprobados con un GET a `api.github.com`: HTTP 200. En este sandbox fue necesario usar la CA del sistema (`node --use-system-ca`) para validar su cadena TLS; no se desactivó TLS ni se alteró su validación en el proyecto.

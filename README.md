@@ -1,38 +1,37 @@
-# StreamFlix
+# Torrent Pro / StreamFlix
 
-Web de catálogo de películas y series con reproductores externos y un addon para Stremio. Permite explorar títulos, guardar favoritos y cambiar de proveedor. La web no aloja los vídeos: construye enlaces de terceros a partir de IDs de IMDb o TMDb; el addon ofrece sus propias fuentes. No se garantiza disponibilidad de contenido, reproducción ni ausencia de publicidad de terceros.
+Addon para **Stremio** con buscador de torrents en varios idiomas, catálogos por plataforma y país (TMDb), MP4 de Internet Archive y una mejora opcional con **12 servicios debrid** de la cuenta del usuario. Incluye dos páginas estáticas: el configurador del addon (`/configure`) y una página de apoyo con la meta de donaciones (`/donation`). El repositorio **no aloja vídeos**: ofrece enlaces magnet/torrent y, si se configura debrid, enlaces directos del servicio del usuario. No se garantiza disponibilidad, reproducción ni ausencia de publicidad de terceros.
+
+> **Alcance real del repositorio web.** Esta rama ya no incluye la SPA de catálogo (inicio, fichas, reproductor de iframes, favoritos). `public/index.html` es el contador de horas en línea con el progreso de la meta de Ko-fi; `addon.html` es el configurador del addon. Si buscas la web antigua, no está aquí: los módulos `public/js/app.js`, `views/`, `router.js`, `store.js`, `providers.js` y compañía no existen en este árbol.
 
 ## Características
 
-- Catálogo de películas y series sin clave de API (Cinemeta), más exploración por plataforma y país con TMDb.
-- Buscador combinado de películas y series.
-- Fichas con sinopsis, reparto, géneros, tráiler y episodios por temporada.
-- Reproductor con selector de servidores, estados de carga y recuperación, recarga y apertura en pestaña nueva.
-- Navegación de temporada/episodio con anterior y siguiente.
-- Índice de enlaces externos y soporte de IDs IMDb y TMDb.
-- Mi lista (favoritos) y configuración persistidas en `localStorage`.
-- Servicios debrid opcionales (12) con la cuenta del propio usuario: marca los torrents en caché `[XX+]` y añade enlaces directos de los mejores resultados. Detalle en [docs/debrid.md](docs/debrid.md).
-- Servidores personalizados con plantillas `{imdb}`, `{s}` y `{e}`.
-- Interfaz oscura responsive, sin dependencias ni build step.
+- **Addon de Stremio** (`/manifest.json`, `/:token/manifest.json`, `/stream/...`, `/catalog/...`) con búsqueda en torrents: 43 adaptadores predeterminados, Torznab opcional y catálogos sin clave de API (Cinemeta) más catálogos por plataforma y país con TMDb.
+- **Filtros de audio y calidad**: 31 idiomas de audio y 2160p/1080p/720p/otros, con orden por seeders o calidad y límite de resultados.
+- **MP4 de Internet Archive** y colecciones abiertas (Library of Congress, NASA, Europeana) cuando hay coincidencia verificada.
+- **Servicios debrid opcionales (12)** con la cuenta del propio usuario: marca los torrents en caché `[XX+]` y añade enlaces directos de los mejores resultados. Detalle en [docs/debrid.md](docs/debrid.md).
+- **Configurador** en `/configure` (y `/:token/configure`) que genera el enlace de instalación con la configuración codificada en la ruta; no expone la lista de proveedores.
+- **Página de apoyo** en `/donation` y contador de horas en línea en `/` con el progreso estimado de la meta de Ko-fi ([docs/kofi-goal.md](docs/kofi-goal.md)).
+- **Rate limiting de entrada** por IP y categoría, en memoria o distribuido con Upstash/KV ([docs/operations.md](docs/operations.md)).
+- **Sin build**: nada que compilar en el frontend; el backend usa `undici` e `ipaddr.js` como únicas dependencias de producción.
 
-## Reproductores externos y fiabilidad
+## Fiabilidad de las fuentes
 
-Los enlaces configurados son plantillas de terceros, **no servidores verificados en tiempo real**. La web valida HTTPS, identificadores y compatibilidad por tipo de contenido. La reproducción, los idiomas, la calidad y la publicidad siguen dependiendo de cada proveedor.
+Los enlaces son resultados de **terceros**, no servidores verificados en tiempo real. El addon valida HTTPS, los identificadores y la compatibilidad por tipo de contenido; la disponibilidad, el audio, la calidad y la publicidad dependen de cada fuente.
 
-- El reproductor muestra carga, espera prolongada, error o desconexión, con recarga, cambio de servidor y apertura externa. El bot no interrumpe el reproductor seleccionado al responder en segundo plano; los enlaces HLS se ofrecen como alternativa solo con reproducción nativa cuando el navegador la admite. La disponibilidad y las restricciones de cada fuente siguen dependiendo de terceros.
-- El evento `load` del iframe **no confirma que el vídeo funcione**: también puede producirse ante un bloqueo. No se hace cambio automático de servidor, para no interrumpir una reproducción que ya esté funcionando.
-- Los iframes se aíslan sin permisos para redirigir la página principal ni abrir ventanas por su cuenta. Si un proveedor no funciona, se puede activar para él el modo compatible: permite su origen y almacenamiento y comparte el origen de la web, reduciendo el aislamiento. También se puede abrir fuera por decisión explícita del usuario.
-- Una búsqueda vacía es distinta de una caída del catálogo. Los errores permiten reintentar; los resultados parciales se indican. Si falla el catálogo de inicio, los ejemplos se etiquetan como tales.
-- Al navegar se cancelan las consultas pendientes y se retiran los recursos del reproductor anterior. La caché del navegador está limitada y caduca.
+- Un `200` o un magnet no confirman que el torrent tenga pares ni que el vídeo se reproduzca. La app no promete disponibilidad.
+- Una búsqueda vacía es distinta de una caída de fuentes: los errores devuelven `503`/`504` con `Retry-After` y **no se cachean**, para que el cliente reintente; las respuestas parciales también se marcan y no se guardan.
+- Las respuestas con resultados se cachean 15 min en memoria y con `s-maxage` en hosts con CDN; las vacías, 1 min. En Beamup el nginx del borde cachea 2 h ignorando `Cache-Control` (ver [docs/deploy.md](docs/deploy.md)).
+- La metadata de Cinemeta se comparte entre configuraciones para el mismo título y las peticiones iguales se coalescen dentro de una instancia; no hay caché distribuida.
 
 Consulta la [arquitectura](docs/architecture.md), la [lista de comprobación antes de publicar](docs/reliability.md), la [auditoría del solicitador de torrents](docs/torrent-provider-audit.md), el [historial de proveedores](docs/provider-history.md), la [operación de rate limiting/monitorización/auditoría](docs/operations.md) y los [servicios debrid](docs/debrid.md). Las pruebas controladas y el historial no sustituyen una comprobación actual en vivo.
 
 ## Seguridad y privacidad
 
-- La página del reproductor solicita una acción explícita antes de cargar cada proveedor externo. Ese proveedor recibe la IP del usuario y puede registrar actividad o mostrar publicidad. Abrirlo en otra pestaña abandona el aislamiento de la aplicación. Las imágenes de catálogos externos también pueden generar conexiones a terceros.
-- En torrents P2P, otros pares y trackers pueden ver la IP del usuario. El addon no puede garantizar la privacidad de la aplicación cliente ni de las fuentes externas. Las preferencias e historial de la web se guardan en `localStorage` del navegador, accesible para scripts del mismo origen y otros usuarios del dispositivo.
+- En torrents P2P, otros pares y trackers pueden ver la IP del usuario (y la del servidor cuando la petición sale de ahí). El addon no puede garantizar la privacidad de la aplicación cliente ni de las fuentes externas. La configuración de `/configure` y las preferencias de música se guardan en `localStorage` del navegador, accesible para scripts del mismo origen y otros usuarios del dispositivo.
+- La app **no ejecuta vídeos ni iframes de proveedores**: devuelve enlaces que abre el cliente de Stremio. La CSP sigue sin permitir scripts inline y limita `frame-src` a HTTPS porque el addon puede devolver enlaces externos, pero el addon en sí no los incrusta.
 - Las respuestas incluyen políticas de contenido, permisos y referente; en Vercel se añade HSTS. El servidor local no fuerza HTTPS: en producción debe estar detrás de TLS. Las imágenes de metadatos se restringen a URLs HTTPS sin credenciales ni direcciones IP o nombres locales evidentes; no se verifica su DNS y pueden seguir conectando con terceros.
-- Por defecto los iframes usan un origen aislado (`sandbox` sin `allow-same-origin`); algunos proveedores o tráileres pueden dejar de funcionar. El modo compatible es opcional y solo se ofrece para URLs HTTPS de otro origen; permite `allow-same-origin` y envía el origen como Referer, con menor privacidad y aislamiento. Es posible abrir un reproductor externo por decisión del usuario, con las precauciones anteriores. La CSP no permite scripts inline; aún permite estilos inline, imágenes HTTPS y frames HTTPS, necesarios para la interfaz actual y proveedores personalizados. No es una garantía contra todas las inyecciones.
+- La CSP no permite scripts inline; aún permite estilos inline (interfaz del configurador), imágenes HTTPS y frames HTTPS. No es una garantía contra todas las inyecciones, pero reduce el impacto de un fallo en las páginas estáticas.
 - Si configuras un servicio debrid con tu cuenta, tu clave viaja codificada en el enlace de instalación del addon: trátalo como una contraseña y no lo compartas (quien lo tenga podrá usar tu cuota debrid). El servidor solo la usa para pedir al servicio; nunca aparece en los streams, los diagnósticos ni los logs de auditoría, y cualquier URL de descarga que la contuviera literalmente se descarta. Las respuestas de streams con debrid no se cachean (`no-store`), hay un límite de 30 mejoras por minuto y credencial, y `/configure` no carga analíticas de terceros. Las peticiones salen desde el servidor, así que el servicio ve la IP del servidor y registra en tu cuenta los magnets añadidos o resueltos. Detalle en [docs/debrid.md](docs/debrid.md).
 - El límite de entrada usa por defecto la IP del socket y distingue rutas caras (`stream`: 30/min) de catálogos, métricas y estáticos, con límite global adicional, `Retry-After` calculado y ventana deslizante; en IPv6 agrupa por `/64`. Sin almacén externo es por proceso; definiendo `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` (o `KV_REST_API_*`) los contadores se comparten entre instancias en Redis, con degradación auditada al límite local si Redis falla. Para no agotar la cuota gratuita de Upstash, cada instancia cuenta primero en memoria y solo consulta Redis cuando un cliente se acerca a su límite (`RATE_LIMIT_REMOTE_MARGIN`, 10 peticiones por defecto): el tráfico normal no gasta comandos y el límite distribuido se sigue respetando. `/health` está exento para la monitorización externa, `/api/metrics` solo existe si se define `METRICS_TOKEN`, y los rechazos y fallos del almacén se auditan en JSON sin IPs ni tokens en claro. Detalle, variables y límites de esta protección en [docs/operations.md](docs/operations.md). No confía en `X-Forwarded-For` salvo que el administrador configure `TRUSTED_PROXY_CIDRS` como lista separada por comas de redes CIDR **de proxies bajo su control** (por ejemplo `10.0.0.2/32,2001:db8::1/128`). El proxy debe agregar el origen real al extremo derecho de la cadena y no permitir acceso directo que lo suplante. No uses rangos amplios o redes de clientes como proxies confiables. Configura redes solo después de verificar la topología real; con proxies no configurados, muchos clientes pueden compartir el límite de una IP del proxy. En Vercel u otras plataformas, aplica además límites/WAF en el borde y consulta su documentación para la identidad del cliente: esta configuración no proporciona por sí sola protección global contra abusos.
 
@@ -54,7 +53,7 @@ npm start
 # http://localhost:3000
 ```
 
-El backend usa `undici` e `ipaddr.js` para comprobar destinos DNS/IPv4/IPv6 y aplicar límites al transporte. La interfaz sigue sin build ni dependencias de navegador. También se puede servir la carpeta `public/` con un servidor estático, pero las rutas API necesitan un backend compatible.
+El backend usa `undici` e `ipaddr.js` para comprobar destinos DNS/IPv4/IPv6 y aplicar límites al transporte. Las páginas siguen sin build ni dependencias de navegador. Servir sólo `public/` con un servidor estático muestra el configurador, pero el enlace de instalación y el addon necesitan el backend (`/manifest.json`, `/stream`, `/catalog`).
 
 Variables de entorno locales: `PORT` (por defecto `3000`) y `HOST` (por defecto `0.0.0.0`).
 
@@ -111,12 +110,12 @@ problemas y notas de seguridad, en [docs/beamup-actions.md](docs/beamup-actions.
 
 El repositorio incluye una configuración técnica de referencia para Vercel en `vercel.json`: la web estática se sirve desde el CDN y las rutas API se enrutan a una función Node.js (`api/index.js`, runtime 22 en Vercel). Revisa la nota de compatibilidad con Vercel antes de alojar allí el backend de búsqueda:
 
-- **Web SPA y configurador (`/`, `/configure`, `/:token/configure`, `/css/*`, `/js/*`, `/images/*`)**: se sirven como archivos estáticos desde `public/` en el CDN de Vercel (`outputDirectory: "public"`, `framework: null`).
+- **Páginas estáticas (`/`, `/donation`, `/configure`, `/:token/configure`, `/css/*`, `/js/*`, `/images/*`, `/audio/*`)**: se sirven desde `public/` en el CDN de Vercel (`outputDirectory: "public"`, `framework: null`). `/` es el contador de horas en línea, no la SPA de catálogo.
 - **Addon Stremio (`/manifest.json`, `/:token/manifest.json`, `/catalog/...`, `/stream/...`), proxy Cinemeta (`/api/cinemeta/...`) y `/health`**: se enrutan a `api/index.js` (`maxDuration: 60`), compartiendo `addon/http.js` con el servidor local `server.js`. Las rutas públicas usan `s-maxage` y `stale-while-revalidate` para que el CDN de Vercel pueda reutilizar respuestas; las búsquedas `/stream` sin fallos se cachean 15 minutos cuando encuentran resultados y 1 minuto cuando no encuentran; las respuestas parciales no se cachean. La metadata de Cinemeta se comparte 30 minutos entre distintas configuraciones para el mismo título, las respuestas iguales se coalescen dentro de una instancia caliente y las solicitudes `HEAD` no consultan fuentes externas.
 
 ### Analítica web
 
-La SPA (`public/index.html`) y el configurador (`public/addon.html`) cargan la integración HTML estática de Vercel Web Analytics desde `/_vercel/insights/script.js`; no se importa `@vercel/analytics/next` ni hace falta instalar el paquete. Activa **Web Analytics** en el dashboard del proyecto de Vercel y vuelve a desplegar para que la ruta del script quede disponible. La integración HTML básica registra cargas de página, pero no instrumenta automáticamente las navegaciones internas por hash (`#/...`) de la SPA. La analítica sirve para medir visitas; no aumenta la capacidad del backend.
+`public/index.html`, `/donation` y el configurador (`public/addon.html`) cargan la integración HTML estática de Vercel Web Analytics desde `/_vercel/insights/script.js`; no se importa `@vercel/analytics/next` ni hace falta instalar el paquete. Activa **Web Analytics** en el dashboard del proyecto de Vercel y vuelve a desplegar para que la ruta del script quede disponible. Son páginas sin rutas internas, así que las cargas de página bastan. `/configure` **no** carga analíticas de terceros desde que puede contener claves debrid. La analítica sirve para medir visitas; no aumenta la capacidad del backend.
 
 ### Tráfico concurrente
 
@@ -152,24 +151,18 @@ La API de TMDb proporciona **metadatos y disponibilidad**, no vídeos ni acceso 
 
 ```
 public/
-  index.html          Shell de la SPA
+  index.html          Contador de horas en línea de Vercel + progreso de la meta de Ko-fi
   addon.html          Página /configure del addon (incluida la sección debrid)
-  css/                styles.css (diseño responsive), player.css, cinema/experience/polish y config*.css del configurador
-  js/api.js           Cliente Cinemeta + catálogo demo sin conexión
-  js/providers.js     Índice de servidores y construcción de URLs
-  js/store.js         Favoritos, preferencias y servidores personalizados
-  js/ui.js            Utilidades de interfaz, toasts y modales
-  js/app.js           Arranque y conexión de rutas (hash)
-  js/router.js        Ciclo de vida, cancelación, errores y reintento
-  js/views/           Inicio, catálogos, ficha, reproductor, biblioteca y servidores
-  js/dialogs.js       Perfiles locales y preferencias
-  js/navigation.js    Controles de navegación compartidos
-  js/catalog-client.js Transporte, timeout y caché acotada del catálogo
-  js/embed-controller.js Ciclo de vida y estados del iframe (no del vídeo)
-  js/errors.js        Errores compartidos de la interfaz
-  js/cinema.js        Modo cine de la web
-  js/analytics-init.js Inicialización de Vercel Web Analytics
-  js/config-*.js     Configurador del addon: tema, i18n, generación del token (con debrid), plataforma y navegación
+  donation.html       Página /donation con la meta y el estado de la API
+  css/                background-music, config (3 hojas), donation y support
+  js/background-music.js  Música de fondo con control de pausa/silencio
+  js/vercel-status.js     Contador de tiempo en línea (lee /api/status)
+  js/kofi-goal.js         Lectura de /api/kofi/goal y pintado de la barra
+  js/donation.js          Lógica de la página de donaciones
+  js/analytics-init.js    Inicialización de Vercel Web Analytics
+  js/config-*.js          Configurador: tema, i18n, generación del token (con debrid), plataforma y navegación
+  images/                 Icono, favicon y logo del addon
+  audio/                  Demo instrumental (background-demo.wav)
 addon/
   archive.js          Búsqueda de MP4 en Internet Archive
   audit.js            Eventos de auditoría JSON por stdout (sin IPs ni tokens en claro)
@@ -224,7 +217,7 @@ deploy/fly/
 scripts/
   beamup-check.js     Verificación previa/posterior al despliegue (buildpack, manifiesto, linter)
   beamup-deploy.js    Registro y revocación de la clave SSH efímera del workflow
-server.js             Servidor HTTP sin framework (SPA, addon Stremio y proxy Cinemeta)
+server.js             Servidor HTTP sin framework (páginas estáticas, addon Stremio y proxy Cinemeta)
 ```
 
 Dokku/Beamup eligen el buildpack sólo si la raíz no tiene `Dockerfile`: por eso
@@ -232,20 +225,9 @@ la imagen de contenedor vive en `deploy/fly/` y se construye con
 `docker build -f deploy/fly/Dockerfile .`. `node scripts/beamup-check.js`
 verifica esa condición y el `Procfile` antes de desplegar.
 
-## Agregar un servidor
-
-Desde **Configuración → Servidores personalizados**:
-
-- Nombre: `Mi servidor`
-- URL películas: `https://ejemplo.com/embed/movie/{imdb}`
-- URL series: `https://ejemplo.com/embed/tv/{imdb}/{s}/{e}`
-- Idiomas: `Latino, Español, Subtitulado`
-
-Las plantillas admiten `{imdb}`, `{s}` (temporada) y `{e}` (episodio). Embed69 usa episodios con dos dígitos; el reproductor los rellena automáticamente si el proveedor lo indica.
-
 ## Aviso legal
 
-StreamFlix no aloja, sube ni distribuye contenido. Es un índice de reproductores embebidos de terceros y los enlaces se generan en el navegador del usuario. Verifica la legislación de tu país antes de reproducir contenido protegido por derechos de autor.
+StreamFlix / Torrent Pro no aloja, sube ni distribuye contenido. Es un índice de enlaces de terceros (magnets, torrents y, si el usuario lo configura, enlaces directos de su cuenta debrid) que se generan en el servidor y los abre el cliente de Stremio. Verifica la legislación de tu país antes de reproducir contenido protegido por derechos de autor.
 
 ## Torrent Pro para Stremio
 
@@ -256,7 +238,7 @@ Torrent Pro (`org.streamflix.torrents`, manifiesto `1.9.2`) entrega **torrents c
 - **El usuario nunca elige proveedores de torrents y estos no se muestran en `/configure`.** La página permite ajustar calidad, orden y límite, e idiomas de audio (con filtros rápidos como latino, castellano o español en general). La única elección de servicios visible es la cuenta debrid propia (abajo), porque la clave la aporta el usuario.
 - **Fuentes públicas siempre activas (43 proveedores de torrents; 47 fuentes en total con Internet Archive, LOC, NASA y Europeana, que no son indexadores torrent):** Knaben, Black Hole Bay, Torrents-CSV, ApiBay, **YTS**, **SolidTorrents**, **Bitsearch**, **Yggtorrent.my**, EZTV, TheRARBG (con espejo automático **TorrentGalaxy**), **BT4G**, **TorrentDownload**, **TorrentDownloads**, **LimeTorrents**, **YourBittorrent**, **TorrentFunk**, **Torrentela**, **RuTor**, Nyaa, nekoBT, **AnimeTosho**, **SubsPlease**, TokyoTosho, **AniRena**, **ACG.RIP**, **AcgnX**, **AnimeGarden**, **Tsukihime**, **Youplex**, **torrent.by**, **Torrent9**, **UIndex**, **RuTracker.RU**, **Torlock**, **RARBG**, **showRSS**, **MejorTorrent**, **DonTorrent**, **DivxTotal**, **EliteTorrent**, **HackTorrent**, **Pelispanda** y **PasateaTorrent**. Se consultan en paralelo; si una falla o no responde, las demás siguen entregando resultados.
 - **Catálogo siempre disponible, sin claves:** el addon presenta seis listas propias construidas con el catálogo público de Cinemeta (el mismo que resuelve las fichas IMDb de los streams): **Películas populares**, **Series populares**, **Películas recientes**, **Series recientes**, **Películas destacadas** y **Series destacadas**. Cada una pagina con `skip` y acepta filtro por `genre` —o por año en las listas de recientes—; las rutas admiten tanto extras en la ruta de Stremio (`/genre=Drama&skip=100.json`) como parámetros en la consulta. Se sirven desde `GET /catalog/movie|series/<id>.json`, con caché de 10 minutos; si Cinemeta falla, el servidor devuelve un error sin cachear, no una lista vacía. Al elegir una película o serie, la app busca los torrents de ese título con las 47 fuentes activas.
-- **Catálogos por plataforma y país (opcional):** define `TMDB_API_KEY` (o `TMDB_READ_ACCESS_TOKEN`) como variable privada en Vercel. `/configure` deja elegir entre 249 códigos de país/región; el manifiesto presenta catálogos de películas y series de las plataformas que TMDb informa para ese país, incluidas plataformas regionales, ordenadas según la prioridad de presentación regional de TMDb. Los resultados se convierten a IDs IMDb para conservar la compatibilidad de reproducción de Stremio, y las fichas que TMDb no trae con póster usan el de MetaHub para ese id IMDb cuando está disponible. Los resultados de catálogo se cachean por 15 minutos. Para «Ver todo» en Stremio se devuelven hasta 100 fichas por página y se aceptan `skip=100`, `skip=200`, etc., hasta que se agoten los títulos que TMDb informa con ID IMDb (límite de TMDb de 500 páginas y hasta 10.000 fichas solicitadas). En la web se mantienen bloques de 20. Cada ficha requiere consultar su ID IMDb; los catálogos grandes pueden tardar, especialmente en una instancia fría de Vercel, y la disponibilidad o los resultados pueden variar con el tiempo. Un fallo o timeout se devuelve como error sin caché, no como fin del catálogo.
+- **Catálogos por plataforma y país (opcional):** define `TMDB_API_KEY` (o `TMDB_READ_ACCESS_TOKEN`) como variable privada en Vercel. `/configure` deja elegir entre 249 códigos de país/región; el manifiesto presenta catálogos de películas y series de las plataformas que TMDb informa para ese país, incluidas plataformas regionales, ordenadas según la prioridad de presentación regional de TMDb. Los resultados se convierten a IDs IMDb para conservar la compatibilidad de reproducción de Stremio, y las fichas que TMDb no trae con póster usan el de MetaHub para ese id IMDb cuando está disponible. Los resultados de catálogo se cachean por 15 minutos. Para «Ver todo» en Stremio se devuelven hasta 100 fichas por página y se aceptan `skip=100`, `skip=200`, etc., hasta que se agoten los títulos que TMDb informa con ID IMDb (límite de TMDb de 500 páginas y hasta 10.000 fichas solicitadas). Página de 100 en la ruta del addon; el cliente decide cuántos muestra. Cada ficha requiere consultar su ID IMDb; los catálogos grandes pueden tardar, especialmente en una instancia fría de Vercel, y la disponibilidad o los resultados pueden variar con el tiempo. Un fallo o timeout se devuelve como error sin caché, no como fin del catálogo.
 - **Fuentes activadas por el servidor:** si defines `TORZNAB_URL` (con `TORZNAB_API_KEY` opcional) se suma tu endpoint **Torznab**. Las claves y URLs privadas permanecen en el servidor y nunca se codifican en el enlace de Stremio.
 - **Compatibilidad con enlaces antiguos:** los tokens anteriores que incluyan campos de selección de proveedores o reproducción siguen siendo aceptados; esos campos se ignoran y se usan las fuentes actuales del servidor.
 - **Servicios debrid opcionales (tu cuenta):** en `/configure` puedes marcar hasta 3 de 12 servicios (Real-Debrid, AllDebrid, Premiumize, TorBox, Debrid-Link, OffCloud, EasyDebrid, Debrider, Torrin, Put.io, Seedr y PikPak), pegar tu clave y Torrent Pro marcará los torrents en caché `[XX+]` y antepondrá enlaces directos de los mejores resultados. La clave viaja solo dentro de tu enlace de instalación: trátalo como una contraseña. Si el servicio no tiene sonda de caché, el magnet se añade a tu nube y solo se usa si queda listo al instante. Detalle, credenciales y límites en [docs/debrid.md](docs/debrid.md).
