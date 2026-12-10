@@ -8,7 +8,7 @@ import { selectStreams } from './stream-results.js';
 import { endpoints, json } from './providers/support.js';
 import {
   basicProviderGates, acgRipGate, acgnxGate, aniRenaGate, animeGardenGate, animeToshoGate, bitsearchGate, bt4gGate,
-  eztvGate, limeTorrentsGate, nekoBtGate, nyaaGate, rargbGate, rutorGate,
+  eztvGate, frozenLayerGate, limeTorrentsGate, nekoBtGate, nyaaGate, rargbGate, rutorGate,
   rutrackerRuGate, showRssGate, solidGate, subsPleaseGate, theRarbgGate,
   tokyoToshoGate, torlockGate, torrent9Gate, torrentByGate, torrentDownloadGate,
   torrentDownloadsGate, torrentFunkGate, torrentelaGate, tsukihimeGate,
@@ -25,6 +25,7 @@ import { queryShowRss } from './showrss.js';
 import { queryNyaa } from './providers/nyaa.js';
 import { queryTokyoTosho, queryAniRenaStreams, queryAcgRipStreams, queryAnimeGardenStreams, queryNekoBt, queryAnimeTosho, querySubsPlease } from './providers/anime.js';
 import { queryAcgnx } from './providers/acgnx.js';
+import { queryFrozenLayer } from './providers/frozenlayer.js';
 import { tsukihimeNormalizeTitle, queryTsukihime } from './providers/tsukihime.js';
 import { queryEztv, queryTheRarbg, queryYts, queryBitsearch, querySolidTorrents, querySeedJson, queryYouplex } from './providers/general.js';
 import { queryBt4g, queryTorrentDownload, queryTorrentDownloads, queryLimeTorrents } from './providers/rss.js';
@@ -173,6 +174,13 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
       const task = () => queryAcgnx(fetcher, type, meta, season, episode, searchQ);
       return live ? acgnxGate(key, task) : task();
     },
+    frozenlayer: () => {
+      const live = isLiveFetcher(fetcher);
+      // Solo anime: su catálogo son fansubs con subtítulos en español (se filtra antes de pedir nada).
+      const key = `${type}:${normalize(meta.name)}:${season || 0}:${episode || 0}`;
+      const task = () => queryFrozenLayer(fetcher, type, meta, season, episode, rssQuery);
+      return live ? frozenLayerGate(key, task) : task();
+    },
     animegarden: () => {
       const live = isLiveFetcher(fetcher);
       const key = `${type}:${normalize(meta.name)}:${meta.year || ''}:${season || 0}:${episode || 0}`;
@@ -252,6 +260,7 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
     if (provider === 'yts') return type === 'movie';
     if (['eztv', 'subsplease', 'showrss'].includes(provider)) return type === 'series';
     if (provider === 'tsukihime') return /\b(?:animation|anime)\b/i.test(String(meta.genres || ''));
+    if (provider === 'frozenlayer') return /\b(?:animation|anime)\b/i.test(String(meta.genres || ''));
     if (provider === 'torznab') return !!validTorznabUrl(process.env.TORZNAB_URL);
     return true;
   };

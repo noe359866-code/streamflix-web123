@@ -1,12 +1,12 @@
 # Auditoría del solicitador de torrents
 
-**Fecha de la revisión original:** 8 de diciembre de 2026; **revisado el 10 de diciembre de 2026** con el árbol actual: **43 adaptadores torrent predeterminados** y Torznab opcional, más cuatro fuentes que no son indexadores torrent (Archive, LOC, NASA y Europeana), 47 en total. Las fichas por fuente son las de la revisión original; sólo se actualizaron el alcance y las cifras.
+**Fecha de la revisión original:** 8 de diciembre de 2026; **revisado el 10 de diciembre de 2026** con el árbol actual: **44 adaptadores torrent predeterminados** y Torznab opcional, más cuatro fuentes que no son indexadores torrent (Archive, LOC, NASA y Europeana), 48 en total. Las fichas por fuente son las de la revisión original; sólo se actualizaron el alcance y las cifras.
 
-> Nota de vigencia: el 9 de diciembre de 2026 se añadió el adaptador **AcgnX** (43.º), cuyo contrato se incluye en la tabla. El rate limiting de entrada distribuido opcional (Redis REST) y los servicios debrid de la cuenta del usuario son posteriores y tienen su propio documento ([operations.md](operations.md), [debrid.md](debrid.md)). Las cifras de pruebas de este informe son las de su fecha (269); **la suite actual tiene 643 pruebas y el resultado vigente está en [reliability.md](reliability.md)**.
+> Nota de vigencia: el 9 de diciembre de 2026 se añadió el adaptador **AcgnX** (43.º) y el 10 de diciembre **Frozen-Layer** (44.º), cuyos contratos se incluyen en la tabla. El rate limiting de entrada distribuido opcional (Redis REST) y los servicios debrid de la cuenta del usuario son posteriores y tienen su propio documento ([operations.md](operations.md), [debrid.md](debrid.md)). Las cifras de pruebas de este informe son las de su fecha (269); **la suite actual tiene 660 pruebas y el resultado vigente está en [reliability.md](reliability.md)**.
 
 ## Ampliación de la revisión: todas las fuentes (10 de diciembre de 2026)
 
-- Matriz sin red: las **47 fuentes predeterminadas**, en películas y series,
+- Matriz sin red: las **48 fuentes predeterminadas**, en películas y series,
   ante HTTP 503, JSON de esquema inesperado y fallos de conexión (282 casos).
   Los casos no aplicables comprueban que no se consulta la fuente. Europeana
   sin clave comprueba la ausencia de peticiones; se prueba además por separado
@@ -49,7 +49,7 @@ Un resultado vacío para las muestras no demuestra que el proveedor esté caído
 
 La separación entre búsqueda, parseo y selección es una base aprovechable, pero **no estaba completamente bien construido el manejo de peticiones y resultados**. Había fallos reproducibles en diagnósticos, cancelación, enlaces y selección de episodios. Se corrigieron los casos descritos abajo y se añadieron regresiones.
 
-**Esto es una revisión de código con respuestas controladas, no una certificación de las webs actuales.** No se consultaron las 43 fuentes en vivo ni se descargó vídeo o se contactó con peers BitTorrent. Las pruebas de rutas comprueban qué petición construye cada adaptador; no prueban que una web siga aceptando ese contrato hoy.
+**Esto es una revisión de código con respuestas controladas, no una certificación de las webs actuales.** No se consultaron las 44 fuentes en vivo ni se descargó vídeo o se contactó con peers BitTorrent. Las pruebas de rutas comprueban qué petición construye cada adaptador; no prueban que una web siga aceptando ese contrato hoy.
 
 ## Hallazgos corregidos
 
@@ -118,6 +118,7 @@ Todas las filas siguientes tienen una comprobación controlada de ruta/método/p
 | AniRena | `GET www.anirena.com/rss?q=…` | Hasta dos `.torrent`, derivados de UUID de la ficha. |
 | ACG.RIP | `GET acg.rip/.xml?term=…` | Hasta dos `.torrent`, derivados del ID; valida archivo seleccionado. |
 | AcgnX | `GET www.acgnx.se/rss.xml?keyword=…` | Magnet e `infoHash` en la propia `<description>`; solo `NyaaAnime`/`NyaaLive`, sin seeders. |
+| Frozen-Layer | `GET www.frozen-layer.com/buscar/descargas/anime/:texto?search=Buscar` | Magnet base32 en la propia tabla; packs verificados con `.torrent` y `fileIdx` (máx. 3). Solo anime, sin API ni fichas. |
 | AnimeGarden | `GET api.animes.garden/resources` | Tipo animación, búsqueda o ID Bangumi, pageSize=100 y trackers. |
 | Tsukihime | `GET api.tsukihime.org/v1/search/torrents` + `/v1/torrents/:id` | Solo metadata animación; hasta diez detalles y archivo comprobado. HTTP 429 conserva error/cooldown. |
 | BT4G | `GET bt4gprx.com/search?q=…&category=movie&orderby=seeders&page=rss` | La categoría está fijada a `movie`; su cobertura actual de series requiere comprobación externa. |
@@ -153,7 +154,7 @@ Todas las filas siguientes tienen una comprobación controlada de ruta/método/p
 
 ## Validación final realizada
 
-- Cruce estático del registro: los 47 proveedores por defecto de `addon/config.js` se corresponden con los 43 adaptadores torrent más Archive/LOC/NASA/Europeana, que se despachan por separado en `addon/index.js`; Torznab es opcional y su handler está registrado en `addon/sources.js`. No hay IDs predeterminados sin ruta de despacho ni adaptadores torrent extra fuera de la configuración. La lista explícita de proveedores del test de orquestación cubre los 47 IDs.
+- Cruce estático del registro: los 48 proveedores por defecto de `addon/config.js` se corresponden con los 44 adaptadores torrent más Archive/LOC/NASA/Europeana, que se despachan por separado en `addon/index.js`; Torznab es opcional y su handler está registrado en `addon/sources.js`. No hay IDs predeterminados sin ruta de despacho ni adaptadores torrent extra fuera de la configuración. La lista explícita de proveedores del test de orquestación cubre los 48 IDs.
 - Instalación limpia con `npm ci --ignore-scripts --no-audit --no-fund`.
 - **269/269 pruebas aprobadas** en la fecha del informe. En la revisión del 10 de diciembre de 2026, **349/349 pruebas aprobadas**. La ejecución actual fue `npm ci && npm test && node scripts/http-smoke.js`: instalación limpia, suite completa aprobada y smoke HTTP correcto.
 - HTTP smoke: rutas, configuración sin selector de proveedores, manifiesto, validación y CORS; usa upstreams simulados y no consulta los sitios de los proveedores.

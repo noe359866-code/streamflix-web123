@@ -7,7 +7,7 @@ const allPublicProviders = [
   'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents',
   'yourbittorrent', 'torrentfunk', 'torrentela', 'rutor',
   'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip', 'acgnx', 'animegarden', 'tsukihime', 'youplex',
-  'torrentby', 'torrent9', 'uindex', 'rutrackerru', 'torlock', 'rargb', 'showrss', 'mejortorrent', 'dontorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
+  'frozenlayer', 'torrentby', 'torrent9', 'uindex', 'rutrackerru', 'torlock', 'rargb', 'showrss', 'mejortorrent', 'dontorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
 ];
 const allLanguages = [
   'latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano',

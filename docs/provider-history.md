@@ -57,6 +57,20 @@ Dos feeds RSS de trackers rusos que llegaron como candidatos. **Ninguno se integ
 
 El hueco ruso ya está cubierto por **RuTor** y **RuTracker.RU**, que sí publican magnet o `.torrent` y permiten buscar por título o IMDb.
 
+#### Frozen-Layer propuesto el 10 de diciembre de 2026
+
+La propuesta llegó con dos URLs: la página de descargas y su feed RSS. **Se descartó el feed y se integró la tabla HTML** (adaptador `frozenlayer`, 44.º, solo anime).
+
+| Fuente | Estado | Motivo |
+| --- | --- | --- |
+| `/descargas/feed` (RSS 2.0) | **Descartado** | Cada `<item>` solo trae `title`, `link` y `description` (sinopsis con `<br>`): ni magnet, ni `infoHash`, ni tamaño, ni `<enclosure>`, ni parámetro de búsqueda. Publica únicamente los ~20 aportes más recientes. No puede producir un stream de Stremio. |
+| `/buscar/descargas/<categoría>/<texto>?search=Buscar` (tabla HTML) | **Integrado** | Cada fila trae magnet con btih **base32** (y el `.torrent`), título, fansub, fecha, tamaño y pares. Una petición por consulta, sin fichas. Se filtran las filas de «Descarga Directa», que no tienen torrent. |
+
+- **Lo que la web no publica:** API, búsqueda por IMDb/TMDb, temporadas y resolución en la tabla. Titula en romaji («Kamonohashi Ron no Kindan Suiri»), así que el emparejamiento con el nombre de Cinemeta solo funciona cuando coinciden; se compara la cabecera del título token a token para no servir «Naruto Shippuuden» al pedir «Naruto».
+- **Packs:** el grueso del catálogo son packs con rango declarado («Episodio 1 al 26», «OVA 01 al 11»). Se aceptan solo si el rango contiene el episodio, la temporada declarada no lo contradice y el `.torrent` (lector bencode propio) tiene el archivo de ese capítulo; si no, la ficha se descarta en silencio en vez de ofrecer otro episodio.
+- **Comprobación:** la estructura de la tabla y los magnets se leyeron de la web servida el 10-12-2026 (1191 resultados para `naruto`, con magnet y pares). El dominio **no es alcanzable desde el entorno de trabajo** —el TLS se corta—, así que el contrato del `.torrent` y el de la búsqueda quedan pendientes de confirmar en el despliegue. También hay una definición mantenida de Prowlarr (`frozenlayer.yml`) que documenta la misma ruta y los selectores de la tabla.
+- **Derechos:** es un índice de fansubs con subtítulos en español. El addon solo devuelve magnets de trackers públicos; no aloja ni sube nada.
+
 ### Descartados en la prueba (servidores de streaming)
 
 - **UnLimPlay**: muestra prerroll ("Anuncio 1 de 1") a pesar de anunciar "sin publicidad".
