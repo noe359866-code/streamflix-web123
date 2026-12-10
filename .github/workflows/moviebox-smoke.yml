@@ -1,0 +1,29 @@
+name: MovieBox playback smoke
+on:
+  push:
+    paths: ['.github/workflows/moviebox-smoke.yml', 'scripts/moviebox-smoke.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Start pinned MovieBox API and check playback
+        run: |
+          upstream="$RUNNER_TEMP/moviebox"
+          mkdir -p "$upstream"
+          curl -fsSL https://codeload.github.com/solo12345689/moviebox-internal-api/tar.gz/d4dbdd45cd307f20d9000394ef5d5ca649519a37 | tar -xz --strip-components=1 -C "$upstream"
+          python -m venv "$RUNNER_TEMP/moviebox-venv"
+          py="$RUNNER_TEMP/moviebox-venv/bin/python"
+          "$py" -m pip install -q -r "$upstream/requirements.txt"
+          (
+            cd "$upstream"
+            exec "$py" -m uvicorn moviebox_api_server:app --host 127.0.0.1 --port 8000
+          ) > "$RUNNER_TEMP/moviebox.log" 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          "$py" scripts/moviebox-smoke.py
