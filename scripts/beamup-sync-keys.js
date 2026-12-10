@@ -63,7 +63,9 @@ if (!key) {
 const dir = path.join(tmpdir(), `beamup-control-${process.pid}`);
 mkdirSync(dir, { recursive: true, mode: 0o700 });
 const keyPath = path.join(dir, 'control');
-writeFileSync(keyPath, key, { mode: 0o600 });
+// beamup-cli's embedded PEM has no final newline. OpenSSH's libcrypto rejects
+// that otherwise-valid OpenSSH private key unless the file ends in `\n`.
+writeFileSync(keyPath, key.endsWith('\n') ? key : `${key}\n`, { mode: 0o600 });
 
 const sshOptions = [
   '-T',
