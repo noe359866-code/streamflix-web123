@@ -192,3 +192,25 @@ test('las rutas dinámicas responden igual desde el servidor que desde una funci
   assert.equal(handledNode, true);
   assert.equal(nodeRes.status, 200);
 });
+
+test('Beamup no publica el nombre corto del contenedor como host del logo', async () => {
+  const { resolveRequestUrl } = await import('../addon/http.js');
+  const internal = '7e2a912be9c9-torrent-pro';
+  const external = `${internal}.baby-beamup.club`;
+  const cases = [
+    { host: external, 'x-forwarded-host': internal },
+    { host: internal, 'x-forwarded-host': external },
+    { host: internal },
+    { host: '127.0.0.1:5000', 'x-forwarded-host': `${internal}:5000` },
+    { host: `${internal}:5000`, 'x-forwarded-host': `${internal}, proxy` }
+  ];
+  for (const headers of cases) {
+    const url = resolveRequestUrl({ url: '/manifest.json', headers: { ...headers, 'x-forwarded-proto': 'https' } });
+    assert.equal(url.origin, `https://${external}`);
+  }
+  // Un dominio personalizado público debe ganar al nombre interno de Beamup.
+  assert.equal(resolveRequestUrl({ url: '/', headers: { host: 'addon.example.com', 'x-forwarded-host': internal } }).host, 'addon.example.com');
+  // No convertir nombres de contenedor ajenos a Beamup en dominios de Beamup.
+  assert.equal(resolveRequestUrl({ url: '/', headers: { host: 'my-container' } }).host, 'my-container');
+  assert.doesNotThrow(() => resolveRequestUrl({ url: '/', headers: { host: 'example.org:99999' } }));
+});

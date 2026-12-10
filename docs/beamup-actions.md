@@ -123,3 +123,20 @@ Dokku y no en GitHub. Los catálogos de Nuvio no requieren credenciales.
 - La clave de control de Beamup sólo permite `sync-github-keys` (está restringida
   a ese comando en el `authorized_keys` del servidor) y además necesita que la
   cuenta tenga claves públicas en GitHub: no sirve para entrar como otra persona.
+
+### El directorio rechaza `manifest.logo` con «invalid url»
+
+Un proxy de Beamup puede enviar el nombre corto del contenedor
+`<hash>-<proyecto>` en `Host` o `X-Forwarded-Host`. No es un dominio público:
+`https://<hash>-<proyecto>/images/torrent-pro-icon.png` no sirve para publicar
+el addon en un directorio externo. El servidor prefiere ahora el host completo
+si está disponible y, cuando sólo recibe el nombre interno con el formato
+específico de Beamup (12 dígitos hexadecimales y proyecto), reconstruye
+`<hash>-<proyecto>.baby-beamup.club`. No añade ese sufijo a contenedores arbitrarios.
+
+Después de desplegar, comprueba el campo `logo` en **el mismo enlace** que
+rechazaba el directorio. Beamup puede conservar el manifiesto anterior en su
+caché de borde durante 2 h; fusionar el código no actualiza por sí solo una
+respuesta cacheada. La comprobación `beamup-check.js` rechaza ahora también
+URLs HTTPS que sólo contienen un nombre corto, algo que el linter de Stremio
+incluido como dependencia no verifica.

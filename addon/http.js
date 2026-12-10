@@ -161,7 +161,23 @@ function publicHost(req) {
     const hostname = value.replace(/^\[/, '').replace(/\](?::\d+)?$/, '').replace(/:\d+$/, '').toLowerCase();
     return hostname && !['localhost', '127.0.0.1', '0.0.0.0', '::1'].includes(hostname);
   };
-  return candidates.find(publicName) || candidates[0] || 'localhost';
+  // Un nombre corto de contenedor no es un dominio público, aunque no sea
+  // localhost. Algunos proxies Beamup lo envían en X-Forwarded-Host y dejan
+  // el dominio completo en Host: preferir siempre el nombre cualificado.
+  const publicCandidates = candidates.filter(publicName);
+  const qualified = publicCandidates.find(value => {
+    try {
+      const hostname = new URL(`http://${value}`).hostname;
+      return hostname.includes('.') || hostname.startsWith('[');
+    } catch { return false; }
+  });
+  if (qualified) return qualified;
+  // Beamup también puede entregar SOLO el nombre interno <hash>-<proyecto>.
+  // Su dominio público sigue la convención documentada del servicio. No
+  // añadir el sufijo a nombres cortos arbitrarios de otros alojamientos.
+  const beamup = publicCandidates.find(value => /^[a-f0-9]{12}-[a-z0-9]+(?:-[a-z0-9]+)*(?::\d{1,5})?$/i.test(value));
+  if (beamup) return `${beamup.replace(/:\d+$/, '').toLowerCase()}.baby-beamup.club`;
+  return publicCandidates[0] || candidates[0] || 'localhost';
 }
 
 export function resolveRequestUrl(req) {
