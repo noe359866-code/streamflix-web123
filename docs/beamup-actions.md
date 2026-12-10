@@ -96,6 +96,7 @@ Dokku y no en GitHub. Los catálogos de Nuvio no requieren credenciales.
 
 | Síntoma | Causa y arreglo |
 | --- | --- |
+| `ERR_MODULE_NOT_FOUND: Cannot find package 'undici'` en `/home/runner/work/.../addon/compat.js` | Faltan dependencias en el runner de Actions, no necesariamente en Beamup. El workflow debe ejecutar `actions/setup-node` y `npm ci` antes de importar el addon; `npm install -g beamup-cli` no las instala. Usa el workflow corregido con **Run workflow** sobre el commit actualizado; **Re-run jobs** de un run antiguo conserva el workflow antiguo. En local, ejecuta `npm ci --ignore-scripts` antes de comprobar el addon. |
 | `Missing secret BEAMUP_GH_TOKEN` | Falta el paso 2 de arriba. |
 | `403` al registrar la clave | El token no tiene `admin:public_key` (clásico) o no es *fine-grained* con **Git SSH keys → Read and write**. Crea otro. |
 | `404` o `Resource not accessible` con token fine-grained | Suele ser el *Resource owner*: un token de organización no puede tocar las claves SSH de tu cuenta; el dueño debe ser **tu usuario**. |

@@ -1,3 +1,4 @@
+import { objectRows } from './provider-support.js';
 import { isLiveFetcher } from './compat.js';
 import { fetchUpstream } from './request.js';
 import { createRequestGate, normalize, urlWith } from './common.js';
@@ -32,7 +33,7 @@ async function locLookup(fetcher, meta) {
     q: `${meta.name} date:${meta.year}`, fo: 'json', c: '20', sp: '1', at: 'item'
   });
   const data = await json(fetcher, url);
-  const records = Array.isArray(data?.results) ? data.results : [];
+  const records = objectRows(data?.results);
   return records.filter(record => matchingTitle(record.title, meta.name) && yearOf(record.date || record.created_published) === String(meta.year))
     .filter(explicitPublicDomain)
     .flatMap(record => {
