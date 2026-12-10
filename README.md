@@ -65,6 +65,26 @@ elegir runtime ni imagen, sólo tener `package.json`, `Procfile` y no poner un
 `Dockerfile` en la raíz. Al terminar, Beamup valida el manifiesto desplegado y
 rechaza el push si no es un addon válido.
 
+### Desde GitHub, pegando sólo un token
+
+`.github/workflows/beamup-deploy.yml` despliega sin terminal y sin claves SSH
+manuales: el runner crea una clave efímera, la registra en tu cuenta de GitHub
+(Beamup autoriza leyendo `https://github.com/<usuario>.keys`), empuja el commit,
+verifica el addon y **borra la clave** al terminar.
+
+1. Crea un token clásico de GitHub con el único scope **`admin:public_key`**
+   (Settings → Developer settings → Tokens (classic)). Cópialo una sola vez.
+2. En el repo: **Settings → Secrets and variables → Actions → New repository
+   secret**, nombre `BEAMUP_GH_TOKEN`, valor el token.
+3. Abre la pestaña **Actions → Desplegar en Beamup → Run workflow**.
+
+El resumen del job te da la URL del addon y el enlace `/configure` para
+instalarlo en Stremio. También se ejecuta en cada push a `main` (ignorando
+documentación, pruebas y audio). Detalle, variables opcionales y qué hacer si un
+job se cancela a medias en [docs/beamup-actions.md](docs/beamup-actions.md).
+
+### Desde tu terminal
+
 ```bash
 npm install -g beamup-cli        # host: a.baby-beamup.club
 node scripts/beamup-check.js     # comprobaciones locales antes de gastar un despliegue
@@ -81,9 +101,11 @@ beamup deploy                    # https://<hash-de-tu-usuario>-torrent-pro.baby
 - El límite por IP necesita saber el rango interno del proxy
   (`TRUSTED_PROXY_CIDRS`); sin él funciona como límite casi global.
 
-`node scripts/beamup-check.js https://TU-URL` comprueba además el manifiesto en
-vivo, su caché y el linter que usa Beamup. Detalle completo en
-[docs/deploy.md](docs/deploy.md).
+`node scripts/beamup-check.js` sin argumentos calcula la URL de tu cuenta y
+comprueba el manifiesto en vivo, su caché y el linter que usa Beamup (antes del
+primer despliegue avisa de que la app aún no existe). Detalle completo en
+[docs/deploy.md](docs/deploy.md); el despliegue automático, con resolución de
+problemas y notas de seguridad, en [docs/beamup-actions.md](docs/beamup-actions.md).
 
 ## Despliegue en Vercel
 
@@ -193,11 +215,15 @@ vercel.json           Despliegue en Vercel (CDN estático + rewrites + headers)
 netlify/
   functions/api.js    Adaptador de Netlify Functions sobre api/index.js
 beamup.json           Proyecto fijado para Beamup (host de referencia del backend)
+.github/workflows/beamup-deploy.yml
+                      Despliegue en Beamup desde GitHub con un token (clave SSH efímera)
 render.yaml, railway.json, koyeb.yaml, netlify.toml, Procfile, app.json
                       Configuraciones listas para el plan free de cada host (ver docs/deploy.md)
 deploy/fly/
   Dockerfile, fly.toml  Imagen y config de Fly.io; fuera de la raíz a propósito (Beamup/Dokku)
-scripts/beamup-check.js Verificación previa al despliegue en Beamup
+scripts/
+  beamup-check.js     Verificación previa/posterior al despliegue (buildpack, manifiesto, linter)
+  beamup-deploy.js    Registro y revocación de la clave SSH efímera del workflow
 server.js             Servidor HTTP sin framework (SPA, addon Stremio y proxy Cinemeta)
 ```
 
@@ -335,7 +361,7 @@ Indexan películas, series y anime doblados en castellano y latino (incluidos re
 
 Los filtros de idioma y calidad afectan a los torrents; el audio y la calidad de los MP4 de Internet Archive no se analizan. El idioma se infiere de etiquetas del release: español latino (Latino/LATAM/ES-LA), castellano (Castellano/ES-ES), español genérico, inglés (English/ENG), francés (FR/FRA), portugués de Portugal o genérico (PT/PT-PT), portugués brasileño (PT-BR/Brazilian), alemán (DE/GER), italiano (IT/ITA), japonés (JP/JPN), coreano (KO/KOR), ruso (RU/RUS) y chino (ZH/ZHO/Mandarin). Desde la 1.7.0 el config cubre además **31 idiomas de audio**: a los anteriores se suman turco (TR), árabe (AR), polaco (PL), húngaro (HU), tailandés (TH), neerlandés (NL), sueco (SV), danés (DA), noruego (NO/NB), finlandés (FI), griego (EL), hebreo (HE), ucraniano (UK), rumano (RO), checo (CS) y tamil (TA/TAM) e hindi (HI/HIN), cada uno con su casilla en `/configure`, su insignia en los resultados y su validación en el servidor. Se reconoce por nombre completo o por código entre corchetes (p. ej. `[Turco]`, `Arabic audio`, `[PL]`, `Tamil audio`, `[TA]`, `Hindi audio` o `[HI]`) y, como en el resto, una mención de subtítulos (`Turco subtitles`, `subs in Hebrew`, `Tamil subtitles`, `Hindi subtitles`) **no** cuenta como idioma de audio. Reinstala el addon en Stremio tras cambiar ajustes.
 
-`npm test` ejecuta las pruebas unitarias y de extremo a extremo con respuestas simuladas (incluidos bencode/`fileIdx`, AKA de IMDb, MejorTorrent, DivxTotal, validación SSRF, Nyaa, TokyoTosho, Tsukihime, Torznab, Internet Archive, rate limiting/monitorización/auditoría, servicios debrid y la UI `/configure` con jsdom). `node scripts/http-smoke.js` comprueba las rutas HTTP, el manifiesto y que `/configure` no expone proveedores de torrents (los servicios debrid de la cuenta del usuario sí se muestran, con su clave solo dentro del enlace generado). GitHub Actions ejecuta las pruebas unitarias y la comprobación HTTP.
+`npm test` ejecuta las pruebas unitarias y de extremo a extremo con respuestas simuladas (incluidos bencode/`fileIdx`, AKA de IMDb, MejorTorrent, DivxTotal, validación SSRF, Nyaa, TokyoTosho, Tsukihime, Torznab, Internet Archive, rate limiting/monitorización/auditoría, servicios debrid y la UI `/configure` con jsdom). `node scripts/http-smoke.js` comprueba las rutas HTTP, el manifiesto y que `/configure` no expone proveedores de torrents (los servicios debrid de la cuenta del usuario sí se muestran, con su clave solo dentro del enlace generado). GitHub Actions ejecuta las pruebas unitarias y la comprobación HTTP en Node 18, 20 y 22 (`test.yml`), y el despliegue en Beamup (`beamup-deploy.yml`, sólo con el secreto `BEAMUP_GH_TOKEN`). `node scripts/beamup-check.js` reproduce en local las condiciones que exige Beamup antes y después de desplegar.
 
 Los torrents pueden exponer tu dirección IP a otros participantes del enjambre. Si una fuente falla, las demás siguen resolviéndose de forma independiente.
 

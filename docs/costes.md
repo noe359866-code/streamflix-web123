@@ -73,7 +73,7 @@ cada una con esas cifras:
 | **Render free** | 750 h-instancia/mes (~31 días) | **Ilimitadas** mientras la instancia esté despierta; se suspende el mes si se consumen |
 | **Netlify free** | 125.000 invocaciones/mes | ~**125.000** peticiones/mes (y 10 s por función) |
 | **Koyeb / Fly free** | se duermen por inactividad | sin cuota de peticiones; la instancia se apaga sola |
-| **Beamup** | 1,2 CPU / 1 GB por app y 20 apps por cuenta | sin cuota de peticiones ni suspensión; el nginx cachea 2 h en el borde |
+| **Beamup** | 1,2 CPU / 1 GB por app y 20 apps por cuenta | sin cuota de peticiones ni suspensión; el nginx cachea 2 h en el borde y el despliegue desde GitHub Actions no cuesta nada |
 | **Upstash free** | 500.000 comandos/mes | ~**500.000** lecturas de la meta de Ko-fi, no depende de las peticiones |
 
 La conclusión incómoda: **en Vercel la memoria provisionada, no la CPU, es lo

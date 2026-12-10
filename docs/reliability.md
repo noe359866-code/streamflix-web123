@@ -58,6 +58,26 @@ Antes de añadir funciones o fuentes, comprobar:
 
 Los filtros y etiquetas de audio emplean la misma detección, excluyen el título de la obra y procesan por separado el nombre y el campo de idioma del proveedor. Un bloque identificado solo como subtítulos no se considera audio. AniRena, ACG.RIP, AcgnX y AnimeGarden no infieren idiomas por ser anime ni por etiquetas de subtítulos: sin audio declarado se usa `unknown`. Los títulos y metadatos siguen siendo heurísticos y algunos proveedores pueden etiquetar mal o ambiguamente; no se inspeccionan las pistas reales y `unknown` puede ocultarse si el usuario no lo selecciona.
 
+## Despliegue y rollback — 10 de diciembre de 2026
+
+- **Comprobado en seco**: `node scripts/beamup-check.js` valida las condiciones
+  de Beamup (buildpack sin `Dockerfile` en la raíz, `Procfile`, `PORT` y
+  `0.0.0.0`) y, con URL, el manifiesto en vivo, su cacheabilidad en el nginx de
+  2 h, el logo absoluto HTTPS y `stremio-addon-linter`. Es el mismo script que
+  ejecuta el workflow.
+- **No comprobado**: un despliegue real en `baby-beamup.club` desde esta
+  sesión (requiere un token de la cuenta; ver `docs/beamup-actions.md`), ni el
+  comportamiento del proxy con `TRUSTED_PROXY_CIDRS`, porque el rango interno
+  del proxy de Beamup sólo se conoce desde dentro.
+- **Rollback**: Beamup publica siempre `master`. Para volver a un commit
+  anterior, `git push --force beamup <commit>:master` (o *Re-run* de un run
+  verde del workflow, que reutiliza el mismo comando). El nginx puede seguir
+  sirviendo la respuesta anterior hasta 2 h.
+- **Ventana de caché**: el nginx guarda `200/302` durante 2 h **ignorando
+  `Cache-Control`**. Un manifiesto degradado (sin TMDb) cacheado en ese momento
+  se sirve así hasta 2 h; los `503` no se cachean, así que el linter de Beamup
+  puede recuperarse.
+
 ## Rate limiting, monitorización y auditoría externa
 
 - El límite de entrada ya no es un único contador 80/10s por proceso: hay límites por categoría (`stream` 30/min, catálogo 120/min, global 240/min, métricas 30/min, estáticos locales 600/min) con ventana deslizante, agrupación IPv6 por `/64`, `Retry-After` calculado y cabeceras `RateLimit-*`. `/health` queda exento para el sondeo externo.

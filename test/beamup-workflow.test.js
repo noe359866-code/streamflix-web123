@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = file => readFile(path.join(ROOT, file), 'utf8');
+
+test('el workflow de Beamup se dispara a mano y no despliega con un token vacío', async () => {
+  const workflow = await read('.github/workflows/beamup-deploy.yml');
+  // Sin `workflow_dispatch` no habría forma de lanzarlo desde la web.
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.match(workflow, /push:\s*\n\s*branches: \[main\]/);
+  // El token se pasa sólo por el entorno del job: interpolarlo en un `run:`
+  // lo escribiría en los logs y permitiría comandos desde un fork.
+  const secretUses = workflow.match(/secrets\.BEAMUP_GH_TOKEN/g) || [];
+  assert.equal(secretUses.length, 1, 'el token debe aparecer una única vez, en el env del job');
+  assert.match(workflow, /^\s{6}GH_TOKEN: \$\{\{ secrets\.BEAMUP_GH_TOKEN \}\}$/m);
+  assert.doesNotMatch(workflow, /run:[^\n]*\$\{\{\s*secrets\./);
+  // La clave efímera se revoca pase lo que pase y el aviso de secreto ausente aborta.
+  assert.match(workflow, /Revocar la clave SSH efímera\s*\n\s*if: always\(\)/);
+  assert.match(workflow, /Falta el secreto BEAMUP_GH_TOKEN/);
+  // Se valida el addon desplegado con el mismo script que en local, y en modo
+  // estricto: después del push la app debe existir (antes del primero no).
+  assert.match(workflow, /node scripts\/beamup-check\.js --strict "\$URL"/);
+});
+
+test('scripts/beamup-deploy.js calcula el hash y el dominio como Beamup', async () => {
+  const script = await read('scripts/beamup-deploy.js');
+  // Hash del espacio de nombres: SHA-256 de "usuario\n" en minúsculas, 12 caracteres.
+  const hash = spawnSync(process.execPath, ['-e', `
+    import('node:crypto').then(({ createHash }) => {
+      process.stdout.write(createHash('sha256').update('noe359866-code\\n').digest('hex').slice(0, 12));
+    });
+  `], { encoding: 'utf8' });
+  assert.equal(hash.stdout, '7e2a912be9c9');
+  assert.match(script, /createHash\('sha256'\)\.update\(`\$\{String\(user\)\.toLowerCase\(\)\}\\n`\)/);
+  // El remoto de Dokku y la URL pública usan ese hash.
+  assert.match(script, /dokku@\$\{HOST\}:\$\{beamupHash\(user\)\}\/\$\{project\}/);
+  assert.match(script, /https:\/\/\$\{beamupHash\(user\)\}-\$\{project\}\.\$\{appDomain\(HOST\)\}/);
+  // Sin token no se intenta nada.
+  assert.match(script, /Falta el token/);
+  // La URL puede ir después de una opción, y `--strict` cambia el exit code.
+  const check = await read('scripts/beamup-check.js');
+  assert.match(check, /process\.argv\.slice\(2\)\.find\(arg => !arg\.startsWith\('--'\)\)/);
+  assert.match(check, /process\.argv\.includes\('--strict'\)/);
+  // Los modos son explícitos.
+  assert.match(script, /MODE === 'register'/);
+  assert.match(script, /MODE === 'revoke'/);
+});

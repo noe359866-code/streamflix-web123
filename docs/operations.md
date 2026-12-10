@@ -207,6 +207,7 @@ así que no se configura en el servidor (a diferencia de `TORZNAB_URL`).
 | `AUDIT_LOG=off` | Silencia los eventos de auditoría |
 | `REQUEST_BUDGET_MS` | Tope de tiempo por petición (1000–120000, defecto 24000). En hosts con funciones de 10 s (Netlify Free) ponlo en 9000 para responder 503 en vez de que la plataforma corte |
 | `CLIENT_IP_HEADER` | Cabecera con la IP real que escribe la plataforma (`fly-client-ip` en Fly.io). Sin ella solo cuenta el socket y `X-Forwarded-For` de `TRUSTED_PROXY_CIDRS` |
+| `BEAMUP_GH_TOKEN` | **Sólo CI**: secreto del repositorio que usa `.github/workflows/beamup-deploy.yml` para registrar y revocar la clave SSH efímera del despliegue. Nunca se pasa al proceso de la app |
 
 Siguen pendientes, y este cambio no los resuelve: configurar el Redis real
 en producción y medir con carga multiinstancia en staging, agregar las
