@@ -50,6 +50,10 @@ jobs:
       BEAMUP_URL: ${{ inputs.url || vars.BEAMUP_URL }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          # Dokku rechaza los pushes desde clones shallow ("shallow update not allowed").
+          # El deploy remoto necesita el historial completo para actualizar master.
+          fetch-depth: 0
 
       - name: Comprobar el token y preparar la clave SSH
         if: env.GH_TOKEN != ''
@@ -96,7 +100,7 @@ jobs:
           # -f porque Beamup espera `HEAD:master` y el runner hace checkout
           # desacoplado (y porque el registro remoto es de despliegue, no de historial).
           if ! git push --force beamup "HEAD:master"; then
-            echo "::error::Beamup rechazó el push. Si el error es 'Permission denied (publickey)', la clave no llegó a su authorized_keys: Beamup sólo la acepta tras ejecutar sync-github-keys con la clave de control de beamup-cli (paso anterior). Si el nombre de la app es inválido, revisa beamup.json."
+            echo "::error::Beamup rechazó el push. Lee el stderr de git push inmediatamente anterior: puede ser autorización SSH, un hook/build del servidor o 'shallow update not allowed' (el checkout del workflow debe tener fetch-depth: 0)."
             exit 1
           fi
           echo "pushed=true" >> "$GITHUB_OUTPUT"
