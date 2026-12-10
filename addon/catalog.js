@@ -1,8 +1,7 @@
 import { runtimeFetch } from './compat.js';
 import { fetchUpstream } from './request.js';
-// Catálogo del addon. Los catálogos «de plataforma» dependen de TMDb (TMDB_API_KEY), y
-// CinemaMeta publica listas públicas sin clave con las
-// mismas fichas IMDb que ya consumimos para los streams, y se usan como base siempre disponible.
+// Catálogos base de Cinemeta: son públicos y no requieren clave. Los catálogos
+// externos de Nuvio se descubren y se reenvían desde nuvio-catalogs.js.
 const CINEMETA_BASE = 'https://v3-cinemeta.strem.io';
 const CACHE_TTL = 10 * 60_000;
 const cache = new Map();

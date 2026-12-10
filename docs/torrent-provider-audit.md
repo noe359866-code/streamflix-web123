@@ -2,7 +2,7 @@
 
 **Fecha de la revisión original:** 8 de diciembre de 2026; **revisado el 10 de diciembre de 2026** con el árbol actual: **43 adaptadores torrent predeterminados** y Torznab opcional, más cuatro fuentes que no son indexadores torrent (Archive, LOC, NASA y Europeana), 47 en total. Las fichas por fuente son las de la revisión original; sólo se actualizaron el alcance y las cifras.
 
-> Nota de vigencia: el 9 de diciembre de 2026 se añadió el adaptador **AcgnX** (43.º), cuyo contrato se incluye en la tabla. El rate limiting de entrada distribuido opcional (Redis REST) y los servicios debrid de la cuenta del usuario son posteriores y tienen su propio documento ([operations.md](operations.md), [debrid.md](debrid.md)). Las cifras de pruebas de este informe son las de su fecha (269); **la suite actual tiene 341 pruebas y el resultado vigente está en [reliability.md](reliability.md)**.
+> Nota de vigencia: el 9 de diciembre de 2026 se añadió el adaptador **AcgnX** (43.º), cuyo contrato se incluye en la tabla. El rate limiting de entrada distribuido opcional (Redis REST) y los servicios debrid de la cuenta del usuario son posteriores y tienen su propio documento ([operations.md](operations.md), [debrid.md](debrid.md)). Las cifras de pruebas de este informe son las de su fecha (269); **la suite actual tiene 349 pruebas y el resultado vigente está en [reliability.md](reliability.md)**.
 
 ## Veredicto
 
@@ -68,7 +68,7 @@ Todas las filas siguientes tienen una comprobación controlada de ruta/método/p
 | TheRARBG | `GET /api/torznab` y, para series, `/stremio/stream/series/…json` | Mirrors; preserva resultados parciales y valida identidad/episodio. |
 | YourBittorrent | `GET yourbittorrent.com/api/search.json` | `q`, categoría movies/television, sort=seeds, order=desc, limit=50. |
 | TorrentFunk | `GET www.torrentfunk.com/api/search.json` | Mismo contrato JSON; rechaza estructura ausente. |
-| Youplex | `GET youplex.cc/api/torrents` | Título/año, movies/tv; temporada y `ep`/`episode` para compatibilidad. |
+| Youplex | `GET youplex.cc/api/torrents` | Título/año, movies/tv; temporada y `ep`/`episode` para compatibilidad. Exige `torrents` como array y rechaza `success: false`. |
 | Nyaa | `GET /?page=rss&q=…`; fallback HTML | Categorías permitidas, hashes RSS/HTML, cooldown de mirrors. |
 | nekoBT | `GET nekobt.to/api/torznab/api` | TVDb/TMDb cuando existen; búsqueda textual como alternativa. |
 | AnimeTosho | `GET feed.animetosho.net/json?q=…` | Exige array; descarta resultados sin hash válido. |
@@ -112,9 +112,10 @@ Todas las filas siguientes tienen una comprobación controlada de ruta/método/p
 
 ## Validación final realizada
 
+- Cruce estático del registro: los 47 proveedores por defecto de `addon/config.js` se corresponden con los 43 adaptadores torrent más Archive/LOC/NASA/Europeana, que se despachan por separado en `addon/index.js`; Torznab es opcional y su handler está registrado en `addon/sources.js`. No hay IDs predeterminados sin ruta de despacho ni adaptadores torrent extra fuera de la configuración. La lista explícita de proveedores del test de orquestación cubre los 47 IDs.
 - Instalación limpia con `npm ci --ignore-scripts --no-audit --no-fund`.
-- **269/269 pruebas aprobadas** en la fecha del informe. En la revisión del 10 de diciembre de 2026, **341/341 pruebas aprobadas** (la suite creció con debrid, rate limiting distribuido, AcgnX y los chequeos de despliegue).
-- HTTP smoke aprobado: rutas, configuración, manifiesto, validación y CORS, con upstreams simulados.
+- **269/269 pruebas aprobadas** en la fecha del informe. En la revisión del 10 de diciembre de 2026, **349/349 pruebas aprobadas**. La ejecución actual fue `npm ci && npm test && node scripts/http-smoke.js`: instalación limpia, suite completa aprobada y smoke HTTP correcto.
+- HTTP smoke: rutas, configuración sin selector de proveedores, manifiesto, validación y CORS; usa upstreams simulados y no consulta los sitios de los proveedores.
 - `git diff --check` y comprobaciones de sintaxis de los módulos: correctos. Sin avisos de listeners o rechazos no manejados en la ejecución final.
 - Transporte nativo y dispatcher comprobados con un GET a `api.github.com`: HTTP 200. En este sandbox fue necesario usar la CA del sistema (`node --use-system-ca`) para validar su cadena TLS; no se desactivó TLS ni se alteró su validación en el proyecto.
 - **Cero fuentes torrent contactadas en vivo**. No se ejecutó el script opt-in. Ni la prueba HTTPS anterior ni los mocks acreditan disponibilidad de los proveedores, reproducción o capacidad bajo carga.

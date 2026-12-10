@@ -81,7 +81,7 @@ cabeceras del origen. Consecuencias sobre lo que ya hace la app:
   cachean 2 h en el borde aunque la app diga `no-store`. Una instancia fría
   que responda `503` al linter **no** se cachea (`proxy_cache` sólo guarda
   200/302), así que el linter de Beamup sí puede recuperarse.
-- Un manifiesto servido por error de TMDb (`no-store`) quedaría congelado 2 h.
+- Un manifiesto servido tras fallar la consulta al manifiesto externo de Nuvio (`no-store`) podría quedar congelado 2 h.
   `node scripts/beamup-check.js https://TU-URL` lo detecta antes de publicar.
 - Con debrid configurado, las respuestas de `stream` llevan `no-store` porque
   contienen URLs firmadas: en Beamup el borde las guardaría 2 h para **esa
@@ -185,7 +185,7 @@ beamup config                    # host: a.baby-beamup.club  + tu usuario de Git
 node scripts/beamup-check.js     # comprobación local: buildpack, Procfile, PORT
 beamup deploy                    # primer despliegue y cada actualización
 beamup logs                      # logs del proceso
-beamup secrets TMDB_API_KEY ...  # opcionales, uno por variable
+beamup secrets NOMBRE valor       # configura secretos opcionales de la app
 ```
 
 - `beamup.json` ya fija `projectName: "torrent-pro"`. La URL resultante es
@@ -269,7 +269,6 @@ memoria.
 | `REQUEST_BUDGET_MS` | Tope de tiempo por petición (1000–120000, defecto 24000). Bájalo en hosts con funciones de 10 s |
 | `CLIENT_IP_HEADER` | Cabecera de IP real del proxy de la plataforma (`fly-client-ip`) |
 | `TRUSTED_PROXY_CIDRS` | Redes de proxies propios cuyo `X-Forwarded-For` se acepta (el rango interno del proxy de Beamup, si lo conoces) |
-| `TMDB_API_KEY` / `TMDB_READ_ACCESS_TOKEN` | Catálogos de plataformas |
 | `KOFI_VERIFICATION_TOKEN`, `KOFI_GOAL_ENABLED=1` | Progreso de donaciones |
 | `METRICS_TOKEN` | Habilita `/api/metrics` |
 | `AUDIT_IP_SALT`, `AUDIT_LOG=off` | Auditoría |

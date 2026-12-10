@@ -11,7 +11,7 @@ todo lo demás es backend del addon.
 | --- | --- |
 | `public/index.html` + `js/vercel-status.js` + `js/kofi-goal.js` | Contador de horas en línea (lee `/api/status` una vez y cuenta en el cliente) y barra de la meta de Ko-fi (lee `/api/kofi/goal` al cargar, al volver a la pestaña y cada 5 min) |
 | `public/donation.html` + `js/donation.js` | Página `/donation`: estado de la meta, nota de transparencia y enlace a Ko-fi |
-| `public/addon.html` + `js/config-*.js` | Configurador `/configure`: plataforma de destino, región, idiomas de audio, calidad, orden, límite, estilo y debrid. Genera el token base64url del enlace de instalación |
+| `public/addon.html` + `js/config-*.js` | Configurador `/configure`: plataforma de destino, región para el idioma del aviso de apoyo, idiomas de audio, calidad, orden, límite, estilo y debrid. Genera el token base64url del enlace de instalación |
 | `js/config-theme.js` | Temas visuales del configurador; **nunca** entra en el token |
 | `js/config-i18n.js` | Textos en español, inglés, portugués y francés |
 | `js/config-platform.js` | Instrucciones de instalación por app (Stremio, AIOStreams, Nuvio, SkyStream, WuPlay) y vista previa de la ficha del addon |
@@ -36,7 +36,7 @@ las pruebas; los parsers exportados siguen disponibles desde esa ruta.
 | --- | --- |
 | `http.js` | Rutas y validación: manifiesto, `stream`, `catalog`, proxy Cinemeta, `/api/platforms`, `/api/bot/*`, `/api/kofi/*`, `/api/metrics`, `/api/status`, `/health`; cabeceras de caché y CORS |
 | `config.js` | Manifiesto, valores predeterminados y validación del token (incluido el bloque `debrid`) |
-| `catalog.js` / `platforms.js` | Catálogos Cinemeta del addon (caché 10 min) y catálogos por plataforma/país vía TMDb (15 min) |
+| `catalog.js` / `nuvio-catalogs.js` | Listas base de Cinemeta y descubrimiento/reenvío con caché acotada de los catálogos anunciados por Nuvio |
 | `sources.js` | Registro de adaptadores, consultas concurrentes con plazos y mejora debrid posterior |
 | `stream-results.js` | Filtrado por idioma/calidad, orden, deduplicación y límite |
 | `common.js` | Normalización de títulos, magnets/trackers, `matches` y utilidades |

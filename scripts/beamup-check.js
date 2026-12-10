@@ -70,8 +70,8 @@ if (/^[a-z0-9-]+$/.test(slug)) ok(`beamup.json fija el proyecto "${slug}"`);
 else fail('beamup.json.projectName sólo admite minúsculas, dígitos y guiones');
 
 // nginx de Beamup cachea 200/302 durante 2 h sin mirar `Cache-Control`.
-// Un manifiesto con `no-store` (por ejemplo, por un fallo de TMDb) quedaría
-// congelado ese tiempo en el borde; conviene no desplegar mientras ocurra.
+// El endpoint manifiesto usa `no-store` si falla Nuvio al cargar el listado
+// de catálogos; esa respuesta degradada quedaría congelada en el borde.
 /** Hash del espacio de nombres que usa Beamup: sha256(usuario + "\n")[:12]. */
 const beamupHash = user => createHash('sha256').update(`${String(user).toLowerCase()}\n`).digest('hex').slice(0, 12);
 
@@ -108,8 +108,8 @@ if (!target) {
       else fail('la respuesta no parece un manifiesto de Stremio');
       const cacheable = !/no-store/.test(cacheControl);
       if (cacheable) ok(`el manifiesto se puede cachear en Beamup ("${cacheControl || 'sin cabecera'}")`);
-      else if (localOrigin) warn(`en local el manifiesto llega con "${cacheControl}" (falta TMDb); en producción debe ser cacheable`);
-      else fail(`el manifiesto llega con "${cacheControl}": Beamup lo cachearía 2 h igualmente; revisa TMDb/Ko-fi antes de fijar la URL`);
+      else if (localOrigin) warn(`en local el manifiesto llega con "${cacheControl}" (Nuvio no respondió o devolvió un formato inválido); en producción debe ser cacheable`);
+      else fail(`el manifiesto llega con "${cacheControl}": falló la consulta al manifiesto de Nuvio (error HTTP/red o respuesta inválida); Beamup lo cachearía 2 h igualmente. Comprueba https://catalog.nuvio.tv/manifest.json antes de fijar la URL`);
       const logo = String(manifest?.logo || '');
       if (/^https:/.test(logo)) ok(`logo absoluto y HTTPS: ${logo}`);
       else if (localOrigin && /^http:\/\/(?:127\.0\.0\.1|localhost)/.test(logo)) warn(`en local el logo es ${logo}; en Beamup será HTTPS con el dominio público`);
