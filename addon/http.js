@@ -165,7 +165,10 @@ function publicHost(req) {
 
 export function resolveRequestUrl(req) {
   const forwardedProtocol = firstHeader(req.headers?.['x-forwarded-proto']).toLowerCase();
-  const protocol = forwardedProtocol === 'https' ? 'https:' : 'http:';
+  // All production hosts for this addon are served publicly over HTTPS. Some
+  // Dokku/Beamup proxy paths omit X-Forwarded-Proto, which would otherwise
+  // publish an http:// logo URL in the Stremio manifest.
+  const protocol = process.env.NODE_ENV === 'production' || forwardedProtocol === 'https' ? 'https:' : 'http:';
   const rawHost = publicHost(req);
   let url;
   try {

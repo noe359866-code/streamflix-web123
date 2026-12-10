@@ -131,6 +131,16 @@ test('el host público del manifiesto ignora los hosts locales del proxy', async
   // Un proxy que no reescribe Host: se usa el público, no el interno.
   assert.equal(url({ host: 'streamflix.baby-beamup.club', 'x-forwarded-host': '127.0.0.1:8123', 'x-forwarded-proto': 'https' }).host,
     'streamflix.baby-beamup.club');
+  // Beamup puede omitir X-Forwarded-Proto: en producción el logo del manifest
+  // debe seguir siendo una URL HTTPS absoluta para el validador del catálogo.
+  const originalNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  try {
+    assert.equal(url({ host: 'streamflix.baby-beamup.club' }).origin, 'https://streamflix.baby-beamup.club');
+  } finally {
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = originalNodeEnv;
+  }
   // Host con caracteres de inyección: se descarta y no rompe la URL.
   assert.equal(url({ host: 'evil\"><script>' }).origin, 'http://localhost');
 });
