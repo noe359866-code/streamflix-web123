@@ -72,10 +72,14 @@ manuales: el runner crea una clave efímera, la registra en tu cuenta de GitHub,
 recuerda: Beamup no lee `github.com/<usuario>.keys` en cada conexión), empuja el
 commit, verifica el addon y **borra la clave** al terminar.
 
-1. Crea un token clásico de GitHub con el único scope **`admin:public_key`**
-   (Settings → Developer settings → Tokens (classic)). Cópialo una sola vez.
+1. Crea el token en GitHub: **fine-grained** (*Resource owner* = tu usuario,
+   *Repository access* = **Public repositories**, permiso de cuenta **Git SSH
+   keys → Read and write**) o **clásico** con el único scope
+   **`admin:public_key`**. Cópialo una sola vez.
 2. En el repo: **Settings → Secrets and variables → Actions → New repository
-   secret**, nombre `BEAMUP_GH_TOKEN`, valor el token.
+   secret**, nombre exacto `BEAMUP_GH_TOKEN` (en **Secrets**, no en
+   **Variables**), valor el token. Sólo ahí: el token no se guarda en ningún
+   archivo del repositorio.
 3. Abre la pestaña **Actions → Desplegar en Beamup → Run workflow**.
 
 El resumen del job te da la URL del addon y el enlace `/configure` para

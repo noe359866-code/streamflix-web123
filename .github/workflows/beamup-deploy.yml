@@ -8,8 +8,8 @@ name: Desplegar en Beamup
 # Configuración (una sola vez):
 #   Settings → Secrets and variables → Actions → New repository secret
 #     Nombre: BEAMUP_GH_TOKEN
-#     Valor:  token clásico con el scope "admin:public_key"
-#   (o un fine-grained token con permiso de escritura en "Git SSH keys")
+#     Valor:  fine-grained con "Git SSH keys → Read and write" (Resource owner:
+#             tu usuario) o clásico con el scope "admin:public_key"
 #
 # Opcionales en la pestaña Variables:
 #   BEAMUP_URL            URL pública ya conocida, si no querer calcularla
@@ -59,7 +59,7 @@ jobs:
       - name: Avisar si falta el secreto
         if: env.GH_TOKEN == ''
         run: |
-          echo "::error::Falta el secreto BEAMUP_GH_TOKEN. Añádelo en Settings → Secrets and variables → Actions (token clásico con scope admin:public_key)."
+          echo "::error::Falta el secreto BEAMUP_GH_TOKEN. Añádelo en Settings → Secrets and variables → Actions → New repository secret (en Secrets, no en Variables). Sirve un PAT fine-grained con Git SSH keys: Read and write, o uno clásico con admin:public_key."
           exit 1
 
       # Beamup no consulta GitHub en cada conexión: sólo autoriza las claves

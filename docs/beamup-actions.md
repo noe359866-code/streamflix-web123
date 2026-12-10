@@ -37,15 +37,24 @@ la borra al terminar.
 
 ## Configuración (una sola vez)
 
-1. **Crea el token.** GitHub → Settings → Developer settings → Personal access
-   tokens → **Tokens (classic)** → Generate new token → marca **solo**
-   `admin:public_key`. Caducidad: la que quieras; cuando caduque, repite este
-   paso y actualiza el secreto.
-   - Alternativa *fine-grained*: permiso de cuenta **Git SSH keys →
-     Read and write**. Si el token no sirve, el job falla con un `403`
-     explicando justo esto.
-2. **Guárdalo en el repo.** Settings → Secrets and variables → Actions → New
-   repository secret → nombre **`BEAMUP_GH_TOKEN`** → valor: el token.
+1. **Crea el token.** Dos caminos, el resultado es el mismo:
+
+   - **Fine-grained** (el que has generado en
+     [settings/personal-access-tokens](https://github.com/settings/personal-access-tokens)):
+     *Resource owner* = tu usuario, *Repository access* = **Public repositories
+     (read-only)** — dentro de *Account permissions* busca **Git SSH keys** y
+     ponlo en **Read and write**. Lo demás se queda en *No access*.
+   - **Clásico** (más simple de configurar): GitHub → Settings → Developer
+     settings → Personal access tokens → **Tokens (classic)** → Generate new
+     token → marca **solo** `admin:public_key` (incluye `read:public_key`).
+
+   Caducidad: la que quieras; cuando caduque, repite este paso y actualiza el
+   secreto. El propio script avisa con un `403` si el permiso no es el correcto.
+2. **Guárdalo en el repo, no en tu cuenta.**
+   `https://github.com/noe359866-code/streamflix-web123/settings/secrets/actions`
+   → **New repository secret** → nombre exacto **`BEAMUP_GH_TOKEN`** → valor: el
+   token (se pega una sola vez; GitHub no lo vuelve a mostrar). Ese es el único
+   sitio: no hace falta guardarlo en un `.env`, ni en un archivo del repo.
 3. **Lánzalo.** Pestaña **Actions** → *Desplegar en Beamup* → **Run workflow**.
 
 No hace falta nada más: ni `beamup-cli`, ni clave SSH, ni dominio.
@@ -88,7 +97,9 @@ Dokku y no en GitHub.
 | Síntoma | Causa y arreglo |
 | --- | --- |
 | `Missing secret BEAMUP_GH_TOKEN` | Falta el paso 2 de arriba. |
-| `403` al registrar la clave | El token no tiene `admin:public_key` (o no tiene permiso de escritura en *Git SSH keys*). Crea otro. |
+| `403` al registrar la clave | El token no tiene `admin:public_key` (clásico) o no es *fine-grained* con **Git SSH keys → Read and write**. Crea otro. |
+| `404` o `Resource not accessible` con token fine-grained | Suele ser el *Resource owner*: un token de organización no puede tocar las claves SSH de tu cuenta; el dueño debe ser **tu usuario**. |
+| El token se generó pero el job dice `Missing secret` | Se guardó como *Variable* o con otro nombre. El nombre es exacto: `BEAMUP_GH_TOKEN`, y va en **Secrets**, no en **Variables**. |
 | `La clave SSH ya existe` | Una ejecución anterior se canceló antes de revocar. Bórrala en Settings → SSH and GPG keys (se llama `beamup-ci …`) y relanza. |
 | `dokku@a.baby-beamup.club: Permission denied (publickey)` | La clave existe en GitHub pero **Beamup no la ha sincronizado**. Es lo que arregla el paso *Autorizar la clave en Beamup*: si falla, Beamup no pudo ejecutar `sync-github-keys` (host inaccesible o `BEAMUP_GITHUB_USER` mal). Reproducible en local con `beamup config` o `node scripts/beamup-sync-keys.js`. |
 | `sync-github-keys` falla o da timeout | Comprueba `https://github.com/<usuario>.keys` (debe devolver al menos una clave) y que el host de Beamup responde. El workflow reintenta 3 veces. |

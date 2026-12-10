@@ -87,3 +87,27 @@ test('scripts/beamup-deploy.js calcula el hash y el dominio como Beamup', async 
   assert.match(script, /MODE === 'register'/);
   assert.match(script, /MODE === 'revoke'/);
 });
+
+test('las instrucciones del token nombran el sitio donde se pega y el tipo válido', async () => {
+  const [workflow, script, acciones, deploy, readme] = await Promise.all([
+    read('.github/workflows/beamup-deploy.yml'),
+    read('scripts/beamup-deploy.js'),
+    read('docs/beamup-actions.md'),
+    read('docs/deploy.md'),
+    read('README.md')
+  ]);
+  // El token no se pega en un archivo: va como secreto del repositorio y con
+  // ese nombre exacto (confundirlo con una Variable es el fallo más común).
+  for (const text of [workflow, script, acciones, deploy, readme]) {
+    assert.match(text, /BEAMUP_GH_TOKEN/);
+    assert.match(text, /Secrets and variables|secreto del repositorio|secrets\/actions/i);
+  }
+  // Los dos tipos de token que funcionan para POST/DELETE /user/keys.
+  for (const text of [workflow, script, acciones, deploy, readme]) {
+    assert.match(text, /admin:public_key/);
+    assert.match(text, /Git SSH\s+keys/);
+  }
+  // Un fine-grained de organización no puede tocar las claves de la cuenta.
+  assert.match(acciones, /Resource owner/);
+  assert.match(acciones, /fine-grained/i);
+});
