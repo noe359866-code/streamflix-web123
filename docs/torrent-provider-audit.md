@@ -2,7 +2,48 @@
 
 **Fecha de la revisión original:** 8 de diciembre de 2026; **revisado el 10 de diciembre de 2026** con el árbol actual: **43 adaptadores torrent predeterminados** y Torznab opcional, más cuatro fuentes que no son indexadores torrent (Archive, LOC, NASA y Europeana), 47 en total. Las fichas por fuente son las de la revisión original; sólo se actualizaron el alcance y las cifras.
 
-> Nota de vigencia: el 9 de diciembre de 2026 se añadió el adaptador **AcgnX** (43.º), cuyo contrato se incluye en la tabla. El rate limiting de entrada distribuido opcional (Redis REST) y los servicios debrid de la cuenta del usuario son posteriores y tienen su propio documento ([operations.md](operations.md), [debrid.md](debrid.md)). Las cifras de pruebas de este informe son las de su fecha (269); **la suite actual tiene 349 pruebas y el resultado vigente está en [reliability.md](reliability.md)**.
+> Nota de vigencia: el 9 de diciembre de 2026 se añadió el adaptador **AcgnX** (43.º), cuyo contrato se incluye en la tabla. El rate limiting de entrada distribuido opcional (Redis REST) y los servicios debrid de la cuenta del usuario son posteriores y tienen su propio documento ([operations.md](operations.md), [debrid.md](debrid.md)). Las cifras de pruebas de este informe son las de su fecha (269); **la suite actual tiene 643 pruebas y el resultado vigente está en [reliability.md](reliability.md)**.
+
+## Ampliación de la revisión: todas las fuentes (10 de diciembre de 2026)
+
+- Matriz sin red: las **47 fuentes predeterminadas**, en películas y series,
+  ante HTTP 503, JSON de esquema inesperado y fallos de conexión (282 casos).
+  Los casos no aplicables comprueban que no se consulta la fuente. Europeana
+  sin clave comprueba la ausencia de peticiones; se prueba además por separado
+  con una clave simulada, igual que Torznab con configuración simulada.
+- Fallos reproducidos y corregidos: NASA ocultaba fallos HTTP; NASA, LOC y
+  Archive convertían esquemas JSON inesperados en búsquedas vacías. Archive y
+  NASA también ocultaban que habían fallado todas las fichas de un resultado.
+- Las fichas válidas se conservan aunque otras fallen. Si no queda ningún
+  resultado y hubo un fallo, se propaga el diagnóstico; no se cachea como vacío
+  válido. Europeana valida su esquema y su indicador explícito de error.
+- El script `scripts/providers-live-audit.js` incluye ahora Archive, LOC, NASA
+  y Europeana, además de Torznab cuando esté configurado. Cuenta por separado
+  hashes y enlaces directos; Europeana sin clave se informa como «sin configurar».
+- No se consultaron sitios en vivo: este entorno sólo permite salida a hosts
+  de GitHub y registros de paquetes. No se certifican dominios, disponibilidad,
+  seeders, reproducción, ni autenticación real de servicios debrid. La suite
+  de debrid existente se ejecuta con servicios simulados, no con cuentas reales.
+
+### Repetir la comprobación real fuera de este entorno
+
+En Actions, ejecutar manualmente **Auditoría real de fuentes torrent**
+(`.github/workflows/providers-live-audit.yml`) sobre el commit actualizado.
+El workflow consulta cuatro grupos y publica los diagnósticos en los logs.
+No descarga vídeo ni contacta peers BitTorrent.
+Europeana y Torznab sólo se ejercitan en vivo si el entorno del proceso tiene
+sus variables de servidor configuradas; el workflow no copia automáticamente
+las variables que estén guardadas en Beamup.
+
+En una máquina con acceso a los proveedores:
+
+```sh
+npm ci --omit=dev --ignore-scripts
+LIVE_PROVIDER_AUDIT=1 AUDIT_GROUP=0 node scripts/providers-live-audit.js
+# Repetir con AUDIT_GROUP=1, 2 y 3 para cubrir todos los grupos.
+```
+
+Un resultado vacío para las muestras no demuestra que el proveedor esté caído.
 
 ## Veredicto
 
@@ -28,7 +69,7 @@ La separación entre búsqueda, parseo y selección es una base aprovechable, pe
 | Mirar únicamente el texto del host no cubría redirecciones, IPv6 o DNS hacia una IP privada | Se valida cada salto y la IP que el socket va a usar, mediante un dispatcher con lookup comprobado. Torznab puede usar una red privada solo por configuración del administrador y no admite redirecciones. |
 | El trabajo SHA-256 de DonTorrent podía bloquear el event loop | En el camino HTTP tiene un presupuesto de 500 ms, valida el reto y cede el event loop cada 512 intentos. |
 | Un `.torrent` con dos claves `info` podía mezclar el hash de una con los archivos de otra | Se rechazan claves duplicadas, datos sobrantes, listas excesivas y torrents v2 puros sin hash v1 utilizable. |
-| El script de auditoría pasaba un wrapper y desactivaba los caminos `fetcher === fetch` | Instrumenta el fetch global del proceso con contexto por prueba, conservando gates/cooldowns. La auditoría de red queda explícitamente opt-in. |
+| El script de auditoría pasaba un wrapper y desactivaba los caminos `fetcher === fetch` | Instrumenta `runtimeFetch` (undici pinneado) con contexto por prueba, conservando dispatcher, DNS validado y gates/cooldowns. La auditoría de red queda explícitamente opt-in. |
 
 También se corrigió un problema lateral en NASA/Europeana: se creaban promesas de red antes de entrar al gate, incluso cuando existía un resultado en caché. Ahora las consultas se crean dentro de la tarea gated.
 

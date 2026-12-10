@@ -43,3 +43,26 @@ test('Europeana no hace solicitudes sin clave y NASA no consulta series', async 
   assert.deepEqual(await getDiscoveryMediaStreams(fetcher, 'movie', meta, ['europeana'], {}), []);
   assert.deepEqual(await getDiscoveryMediaStreams(fetcher, 'series', meta, ['nasa'], {}), []);
 });
+
+test('NASA conserva resultados parciales pero no oculta el fallo de todas las fichas', async () => {
+  const fetcher = failAll => async raw => {
+    const url = new URL(raw);
+    if (url.hostname === 'images-api.nasa.gov') return ok({ collection: { items: [1, 2].map(id => ({
+      data: [{ title: meta.name, date_created: '1969-07-20', media_type: 'video' }],
+      href: `https://images-assets.nasa.gov/video/${id}/manifest.json`
+    })) } });
+    if (failAll || url.pathname.includes('/1/')) return new Response('unavailable', { status: 503 });
+    return ok(['https://images-assets.nasa.gov/video/2/movie.mp4']);
+  };
+  await assert.rejects(getDiscoveryMediaStreams(fetcher(true), 'movie', meta, ['nasa'], {}));
+  assert.equal((await getDiscoveryMediaStreams(fetcher(false), 'movie', meta, ['nasa'], {})).length, 1);
+});
+
+test('un fallo NASA no descarta un resultado válido de Europeana', async () => {
+  const fetcher = async raw => new URL(raw).hostname === 'images-api.nasa.gov'
+    ? new Response('unavailable', { status: 503 })
+    : ok({ items: [{ title: [meta.name], year: ['1969'], rights: ['https://creativecommons.org/licenses/by/4.0/'], edmIsShownBy: ['https://media.example.org/apollo.mp4'] }] });
+  const streams = await getDiscoveryMediaStreams(fetcher, 'movie', meta, ['nasa', 'europeana'], { EUROPEANA_API_KEY: 'test' });
+  assert.equal(streams.length, 1);
+  assert.equal(streams[0].name, 'Europeana');
+});

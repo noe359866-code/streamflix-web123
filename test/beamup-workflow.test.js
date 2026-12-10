@@ -121,3 +121,17 @@ test('las instrucciones del token nombran el sitio donde se pega y el tipo váli
   assert.match(acciones, /Resource owner/);
   assert.match(acciones, /fine-grained/i);
 });
+
+test('Beamup instala y comprueba los imports antes de crear credenciales o desplegar', async () => {
+  const workflow = await read('.github/workflows/beamup-deploy.yml');
+  const setupAt = workflow.indexOf('uses: actions/setup-node@v5');
+  const installAt = workflow.indexOf('npm ci --include=dev --ignore-scripts --no-audit --no-fund');
+  const importAt = workflow.indexOf("await import('./addon/http.js')");
+  const keyAt = workflow.indexOf('run: node scripts/beamup-deploy.js register');
+  assert.ok(setupAt > 0);
+  assert.match(workflow, /node-version-file: '\.nvmrc'/);
+  assert.ok(installAt > setupAt, 'instalar dependencias locales, no solo beamup-cli global');
+  assert.ok(importAt > installAt, 'comprobar el grafo real del addon después de npm ci');
+  assert.match(workflow, /await import\('stremio-addon-linter'\)/);
+  assert.ok(keyAt > importAt, 'fallar antes de crear claves SSH si faltan dependencias');
+});

@@ -17,5 +17,8 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
+          cache: npm
+      - name: Instalar dependencias de producción
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
       - name: Buscar película de distribución libre
         run: node scripts/archive-smoke.js

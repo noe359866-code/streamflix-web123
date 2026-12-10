@@ -37,3 +37,17 @@ test('Archive omite elementos restringidos y fallos de metadatos', async () => {
   };
   assert.deepEqual(await getArchiveStreams(fetcher, 'movie', { name: 'Sintel', year: 2010 }), []);
 });
+
+test('Archive conserva fichas válidas y propaga el error si fallan todas', async () => {
+  const fetcher = failAll => async raw => {
+    const url = new URL(raw);
+    if (url.pathname === '/advancedsearch.php') return response({ response: { docs: [1, 2].map(id => ({ identifier: `sintel-${id}`, title: 'Sintel', year: 2010 })) } });
+    if (failAll || url.pathname.endsWith('-1')) return new Response('unavailable', { status: 503 });
+    return response({ metadata: { title: 'Sintel', year: 2010, mediatype: 'movies' }, files: [{ name: 'movie.mp4', size: '1000' }] });
+  };
+  const meta = { name: 'Sintel', year: 2010 };
+  await assert.rejects(getArchiveStreams(fetcher(true), 'movie', meta));
+  const streams = await getArchiveStreams(fetcher(false), 'movie', meta);
+  assert.equal(streams.length, 1);
+  assert.match(streams[0].url, /sintel-2\/movie\.mp4$/);
+});

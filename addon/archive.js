@@ -1,3 +1,4 @@
+import { collectResults, objectRows, requireArray } from './provider-support.js';
 import { isLiveFetcher } from './compat.js';
 import { fetchUpstream } from './request.js';
 import { createRequestGate, normalize, urlWith } from './common.js';
@@ -21,17 +22,18 @@ async function lookup(fetcher, meta) {
     q: `title:"${phrase}" AND mediatype:movies`, 'fl[]': 'identifier,title,year,date', rows: '25', output: 'json'
   });
   const data = await readJson(fetcher, url);
-  const docs = Array.isArray(data?.response?.docs) ? data.response.docs : [];
+  const docs = objectRows(data?.response?.docs);
   const candidates = docs.filter(d => safeId(d.identifier) && normalize(first(d.title)) === normalize(meta.name))
     .filter(d => String(first(d.year) || first(d.date) || '').match(/^(?:19|20)\d{2}/)?.[0] === String(meta.year)).slice(0, 4);
-  const settled = await Promise.allSettled(candidates.map(async d => {
+  return collectResults(candidates.map(async d => {
     const item = await readJson(fetcher, `https://archive.org/metadata/${encodeURIComponent(d.identifier)}`);
-    const m = item?.metadata || {};
+    if (!item?.metadata || typeof item.metadata !== 'object' || Array.isArray(item.metadata)) throw new SyntaxError('Metadatos Archive inválidos');
+    const m = item.metadata;
     if (blocked(m['access-restricted-item']) || blocked(m.is_dark) || blocked(m.noindex) || m.mediatype !== 'movies') return [];
     if (normalize(first(m.title)) !== normalize(meta.name)) return [];
     const year = String(first(m.year) || first(m.date) || '').match(/^(?:19|20)\d{2}/)?.[0];
     if (year !== String(meta.year)) return [];
-    const files = Array.isArray(item.files) ? item.files : [];
+    const files = requireArray(item.files);
     const valid = files.filter(f => {
       const name = f?.name;
       if (typeof name !== 'string' || name.length > 500 || !/\.mp4$/i.test(name) || blocked(f.private) || blocked(f.restricted)) return false;
@@ -45,7 +47,6 @@ async function lookup(fetcher, meta) {
     const file = valid[0].name.split('/').map(encodeURIComponent).join('/');
     return [{ name: 'Internet Archive', title: `${meta.name} (${meta.year})\nVídeo directo MP4 · idioma y disponibilidad no verificados`, url: `https://archive.org/download/${encodeURIComponent(d.identifier)}/${file}` }];
   }));
-  return settled.flatMap(r => r.status === 'fulfilled' ? r.value : []);
 }
 
 export async function getArchiveStreams(fetcher, type, meta) {
