@@ -54,7 +54,7 @@ Y en **caliente** (mismo título repetido dentro de la misma instancia):
   la caché en memoria (15 min para listas con resultados, 1 min para vacías) y
   **no consulta nada**.
 
-Si el CDN del host puede cachear la respuesta (Vercel, Netlify), una misma
+Si el CDN del host puede cachear la respuesta (Vercel, Netlify, Beamup), una misma
 combinación título+configuración se sirve desde el borde hasta 15 minutos, y
 eso no gasta invocación. Si el host no tiene CDN (Render, Railway, Koyeb, Fly),
 **cada petición entra al proceso**.
@@ -73,6 +73,7 @@ cada una con esas cifras:
 | **Render free** | 750 h-instancia/mes (~31 días) | **Ilimitadas** mientras la instancia esté despierta; se suspende el mes si se consumen |
 | **Netlify free** | 125.000 invocaciones/mes | ~**125.000** peticiones/mes (y 10 s por función) |
 | **Koyeb / Fly free** | se duermen por inactividad | sin cuota de peticiones; la instancia se apaga sola |
+| **Beamup** | 1,2 CPU / 1 GB por app y 20 apps por cuenta | sin cuota de peticiones ni suspensión; el nginx cachea 2 h en el borde |
 | **Upstash free** | 500.000 comandos/mes | ~**500.000** lecturas de la meta de Ko-fi, no depende de las peticiones |
 
 La conclusión incómoda: **en Vercel la memoria provisionada, no la CPU, es lo
@@ -82,7 +83,8 @@ menos que el tope de CPU. Cambiar la memoria de la función de 1.024 MB a 512 MB
 duplica ese número; no lo inventamos, es aritmética del límite publicado.
 Si quieres que los 50 USD duren, Vercel es el peor sitio para un addon que abre
 decenas de descargas en paralelo; Render/Koyeb/Fly son más baratos pero se
-duermen.
+duermen, y Beamup no tiene cuota de peticiones pero es un servicio de Stremio
+pensado para addons, sin compromiso de disponibilidad.
 
 ## 3. Cuántos meses alcanzan 50 USD
 

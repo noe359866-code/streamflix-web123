@@ -15,10 +15,11 @@
   },
   "license": "MIT",
   "devDependencies": {
-    "jsdom": "^26.1.0"
+    "jsdom": "^26.1.0",
+    "stremio-addon-linter": "^1.7.0"
   },
   "dependencies": {
     "ipaddr.js": "^2.5.0",
-    "undici": "6.21.3"
+    "undici": "6.29.2"
   }
 }

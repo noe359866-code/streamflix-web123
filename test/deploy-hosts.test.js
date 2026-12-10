@@ -20,6 +20,8 @@ test('package.json declara un rango de Node que cubre los planes gratuitos', asy
   assert.deepEqual(Object.keys(pkg.dependencies).sort(), ['ipaddr.js', 'undici']);
   // jsdom solo de desarrollo, y en una línea que acepte Node 18.
   assert.match(pkg.devDependencies.jsdom, /^\^26\./);
+  // El linter que usa Beamup al desplegar se ejecuta también en local.
+  assert.match(pkg.devDependencies['stremio-addon-linter'], /^\^1\./);
   assert.equal(pkg.scripts.start, 'node server.js');
 });
 
@@ -69,14 +71,14 @@ test('las configuraciones de despliegue declaran arranque, puerto y health check
   assert.match(koyeb, /path: \/health/);
   assert.match(koyeb, /run_command: npm start/);
 
-  const fly = await read('fly.toml');
+  const fly = await read('deploy/fly/fly.toml');
   assert.match(fly, /internal_port = 8080/);
   assert.match(fly, /PORT = "8080"/);
   assert.match(fly, /path = "\/health"/);
   // Fly escribe la IP real del cliente; sin esta cabecera todos comparten cubo.
   assert.match(fly, /CLIENT_IP_HEADER = "fly-client-ip"/);
 
-  const dockerfile = await read('Dockerfile');
+  const dockerfile = await read('deploy/fly/Dockerfile');
   assert.match(dockerfile, /EXPOSE 3000/);
   assert.match(dockerfile, /USER node/);
   assert.match(dockerfile, /--omit=dev/);
@@ -93,6 +95,38 @@ test('las configuraciones de despliegue declaran arranque, puerto y health check
   const app = JSON.parse(await read('app.json'));
   assert.equal(app.scripts.start, 'npm start');
   assert.ok(!/kofi/i.test(Object.keys(app.env).join()) || app.env.KOFI_VERIFICATION_TOKEN.required === false);
+});
+
+test('el repositorio sirve para el buildpack de Beamup (Dokku/Herokuish)', async () => {
+  const { access } = await import('node:fs/promises');
+  // Beamup sólo construye apps Herokuish: un Dockerfile en la raíz haría que
+  // Dokku eligiera builder-dockerfile y el push no llegaría al swarm.
+  await assert.rejects(access(path.join(ROOT, 'Dockerfile')), 'no debe haber Dockerfile en la raíz');
+  await access(path.join(ROOT, 'deploy/fly/Dockerfile'));
+
+  const beamup = JSON.parse(await read('beamup.json'));
+  assert.match(beamup.projectName, /^[a-z0-9-]+$/);
+
+  const server = await read('server.js');
+  // Beamup inyecta PORT y el proceso debe escuchar en todas las interfaces.
+  assert.match(server, /process\.env\.PORT/);
+  assert.match(server, /process\.env\.HOST \|\| '0\.0\.0\.0'/);
+
+  const check = await read('scripts/beamup-check.js');
+  assert.match(check, /stremio-addon-linter/);
+});
+
+test('el host público del manifiesto ignora los hosts locales del proxy', async () => {
+  const { resolveRequestUrl } = await import('../addon/http.js');
+  const url = headers => resolveRequestUrl({ url: '/manifest.json', headers });
+  // Beamup/nginx puede entregar el Host interno: manda X-Forwarded-Host.
+  assert.equal(url({ host: '127.0.0.1:8123', 'x-forwarded-host': 'abc-torrent-pro.baby-beamup.club', 'x-forwarded-proto': 'https' }).origin,
+    'https://abc-torrent-pro.baby-beamup.club');
+  // Un proxy que no reescribe Host: se usa el público, no el interno.
+  assert.equal(url({ host: 'streamflix.baby-beamup.club', 'x-forwarded-host': '127.0.0.1:8123', 'x-forwarded-proto': 'https' }).host,
+    'streamflix.baby-beamup.club');
+  // Host con caracteres de inyección: se descarta y no rompe la URL.
+  assert.equal(url({ host: 'evil\"><script>' }).origin, 'http://localhost');
 });
 
 test('el adaptador de Netlify reutiliza api/index.js con el contrato de eventos', async () => {

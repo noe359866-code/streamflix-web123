@@ -1,6 +1,12 @@
 # Imagen mínima para hosts que despliegan contenedores (Fly.io, Koyeb en modo
 # Docker, Coolify, o un VPS propio). La app es Node puro sin build: solo
 # dependencias de producción y `public/`.
+#
+# El contexto de build es la RAÍZ del repositorio, no esta carpeta:
+#   docker build -f deploy/fly/Dockerfile -t streamflix .
+# Vive aquí a propósito: Beamup (Dokku) sólo usa el buildpack cuando la raíz
+# no tiene un `Dockerfile`; con uno en la raíz, el build pasaría a ser de
+# imagen y perdería el flujo Herokuish que Beamup soporta.
 FROM node:22-alpine AS base
 WORKDIR /app
 ENV NODE_ENV=production

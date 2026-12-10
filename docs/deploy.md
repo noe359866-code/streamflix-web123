@@ -6,6 +6,13 @@ puerto por `PORT` puede alojarla. La única dependencia de producción es
 `undici` (fetch con deny-list de DNS) más `ipaddr.js`; no hay base de datos ni
 escrituras en disco.
 
+**Host de referencia: Beamup** (`*.baby-beamup.club`), el servicio gratuito que
+Stremio recomienda para addons en el SDK. Es el único de la lista pensado para
+esto: proceso Node persistente con memoria en memoria, sin cold start de
+funciones y con su propio caché en el borde. El resto de configuraciones
+(Render, Railway, Koyeb, Fly, Netlify, Vercel, Dokku) siguen en el repositorio
+como alternativas.
+
 ## Requisitos del proyecto
 
 | Pieza | Valor |
@@ -28,15 +35,110 @@ rellena `File` y `AbortSignal.any` cuando el runtime no los trae.
 
 | Host | Archivo | Cómo se despliega |
 | --- | --- | --- |
+| **Beamup** (principal) | `beamup.json`, `Procfile`, `package.json` | CLI `beamup-cli`: `beamup deploy` (buildpack de Node, sin `Dockerfile` en la raíz) |
 | Vercel | `vercel.json` + `api/index.js` | Importar el repo; estático en el CDN y API en una función `maxDuration: 60` |
 | Render | `render.yaml` | Dashboard → New → Blueprint → este repo (plan free) |
 | Railway | `railway.json`, `Procfile` | New Project → Deploy from GitHub; Nixpacks usa el JSON |
 | Koyeb | `koyeb.yaml` | `koyeb deploy .` o crear Web Service con buildpack y puerto 8000 |
-| Fly.io | `Dockerfile`, `fly.toml` | `fly launch --copy-config` y `fly deploy` |
+| Fly.io | `deploy/fly/Dockerfile`, `deploy/fly/fly.toml` | `fly deploy . --config deploy/fly/fly.toml` |
 | Netlify | `netlify.toml`, `netlify/functions/api.js` | Conectar el repo; publica `public/` y la función `api` |
-| Heroku-like (Dokku/Coolify…) | `app.json`, `Procfile`, `Dockerfile` | Buildpack o imagen |
+| Heroku-like (Dokku/Coolify…) | `app.json`, `Procfile` | Buildpack (sin `Dockerfile` en la raíz; el de Fly está en `deploy/fly/`) |
 
 ## Particularidades por host
+
+## Beamup (baby-beamup.club)
+
+Beamup es Dokku + buildpacks con un nginx delante y réplicas en un swarm. No
+hay panel para elegir runtime: lo deduce del repositorio, y por eso hay tres
+detalles que importan.
+
+### 1. Buildpack, no imagen
+
+En Dokku los detectores se evalúan en orden y el primero que responde gana:
+`builder-herokuish` (si hay `.buildpacks`, `BUILDPACK_URL` en el entorno o
+`.env`) y **después** `builder-dockerfile` (`builder-dockerfile/builder-detect`,
+que sólo mira si existe `Dockerfile` en la raíz). Para un repo Node normal el
+primero no aplica y el resultado es Herokuish; el `Dockerfile` se elige sólo
+cuando existe en la **raíz**. Beamup sólo sincroniza apps
+construidas con Herokuish (las de imagen necesitan que el nombre incluya
+`docker`). Por eso:
+
+- La raíz **no** tiene `Dockerfile`; el de Fly/Koyeb vive en `deploy/fly/` y se
+  construye con la raíz como contexto (`docker build -f deploy/fly/Dockerfile .`).
+- El buildpack de Node lee `package.json` (`engines.node`), instala con el
+  lockfile e ignora `devDependencies`; después arranca `Procfile`
+  (`web: node server.js`).
+- El proceso recibe `PORT` inyectado y escucha en `0.0.0.0` (`HOST`).
+
+### 2. nginx cachea 200/302 durante 2 h ignorando `Cache-Control`
+
+El nginx de Beamup declara `proxy_cache_valid 200 302 2h` **sin** respetar las
+cabeceras del origen. Consecuencias sobre lo que ya hace la app:
+
+- `/manifest.json`, `/:token/manifest.json`, catálogos y `/stream/...` se
+  cachean 2 h en el borde aunque la app diga `no-store`. Una instancia fría
+  que responda `503` al linter **no** se cachea (`proxy_cache` sólo guarda
+  200/302), así que el linter de Beamup sí puede recuperarse.
+- Un manifiesto servido por error de TMDb (`no-store`) quedaría congelado 2 h.
+  `node scripts/beamup-check.js https://TU-URL` lo detecta antes de publicar.
+- Con debrid configurado, las respuestas de `stream` llevan `no-store` porque
+  contienen URLs firmadas: en Beamup el borde las guardaría 2 h para **esa
+  URL concreta**. Stremio pide la misma URL al reintentar, así que en la
+  práctica es una caché por usuario y no se mezcla entre cuentas; aun así,
+  si usas debrid con datos sensibles, valora usar un host sin caché
+  compartida de por medio.
+- El contador de entrada vive en memoria del proceso: la app corre en **una**
+  réplica, así que el límite es consistente, pero los rechazos de nginx no
+  cuentan y el límite se reinicia en cada despliegue.
+
+### 3. IP del cliente
+
+nginx reenvía `X-Forwarded-For` con la IP real y `proxy_set_header Host`
+(por defecto) con el dominio público, así que el logo del manifiesto sale con
+el dominio correcto. El limitador usa la IP del socket salvo que configures
+`TRUSTED_PROXY_CIDRS`; en Beamup el socket es el del proxy. Dos opciones:
+
+- **Recomendado si el límite por IP importa**: averigua el rango del proxy y
+  decláralo, por ejemplo `TRUSTED_PROXY_CIDRS=10.0.0.0/8,172.16.0.0/12`. Es un
+  rango privado de la red de Dokku/swarm. Con eso el limitador toma el último
+  salto de `X-Forwarded-For` que no sea del proxy, es decir, el cliente.
+- **Sin configurar**: todas las peticiones cuentan con la IP del proxy y el
+  límite se comporta casi como un límite global del proceso. Para un addon
+  público es aceptable al principio, pero bloquea a todos a la vez si alguien
+  abusa.
+
+`CLIENT_IP_HEADER` no aplica (no hay una cabecera propia como
+`fly-client-ip`). La auditoría sigue sin guardar IPs en claro.
+
+### Desplegar
+
+```bash
+npm install -g beamup-cli        # o: npx beamup-cli
+beamup config                    # host: a.baby-beamup.club  + tu usuario de GitHub
+                                 # (añade tu clave SSH a GitHub antes)
+node scripts/beamup-check.js     # comprobación local: buildpack, Procfile, PORT
+beamup deploy                    # primer despliegue y cada actualización
+beamup logs                      # logs del proceso
+beamup secrets TMDB_API_KEY ...  # opcionales, uno por variable
+```
+
+- `beamup.json` ya fija `projectName: "torrent-pro"`. La URL resultante es
+  `https://<hash-de-tu-usuario>-torrent-pro.baby-beamup.club`; el hash lo
+  calcula el CLI con tu usuario de GitHub (SHA-256 de `usuario\n`, 12
+  caracteres). No lo copies de otra cuenta.
+- Un mismo repositorio **no** se puede desplegar dos veces: para renombrar,
+  `beamup delete` y volver a empezar con `beamup.json` limpio.
+- El dominio es el que queda en el manifiesto (el CLI no pregunta por uno
+  propio). Después del primer despliegue, comprueba la URL real con
+  `node scripts/beamup-check.js https://TU-URL` y úsala en `/configure`.
+- Al terminar cada push, Beamup llama a `/manifest.json` varias veces y lo
+  valida con `stremio-addon-linter`; si no es válido, rechaza el despliegue.
+  El mismo linter corre en local con `node scripts/beamup-check.js`.
+- Recursos por app: 1,2 CPU y 1 GB de memoria (límite del swarm), 20 apps por
+  cuenta. Sin límite de horas, sin suspensión por inactividad.
+- Beamup cachea también los estáticos; los cambios de `public/` pueden tardar
+  hasta 2 h en verse en el borde.
+
 
 ### Render (free)
 
@@ -60,6 +162,11 @@ rellena `File` y `AbortSignal.any` cuando el runtime no los trae.
 
 ### Fly.io
 
+- Despliegue desde la raíz con `fly deploy . --config deploy/fly/fly.toml`: el
+  `dockerfile` del `fly.toml` se resuelve relativo a ese archivo, pero el
+  contexto de build es la raíz (el `Dockerfile` copia `package.json` y `public/`).
+- La imagen también sirve para un VPS, Coolify o Koyeb en modo Docker:
+  `docker build -f deploy/fly/Dockerfile -t streamflix .`
 - `fly.toml` publica el 8080 interno y fija `PORT=8080`.
 - Fly **añade** la IP del cliente en `fly-client-ip`: como el contenedor no es
   alcanzable directamente, `fly.toml` activa `CLIENT_IP_HEADER=fly-client-ip`
@@ -95,7 +202,7 @@ memoria.
 | `RATE_LIMIT_*` | Límites por categoría y margen de consulta a Redis |
 | `REQUEST_BUDGET_MS` | Tope de tiempo por petición (1000–120000, defecto 24000). Bájalo en hosts con funciones de 10 s |
 | `CLIENT_IP_HEADER` | Cabecera de IP real del proxy de la plataforma (`fly-client-ip`) |
-| `TRUSTED_PROXY_CIDRS` | Redes de proxies propios cuyo `X-Forwarded-For` se acepta |
+| `TRUSTED_PROXY_CIDRS` | Redes de proxies propios cuyo `X-Forwarded-For` se acepta (el rango interno del proxy de Beamup, si lo conoces) |
 | `TMDB_API_KEY` / `TMDB_READ_ACCESS_TOKEN` | Catálogos de plataformas |
 | `KOFI_VERIFICATION_TOKEN`, `KOFI_GOAL_ENABLED=1` | Progreso de donaciones |
 | `METRICS_TOKEN` | Habilita `/api/metrics` |
@@ -117,9 +224,13 @@ meses alcanzan 50 USD: [docs/costes.md](costes.md).
 npm ci --ignore-scripts          # o --omit=dev para producción
 npm test                         # suite completa
 node scripts/http-smoke.js       # rutas HTTP reales contra el servidor
+node scripts/beamup-check.js     # buildpack + Procfile + PORT para Beamup
 PORT=8080 npm start &            # arranque como en el host
 curl -fsS http://127.0.0.1:8080/health
 ```
+
+Con la URL pública ya desplegada, `node scripts/beamup-check.js https://TU-URL`
+comprueba además el manifiesto en vivo, su caché y el linter de Beamup.
 
 `GET /api/status` devuelve `startedAtMs`, `uptimeSeconds`, `commit` y
 `vercel`; úsalo para saber si la instancia terminó de arrancar tras un
@@ -127,12 +238,14 @@ cold start.
 
 ## Limitaciones comunes a todos los planes free
 
-- **Cold start**: Render ~50 s, Koyeb y Fly unos segundos. Un cliente Stremio
+- **Cold start**: Render ~50 s, Koyeb y Fly unos segundos. Beamup no tiene
+  cold start: el proceso queda levantado entre peticiones. Un cliente Stremio
   puede reintentar; el health check evita enrutar tráfico antes de tiempo.
 - **Una instancia**: la caché en memoria no se comparte. Con varias
   instancias hace falta Redis para el límite y no hay caché distribuida.
 - **Cuotas**: Render 750 h/mes, Vercel y Netlify cuotas de invocaciones,
-  Fly/Koyeb suspensión por inactividad. Ninguno garantiza disponibilidad;
+  Fly/Koyeb suspensión por inactividad, Beamup 20 apps y 1 GB por app sin
+  cuota de peticiones. Ninguno garantiza disponibilidad;
   para producción real conviene un plan de pago o un VPS.
 - **Tráfico volumétrico**: ningún limitador dentro de la función sustituye al
   WAF/límites del borde de la plataforma.

@@ -46,7 +46,7 @@ disponibilidad y no se puede garantizar la legalidad en todos los países.
 
 ## Ejecutar
 
-Requiere Node.js 18.17 o superior (probado en 18, 20 y 22; la app también funciona en el plan free de Render, Railway, Koyeb, Fly.io y Netlify: ver [docs/deploy.md](docs/deploy.md)).
+Requiere Node.js 18.17 o superior (probado en 18, 20 y 22). El despliegue de referencia del backend es **Beamup** (`*.baby-beamup.club`, el servicio gratuito que Stremio recomienda para addons) con el buildpack de Node; la app también funciona en el plan free de Render, Railway, Koyeb, Fly.io, Netlify y Dokku. Pasos, caché del proxy y límites de cada uno en [docs/deploy.md](docs/deploy.md).
 
 ```bash
 npm ci --ignore-scripts
@@ -57,6 +57,33 @@ npm start
 El backend usa `undici` e `ipaddr.js` para comprobar destinos DNS/IPv4/IPv6 y aplicar límites al transporte. La interfaz sigue sin build ni dependencias de navegador. También se puede servir la carpeta `public/` con un servidor estático, pero las rutas API necesitan un backend compatible.
 
 Variables de entorno locales: `PORT` (por defecto `3000`) y `HOST` (por defecto `0.0.0.0`).
+
+## Despliegue en Beamup (recomendado)
+
+Beamup ejecuta el repositorio con el **buildpack de Node** de Dokku: no hay que
+elegir runtime ni imagen, sólo tener `package.json`, `Procfile` y no poner un
+`Dockerfile` en la raíz. Al terminar, Beamup valida el manifiesto desplegado y
+rechaza el push si no es un addon válido.
+
+```bash
+npm install -g beamup-cli        # host: a.baby-beamup.club
+node scripts/beamup-check.js     # comprobaciones locales antes de gastar un despliegue
+beamup deploy                    # https://<hash-de-tu-usuario>-torrent-pro.baby-beamup.club
+```
+
+- `beamup.json` fija el nombre del proyecto (`torrent-pro`); un mismo
+  repositorio no se puede desplegar dos veces sin `beamup delete`.
+- El nginx de Beamup cachea respuestas `200`/`302` **2 h sin mirar
+  `Cache-Control`**: el manifiesto, los catálogos y los `stream` se sirven desde
+  el borde. Los errores (`503`) no se cachean.
+- Variables opcionales con `beamup secrets NOMBRE valor` (`TMDB_API_KEY`,
+  `UPSTASH_REDIS_REST_*`, `METRICS_TOKEN`…).
+- El límite por IP necesita saber el rango interno del proxy
+  (`TRUSTED_PROXY_CIDRS`); sin él funciona como límite casi global.
+
+`node scripts/beamup-check.js https://TU-URL` comprueba además el manifiesto en
+vivo, su caché y el linter que usa Beamup. Detalle completo en
+[docs/deploy.md](docs/deploy.md).
 
 ## Despliegue en Vercel
 
@@ -165,11 +192,19 @@ addon/
 vercel.json           Despliegue en Vercel (CDN estático + rewrites + headers)
 netlify/
   functions/api.js    Adaptador de Netlify Functions sobre api/index.js
-render.yaml, railway.json, koyeb.yaml, fly.toml,
-netlify.toml, Dockerfile, Procfile, app.json
+beamup.json           Proyecto fijado para Beamup (host de referencia del backend)
+render.yaml, railway.json, koyeb.yaml, netlify.toml, Procfile, app.json
                       Configuraciones listas para el plan free de cada host (ver docs/deploy.md)
+deploy/fly/
+  Dockerfile, fly.toml  Imagen y config de Fly.io; fuera de la raíz a propósito (Beamup/Dokku)
+scripts/beamup-check.js Verificación previa al despliegue en Beamup
 server.js             Servidor HTTP sin framework (SPA, addon Stremio y proxy Cinemeta)
 ```
+
+Dokku/Beamup eligen el buildpack sólo si la raíz no tiene `Dockerfile`: por eso
+la imagen de contenedor vive en `deploy/fly/` y se construye con
+`docker build -f deploy/fly/Dockerfile .`. `node scripts/beamup-check.js`
+verifica esa condición y el `Procfile` antes de desplegar.
 
 ## Agregar un servidor
 
