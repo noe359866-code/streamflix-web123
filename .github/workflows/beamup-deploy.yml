@@ -8,8 +8,8 @@ name: Desplegar en Beamup
 # Configuración (una sola vez):
 #   Settings → Secrets and variables → Actions → New repository secret
 #     Nombre: BEAMUP_GH_TOKEN
-#     Valor:  token clásico con el scope "admin:public_key"
-#   (o un fine-grained token con permiso de escritura en "Git SSH keys")
+#     Valor:  fine-grained con "Git SSH keys → Read and write" (Resource owner:
+#             tu usuario) o clásico con el scope "admin:public_key"
 #
 # Opcionales en la pestaña Variables:
 #   BEAMUP_URL            URL pública ya conocida, si no querer calcularla
@@ -59,7 +59,23 @@ jobs:
       - name: Avisar si falta el secreto
         if: env.GH_TOKEN == ''
         run: |
-          echo "::error::Falta el secreto BEAMUP_GH_TOKEN. Añádelo en Settings → Secrets and variables → Actions (token clásico con scope admin:public_key)."
+          echo "::error::Falta el secreto BEAMUP_GH_TOKEN. Añádelo en Settings → Secrets and variables → Actions → New repository secret (en Secrets, no en Variables). Sirve un PAT fine-grained con Git SSH keys: Read and write, o uno clásico con admin:public_key."
+          exit 1
+
+      # Beamup no consulta GitHub en cada conexión: sólo autoriza las claves
+      # que ya están en su authorized_keys, y las escribe cuando alguien pide
+      # `sync-github-keys`. Sin este paso el push falla con
+      # "dokku@host: Permission denied (publickey)" aunque la clave exista.
+      - name: Autorizar la clave en Beamup (sync-github-keys)
+        if: env.GH_TOKEN != ''
+        run: |
+          npm install -g beamup-cli --no-audit --no-fund --silent
+          for intento in 1 2 3; do
+            if node scripts/beamup-sync-keys.js; then exit 0; fi
+            echo "Reintentando la sincronización con Beamup ($intento/3)…"
+            sleep 10
+          done
+          echo "::error::Beamup no aceptó sync-github-keys. Revisa que a.baby-beamup.club esté accesible y que tu cuenta tenga alguna clave pública en GitHub."
           exit 1
 
       - name: Añadir el remoto de Beamup
@@ -71,10 +87,18 @@ jobs:
 
       - name: Empujar a Beamup (buildpack + linter)
         id: deploy
+        env:
+          # Clave efímera para el push; identidades fijas para no depender de
+          # la configuración SSH del runner.
+          GIT_SSH_COMMAND: ssh -i ~/.ssh/beamup_ci -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o BatchMode=yes
         run: |
           # El primer push crea la app; los siguientes actualizan.
-          # -f porque Beamup espera `HEAD:master` y el runner hace checkout desacoplado.
-          git push --force beamup "HEAD:master"
+          # -f porque Beamup espera `HEAD:master` y el runner hace checkout
+          # desacoplado (y porque el registro remoto es de despliegue, no de historial).
+          if ! git push --force beamup "HEAD:master"; then
+            echo "::error::Beamup rechazó el push. Si el error es 'Permission denied (publickey)', la clave no llegó a su authorized_keys: Beamup sólo la acepta tras ejecutar sync-github-keys con la clave de control de beamup-cli (paso anterior). Si el nombre de la app es inválido, revisa beamup.json."
+            exit 1
+          fi
           echo "pushed=true" >> "$GITHUB_OUTPUT"
 
       - name: Comprobar el addon desplegado

@@ -121,17 +121,27 @@ efímera, la registra en tu cuenta, empuja y la borra al terminar:
 
 ```
 workflow_dispatch (o push a main) → checkout
-  → scripts/beamup-deploy.js register   (ssh-keygen + POST /user/keys)
-  → git push --force beamup HEAD:master (buildpack + linter de Beamup)
-  → scripts/beamup-check.js --strict <URL>  (manifiesto, caché, linter)
-  → scripts/beamup-deploy.js revoke     (siempre: DELETE /user/keys/<id>)
+  → scripts/beamup-deploy.js register    (ssh-keygen + POST /user/keys)
+  → scripts/beamup-sync-keys.js          (ssh + clave de control → sync-github-keys)
+  → git push --force beamup HEAD:master  (buildpack + linter de Beamup)
+  → scripts/beamup-check.js --strict <URL>
+  → scripts/beamup-deploy.js revoke      (siempre: DELETE /user/keys/<id>)
 ```
 
-**Configurarlo (una vez):** Settings → Secrets and variables → Actions → New
-repository secret → nombre `BEAMUP_GH_TOKEN`, valor un **token clásico con el
-scope `admin:public_key`** (o uno *fine-grained* con permiso de escritura en
-«Git SSH keys»). Después: pestaña **Actions → Desplegar en Beamup → Run
-workflow**. No hace falta ninguna clave SSH a mano ni instalar nada. El run
+Registrar la clave en GitHub **no basta**: Beamup no consulta
+`github.com/<usuario>.keys` en cada conexión, sólo acepta las claves que ya
+están en su `authorized_keys`, y éstas se escriben cuando alguien ejecuta
+`ssh dokku@<host> sync-github-keys <usuario>`. Ese comando lo permite
+únicamente la **clave de control** que publica `beamup-cli`; por eso el CLI
+hace las dos cosas juntas. Sin el paso intermedio el push falla con
+`dokku@a.baby-beamup.club: Permission denied (publickey)`.
+
+**Configurarlo (una vez):** crea el token en GitHub —**fine-grained** con
+*Resource owner* = tu usuario, *Repository access* = **Public repositories** y
+permiso de cuenta **Git SSH keys → Read and write**, o **clásico** con el scope
+`admin:public_key`— y pégalo en Settings → Secrets and variables → Actions →
+New repository secret, nombre `BEAMUP_GH_TOKEN` (no en un archivo del repo).
+Después: pestaña **Actions → Desplegar en Beamup → Run workflow**. No hace falta ninguna clave SSH a mano ni instalar nada. El run
 publica en el resumen la URL del addon y su `/configure`.
 
 Guía dedicada, con resolución de problemas y seguridad:
@@ -148,7 +158,8 @@ Variables opcionales (Settings → Variables):
 
 Detalles que conviene saber:
 
-- El token **sólo** puede gestionar claves SSH (clásico con `admin:public_key`).
+- El token **sólo** puede gestionar claves SSH: clásico con `admin:public_key`,
+  o fine-grained con **Git SSH keys** en lectura y escritura.
   No se guarda en el repo y el workflow nunca lo interpola en un `run:`:
   llegaría a los logs. Si el token no tiene ese permiso, el paso falla con
   `403` y un mensaje que lo explica.

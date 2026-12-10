@@ -27,6 +27,43 @@ test('el workflow de Beamup se dispara a mano y no despliega con un token vacío
   assert.match(workflow, /node scripts\/beamup-check\.js --strict "\$URL"/);
 });
 
+test('el workflow sincroniza las claves en Beamup antes de empujar', async () => {
+  const workflow = await read('.github/workflows/beamup-deploy.yml');
+  const steps = workflow.split('\n      - name:');
+  const names = steps.map(step => step.split('\n')[0].trim());
+  const syncAt = names.findIndex(name => /Autorizar la clave en Beamup/.test(name));
+  const pushAt = names.findIndex(name => /Empujar a Beamup/.test(name));
+  assert.ok(syncAt > 0, 'falta el paso de sync-github-keys');
+  assert.ok(pushAt > syncAt, 'sync-github-keys debe ir antes del push');
+  assert.match(workflow, /node scripts\/beamup-sync-keys\.js/);
+  assert.match(workflow, /npm install -g beamup-cli/);
+  // El push usa la clave efímera explícitamente y no depende de ~/.ssh/config.
+  assert.match(workflow, /GIT_SSH_COMMAND: ssh -i ~\/\.ssh\/beamup_ci/);
+  // Mensaje accionable si Beamup sigue rechazando.
+  assert.match(workflow, /Permission denied \(publickey\)/);
+});
+
+test('scripts/beamup-sync-keys.js usa la clave de control y falla claro sin ella', async () => {
+  const script = await read('scripts/beamup-sync-keys.js');
+  // La clave de control se saca del paquete beamup-cli (o de BEAMUP_CONTROL_KEY_B64).
+  assert.ok(script.includes("base64\\('"), 'debe extraer la clave de control del paquete beamup-cli');
+  assert.match(script, /BEAMUP_CONTROL_KEY_B64/);
+  assert.match(script, /sync-github-keys/);
+  assert.match(script, /IdentitiesOnly=yes/);
+  assert.match(script, /mode: 0o600/);
+  // Sin usuario, error explícito en vez de sincronizar "undefined".
+  assert.match(script, /Falta el usuario de GitHub/);
+
+  // Ejecutado sin usuario ni CLI, sale con error y no toca la red.
+  const run = spawnSync(process.execPath, ['scripts/beamup-sync-keys.js'], {
+    cwd: ROOT,
+    env: { ...process.env, BEAMUP_GITHUB_USER: '', GITHUB_ACTOR: '', BEAMUP_CONTROL_KEY_B64: '' },
+    encoding: 'utf8'
+  });
+  assert.equal(run.status, 1);
+  assert.match(`${run.stderr}${run.stdout}`, /Falta el usuario de GitHub/);
+});
+
 test('scripts/beamup-deploy.js calcula el hash y el dominio como Beamup', async () => {
   const script = await read('scripts/beamup-deploy.js');
   // Hash del espacio de nombres: SHA-256 de "usuario\n" en minúsculas, 12 caracteres.
@@ -49,4 +86,28 @@ test('scripts/beamup-deploy.js calcula el hash y el dominio como Beamup', async 
   // Los modos son explícitos.
   assert.match(script, /MODE === 'register'/);
   assert.match(script, /MODE === 'revoke'/);
+});
+
+test('las instrucciones del token nombran el sitio donde se pega y el tipo válido', async () => {
+  const [workflow, script, acciones, deploy, readme] = await Promise.all([
+    read('.github/workflows/beamup-deploy.yml'),
+    read('scripts/beamup-deploy.js'),
+    read('docs/beamup-actions.md'),
+    read('docs/deploy.md'),
+    read('README.md')
+  ]);
+  // El token no se pega en un archivo: va como secreto del repositorio y con
+  // ese nombre exacto (confundirlo con una Variable es el fallo más común).
+  for (const text of [workflow, script, acciones, deploy, readme]) {
+    assert.match(text, /BEAMUP_GH_TOKEN/);
+    assert.match(text, /Secrets and variables|secreto del repositorio|secrets\/actions/i);
+  }
+  // Los dos tipos de token que funcionan para POST/DELETE /user/keys.
+  for (const text of [workflow, script, acciones, deploy, readme]) {
+    assert.match(text, /admin:public_key/);
+    assert.match(text, /Git SSH\s+keys/);
+  }
+  // Un fine-grained de organización no puede tocar las claves de la cuenta.
+  assert.match(acciones, /Resource owner/);
+  assert.match(acciones, /fine-grained/i);
 });

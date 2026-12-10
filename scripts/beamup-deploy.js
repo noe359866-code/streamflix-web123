@@ -33,7 +33,7 @@ const fail = message => {
   process.exit(1);
 };
 
-if (!TOKEN) fail('Falta el token: define el secreto BEAMUP_GH_TOKEN (clásico con scope "admin:public_key").');
+if (!TOKEN) fail('Falta el token: pega el PAT en Settings → Secrets and variables → Actions → New repository secret, nombre BEAMUP_GH_TOKEN (no en Variables ni en un archivo). Vale un clásico con "admin:public_key" o un fine-grained con "Git SSH keys" en lectura y escritura.');
 
 async function api(method, route, body) {
   const res = await fetch(`${API}${route}`, {
@@ -126,7 +126,7 @@ async function register() {
       fail('La clave SSH ya existe en tu cuenta de GitHub. Borra la que se llame "beamup-ci ..." en Settings → SSH and GPG keys y vuelve a ejecutar el workflow.');
     }
     if (error.status === 403) {
-      fail('El token no puede gestionar claves SSH. Crea un token clásico con el scope "admin:public_key" (o uno fine-grained con permiso de escritura en "Git SSH keys").');
+      fail('El token no puede gestionar claves SSH. Usa un clásico con "admin:public_key", o un fine-grained con Resource owner = tu usuario y permiso de cuenta "Git SSH keys → Read and write" (los fine-grained de una organización no sirven). Después actualiza el secreto BEAMUP_GH_TOKEN.');
     }
     if (error.status === 401) fail('Token inválido o caducado (401). Genera uno nuevo y actualiza el secreto BEAMUP_GH_TOKEN.');
     throw error;
