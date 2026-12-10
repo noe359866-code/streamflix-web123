@@ -34,6 +34,10 @@ export { LANGUAGE_BADGES, languagesOf } from './languages.js';
 export { parseNyaaRss, parseNyaaHtml } from './providers/nyaa.js';
 export { parseTokyoToshoRss, parseNekoBtTitle, parseAniRenaRss, parseAcgRipXml, animeReleaseMatches, anirenaCandidateTitle, parseAnimeToshoJson, parseSubsPleaseJson } from './providers/anime.js';
 export { parseAcgnxRss, queryAcgnx } from './providers/acgnx.js';
+export {
+  parseFrozenLayerListHtml, frozenLayerAnimeTitle, frozenLayerKeywords, frozenLayerPackRange,
+  frozenLayerResolution, frozenLayerRowTitle, queryFrozenLayer
+} from './providers/frozenlayer.js';
 export { parseTsukihimeResults } from './providers/tsukihime.js';
 export { parseTheRarbgStremioStreams, parseYtsMovies, parseSeedJson, parseYouplexTorrents } from './providers/general.js';
 export { parseBt4gRss, parseTorrentDownloadRss, parseTorrentDownloadsRss, parseLimeTorrentsRss } from './providers/rss.js';

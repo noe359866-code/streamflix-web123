@@ -57,6 +57,39 @@ Dos feeds RSS de trackers rusos que llegaron como candidatos. **Ninguno se integ
 
 El hueco ruso ya está cubierto por **RuTor** y **RuTracker.RU**, que sí publican magnet o `.torrent` y permiten buscar por título o IMDb.
 
+#### Frozen-Layer propuesto el 10 de diciembre de 2026
+
+La propuesta llegó con dos URLs: la página de descargas y su feed RSS. **Se descartó el feed y se integró la tabla HTML** (adaptador `frozenlayer`, 44.º, solo anime).
+
+| Fuente | Estado | Motivo |
+| --- | --- | --- |
+| `/descargas/feed` (RSS 2.0) | **Descartado** | Cada `<item>` solo trae `title`, `link` y `description` (sinopsis con `<br>`): ni magnet, ni `infoHash`, ni tamaño, ni `<enclosure>`, ni parámetro de búsqueda. Publica únicamente los ~20 aportes más recientes. No puede producir un stream de Stremio. |
+| `/buscar/descargas/<categoría>/<texto>?search=Buscar` (tabla HTML) | **Integrado** | Cada fila trae magnet con btih **base32** (y el `.torrent`), título, fansub, fecha, tamaño y pares. Una petición por consulta, sin fichas. Se filtran las filas de «Descarga Directa», que no tienen torrent. |
+
+- **Lo que la web no publica:** API, búsqueda por IMDb/TMDb, temporadas y resolución en la tabla. Titula en romaji («Kamonohashi Ron no Kindan Suiri»), así que el emparejamiento con el nombre de Cinemeta solo funciona cuando coinciden; se compara la cabecera del título token a token para no servir «Naruto Shippuuden» al pedir «Naruto».
+- **Packs:** el grueso del catálogo son packs con rango declarado («Episodio 1 al 26», «OVA 01 al 11»). Se aceptan solo si el rango contiene el episodio, la temporada declarada no lo contradice y el `.torrent` (lector bencode propio) tiene el archivo de ese capítulo; si no, la ficha se descarta en silencio en vez de ofrecer otro episodio.
+- **Comprobación:** la estructura de la tabla y los magnets se leyeron de la web servida el 10-12-2026 (1191 resultados para `naruto`, con magnet y pares). El dominio **no es alcanzable desde el entorno de trabajo** —el TLS se corta—, así que el contrato del `.torrent` y el de la búsqueda quedan pendientes de confirmar en el despliegue. También hay una definición mantenida de Prowlarr (`frozenlayer.yml`) que documenta la misma ruta y los selectores de la tabla.
+- **Derechos:** es un índice de fansubs con subtítulos en español. El addon solo devuelve magnets de trackers públicos; no aloja ni sube nada.
+
+#### made2seed.org propuesto el 10 de diciembre de 2026 — evaluado, no integrado
+
+`made2seed.org` es un catálogo privado (una sola persona, sin cuentas ni anuncios, con Cloudflare delante) que cruza fichas de TMDb con magnets de fuentes públicas —YTS, EZTV y buscadores de trackers— y publica seeds, peers y tamaño reales. El emparejamiento habría sido el mejor del addon, pero la fuente no se puede consumir sin saltarse las normas del proyecto. Se probó a fondo, incluida la vía `/ajax/`, y no quedó salida:
+
+| Lo que sí funciona | Detalle |
+| --- | --- |
+| Búsqueda por ID de IMDb | `GET /search?q=tt0848228` devuelve **una sola ficha exacta** (`The Avengers (2012)`), sin ambigüedad de título ni año. Ninguna otra fuente del addon lo hace. |
+| Datos de la ficha | Página por título (`/movies/<slug>-<año>`, `/series/<slug>-<año>`) con secciones por calidad, tamaño, salud del enjambre y **seeds y peers reales**. |
+| Rutas permitidas | `robots.txt` solo veta `/admin`, `/ajax/`, `/catalogue-archive` y `/shield/`: búsqueda, fichas y `/torrent/<hash>.torrent` están permitidas. |
+
+| El bloqueo | Detalle |
+| --- | --- |
+| Los magnets no están en el HTML | La ficha es una app Alpine.js: el servidor manda nombre, tamaño, seeds y peers, pero el `href` del magnet y el enlace al `.torrent` se construyen en el navegador. Una sonda en el HTML servido no encuentra ni un `magnet:` ni un `/torrent/<hash>.torrent`: sin JavaScript no hay `infoHash`. |
+| `/ajax/` no ofrece un contrato usable | `/ajax/search` existe y responde JSON (`{"status":"error","message":"No results"}` con cualquier parámetro probado), pero no devuelve magnets y su contrato no es público; el prefijo está además reservado en `robots.txt`, el mismo motivo por el que se descartó la descarga `/d/` de torrent.by. |
+| Cloudflare frena a los servidores | La sonda desde un runner de GitHub recibió **HTTP 503 con «checking your browser»** en `/search`. Aunque hubiera endpoint, el addon se quedaría sin datos o dependería de vencer el desafío, y el proyecto tiene una norma explícita de **no evasión** (`scripts/public-provider-probe.js`). |
+| Duplicaría lo ya indexado | Sus magnets vienen de YTS, EZTV y buscadores que el addon ya consulta: casi todo serían hashes repetidos, con la única ventaja de la curación y los pares verificados. |
+
+**Comprobación:** buscador y fichas leídos de la web servida el 10-12-2026; la prueba de extremo a extremo se hizo en CI (`.github/workflows/web-candidates.yml`), donde el sitio desafió al runner. El dominio no es alcanzable desde el entorno de desarrollo, y el caso queda en `scripts/web-candidates-smoke.js` para ver si algún día deja de estar protegido o publica un feed. Si eso pasa, el emparejamiento por IMDb ya está resuelto y bastaría con leer los hashes del HTML.
+
 ### Descartados en la prueba (servidores de streaming)
 
 - **UnLimPlay**: muestra prerroll ("Anuncio 1 de 1") a pesar de anunciar "sin publicidad".

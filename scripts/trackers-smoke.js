@@ -1,5 +1,6 @@
-// Solo metadatos: consulta las búsquedas de torrent9, uindex, rutracker.ru, torlock, rargb, showRSS, DonTorrent
-// y AcgnX y valida lo que devuelven sus parsers. No se descarga ningún .torrent ni vídeo.
+// Solo metadatos: consulta las búsquedas de torrent9, uindex, rutracker.ru, torlock, rargb, showRSS, DonTorrent,
+// AcgnX y Frozen-Layer y valida lo que devuelven sus parsers. No se descarga ningún vídeo (solo el .torrent de
+// los packs, para elegir el archivo del episodio).
 const cases = [
   {
     name: 'torrent9',
@@ -67,6 +68,18 @@ const cases = [
       const { queryAcgnx } = await import('../addon/providers/acgnx.js');
       const items = await queryAcgnx(fetch, 'series', { name: query, year: 2026 }, 2, 11, query);
       return `items ${items.length}; con magnet ${items.filter(item => /^magnet:\?xt=urn:btih:[0-9a-f]{40}/.test(item.magnet || '')).length}; con tamaño ${items.filter(item => item.size > 0).length}; muestra ${items.slice(0, 2).map(item => item.name).join(' | ') || 'ninguna'}`;
+    }
+  },
+  {
+    name: 'frozenlayer',
+    module: '../addon/providers/frozenlayer.js',
+    query: 'Naruto',
+    // La tabla del buscador ya publica el magnet; los packs se confirman leyendo su `.torrent`.
+    probe: async query => {
+      const { queryFrozenLayer } = await import('../addon/providers/frozenlayer.js');
+      const items = await queryFrozenLayer(fetch, 'series', { name: query, year: 2002 }, 1, 5, query);
+      const magnet = items.filter(item => /^magnet:\?xt=urn:btih:[0-9a-f]{40}/.test(item.magnet || '')).length;
+      return `items ${items.length}; con magnet ${magnet}; con fileIdx ${items.filter(item => Number.isInteger(item.fileIdx)).length}; con seeders ${items.filter(item => item.seeders !== undefined).length}; muestra ${items.slice(0, 2).map(item => item.name).join(' | ') || 'ninguna'}`;
     }
   },
   {

@@ -29,6 +29,8 @@ export const acgRipGate = createRequestGate({ propagateErrors: true, ttlMs: 20 *
 // AcgnX publica el magnet en el propio RSS; se cachea igual que los demás buscadores de anime.
 export const acgnxGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
 export const animeGardenGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
+// Frozen-Layer publica el magnet en su tabla de resultados, pero un pack obliga a leer su `.torrent`: navegación HTML moderada.
+export const frozenLayerGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
 export const youplexGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
 export const torrentByGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
 // torrent9 necesita una ficha por resultado para el magnet: intervalo alto y caché larga.
