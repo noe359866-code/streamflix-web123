@@ -3,9 +3,10 @@
 const BASE = 'https://made2seed.org';
 const UA = 'StreamFlix/1.0 (public metadata connectivity test)';
 
+import { writeFileSync } from 'node:fs';
 const out = [];
 function say(line) { out.push(line); console.log(line); }
-function window_(body, index, before = 200, after = 700) {
+function window_(body, index, before = 200, after = 1200) {
   const start = Math.max(0, index - before);
   return body.slice(start, index + after).replace(/\s+/g, ' ');
 }
@@ -66,3 +67,5 @@ try {
 } catch (e) {
   say(`ERROR ${e.cause?.code || e.name}: ${e.message}`);
 }
+
+writeFileSync('probe-made2seed.txt', `${out.join('\n')}\n`);
