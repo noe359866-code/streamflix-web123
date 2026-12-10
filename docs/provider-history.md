@@ -73,22 +73,22 @@ La propuesta llegó con dos URLs: la página de descargas y su feed RSS. **Se de
 
 #### made2seed.org propuesto el 10 de diciembre de 2026 — evaluado, no integrado
 
-`made2seed.org` es un catálogo privado (una sola persona, sin cuentas ni anuncios, con Cloudflare delante) que cruza fichas de TMDb con magnets de fuentes públicas —YTS, EZTV y buscadores de trackers— y publica seeds, peers y tamaño reales. **No se integró**, aunque el emparejamiento sería casi perfecto, por dos motivos concretos:
+`made2seed.org` es un catálogo privado (una sola persona, sin cuentas ni anuncios, con Cloudflare delante) que cruza fichas de TMDb con magnets de fuentes públicas —YTS, EZTV y buscadores de trackers— y publica seeds, peers y tamaño reales. El emparejamiento habría sido el mejor del addon, pero la fuente no se puede consumir sin saltarse las normas del proyecto. Se probó a fondo, incluida la vía `/ajax/`, y no quedó salida:
 
 | Lo que sí funciona | Detalle |
 | --- | --- |
-| Búsqueda por ID de IMDb | `GET /search?q=tt0848228` devuelve **una sola ficha exacta** (`The Avengers (2012)`) sin ambigüedad de título ni de año. Es el tipo de búsqueda que ninguna otra fuente ofrece. |
-| Datos de la ficha | Página por título (`/movies/<slug>-<año>`, `/series/<slug>-<año>`) con secciones por calidad, tamaño, «health», **seeds y peers reales** y una lista de episodios con su temporada. |
-| Rutas permitidas | `robots.txt` solo veta `/admin`, `/ajax/`, `/catalogue-archive` y `/shield/`: la búsqueda, las fichas y `/torrent/<hash>.torrent` están permitidas. |
+| Búsqueda por ID de IMDb | `GET /search?q=tt0848228` devuelve **una sola ficha exacta** (`The Avengers (2012)`), sin ambigüedad de título ni año. Ninguna otra fuente del addon lo hace. |
+| Datos de la ficha | Página por título (`/movies/<slug>-<año>`, `/series/<slug>-<año>`) con secciones por calidad, tamaño, salud del enjambre y **seeds y peers reales**. |
+| Rutas permitidas | `robots.txt` solo veta `/admin`, `/ajax/`, `/catalogue-archive` y `/shield/`: búsqueda, fichas y `/torrent/<hash>.torrent` están permitidas. |
 
 | El bloqueo | Detalle |
 | --- | --- |
-| Los magnets **no están en el HTML** | La ficha es una app Alpine.js: las tarjetas se sirven con el nombre, tamaño y pares, pero el `href` del magnet se construye en el navegador. Un cliente HTTP sin JavaScript no obtiene ni un `infoHash`. |
-| El único endpoint con datos es `/ajax/` | El propio código de la página llama a `/ajax/vote/torrent/<id>`; los magnets salen de esa misma API interna, que **`robots.txt` reserva**. El repo ya descartó por esta razón la descarga `/d/` de torrent.by, así que usarla aquí exigiría una decisión explícita del autor. |
-| Sin API ni acuerdo de uso | No hay feed, API documentada, Torznab ni addon propio; el sitio se define como proyecto privado. `manifest.json` y `sitemap.xml` no existen. |
+| Los magnets no están en el HTML | La ficha es una app Alpine.js: el servidor manda nombre, tamaño, seeds y peers, pero el `href` del magnet y el enlace al `.torrent` se construyen en el navegador. Una sonda en el HTML servido no encuentra ni un `magnet:` ni un `/torrent/<hash>.torrent`: sin JavaScript no hay `infoHash`. |
+| `/ajax/` no ofrece un contrato usable | `/ajax/search` existe y responde JSON (`{"status":"error","message":"No results"}` con cualquier parámetro probado), pero no devuelve magnets y su contrato no es público; el prefijo está además reservado en `robots.txt`, el mismo motivo por el que se descartó la descarga `/d/` de torrent.by. |
+| Cloudflare frena a los servidores | La sonda desde un runner de GitHub recibió **HTTP 503 con «checking your browser»** en `/search`. Aunque hubiera endpoint, el addon se quedaría sin datos o dependería de vencer el desafío, y el proyecto tiene una norma explícita de **no evasión** (`scripts/public-provider-probe.js`). |
 | Duplicaría lo ya indexado | Sus magnets vienen de YTS, EZTV y buscadores que el addon ya consulta: casi todo serían hashes repetidos, con la única ventaja de la curación y los pares verificados. |
 
-**Comprobación:** la búsqueda por IMDb y las fichas se leyeron de la web servida el 10-12-2026. El dominio **no es alcanzable desde el entorno de trabajo** (el TLS se corta), así que tampoco se ha podido comprobar si Cloudflare desafía al servidor del addon, que sería el siguiente riesgo incluso con un endpoint válido. Queda como candidato: si en el futuro el sitio publica un feed o una API, el emparejamiento por IMDb ya está resuelto.
+**Comprobación:** buscador y fichas leídos de la web servida el 10-12-2026; la prueba de extremo a extremo se hizo en CI (`.github/workflows/web-candidates.yml`), donde el sitio desafió al runner. El dominio no es alcanzable desde el entorno de desarrollo, y el caso queda en `scripts/web-candidates-smoke.js` para ver si algún día deja de estar protegido o publica un feed. Si eso pasa, el emparejamiento por IMDb ya está resuelto y bastaría con leer los hashes del HTML.
 
 ### Descartados en la prueba (servidores de streaming)
 

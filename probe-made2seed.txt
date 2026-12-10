@@ -1,8 +1,0 @@
-BUSQUEDA HTTP 503; tipo text/html; 1962 caracteres; fichas 0
-FICHAS 
-DESAFIO si
-FICHA sin destinos que seguir
-AJAX /ajax/torrents?q=clayface HTTP 404; tipo text/html; 35256 caracteres; <!doctype html> <html lang="en" data-preset="ocean" data-theme-default="dark" style="--bg-dark:#0a111e;--fg-dark:#e9f5ec;--accent-dark:#31e981"> <head> <met
-AJAX /ajax/search?q=clayface HTTP 200; tipo text/html; 41 caracteres; {"status":"error","message":"No results"}
-AJAX /ajax/magnet/470349 HTTP 404; tipo text/html; 35266 caracteres; <!doctype html> <html lang="en" data-preset="ocean" data-theme-default="dark" style="--bg-dark:#0a111e;--fg-dark:#e9f5ec;--accent-dark:#31e981"> <head> <met
-AJAX /ajax/torrent/470349 HTTP 404; tipo text/html; 35268 caracteres; <!doctype html> <html lang="en" data-preset="ocean" data-theme-default="dark" style="--bg-dark:#0a111e;--fg-dark:#e9f5ec;--accent-dark:#31e981"> <head> <met

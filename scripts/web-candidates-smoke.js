@@ -20,6 +20,7 @@ const cases = [
   ['Torlock búsqueda', 'https://www.torlock.com/movie/torrents/clayface.html'],
   ['RARBG búsqueda', 'https://rargb.to/movies/?search=Clayface'],
   ['Frozen-Layer búsqueda', 'https://www.frozen-layer.com/buscar/descargas/anime/Naruto?search=Buscar'],
+  ['Made2Seed búsqueda', 'https://made2seed.org/search?q=tt0848228'],
   ['Bitsearch API', 'https://bitsearch.eu/api/v1/search?q=Sintel&category=2&limit=10'],
   ['Internet Archive', 'https://archive.org/metadata/sintel']
 ];
