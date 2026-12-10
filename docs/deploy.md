@@ -121,11 +121,20 @@ efímera, la registra en tu cuenta, empuja y la borra al terminar:
 
 ```
 workflow_dispatch (o push a main) → checkout
-  → scripts/beamup-deploy.js register   (ssh-keygen + POST /user/keys)
-  → git push --force beamup HEAD:master (buildpack + linter de Beamup)
-  → scripts/beamup-check.js --strict <URL>  (manifiesto, caché, linter)
-  → scripts/beamup-deploy.js revoke     (siempre: DELETE /user/keys/<id>)
+  → scripts/beamup-deploy.js register    (ssh-keygen + POST /user/keys)
+  → scripts/beamup-sync-keys.js          (ssh + clave de control → sync-github-keys)
+  → git push --force beamup HEAD:master  (buildpack + linter de Beamup)
+  → scripts/beamup-check.js --strict <URL>
+  → scripts/beamup-deploy.js revoke      (siempre: DELETE /user/keys/<id>)
 ```
+
+Registrar la clave en GitHub **no basta**: Beamup no consulta
+`github.com/<usuario>.keys` en cada conexión, sólo acepta las claves que ya
+están en su `authorized_keys`, y éstas se escriben cuando alguien ejecuta
+`ssh dokku@<host> sync-github-keys <usuario>`. Ese comando lo permite
+únicamente la **clave de control** que publica `beamup-cli`; por eso el CLI
+hace las dos cosas juntas. Sin el paso intermedio el push falla con
+`dokku@a.baby-beamup.club: Permission denied (publickey)`.
 
 **Configurarlo (una vez):** Settings → Secrets and variables → Actions → New
 repository secret → nombre `BEAMUP_GH_TOKEN`, valor un **token clásico con el

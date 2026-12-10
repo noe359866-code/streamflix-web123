@@ -67,9 +67,10 @@ rechaza el push si no es un addon válido.
 ### Desde GitHub, pegando sólo un token
 
 `.github/workflows/beamup-deploy.yml` despliega sin terminal y sin claves SSH
-manuales: el runner crea una clave efímera, la registra en tu cuenta de GitHub
-(Beamup autoriza leyendo `https://github.com/<usuario>.keys`), empuja el commit,
-verifica el addon y **borra la clave** al terminar.
+manuales: el runner crea una clave efímera, la registra en tu cuenta de GitHub,
+**pide a Beamup que la autorice** (`sync-github-keys`, el paso que casi nadie
+recuerda: Beamup no lee `github.com/<usuario>.keys` en cada conexión), empuja el
+commit, verifica el addon y **borra la clave** al terminar.
 
 1. Crea un token clásico de GitHub con el único scope **`admin:public_key`**
    (Settings → Developer settings → Tokens (classic)). Cópialo una sola vez.

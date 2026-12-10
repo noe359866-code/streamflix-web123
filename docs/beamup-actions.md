@@ -15,6 +15,13 @@ leyendo `https://github.com/<tu-usuario>.keys`. Por eso el workflow:
 1. Genera un par de claves ed25519 **solo para ese job**
    (`scripts/beamup-deploy.js register`).
 2. Registra la clave pública en tu cuenta de GitHub (`POST /user/keys`).
+2b. **Pide a Beamup que la autorice** (`scripts/beamup-sync-keys.js`). Este paso
+   es el que suele faltar: Beamup no consulta GitHub en cada conexión, sólo
+   acepta las claves que ya están en su `authorized_keys`, y las escribe cuando
+   alguien ejecuta `ssh dokku@<host> sync-github-keys <usuario>` con la **clave
+   de control** que publica `beamup-cli`. Sin él, el push devuelve
+   `dokku@a.baby-beamup.club: Permission denied (publickey)` aunque la clave
+   exista en GitHub.
 3. Empuja el commit al remoto de Beamup
    (`git push --force beamup HEAD:master` → `dokku@a.baby-beamup.club:<hash>/torrent-pro`).
 4. Comprueba el addon desplegado con
@@ -23,7 +30,10 @@ leyendo `https://github.com/<tu-usuario>.keys`. Por eso el workflow:
    responde tras el push).
 5. **Borra la clave** de tu cuenta pase lo que pase (`if: always()`).
 
-La clave privada nunca sale del runner efímero de GitHub.
+La clave privada nunca sale del runner efímero de GitHub. La **clave de control
+de Beamup** (la que publica el paquete `beamup-cli`, no es un secreto) se usa
+sólo para el comando `sync-github-keys`; el paso la lee del paquete instalado y
+la borra al terminar.
 
 ## Configuración (una sola vez)
 
@@ -80,6 +90,8 @@ Dokku y no en GitHub.
 | `Missing secret BEAMUP_GH_TOKEN` | Falta el paso 2 de arriba. |
 | `403` al registrar la clave | El token no tiene `admin:public_key` (o no tiene permiso de escritura en *Git SSH keys*). Crea otro. |
 | `La clave SSH ya existe` | Una ejecución anterior se canceló antes de revocar. Bórrala en Settings → SSH and GPG keys (se llama `beamup-ci …`) y relanza. |
+| `dokku@a.baby-beamup.club: Permission denied (publickey)` | La clave existe en GitHub pero **Beamup no la ha sincronizado**. Es lo que arregla el paso *Autorizar la clave en Beamup*: si falla, Beamup no pudo ejecutar `sync-github-keys` (host inaccesible o `BEAMUP_GITHUB_USER` mal). Reproducible en local con `beamup config` o `node scripts/beamup-sync-keys.js`. |
+| `sync-github-keys` falla o da timeout | Comprueba `https://github.com/<usuario>.keys` (debe devolver al menos una clave) y que el host de Beamup responde. El workflow reintenta 3 veces. |
 | `addon is not a valid Stremio addon` | El addon arrancó mal en Beamup: `beamup logs` o el log del run. El linter es el mismo que `node scripts/beamup-check.js`. |
 | `app name is invalid` | El nombre (`hash-proyecto`) debe ser sólo minúsculas, dígitos y guiones. Revisa `BEAMUP_PROJECT` y `beamup.json`. |
 | Job cancelado a mitad | Puede quedar una clave pública `beamup-ci …` inerte: bórrala. La privada vivió sólo en ese runner. |
@@ -95,3 +107,6 @@ Dokku y no en GitHub.
   secreto.
 - Cada despliegue deja cero credenciales: la clave se crea y se borra en el
   mismo job.
+- La clave de control de Beamup sólo permite `sync-github-keys` (está restringida
+  a ese comando en el `authorized_keys` del servidor) y además necesita que la
+  cuenta tenga claves públicas en GitHub: no sirve para entrar como otra persona.
