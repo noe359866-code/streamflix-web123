@@ -4,9 +4,9 @@ import { DEBRID_SERVICE_IDS, MAX_DEBRID_SERVICES, isValidDebridCredential } from
 
 export const manifest = {
   id: 'org.streamflix.torrents', version: '1.9.2', name: 'Torrent Pro',
-  description: 'Catálogos por plataforma y región, torrents en varios idiomas y MP4 de Internet Archive.',
+  description: 'Catálogos de Cinemeta y Nuvio, torrents en varios idiomas y MP4 de Internet Archive.',
   behaviorHints: { configurable: true, p2p: true },
-  // El manifiesto estático ya declara las listas sin clave; el servidor añade las de plataforma.
+  // El servidor añade los catálogos descubiertos en Nuvio a estas listas base de Cinemeta.
   resources: ['stream', 'catalog'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: cinemetaCatalogs()
 };
 

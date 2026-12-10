@@ -141,7 +141,8 @@
     ['Buscar idioma…','Search languages…','Buscar idioma…','Rechercher une langue…'],
     ['Idioma de la página','Page language','Idioma da página','Langue de la page'],
     ['Buscar idioma','Search languages','Buscar idioma','Rechercher une langue'],
-    ['País o región para el catálogo de plataformas','Country or region for platform catalogs','País ou região para os catálogos','Pays ou région des catalogues'],
+    ['Región para el idioma del aviso de apoyo','Region for the language of the support notice','Região para o idioma do aviso de apoio','Région pour la langue du message de soutien'],
+    ['La región adapta el idioma habitual del aviso de apoyo; los catálogos se obtienen de Nuvio.','The region selects the usual language for the support notice; catalogs come from Nuvio.','A região adapta o idioma habitual do aviso de apoio; os catálogos vêm do Nuvio.','La région adapte la langue habituelle du message de soutien ; les catalogues viennent de Nuvio.'],
     ['Aplicar un filtro rápido de idioma','Apply a quick language filter','Aplicar filtro rápido de idioma','Appliquer un filtre rapide de langue']
   ];
   const locales = ['es', 'en', 'pt', 'fr'];

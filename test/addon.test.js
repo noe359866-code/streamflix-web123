@@ -17,7 +17,7 @@ const allLanguages = [
   'unknown'
 ];
 const response = data => ({ ok: true, json: async () => data });
-test('manifest declara streams y catálogos dinámicos por plataforma', () => {
+test('manifiesto base declara streams y las listas públicas de Cinemeta', () => {
   assert.equal(manifest.name, 'Torrent Pro');
   assert.deepEqual(manifest.resources, ['stream', 'catalog']);
   // El manifiesto estático ya trae las listas sin clave; el servidor añade las de plataforma.
@@ -975,6 +975,24 @@ test('Youplex consulta películas por título/año y filtra resultados por títu
   assert.match(streams[0].title, /⚡ Youplex/);
   assert.match(streams[0].title, /👤 41/);
   assert.ok(streams[0].sources.includes(`tracker:${youplexTracker}`));
+});
+
+test('Youplex no trata una respuesta success=false como búsqueda vacía', async () => {
+  const diagnostics = { errors: [] };
+  const fetcher = async rawUrl => {
+    const url = String(rawUrl);
+    if (url.includes('cinemeta')) return response({ meta: { name: 'Example', year: 2020 } });
+    if (url.startsWith('https://youplex.cc/api/torrents?')) {
+      return response({ success: false, torrents: [] });
+    }
+    throw Error(`URL inesperada: ${url}`);
+  };
+  const streams = await getStreams('movie', 'tt123', fetcher, {
+    providers: ['youplex'], qualities: ['1080p'], languages: allLanguages, sort: 'seeders', limit: 10
+  }, diagnostics);
+  assert.deepEqual(streams, []);
+  assert.equal(diagnostics.successes, 0);
+  assert.deepEqual(diagnostics.errors, [{ source: 'youplex', code: 'INVALID_RESPONSE' }]);
 });
 
 test('Youplex consulta TV con temporada/episodio y descarta episodios adyacentes y packs', async () => {

@@ -10,6 +10,7 @@ import { budgetMs, classifyError, getRequestSignal, runWithRequestSignal, validS
 import { manifest, getStreams, parseConfig } from './index.js';
 import { DEFAULT_REGION, getPlatformCatalog, platformCatalogs, isValidRegion } from './platforms.js';
 import { cinemetaCatalogs, getCinemetaCatalog, isCinemetaCatalog } from './catalog.js';
+import { getNuvioCatalog, getNuvioCatalogs } from './nuvio-catalogs.js';
 import { getBotCatalog, getBotDetail, resolveBotStreams, searchBot } from './spinflix-bot.js';
 
 const UPSTREAM = 'https://v3-cinemeta.strem.io';
@@ -583,9 +584,11 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       // Las listas propias (CinemaMeta) no necesitan credenciales y responden siempre.
       metas = isCinemetaCatalog(type, catalogId)
         ? await withDeadline(() => getCinemetaCatalog(type, catalogId, skip, fetcher, genre))
-        : match && match[1] === type
-          ? await withDeadline(() => getPlatformCatalog(type, match[2], config?.region ?? DEFAULT_REGION, skip, fetcher, process.env, 100))
-          : [];
+        : catalogId.startsWith('nuvio_')
+          ? (await withDeadline(() => getNuvioCatalog(type, catalogId, pathExtras, url.searchParams, fetcher)) || [])
+          : match && match[1] === type
+            ? await withDeadline(() => getPlatformCatalog(type, match[2], config?.region ?? DEFAULT_REGION, skip, fetcher, process.env, 100))
+            : [];
     } catch (error) {
       const safe = classifyError(error);
       if (!res.headersSent) {
@@ -633,17 +636,17 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
     }
     if (resource === 'manifest.json') {
       const logo = `${url.protocol}//${url.host}/images/torrent-pro-icon.png`;
-      let platformLists = [];
-      let platformError = false;
-      try { platformLists = await withDeadline(() => platformCatalogs(config?.region ?? DEFAULT_REGION, fetcher)); }
-      catch { platformError = true; }
+      let nuvioCatalogs = [];
+      let nuvioError = false;
+      try { nuvioCatalogs = await withDeadline(() => getNuvioCatalogs(fetcher), 12_000); }
+      catch { nuvioError = true; }
       const body = {
         ...manifest,
         logo,
-        catalogs: [...cinemetaCatalogs(), ...platformLists],
+        catalogs: [...cinemetaCatalogs(), ...nuvioCatalogs.map(({ sourceId, ...catalog }) => catalog)],
         ...(token ? { behaviorHints: { ...manifest.behaviorHints, configurationRequired: false } } : {})
       };
-      res.writeHead(200, { ...headers, 'Cache-Control': platformError ? 'no-store' : MANIFEST_CACHE_CONTROL });
+      res.writeHead(200, { ...headers, 'Cache-Control': nuvioError ? 'no-store' : MANIFEST_CACHE_CONTROL });
       res.end(method === 'HEAD' ? undefined : JSON.stringify(body));
       return true;
     }

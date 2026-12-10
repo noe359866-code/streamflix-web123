@@ -90,6 +90,8 @@ test('scripts/beamup-deploy.js calcula el hash y el dominio como Beamup', async 
   // La URL puede ir después de una opción, y `--strict` cambia el exit code.
   const check = await read('scripts/beamup-check.js');
   assert.match(check, /process\.argv\.slice\(2\)\.find\(arg => !arg\.startsWith\('--'\)\)/);
+  assert.match(check, /falló la consulta al manifiesto de Nuvio/);
+  assert.doesNotMatch(check, /TMDb\/Ko-fi/);
   assert.match(check, /process\.argv\.includes\('--strict'\)/);
   // Los modos son explícitos.
   assert.match(script, /MODE === 'register'/);

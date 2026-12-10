@@ -88,9 +88,9 @@ Settings → Secrets and variables → Actions → pestaña **Variables**:
 | `BEAMUP_PROJECT` | `beamup.json` | Cambiar el nombre del addon (equivale a crear otro) |
 | `BEAMUP_PUBLIC_HOST` | `a.baby-beamup.club` | Si Beamup cambia de host |
 
-Variables de la app (TMDb, Upstash, Ko-fi…) **no** se ponen aquí: van con
+Variables de la app (Upstash, Ko-fi…) **no** se ponen aquí: van con
 `beamup secrets NOMBRE valor` desde el CLI, porque Beamup las guarda en su
-Dokku y no en GitHub.
+Dokku y no en GitHub. Los catálogos de Nuvio no requieren credenciales.
 
 ## Si algo falla
 
@@ -103,6 +103,7 @@ Dokku y no en GitHub.
 | `La clave SSH ya existe` | Una ejecución anterior se canceló antes de revocar. Bórrala en Settings → SSH and GPG keys (se llama `beamup-ci …`) y relanza. |
 | `dokku@a.baby-beamup.club: Permission denied (publickey)` | La clave existe en GitHub pero **Beamup no la ha sincronizado**. Es lo que arregla el paso *Autorizar la clave en Beamup*: si falla, Beamup no pudo ejecutar `sync-github-keys` (host inaccesible o `BEAMUP_GITHUB_USER` mal). Reproducible en local con `beamup config` o `node scripts/beamup-sync-keys.js`. |
 | `sync-github-keys` falla o da timeout | Comprueba `https://github.com/<usuario>.keys` (debe devolver al menos una clave) y que el host de Beamup responde. El workflow reintenta 3 veces. |
+| El preflight informa que `/manifest.json` llega con `no-store` | El manifiesto se generó, pero falló la descarga o validación del manifiesto de Nuvio (`https://catalog.nuvio.tv/manifest.json`). Comprueba que Nuvio responda y publique catálogos `movie`/`series`; Beamup podría cachear la respuesta degradada hasta 2 h. |
 | `addon is not a valid Stremio addon` | El addon arrancó mal en Beamup: `beamup logs` o el log del run. El linter es el mismo que `node scripts/beamup-check.js`. |
 | `app name is invalid` | El nombre (`hash-proyecto`) debe ser sólo minúsculas, dígitos y guiones. Revisa `BEAMUP_PROJECT` y `beamup.json`. |
 | Job cancelado a mitad | Puede quedar una clave pública `beamup-ci …` inerte: bórrala. La privada vivió sólo en ese runner. |

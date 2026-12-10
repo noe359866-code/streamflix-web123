@@ -349,9 +349,11 @@ test('shares Cinemeta metadata lookups across different addon configurations', a
 });
 
 
-test('web platform API and Stremio manifest route region to TMDb, report errors without caching and recover', async () => {
+test('web platform API conserva compatibilidad y el manifest del addon usa catálogos de Nuvio', async () => {
   const { clearPlatformCache } = await import('../addon/platforms.js');
+  const { clearNuvioCatalogCache } = await import('../addon/nuvio-catalogs.js');
   clearPlatformCache();
+  clearNuvioCatalogCache();
   const old = process.env.TMDB_API_KEY;
   const oldToken = process.env.TMDB_READ_ACCESS_TOKEN;
   const oldAlias = process.env.TMDB_ACCESS_TOKEN;
@@ -360,9 +362,21 @@ test('web platform API and Stremio manifest route region to TMDb, report errors 
   process.env.TMDB_API_KEY = 'server-secret';
   let fail = true;
   const calls = [];
-  const fetcher = async (input) => {
+  const fetcher = async input => {
     const url = new URL(input);
     calls.push(url);
+    if (url.hostname === 'catalog.nuvio.tv') {
+      if (fail) return { ok: false, status: 503 };
+      if (url.pathname === '/manifest.json') return { ok: true, json: async () => ({ catalogs: [
+        { type: 'movie', id: 'trending', name: 'Nuvio Trending', extra: [{ name: 'skip' }] }
+      ] }) };
+      if (url.pathname === '/catalog/movie/trending/skip=20.json') return { ok: true, json: async () => ({ metas: [
+        { id: 'tt1234567', type: 'movie', name: 'Nuvio result' },
+        { id: 'nuvio:unmapped', type: 'movie', name: 'Unsupported ID' },
+        { id: 'tt7654321', type: 'series', name: 'Wrong type' }
+      ] }) };
+      throw Error(`Ruta Nuvio inesperada: ${url.pathname}`);
+    }
     if (fail) return { ok: false, status: 401 };
     if (url.pathname.includes('/watch/providers/')) return { ok: true, json: async () => ({ results: [{ provider_id: 8, provider_name: 'Netflix' }] }) };
     if (url.pathname.includes('/discover/')) return { ok: true, json: async () => ({ total_pages: 1, results: [{ id: 123, title: 'Ejemplo' }] }) };
@@ -386,7 +400,13 @@ test('web platform API and Stremio manifest route region to TMDb, report errors 
     assert.equal(res.json().metas[0].id, 'tt1234567');
     assert.ok(calls.some(u => u.pathname.includes('/discover/movie') && u.searchParams.get('watch_region') === 'MX'));
     res = await request('/manifest.json');
-    assert.ok(res.json().catalogs.some(c => c.id === 'watch_movie_8'));
+    assert.equal(res.headers['cache-control'], 'public, max-age=60, s-maxage=300, stale-while-revalidate=900');
+    const nuvio = res.json().catalogs.find(c => c.name === 'Nuvio Trending');
+    assert.ok(nuvio?.id.startsWith('nuvio_'));
+    assert.equal(res.json().catalogs.some(c => c.id.startsWith('watch_')), false);
+    res = await request(`/catalog/movie/${nuvio.id}/skip=20.json`);
+    assert.deepEqual(res.json().metas.map(meta => meta.name), ['Nuvio result']);
+    assert.ok(calls.some(u => u.hostname === 'catalog.nuvio.tv' && u.pathname === '/catalog/movie/trending/skip=20.json'));
     res = await request('/api/platforms?region=../');
     assert.equal(res.status, 400);
   } finally {
@@ -394,6 +414,7 @@ test('web platform API and Stremio manifest route region to TMDb, report errors 
     if (oldToken === undefined) delete process.env.TMDB_READ_ACCESS_TOKEN; else process.env.TMDB_READ_ACCESS_TOKEN = oldToken;
     if (oldAlias === undefined) delete process.env.TMDB_ACCESS_TOKEN; else process.env.TMDB_ACCESS_TOKEN = oldAlias;
     clearPlatformCache();
+    clearNuvioCatalogCache();
   }
 });
 

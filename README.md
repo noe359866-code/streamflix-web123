@@ -1,12 +1,12 @@
 # Torrent Pro / StreamFlix
 
-Addon para **Stremio** con buscador de torrents en varios idiomas, catálogos por plataforma y país (TMDb), MP4 de Internet Archive y una mejora opcional con **12 servicios debrid** de la cuenta del usuario. Incluye dos páginas estáticas: el configurador del addon (`/configure`) y una página de apoyo con la meta de donaciones (`/donation`). El repositorio **no aloja vídeos**: ofrece enlaces magnet/torrent y, si se configura debrid, enlaces directos del servicio del usuario. No se garantiza disponibilidad, reproducción ni ausencia de publicidad de terceros.
+Addon para **Stremio** con buscador de torrents en varios idiomas, listas base de Cinemeta y catálogos de Nuvio integrados por proxy, MP4 de Internet Archive y una mejora opcional con **12 servicios debrid** de la cuenta del usuario. Incluye dos páginas estáticas: el configurador del addon (`/configure`) y una página de apoyo con la meta de donaciones (`/donation`). El repositorio **no aloja vídeos**: ofrece enlaces magnet/torrent y, si se configura debrid, enlaces directos del servicio del usuario. No se garantiza disponibilidad, reproducción ni ausencia de publicidad de terceros.
 
 > **Alcance real del repositorio web.** Esta rama ya no incluye la SPA de catálogo (inicio, fichas, reproductor de iframes, favoritos). `public/index.html` es el contador de horas en línea con el progreso de la meta de Ko-fi; `addon.html` es el configurador del addon. Si buscas la web antigua, no está aquí: los módulos `public/js/app.js`, `views/`, `router.js`, `store.js`, `providers.js` y compañía no existen en este árbol.
 
 ## Características
 
-- **Addon de Stremio** (`/manifest.json`, `/:token/manifest.json`, `/stream/...`, `/catalog/...`) con búsqueda en torrents: 43 adaptadores predeterminados, Torznab opcional y catálogos sin clave de API (Cinemeta) más catálogos por plataforma y país con TMDb.
+- **Addon de Stremio** (`/manifest.json`, `/:token/manifest.json`, `/stream/...`, `/catalog/...`) con búsqueda en torrents: 43 adaptadores predeterminados, Torznab opcional, seis listas base de Cinemeta y proxy de catálogos anunciados por Nuvio.
 - **Filtros de audio y calidad**: 31 idiomas de audio y 2160p/1080p/720p/otros, con orden por seeders o calidad y límite de resultados.
 - **MP4 de Internet Archive** y colecciones abiertas (Library of Congress, NASA, Europeana) cuando hay coincidencia verificada.
 - **Servicios debrid opcionales (12)** con la cuenta del propio usuario: marca los torrents en caché `[XX+]` y añade enlaces directos de los mejores resultados. Detalle en [docs/debrid.md](docs/debrid.md).
@@ -100,8 +100,8 @@ beamup deploy                    # https://<hash-de-tu-usuario>-torrent-pro.baby
 - El nginx de Beamup cachea respuestas `200`/`302` **2 h sin mirar
   `Cache-Control`**: el manifiesto, los catálogos y los `stream` se sirven desde
   el borde. Los errores (`503`) no se cachean.
-- Variables opcionales con `beamup secrets NOMBRE valor` (`TMDB_API_KEY`,
-  `UPSTASH_REDIS_REST_*`, `METRICS_TOKEN`…).
+- Variables opcionales con `beamup secrets NOMBRE valor` (`UPSTASH_REDIS_REST_*`,
+  `METRICS_TOKEN`…). No se necesita secreto de TMDb para los catálogos.
 - El límite por IP necesita saber el rango interno del proxy
   (`TRUSTED_PROXY_CIDRS`); sin él funciona como límite casi global.
 
@@ -132,7 +132,6 @@ Pasos para desplegar:
 
 1. Importa el repositorio en Vercel (si configuras el **Framework Preset** manualmente en el panel, déjalo en **Other**).
 2. *(Opcional)* Define las variables de entorno privadas en **Project Settings → Environment Variables**:
-   - `TMDB_API_KEY`: clave API **v3** de TMDb, o `TMDB_READ_ACCESS_TOKEN`: token de lectura **v4**. Son privados y activan los catálogos por plataforma y país; si defines ambos, se usa el token. Selecciona el entorno de Vercel correspondiente (Production o Preview).
    - `TORZNAB_URL` y `TORZNAB_API_KEY`: añade un endpoint Torznab privado en el servidor.
    - `EUROPEANA_API_KEY`: habilita vídeos abiertos de Europeana.
    - `NYAA_BASE_URL`, `THERARBG_BASE_URL`, `YTS_API_URL`, `TORRENTELA_BASE_URL`, `RUTOR_BASE_URL`, `MEJORTORRENT_BASE_URL`, `DONTORRENT_BASE_URL`, `DIVXTOTAL_BASE_URL`, `ELITETORRENT_BASE_URL`, `HACKTORRENT_BASE_URL`, `PELISPANDA_BASE_URL`, `PASATEATORRENT_BASE_URL`: dominios HTTPS alternativos opcionales.
@@ -141,17 +140,11 @@ Pasos para desplegar:
 
 > También puedes desplegar desde la terminal con `npx vercel --prod`.
 
-### Si no aparecen Netflix u otras plataformas
+### Catálogos de Nuvio
 
-La web incluye **Plataformas** en el menú y en la página de inicio. Al elegir un país muestra botones de las ocho primeras plataformas de películas y de series, y el selector incluye todas las que informa TMDb para esa región. Se ordenan por `display_priorities` regional (o `display_priority` si falta): es una prioridad de presentación, **no un ranking real de audiencia**. Los títulos de cada plataforma se ordenan por la popularidad general de TMDb, no por audiencia específica del país, y puedes cargar más títulos. El país predeterminado es Nicaragua (NI), pero puedes cambiarlo; la selección se guarda en el navegador. El configurador del addon en `/configure` tiene su propia selección de región.
+El manifiesto del addon mantiene las seis listas base de Cinemeta y añade los catálogos `movie` y `series` que anuncia `https://catalog.nuvio.tv/manifest.json`. Las solicitudes de esas listas se reenvían desde el backend al endpoint de catálogo correspondiente de Nuvio; las credenciales del cliente no son necesarias. Solo se aceptan metadatos con ID IMDb `tt…`, compatibles con las rutas de streams de Torrent Pro. El manifiesto y las páginas de catálogo se cachean brevemente por proceso.
 
-1. En Vercel → **Settings → Environment Variables**, comprueba que la variable se llame exactamente `TMDB_API_KEY` (clave v3) o `TMDB_READ_ACCESS_TOKEN` (token v4, sin el prefijo `Bearer`). No la pongas en el código ni la compartas. Después de añadirla o modificarla, **vuelve a desplegar** el entorno correspondiente.
-2. Abre `/api/platforms?region=NI` en tu dominio. Una respuesta JSON con `catalogs` indica que el servidor pudo consultar TMDb. Si devuelve HTTP 503, revisa las variables y su validez; también puede tratarse de un fallo temporal de conexión a TMDb. Nunca pegues la clave en el navegador o en mensajes.
-3. Elige otra región si la plataforma no aparece o el catálogo está vacío: TMDb/JustWatch no informan de los mismos proveedores ni títulos para todos los países. Se incluyen modalidades de suscripción, gratuitas, con anuncios, alquiler y compra; estos datos pueden cambiar y no garantizan reproducción. Solo aparecen títulos con ID IMDb para mantener compatibilidad con las fichas y el addon.
-4. Si Stremio muestra **Configurar** en la ficha del addon instalado, úsalo para abrir la página de ajustes. La aplicación puede abrirla en el navegador: no son controles nativos dentro de Stremio. El enlace configurado restaura los valores anteriores; después de cambiarlos, pulsa **Añadir a Stremio** y confirma la instalación. El cambio genera otro enlace y no modifica automáticamente el instalado; si quedan dos copias, elimina la anterior desde Mis addons. La disponibilidad y el nombre del botón dependen de la versión del cliente. Un fallo temporal de TMDb no se guarda como catálogo vacío y el manifiesto incompleto no se cachea.
-
-La API de TMDb proporciona **metadatos y disponibilidad**, no vídeos ni acceso a Netflix u otros servicios. Las opciones de reproducción del proyecto son independientes y su disponibilidad no está garantizada. Este producto utiliza la API de TMDb, pero no está avalado ni certificado por TMDb. Datos de disponibilidad proporcionados por JustWatch.
-
+La consulta al manifiesto externo debe responder con un manifiesto Stremio válido. Si falla, `/manifest.json` queda marcado `no-store`; Beamup puede ignorar esa cabecera y cachear una respuesta degradada hasta 2 h. Antes de fijar una URL de Beamup, valida el manifiesto con `node scripts/beamup-check.js https://TU-URL`. No se requiere TMDb para los catálogos del addon.
 ## Estructura
 
 ```
@@ -185,7 +178,7 @@ addon/
   index.js            Fachada pública compatible y coordinación de streams
   languages.js        Detección de etiquetas de audio
   open-cinema.js      Library of Congress Open Cinema
-  platforms.js        Catálogos por plataforma y país vía TMDb
+  platforms.js        Implementación heredada de catálogos TMDb (no anunciada por el manifiesto)
   presentation.js     Estilos de presentación de los streams
   provider-gates.js   Cachés y límites por proveedor y proceso
   provider-support.js Contratos de respuesta de proveedores
@@ -236,14 +229,14 @@ StreamFlix / Torrent Pro no aloja, sube ni distribuye contenido. Es un índice d
 
 ## Torrent Pro para Stremio
 
-Torrent Pro (`org.streamflix.torrents`, manifiesto `1.9.2`) entrega **torrents con todas las fuentes activadas por defecto**, catálogos por plataforma y región, y puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Vercel, despliega con `vercel.json` y abre `https://TU-PROYECTO.vercel.app/configure`.
+Torrent Pro (`org.streamflix.torrents`, manifiesto `1.9.2`) entrega **torrents con todas las fuentes activadas por defecto**, las listas base de Cinemeta y los catálogos de Nuvio por proxy; también puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Vercel, despliega con `vercel.json` y abre `https://TU-PROYECTO.vercel.app/configure`.
 
 ### Sin selector de proveedores
 
 - **El usuario nunca elige proveedores de torrents y estos no se muestran en `/configure`.** La página permite ajustar calidad, orden y límite, e idiomas de audio (con filtros rápidos como latino, castellano o español en general). La única elección de servicios visible es la cuenta debrid propia (abajo), porque la clave la aporta el usuario.
 - **Fuentes públicas siempre activas (43 proveedores de torrents; 47 fuentes en total con Internet Archive, LOC, NASA y Europeana, que no son indexadores torrent):** Knaben, Black Hole Bay, Torrents-CSV, ApiBay, **YTS**, **SolidTorrents**, **Bitsearch**, **Yggtorrent.my**, EZTV, TheRARBG (con espejo automático **TorrentGalaxy**), **BT4G**, **TorrentDownload**, **TorrentDownloads**, **LimeTorrents**, **YourBittorrent**, **TorrentFunk**, **Torrentela**, **RuTor**, Nyaa, nekoBT, **AnimeTosho**, **SubsPlease**, TokyoTosho, **AniRena**, **ACG.RIP**, **AcgnX**, **AnimeGarden**, **Tsukihime**, **Youplex**, **torrent.by**, **Torrent9**, **UIndex**, **RuTracker.RU**, **Torlock**, **RARBG**, **showRSS**, **MejorTorrent**, **DonTorrent**, **DivxTotal**, **EliteTorrent**, **HackTorrent**, **Pelispanda** y **PasateaTorrent**. Se consultan en paralelo; si una falla o no responde, las demás siguen entregando resultados.
 - **Catálogo siempre disponible, sin claves:** el addon presenta seis listas propias construidas con el catálogo público de Cinemeta (el mismo que resuelve las fichas IMDb de los streams): **Películas populares**, **Series populares**, **Películas recientes**, **Series recientes**, **Películas destacadas** y **Series destacadas**. Cada una pagina con `skip` y acepta filtro por `genre` —o por año en las listas de recientes—; las rutas admiten tanto extras en la ruta de Stremio (`/genre=Drama&skip=100.json`) como parámetros en la consulta. Se sirven desde `GET /catalog/movie|series/<id>.json`, con caché de 10 minutos; si Cinemeta falla, el servidor devuelve un error sin cachear, no una lista vacía. Al elegir una película o serie, la app busca los torrents de ese título con las 47 fuentes activas.
-- **Catálogos por plataforma y país (opcional):** define `TMDB_API_KEY` (o `TMDB_READ_ACCESS_TOKEN`) como variable privada en Vercel. `/configure` deja elegir entre 249 códigos de país/región; el manifiesto presenta catálogos de películas y series de las plataformas que TMDb informa para ese país, incluidas plataformas regionales, ordenadas según la prioridad de presentación regional de TMDb. Los resultados se convierten a IDs IMDb para conservar la compatibilidad de reproducción de Stremio, y las fichas que TMDb no trae con póster usan el de MetaHub para ese id IMDb cuando está disponible. Los resultados de catálogo se cachean por 15 minutos. Para «Ver todo» en Stremio se devuelven hasta 100 fichas por página y se aceptan `skip=100`, `skip=200`, etc., hasta que se agoten los títulos que TMDb informa con ID IMDb (límite de TMDb de 500 páginas y hasta 10.000 fichas solicitadas). Página de 100 en la ruta del addon; el cliente decide cuántos muestra. Cada ficha requiere consultar su ID IMDb; los catálogos grandes pueden tardar, especialmente en una instancia fría de Vercel, y la disponibilidad o los resultados pueden variar con el tiempo. Un fallo o timeout se devuelve como error sin caché, no como fin del catálogo.
+- **Catálogos de Nuvio:** el manifiesto externo `https://catalog.nuvio.tv/manifest.json` declara las listas movie/series que el addon integra con IDs locales prefijados; las peticiones de catálogo se reenvían a Nuvio con sus extras/paginación. Se conservan las seis listas base de Cinemeta. No se necesita clave de TMDb. La conexión y los esquemas actuales de Nuvio deben verificarse en vivo; las pruebas locales usan un manifiesto simulado.
 - **Fuentes activadas por el servidor:** si defines `TORZNAB_URL` (con `TORZNAB_API_KEY` opcional) se suma tu endpoint **Torznab**. Las claves y URLs privadas permanecen en el servidor y nunca se codifican en el enlace de Stremio.
 - **Compatibilidad con enlaces antiguos:** los tokens anteriores que incluyan campos de selección de proveedores o reproducción siguen siendo aceptados; esos campos se ignoran y se usan las fuentes actuales del servidor.
 - **Servicios debrid opcionales (tu cuenta):** en `/configure` puedes marcar hasta 3 de 12 servicios (Real-Debrid, AllDebrid, Premiumize, TorBox, Debrid-Link, OffCloud, EasyDebrid, Debrider, Torrin, Put.io, Seedr y PikPak), pegar tu clave y Torrent Pro marcará los torrents en caché `[XX+]` y antepondrá enlaces directos de los mejores resultados. La clave viaja solo dentro de tu enlace de instalación: trátalo como una contraseña. Si el servicio no tiene sonda de caché, el magnet se añade a tu nube y solo se usa si queda listo al instante. Detalle, credenciales y límites en [docs/debrid.md](docs/debrid.md).

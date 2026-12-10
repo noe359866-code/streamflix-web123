@@ -315,6 +315,7 @@ export async function queryYouplex(fetcher, type, meta, season, episode) {
     params.episode = String(episode);
   }
   const data = await json(fetcher, urlWith(endpoints.youplex, params));
+  if (data.success === false) throw new SyntaxError('Youplex informó un error de búsqueda');
   requireArray(data.torrents);
   return parseYouplexTorrents(data);
 }
