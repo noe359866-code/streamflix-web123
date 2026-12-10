@@ -40,6 +40,9 @@ export const rutrackerRuGate = createRequestGate({ propagateErrors: true, ttlMs:
 // Torlock y rargb necesitan una ficha por resultado: mismo patrón que torrent9.
 export const torlockGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
 export const rargbGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
+// 1337x necesita leer fichas para obtener magnets; BTDig responde con su índice DHT sin ficha.
+export const x1337Gate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
+export const btdigGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
 // showRSS publica un único feed global que cambia cada pocos minutos: caché corta y coalescing.
 export const showRssGate = createRequestGate({ propagateErrors: true, ttlMs: 10 * 60_000, emptyTtlMs: 2 * 60_000, minIntervalMs: 1000 });
 export const tsukihimeGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000 });

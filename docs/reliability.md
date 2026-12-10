@@ -1,5 +1,13 @@
 # Comprobaciones antes de publicar
 
+## Estado verificado — 10 de diciembre de 2026
+
+- `npm test`: **682/682 pruebas aprobadas** tras integrar los adaptadores 1337x y BTDig; el total incluye pruebas anidadas de los contratos de las 46 fuentes torrent.
+- `node scripts/http-smoke.js`: correcto; comprueba rutas HTTP, configuración sin selector de proveedores, manifiesto, validación y CORS.
+- Los nuevos parsers/consultas usan fixtures HTML simulados en `test/extra-indexers.test.js`. Cubren hashes, filtros, límite de fichas de 1337x y detección de desafíos; no demuestran disponibilidad en vivo.
+- La sonda pública más reciente observó HTTP 403 de Cloudflare en 1337x y una página de posible desafío sin hashes en BTDig. No se evaden esos bloqueos ni se cuentan como respuestas vacías válidas; los errores quedan aislados de las demás fuentes. Ver [provider-history.md](provider-history.md).
+- El registro predeterminado ahora contiene 46 adaptadores torrent y cuatro fuentes abiertas (50 en total); Torznab sigue siendo opcional. Las integraciones IDS y sus límites permanecen documentados en [debrid.md](debrid.md).
+
 ## Qué garantiza el código y qué no
 
 - Se validan las URLs, los IDs y la configuración; se gestionan cancelación, errores, tiempos de espera y navegación.
@@ -41,8 +49,8 @@ Antes de añadir funciones o fuentes, comprobar:
 
 ## Revisión posterior de peticiones torrent — 8 de diciembre de 2026
 
-- Auditoría de los 44 adaptadores torrent actuales (42 en la fecha + AcgnX + Frozen-Layer) y Torznab opcional: [informe por fuente](torrent-provider-audit.md).
-- Tras los arreglos: **269/269 pruebas aprobadas** en esa fecha; en la revisión actual, **660/660** (10 de diciembre de 2026), con HTTP smoke correcto y `git diff --check` limpio. La suite incluye contratos de petición, HTTP 503/429, respuestas malformadas, selección de archivos, colas cancelables, cuerpos acotados y destinos/DNS/redirecciones.
+- Auditoría de los 46 adaptadores torrent actuales (42 en la fecha + AcgnX + Frozen-Layer + 1337x + BTDig) y Torznab opcional: [informe por fuente](torrent-provider-audit.md).
+- Tras los arreglos: **269/269 pruebas aprobadas** en esa fecha; la revisión anterior a 1337x/BTDig documentó 660/660. El resultado actualizado tras estos cambios es **682/682**, con HTTP smoke correcto (ver estado verificado arriba). La suite incluye contratos de petición, HTTP 503/429, respuestas malformadas, selección de archivos, colas cancelables, cuerpos acotados y destinos/DNS/redirecciones.
 - El smoke del transporte nativo contra un host de desarrollo permitido pasó usando la CA del sistema del sandbox; no se desactivó la verificación TLS.
 - No se consultaron las webs torrent en vivo ni se repitió una prueba visual Chromium para estos cambios de backend. La comprobación visual de la revisión anterior sigue siendo solo una prueba con respuestas controladas.
 - Pendientes destacados: HTTP legado de RuTracker.ru, contratos/HTML actuales, semántica audio/subtítulo de anime y carga multiinstancia. El workflow de auditoría externa es manual y advierte que puede leer metadatos `.torrent`, nunca vídeo.
@@ -65,8 +73,9 @@ Los filtros y etiquetas de audio emplean la misma detección, excluyen el títul
   favoritos, servidores personalizados) **que no existe en este árbol**. El
   frontend real son `index.html` (contador en línea + meta), `donation.html` y
   `addon.html` (configurador), con los scripts de `public/js/`.
-- Las cifras de pruebas de este documento y de la auditoría se actualizaron a
-  la suite actual: **643 pruebas** (10 de diciembre de 2026; verificada con `npm test`).
+- En esa revisión de documentación se registraron 643 pruebas; la cifra quedó
+  superada por las ampliaciones posteriores. El resultado verificado más reciente
+  (682 pruebas) está al inicio de este documento.
 - No se ha vuelto a medir el tráfico de [costes.md](costes.md): sus cifras
   (tráfico, CPU, peticiones por búsqueda) son las de su fecha y siguen marcadas
   como reproducibles con los fixtures.

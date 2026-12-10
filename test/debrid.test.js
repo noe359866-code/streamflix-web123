@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseConfig } from '../addon/config.js';
 import { sources } from '../addon/sources.js';
-import { DEBRID_ADAPTERS, DEBRID_SERVICES, enhanceStreamsWithDebrid, pickDebridFile, resetDebridUsageLimiter } from '../addon/debrid.js';
+import { DEBRID_ADAPTERS, DEBRID_SERVICES, MAX_DEBRID_SEARCH_STREAMS, debridSearchCandidateLimit, enhanceStreamsWithDebrid, pickDebridFile, resetDebridUsageLimiter } from '../addon/debrid.js';
 import { handleApiRequest } from '../addon/http.js';
 
 const HASH_A = 'a'.repeat(40);
@@ -68,6 +68,10 @@ test('catálogo de servicios: los 12 conocidos, máx. 3 configurables', () => {
     assert.ok(service.name && service.tag && service.credential, service.id);
     assert.ok(DEBRID_ADAPTERS[service.id], `falta el adaptador ${service.id}`);
   }
+  assert.equal(MAX_DEBRID_SEARCH_STREAMS, 100);
+  assert.equal(debridSearchCandidateLimit(1), 20);
+  assert.equal(debridSearchCandidateLimit(50), 100);
+  assert.equal(debridSearchCandidateLimit(100), 100);
 });
 
 test('parseConfig: acepta debrid [{s,k}] y rechaza duplicados, desconocidos, >3 y claves vacías', () => {
@@ -117,6 +121,68 @@ test('pickDebridFile: prefiere tamaño exacto, luego fileIdx, luego el vídeo ma
   assert.equal(pickDebridFile(files, {}).name, 'b.mp4');
   assert.equal(pickDebridFile([], {}), null);
   assert.equal(pickDebridFile(null, {}), null);
+});
+
+test('Intelligent Debrid Search amplía la sonda y promueve un torrent cacheado fuera del cupo visible', async () => {
+  resetDebridUsageLimiter();
+  const fetcher = mockFetcher(torboxHandler({ cached: [HASH_B] }));
+  const selected = [torrentStream(HASH_A, 'Example 2020 1080p Latino')];
+  const searchStreams = [
+    ...selected,
+    torrentStream(HASH_B, 'Example 2020 1080p Latino · menos seeders')
+  ];
+  const result = await enhanceStreamsWithDebrid({
+    streams: selected,
+    searchStreams,
+    candidates: [
+      { hash: HASH_A, name: 'Example 2020 1080p Latino.mkv', size: 2000 },
+      { hash: HASH_B, name: 'Example 2020 1080p Latino.mkv', size: 2000 }
+    ],
+    debrid: [{ service: 'torbox', apiKey: 'ids-torbox-key' }],
+    fetcher
+  });
+
+  const probe = fetcher.calls.find(call => call.url.includes('checkcached'));
+  assert.deepEqual(JSON.parse(probe.body).hashes.sort(), [HASH_A, HASH_B].sort());
+  assert.equal(result[0].url, 'https://cdn.torbox.example/movie.mkv?tok=abc');
+  assert.equal(result[1].infoHash, HASH_B, 'el hit cacheado desplaza al resultado no cacheado del cupo');
+  assert.match(result[1].title, /\[TB\+\]/);
+  resetDebridUsageLimiter();
+});
+
+test('Intelligent Debrid Search no amplía las altas de servicios sin sonda previa', async () => {
+  resetDebridUsageLimiter();
+  const addedMagnets = [];
+  const fetcher = mockFetcher((url, options) => {
+    if (url.includes('/transfers/add')) {
+      addedMagnets.push(new URLSearchParams(options.body).get('url'));
+      return jsonResponse({ transfer: { id: 3, status: 'COMPLETED' } });
+    }
+    if (url.includes('/files/list')) {
+      return jsonResponse({ files: [{
+        id: 9, name: 'Example 2020 1080p.mkv', size: 2000, hash: HASH_A,
+        stream_url: 'https://cdn.putio.example/movie.mkv'
+      }] });
+    }
+    throw new Error(`Ruta inesperada: ${url}`);
+  });
+  const result = await enhanceStreamsWithDebrid({
+    streams: [torrentStream(HASH_A)],
+    searchStreams: [torrentStream(HASH_A), torrentStream(HASH_B)],
+    candidates: [
+      { hash: HASH_A, name: 'Example 2020 1080p.mkv', size: 2000 },
+      { hash: HASH_B, name: 'Example 2020 1080p.mkv', size: 2000 }
+    ],
+    debrid: [{ service: 'putio', apiKey: 'ids-putio-token' }],
+    fetcher
+  });
+
+  assert.equal(addedMagnets.length, 1);
+  assert.ok(addedMagnets[0].includes(HASH_A));
+  assert.ok(!addedMagnets[0].includes(HASH_B), 'no añade resultados extra a la nube de Put.io');
+  assert.equal(result[0].url, 'https://cdn.putio.example/movie.mkv');
+  assert.equal(result[1].infoHash, HASH_A);
+  resetDebridUsageLimiter();
 });
 
 test('TorBox: sonda de caché, enlace directo antepuesto, marca [TB+] y clave fuera de la salida', async () => {
@@ -433,6 +499,41 @@ test('integración en sources(): el enlace debrid encabeza los torrents y la mar
   assert.ok(torrent);
   assert.match(torrent.title, /\[TB\+\]/);
   assert.ok(!JSON.stringify(result).includes(KEY));
+});
+
+test('integración IDS en sources(): encuentra caché fuera del límite configurado y la promueve', async () => {
+  resetDebridUsageLimiter();
+  const fetcher = mockFetcher((url, options) => {
+    if (url.includes('api.knaben.org')) {
+      return jsonResponse({ hits: [
+        {
+          title: 'Example 2020 1080p Latino', hash: HASH_A,
+          magnetUrl: `magnet:?xt=urn:btih:${HASH_A}`, bytes: 2000, liveSeeders: 100
+        },
+        {
+          title: 'Example 2020 1080p Latino', hash: HASH_B,
+          magnetUrl: `magnet:?xt=urn:btih:${HASH_B}`, bytes: 2000, liveSeeders: 2
+        }
+      ] });
+    }
+    return torboxHandler({ cached: [HASH_B] })(url, options);
+  });
+  const config = {
+    providers: ['knaben'], qualities: ['1080p'], languages: ['latino'],
+    sort: 'seeders', limit: 1, streamStyle: 'classic',
+    debrid: [{ service: 'torbox', apiKey: 'ids-source-torbox-key' }]
+  };
+  const result = await sources(fetcher, 'movie', 'tt1234567', { name: 'Example', year: 2020 }, undefined, undefined, config);
+  const probe = fetcher.calls.find(call => call.url.includes('checkcached'));
+  assert.ok(probe, 'debe comprobar la caché de los candidatos ampliados');
+  assert.deepEqual(JSON.parse(probe.body).hashes.sort(), [HASH_A, HASH_B].sort());
+  const direct = result.find(stream => stream.url);
+  assert.ok(direct);
+  const cachedTorrent = result.find(stream => stream.infoHash === HASH_B);
+  assert.ok(cachedTorrent, 'el resultado cacheado debe entrar aunque limit=1');
+  assert.match(cachedTorrent.title, /\[TB\+\]/);
+  assert.equal(result.some(stream => stream.infoHash === HASH_A), false);
+  resetDebridUsageLimiter();
 });
 
 test('límite por credencial: tras 30 mejoras/minuto ese servicio deja de llamarse y se anota RATE_LIMITED', async () => {

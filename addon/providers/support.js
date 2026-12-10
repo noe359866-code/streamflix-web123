@@ -8,6 +8,8 @@ export const endpoints = {
   apibay: 'https://apibay.org/q.php',
   yts: ['https://movies-api.accel.li/api/v2/list_movies.json', 'https://yts.pw/api/v2/list_movies.json'],
   solid: 'https://solidtorrents.eu/api/v1/search',
+  x1337: 'https://1337x.to',
+  btdig: 'https://btdig.com/search',
   bitsearch: 'https://bitsearch.eu/api/v1/search',
   bt4g: 'https://bt4gprx.com/search',
   torrentdownload: 'https://www.torrentdownload.info/feed',

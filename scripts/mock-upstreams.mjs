@@ -141,6 +141,17 @@ const torrentDownloadXml = `<rss><channel><item><title>Example 2020 1080p Latino
 const torrentDownloadsXml = `<rss><channel><item><title>Example 2020 1080p Latino</title><size>2040109465</size><seeders>13</seeders><info_hash>5555555555555555555555555555555555555555</info_hash></item></channel></rss>`;
 const limeTorrentsXml = `<rss><channel><item><title>Example 2020 1080p Latino</title><category>Movies</category><size>2100000000</size><description>Seeds: 10 , Leechers 2</description><enclosure url="http://itorrents.org/torrent/6666666666666666666666666666666666666666.torrent" length="2100000000" type="application/x-bittorrent"/></item></channel></rss>`;
 const rutorHtml = `<html><body><table id="index"><tbody><tr><td>10 Май 20</td><td><a class="downgif" href="https://d.rutor.info/download/1">D</a><a href="magnet:?xt=urn:btih:7777777777777777777777777777777777777777&amp;dn=rutor.info">M</a><a href="/torrent/1/example">Пример / Example (2020) BDRip 1080p | D, A</a></td><td>2.00 GB</td><td><span class="green">16</span></td></tr></tbody></table></body></html>`;
+const x1337Hash = '1313131313131313131313131313131313131313';
+const btdigHash = '1414141414141414141414141414141414141414';
+const x1337SearchHtml = `<html><table class="table-list"><tbody><tr>
+  <td class="coll-1 name"><a href="/category-search/Movies/1/">Movies</a><a href="/torrent/123/example-2020-1080p/">Example 2020 1080p</a></td>
+  <td class="coll-2 seeds">24</td><td class="coll-3 leeches">3</td><td class="coll-4 size">1.8 GB</td><td class="coll-5">Uploader</td>
+</tr></tbody></table></html>`;
+const x1337DetailHtml = `<html><div class="box-info-heading"><h1>Example 2020 1080p</h1></div>
+  <div class="file-size">1.8 GB</div><span class="seeds">24</span><span class="leeches">3</span>
+  <a href="magnet:?xt=urn:btih:${x1337Hash}&amp;dn=Example.2020.1080p">Magnet Download</a></html>`;
+const btdigSearchHtml = `<html><div class="one_result"><div class="torrent_name"><a href="/${btdigHash}">Example 2020 1080p</a></div>
+  <div class="torrent_size">1.7 GB</div><a href="magnet:?xt=urn:btih:${btdigHash}&amp;dn=Example.2020.1080p">Magnet</a></div></html>`;
 const animeToshoJson = [{
   is_seadex: true,
   info_hash: '8888888888888888888888888888888888888888',
@@ -225,6 +236,9 @@ setRuntimeFetch(async (url, options) => {
   if (value.startsWith('https://api.tsukihime.org/v1/search/torrents')) return Response.json(tsukihimeSearchJson);
   if (value.startsWith('https://api.tsukihime.org/v1/torrents/')) return Response.json(tsukihimeTorrentJson);
   if (value.startsWith('https://solidtorrents.eu/api/v1/search')) return Response.json(solidMovieJson);
+  if (value.startsWith('https://1337x.to/search/')) return new Response(x1337SearchHtml, { headers: { 'Content-Type': 'text/html' } });
+  if (value.startsWith('https://1337x.to/torrent/')) return new Response(x1337DetailHtml, { headers: { 'Content-Type': 'text/html' } });
+  if (value.startsWith('https://btdig.com/search?')) return new Response(btdigSearchHtml, { headers: { 'Content-Type': 'text/html' } });
   if (value.startsWith('https://bt4gprx.com/search')) return new Response(bt4gXml, { headers: { 'Content-Type': 'application/xml' } });
   if (value.startsWith('https://www.torrentdownload.info/feed')) return new Response(torrentDownloadXml, { headers: { 'Content-Type': 'application/xml' } });
   if (value.startsWith('https://www.torrentdownloads.pro/rss.xml')) return new Response(torrentDownloadsXml, { headers: { 'Content-Type': 'application/xml' } });

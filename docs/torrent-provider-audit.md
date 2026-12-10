@@ -1,13 +1,13 @@
 # Auditoría del solicitador de torrents
 
-**Fecha de la revisión original:** 8 de diciembre de 2026; **revisado el 10 de diciembre de 2026** con el árbol actual: **44 adaptadores torrent predeterminados** y Torznab opcional, más cuatro fuentes que no son indexadores torrent (Archive, LOC, NASA y Europeana), 48 en total. Las fichas por fuente son las de la revisión original; sólo se actualizaron el alcance y las cifras.
+**Fecha de la revisión original:** 8 de diciembre de 2026; **revisado el 10 de diciembre de 2026** con el árbol actual: **46 adaptadores torrent predeterminados** y Torznab opcional, más cuatro fuentes que no son indexadores torrent (Archive, LOC, NASA y Europeana), 50 en total. Las fichas históricas se mantienen y se añadieron los contratos de 1337x y BTDig.
 
-> Nota de vigencia: el 9 de diciembre de 2026 se añadió el adaptador **AcgnX** (43.º) y el 10 de diciembre **Frozen-Layer** (44.º), cuyos contratos se incluyen en la tabla. El rate limiting de entrada distribuido opcional (Redis REST) y los servicios debrid de la cuenta del usuario son posteriores y tienen su propio documento ([operations.md](operations.md), [debrid.md](debrid.md)). Las cifras de pruebas de este informe son las de su fecha (269); **la suite actual tiene 660 pruebas y el resultado vigente está en [reliability.md](reliability.md)**.
+> Nota de vigencia: AcgnX (43.º) y Frozen-Layer (44.º) se añadieron el 9 y 10 de diciembre; 1337x (45.º) y BTDig (46.º) se incorporan en esta revisión. El rate limiting de entrada distribuido opcional (Redis REST) y los servicios debrid de la cuenta del usuario tienen su propio documento ([operations.md](operations.md), [debrid.md](debrid.md)). Las cifras históricas de pruebas se conservan en cada sección; la verificación actual está en [reliability.md](reliability.md).
 
 ## Ampliación de la revisión: todas las fuentes (10 de diciembre de 2026)
 
-- Matriz sin red: las **48 fuentes predeterminadas**, en películas y series,
-  ante HTTP 503, JSON de esquema inesperado y fallos de conexión (282 casos).
+- Matriz sin red: las **50 fuentes predeterminadas**, en películas y series,
+  ante HTTP 503, JSON de esquema inesperado y fallos de conexión (300 casos).
   Los casos no aplicables comprueban que no se consulta la fuente. Europeana
   sin clave comprueba la ausencia de peticiones; se prueba además por separado
   con una clave simulada, igual que Torznab con configuración simulada.
@@ -20,10 +20,7 @@
 - El script `scripts/providers-live-audit.js` incluye ahora Archive, LOC, NASA
   y Europeana, además de Torznab cuando esté configurado. Cuenta por separado
   hashes y enlaces directos; Europeana sin clave se informa como «sin configurar».
-- No se consultaron sitios en vivo: este entorno sólo permite salida a hosts
-  de GitHub y registros de paquetes. No se certifican dominios, disponibilidad,
-  seeders, reproducción, ni autenticación real de servicios debrid. La suite
-  de debrid existente se ejecuta con servicios simulados, no con cuentas reales.
+- Este entorno solo permite salida directa a GitHub y registros de paquetes. La única sonda en vivo de los candidatos nuevos fue una consulta fija en GitHub Actions: 1337x devolvió 403 de Cloudflare y BTDig una página de posible desafío sin hashes (ver [provider-history.md](provider-history.md)). No se certifican disponibilidad sostenida, seeders, reproducción ni autenticación real de servicios debrid; la suite de debrid usa servicios simulados.
 
 ### Repetir la comprobación real fuera de este entorno
 
@@ -49,7 +46,7 @@ Un resultado vacío para las muestras no demuestra que el proveedor esté caído
 
 La separación entre búsqueda, parseo y selección es una base aprovechable, pero **no estaba completamente bien construido el manejo de peticiones y resultados**. Había fallos reproducibles en diagnósticos, cancelación, enlaces y selección de episodios. Se corrigieron los casos descritos abajo y se añadieron regresiones.
 
-**Esto es una revisión de código con respuestas controladas, no una certificación de las webs actuales.** No se consultaron las 44 fuentes en vivo ni se descargó vídeo o se contactó con peers BitTorrent. Las pruebas de rutas comprueban qué petición construye cada adaptador; no prueban que una web siga aceptando ese contrato hoy.
+**Esto es una revisión de código con respuestas controladas, no una certificación de las webs actuales.** No se consultaron sistemáticamente las 46 fuentes en vivo ni se descargó vídeo o se contactó con peers BitTorrent. La sonda puntual de 1337x y BTDig se documenta en [provider-history.md](provider-history.md); las pruebas de rutas comprueban qué petición construye cada adaptador, no que una web siga aceptando ese contrato hoy.
 
 ## Hallazgos corregidos
 
@@ -107,6 +104,7 @@ Todas las filas siguientes tienen una comprobación controlada de ruta/método/p
 | Bitsearch | `GET bitsearch.eu/api/v1/search?q=…&category=2/3&limit=100` | Película/serie diferenciadas; errores del API no son vacíos. |
 | EZTV | `GET eztvx.to/api/get-torrents?imdb_id=…&limit=100&page=1` | Solo series; IMDb numérico. Se limita a la primera página. |
 | TheRARBG | `GET /api/torznab` y, para series, `/stremio/stream/series/…json` | Mirrors; preserva resultados parciales y valida identidad/episodio. |
+| 1337x | `GET 1337x.to/search/:consulta/1/` + fichas `/torrent/:id/:slug/` | Hasta seis fichas; valida título/año/episodio y solo emite si la ficha trae un BTIH. No evade desafíos. |
 | YourBittorrent | `GET yourbittorrent.com/api/search.json` | `q`, categoría movies/television, sort=seeds, order=desc, limit=50. |
 | TorrentFunk | `GET www.torrentfunk.com/api/search.json` | Mismo contrato JSON; rechaza estructura ausente. |
 | Youplex | `GET youplex.cc/api/torrents` | Título/año, movies/tv; temporada y `ep`/`episode` para compatibilidad. Exige `torrents` como array y rechaza `success: false`. |
@@ -122,6 +120,7 @@ Todas las filas siguientes tienen una comprobación controlada de ruta/método/p
 | AnimeGarden | `GET api.animes.garden/resources` | Tipo animación, búsqueda o ID Bangumi, pageSize=100 y trackers. |
 | Tsukihime | `GET api.tsukihime.org/v1/search/torrents` + `/v1/torrents/:id` | Solo metadata animación; hasta diez detalles y archivo comprobado. HTTP 429 conserva error/cooldown. |
 | BT4G | `GET bt4gprx.com/search?q=…&category=movie&orderby=seeders&page=rss` | La categoría está fijada a `movie`; su cobertura actual de series requiere comprobación externa. |
+| BTDig | `GET btdig.com/search?q=…&order=0` | Extrae BTIH del magnet o de la ruta; genera un magnet con trackers públicos si solo llega hash. No inventa seeders; el HTML de desafío se registra como fallo. |
 | TorrentDownload | `GET www.torrentdownload.info/feed?q=…` | RSS con hash/tamaño/seeders cuando constan. |
 | TorrentDownloads | `GET www.torrentdownloads.pro/rss.xml` | `type=search`, `cid=4/8`, `search`; película/serie. |
 | LimeTorrents | `GET www.limetorrents.fun/searchrss/:consulta/` | Consulta codificada como segmento; filtra categorías. |
@@ -154,13 +153,13 @@ Todas las filas siguientes tienen una comprobación controlada de ruta/método/p
 
 ## Validación final realizada
 
-- Cruce estático del registro: los 48 proveedores por defecto de `addon/config.js` se corresponden con los 44 adaptadores torrent más Archive/LOC/NASA/Europeana, que se despachan por separado en `addon/index.js`; Torznab es opcional y su handler está registrado en `addon/sources.js`. No hay IDs predeterminados sin ruta de despacho ni adaptadores torrent extra fuera de la configuración. La lista explícita de proveedores del test de orquestación cubre los 48 IDs.
+- Cruce estático del registro: los 50 proveedores por defecto de `addon/config.js` se corresponden con los 46 adaptadores torrent más Archive/LOC/NASA/Europeana, que se despachan por separado en `addon/index.js`; Torznab es opcional y su handler está registrado en `addon/sources.js`. No hay IDs predeterminados sin ruta de despacho ni adaptadores torrent extra fuera de la configuración. La lista explícita de proveedores del test de orquestación cubre los 50 IDs.
 - Instalación limpia con `npm ci --ignore-scripts --no-audit --no-fund`.
-- **269/269 pruebas aprobadas** en la fecha del informe. En la revisión del 10 de diciembre de 2026, **349/349 pruebas aprobadas**. La ejecución actual fue `npm ci && npm test && node scripts/http-smoke.js`: instalación limpia, suite completa aprobada y smoke HTTP correcto.
+- **269/269 pruebas aprobadas** en la fecha del informe; la revisión anterior a estas dos fuentes registró 660/660. En la revisión actual, `npm test` aprobó **682/682 pruebas** y `node scripts/http-smoke.js` fue correcto.
 - HTTP smoke: rutas, configuración sin selector de proveedores, manifiesto, validación y CORS; usa upstreams simulados y no consulta los sitios de los proveedores.
-- `git diff --check` y comprobaciones de sintaxis de los módulos: correctos. Sin avisos de listeners o rechazos no manejados en la ejecución final.
+- `git diff --check` y comprobaciones de sintaxis de los módulos: correctos en la verificación final. Sin avisos de listeners o rechazos no manejados en la ejecución final.
 - Transporte nativo y dispatcher comprobados con un GET a `api.github.com`: HTTP 200. En este sandbox fue necesario usar la CA del sistema (`node --use-system-ca`) para validar su cadena TLS; no se desactivó TLS ni se alteró su validación en el proyecto.
-- **Cero fuentes torrent contactadas en vivo**. No se ejecutó el script opt-in. Ni la prueba HTTPS anterior ni los mocks acreditan disponibilidad de los proveedores, reproducción o capacidad bajo carga.
+- No se ejecutó la auditoría opt-in de las 46 fuentes. Una sonda de candidatos en GitHub Actions consultó páginas públicas fijas de 1337x y BTDig; ambas dieron los bloqueos descritos en [provider-history.md](provider-history.md). Ni esa muestra ni los mocks acreditan disponibilidad sostenida, reproducción o capacidad bajo carga.
 
 ## Cómo comprobarlo
 
