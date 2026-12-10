@@ -51,6 +51,8 @@ test('scripts/beamup-sync-keys.js usa la clave de control y falla claro sin ella
   assert.match(script, /sync-github-keys/);
   assert.match(script, /IdentitiesOnly=yes/);
   assert.match(script, /mode: 0o600/);
+  // El PEM embebido en beamup-cli no termina en newline; OpenSSH/libcrypto lo requiere.
+  assert.match(script, /key\.endsWith\('\\n'\).*\$\{key\}\\n/s);
   // Sin usuario, error explícito en vez de sincronizar "undefined".
   assert.match(script, /Falta el usuario de GitHub/);
 
