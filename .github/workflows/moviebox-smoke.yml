@@ -26,4 +26,10 @@ jobs:
             exec "$py" -m uvicorn moviebox_api_server:app --host 127.0.0.1 --port 8000
           ) > "$RUNNER_TEMP/moviebox.log" 2>&1 &
           trap 'kill $! 2>/dev/null || true' EXIT
-          "$py" scripts/moviebox-smoke.py
+          if ! output=$("$py" scripts/moviebox-smoke.py 2>&1); then
+            printf '%s\n' "$output"
+            message=${output//$'\n'/ | }
+            printf '::error::%s\n' "$message"
+            exit 1
+          fi
+          printf '%s\n' "$output"
