@@ -90,6 +90,20 @@ La propuesta llegó con dos URLs: la página de descargas y su feed RSS. **Se de
 
 **Comprobación:** buscador y fichas leídos de la web servida el 10-12-2026; la prueba de extremo a extremo se hizo en CI (`.github/workflows/web-candidates.yml`), donde el sitio desafió al runner. El dominio no es alcanzable desde el entorno de desarrollo, y el caso queda en `scripts/web-candidates-smoke.js` para ver si algún día deja de estar protegido o publica un feed. Si eso pasa, el emparejamiento por IMDb ya está resuelto y bastaría con leer los hashes del HTML.
 
+#### Candidatos de indexadores examinados el 10 de diciembre de 2026
+
+La sonda pública sin cookies, proxy ni evasión (`web-candidates.yml`, [ejecución 48576074643](https://github.com/noe359866-code/streamflix-web123/actions/runs/48576074643)) no demostró que ningún candidato nuevo sea utilizable en vivo; las dos fuentes añadidas a petición del usuario no se consideran verificadas:
+
+| Candidato | Observación puntual | Decisión |
+| --- | --- | --- |
+| **BTDig** | La búsqueda de `Sintel` respondió HTTP 200 con 59.119 caracteres, pero no apareció ningún magnet/hash y el HTML activó el detector de posible desafío o bloqueo. | Añadido a petición del usuario con búsqueda directa; no intenta resolver el desafío y puede no devolver resultados. |
+| **1337x** | La búsqueda de `Big Buck Bunny` y una ficha pública fija respondieron HTTP 403 de Cloudflare; cero magnets y hashes. | Añadido a petición del usuario con búsqueda y fichas directas; no sortea Cloudflare y puede no devolver resultados. |
+| **DMHY RSS** | HTTP 200, XML y un item para la consulta fija. La sonda cuenta items, pero no comprueba si cada uno trae magnet, `infoHash` o un `.torrent` descargable. | Pista para una revisión posterior, todavía no valida un stream. |
+| **Mikan RSS** | HTTP 200, XML y un item; igual que DMHY, no se verificó hash/magnet ni descarga `.torrent`. | Pista para una revisión posterior, todavía no valida un stream. |
+| **Bangumi.moe RSS** | HTTP 200, XML y cero items para esa consulta. | Resultado inconcluso, no se integra. |
+
+**Resultado:** a petición del usuario se añadieron solo **1337x** y **BTDig** al registro predeterminado. Las implementaciones usan peticiones HTTPS directas, validan los resultados y conservan el diagnóstico de error si llega un desafío; no usan cookies, proxies ni evasión. Las pruebas locales usan HTML simulado, por lo que no invalidan los bloqueos observados en la sonda ni certifican disponibilidad en vivo. Los adaptadores de código encontrados para **The Pirate Bay, TorrentProject y Zooqle** siguen siendo pistas sin una búsqueda actual que demuestre un hash utilizable; no se añadieron.
+
 ### Descartados en la prueba (servidores de streaming)
 
 - **UnLimPlay**: muestra prerroll ("Anuncio 1 de 1") a pesar de anunciar "sin publicidad".

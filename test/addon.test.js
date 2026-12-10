@@ -4,7 +4,7 @@ import { getStreams, manifest, matches, createRequestGate, parseYouplexTorrents,
 const hash = '0123456789abcdef0123456789abcdef01234567';
 const allPublicProviders = [
   'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid', 'bitsearch', 'archive', 'loc', 'nasa', 'europeana', 'yggmy',
-  'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents',
+  'eztv', 'therarbg', '1337x', 'bt4g', 'btdig', 'torrentdownload', 'torrentdownloads', 'limetorrents',
   'yourbittorrent', 'torrentfunk', 'torrentela', 'rutor',
   'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip', 'acgnx', 'animegarden', 'tsukihime', 'youplex',
   'frozenlayer', 'torrentby', 'torrent9', 'uindex', 'rutrackerru', 'torlock', 'rargb', 'showrss', 'mejortorrent', 'dontorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'

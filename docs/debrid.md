@@ -1,9 +1,11 @@
 # Servicios debrid
 
 Torrent Pro puede usar **tu propia cuenta** de un servicio debrid para mejorar
-los resultados torrent: marca los torrents que ya están en la caché del
-servicio con una insignia `[XX+]` (por ejemplo `[TB+]`) y antepone enlaces
-directos de los mejores resultados. Es opcional: sin ningún servicio
+los resultados torrent con **Intelligent Debrid Search (IDS)**: en los
+servicios que ofrecen sonda de caché, busca más allá del límite visible,
+marca los torrents confirmados con `[XX+]` (por ejemplo `[TB+]`) y prioriza
+los hits cacheados antes de resolver hasta tres enlaces directos por servicio.
+Respeta los filtros de calidad e idioma. Es opcional: sin ningún servicio
 configurado, el comportamiento es el de siempre. Los streams resueltos
 cuentan para tu límite de resultados (ver «Límites y notas»), así que pueden
 desplazar a torrents o a los MP4 de archivo; si un servicio falla, los
@@ -132,18 +134,26 @@ disponibles.
 
 ## Cómo funciona
 
-1. Tras seleccionar los mejores torrents (filtros de calidad/idioma y límite
-   del usuario), cada servicio configurado comprueba qué hashes tiene en
-   caché, cuando ofrece sonda previa.
-2. Para los mejores resultados (máximo **3 por servicio**) se resuelve un
-   enlace directo. El archivo se elige así: primero el de tamaño exacto al
-   candidato; si no hay tamaño exacto, la posición `fileIdx` del torrent en
-   la lista de archivos del servicio (ojo: si el servicio lista los
-   archivos en otro orden, esa posición puede no corresponder; por eso el
-   tamaño exacto manda sobre el índice); si no, el archivo de vídeo más
-   grande —o el archivo más grande a secas si ninguno tiene una extensión
+1. Aplica primero los filtros habituales de título/episodio, año, calidad e
+   idioma y ordena los candidatos por seeders o calidad. La lista visible
+   conserva el límite elegido por el usuario.
+2. **IDS amplía solo la búsqueda de caché**: con una sonda disponible, revisa
+   hasta 100 hashes elegibles (al menos el límite visible, y normalmente el
+   doble; mínimo 20 y tope 100). Si encuentra hits fuera de la lista visible,
+   los promueve delante de torrents no cacheados y rellena el resto con los
+   mejores resultados normales. La ordenación, los filtros y la deduplicación
+   por hash se mantienen.
+3. Para servicios con sonda, los mejores hits cacheados (máximo **3 por
+   servicio**) se resuelven en enlaces directos. Los servicios sin sonda solo
+   intentan hasta 3 resultados del límite visible: no se añaden candidatos
+   extra a la cuenta para buscar caché. El archivo se elige así: primero el
+   de tamaño exacto al candidato; si no hay tamaño exacto, la posición `fileIdx`
+   del torrent en la lista de archivos del servicio (ojo: si el servicio
+   lista los archivos en otro orden, esa posición puede no corresponder; por
+   eso el tamaño exacto manda sobre el índice); si no, el archivo de vídeo
+   más grande —o el archivo más grande a secas si ninguno tiene una extensión
    de vídeo reconocida.
-3. Los streams resueltos se anteponen a los torrent, con el nombre del
+4. Los streams resueltos se anteponen a los torrent, con el nombre del
    servicio y `behaviorHints.filename`/`videoSize` cuando se conocen. Si
    dos servicios resuelven el mismo torrent, aparecen dos streams directos
    (uno por servicio). Los torrent en caché —y los que un servicio sin
@@ -157,10 +167,12 @@ Real-Debrid retiró `/torrents/instantAvailability` (error 37, nov-2024),
 AllDebrid retiró `/magnet/instant` y Debrid-Link retiró `/seedbox/cached`.
 Para esos (y Put.io, Seedr, PikPak) se sigue la vía optimista habitual de
 otros addons: se añade el magnet a tu nube y **solo se usa el enlace si el
-servicio lo deja listo al instante** (descargado/cached). Nunca se espera a
-que descargue un torrent nuevo: la mejora está acotada a un plazo total de
-15 s y, si vence o falla, se entregan los torrents seleccionados sin
-enlaces debrid (el magnet ya añadido a tu nube no se borra).
+servicio lo deja listo al instante** (descargado/cached). IDS no amplía las
+altas en estos servicios: solo intenta hasta 3 torrents que ya entraron en
+el límite normal seleccionado. Nunca se espera a que descargue un torrent
+nuevo: la mejora está acotada a un plazo total de 15 s y, si vence o falla,
+se entregan los torrents seleccionados sin enlaces debrid (el magnet ya
+añadido a tu nube no se borra).
 
 Añadir el magnet a tu nube tiene efectos en tu cuenta: ocupa espacio en tu
 nube debrid y puede contar para sus límites (p. ej. los magnets activos de
@@ -178,8 +190,11 @@ exacto), nunca otro archivo de tu cuenta.
 ## Límites y notas
 
 - Máximo **3 servicios** por configuración (validado en la página y en el
-  servidor) y **3 enlaces resueltos por servicio** por búsqueda. Además,
-  máximo 30 mejoras por minuto y credencial (ver «Seguridad»).
+  servidor) y **3 enlaces resueltos por servicio** por búsqueda. IDS consulta
+  hasta 100 hashes por servicio con sonda previa (mínimo 20 y al menos el
+  límite visible); los servicios sin sonda solo intentan hasta tres elementos
+  de la lista visible. Además, máximo 30 mejoras por minuto y credencial
+  (ver «Seguridad»).
 - Los streams directos cuentan para el límite de resultados que elijas:
   se anteponen a los torrents y el total se recorta a tu límite, así que
   con un límite pequeño pueden desplazar torrents (y, si hay MP4 de
@@ -224,8 +239,9 @@ Real-Debrid, AllDebrid, Seedr, PikPak y Put.io (incluido que Put.io nunca
 resuelve un archivo ajeno a la cuenta y que cualquier URL que contenga la
 clave configurada se descarta), el formato estricto de credenciales, el
 límite por credencial (30/min), el recorte a 3 servicios sin duplicados, el
-`no-store` de las respuestas HTTP con debrid, el aislamiento ante fallos y
-la integración en `sources()`. Debrid-Link, OffCloud, EasyDebrid, Debrider y
+`no-store` de las respuestas HTTP con debrid, el aislamiento ante fallos, IDS
+(promoción de hits fuera del límite normal y protección contra altas extra
+sin sonda) y la integración en `sources()`. Debrid-Link, OffCloud, EasyDebrid, Debrider y
 Torrin aún no tienen un flujo simulado dedicado: solo están cubiertos por
 el catálogo, la validación de configuración y la vía común de degradación
 ante fallos de `enhanceStreamsWithDebrid`.

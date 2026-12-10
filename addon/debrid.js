@@ -10,7 +10,8 @@ import { hashOf } from './common.js';
  * Dos estrategias según el servicio:
  * - Con comprobación previa (probe): TorBox, Premiumize, OffCloud,
  *   EasyDebrid, Debrider y Torrin permiten preguntar qué hashes ya están en
- *   caché sin tocar la cuenta. Se anota [TAG+] y se resuelven los mejores.
+ *   caché sin tocar la cuenta. IDS revisa hasta 100 candidatos elegibles,
+ *   promueve los hits, anota [TAG+] y resuelve los mejores.
  * - Sin comprobación previa: Real-Debrid retiró /torrents/instantAvailability
  *   en 2024 (error 37), AllDebrid retiró /magnet/instant, Debrid-Link retiró
  *   /seedbox/cached y Put.io/Seedr/PikPak tampoco ofrecen una sonda pública.
@@ -41,6 +42,16 @@ export const DEBRID_SERVICES = [
 export const DEBRID_SERVICE_IDS = new Set(DEBRID_SERVICES.map(service => service.id));
 export const MAX_DEBRID_SERVICES = 3;
 export const MAX_DEBRID_RESOLVES_PER_SERVICE = 3;
+/** IDS amplía la comprobación de caché más allá del cupo visible, con un tope para acotar API y latencia. */
+export const MAX_DEBRID_SEARCH_STREAMS = 100;
+const MIN_DEBRID_SEARCH_STREAMS = 20;
+const DEBRID_SEARCH_MULTIPLIER = 2;
+
+export function debridSearchCandidateLimit(resultLimit) {
+  const limit = Number.isInteger(resultLimit) && resultLimit > 0 ? resultLimit : 1;
+  return Math.min(MAX_DEBRID_SEARCH_STREAMS, Math.max(limit, MIN_DEBRID_SEARCH_STREAMS, limit * DEBRID_SEARCH_MULTIPLIER));
+}
+
 /** Mejoras por credencial y servicio en ventana deslizante: protege la cuota de la cuenta si el enlace se comparte o abusa. */
 export const MAX_DEBRID_ENHANCEMENTS_PER_MINUTE = 30;
 const DEBRID_USAGE_WINDOW_MS = 60_000;
@@ -625,12 +636,33 @@ export function candidateInfoByHash(candidates) {
   return byHash;
 }
 
+function cachePrioritizedStreams(selected, searchCandidates, cachedHashes) {
+  const ordered = [];
+  const seen = new Set();
+  const append = (items, predicate) => {
+    for (const stream of items) {
+      const hash = stream?.infoHash;
+      if (!hash || seen.has(hash) || !predicate(stream)) continue;
+      seen.add(hash);
+      ordered.push(stream);
+    }
+  };
+  // Los candidatos de caché se ordenan con los mismos filtros/calidad/seeders;
+  // los no cacheados solo rellenan los huecos que dejan los resultados visibles.
+  append(searchCandidates, stream => cachedHashes.has(stream.infoHash));
+  append(selected, stream => cachedHashes.has(stream.infoHash));
+  append(selected, stream => !cachedHashes.has(stream.infoHash));
+  return ordered.slice(0, selected.length);
+}
+
 /**
  * Anota [TAG+] en los streams en caché y antepone los enlaces directos
- * resueltos (máx. 3 por servicio). Nunca lanza: ante cualquier fallo
- * devuelve los streams tal cual.
+ * resueltos (máx. 3 por servicio). IDS comprueba hasta 100 torrents elegibles
+ * y promueve los que están en caché, sin ampliar las altas en servicios que
+ * no ofrecen una sonda previa. Nunca lanza: ante cualquier fallo devuelve
+ * los streams tal cual.
  */
-export async function enhanceStreamsWithDebrid({ streams, candidates, debrid, fetcher, diagnostics } = {}) {
+export async function enhanceStreamsWithDebrid({ streams, searchStreams, candidates, debrid, fetcher, diagnostics } = {}) {
   const list = Array.isArray(streams) ? streams : [];
   // Defensa en profundidad: aunque la configuración llegue por otra vía, máx. 3 servicios,
   // sin duplicados y solo con credenciales de formato válido.
@@ -642,8 +674,11 @@ export async function enhanceStreamsWithDebrid({ streams, candidates, debrid, fe
     return true;
   }).slice(0, MAX_DEBRID_SERVICES);
   if (!list.length || !entries.length) return list;
+  const searchPool = (Array.isArray(searchStreams) && searchStreams.length ? searchStreams : list)
+    .filter(stream => stream && typeof stream.infoHash === 'string')
+    .slice(0, MAX_DEBRID_SEARCH_STREAMS);
   const infoByHash = candidateInfoByHash(candidates);
-  const hashes = [...new Set(list.map(stream => stream?.infoHash).filter(Boolean))];
+  const hashes = [...new Set(searchPool.map(stream => stream.infoHash).filter(Boolean))];
   if (!hashes.length) return list;
 
   const perService = await Promise.all(entries.map(async entry => {
@@ -656,8 +691,15 @@ export async function enhanceStreamsWithDebrid({ streams, candidates, debrid, fe
         }
         return { service, resolved: [], cachedSet: new Set() };
       }
-      const cached = adapter.checkCached ? await adapter.checkCached(hashes, entry.apiKey, fetcher) : new Set();
-      const toResolve = list.filter(stream => !adapter.checkCached || cached.has(stream.infoHash)).slice(0, MAX_DEBRID_RESOLVES_PER_SERVICE);
+      const hasCacheProbe = typeof adapter.checkCached === 'function';
+      const cached = hasCacheProbe ? await adapter.checkCached(hashes, entry.apiKey, fetcher) : new Set();
+      // Con sonda se resuelven los mejores hits de toda la ventana IDS. Sin sonda,
+      // solo se prueban los resultados que ya habría mostrado la búsqueda normal:
+      // añadir más magnets podría alterar la nube/cupo del usuario.
+      const resolvePool = hasCacheProbe
+        ? searchPool.filter(stream => cached.has(stream.infoHash))
+        : list;
+      const toResolve = resolvePool.slice(0, MAX_DEBRID_RESOLVES_PER_SERVICE);
       const settled = await Promise.allSettled(toResolve.map(async stream => {
         const hint = { hash: stream.infoHash, ...(infoByHash.get(stream.infoHash) || {}) };
         const result = await adapter.resolve(hint, entry.apiKey, fetcher);
@@ -679,13 +721,16 @@ export async function enhanceStreamsWithDebrid({ streams, candidates, debrid, fe
   }));
 
   const tagsByHash = new Map();
+  const allCachedHashes = new Set();
   for (const { service, cachedSet } of perService) {
     for (const hash of cachedSet) {
+      allCachedHashes.add(hash);
       if (!tagsByHash.has(hash)) tagsByHash.set(hash, []);
       tagsByHash.get(hash).push(service.tag);
     }
   }
-  for (const stream of list) {
+  const displayStreams = cachePrioritizedStreams(list, searchPool, allCachedHashes);
+  for (const stream of displayStreams) {
     const tags = tagsByHash.get(stream.infoHash);
     if (tags?.length && typeof stream.title === 'string') stream.title = `${stream.title}\n${tags.map(tag => `[${tag}+]`).join(' ')}`;
   }
@@ -704,5 +749,5 @@ export async function enhanceStreamsWithDebrid({ streams, candidates, debrid, fe
     };
   }));
 
-  return [...resolvedStreams, ...list];
+  return [...resolvedStreams, ...displayStreams];
 }

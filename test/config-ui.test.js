@@ -46,7 +46,7 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
 
     // Ningún proveedor se muestra ni se puede elegir; el enlace es válido desde el primer render.
     assert.equal(document.querySelectorAll('[name="providers"], [name="direct"], [name="formats"]').length, 0);
-    assert.doesNotMatch(html, /knaben|black hole|torrents-csv|apibay|yts|solidtorrents|eztv|therarbg|torrentgalaxy|bt4g|torrentdownload|limetorrents|yourbittorrent|torrentfunk|torrentela|rutor|nyaa|nekobt|animetosho|subsplease|tokyotosho|anirena|acgrip|acgnx|animegarden|tsukihime|youplex|frozenlayer|torrentby|torrent9|uindex|rutrackerru|torlock|rargb|torznab|mejortorrent|divxtotal|elitetorrent|hacktorrent|pelispanda|pasateatorrent/i);
+    assert.doesNotMatch(html, /knaben|black hole|torrents-csv|apibay|yts|solidtorrents|eztv|therarbg|1337x|torrentgalaxy|bt4g|btdig|torrentdownload|limetorrents|yourbittorrent|torrentfunk|torrentela|rutor|nyaa|nekobt|animetosho|subsplease|tokyotosho|anirena|acgrip|acgnx|animegarden|tsukihime|youplex|frozenlayer|torrentby|torrent9|uindex|rutrackerru|torlock|rargb|torznab|mejortorrent|divxtotal|elitetorrent|hacktorrent|pelispanda|pasateatorrent/i);
     assert.doesNotMatch(html, /name="formats"|Formatos de vídeo directo|\bHLS\b/i);
     assert.equal(document.querySelector('#copy').disabled, false);
     assert.equal(document.querySelector('#region').value, 'NI');
@@ -60,6 +60,7 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     assert.equal('formats' in initialConfig, false);
     assert.equal('debrid' in initialConfig, false);
     assert.equal(document.querySelectorAll('[name="debrid-enabled"]').length, 12);
+    assert.match(document.querySelector('#debrid-section').textContent, /Intelligent Debrid Search \(IDS\)/);
     assert.equal(document.querySelector('#summary-debrid').textContent, 'Ninguno');
     assert.equal(initialConfig.languageVersion, 2);
     assert.equal(initialConfig.region, 'NI');
@@ -88,7 +89,9 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
       'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', // nekoBT
       '1111111111111111111111111111111111111111', // YTS
       '2222222222222222222222222222222222222222', // SolidTorrents
+      '1313131313131313131313131313131313131313', // 1337x
       '3333333333333333333333333333333333333333', // BT4G
+      '1414141414141414141414141414141414141414', // BTDig
       '4444444444444444444444444444444444444444', // TorrentDownload
       '5555555555555555555555555555555555555555', // TorrentDownloads
       '6666666666666666666666666666666666666666', // LimeTorrents

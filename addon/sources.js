@@ -12,7 +12,7 @@ import {
   rutrackerRuGate, showRssGate, solidGate, subsPleaseGate, theRarbgGate,
   tokyoToshoGate, torlockGate, torrent9Gate, torrentByGate, torrentDownloadGate,
   torrentDownloadsGate, torrentFunkGate, torrentelaGate, tsukihimeGate,
-  uindexGate, youplexGate, yourBittorrentGate, ytsGate
+  uindexGate, youplexGate, yourBittorrentGate, x1337Gate, btdigGate, ytsGate
 } from './provider-gates.js';
 import { queryYgg } from './ygg.js';
 import { queryTorrentBy } from './torrentby.js';
@@ -30,8 +30,9 @@ import { tsukihimeNormalizeTitle, queryTsukihime } from './providers/tsukihime.j
 import { queryEztv, queryTheRarbg, queryYts, queryBitsearch, querySolidTorrents, querySeedJson, queryYouplex } from './providers/general.js';
 import { queryBt4g, queryTorrentDownload, queryTorrentDownloads, queryLimeTorrents } from './providers/rss.js';
 import { queryTorrentelaStreams, queryRutor } from './providers/web-search.js';
+import { query1337x, queryBtdig } from './providers/extra-indexers.js';
 import { fetchTorznab } from './providers/torznab.js';
-import { enhanceStreamsWithDebrid } from './debrid.js';
+import { debridSearchCandidateLimit, enhanceStreamsWithDebrid } from './debrid.js';
 
 export async function sources(fetcher, type, imdb, meta, season, episode, config, report = () => {}, diagnostics = null) {
   const query = type === 'series' ? `${meta.name} S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}` : meta.name;
@@ -82,6 +83,12 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
       const task = () => queryTheRarbg(fetcher, type, imdb, meta, season, episode, query, live);
       return live ? theRarbgGate(key, task) : task();
     },
+    '1337x': () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const task = () => query1337x(fetcher, type, meta, season, episode, searchQ);
+      return live ? x1337Gate(`${type}:${searchQ}`, task) : task();
+    },
     yggmy: () => queryYgg(fetcher, type, meta, season, episode),
     bitsearch: () => {
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
@@ -92,6 +99,12 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
       const task = () => queryBt4g(fetcher, searchQ);
       return isLiveFetcher(fetcher) ? bt4gGate(searchQ, task) : task();
+    },
+    btdig: () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const task = () => queryBtdig(fetcher, type, meta, season, episode, searchQ);
+      return live ? btdigGate(`${type}:${searchQ}`, task) : task();
     },
     torrentdownload: () => {
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
@@ -281,9 +294,13 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
   const candidates = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
   const selected = selectStreams(candidates, { meta, type, season, episode, config });
   if (!Array.isArray(config.debrid) || !config.debrid.length || !selected.length) return selected;
+  const searchLimit = debridSearchCandidateLimit(Number.isInteger(config.limit) ? config.limit : selected.length);
+  const searchStreams = searchLimit > selected.length
+    ? selectStreams(candidates, { meta, type, season, episode, config: { ...config, limit: searchLimit } })
+    : selected;
   try {
     return await withDeadline(
-      () => enhanceStreamsWithDebrid({ streams: selected, candidates, debrid: config.debrid, fetcher, diagnostics }),
+      () => enhanceStreamsWithDebrid({ streams: selected, searchStreams, candidates, debrid: config.debrid, fetcher, diagnostics }),
       15000
     );
   } catch {

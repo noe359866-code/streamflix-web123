@@ -37,7 +37,7 @@ las pruebas; los parsers exportados siguen disponibles desde esa ruta.
 | `http.js` | Rutas y validación: manifiesto, `stream`, `catalog`, proxy Cinemeta, `/api/platforms`, `/api/bot/*`, `/api/kofi/*`, `/api/metrics`, `/api/status`, `/health`; cabeceras de caché y CORS |
 | `config.js` | Manifiesto, valores predeterminados y validación del token (incluido el bloque `debrid`) |
 | `catalog.js` / `nuvio-catalogs.js` | Listas base de Cinemeta y descubrimiento/reenvío con caché acotada de los catálogos anunciados por Nuvio |
-| `sources.js` | Registro de adaptadores, consultas concurrentes con plazos y mejora debrid posterior |
+| `sources.js` | Registro de adaptadores, consultas concurrentes con plazos e Intelligent Debrid Search (IDS) sobre candidatos filtrados |
 | `stream-results.js` | Filtrado por idioma/calidad, orden, deduplicación y límite |
 | `common.js` | Normalización de títulos, magnets/trackers, `matches` y utilidades |
 | `languages.js` | Detección de las 31 etiquetas de audio |
@@ -50,7 +50,7 @@ las pruebas; los parsers exportados siguen disponibles desde esa ruta.
 | `request.js` / `errors.js` | Transporte compartido (concurrencia, límite de cuerpo) y plazos propagados |
 | `destinations.js` / `compat.js` | URLs y DNS validados en el socket; `runtimeFetch` (undici) y polyfills de Node 18 |
 | `rate-limit.js` / `audit.js` | Límite de entrada por categoría (memoria o Redis REST) y auditoría JSON sin IPs ni tokens |
-| `debrid.js` | 12 servicios debrid de la cuenta del usuario: sonda `[XX+]` y enlaces directos ([debrid.md](debrid.md)) |
+| `debrid.js` | 12 servicios debrid de la cuenta del usuario: búsqueda IDS de caché, promoción `[XX+]` y enlaces directos ([debrid.md](debrid.md)) |
 | `spinflix-bot.js` | Catálogo, búsqueda y ficha de la API del bot ([README](../README.md)) |
 | `kofi-goal.js` / `support-message.js` | Meta de Ko-fi y texto del sello de apoyo |
 

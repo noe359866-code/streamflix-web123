@@ -29,7 +29,7 @@ export {
 } from './spanish.js';
 
 export { manifest, defaults, parseConfig, serverProviders, serverConfig } from './config.js';
-export { DEBRID_SERVICES, DEBRID_ADAPTERS, enhanceStreamsWithDebrid, pickDebridFile, isValidDebridCredential, resetDebridUsageLimiter } from './debrid.js';
+export { DEBRID_SERVICES, DEBRID_ADAPTERS, MAX_DEBRID_SEARCH_STREAMS, debridSearchCandidateLimit, enhanceStreamsWithDebrid, pickDebridFile, isValidDebridCredential, resetDebridUsageLimiter } from './debrid.js';
 export { LANGUAGE_BADGES, languagesOf } from './languages.js';
 export { parseNyaaRss, parseNyaaHtml } from './providers/nyaa.js';
 export { parseTokyoToshoRss, parseNekoBtTitle, parseAniRenaRss, parseAcgRipXml, animeReleaseMatches, anirenaCandidateTitle, parseAnimeToshoJson, parseSubsPleaseJson } from './providers/anime.js';
@@ -42,6 +42,7 @@ export { parseTsukihimeResults } from './providers/tsukihime.js';
 export { parseTheRarbgStremioStreams, parseYtsMovies, parseSeedJson, parseYouplexTorrents } from './providers/general.js';
 export { parseBt4gRss, parseTorrentDownloadRss, parseTorrentDownloadsRss, parseLimeTorrentsRss } from './providers/rss.js';
 export { parseTorrentelaSearch, parseTorrentelaDetail, parseRutorHtml } from './providers/web-search.js';
+export { parse1337xSearch, parse1337xDetail, query1337x, parseBtdigSearch, queryBtdig } from './providers/extra-indexers.js';
 
 export async function getStreams(type, id, fetcher = runtimeFetch, config, diagnostics) {
   const report = (source, error) => {
