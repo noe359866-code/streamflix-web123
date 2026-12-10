@@ -33,6 +33,17 @@
   "scripts": {
     "start": "npm start"
   },
+  "healthchecks": {
+    "web": [
+      {
+        "type": "startup",
+        "name": "web health",
+        "description": "Comprueba que el servicio web está disponible.",
+        "path": "/health",
+        "attempts": 3
+      }
+    ]
+  },
   "stack": "heroku-22",
   "buildpacks": [{ "url": "heroku/nodejs" }]
 }
