@@ -7,7 +7,7 @@ for (const query of searches) {
   try {
     const response = await fetch(url, {
       signal: AbortSignal.timeout(20000),
-      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; StreamFlix connectivity test)', Accept: 'text/html' },
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Magnetar connectivity test)', Accept: 'text/html' },
       redirect: 'follow'
     });
     const html = await response.text();

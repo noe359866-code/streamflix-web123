@@ -7,7 +7,7 @@ import { PUBLIC_TRACKERS, hashOf, htmlText, magnetUri, parseCount, parseSize, sa
 import { bracketLanguageTags, mergeLanguageTags } from './language-codes.js';
 
 export const UINDEX_BASE = 'https://uindex.org';
-const USER_AGENT = 'StreamFlix/1.0 (Torrent Pro Stremio addon)';
+const USER_AGENT = 'Magnetar/1.0 (Magnetar Stremio addon)';
 const MAX_ITEMS = 75;
 
 function languageTag(name) {

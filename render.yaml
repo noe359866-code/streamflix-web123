@@ -13,7 +13,7 @@
 # La versión de Node se toma de `.nvmrc` (22) o de NODE_VERSION.
 services:
   - type: web
-    name: streamflix-web
+    name: magnetar
     runtime: node
     plan: free
     region: oregon

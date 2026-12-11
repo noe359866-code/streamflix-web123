@@ -38,7 +38,7 @@ async function inspect(probe) {
     const response = await fetch(probe.url, {
       redirect: 'manual',
       signal: AbortSignal.timeout(20000),
-      headers: { 'User-Agent': 'StreamFlix/1.0 (public metadata connectivity test)', Accept: 'application/rss+xml, application/xml, text/html, application/json;q=0.9, */*;q=0.5' }
+      headers: { 'User-Agent': 'Magnetar/1.0 (public metadata connectivity test)', Accept: 'application/rss+xml, application/xml, text/html, application/json;q=0.9, */*;q=0.5' }
     });
     if (response.status >= 300 && response.status < 400) {
       await response.body?.cancel();

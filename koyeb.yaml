@@ -9,7 +9,7 @@
 # filesystem efímero (la app no escribe en disco).
 # Koyeb lee la versión de Node del campo `engines` de package.json (>=18.17)
 # e inyecta `PORT` (8000 por defecto), que `server.js` ya respeta.
-name: streamflix-web
+name: magnetar
 type: web
 instance_type: free
 regions:

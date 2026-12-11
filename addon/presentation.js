@@ -78,7 +78,7 @@ export const GITHUB_STREAM_DESIGNS = [
 
 export function signaturePresentation(item, { resolution, audio = [] } = {}) {
   const knownResolution = ['2160p', '1080p', '720p'].includes(resolution);
-  const name = ['Torrent Pro', '✦ Signature', knownResolution ? resolution === '2160p' ? '4K' : resolution : ''].filter(Boolean).join(' · ');
+  const name = ['Magnetar', '✦ Signature', knownResolution ? resolution === '2160p' ? '4K' : resolution : ''].filter(Boolean).join(' · ');
   const badges = uniqueAudio(audio);
   const technical = [
     positive(item.size) ? `💾 ${gib(item.size)}` : '',
@@ -88,7 +88,7 @@ export function signaturePresentation(item, { resolution, audio = [] } = {}) {
   return {
     name,
     title: [
-      clean(item.name) || 'Torrent Pro',
+      clean(item.name) || 'Magnetar',
       badges.length ? `🔊 ${badges.join(' · ')}` : '',
       technical,
       clean(item.source) ? `↳ ${clean(item.source)} · P2P` : '↳ P2P'
@@ -104,7 +104,7 @@ export function formatStreamPresentation(item, { style = 'classic', resolution, 
   const flags = badges.map(flagOnly);
   const plainLangs = badges.map(stripFlag).filter(Boolean);
   const { title: releaseTitle, qualityTag, codecTag } = extractFromRelease(item.name);
-  const fallbackTitle = releaseTitle || 'Torrent Pro';
+  const fallbackTitle = releaseTitle || 'Magnetar';
   const shortRes = resLabel(resolution);
   const fullRes = resRaw(resolution);
   const sizeGb = positive(item.size) ? gb(item.size) : '';
@@ -125,7 +125,7 @@ export function formatStreamPresentation(item, { style = 'classic', resolution, 
         src ? `⚙️ ${src}` : ''
       ].filter(Boolean).join(' ');
       return {
-        name: ['Torrent Pro', secondNameLine].filter(Boolean).join('\n'),
+        name: ['Magnetar', secondNameLine].filter(Boolean).join('\n'),
         title: [fallbackTitle, stats, badges.join(' / ')].filter(Boolean).join('\n')
       };
     }
@@ -139,7 +139,7 @@ export function formatStreamPresentation(item, { style = 'classic', resolution, 
         src ? `🔎 ${src}` : ''
       ].filter(Boolean).join(' ');
       return {
-        name: ['[P2P🧲] Torrent Pro', fullRes || shortRes].filter(Boolean).join(' '),
+        name: ['[P2P🧲] Magnetar', fullRes || shortRes].filter(Boolean).join(' '),
         title: [fallbackTitle, specs ? `💿 ${specs}` : '', stats, badges.join(' · ')].filter(Boolean).join('\n')
       };
     }
@@ -152,7 +152,7 @@ export function formatStreamPresentation(item, { style = 'classic', resolution, 
         seeds !== null ? `👥 ${seeds}` : ''
       ].filter(Boolean).join('  ');
       return {
-        name: ['Torrent Pro', '🧲 P2P', fullRes ? fullRes.toUpperCase() : ''].filter(Boolean).join(' '),
+        name: ['Magnetar', '🧲 P2P', fullRes ? fullRes.toUpperCase() : ''].filter(Boolean).join(' '),
         title: [
           specs,
           fallbackTitle,
@@ -171,7 +171,7 @@ export function formatStreamPresentation(item, { style = 'classic', resolution, 
         seeds !== null ? `👤 ${seeds}` : ''
       ].filter(Boolean).join(' ');
       return {
-        name: ['[P2P]', 'Torrent Pro', shortRes].filter(Boolean).join('\n'),
+        name: ['[P2P]', 'Magnetar', shortRes].filter(Boolean).join('\n'),
         title: [
           specs,
           stats,
@@ -191,7 +191,7 @@ export function formatStreamPresentation(item, { style = 'classic', resolution, 
         ...badges
       ].filter(Boolean).join(' ');
       return {
-        name: ['[P2P] Torrent Pro', fullRes || shortRes].filter(Boolean).join(' '),
+        name: ['[P2P] Magnetar', fullRes || shortRes].filter(Boolean).join(' '),
         title: [fallbackTitle, stats].filter(Boolean).join('\n')
       };
     }
@@ -204,7 +204,7 @@ export function formatStreamPresentation(item, { style = 'classic', resolution, 
         src ? `🧭 ${src}` : ''
       ].filter(Boolean).join(' · ');
       return {
-        name: ['torrent pro', shortRes || qualityTag].filter(Boolean).join('\n'),
+        name: ['magnetar', shortRes || qualityTag].filter(Boolean).join('\n'),
         title: [fallbackTitle, tech, badges.join(' / ')].filter(Boolean).join('\n')
       };
     }
@@ -217,7 +217,7 @@ export function formatStreamPresentation(item, { style = 'classic', resolution, 
         src ? `Source: ${src}` : ''
       ].filter(Boolean).join(' | ');
       return {
-        name: `[P2P] Torrent Pro${fullRes ? ` (${fullRes})` : ''}`,
+        name: `[P2P] Magnetar${fullRes ? ` (${fullRes})` : ''}`,
         title: [
           qualityTag || shortRes ? `Quality: ${[qualityTag, shortRes, codecTag].filter(Boolean).join(' · ')}` : '',
           `Name: ${fallbackTitle}`,
@@ -236,7 +236,7 @@ export function formatStreamPresentation(item, { style = 'classic', resolution, 
         src ? `🔍 ${src}` : ''
       ].filter(Boolean).join(' ');
       return {
-        name: ['[P2P] Torrent Pro', fullRes || shortRes].filter(Boolean).join(' '),
+        name: ['[P2P] Magnetar', fullRes || shortRes].filter(Boolean).join(' '),
         title: [
           specs,
           stats,
@@ -255,7 +255,7 @@ export function formatStreamPresentation(item, { style = 'classic', resolution, 
         src ? `🔍 ${src}` : ''
       ].filter(Boolean).join(' • ');
       return {
-        name: ['[P2P] Torrent Pro', shortRes].filter(Boolean).join(' '),
+        name: ['[P2P] Magnetar', shortRes].filter(Boolean).join(' '),
         title: [
           `📁 ${fallbackTitle}`,
           specs,
@@ -274,7 +274,7 @@ export function formatStreamPresentation(item, { style = 'classic', resolution, 
         src || ''
       ].filter(Boolean).join(' • ');
       return {
-        name: [resIcon, qualityTag ? qualityTag.toUpperCase() : 'TORRENT PRO'].filter(Boolean).join('\n'),
+        name: [resIcon, qualityTag ? qualityTag.toUpperCase() : 'MAGNETAR'].filter(Boolean).join('\n'),
         title: [
           fallbackTitle,
           stats,
@@ -302,7 +302,7 @@ export function formatStreamPresentation(item, { style = 'classic', resolution, 
           `🎬 ${fallbackTitle}`,
           specs,
           stats,
-          '⚠️ P2P · 🔍 Torrent Pro'
+          '⚠️ P2P · 🔍 Magnetar'
         ].filter(Boolean).join('\n')
       };
     }
@@ -322,14 +322,14 @@ export function formatStreamPresentation(item, { style = 'classic', resolution, 
           `✎ ${fallbackTitle}`,
           codecTag ? `▣ ${codecTag}` : '',
           stats,
-          ['⛉ Torrent Pro', src].filter(Boolean).join(' · '),
+          ['⛉ Magnetar', src].filter(Boolean).join(' · '),
           smallLangs ? `✓ ${smallLangs}` : ''
         ].filter(Boolean).join('\n')
       };
     }
 
     case 'orion': {
-      // gorlev/orion-stremio-addon: "🪐 Torrent Pro 📺 4K" + release + 💾 👤 🎥 + 👂 ☁️
+      // gorlev/orion-stremio-addon: "🪐 Magnetar 📺 4K" + release + 💾 👤 🎥 + 👂 ☁️
       const stats = [
         sizeGb ? `💾 ${sizeGb}${packGb ? ` (${packGb})` : ''}` : '',
         seeds !== null ? `👤 ${seeds}` : '',
@@ -340,7 +340,7 @@ export function formatStreamPresentation(item, { style = 'classic', resolution, 
         src ? `☁️ ${src}` : ''
       ].filter(Boolean).join(' ');
       return {
-        name: ['🪐 Torrent Pro', shortRes ? `📺 ${shortRes}` : ''].filter(Boolean).join(' '),
+        name: ['🪐 Magnetar', shortRes ? `📺 ${shortRes}` : ''].filter(Boolean).join(' '),
         title: [fallbackTitle, stats, footer].filter(Boolean).join('\n')
       };
     }
@@ -354,7 +354,7 @@ export function formatStreamPresentation(item, { style = 'classic', resolution, 
         src ? `🌐 ${src}` : ''
       ].filter(Boolean).join(' ');
       return {
-        name: ['Torrent Pro', leadFlag, shortRes].filter(Boolean).join(' '),
+        name: ['Magnetar', leadFlag, shortRes].filter(Boolean).join(' '),
         title: [
           fallbackTitle,
           badges.length > 1 ? `🔊 ${badges.join(' · ')}` : '',
@@ -364,7 +364,7 @@ export function formatStreamPresentation(item, { style = 'classic', resolution, 
     }
 
     case 'debridio': {
-      // Debridio / DMM community style: "[P2P ⚡]\nTorrent Pro 1080p" + ⚡ 📺 💾 👤 ⚙️ + 🌐 flags
+      // Debridio / DMM community style: "[P2P ⚡]\nMagnetar 1080p" + ⚡ 📺 💾 👤 ⚙️ + 🌐 flags
       const stats = [
         '⚡ P2P',
         shortRes ? `📺 ${shortRes}` : '',
@@ -373,7 +373,7 @@ export function formatStreamPresentation(item, { style = 'classic', resolution, 
         src ? `⚙️ ${src}` : ''
       ].filter(Boolean).join(' ');
       return {
-        name: `[P2P ⚡]\n${['Torrent Pro', fullRes || shortRes].filter(Boolean).join(' ')}`,
+        name: `[P2P ⚡]\n${['Magnetar', fullRes || shortRes].filter(Boolean).join(' ')}`,
         title: [
           fallbackTitle,
           stats,
@@ -391,7 +391,7 @@ export function formatStreamPresentation(item, { style = 'classic', resolution, 
         sizeLabel
       ].filter(Boolean).join('  |  ');
       return {
-        name: 'Torrent Pro',
+        name: 'Magnetar',
         title: [clean(item.name), metaLine].filter(Boolean).join('\n')
       };
     }

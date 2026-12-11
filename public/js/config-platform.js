@@ -49,10 +49,10 @@
     signature: {
       repo: 'noe359866-code/streamflix-web123',
       desc: [
-        'Signature propio de Torrent Pro: cabecera con resolución, audio aparte y datos técnicos en GiB.',
-        'Torrent Pro Signature: resolution header, dedicated audio line and technical stats in GiB.',
-        'Signature próprio do Torrent Pro: cabeçalho com resolução, linha de áudio e dados em GiB.',
-        'Signature Torrent Pro : en-tête avec résolution, ligne audio dédiée et données en GiB.'
+        'Signature propio de Magnetar: cabecera con resolución, audio aparte y datos técnicos en GiB.',
+        'Magnetar Signature: resolution header, dedicated audio line and technical stats in GiB.',
+        'Signature próprio do Magnetar: cabeçalho com resolução, linha de áudio e dados em GiB.',
+        'Signature Magnetar : en-tête avec résolution, ligne audio dédiée et données en GiB.'
       ]
     },
     torrentio: {
@@ -220,49 +220,49 @@
     switch (style) {
       case 'signature':
         return {
-          name: ['Torrent Pro', '✦ Signature', shortRes].filter(Boolean).join(' · '),
+          name: ['Magnetar', '✦ Signature', shortRes].filter(Boolean).join(' · '),
           title: [releaseTitle, `🔊 ${badges.join(' · ')}`, `💾 ${sizeGib}  ·  🌱 ${seeds} seeders`, `↳ ${src} · P2P`].join('\n'),
           resolution: shortRes || 'P2P', sizeGb
         };
       case 'torrentio':
         return {
-          name: ['Torrent Pro', shortRes || qualityTag].filter(Boolean).join('\n'),
+          name: ['Magnetar', shortRes || qualityTag].filter(Boolean).join('\n'),
           title: [releaseTitle, `👤 ${seeds} 💾 ${sizeGb} ⚙️ ${src}`, badges.join(' / ')].join('\n'),
           resolution: shortRes || 'P2P', sizeGb
         };
       case 'comet':
         return {
-          name: ['[P2P🧲] Torrent Pro', fullRes || shortRes].filter(Boolean).join(' '),
+          name: ['[P2P🧲] Magnetar', fullRes || shortRes].filter(Boolean).join(' '),
           title: [releaseTitle, `💿 ${qualityTag} | ${codecTag}`, `💾 ${sizeGb} 👤 ${seeds} 🔎 ${src}`, badges.join(' · ')].join('\n'),
           resolution: shortRes || 'P2P', sizeGb
         };
       case 'mediafusion':
         return {
-          name: ['Torrent Pro', '🧲 P2P', fullRes ? fullRes.toUpperCase() : ''].filter(Boolean).join(' '),
+          name: ['Magnetar', '🧲 P2P', fullRes ? fullRes.toUpperCase() : ''].filter(Boolean).join(' '),
           title: [`📺 ${qualityTag} 🎞️ ${codecTag}`, releaseTitle, `📦 ${sizeGb}  👥 ${seeds}`, `🌐 ${plainLangs.join(' + ')}`, `🔗 ${src}`].join('\n'),
           resolution: shortRes || 'P2P', sizeGb
         };
       case 'stremthru':
         return {
-          name: ['[P2P]', 'Torrent Pro', shortRes].filter(Boolean).join('\n'),
+          name: ['[P2P]', 'Magnetar', shortRes].filter(Boolean).join('\n'),
           title: [`💿 ${qualityTag} 🎞️ ${codecTag}`, `📦 ${sizeGb} 👤 ${seeds}`, `🌐 ${badges.join(' ')}`, `🔍 ${src}`, `📄 ${releaseTitle}`].join('\n'),
           resolution: shortRes || 'P2P', sizeGb
         };
       case 'jackettio':
         return {
-          name: ['[P2P] Torrent Pro', fullRes || shortRes].filter(Boolean).join(' '),
+          name: ['[P2P] Magnetar', fullRes || shortRes].filter(Boolean).join(' '),
           title: [releaseTitle, `💾${sizeGb} 👥${seeds} ⚙️${src} ${badges.join(' ')}`].join('\n'),
           resolution: shortRes || 'P2P', sizeGb
         };
       case 'knightcrawler':
         return {
-          name: ['torrent pro', shortRes || qualityTag].filter(Boolean).join('\n'),
+          name: ['magnetar', shortRes || qualityTag].filter(Boolean).join('\n'),
           title: [releaseTitle, `💾 ${sizeGb} · 👤 ${seeds} · 🧭 ${src}`, badges.join(' / ')].join('\n'),
           resolution: shortRes || 'P2P', sizeGb
         };
       case 'torbox':
         return {
-          name: `[P2P] Torrent Pro${fullRes ? ` (${fullRes})` : ''}`,
+          name: `[P2P] Magnetar${fullRes ? ` (${fullRes})` : ''}`,
           title: [
             `Quality: ${[qualityTag, shortRes, codecTag].filter(Boolean).join(' · ')}`,
             `Name: ${releaseTitle}`,
@@ -273,13 +273,13 @@
         };
       case 'gdrive':
         return {
-          name: ['[P2P] Torrent Pro', fullRes || shortRes].filter(Boolean).join(' '),
+          name: ['[P2P] Magnetar', fullRes || shortRes].filter(Boolean).join(' '),
           title: [`🎥 ${qualityTag} 🎞️ ${codecTag}`, `📦 ${sizeGb} 👥 ${seeds} 🔍 ${src}`, `🌎 ${badges.join(' | ')}`, `📁 ${releaseTitle}`].join('\n'),
           resolution: shortRes || 'P2P', sizeGb
         };
       case 'lightgdrive':
         return {
-          name: ['[P2P] Torrent Pro', shortRes].filter(Boolean).join(' '),
+          name: ['[P2P] Magnetar', shortRes].filter(Boolean).join(' '),
           title: [`📁 ${releaseTitle}`, `🎥 ${qualityTag} • 🎞️ ${codecTag}`, `📦 ${sizeGb} • 🌱 ${seeds} • 🔍 ${src}`, `🌐 ${badges.join(' / ')}`].join('\n'),
           resolution: shortRes || 'P2P', sizeGb
         };
@@ -295,7 +295,7 @@
         const header = resolution === '2160p' ? '🔥 4K UHD' : resolution === '1080p' ? '🚀 FHD 1080p' : resolution === '720p' ? '💿 HD 720p' : '🎞️ P2P';
         return {
           name: header,
-          title: [`🎬 ${releaseTitle}`, `🎥 ${qualityTag} 🎞️ ${codecTag} 🗣️ ${badges.join(' / ')}`, `📦 ${sizeGb} 🌱 ${seeds} 📡 ${src}`, '⚠️ P2P · 🔍 Torrent Pro'].join('\n'),
+          title: [`🎬 ${releaseTitle}`, `🎥 ${qualityTag} 🎞️ ${codecTag} 🗣️ ${badges.join(' / ')}`, `📦 ${sizeGb} 🌱 ${seeds} 📡 ${src}`, '⚠️ P2P · 🔍 Magnetar'].join('\n'),
           resolution: shortRes || 'P2P', sizeGb
         };
       }
@@ -303,31 +303,31 @@
         const headRes = resolution === '2160p' ? '4K' : resolution ? resolution.toUpperCase() : 'P2P';
         return {
           name: `${headRes} ⁽ᵖ²ᵖ⁾\n〈${qualityTag}〉`,
-          title: [`✎ ${releaseTitle}`, `▣ ${codecTag}`, `◈ ${sizeGb} · ⇄ ${seeds}`, `⛉ Torrent Pro · ${src}`, `✓ ${plainLangs.map(toSmallCaps).join(' · ')}`].join('\n'),
+          title: [`✎ ${releaseTitle}`, `▣ ${codecTag}`, `◈ ${sizeGb} · ⇄ ${seeds}`, `⛉ Magnetar · ${src}`, `✓ ${plainLangs.map(toSmallCaps).join(' · ')}`].join('\n'),
           resolution: shortRes || 'P2P', sizeGb
         };
       }
       case 'orion':
         return {
-          name: ['🪐 Torrent Pro', shortRes ? `📺 ${shortRes}` : ''].filter(Boolean).join(' '),
+          name: ['🪐 Magnetar', shortRes ? `📺 ${shortRes}` : ''].filter(Boolean).join(' '),
           title: [releaseTitle, `💾 ${sizeGb} 👤 ${seeds} 🎥 ${codecTag.toLowerCase()}`, `👂 ${badges.join(' · ')} ☁️ ${src}`].join('\n'),
           resolution: shortRes || 'P2P', sizeGb
         };
       case 'peerflix':
         return {
-          name: ['Torrent Pro', flags[0] || '🧲', shortRes].filter(Boolean).join(' '),
+          name: ['Magnetar', flags[0] || '🧲', shortRes].filter(Boolean).join(' '),
           title: [releaseTitle, ...(badges.length > 1 ? [`🔊 ${badges.join(' · ')}`] : []), `👤 ${seeds} 💾 ${sizeGb} 🌐 ${src}`].join('\n'),
           resolution: shortRes || 'P2P', sizeGb
         };
       case 'debridio':
         return {
-          name: `[P2P ⚡]\n${['Torrent Pro', fullRes || shortRes].filter(Boolean).join(' ')}`,
+          name: `[P2P ⚡]\n${['Magnetar', fullRes || shortRes].filter(Boolean).join(' ')}`,
           title: [releaseTitle, ['⚡ P2P', shortRes ? `📺 ${shortRes}` : '', `💾 ${sizeGb}`, `👤 ${seeds}`, `⚙️ ${src}`].filter(Boolean).join(' '), `🌐 ${badges.join(' | ')}`].join('\n'),
           resolution: shortRes || 'P2P', sizeGb
         };
       default:
         return {
-          name: 'Torrent Pro',
+          name: 'Magnetar',
           title: [`Sintel (2010) ${fullRes || '1080p'}`, `🔊 ${badges.join(' · ')}  |  ⚡ ${src}  |  👤 ${seeds}  |  💾 ${sizeGb}`].join('\n'),
           resolution: shortRes || 'P2P', sizeGb
         };
@@ -339,7 +339,7 @@
     const safeTitle = esc(sample.title);
     const singleLineName = esc(sample.name.replace(/\s*\n\s*/g, ' · '));
     const singleLineSub = esc(
-      (sample.name !== 'Torrent Pro' ? `${sample.name.replace(/\s*\n\s*/g, ' · ')} · ` : '')
+      (sample.name !== 'Magnetar' ? `${sample.name.replace(/\s*\n\s*/g, ' · ')} · ` : '')
       + sample.title.replace(/\s*\n\s*/g, ' · ')
     );
 
@@ -386,7 +386,7 @@
     }
 
     if (targetPlatform === 'nuvio') {
-      // Nuvio (NuvioMedia/NuvioMobile StreamCard.kt): Material 3 rounded 12dp card, 1-line bold label, multi-line subtitle, right addon icon + Torrent Pro caption.
+      // Nuvio (NuvioMedia/NuvioMobile StreamCard.kt): Material 3 rounded 12dp card, 1-line bold label, multi-line subtitle, right addon icon + Magnetar caption.
       return `
         <article class="client-mock client-mock--nuvio" data-client="nuvio">
           <header class="client-mock__chrome">
@@ -404,8 +404,8 @@
               <div class="nuvio-card__sub">${safeTitle}</div>
             </div>
             <div class="nuvio-card__addon">
-              <img src="/images/torrent-pro-icon.png" alt="" width="28" height="28">
-              <span>Torrent Pro</span>
+              <img src="/images/magnetar-icon.png" alt="" width="28" height="28">
+              <span>Magnetar</span>
             </div>
           </div>
         </article>`;
@@ -430,7 +430,7 @@
                 <span class="sky-stat">${esc(sample.sizeGb)}</span>
                 <span class="sky-stat">👥 125</span>
               </div>
-              <div class="sky-row__headline">Torrent Pro</div>
+              <div class="sky-row__headline">Magnetar</div>
               <div class="sky-row__sub">${singleLineSub}</div>
               <div class="sky-row__actions">
                 <span class="sky-play-btn" aria-hidden="true">▶ Play</span>
@@ -593,7 +593,7 @@
 
   next.addEventListener('click', () => {
     if (!names[platform]) return;
-    try { localStorage.setItem('torrent-pro-platform', platform); } catch { /* Optional. */ }
+    try { localStorage.setItem('magnetar-platform', platform); } catch { /* Optional. */ }
     showSettings();
   });
 
@@ -606,7 +606,7 @@
 
   jump.hidden = true;
   let saved = '';
-  try { saved = localStorage.getItem('torrent-pro-platform'); } catch { /* almacenamiento opcional */ }
+  try { saved = localStorage.getItem('magnetar-platform'); } catch { /* almacenamiento opcional */ }
   // Una URL configurada se abre habitualmente desde «Configurar» en Stremio.
   // Conservamos una plataforma guardada y siempre se puede cambiar manualmente.
   const initialPlatform = Object.hasOwn(names, saved) ? saved : (window.torrentProRestoredConfiguration ? 'stremio' : '');

@@ -87,7 +87,7 @@ test('la ruta /donation funciona en el servidor y está reescrita en Vercel', as
     for (const path of ['/donation', '/donation/']) {
       const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`);
       assert.equal(response.status, 200);
-      assert.match(await response.text(), /Un hogar para StreamFlix/);
+      assert.match(await response.text(), /Un hogar para Magnetar/);
     }
     const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
     for (const path of ['/donation', '/donation/']) assert.ok(config.rewrites.some(rule => rule.source === path && rule.destination === '/donation.html'));

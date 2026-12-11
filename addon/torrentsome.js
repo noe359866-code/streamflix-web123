@@ -11,7 +11,7 @@ import { animeReleaseMatches } from './providers/anime.js';
 // así que se abren como máximo 4 fichas ya compatibles con título/año/episodio.
 // El entero grande del listado/cabecera son VISITAS (조회수), no seeders: queda `undefined`.
 // El número del dominio rota (`torrentsome276.com`): `TORRENTSOME_BASE_URL` lo fija sin tocar código.
-const USER_AGENT = 'StreamFlix/1.0 (Torrent Pro Stremio addon)';
+const USER_AGENT = 'Magnetar/1.0 (Magnetar Stremio addon)';
 const MAX_ITEMS = 60;
 const MAX_DETAILS = 4;
 const MAX_TITLE = 300;

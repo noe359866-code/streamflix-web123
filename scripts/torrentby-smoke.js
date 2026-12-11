@@ -1,6 +1,6 @@
 // Solo metadatos: consulta /search/ de torrent.by y valida los magnets. No descarga .torrent ni vídeo.
 const base = 'https://torrent.by';
-const headers = { 'User-Agent': 'StreamFlix/1.0 (Torrent Pro Stremio addon)', Accept: 'text/html' };
+const headers = { 'User-Agent': 'Magnetar/1.0 (Magnetar Stremio addon)', Accept: 'text/html' };
 try {
   const response = await fetch(`${base}/search/?search=${encodeURIComponent('Clayface')}`, { headers, signal: AbortSignal.timeout(20000) });
   const html = await response.text();

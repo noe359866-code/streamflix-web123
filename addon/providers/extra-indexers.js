@@ -5,7 +5,7 @@ import {
 } from '../common.js';
 import { endpoints, isAntiBotChallenge } from './support.js';
 
-const USER_AGENT = 'StreamFlix/1.0 (Torrent Pro public index search)';
+const USER_AGENT = 'Magnetar/1.0 (Magnetar public index search)';
 const HTML_HEADERS = {
   Accept: 'text/html, */*;q=0.8',
   'User-Agent': USER_AGENT

@@ -17,7 +17,7 @@ const jsonResponse = (body, status = 200) => new Response(JSON.stringify(body), 
 });
 
 function torrentStream(hash, title = 'Example 2020 1080p Latino') {
-  return { name: 'Torrent Pro', title, infoHash: hash };
+  return { name: 'Magnetar', title, infoHash: hash };
 }
 
 /** Fetcher simulado: registra llamadas y responde según la ruta. */

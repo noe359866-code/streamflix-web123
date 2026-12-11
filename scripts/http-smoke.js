@@ -24,7 +24,7 @@ try {
     assert.equal(res.status, 200); assert.match(res.headers.get('content-type'), /text\/html/);
     const html = await res.text();
     assert.doesNotMatch(html, /Formatos de vídeo directo|name="formats"|HLS/i);
-    assert.match(html, /Torrent Pro/);
+    assert.match(html, /Magnetar/);
     assert.match(html, /Português brasileiro/);
     assert.match(html, /Búsqueda automática/);
     assert.doesNotMatch(html, forbidden, 'La página de configuración no debe mostrar ni permitir elegir proveedores');
@@ -32,7 +32,7 @@ try {
   for (const route of ['/manifest.json', `/${token}/manifest.json`]) {
     const res = await fetch(origin + route);
     assert.equal(res.status, 200); assert.equal(res.headers.get('access-control-allow-origin'), '*');
-    const manifest = await res.json(); assert.equal(manifest.logo, `${origin}/images/torrent-pro-icon.png`); assert.equal((await fetch(manifest.logo)).headers.get('content-type'), 'image/png'); assert.equal(manifest.name, 'Torrent Pro'); assert.equal(manifest.version, '1.9.4'); assert.ok(manifest.resources.includes('stream')); assert.ok(manifest.behaviorHints.configurable);
+    const manifest = await res.json(); assert.equal(manifest.logo, `${origin}/images/magnetar-icon.png`); assert.equal((await fetch(manifest.logo)).headers.get('content-type'), 'image/png'); assert.equal(manifest.name, 'Magnetar'); assert.equal(manifest.version, '0.0.1'); assert.ok(manifest.resources.includes('stream')); assert.ok(manifest.behaviorHints.configurable);
   }
   const baseManifest = await (await fetch(`${origin}/manifest.json`)).json();
   assert.deepEqual(baseManifest.catalogs.map(catalog => [catalog.type, catalog.id]), [
@@ -62,7 +62,7 @@ try {
   const emptyCatalog = await fetch(`${origin}/catalog/movie/unknown_catalog.json`);
   assert.equal(emptyCatalog.status, 200); assert.deepEqual(await emptyCatalog.json(), { metas: [] });
   const proxiedManifest = await (await fetch(`${origin}/manifest.json`, { headers: { 'x-forwarded-proto': 'https' } })).json();
-  assert.equal(proxiedManifest.logo, `https://127.0.0.1:${port}/images/torrent-pro-icon.png`);
+  assert.equal(proxiedManifest.logo, `https://127.0.0.1:${port}/images/magnetar-icon.png`);
   const legacyToken = Buffer.from(JSON.stringify({ providers: ['knaben'], direct: [], formats: [], limit: 10 })).toString('base64url');
   assert.equal((await fetch(`${origin}/${legacyToken}/manifest.json`)).status, 200);
   let res = await fetch(`${origin}/invalid/manifest.json`); assert.equal(res.status, 400);

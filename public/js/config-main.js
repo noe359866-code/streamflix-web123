@@ -237,7 +237,7 @@
       }
       if (typeof window.renderPlatformStreamPreview === 'function') window.renderPlatformStreamPreview(style, config);
       else {
-        document.querySelector('#stream-preview-name').textContent = style === 'signature' ? 'Torrent Pro · ✦ Signature · 1080p' : 'Torrent Pro';
+        document.querySelector('#stream-preview-name').textContent = style === 'signature' ? 'Magnetar · ✦ Signature · 1080p' : 'Magnetar';
         document.querySelector('#stream-preview-description').textContent = style === 'signature'
           ? 'Sintel (2010) 1080p\n🔊 🇲🇽 Latino\n💾 2.40 GiB  ·  🌱 125 seeders\n↳ Demo · P2P'
           : 'Sintel (2010) 1080p\n🔊 🇲🇽 Latino  |  ⚡ Demo  |  👤 125  |  💾 2.40 GB';

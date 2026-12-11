@@ -194,7 +194,7 @@ test('DonTorrent: getStreams devuelve un stream con magnet del .torrent resuelto
   });
 
   assert.equal(streams.length, 1);
-  assert.equal(streams[0].name, 'Torrent Pro');
+  assert.equal(streams[0].name, 'Magnetar');
   assert.ok(streams[0].title.includes('Mother Mary') && streams[0].title.includes('DonTorrent'));
   assert.equal(streams[0].infoHash, infoHash);
   assert.ok(Array.isArray(streams[0].sources) && streams[0].sources.some(s => s.startsWith('tracker:')));

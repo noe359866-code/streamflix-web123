@@ -27,7 +27,7 @@ function matchesEpisodeTag(name, query) {
 }
 
 export const TORLOCK_BASE = 'https://www.torlock.com';
-const USER_AGENT = 'StreamFlix/1.0 (Torrent Pro Stremio addon)';
+const USER_AGENT = 'Magnetar/1.0 (Magnetar Stremio addon)';
 // 12 fichas por búsqueda: una temporada con muchos episodios necesita abrir la del capítulo visto.
 const MAX_DETAILS = 12;
 const MAX_ITEMS = 60;

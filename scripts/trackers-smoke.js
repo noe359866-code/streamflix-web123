@@ -10,7 +10,7 @@ const cases = [
     probe: async query => {
       const { parseTorrent9SearchHtml, parseTorrent9DetailMagnet } = await import('../addon/torrent9.js');
       const list = await fetch(`https://www7.torrent9.to/search_torrent/${encodeURIComponent(query.replace(/\s+/g, '-'))}.html`, {
-        headers: { 'User-Agent': 'StreamFlix/1.0 (Torrent Pro Stremio addon)', Accept: 'text/html' },
+        headers: { 'User-Agent': 'Magnetar/1.0 (Magnetar Stremio addon)', Accept: 'text/html' },
         signal: AbortSignal.timeout(20000)
       });
       const html = await list.text();
@@ -19,7 +19,7 @@ const cases = [
       let magnet = null;
       if (first) {
         const detail = await fetch(`https://www7.torrent9.to${first.path}`, {
-          headers: { 'User-Agent': 'StreamFlix/1.0 (Torrent Pro Stremio addon)', Accept: 'text/html' },
+          headers: { 'User-Agent': 'Magnetar/1.0 (Magnetar Stremio addon)', Accept: 'text/html' },
           signal: AbortSignal.timeout(20000)
         });
         magnet = parseTorrent9DetailMagnet(await detail.text());
@@ -93,7 +93,7 @@ const cases = [
       const primera = filas[0];
       let fichaInfo = 'sin ficha';
       if (primera) {
-        const res = await fetch(primera.url, { headers: { Accept: 'text/html', 'User-Agent': 'StreamFlix/1.0 (Torrent Pro Stremio addon)' }, signal: AbortSignal.timeout(20000) });
+        const res = await fetch(primera.url, { headers: { Accept: 'text/html', 'User-Agent': 'Magnetar/1.0 (Magnetar Stremio addon)' }, signal: AbortSignal.timeout(20000) });
         const ficha = parseDonTorrentFicha(await res.text(), primera.url);
         const descarga = ficha.sueltos[0] || ficha.porEpisodio[0];
         const reto = resolucionPow('reto-de-prueba', 2);

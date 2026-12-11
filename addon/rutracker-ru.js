@@ -21,7 +21,7 @@ function rutrackerBases(env = process.env) {
   }
   return String(env.RUTRACKER_RU_REQUIRE_HTTPS ?? '1') === '0' ? [RUTRACKER_RU_BASE, HTTP_BASE] : [RUTRACKER_RU_BASE];
 }
-const USER_AGENT = 'StreamFlix/1.0 (Torrent Pro Stremio addon)';
+const USER_AGENT = 'Magnetar/1.0 (Magnetar Stremio addon)';
 const MAX_ITEMS = 75;
 
 // El tracker marca el doblaje ruso con «MVO»/«DVO»/«Dub» y, a veces, subtítulos RUS aparte.

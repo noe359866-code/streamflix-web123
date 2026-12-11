@@ -30,7 +30,7 @@ const groups = Math.ceil(cases.length / 6);
 const selected = Number.isInteger(group) && group >= 0 && group < groups ? cases.slice(group * 6, (group + 1) * 6) : [];
 await Promise.all(selected.map(async ([name, url]) => {
   try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(18000), headers: { 'User-Agent': 'StreamFlix/1.0 (public metadata connectivity test)', Accept: 'text/html, application/json, application/xml;q=0.9, */*;q=0.5' } });
+    const r = await fetch(url, { signal: AbortSignal.timeout(18000), headers: { 'User-Agent': 'Magnetar/1.0 (public metadata connectivity test)', Accept: 'text/html, application/json, application/xml;q=0.9, */*;q=0.5' } });
     const body = await r.text();
     const hashes = [...body.matchAll(/magnet:\?[^"'<>\s]+/gi)].filter(m => /urn:(?:btih:)?[a-f0-9]{40}|urn:btih:[a-z2-7]{32}/i.test(m[0]));
     const challenge = /just a moment|checking your browser|cf-chl-|captcha|access denied/i.test(body);

@@ -472,7 +472,7 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
     const memory = process.memoryUsage();
     const body = JSON.stringify({
       ok: true,
-      service: 'streamflix-web',
+      service: 'magnetar',
       uptime: process.uptime(),
       timestamp: new Date().toISOString(),
       rateLimit: {
@@ -729,7 +729,7 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       return true;
     }
     if (resource === 'manifest.json') {
-      const logo = `${url.protocol}//${url.host}/images/torrent-pro-icon.png`;
+      const logo = `${url.protocol}//${url.host}/images/magnetar-icon.png`;
       let nuvioCatalogs = [];
       let nuvioError = false;
       try { nuvioCatalogs = await withDeadline(() => getNuvioCatalogs(fetcher), 12_000); }
@@ -772,7 +772,7 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       }
       const body = JSON.stringify({
         streams: streams.length
-          ? [{ name: 'Torrent Pro', title: supportTitle(config?.region ?? 'NI'), externalUrl: 'https://ko-fi.com/torrentpro' }, ...streams]
+          ? [{ name: 'Magnetar', title: supportTitle(config?.region ?? 'NI'), externalUrl: 'https://ko-fi.com/torrentpro' }, ...streams]
           : streams
       });
       const hasResults = streams.length > 0;
@@ -838,7 +838,7 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
     res.writeHead(200, headers);
     res.end(method === 'HEAD' ? undefined : JSON.stringify({
       ok: true,
-      service: 'streamflix-web',
+      service: 'magnetar',
       uptime: process.uptime(),
       rateLimit: { mode: limiter.mode || 'memory', distributed: Boolean(limiter.distributed) }
     }));
@@ -868,7 +868,7 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
     const commit = /^[a-f0-9]{7,40}$/i.test(rawCommit.trim()) ? rawCommit.trim().slice(0, 7) : null;
     const body = JSON.stringify({
       ok: true,
-      service: 'streamflix-web',
+      service: 'magnetar',
       startedAt: new Date(PROCESS_STARTED_AT_MS).toISOString(),
       startedAtMs: PROCESS_STARTED_AT_MS,
       now: new Date(now).toISOString(),

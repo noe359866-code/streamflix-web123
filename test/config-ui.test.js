@@ -74,7 +74,7 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     let res = await fetch(initialUrl.replace('/manifest.json', '/stream/movie/tt123.json'));
     let data = await res.json();
     assert.deepEqual(data.streams[0], {
-      name: 'Torrent Pro',
+      name: 'Magnetar',
       title: '☕ Apóyanos en Ko-fi',
       externalUrl: 'https://ko-fi.com/torrentpro'
     });
@@ -142,7 +142,7 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     assert.equal(document.querySelector('#install').getAttribute('href'), manifestUrl.replace(/^http:/, 'stremio:'));
 
     res = await fetch(manifestUrl); assert.equal(res.status, 200);
-    assert.equal((await res.json()).name, 'Torrent Pro');
+    assert.equal((await res.json()).name, 'Magnetar');
     res = await fetch(manifestUrl.replace('/manifest.json', '/stream/movie/tt123.json'));
     data = await res.json();
     const latinoHashes = new Set(data.streams.filter(s => s.infoHash).map(s => s.infoHash));

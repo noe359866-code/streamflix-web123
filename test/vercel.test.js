@@ -93,7 +93,7 @@ test('vercel.json configura CDN estático en public/ y función única api/index
     ['/addon.html', 'static', 'addon.html'],
     ['/js/vercel-status.js', 'static', 'js/vercel-status.js'],
     ['/css/support.css', 'static', 'css/support.css'],
-    ['/images/torrent-pro-icon.png', 'static', 'images/torrent-pro-icon.png'],
+    ['/images/magnetar-icon.png', 'static', 'images/magnetar-icon.png'],
     ['/configure', 'static', 'addon.html'],
     ['/configure/', 'static', 'addon.html'],
     [`/${token}/configure`, 'static', 'addon.html'],
@@ -143,9 +143,9 @@ test('la SPA usa Web Analytics estático; /configure no, porque su URL puede lle
 test('resolveRequestUrl reconstruye rutas reescritas por Vercel, preserva query/caracteres y bloquea spoofing', () => {
   const rewritten = resolveRequestUrl({
     url: '/api/index?__path=%2Fcatalog%2Fmovie%2Fcm_top%2Fskip%3D20.json&genre=Action',
-    headers: { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'streamflix.vercel.app', host: 'internal.local' }
+    headers: { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'magnetar.vercel.app', host: 'internal.local' }
   });
-  assert.equal(rewritten.origin, 'https://streamflix.vercel.app');
+  assert.equal(rewritten.origin, 'https://magnetar.vercel.app');
   assert.equal(rewritten.pathname, '/catalog/movie/cm_top/skip=20.json');
   assert.equal(rewritten.searchParams.get('genre'), 'Action');
   assert.equal(rewritten.searchParams.get('__path'), null);
@@ -153,14 +153,14 @@ test('resolveRequestUrl reconstruye rutas reescritas por Vercel, preserva query/
   // Preserva '+' literal, '#' y '?' en rutas de búsqueda proxyficadas.
   const special = resolveRequestUrl({
     url: '/api/index?__path=%2Fapi%2Fcinemeta%2Fcatalog%2Fsearch%2Fmovie%2Fc+plus%231%3F.json',
-    headers: { host: 'streamflix.vercel.app' }
+    headers: { host: 'magnetar.vercel.app' }
   });
   assert.equal(special.pathname, '/api/cinemeta/catalog/search/movie/c+plus%231%3F.json');
 
   // Si Vercel entrega la ruta original en req.url, no usa __path (evita spoofing).
   const direct = resolveRequestUrl({
     url: '/manifest.json?__path=/health',
-    headers: { 'x-forwarded-proto': 'https', host: 'streamflix.vercel.app' }
+    headers: { 'x-forwarded-proto': 'https', host: 'magnetar.vercel.app' }
   });
   assert.equal(direct.pathname, '/manifest.json');
 
@@ -168,7 +168,7 @@ test('resolveRequestUrl reconstruye rutas reescritas por Vercel, preserva query/
   for (const bad of ['//evil.example/health', '/health\\foo', 'https://evil.example/health']) {
     const result = resolveRequestUrl({
       url: `/api/index?__path=${encodeURIComponent(bad)}`,
-      headers: { host: 'streamflix.vercel.app' }
+      headers: { host: 'magnetar.vercel.app' }
     });
     assert.equal(result.pathname, '/api/index', `debió rechazar ${bad}`);
   }
@@ -207,7 +207,7 @@ test('api/index.js atiende health, manifest, catalog, stream y proxy Cinemeta v�
   await vercelHandler({ method: 'GET', url: '/api/index?__path=%2Fhealth', headers: { host: 'app.vercel.app' } }, healthRes);
   assert.equal(healthRes.status, 200);
   assert.equal(healthRes.json().ok, true);
-  assert.equal(healthRes.json().service, 'streamflix-web');
+  assert.equal(healthRes.json().service, 'magnetar');
 
   const healthHead = createMockRes();
   await vercelHandler({ method: 'HEAD', url: '/api/index?__path=%2Fhealth', headers: { host: 'app.vercel.app' } }, healthHead);
@@ -225,12 +225,12 @@ test('api/index.js atiende health, manifest, catalog, stream y proxy Cinemeta v�
   await vercelHandler({
     method: 'GET',
     url: `/api/index?__path=${encodeURIComponent(`/${token}/manifest.json`)}`,
-    headers: { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'mi-streamflix.vercel.app', host: 'internal' }
+    headers: { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'mi-magnetar.vercel.app', host: 'internal' }
   }, manifestRes);
   assert.equal(manifestRes.status, 200);
   assert.equal(manifestRes.headers['cache-control'], 'no-store'); // sin credenciales TMDb no se cachea el manifiesto incompleto
   assert.equal(manifestRes.headers['access-control-allow-origin'], '*');
-  assert.equal(manifestRes.json().logo, 'https://mi-streamflix.vercel.app/images/torrent-pro-icon.png');
+  assert.equal(manifestRes.json().logo, 'https://mi-magnetar.vercel.app/images/magnetar-icon.png');
   assert.equal(manifestRes.json().behaviorHints.configurationRequired, false);
 
   // Token inválido responde 400 sin caché.
@@ -529,7 +529,7 @@ test('extras de género y skip atraviesan rewrites de Vercel y llegan a CinemaMe
 });
 
 test('el manifiesto de Beamup usa un dominio público aunque el proxy entregue el contenedor', async () => {
-  const internal = '7e2a912be9c9-torrent-pro';
+  const internal = '7e2a912be9c9-magnetar';
   for (const headers of [
     { host: `${internal}.baby-beamup.club`, 'x-forwarded-host': internal },
     { host: internal, 'x-forwarded-host': internal }
@@ -538,6 +538,6 @@ test('el manifiesto de Beamup usa un dominio público aunque el proxy entregue e
     await handleApiRequest({ method: 'GET', url: '/manifest.json', headers: { ...headers, 'x-forwarded-proto': 'https' } }, res,
       async () => Response.json({ catalogs: [] }));
     assert.equal(res.status, 200);
-    assert.equal(res.json().logo, `https://${internal}.baby-beamup.club/images/torrent-pro-icon.png`);
+    assert.equal(res.json().logo, `https://${internal}.baby-beamup.club/images/magnetar-icon.png`);
   }
 });

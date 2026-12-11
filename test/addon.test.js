@@ -17,8 +17,16 @@ const allLanguages = [
   'unknown'
 ];
 const response = data => ({ ok: true, json: async () => data });
+test('el manifiesto lleva la identidad Magnetar (ID propio y versión 0.0.1)', () => {
+  // El ID es la identidad del addon en Stremio: un cambio de nombre de marca
+  // sin ID nuevo dejaría a los clientes con la identidad antigua.
+  assert.equal(manifest.id, 'app.magnetar.stremio');
+  assert.equal(manifest.name, 'Magnetar');
+  assert.match(manifest.version, /^0\.0\.1$/);
+});
+
 test('manifiesto base declara streams y las listas públicas de Cinemeta', () => {
-  assert.equal(manifest.name, 'Torrent Pro');
+  assert.equal(manifest.name, 'Magnetar');
   assert.deepEqual(manifest.resources, ['stream', 'catalog']);
   // El manifiesto estático ya trae las listas sin clave; el servidor añade las de plataforma.
   assert.deepEqual(manifest.catalogs.map(catalog => [catalog.type, catalog.id]), [
@@ -79,7 +87,7 @@ test('combina fuentes, tolera errores y deduplica hashes', async () => {
     throw Error('unexpected');
   };
   const streams = await getStreams('movie', 'tt123', fetcher);
-  assert.equal(streams.length, 1); assert.equal(streams[0].infoHash, hash); assert.equal(streams[0].name, 'Torrent Pro');
+  assert.equal(streams.length, 1); assert.equal(streams[0].infoHash, hash); assert.equal(streams[0].name, 'Magnetar');
 });
 
 test('Torrents-CSV y ApiBay normalizan resultados, filtran y deduplican', async () => {

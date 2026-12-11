@@ -7,7 +7,7 @@ import { bracketLanguageTags, mergeLanguageTags } from './language-codes.js';
 
 export const TORRENTBY_BASE = 'https://torrent.by';
 const SEARCH_PATH = '/search/';
-const USER_AGENT = 'StreamFlix/1.0 (Torrent Pro Stremio addon)';
+const USER_AGENT = 'Magnetar/1.0 (Magnetar Stremio addon)';
 const MAX_ITEMS = 75;
 const MAX_TITLE = 190;
 
