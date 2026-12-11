@@ -104,6 +104,18 @@ La sonda pública sin cookies, proxy ni evasión (`web-candidates.yml`, [ejecuci
 
 **Resultado:** a petición del usuario se añadieron solo **1337x** y **BTDig** al registro predeterminado. Las implementaciones usan peticiones HTTPS directas, validan los resultados y conservan el diagnóstico de error si llega un desafío; no usan cookies, proxies ni evasión. Las pruebas locales usan HTML simulado, por lo que no invalidan los bloqueos observados en la sonda ni certifican disponibilidad en vivo. Los adaptadores de código encontrados para **The Pirate Bay, TorrentProject y Zooqle** siguen siendo pistas sin una búsqueda actual que demuestre un hash utilizable; no se añadieron.
 
+#### Trove Search aprobado el 11 de diciembre de 2026 — integrado (50.º)
+
+A petición expresa del usuario («nos sirve») se integra `https://trovesearch.org/` como buscador de magnets (adaptador `trove`, 50.º). El entorno de trabajo no conecta por TLS con el host (el `curl` directo se corta), así que la página se leyó a través de un lector HTTP externo el 11-12-2026.
+
+| Fuente | Contrato usado | Comprobación del 11-12-2026 |
+| --- | --- | --- |
+| **Trove Search** | `GET /search?q=<texto>&type=magnet` (HTML de Next.js). El servidor incrusta el estado de React en `self.__next_f.push`: cada recurso trae `resource_id`, `resource_kind: "magnet"`, `resource_url` con el magnet completo, `title`, `seed` y `total_size_bytes`. Una petición por consulta: sin fichas, sin `.torrent`, sin API pública (las rutas `/api/...` responden 404). | Lecturas reales de `?q=matrix`, `?q=sintel&type=magnet` y `?q=big+buck+bunny`: 20 recursos por página con hash, tamaño y seeders (p. ej. `08ada5a7a6183aae1e09d831df6748d566095a10`, «Sintel», 11 seeds). La ficha `/r/<id>` solo repite el magnet sin `tr`, por eso se reconstruye con los trackers públicos. Sin autenticación; `robots.txt` publica `Allow: /`. El resultado mezcla ruido (cursos, ASMR, packs) y fichas para adultos que el buscador devuelve incluso con consultas sin sentido (códigos JAV, «OnlyFans»), así que se descartan por etiqueta antes de comparar título/año/episodio con `matches`, igual que en el resto de fuentes. |
+
+- **Lo que la web no publica:** búsqueda por IMDb/TMDb, temporadas explícitas ni resolución en el listado. `type=magnet` limita a magnets, pero no hay filtro por categoría ni idioma.
+- **Tamaño:** una página de 20 recursos ronda 0,7 MB de HTML (el estado RSC duplica el listado en el DOM y en el payload). El lector admite hasta 2,5 MB y el transporte corta en 4 MiB; una página mayor se registra como fallo, no como vacío.
+- **Riesgo:** es un agregador de terceros con caché de CDN (`cf-cache-status`) y su estructura es un payload de Next.js que puede cambiar sin aviso. El adaptador trata un HTML sin recursos ni marca `results-no-results` como fallo de esquema, no como búsqueda vacía, y un desafío de Cloudflare se registra como error aislado. Pruebas herméticas con fixture en `test/trove.test.js` y contrato de ruta en `test/torrent-requests.test.js`.
+
 ### Descartados en la prueba (servidores de streaming)
 
 - **UnLimPlay**: muestra prerroll ("Anuncio 1 de 1") a pesar de anunciar "sin publicidad".

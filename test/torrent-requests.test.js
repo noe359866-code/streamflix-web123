@@ -24,6 +24,7 @@ const routeContracts = {
   '1337x': ['1337x.to', '/search/Example Story 2020/1/', {}],
   bt4g: ['bt4gprx.com', '/search', { q: 'Example Story 2020', category: 'movie', page: 'rss' }],
   btdig: ['btdig.com', '/search', { q: 'Example Story 2020', order: '0' }],
+  trove: ['trovesearch.org', '/search', { q: 'Example Story 2020', type: 'magnet' }],
   torrentdownload: ['www.torrentdownload.info', '/feed', { q: 'Example Story 2020' }],
   torrentdownloads: ['www.torrentdownloads.pro', '/rss.xml', { type: 'search', cid: '4', search: 'Example Story 2020' }],
   limetorrents: ['www.limetorrents.fun', '/searchrss/Example Story 2020/', {}],
@@ -63,7 +64,7 @@ const routeContracts = {
 };
 
 // No se consulta ninguna web real: el contrato es la petición que construiría el adaptador.
-test('los 49 adaptadores construyen su ruta/método/parámetros y no ocultan HTTP 503', async t => {
+test('los 50 adaptadores construyen su ruta/método/parámetros y no ocultan HTTP 503', async t => {
   assert.deepEqual(Object.keys(routeContracts).sort(), [...torrentProviders].sort());
   for (const provider of torrentProviders) await t.test(provider, async () => {
     const calls = [];
