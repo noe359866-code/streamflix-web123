@@ -12,7 +12,7 @@ import {
   rutrackerRuGate, showRssGate, solidGate, subsPleaseGate, theRarbgGate,
   tokyoToshoGate, torlockGate, torrent9Gate, torrentByGate, torrentDownloadGate,
   torrentDownloadsGate, torrentFunkGate, torrentelaGate, tsukihimeGate,
-  uindexGate, youplexGate, yourBittorrentGate, x1337Gate, btdigGate, ytsGate
+  uindexGate, youplexGate, yourBittorrentGate, x1337Gate, btdigGate, troveGate, ytsGate
 } from './provider-gates.js';
 import { queryYgg } from './ygg.js';
 import { queryTorrentBy } from './torrentby.js';
@@ -34,6 +34,7 @@ import { queryEztv, queryTheRarbg, queryYts, queryBitsearch, querySolidTorrents,
 import { queryBt4g, queryTorrentDownload, queryTorrentDownloads, queryLimeTorrents } from './providers/rss.js';
 import { queryTorrentelaStreams, queryRutor } from './providers/web-search.js';
 import { query1337x, queryBtdig } from './providers/extra-indexers.js';
+import { queryTrove } from './trove.js';
 import { fetchTorznab } from './providers/torznab.js';
 import { debridSearchCandidateLimit, enhanceStreamsWithDebrid } from './debrid.js';
 
@@ -114,6 +115,12 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
       const task = () => queryBtdig(fetcher, type, meta, season, episode, searchQ);
       return live ? btdigGate(`${type}:${searchQ}`, task) : task();
+    },
+    trove: () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const task = () => queryTrove(fetcher, type, meta, season, episode, searchQ);
+      return live ? troveGate(`${type}:${searchQ}`, task) : task();
     },
     torrentdownload: () => {
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;

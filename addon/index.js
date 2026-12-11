@@ -46,6 +46,7 @@ export { parseTheRarbgStremioStreams, parseYtsMovies, parseSeedJson, parseYouple
 export { parseBt4gRss, parseTorrentDownloadRss, parseTorrentDownloadsRss, parseLimeTorrentsRss } from './providers/rss.js';
 export { parseTorrentelaSearch, parseTorrentelaDetail, parseRutorHtml } from './providers/web-search.js';
 export { parse1337xSearch, parse1337xDetail, query1337x, parseBtdigSearch, queryBtdig } from './providers/extra-indexers.js';
+export { parseTroveSearchHtml, queryTrove } from './trove.js';
 
 export async function getStreams(type, id, fetcher = runtimeFetch, config, diagnostics) {
   const report = (source, error) => {

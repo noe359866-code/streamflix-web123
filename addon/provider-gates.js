@@ -45,6 +45,9 @@ export const rargbGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 
 // 1337x necesita leer fichas para obtener magnets; BTDig responde con su índice DHT sin ficha.
 export const x1337Gate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
 export const btdigGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
+// Trove Search entrega el magnet en la propia página de resultados (una petición por consulta):
+// se trata como buscador HTML con moderación, igual que BTDig.
+export const troveGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
 // Torrentsome abre hasta 4 fichas por búsqueda; 52BT resuelve con una sola página (`requestDelay: 2` en ambos).
 export const torrentsomeGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
 export const bt52Gate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });

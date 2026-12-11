@@ -63,12 +63,12 @@ test('las cifras y el alcance de la documentación coinciden con el código', as
   const manifest = await import('../addon/index.js');
   const torrents = defaults.providers.filter(id => !['archive', 'loc', 'nasa', 'europeana'].includes(id)).length;
 
-  // Conteo de proveedores: 49 torrent + 4 fuentes abiertas.
-  assert.equal(torrents, 49);
-  assert.equal(defaults.providers.length, 53);
+  // Conteo de proveedores: 50 torrent + 4 fuentes abiertas.
+  assert.equal(torrents, 50);
+  assert.equal(defaults.providers.length, 54);
   const readme = await read('README.md');
-  assert.match(readme, /49 adaptadores/);
-  assert.match(readme, /53 fuentes/);
+  assert.match(readme, /50 adaptadores/);
+  assert.match(readme, /54 fuentes/);
 
   // Versión del manifiesto citada en README y en el smoke HTTP.
   const smoke = await read('scripts/http-smoke.js');
