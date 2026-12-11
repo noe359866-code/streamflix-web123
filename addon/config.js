@@ -3,7 +3,7 @@ import { cinemetaCatalogs } from './catalog.js';
 import { DEBRID_SERVICE_IDS, MAX_DEBRID_SERVICES, isValidDebridCredential } from './debrid.js';
 
 export const manifest = {
-  id: 'org.streamflix.torrents', version: '1.10.0', name: 'Magnetar',
+  id: 'app.magnetar.stremio', version: '2.0.0', name: 'Magnetar',
   description: 'Catálogos de Cinemeta y Nuvio, torrents en varios idiomas y MP4 de Internet Archive.',
   behaviorHints: { configurable: true, p2p: true },
   // El servidor añade los catálogos descubiertos en Nuvio a estas listas base de Cinemeta.

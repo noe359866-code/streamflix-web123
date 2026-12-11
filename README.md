@@ -239,7 +239,7 @@ Magnetar no aloja, sube ni distribuye contenido. Es un índice de enlaces de ter
 
 ## Magnetar para Stremio
 
-Magnetar (`org.streamflix.torrents`, manifiesto `1.10.0`) entrega **torrents con todas las fuentes activadas por defecto**, las listas base de Cinemeta y los catálogos de Nuvio por proxy; también puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Vercel, despliega con `vercel.json` y abre `https://TU-PROYECTO.vercel.app/configure`.
+Magnetar (`app.magnetar.stremio`, manifiesto `2.0.0`) entrega **torrents con todas las fuentes activadas por defecto**, las listas base de Cinemeta y los catálogos de Nuvio por proxy; también puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Vercel, despliega con `vercel.json` y abre `https://TU-PROYECTO.vercel.app/configure`.
 
 ### Sin selector de proveedores
 
@@ -363,6 +363,16 @@ Los filtros de idioma y calidad afectan a los torrents; el audio y la calidad de
 `npm test` ejecuta las pruebas unitarias y de extremo a extremo con respuestas simuladas (incluidos bencode/`fileIdx`, AKA de IMDb, MejorTorrent, DivxTotal, validación SSRF, Nyaa, TokyoTosho, Tsukihime, Torznab, Internet Archive, rate limiting/monitorización/auditoría, servicios debrid y la UI `/configure` con jsdom). `node scripts/http-smoke.js` comprueba las rutas HTTP, el manifiesto y que `/configure` no expone proveedores de torrents (los servicios debrid de la cuenta del usuario sí se muestran, con su clave solo dentro del enlace generado). GitHub Actions ejecuta las pruebas unitarias y la comprobación HTTP en Node 18, 20 y 22 (`test.yml`), y el despliegue en Beamup (`beamup-deploy.yml`, sólo con el secreto `BEAMUP_GH_TOKEN`). `node scripts/beamup-check.js` reproduce en local las condiciones que exige Beamup antes y después de desplegar.
 
 Los torrents pueden exponer tu dirección IP a otros participantes del enjambre. Si una fuente falla, las demás siguen resolviéndose de forma independiente.
+
+## Novedades de la 2.0.0
+
+**Identidad nueva y reconstrucción de la imagen.** Magnetar deja de arrastrar la identidad de la etapa anterior:
+
+- **ID de Stremio nuevo:** `app.magnetar.stremio` (antes `org.streamflix.torrents`). Esto es deliberado: Stremio trata un ID distinto como otro addon, así que **el enlace de instalación cambia y hay que reinstalar**. El enlace viejo sigue funcionando sobre la app antigua hasta que la borres en Beamup.
+- **Versión del manifiesto 2.0.0** (paquete y `package-lock.json` alineados).
+- **Iconos redibujados:** imán con destello en `magnetar-icon.png` (256 px), `magnetar-favicon.png` (48 px) y `magnetar-apple-touch-icon.png` (180 px), más la tarjeta social `magnetar-og.png` (1200×630).
+- **Páginas reconstruidas:** las tres páginas usan el mismo favicon, `robots` propio y metadatos Open Graph/Twitter con la tarjeta social nueva, para que el enlace se vea presentable al compartirlo.
+- Sigue igual lo que importa: torrents, catálogos, debrid, rate limiting y las claves Redis de la meta de Ko-fi (documentadas en [docs/kofi-goal.md](docs/kofi-goal.md)).
 
 ## Novedades de la 1.10.0
 

@@ -17,6 +17,14 @@ const allLanguages = [
   'unknown'
 ];
 const response = data => ({ ok: true, json: async () => data });
+test('el manifiesto lleva la identidad Magnetar (ID propio y versión 2.x)', () => {
+  // El ID es la identidad del addon en Stremio: un cambio de nombre de marca
+  // sin ID nuevo dejaría a los clientes con la identidad antigua.
+  assert.equal(manifest.id, 'app.magnetar.stremio');
+  assert.equal(manifest.name, 'Magnetar');
+  assert.match(manifest.version, /^2\./);
+});
+
 test('manifiesto base declara streams y las listas públicas de Cinemeta', () => {
   assert.equal(manifest.name, 'Magnetar');
   assert.deepEqual(manifest.resources, ['stream', 'catalog']);
