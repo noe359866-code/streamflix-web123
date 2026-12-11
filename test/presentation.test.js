@@ -11,14 +11,14 @@ import { getStreams, parseConfig } from '../addon/index.js';
 
 test('Signature organiza metadatos sin puntuaciones ni características inventadas', () => {
   const result = signaturePresentation({ name: 'Sintel 2010 1080p', size: 2 * 1073741824, totalSize: 4 * 1073741824, seeders: 0, source: 'Demo' }, { resolution: '1080p', audio: ['Latino', 'Latino'] });
-  assert.equal(result.name, 'Torrent Pro · ✦ Signature · 1080p');
+  assert.equal(result.name, 'Magnetar · ✦ Signature · 1080p');
   assert.equal(result.title, 'Sintel 2010 1080p\n🔊 Latino\n💾 2.00 GiB  ·  📦 4.00 GiB  ·  🌱 0 seeders\n↳ Demo · P2P');
   assert.doesNotMatch(result.title, /HDR|Atmos|cached|★/);
 });
 
 test('Signature omite datos desconocidos y aplana saltos en etiquetas externas', () => {
   const result = signaturePresentation({ name: 'Example\nInjected', seeders: null, size: Infinity, source: 'Demo\r\nsource' });
-  assert.equal(result.name, 'Torrent Pro · ✦ Signature');
+  assert.equal(result.name, 'Magnetar · ✦ Signature');
   assert.equal(result.title, 'Example Injected\n↳ Demo source · P2P');
   assert.doesNotMatch(signaturePresentation({ seeders: -1, size: -5 }).title, /seeders|GiB/);
 });
@@ -53,7 +53,7 @@ test('estilo validado en token llega a los resultados sin cambiar hashes ni filt
   };
 
   const classic = await getStreams('movie', 'tt123', fetcher, { ...base, providers: ['knaben'] });
-  assert.equal(classic[0].name, 'Torrent Pro');
+  assert.equal(classic[0].name, 'Magnetar');
 
   for (const style of STREAM_STYLES) {
     const parsed = parseConfig(encode({ ...base, streamStyle: style }), {});

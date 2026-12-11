@@ -9,7 +9,7 @@
 # interno. `internal_port` debe coincidir con PORT (8080 aquí).
 # Fly escribe la IP real del cliente en `fly-client-ip`; al no haber acceso
 # directo al contenedor, se puede confiar en ella con CLIENT_IP_HEADER.
-app = "streamflix-torrent-pro"
+app = "magnetar"
 primary_region = "mia"
 
 [build]

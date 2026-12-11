@@ -67,7 +67,7 @@ test('primera visita exige plataforma y adapta instalación sin inventar protoco
       assert.equal(document.querySelector('#configuration-content').hidden, false);
       assert.equal(document.querySelector('#platform-gate').hidden, true);
       assert.equal(document.querySelector('#install').hidden, platform !== 'stremio');
-      assert.equal(dom.window.localStorage.getItem('torrent-pro-platform'), platform);
+      assert.equal(dom.window.localStorage.getItem('magnetar-platform'), platform);
       assert.match(document.querySelector('#url').textContent, /^https:\/\/example.com\//);
       document.querySelector('#change-platform').click();
       assert.equal(document.querySelector('#configuration-content').hidden, true);
@@ -89,7 +89,7 @@ test('idiomas de página traducen interfaz sin modificar filtros y permiten volv
       assert.equal(document.querySelector('#region-title').textContent, heading);
       assert.equal(document.querySelector('#url').textContent, originalUrl);
       assert.equal(document.querySelector('#region').value, 'NI');
-      assert.equal(dom.window.localStorage.getItem('torrent-pro-ui-locale'), locale);
+      assert.equal(dom.window.localStorage.getItem('magnetar-ui-locale'), locale);
     }
     assert.equal(document.querySelector('[name="languages"][value="japones"]').closest('label').querySelector('strong').textContent, '日本語 · Japonés');
   } finally { dom.window.close(); }
@@ -106,7 +106,7 @@ test('seis diseños se aplican sin alterar el manifiesto ni los filtros', () => 
       input.checked = true;
       input.dispatchEvent(new Event('change', { bubbles: true }));
       assert.equal(document.documentElement.dataset.theme, theme);
-      assert.equal(dom.window.localStorage.getItem('torrent-pro-page-theme'), theme);
+      assert.equal(dom.window.localStorage.getItem('magnetar-page-theme'), theme);
       assert.equal(document.querySelector('#url').textContent, originalUrl);
       assert.equal(document.querySelector('#region').value, 'NI');
     }
@@ -117,7 +117,7 @@ test('diseño guardado se restaura y valores desconocidos usan Outline', () => {
   for (const [saved, expected] of [['paper', 'paper'], ['invalid', 'outline']]) {
     const dom = new JSDOM(html, {
       url: 'https://example.com/configure', runScripts: 'dangerously',
-      beforeParse(window) { window.localStorage.setItem('torrent-pro-page-theme', saved); }
+      beforeParse(window) { window.localStorage.setItem('magnetar-page-theme', saved); }
     });
     try {
       assert.equal(dom.window.document.documentElement.dataset.theme, expected);
@@ -270,7 +270,7 @@ test('al reconfigurar conserva la plataforma guardada y maneja el almacenamiento
   const token = Buffer.from(JSON.stringify({ qualities: ['720p'], languages: ['ingles'] })).toString('base64url');
   for (const saved of ['nuvio', null]) {
     const dom = new JSDOM(html, { url: `https://example.com/${token}/configure`, runScripts: 'dangerously', beforeParse(window) {
-      if (saved) window.localStorage.setItem('torrent-pro-platform', saved);
+      if (saved) window.localStorage.setItem('magnetar-platform', saved);
       else Object.defineProperty(window, 'localStorage', { get() { throw Error('blocked'); } });
     } });
     try {

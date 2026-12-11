@@ -1,6 +1,6 @@
 # Servicios debrid
 
-Torrent Pro puede usar **tu propia cuenta** de un servicio debrid para mejorar
+Magnetar puede usar **tu propia cuenta** de un servicio debrid para mejorar
 los resultados torrent con **Intelligent Debrid Search (IDS)**: en los
 servicios que ofrecen sonda de caché, busca más allá del límite visible,
 marca los torrents confirmados con `[XX+]` (por ejemplo `[TB+]`) y prioriza

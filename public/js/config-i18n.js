@@ -8,7 +8,7 @@
     ['Nuestra meta es reunir 50 USD para comprar un VPS y mejoras futuras. El uso del servidor se acerca al límite y, si no conseguimos apoyo, el servicio podría quedar fuera de línea durante varios días.', 'Our goal is to raise 50 USD to buy a VPS and future improvements. Server usage is nearing its limit and, without support, the service could be offline for several days.', 'Nossa meta é arrecadar 50 USD para comprar um VPS e melhorias futuras. O uso do servidor está perto do limite e, sem apoio, o serviço pode ficar fora do ar por vários dias.', 'Notre objectif est de réunir 50 USD pour acheter un VPS et de futures améliorations. L’utilisation du serveur approche de sa limite et, sans soutien, le service pourrait être hors ligne pendant plusieurs jours.'],
     ['Tras comprarlo, buscamos cubrir varios meses o más, según los costos. Cada aporte ayuda, pero donar es totalmente opcional. Consulta el progreso en Ko-fi.', 'After buying it, we hope to cover several months or more, depending on costs. Every contribution helps, but donating is entirely optional. Check the progress on Ko-fi.', 'Depois de comprá-lo, esperamos cobrir vários meses ou mais, dependendo dos custos. Toda contribuição ajuda, mas doar é totalmente opcional. Confira o progresso no Ko-fi.', 'Après l’achat, nous espérons couvrir plusieurs mois ou plus, selon les coûts. Chaque contribution compte, mais les dons sont entièrement facultatifs. Consultez la progression sur Ko-fi.'],
     ['Ver la meta y apoyar', 'View the goal and support us', 'Ver a meta e apoiar', 'Voir l’objectif et soutenir'],
-    ['¿Te gusta Torrent Pro?', 'Enjoying Torrent Pro?', 'Gostou do Torrent Pro?', 'Vous aimez Torrent Pro ?'],
+    ['¿Te gusta Magnetar?', 'Enjoying Magnetar?', 'Gostou do Magnetar?', 'Vous aimez Magnetar ?'],
     ['Si quieres apoyar la compra del VPS, puedes invitarme un café. Es totalmente opcional.', 'If you want to help us buy the VPS, you can buy me a coffee. It is completely optional.', 'Se quiser apoiar a compra do VPS, você pode me pagar um café. É totalmente opcional.', 'Si vous souhaitez soutenir l’achat du VPS, vous pouvez m’offrir un café. C’est entièrement facultatif.'],
     ['Invítame un café', 'Buy me a coffee', 'Me pague um café', 'Offrez-moi un café'],
     ['Secciones de configuración','Configuration sections','Seções de configuração','Sections de configuration'],
@@ -21,7 +21,7 @@
     ['Elegir idiomas individualmente','Choose individual languages','Escolher idiomas individualmente','Choisir les langues individuellement'],
     ['Tu enlace se actualiza automáticamente','Your link updates automatically','Seu link é atualizado automaticamente','Votre lien se met à jour automatiquement'],
     ['Revisar e instalar','Review and install','Revisar e instalar','Vérifier et installer'],
-    ['El sello de Torrent Pro','The Torrent Pro signature','A assinatura do Torrent Pro','La signature Torrent Pro'],
+    ['El sello de Magnetar','The Magnetar signature','A assinatura do Magnetar','La signature Magnetar'],
     ['Elige cómo se presentan los resultados, incluidos 15 diseños inspirados en proyectos reales de GitHub. Es independiente del tema de esta página.','Choose how results appear, including 15 designs inspired by real GitHub projects. Independent from this page theme.','Escolha como os resultados aparecem, incluindo 15 designs inspirados em projetos reais do GitHub. Independente do tema desta página.','Choisissez la présentation des résultats, dont 15 designs inspirés de projets GitHub réels, indépendante du thème de cette page.'],
     ['Proyectos de GitHub (15 diseños)','GitHub projects (15 designs)','Projetos do GitHub (15 designs)','Projets GitHub (15 designs)'],
     ['Diseños de proyectos de GitHub','GitHub project designs','Designs de projetos do GitHub','Designs de projets GitHub'],
@@ -59,11 +59,11 @@
     ['Monoespaciado · Compacto','Monospace · Compact','Monoespaçado · Compacto','Chasse fixe · Compact'],
     ['Solo cambia esta página. No modifica el aspecto del addon en otras aplicaciones.','Only changes this page. It does not change the addon appearance in other apps.','Altera apenas esta página. Não muda a aparência do addon em outros aplicativos.','Modifie uniquement cette page, pas l’apparence de l’extension dans les autres applications.'],
     ['España, ES-ES','Spain, ES-ES','Espanha, ES-ES','Espagne, ES-ES'],
-    ['Configurar Torrent Pro','Configure Torrent Pro','Configurar Torrent Pro','Configurer Torrent Pro'],
+    ['Configurar Magnetar','Configure Magnetar','Configurar Magnetar','Configurer Magnetar'],
     ['TU CENTRO DE CONFIGURACIÓN','YOUR CONFIGURATION HUB','SEU CENTRO DE CONFIGURAÇÃO','VOTRE ESPACE DE CONFIGURATION'],
     ['Ir a instalar','Go to installation','Ir para instalação','Aller à l’installation'],
     ['EMPIEZA AQUÍ','START HERE','COMECE AQUI','COMMENCEZ ICI'],
-    ['¿Dónde vas a usar Torrent Pro?','Where will you use Torrent Pro?','Onde você vai usar o Torrent Pro?','Où utiliserez-vous Torrent Pro ?'],
+    ['¿Dónde vas a usar Magnetar?','Where will you use Magnetar?','Onde você vai usar o Magnetar?','Où utiliserez-vous Magnetar ?'],
     ['Elige tu aplicación para ver las instrucciones de instalación. Puedes cambiarla después.','Choose your app to see installation instructions. You can change it later.','Escolha seu aplicativo para ver as instruções de instalação. Você pode alterá-lo depois.','Choisissez votre application pour voir les instructions. Vous pourrez la changer ensuite.'],
     ['Plataforma de destino','Target platform','Plataforma de destino','Plateforme cible'],
     ['Addon personalizado','Custom addon','Addon personalizado','Extension personnalisée'],
@@ -73,10 +73,10 @@
     ['La selección adapta las instrucciones; no añade funciones que tu aplicación no admita.','This choice adapts the instructions; it does not add features your app does not support.','A seleção adapta as instruções; não adiciona funções incompatíveis com seu aplicativo.','Ce choix adapte les instructions sans ajouter de fonctions non prises en charge.'],
     ['Continuar a los ajustes','Continue to settings','Continuar para os ajustes','Continuer vers les réglages'],
     ['Cambiar plataforma','Change platform','Alterar plataforma','Changer de plateforme'],
-    ['Torrent Pro · Personalización','Torrent Pro · Personalization','Torrent Pro · Personalização','Torrent Pro · Personnalisation'],
+    ['Magnetar · Personalización','Magnetar · Personalization','Magnetar · Personalização','Magnetar · Personnalisation'],
     ['Menos ruido.','Less noise.','Menos ruído.','Moins de bruit.'],
     ['Más a tu gusto.','More your way.','Mais do seu jeito.','Plus à votre goût.'],
-    ['Tu idioma. Tu calidad. Tus reglas. Ajusta Torrent Pro una vez y lleva tus preferencias a tu aplicación con un solo enlace.','Your language. Your quality. Your rules. Set up Torrent Pro once and take your preferences to your app with one link.','Seu idioma. Sua qualidade. Suas regras. Configure o Torrent Pro uma vez e leve suas preferências ao aplicativo com um único link.','Votre langue. Votre qualité. Vos règles. Configurez Torrent Pro et retrouvez vos préférences dans votre application avec un seul lien.'],
+    ['Tu idioma. Tu calidad. Tus reglas. Ajusta Magnetar una vez y lleva tus preferencias a tu aplicación con un solo enlace.','Your language. Your quality. Your rules. Set up Magnetar once and take your preferences to your app with one link.','Seu idioma. Sua qualidade. Suas regras. Configure o Magnetar uma vez e leve suas preferências ao aplicativo com um único link.','Votre langue. Votre qualité. Vos règles. Configurez Magnetar et retrouvez vos préférences dans votre application avec un seul lien.'],
     ['Búsqueda automática en todas las fuentes','Automatic search across all sources','Busca automática em todas as fontes','Recherche automatique dans toutes les sources'],
     ['Tu región','Your region','Sua região','Votre région'],
     ['Los catálogos mostrarán plataformas disponibles en el país elegido.','Catalogs show services available in the selected country.','Os catálogos mostram serviços disponíveis no país escolhido.','Les catalogues affichent les services disponibles dans le pays choisi.'],
@@ -149,7 +149,7 @@
   const locales = ['es', 'en', 'pt', 'fr'];
   const dictionary = new Map(rows.map(row => [row[0], row]));
   let locale = 'es';
-  try { const saved = localStorage.getItem('torrent-pro-ui-locale'); if (locales.includes(saved)) locale = saved; } catch { /* Storage is optional. */ }
+  try { const saved = localStorage.getItem('magnetar-ui-locale'); if (locales.includes(saved)) locale = saved; } catch { /* Storage is optional. */ }
   const t = text => dictionary.get(text)?.[locales.indexOf(locale)] ?? text;
   const originals = new WeakMap();
   function translate() {
@@ -162,7 +162,7 @@
       node.textContent = original.replace(original.trim(), t(original.trim()));
     }
     document.documentElement.lang = locale;
-    document.title = t('Configurar Torrent Pro');
+    document.title = t('Configurar Magnetar');
     document.querySelectorAll('[aria-label], [placeholder], optgroup[label]').forEach(el => {
       for (const attr of ['aria-label', 'placeholder', 'label']) {
         if (!el.hasAttribute(attr)) continue;
@@ -201,7 +201,7 @@
   document.addEventListener('DOMContentLoaded', () => {
     document.querySelector('#page-language').addEventListener('change', event => {
       locale = locales.includes(event.target.value) ? event.target.value : 'es';
-      try { localStorage.setItem('torrent-pro-ui-locale', locale); } catch { /* Optional. */ }
+      try { localStorage.setItem('magnetar-ui-locale', locale); } catch { /* Optional. */ }
       translate();
     });
     translate();

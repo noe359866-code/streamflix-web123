@@ -10,11 +10,11 @@
     }[theme];
   };
   let saved = 'outline';
-  try { saved = localStorage.getItem('torrent-pro-page-theme') || 'outline'; } catch { /* Optional storage. */ }
+  try { saved = localStorage.getItem('magnetar-page-theme') || 'outline'; } catch { /* Optional storage. */ }
   apply(saved);
   document.querySelectorAll('[name="page-theme"]').forEach(input => input.addEventListener('change', () => {
     if (!input.checked || !themes.has(input.value)) return;
     apply(input.value);
-    try { localStorage.setItem('torrent-pro-page-theme', input.value); } catch { /* Still works without storage. */ }
+    try { localStorage.setItem('magnetar-page-theme', input.value); } catch { /* Still works without storage. */ }
   }));
 })();

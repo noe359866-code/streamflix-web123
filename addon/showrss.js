@@ -9,7 +9,7 @@ import { PUBLIC_TRACKERS, decodeXml, hashOf, magnetUri, parseSize, sanitizeTrack
 
 export const SHOWRSS_BASE = 'https://showrss.info';
 export const SHOWRSS_FEED_PATH = '/other/all.rss';
-const USER_AGENT = 'StreamFlix/1.0 (Torrent Pro Stremio addon)';
+const USER_AGENT = 'Magnetar/1.0 (Magnetar Stremio addon)';
 // El feed ronda 1-4 MB y se recorta en el servidor de origen; se pide con compresión.
 const MAX_FEED_BYTES = 6_000_000;
 const MAX_ITEMS = 300;

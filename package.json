@@ -1,9 +1,9 @@
 {
-  "name": "streamflix-web",
-  "version": "1.9.4",
+  "name": "magnetar",
+  "version": "1.10.0",
   "private": true,
   "type": "module",
-  "description": "Torrent Pro — addon de Stremio con torrents, catálogos TMDb, debrid y configurador web.",
+  "description": "Magnetar — addon de Stremio con torrents, catálogos TMDb, debrid y configurador web.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

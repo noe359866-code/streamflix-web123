@@ -15,7 +15,7 @@ import { animeReleaseMatches } from './anime.js';
 // el episodio.
 
 export const FROZENLAYER_BASE = 'https://www.frozen-layer.com';
-const USER_AGENT = 'StreamFlix/1.0 (Torrent Pro Stremio addon)';
+const USER_AGENT = 'Magnetar/1.0 (Magnetar Stremio addon)';
 const MAX_ITEMS = 40;
 // Cada pack exige leer su `.torrent` (una petición más): tres versiones del mismo episodio bastan.
 const MAX_TORRENTS = 3;

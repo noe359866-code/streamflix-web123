@@ -138,17 +138,17 @@ test('el host público del manifiesto ignora los hosts locales del proxy', async
   const { resolveRequestUrl } = await import('../addon/http.js');
   const url = headers => resolveRequestUrl({ url: '/manifest.json', headers });
   // Beamup/nginx puede entregar el Host interno: manda X-Forwarded-Host.
-  assert.equal(url({ host: '127.0.0.1:8123', 'x-forwarded-host': 'abc-torrent-pro.baby-beamup.club', 'x-forwarded-proto': 'https' }).origin,
-    'https://abc-torrent-pro.baby-beamup.club');
+  assert.equal(url({ host: '127.0.0.1:8123', 'x-forwarded-host': 'abc-magnetar.baby-beamup.club', 'x-forwarded-proto': 'https' }).origin,
+    'https://abc-magnetar.baby-beamup.club');
   // Un proxy que no reescribe Host: se usa el público, no el interno.
-  assert.equal(url({ host: 'streamflix.baby-beamup.club', 'x-forwarded-host': '127.0.0.1:8123', 'x-forwarded-proto': 'https' }).host,
-    'streamflix.baby-beamup.club');
+  assert.equal(url({ host: 'magnetar.baby-beamup.club', 'x-forwarded-host': '127.0.0.1:8123', 'x-forwarded-proto': 'https' }).host,
+    'magnetar.baby-beamup.club');
   // Beamup puede omitir X-Forwarded-Proto: en producción el logo del manifest
   // debe seguir siendo una URL HTTPS absoluta para el validador del catálogo.
   const originalNodeEnv = process.env.NODE_ENV;
   process.env.NODE_ENV = 'production';
   try {
-    assert.equal(url({ host: 'streamflix.baby-beamup.club' }).origin, 'https://streamflix.baby-beamup.club');
+    assert.equal(url({ host: 'magnetar.baby-beamup.club' }).origin, 'https://magnetar.baby-beamup.club');
   } finally {
     if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = originalNodeEnv;
@@ -165,7 +165,7 @@ test('el adaptador de Netlify reutiliza api/index.js con el contrato de eventos'
     headers: { host: 'netlify.test' }
   });
   assert.equal(manifest.statusCode, 200);
-  assert.equal(JSON.parse(manifest.body).name, 'Torrent Pro');
+  assert.equal(JSON.parse(manifest.body).name, 'Magnetar');
   assert.equal(manifest.headers['content-type'], 'application/json; charset=utf-8');
 
   const health = await netlifyHandler({ httpMethod: 'GET', path: '/health', rawQuery: '__path=/health', headers: {} });
@@ -240,7 +240,7 @@ test('las rutas dinámicas responden igual desde el servidor que desde una funci
 
 test('Beamup no publica el nombre corto del contenedor como host del logo', async () => {
   const { resolveRequestUrl } = await import('../addon/http.js');
-  const internal = '7e2a912be9c9-torrent-pro';
+  const internal = '7e2a912be9c9-magnetar';
   const external = `${internal}.baby-beamup.club`;
   const cases = [
     { host: external, 'x-forwarded-host': internal },

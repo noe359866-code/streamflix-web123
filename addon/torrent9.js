@@ -15,7 +15,7 @@ function matchesEpisodeTag(name, query) {
 }
 
 export const TORRENT9_BASE = 'https://www7.torrent9.to';
-const USER_AGENT = 'StreamFlix/1.0 (Torrent Pro Stremio addon)';
+const USER_AGENT = 'Magnetar/1.0 (Magnetar Stremio addon)';
 const MAX_ITEMS = 60;
 // Cada resultado exige una petición a su ficha. 12 cubre las 8 filas de una temporada de 8
 // episodios: con 6, el S01E07 nunca llegaba a abrirse y la serie parecía no tener fuentes.

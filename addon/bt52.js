@@ -11,7 +11,7 @@ import { looseSize } from './torrentsome.js';
 // el «1» fijo que rellenan otros scrapers y queda `undefined`.
 // Su subdominio rota en `*.529075.xyz` / `*.529076.xyz`: `BT52_BASE_URL` o
 // `BT52_BASE_URLS` (separadas por comas) permite actualizarlo sin desplegar código.
-const USER_AGENT = 'StreamFlix/1.0 (Torrent Pro Stremio addon)';
+const USER_AGENT = 'Magnetar/1.0 (Magnetar Stremio addon)';
 const MAX_ITEMS = 60;
 const MAX_TITLE = 300;
 const MAX_BASES = 2;

@@ -164,7 +164,7 @@ salida del proceso (pensado para que la plataforma los reenvíe a un
 colector externo; el código no hace ninguna llamada de red):
 
 ```json
-{"ts":"2026-12-08T06:42:54.317Z","level":"audit","service":"streamflix-web","event":"rate_limit.denied","ipHash":"fd3fb1148faacb1d","requestId":"…","category":"static","status":429,"limit":1,"remaining":0,"retryAfterMs":35683,"rateLimitMode":"memory","method":"GET"}
+{"ts":"2026-12-08T06:42:54.317Z","level":"audit","service":"magnetar","event":"rate_limit.denied","ipHash":"fd3fb1148faacb1d","requestId":"…","category":"static","status":429,"limit":1,"remaining":0,"retryAfterMs":35683,"rateLimitMode":"memory","method":"GET"}
 ```
 
 Eventos: `rate_limit.denied` (429 de entrada, con categoría, límite,

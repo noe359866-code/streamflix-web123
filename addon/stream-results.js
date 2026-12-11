@@ -42,7 +42,7 @@ function stream(item, style, mediaTitle) {
   const hasFileIdx = Number.isInteger(item.fileIdx) && item.fileIdx >= 0;
   const formatted = style && style !== 'classic' && isValidStreamStyle(style)
     ? formatStreamPresentation(item, { style, resolution: quality(item), audio: badges })
-    : { name: 'Torrent Pro', title: details };
+    : { name: 'Magnetar', title: details };
   return {
     ...formatted,
     infoHash,

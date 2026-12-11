@@ -3,7 +3,7 @@ const escapedBase = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const detailRe = new RegExp(`<a\\b[^>]*href=["'](?:${escapedBase})?(/detail/\\d+)["'][^>]*>([\\s\\S]*?)<\\/a>`, 'gi');
 try {
   const searchUrl = `${base}/recherche/${encodeURIComponent('Moulin Rouge')}`;
-  const r = await fetch(searchUrl, { headers: { 'User-Agent': 'StreamFlix/1.0 (connectivity test)', Accept: 'text/html' }, signal: AbortSignal.timeout(15000) });
+  const r = await fetch(searchUrl, { headers: { 'User-Agent': 'Magnetar/1.0 (connectivity test)', Accept: 'text/html' }, signal: AbortSignal.timeout(15000) });
   const html = await r.text();
   const matches = [...html.matchAll(detailRe)].filter(m => /moulin/i.test(m[0]));
   console.log(`::notice title=Ygg búsqueda::HTTP ${r.status}; longitud ${html.length}; fichas Moulin Rouge ${matches.length}; primera ${matches[0]?.[1] || 'ninguna'}`);

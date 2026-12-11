@@ -13,7 +13,7 @@ import { filterAnimeItems } from './anime.js';
 // descargar `.torrent`. `sort_id=2` es 動畫; nunca se pide `31` (季度全集, packs
 // de temporada) ni categorías de manga, música, juegos o adultos.
 // El RSS no publica seeders y habitualmente tampoco bytes: no se inventa ninguno.
-const USER_AGENT = 'StreamFlix/1.0 (Torrent Pro Stremio addon)';
+const USER_AGENT = 'Magnetar/1.0 (Magnetar Stremio addon)';
 const ANIME_SORT_ID = '2';
 const MAX_ITEMS = 60;
 const MAX_TITLE = 400;

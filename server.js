@@ -154,6 +154,6 @@ if (isDirectRun) {
   server.maxHeadersCount = 100;
   server.maxRequestsPerSocket = 100;
   server.listen(PORT, HOST, () => {
-    console.log(`StreamFlix corriendo en http://${HOST}:${PORT}`);
+    console.log(`Magnetar corriendo en http://${HOST}:${PORT}`);
   });
 }

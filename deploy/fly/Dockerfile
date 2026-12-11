@@ -3,7 +3,7 @@
 # dependencias de producción y `public/`.
 #
 # El contexto de build es la RAÍZ del repositorio, no esta carpeta:
-#   docker build -f deploy/fly/Dockerfile -t streamflix .
+#   docker build -f deploy/fly/Dockerfile -t magnetar .
 # Vive aquí a propósito: Beamup (Dokku) sólo usa el buildpack cuando la raíz
 # no tiene un `Dockerfile`; con uno en la raíz, el build pasaría a ser de
 # imagen y perdería el flujo Herokuish que Beamup soporta.

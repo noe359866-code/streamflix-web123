@@ -44,7 +44,7 @@ export function createAuditLogger({ sink = console, salt = process.env.AUDIT_IP_
     const record = {
       ts: new Date().toISOString(),
       level: 'audit',
-      service: 'streamflix-web',
+      service: 'magnetar',
       event: String(event || 'audit').slice(0, 64)
     };
     if (fields.ip) record.ipHash = hashIpForAudit(fields.ip, salt);

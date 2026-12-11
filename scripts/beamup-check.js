@@ -20,7 +20,7 @@
  *
  * Uso:
  *   node scripts/beamup-check.js
- *   node scripts/beamup-check.js https://HASH-torrent-pro.baby-beamup.club
+ *   node scripts/beamup-check.js https://HASH-magnetar.baby-beamup.club
  *   node scripts/beamup-check.js --strict   # falla si el addon aún no existe
  */
 import { readFile, access } from 'node:fs/promises';

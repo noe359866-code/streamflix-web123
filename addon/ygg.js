@@ -36,7 +36,7 @@ function retryableMirrorError(error) {
 }
 
 async function html(fetcher, url) {
-  const response = await fetchUpstream(fetcher, url, { redirect: 'error', signal: AbortSignal.timeout(Math.max(1, budgetMs(8000))), headers: { Accept: 'text/html', 'User-Agent': 'StreamFlix/1.0 (torrent indexer)' } });
+  const response = await fetchUpstream(fetcher, url, { redirect: 'error', signal: AbortSignal.timeout(Math.max(1, budgetMs(8000))), headers: { Accept: 'text/html', 'User-Agent': 'Magnetar/1.0 (torrent indexer)' } });
   if (!response.ok) throw Error(`HTTP ${response.status}`);
   const body = await response.text();
   if (body.length > 2_000_000) throw new SyntaxError('Respuesta demasiado grande');

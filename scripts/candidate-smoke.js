@@ -11,7 +11,7 @@ const checks = [
 ];
 await Promise.all(checks.map(async ([name, url]) => {
   try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'StreamFlix/1.0 (indexer connectivity test)', Accept: 'application/json, text/html;q=0.9' } });
+    const r = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'Magnetar/1.0 (indexer connectivity test)', Accept: 'application/json, text/html;q=0.9' } });
     const body = await r.text();
     let summary = `HTTP ${r.status}; ${body.length} caracteres; tipo ${r.headers.get('content-type') || 'desconocido'}`;
     if (name === 'Bitsearch') {

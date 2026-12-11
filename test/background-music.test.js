@@ -31,7 +31,7 @@ const boot = async ({ saved } = {}) => {
   const script = await read('../public/js/background-music.js');
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://example.com/', runScripts: 'dangerously' });
   const { window } = dom;
-  if (saved) window.localStorage.setItem('streamflix-background-music', saved);
+  if (saved) window.localStorage.setItem('magnetar-background-music', saved);
   const played = [];
   window.HTMLMediaElement.prototype.play = function () { played.push(this); return Promise.resolve(); };
   window.HTMLMediaElement.prototype.pause = function () { this.dataset.paused = '1'; };
@@ -57,9 +57,9 @@ test('el control aparece cuando el audio carga y permite pausar y silenciar', as
   assert.match(toggle.getAttribute('aria-label'), /Pausar música de fondo/);
   toggle.click();
   assert.match(toggle.getAttribute('aria-label'), /Reproducir música de fondo/);
-  assert.equal(JSON.parse(window.localStorage.getItem('streamflix-background-music')).paused, true);
+  assert.equal(JSON.parse(window.localStorage.getItem('magnetar-background-music')).paused, true);
   mute.click();
-  assert.equal(JSON.parse(window.localStorage.getItem('streamflix-background-music')).muted, true);
+  assert.equal(JSON.parse(window.localStorage.getItem('magnetar-background-music')).muted, true);
   audio.dispatchEvent(new window.Event('error'));
   assert.equal(root.hidden, true, 'sin audio disponible el control se oculta');
   window.close();

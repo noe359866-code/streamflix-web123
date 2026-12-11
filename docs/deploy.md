@@ -188,8 +188,8 @@ beamup logs                      # logs del proceso
 beamup secrets NOMBRE valor       # configura secretos opcionales de la app
 ```
 
-- `beamup.json` ya fija `projectName: "torrent-pro"`. La URL resultante es
-  `https://<hash-de-tu-usuario>-torrent-pro.baby-beamup.club`; el hash lo
+- `beamup.json` ya fija `projectName: "magnetar"`. La URL resultante es
+  `https://<hash-de-tu-usuario>-magnetar.baby-beamup.club`; el hash lo
   calcula el CLI con tu usuario de GitHub (SHA-256 de `usuario\n`, 12
   caracteres). No lo copies de otra cuenta.
 - Un mismo repositorio **no** se puede desplegar dos veces: para renombrar,
@@ -237,7 +237,7 @@ beamup secrets NOMBRE valor       # configura secretos opcionales de la app
   `dockerfile` del `fly.toml` se resuelve relativo a ese archivo, pero el
   contexto de build es la raíz (el `Dockerfile` copia `package.json` y `public/`).
 - La imagen también sirve para un VPS, Coolify o Koyeb en modo Docker:
-  `docker build -f deploy/fly/Dockerfile -t streamflix .`
+  `docker build -f deploy/fly/Dockerfile -t magnetar .`
 - `fly.toml` publica el 8080 interno y fija `PORT=8080`.
 - Fly **añade** la IP del cliente en `fly-client-ip`: como el contenedor no es
   alcanzable directamente, `fly.toml` activa `CLIENT_IP_HEADER=fly-client-ip`

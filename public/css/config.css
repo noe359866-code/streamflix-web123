@@ -1,4 +1,4 @@
-/* Torrent Pro · Configuration: restrained outline surfaces and clear hierarchy. */
+/* Magnetar · Configuration: restrained outline surfaces and clear hierarchy. */
 :root { --bg: #0c0d10; --border: #2c2d34; --text: #f3f1f8; --muted: #aba9b6; --subtle: #95929f; --mint: #c1afd9; }
 body { background: radial-gradient(ellipse at 75% 0%, #65508615, transparent 45rem), var(--bg); }
 .page { width: min(100% - 48px, 1080px); padding-top: 28px; }

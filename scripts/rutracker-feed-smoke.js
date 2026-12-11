@@ -2,7 +2,7 @@ const url = 'https://feed.rutracker.cc/atom';
 let response;
 try {
   response = await fetch(url, {
-    headers: { accept: 'application/atom+xml, application/xml;q=0.9, */*;q=0.8', 'user-agent': 'StreamFlix feed connectivity smoke test' },
+    headers: { accept: 'application/atom+xml, application/xml;q=0.9, */*;q=0.8', 'user-agent': 'Magnetar feed connectivity smoke test' },
     signal: AbortSignal.timeout(20_000)
   });
 } catch (error) {

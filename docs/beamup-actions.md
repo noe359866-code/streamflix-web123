@@ -23,7 +23,7 @@ leyendo `https://github.com/<tu-usuario>.keys`. Por eso el workflow:
    `dokku@a.baby-beamup.club: Permission denied (publickey)` aunque la clave
    exista en GitHub.
 3. Empuja el commit al remoto de Beamup
-   (`git push --force beamup HEAD:master` → `dokku@a.baby-beamup.club:<hash>/torrent-pro`).
+   (`git push --force beamup HEAD:master` → `dokku@a.baby-beamup.club:<hash>/magnetar`).
 4. Comprueba el addon desplegado con
    `node scripts/beamup-check.js --strict <URL>` (manifiesto, caché del borde y
    el mismo linter que usa Beamup; `--strict` hace fallar el run si el addon no
@@ -63,7 +63,7 @@ No hace falta nada más: ni `beamup-cli`, ni clave SSH, ni dominio.
 
 En el resumen del job aparece:
 
-- la **URL del addon**, `https://<hash>-torrent-pro.baby-beamup.club`
+- la **URL del addon**, `https://<hash>-magnetar.baby-beamup.club`
   (el `<hash>` es SHA-256 de `usuario\n`, 12 caracteres; lo calcula el script,
   no hace falta que lo copies de ningún sitio);
 - el enlace **`/configure`** para instalarlo en Stremio.
@@ -129,7 +129,7 @@ Dokku y no en GitHub. Los catálogos de Nuvio no requieren credenciales.
 
 Un proxy de Beamup puede enviar el nombre corto del contenedor
 `<hash>-<proyecto>` en `Host` o `X-Forwarded-Host`. No es un dominio público:
-`https://<hash>-<proyecto>/images/torrent-pro-icon.png` no sirve para publicar
+`https://<hash>-<proyecto>/images/magnetar-icon.png` no sirve para publicar
 el addon en un directorio externo. El servidor prefiere ahora el host completo
 si está disponible y, cuando sólo recibe el nombre interno con el formato
 específico de Beamup (12 dígitos hexadecimales y proyecto), reconstruye

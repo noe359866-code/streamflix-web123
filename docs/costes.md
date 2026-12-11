@@ -8,7 +8,7 @@ estimación de folleto.
 
 ## 1. Qué pasa exactamente cuando pides un contenido
 
-El addon `Torrent Pro` expone la ruta de Stremio `/stream/movie/<imdb>.json` (o
+El addon `Magnetar` expone la ruta de Stremio `/stream/movie/<imdb>.json` (o
 `/stream/series/<imdb>:<temporada>:<episodio>.json`). Al abrirla, el servidor:
 
 1. **Consulta los metadatos** en Cinemeta (nombre, año, IMDb) para saber cómo

@@ -1,4 +1,4 @@
-# Torrent Pro / StreamFlix
+# Magnetar
 
 Addon para **Stremio** con buscador de torrents en varios idiomas, listas base de Cinemeta y catálogos de Nuvio integrados por proxy, MP4 de Internet Archive e **Intelligent Debrid Search (IDS)** con 12 servicios debrid de la cuenta del usuario. Incluye tres páginas estáticas: la portada (`/`) con buscador de torrents por nombre, ID de TMDb e ID de IMDb (además del contador de horas en línea y la meta de donaciones), el configurador del addon (`/configure`) y la página de apoyo (`/donation`). El repositorio **no aloja vídeos**: ofrece enlaces magnet/torrent y, si se configura debrid en Stremio, enlaces directos del servicio del usuario. No se garantiza disponibilidad, reproducción ni ausencia de publicidad de terceros.
 
@@ -93,10 +93,10 @@ job se cancela a medias en [docs/beamup-actions.md](docs/beamup-actions.md).
 ```bash
 npm install -g beamup-cli        # host: a.baby-beamup.club
 node scripts/beamup-check.js     # comprobaciones locales antes de gastar un despliegue
-beamup deploy                    # https://<hash-de-tu-usuario>-torrent-pro.baby-beamup.club
+beamup deploy                    # https://<hash-de-tu-usuario>-magnetar.baby-beamup.club
 ```
 
-- `beamup.json` fija el nombre del proyecto (`torrent-pro`); un mismo
+- `beamup.json` fija el nombre del proyecto (`magnetar`); un mismo
   repositorio no se puede desplegar dos veces sin `beamup delete`.
 - El nginx de Beamup cachea respuestas `200`/`302` **2 h sin mirar
   `Cache-Control`**: el manifiesto, los catálogos y los `stream` se sirven desde
@@ -147,7 +147,7 @@ Pasos para desplegar:
 
 ### Catálogos de Nuvio
 
-El manifiesto del addon mantiene las seis listas base de Cinemeta y añade los catálogos `movie` y `series` que anuncia `https://catalog.nuvio.tv/manifest.json`. Las solicitudes de esas listas se reenvían desde el backend al endpoint de catálogo correspondiente de Nuvio; las credenciales del cliente no son necesarias. Solo se aceptan metadatos con ID IMDb `tt…`, compatibles con las rutas de streams de Torrent Pro. El manifiesto y las páginas de catálogo se cachean brevemente por proceso.
+El manifiesto del addon mantiene las seis listas base de Cinemeta y añade los catálogos `movie` y `series` que anuncia `https://catalog.nuvio.tv/manifest.json`. Las solicitudes de esas listas se reenvían desde el backend al endpoint de catálogo correspondiente de Nuvio; las credenciales del cliente no son necesarias. Solo se aceptan metadatos con ID IMDb `tt…`, compatibles con las rutas de streams de Magnetar. El manifiesto y las páginas de catálogo se cachean brevemente por proceso.
 
 La consulta al manifiesto externo debe responder con un manifiesto Stremio válido. Si falla, `/manifest.json` queda marcado `no-store`; Beamup puede ignorar esa cabecera y cachear una respuesta degradada hasta 2 h. Antes de fijar una URL de Beamup, valida el manifiesto con `node scripts/beamup-check.js https://TU-URL`. No se requiere TMDb para los catálogos del addon.
 ## Estructura
@@ -235,11 +235,11 @@ verifica esa condición y el `Procfile` antes de desplegar.
 
 ## Aviso legal
 
-StreamFlix / Torrent Pro no aloja, sube ni distribuye contenido. Es un índice de enlaces de terceros (magnets, torrents y, si el usuario lo configura, enlaces directos de su cuenta debrid) que se generan en el servidor y los abre el cliente de Stremio. Verifica la legislación de tu país antes de reproducir contenido protegido por derechos de autor.
+Magnetar no aloja, sube ni distribuye contenido. Es un índice de enlaces de terceros (magnets, torrents y, si el usuario lo configura, enlaces directos de su cuenta debrid) que se generan en el servidor y los abre el cliente de Stremio. Verifica la legislación de tu país antes de reproducir contenido protegido por derechos de autor.
 
-## Torrent Pro para Stremio
+## Magnetar para Stremio
 
-Torrent Pro (`org.streamflix.torrents`, manifiesto `1.9.4`) entrega **torrents con todas las fuentes activadas por defecto**, las listas base de Cinemeta y los catálogos de Nuvio por proxy; también puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Vercel, despliega con `vercel.json` y abre `https://TU-PROYECTO.vercel.app/configure`.
+Magnetar (`org.streamflix.torrents`, manifiesto `1.10.0`) entrega **torrents con todas las fuentes activadas por defecto**, las listas base de Cinemeta y los catálogos de Nuvio por proxy; también puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Vercel, despliega con `vercel.json` y abre `https://TU-PROYECTO.vercel.app/configure`.
 
 ### Sin selector de proveedores
 
@@ -364,9 +364,11 @@ Los filtros de idioma y calidad afectan a los torrents; el audio y la calidad de
 
 Los torrents pueden exponer tu dirección IP a otros participantes del enjambre. Si una fuente falla, las demás siguen resolviéndose de forma independiente.
 
-## Novedades de la 1.9.4
+## Novedades de la 1.10.0
 
-Se incorporan **1337x** y **BTDig** como fuentes públicas predeterminadas: 1337x lee resultados y magnets de sus fichas (máximo seis fichas por búsqueda); BTDig extrae el BTIH de sus resultados o magnets y no inventa seeders. Ambas pasan por los filtros habituales de título, año y episodio, caché y límites de peticiones. No se sortean retos ni se usan cookies o proxies; un bloqueo se registra como fallo aislado y las demás fuentes continúan. La última sonda pública registrada observó HTTP 403 de Cloudflare en 1337x y una página de posible desafío sin hashes en BTDig, así que la integración está cubierta por pruebas locales simuladas, pero su disponibilidad en vivo no está garantizada. Contratos y limitaciones en [la auditoría](docs/torrent-provider-audit.md) y [el historial de investigación](docs/provider-history.md).
+- **Cambio de nombre: de Torrent Pro a Magnetar.** El addon pasa a llamarse **Magnetar** en Stremio, en la web y en el enlace de instalación: `https://<hash>-magnetar.baby-beamup.club` (projectName `magnetar` en `beamup.json`). El **ID de Stremio se mantiene** (`org.streamflix.torrents`) para no invalidar instalaciones existentes, al igual que las claves Redis de la meta de Ko-fi. El repositorio y el servicio de logs también pasan a `magnetar`.
+- **Iconos nuevos** con la misma paleta: `public/images/magnetar-icon.png` (256 px) y `magnetar-favicon.png` (48 px).
+- Se incorporan además **1337x** y **BTDig** como fuentes públicas predeterminadas: 1337x lee resultados y magnets de sus fichas (máximo seis fichas por búsqueda); BTDig extrae el BTIH de sus resultados o magnets y no inventa seeders. Ambas pasan por los filtros habituales de título, año y episodio, caché y límites de peticiones. No se sortean retos ni se usan cookies o proxies; un bloqueo se registra como fallo aislado y las demás fuentes continúan. La última sonda pública registrada observó HTTP 403 de Cloudflare en 1337x y una página de posible desafío sin hashes en BTDig, así que la integración está cubierta por pruebas locales simuladas, pero su disponibilidad en vivo no está garantizada. Contratos y limitaciones en [la auditoría](docs/torrent-provider-audit.md) y [el historial de investigación](docs/provider-history.md).
 
 ## Novedades de la 1.9.3
 
