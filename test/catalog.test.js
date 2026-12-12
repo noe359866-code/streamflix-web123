@@ -177,3 +177,33 @@ test('si CinemaMeta falla se informa el error para no cachear un catálogo vací
   const junk = async () => ({ ok: true, json: async () => ({ metas: 'nada' }) });
   await assert.rejects(getCinemetaCatalog('movie', 'cm_featured', 0, junk), /inválida/);
 });
+
+test('pide las listas al host de catálogos y conserva el clásico como respaldo', async () => {
+  clearCatalogCache();
+  const calls = [];
+  const fetcher = async url => {
+    calls.push(String(url));
+    const host = new URL(url).hostname;
+    // El host clásico ya no sirve `/top/…` ni `/year/…`; el nuevo sí.
+    if (host === 'v3-cinemeta.strem.io') return { ok: false, status: 404, json: async () => ({}) };
+    return { ok: true, json: async () => page(0) };
+  };
+  const metas = await getCinemetaCatalog('movie', 'cm_top', 0, fetcher);
+  assert.equal(metas.length, 20);
+  assert.equal(new URL(calls[0]).hostname, 'cinemeta-catalogs.strem.io');
+  assert.match(calls[0], /\/top\/catalog\/movie\/top\.json$/);
+  assert.equal(calls.length, 1, 'con el host nuevo respondiendo no se consulta el respaldo');
+
+  // Si el host nuevo falla (red o 5xx), se intenta el clásico y la lista no se da por caída.
+  clearCatalogCache();
+  const retryCalls = [];
+  const flaky = async url => {
+    retryCalls.push(String(url));
+    if (new URL(url).hostname === 'cinemeta-catalogs.strem.io') throw new TypeError('fetch failed');
+    return { ok: true, json: async () => page(0) };
+  };
+  const fallback = await getCinemetaCatalog('series', 'cm_year', 0, flaky, '2024');
+  assert.equal(fallback.length, 20);
+  assert.deepEqual(retryCalls.map(url => new URL(url).hostname), ['cinemeta-catalogs.strem.io', 'v3-cinemeta.strem.io']);
+  assert.match(retryCalls[1], /\/year\/catalog\/series\/year\/genre=2024\.json$/);
+});

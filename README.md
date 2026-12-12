@@ -147,7 +147,7 @@ Pasos para desplegar:
 
 ### Catálogos de Nuvio
 
-El manifiesto del addon mantiene las seis listas base de Cinemeta y añade los catálogos `movie` y `series` que anuncia `https://catalog.nuvio.tv/manifest.json`. Las solicitudes de esas listas se reenvían desde el backend al endpoint de catálogo correspondiente de Nuvio; las credenciales del cliente no son necesarias. Solo se aceptan metadatos con ID IMDb `tt…`, compatibles con las rutas de streams de Magnetar. El manifiesto y las páginas de catálogo se cachean brevemente por proceso.
+El manifiesto del addon mantiene las seis listas base de Cinemeta —pedidas a `https://cinemeta-catalogs.strem.io` (las rutas `/top/…` y `/year/…` dejaron de existir en `v3-cinemeta.strem.io` en diciembre de 2026; el addon usa ese host como respaldo)— y añade los catálogos `movie` y `series` que anuncia `https://catalog.nuvio.tv/manifest.json`. Las solicitudes de esas listas se reenvían desde el backend al endpoint de catálogo correspondiente de Nuvio; las credenciales del cliente no son necesarias. Solo se aceptan metadatos con ID IMDb `tt…`, compatibles con las rutas de streams de Magnetar. El manifiesto y las páginas de catálogo se cachean brevemente por proceso.
 
 La consulta al manifiesto externo debe responder con un manifiesto Stremio válido. Si falla, `/manifest.json` queda marcado `no-store`; Beamup puede ignorar esa cabecera y cachear una respuesta degradada hasta 2 h. Antes de fijar una URL de Beamup, valida el manifiesto con `node scripts/beamup-check.js https://TU-URL`. No se requiere TMDb para los catálogos del addon.
 ## Estructura
