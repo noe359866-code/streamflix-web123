@@ -48,6 +48,12 @@ export const btdigGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 
 // Trove Search entrega el magnet en la propia página de resultados (una petición por consulta):
 // se trata como buscador HTML con moderación, igual que BTDig.
 export const troveGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
+// Kickass, Torrent Kitty y Mikan entregan el magnet en la propia página de resultados (una petición
+// por consulta); BTSOW necesita una ficha por resultado, así que se trata como torrent9/torlock.
+export const kickassGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 180 });
+export const torrentkittyGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 150 });
+export const mikanGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
+export const btsowGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
 // Torrentsome abre hasta 4 fichas por búsqueda; 52BT resuelve con una sola página (`requestDelay: 2` en ambos).
 export const torrentsomeGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
 export const bt52Gate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });

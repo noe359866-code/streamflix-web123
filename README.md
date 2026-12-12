@@ -6,7 +6,7 @@ Addon para **Stremio** con buscador de torrents en varios idiomas, listas base d
 
 ## Características
 
-- **Addon de Stremio** (`/manifest.json`, `/:token/manifest.json`, `/stream/...`, `/catalog/...`) con búsqueda en torrents: 50 adaptadores predeterminados, Torznab opcional, seis listas base de Cinemeta y proxy de catálogos anunciados por Nuvio.
+- **Addon de Stremio** (`/manifest.json`, `/:token/manifest.json`, `/stream/...`, `/catalog/...`) con búsqueda en torrents: 54 adaptadores predeterminados, Torznab opcional, seis listas base de Cinemeta y proxy de catálogos anunciados por Nuvio.
 - **Filtros de audio y calidad**: 31 idiomas de audio y 2160p/1080p/720p/otros, con orden por seeders o calidad y límite de resultados.
 - **MP4 de Internet Archive** y colecciones abiertas (Library of Congress, NASA, Europeana) cuando hay coincidencia verificada.
 - **Intelligent Debrid Search (IDS)** con 12 servicios opcionales: cuando un servicio puede consultar su caché, busca hasta 100 torrents elegibles, promueve los hits aunque estén fuera del límite visible y resuelve los mejores. Los servicios sin sonda solo intentan hasta tres resultados visibles para no añadir magnets extra a la cuenta. Detalle en [docs/debrid.md](docs/debrid.md).
@@ -205,6 +205,9 @@ addon/
   torrentby.js        Buscador de torrent.by: magnets, tamaño, seeders y filtros de pack
   torrentsome.js      Torrentsome (coreano): lista `div.topic-item` y hasta 4 fichas `/v/:id` con magnet; visitas no son seeders
   trove.js            Trove Search: magnets, tamaño y seeders del estado RSC de `/search` (una petición, sin fichas)
+  kickass.js          Kickass (clon público): magnet de la lista vía `mylink.cloud`, con tamaño y seeders en la tabla
+  btsow.js            BTSOW: índice DHT; hash y tamaño en la lista y magnet completo en la ficha `/magnet/detail/<hash>`
+  torrentkitty.js     Torrent Kitty: índice DHT con el magnet completo en la propia tabla de resultados
   bt52.js             52BT: BTIH en `/hash/<40hex>` de `article.resource-card`, sin fichas ni seeders inventados
   torlock.js          Torlock: tabla con pares reales y magnet en cada ficha
   uindex.js           Índice DHT de uindex.org: magnet, tamaño y pares reales en la lista
@@ -245,8 +248,8 @@ Magnetar (`app.magnetar.stremio`, manifiesto `0.0.1`) entrega **torrents con tod
 ### Sin selector de proveedores
 
 - **El usuario nunca elige proveedores de torrents y estos no se muestran en `/configure`.** La página permite ajustar calidad, orden y límite, e idiomas de audio (con filtros rápidos como latino, castellano o español en general). La única elección de servicios visible es la cuenta debrid propia (abajo), porque la clave la aporta el usuario.
-- **Fuentes públicas siempre activas (50 proveedores de torrents; 54 fuentes en total con Internet Archive, LOC, NASA y Europeana, que no son indexadores torrent):** Knaben, Black Hole Bay, Torrents-CSV, ApiBay, **YTS**, **SolidTorrents**, **Bitsearch**, **Yggtorrent** (`.rest`/`.my`), EZTV, TheRARBG (con espejo automático **TorrentGalaxy**), **1337x**, **BT4G**, **BTDig**, **TorrentDownload**, **TorrentDownloads**, **LimeTorrents**, **YourBittorrent**, **TorrentFunk**, **Torrentela**, **RuTor**, Nyaa, nekoBT, **AnimeTosho**, **SubsPlease**, TokyoTosho, **AniRena**, **ACG.RIP**, **AcgnX**, **DMHY**, **AnimeGarden**, **Tsukihime**, **Youplex**, **Frozen-Layer**, **torrent.by**, **Torrent9**, **UIndex**, **Torrentsome**, **52BT**, **Trove Search**, **RuTracker.RU**, **Torlock**, **RARBG**, **showRSS**, **MejorTorrent**, **DonTorrent**, **DivxTotal**, **EliteTorrent**, **HackTorrent**, **Pelispanda** y **PasateaTorrent**. Se consultan en paralelo; si una falla o no responde, las demás siguen entregando resultados.
-- **Catálogo siempre disponible, sin claves:** el addon presenta seis listas propias construidas con el catálogo público de Cinemeta (el mismo que resuelve las fichas IMDb de los streams): **Películas populares**, **Series populares**, **Películas recientes**, **Series recientes**, **Películas destacadas** y **Series destacadas**. Cada una pagina con `skip` y acepta filtro por `genre` —o por año en las listas de recientes—; las rutas admiten tanto extras en la ruta de Stremio (`/genre=Drama&skip=100.json`) como parámetros en la consulta. Se sirven desde `GET /catalog/movie|series/<id>.json`, con caché de 10 minutos; si Cinemeta falla, el servidor devuelve un error sin cachear, no una lista vacía. Al elegir una película o serie, la app busca los torrents de ese título con las 54 fuentes activas.
+- **Fuentes públicas siempre activas (54 proveedores de torrents; 58 fuentes en total con Internet Archive, LOC, NASA y Europeana, que no son indexadores torrent):** Knaben, Black Hole Bay, Torrents-CSV, ApiBay, **YTS**, **SolidTorrents**, **Bitsearch**, **Yggtorrent** (`.rest`/`.my`), EZTV, TheRARBG (con espejo automático **TorrentGalaxy**), **1337x**, **BT4G**, **BTDig**, **TorrentDownload**, **TorrentDownloads**, **LimeTorrents**, **YourBittorrent**, **TorrentFunk**, **Torrentela**, **RuTor**, Nyaa, nekoBT, **AnimeTosho**, **SubsPlease**, TokyoTosho, **AniRena**, **ACG.RIP**, **AcgnX**, **DMHY**, **AnimeGarden**, **Tsukihime**, **Youplex**, **Frozen-Layer**, **torrent.by**, **Torrent9**, **UIndex**, **Torrentsome**, **52BT**, **Trove Search**, **Kickass** (clon público), **BTSOW** (índice DHT), **Torrent Kitty** (índice DHT), **Mikan**, **RuTracker.RU**, **Torlock**, **RARBG**, **showRSS**, **MejorTorrent**, **DonTorrent**, **DivxTotal**, **EliteTorrent**, **HackTorrent**, **Pelispanda** y **PasateaTorrent**. Se consultan en paralelo; si una falla o no responde, las demás siguen entregando resultados.
+- **Catálogo siempre disponible, sin claves:** el addon presenta seis listas propias construidas con el catálogo público de Cinemeta (el mismo que resuelve las fichas IMDb de los streams): **Películas populares**, **Series populares**, **Películas recientes**, **Series recientes**, **Películas destacadas** y **Series destacadas**. Cada una pagina con `skip` y acepta filtro por `genre` —o por año en las listas de recientes—; las rutas admiten tanto extras en la ruta de Stremio (`/genre=Drama&skip=100.json`) como parámetros en la consulta. Se sirven desde `GET /catalog/movie|series/<id>.json`, con caché de 10 minutos; si Cinemeta falla, el servidor devuelve un error sin cachear, no una lista vacía. Al elegir una película o serie, la app busca los torrents de ese título con las 58 fuentes activas.
 - **Catálogos de Nuvio:** el manifiesto externo `https://catalog.nuvio.tv/manifest.json` declara las listas movie/series que el addon integra con IDs locales prefijados; las peticiones de catálogo se reenvían a Nuvio con sus extras/paginación. Se conservan las seis listas base de Cinemeta. No se necesita clave de TMDb. La conexión y los esquemas actuales de Nuvio deben verificarse en vivo; las pruebas locales usan un manifiesto simulado.
 - **Fuentes activadas por el servidor:** si defines `TORZNAB_URL` (con `TORZNAB_API_KEY` opcional) se suma tu endpoint **Torznab**. Las claves y URLs privadas permanecen en el servidor y nunca se codifican en el enlace de Stremio.
 - **Compatibilidad con enlaces antiguos:** los tokens anteriores que incluyan campos de selección de proveedores o reproducción siguen siendo aceptados; esos campos se ignoran y se usan las fuentes actuales del servidor.
@@ -295,6 +298,39 @@ Ambas usan caché de 20 minutos (5 si está vacía), separación mínima de 2,5 
 - **Trackers:** el magnet del listado viene sin `tr`; se reconstruye con los trackers públicos de siempre. El tamaño es el total del recurso y los seeders son los que publica la web (`seed`, no se inventan).
 - **Fallos:** un desafío de Cloudflare o un HTML sin recursos ni marca `results-no-results` se registra como error de esa fuente, nunca como «sin resultados». Página de ~0,7 MB con 20 recursos; tope de lectura de 2,5 MB y 4 MiB en el transporte. Caché de 20 minutos (5 si está vacía) y separación mínima de 2 s con tope horario.
 - **Límites honestos:** no se puede buscar por ID de IMDb/TMDb ni filtrar por categoría o idioma en el origen; la resolución sale del nombre del release. Su estructura es un payload de Next.js y puede cambiar sin aviso (ver [docs/provider-history.md](docs/provider-history.md)).
+
+### Kickass (clon público)
+
+[Kickass Torrents](https://kkat.net) se integra como buscador general en su versión clon público (`kkat.net`, `kickass.ws`, `kickasstorrents.id`, `kickass.bz`, `kick4ss.com`, `kickasst.net`, `thekat.cc`, `kattracker.com`), porque el dominio original desapareció y los mantenedores de indexadores públicos mantienen este contrato (`usearch/…`). Se consulta en orden y se queda con el primero que responda una tabla reconocible.
+
+- **Ruta usada:** `GET /usearch/<consulta>/?field=seeders&sorder=desc`. Una sola petición: la tabla trae el título completo (`a.cellMainLink` con `title`), el tamaño, la edad y las columnas de seeders y leechers.
+- **Magnet:** no está en la fila como `magnet:…`, sino dentro de `a[data-download]` con forma `https://mylink.cloud/?url=<magnet urlencoded>`. Se decodifica el parámetro **en local**: no se sigue el intermediario ni se descarga el `.torrent`. El magnet conserva sus trackers y se le añaden los públicos.
+- **Qué se descarta:** las filas de otros capítulos antes de nada (el episodio pedido y los packs de temporada se conservan) y después todo lo que no pase título/año/episodio. Sin seeders inventados: los que trae la tabla.
+- **Fallos:** un desafío de Cloudflare o un HTML sin la tabla ni el contador de resultados es un error de esa fuente, no un «sin resultados». Caché de 20 minutos (5 si está vacía), separación mínima de 2 s y tope de 180 búsquedas por hora.
+
+### BTSOW (índice DHT)
+
+[btsow.yachts](https://btsow.yachts) (el antiguo `btsow.com` redirige ahí) es un índice de la DHT: casi todo su catálogo lo forma material para adultos, que se descarta por título antes de abrir nada.
+
+- **Lista:** `GET /search/<texto>` devuelve filas cuyo enlace de ficha contiene el hash (`/magnet/detail/<40-hex>`), además de `Size:` y `Convert Date:`. Los títulos intercalan espacios de ancho cero y `_…_` para resaltar la coincidencia; se limpian antes de comparar.
+- **Ficha:** el magnet completo no está en la lista. Se abre `/magnet/detail/<hash>` para cada fila que ya pasó título/año/episodio (máximo 10), y de ahí salen el magnet, el tamaño real y los ficheros. Nunca se pulsa «Convert» ni se descarga un `.torrent`.
+- **Límites honestos:** no publica seeders y obliga a una petición por resultado; si ninguna ficha entrega magnet se registra el fallo, no un vacío. `BTSOW_BASE_URL` permite fijar otro espejo. Caché de 20 minutos (5 si está vacía), 2,5 s entre consultas y tope de 120 por hora.
+
+### Torrent Kitty (índice DHT)
+
+[Torrent Kitty](https://www.torrentkitty.cam) (`torrentkitty.tv`, `.ink`, `torkitty.com`) es otro índice de la DHT que entrega el magnet en la propia tabla.
+
+- **Ruta usada:** `GET /search/<texto>/` → `table#archiveResult`. Cada fila trae el `magnet:?xt=urn:btih:…` completo (con `dn` y sus trackers) en el enlace «Open», el hash en el enlace «Detail» y la fecha. Una sola petición.
+- **Qué no se usa:** el texto «size» de la tabla es el del fichero `.torrent` (unos KB), no el del contenido, así que el tamaño se deja vacío en vez de mostrar un dato falso; el tamaño real está en la ficha, que no se abre. Tampoco se sigue el botón «Download» (dominio externo con publicidad).
+- **Ruido:** la barra lateral publica búsquedas recientes para adultos y el índice devuelve fichas adultas con cualquier consulta. Se recorta la lectura al cuerpo de la tabla y se descartan por título (JAV, estudios, etc.) antes de comparar. Caché de 20 minutos (5 si está vacía), 2 s entre consultas y tope de 150 por hora.
+
+### Mikan
+
+[mikanani.me](https://mikanani.me) es un tracker público chino especializado en anime, integrado a petición del usuario aunque AnimeGarden ya lo agrega: aquí se consulta su índice directamente, con una sola petición.
+
+- **Ruta usada:** `GET /Home/Search?searchstr=<texto>` → `table.table-striped`. El título y la ficha comparten `/Home/Episode/<40-hex>`, el magnet está en `a[data-clipboard-text]` («复制磁连») y la tabla publica el tamaño y la fecha. No se descarga el `.torrent` de `/Download/…`.
+- **Solo animación:** igual que Tsukihime, Frozen-Layer y DMHY, solo se consulta cuando Cinemeta declara `Animation`/`Anime`; además pasa por `filterAnimeItems`, que valida título, alias «/», secuelas, temporada («第N季») y episodio.
+- **Idioma:** CHT/CHS/简繁/双语 se anotan como `[Sub Chinese]` (subtítulos, no doblaje); solo «国配»/«中配» se cuentan como audio chino. No publica seeders: no se inventan. Caché de 20 minutos (5 si está vacía), 2 s entre consultas y tope de 120 por hora.
 
 ### showRSS
 

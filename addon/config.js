@@ -16,7 +16,9 @@ export const defaults = {
     'eztv', 'therarbg', '1337x', 'bt4g', 'btdig', 'torrentdownload', 'torrentdownloads', 'limetorrents',
     'yourbittorrent', 'torrentfunk', 'torrentela', 'rutor',
     'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip', 'acgnx', 'dmhy', 'animegarden', 'tsukihime', 'youplex',
-    'frozenlayer', 'torrentby', 'torrent9', 'uindex', 'torrentsome', 'bt52', 'rutrackerru', 'torlock', 'rargb', 'showrss', 'trove', 'mejortorrent', 'dontorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
+    'frozenlayer', 'torrentby', 'torrent9', 'uindex', 'torrentsome', 'bt52', 'rutrackerru', 'torlock', 'rargb', 'showrss', 'trove',
+    'kickass', 'btsow', 'torrentkitty', 'mikan',
+    'mejortorrent', 'dontorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
   ],
   languages: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino',
     'turco', 'arabe', 'polaco', 'hungaro', 'tailandes', 'holandes', 'sueco', 'danes', 'noruego',

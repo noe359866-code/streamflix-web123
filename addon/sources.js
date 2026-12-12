@@ -12,7 +12,8 @@ import {
   rutrackerRuGate, showRssGate, solidGate, subsPleaseGate, theRarbgGate,
   tokyoToshoGate, torlockGate, torrent9Gate, torrentByGate, torrentDownloadGate,
   torrentDownloadsGate, torrentFunkGate, torrentelaGate, tsukihimeGate,
-  uindexGate, youplexGate, yourBittorrentGate, x1337Gate, btdigGate, troveGate, ytsGate
+  uindexGate, youplexGate, yourBittorrentGate, x1337Gate, btdigGate, troveGate, ytsGate,
+  kickassGate, btsowGate, torrentkittyGate, mikanGate
 } from './provider-gates.js';
 import { queryYgg } from './ygg.js';
 import { queryTorrentBy } from './torrentby.js';
@@ -35,6 +36,10 @@ import { queryBt4g, queryTorrentDownload, queryTorrentDownloads, queryLimeTorren
 import { queryTorrentelaStreams, queryRutor } from './providers/web-search.js';
 import { query1337x, queryBtdig } from './providers/extra-indexers.js';
 import { queryTrove } from './trove.js';
+import { queryKickass } from './kickass.js';
+import { queryBtsow } from './btsow.js';
+import { queryTorrentkitty } from './torrentkitty.js';
+import { queryMikan } from './providers/mikan.js';
 import { fetchTorznab } from './providers/torznab.js';
 import { debridSearchCandidateLimit, enhanceStreamsWithDebrid } from './debrid.js';
 
@@ -121,6 +126,31 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
       const task = () => queryTrove(fetcher, type, meta, season, episode, searchQ);
       return live ? troveGate(`${type}:${searchQ}`, task) : task();
+    },
+    kickass: () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const task = () => queryKickass(fetcher, type, searchQ);
+      return live ? kickassGate(`${type}:${searchQ}`, task) : task();
+    },
+    btsow: () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const task = () => queryBtsow(fetcher, type, meta, season, episode, searchQ);
+      return live ? btsowGate(`${type}:${searchQ}:${season || 0}:${episode || 0}`, task) : task();
+    },
+    torrentkitty: () => {
+      const live = isLiveFetcher(fetcher);
+      // Indexa por nombre del release: se consulta sin `SxxEyy` y se valida el episodio después.
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : (cleanName || meta.name);
+      const task = () => queryTorrentkitty(fetcher, searchQ);
+      return live ? torrentkittyGate(`${type}:${searchQ}`, task) : task();
+    },
+    mikan: () => {
+      const live = isLiveFetcher(fetcher);
+      // Solo animación: la búsqueda se hace por título y `filterAnimeItems` valida temporada y episodio.
+      const task = () => queryMikan(fetcher, type, meta, season, episode, animeTitle);
+      return live ? mikanGate(animeKey, task) : task();
     },
     torrentdownload: () => {
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
@@ -304,7 +334,7 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
   const isApplicable = provider => {
     if (provider === 'yts') return type === 'movie';
     if (['eztv', 'subsplease', 'showrss'].includes(provider)) return type === 'series';
-    if (provider === 'tsukihime' || provider === 'frozenlayer' || provider === 'dmhy') return isAnimationMeta(meta);
+    if (provider === 'tsukihime' || provider === 'frozenlayer' || provider === 'dmhy' || provider === 'mikan') return isAnimationMeta(meta);
     if (provider === 'torznab') return !!validTorznabUrl(process.env.TORZNAB_URL);
     return true;
   };

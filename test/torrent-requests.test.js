@@ -25,6 +25,10 @@ const routeContracts = {
   bt4g: ['bt4gprx.com', '/search', { q: 'Example Story 2020', category: 'movie', page: 'rss' }],
   btdig: ['btdig.com', '/search', { q: 'Example Story 2020', order: '0' }],
   trove: ['trovesearch.org', '/search', { q: 'Example Story 2020', type: 'magnet' }],
+  kickass: ['kkat.net', '/usearch/Example Story 2020/', { field: 'seeders', sorder: 'desc' }],
+  btsow: ['btsow.yachts', '/search/Example Story 2020', {}],
+  torrentkitty: ['www.torrentkitty.cam', '/search/Example Story 2020/', {}],
+  mikan: ['mikanani.me', '/Home/Search', { searchstr: 'Example Story' }],
   torrentdownload: ['www.torrentdownload.info', '/feed', { q: 'Example Story 2020' }],
   torrentdownloads: ['www.torrentdownloads.pro', '/rss.xml', { type: 'search', cid: '4', search: 'Example Story 2020' }],
   limetorrents: ['www.limetorrents.fun', '/searchrss/Example Story 2020/', {}],
@@ -64,7 +68,7 @@ const routeContracts = {
 };
 
 // No se consulta ninguna web real: el contrato es la petición que construiría el adaptador.
-test('los 50 adaptadores construyen su ruta/método/parámetros y no ocultan HTTP 503', async t => {
+test('los 54 adaptadores construyen su ruta/método/parámetros y no ocultan HTTP 503', async t => {
   assert.deepEqual(Object.keys(routeContracts).sort(), [...torrentProviders].sort());
   for (const provider of torrentProviders) await t.test(provider, async () => {
     const calls = [];
