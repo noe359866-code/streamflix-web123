@@ -47,6 +47,10 @@ export { parseBt4gRss, parseTorrentDownloadRss, parseTorrentDownloadsRss, parseL
 export { parseTorrentelaSearch, parseTorrentelaDetail, parseRutorHtml } from './providers/web-search.js';
 export { parse1337xSearch, parse1337xDetail, query1337x, parseBtdigSearch, queryBtdig } from './providers/extra-indexers.js';
 export { parseTroveSearchHtml, queryTrove } from './trove.js';
+export { parseKickassSearchHtml, kickassMagnetFromHref, queryKickass } from './kickass.js';
+export { parseBtsowSearchHtml, parseBtsowDetail, cleanBtsowTitle, queryBtsow } from './btsow.js';
+export { parseTorrentkittyHtml, queryTorrentkitty } from './torrentkitty.js';
+export { parseMikanSearchHtml, mikanLanguageTags, queryMikan } from './providers/mikan.js';
 
 export async function getStreams(type, id, fetcher = runtimeFetch, config, diagnostics) {
   const report = (source, error) => {

@@ -77,6 +77,11 @@ export function magnetUri(hash, name = '', trackerList = []) {
   return `magnet:?xt=urn:btih:${hash}${name ? `&dn=${encodeURIComponent(name)}` : ''}${tr}`;
 }
 
+// El addon no sirve contenido para adultos. Los índices lo mezclan con cualquier consulta (códigos
+// JAV, estudios o palabras del título), así que se descarta antes de comparar títulos: un título
+// corto («It», «123») podría coincidir por casualidad con una ficha de ese tipo.
+export const ADULT_RELEASE_TITLE = /\b(?:jav|hentai|r-?18|xxx|porn|onlyfans|adult|18禁|milf|faphouse|brazzers|bangbros|realitykings|naughtyamerica)\b|成人|無碼|无码|有码|有碼|里番|裏番|人妖|伪娘|無修正|无修正/i;
+
 export function normalize(s) {
   // Se conservan letras y números de cualquier alfabeto: los títulos rusos, japoneses o árabes de
   // Cinemeta también deben poder compararse con el nombre del release (antes quedaban vacíos).

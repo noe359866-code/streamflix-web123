@@ -35,7 +35,10 @@ export const endpoints = {
   tsukihime: 'https://api.tsukihime.org/v1/search/torrents',
   tsukihimeTorrents: 'https://api.tsukihime.org/v1/torrents',
   torrentsome: 'https://torrentsome276.com',
-  bt52: ['https://7e1o9rbz.529075.xyz', 'https://is290ll2.529075.xyz', 'https://xrzocy76.529076.xyz']
+  bt52: ['https://7e1o9rbz.529075.xyz', 'https://is290ll2.529075.xyz', 'https://xrzocy76.529076.xyz'],
+  kickass: 'https://kkat.net',
+  btsow: 'https://btsow.yachts',
+  mikan: 'https://mikanani.me'
 };
 
 export async function json(fetcher, url, options = {}) {

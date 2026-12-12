@@ -3,7 +3,13 @@ import { fetchUpstream } from './request.js';
 import { budgetMs } from './errors.js';
 // Catálogos base de Cinemeta: son públicos y no requieren clave. Los catálogos
 // externos de Nuvio se descubren y se reenvían desde nuvio-catalogs.js.
-const CINEMETA_BASE = 'https://v3-cinemeta.strem.io';
+//
+// Ojo con el host: desde diciembre de 2026 las listas `/top/…` y `/year/…` ya
+// no viven en `v3-cinemeta.strem.io` (504/404); las sirve `cinemeta-catalogs`
+// y `v3-cinemeta` solo redirige las rutas de `/catalog/…`. Se pide primero el
+// host de catálogos y se conserva el clásico como respaldo por si cambia.
+const CINEMETA_CATALOG_BASE = 'https://cinemeta-catalogs.strem.io';
+const CINEMETA_CATALOG_FALLBACK = 'https://v3-cinemeta.strem.io';
 const CACHE_TTL = 10 * 60_000;
 const cache = new Map();
 const inflight = new Map();
@@ -132,13 +138,23 @@ export async function getCinemetaCatalog(type, catalogId, skip = 0, fetcher = ru
     if (pageSkip) extras.set('skip', String(pageSkip));
     const extraPath = extras.toString();
     const path = extraPath ? catalog.path.replace(/\.json$/, `/${extraPath}.json`) : catalog.path;
-    const response = await fetchUpstream(fetcher, new URL(`${CINEMETA_BASE}${path}`), {
-      signal: AbortSignal.timeout(Math.max(1, budgetMs(8000))), headers: { Accept: 'application/json' }
-    });
-    if (!response.ok) throw new Error(`CinemaMeta HTTP ${response.status}`);
-    const data = await response.json();
-    if (!Array.isArray(data?.metas)) throw new Error('Respuesta inválida de CinemaMeta');
-    return parseCinemetaCatalog(data, type);
+    let lastError = null;
+    // El host de catálogos cambió sin aviso: si el primero falla (red, 404 o
+    // 5xx), se prueba el clásico antes de dar la lista por caída.
+    for (const base of [CINEMETA_CATALOG_BASE, CINEMETA_CATALOG_FALLBACK]) {
+      try {
+        const response = await fetchUpstream(fetcher, new URL(`${base}${path}`), {
+          signal: AbortSignal.timeout(Math.max(1, budgetMs(8000))), headers: { Accept: 'application/json' }
+        });
+        if (!response.ok) throw new Error(`CinemaMeta HTTP ${response.status}`);
+        const data = await response.json();
+        if (!Array.isArray(data?.metas)) throw new Error('Respuesta inválida de CinemaMeta');
+        return parseCinemetaCatalog(data, type);
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    throw lastError;
   });
   const first = await fetchPage(page);
   if (from === 0 || first.length < PAGE_SIZE) return first.slice(from, from + PAGE_SIZE);
