@@ -4,11 +4,11 @@ El sitio puede mostrar una estimación de la meta de **50 USD para comprar el VP
 
 ## Activación
 
-1. Crea una base Redis en Upstash y toma su **REST URL** y **REST token**. Vercel debe poder acceder al servicio; las funciones no conservan archivos ni memoria de forma fiable entre peticiones.
-2. En el proyecto de Vercel, añade como variables de entorno de producción `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` y `KOFI_VERIFICATION_TOKEN` (el **Verification Token** mostrado en la configuración de webhooks de Ko-fi). No uses una clave de Zapier como si fuera el token del webhook. No publiques ni pegues estos secretos en el navegador o en el repositorio. También se aceptan `KV_REST_API_URL` y `KV_REST_API_TOKEN` para Redis compatible con la API REST de Upstash.
+1. Crea una base Redis en Upstash y toma su **REST URL** y **REST token**. La aplicación en Beamup debe poder acceder al servicio.
+2. En el entorno de Beamup, añade como variables de entorno de producción `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` y `KOFI_VERIFICATION_TOKEN` (el **Verification Token** mostrado en la configuración de webhooks de Ko-fi). No uses una clave de Zapier como si fuera el token del webhook. No publiques ni pegues estos secretos en el navegador o en el repositorio. También se aceptan `KV_REST_API_URL` y `KV_REST_API_TOKEN` para Redis compatible con la API REST de Upstash.
 3. Configura `KOFI_GOAL_ENABLED=1` en producción y despliega. El contador empieza en cero: antes de conectar el webhook confirma en Ko-fi que el importe acumulado de la meta sea realmente 0 USD. La meta y moneda no se sincronizan automáticamente.
-4. En Ko-fi, en **Settings → API / Webhooks**, configura la URL pública HTTPS del despliegue: `https://TU-DOMINIO/api/kofi/webhook`. Sustituye `TU-DOMINIO` por tu dominio real. Ko-fi debe enviar las notificaciones a esa URL; las variables de Vercel no configuran Ko-fi por sí mismas.
-5. Verifica el estado en `/api/kofi/goal`: con todo configurado responde con `amountCents`, `targetCents` y `estimated`. Sin configuración o con error responde 503; no expone datos personales ni secretos. La web actualiza cada 5 minutos mientras la pestaña está visible; cada instancia cachea la lectura 60 s y el CDN puede guardar el resultado hasta 2 minutos, más posible contenido obsoleto temporalmente.
+4. En Ko-fi, en **Settings → API / Webhooks**, configura la URL pública HTTPS del despliegue: `https://TU-DOMINIO/api/kofi/webhook`. Sustituye `TU-DOMINIO` por tu dominio real. Ko-fi debe enviar las notificaciones a esa URL; las variables de Beamup no configuran Ko-fi por sí mismas.
+5. Verifica el estado en `/api/kofi/goal`: con todo configurado responde con `amountCents`, `targetCents` y `estimated`. Sin configuración o con error responde 503; no expone datos personales ni secretos. La web actualiza cada 5 minutos mientras la pestaña está visible; cada instancia cachea la lectura 60 s y el proxy de Beamup puede conservar respuestas hasta 2 horas.
 
 **Pruebas:** no uses «test payment» de Ko-fi contra producción: Ko-fi puede enviarlo como un pago normal y sumarlo. Usa una base y despliegue de pruebas separados, con token y configuración de Ko-fi de prueba, o las pruebas automatizadas (`node --test test/kofi-goal.test.js`). Confirma en Ko-fi y Redis el resultado antes de habilitar el contador en producción. No registres el cuerpo de peticiones: puede incluir datos de donantes.
 
@@ -16,7 +16,7 @@ El sitio puede mostrar una estimación de la meta de **50 USD para comprar el VP
 
 - `Donation`, `Subscription` y `Commission` en USD se suman en centavos; `Shop Order` se ignora, como en la meta de Ko-fi. No se publican nombres, mensajes ni datos personales. Identificadores de mensajes se guardan solo como hash para evitar contar reintentos dos veces.
 - Monedas distintas de USD, tipos desconocidos o cantidades inválidas marcan la meta como pendiente de revisión y ocultan la barra, sin inventar conversiones. Ko-fi devuelve 200 solo después de guardar el evento; si Redis falla se responde 503 para permitir sus reintentos.
-- El token de verificación se comprueba antes de acceder a Redis. No es una firma criptográfica: quien lo conozca podría enviar eventos falsos. Mantén el token privado y rótalo en Ko-fi y Vercel si se filtra. Aplica además límites/WAF en Vercel.
+- El token de verificación se comprueba antes de acceder a Redis. No es una firma criptográfica: quien lo conozca podría enviar eventos falsos. Mantén el token privado y rótalo en Ko-fi y Beamup si se filtra.
 - La suma y el registro del evento se ejecutan atómicamente en Redis. Las claves `streamflix:kofi:vps:goal` y `streamflix:kofi:vps:events` no caducan. Usa una base separada para pruebas y conserva una copia de seguridad.
 
 ## Coste en Upstash: lectura de 1 comando

@@ -4,9 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#080808" />
-  <meta name="description" content="Buscador de torrents por nombre, ID de TMDb e ID de IMDb, con horas de vida en Vercel y progreso de donaciones." />
+  <meta name="description" content="Buscador de torrents por nombre, ID de TMDb e ID de IMDb, con tiempo en línea del servidor y progreso de donaciones." />
   <meta name="color-scheme" content="dark" />
-  <title>Magnetar · Buscador de torrents — Horas de vida en Vercel</title>
+  <title>Magnetar · Buscador de torrents — Tiempo en línea del servidor</title>
   <!-- Metadatos sociales: si cambias de dominio, actualiza estas URLs (og:url y og:image). -->
   <meta name="robots" content="index,follow" />
   <meta property="og:type" content="website" />
@@ -14,22 +14,19 @@
   <meta property="og:locale" content="es_ES" />
   <meta property="og:title" content="Magnetar · Buscador de torrents para Stremio" />
   <meta property="og:description" content="Buscador de torrents por nombre, ID de TMDb e ID de IMDb, con horas de vida y progreso de donaciones." />
-  <meta property="og:url" content="https://streamflix-web123.vercel.app/" />
-  <meta property="og:image" content="https://streamflix-web123.vercel.app/images/magnetar-og.png" />
+  <meta property="og:url" content="https://7e2a912be9c9-magnetar.baby-beamup.club/" />
+  <meta property="og:image" content="https://7e2a912be9c9-magnetar.baby-beamup.club/images/magnetar-og.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Magnetar · Buscador de torrents para Stremio" />
   <meta name="twitter:description" content="Buscador de torrents por nombre, ID de TMDb e ID de IMDb, con horas de vida y progreso de donaciones." />
-  <meta name="twitter:image" content="https://streamflix-web123.vercel.app/images/magnetar-og.png" />
+  <meta name="twitter:image" content="https://7e2a912be9c9-magnetar.baby-beamup.club/images/magnetar-og.png" />
   <link rel="icon" type="image/png" href="/images/magnetar-favicon.png">
   <link rel="apple-touch-icon" href="/images/magnetar-apple-touch-icon.png">
   <link rel="icon" type="image/png" href="/images/magnetar-favicon.png">
   <link rel="stylesheet" href="/css/background-music.css">
   <link rel="stylesheet" href="/css/torrent-search.css">
-  <!-- Vercel Web Analytics para HTML estático: habilitar en el dashboard del proyecto. -->
-  <script src="/js/analytics-init.js"></script>
-  <script defer src="/_vercel/insights/script.js"></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -97,12 +94,12 @@
       animation: pulse 2.4s ease-in-out infinite;
     }
 
-    .vercel-uptime[data-state="loading"] .dot {
+    .server-uptime[data-state="loading"] .dot {
       background: var(--gold);
       box-shadow: 0 0 0 4px rgba(246, 201, 69, 0.14);
     }
 
-    .vercel-uptime[data-state="offline"] .dot {
+    .server-uptime[data-state="offline"] .dot {
       background: var(--gray);
       box-shadow: none;
       animation: none;
@@ -470,20 +467,20 @@
     </section>
 
     <section class="home-secondary" aria-label="Estado del servicio y donaciones">
-      <div class="vercel-uptime" id="vercel-uptime" data-state="loading">
+      <div class="server-uptime" id="server-uptime" data-state="loading">
         <p class="eyebrow">
           <span class="dot" aria-hidden="true"></span>
-          <span id="vercel-uptime-eyebrow">En vivo</span>
+          <span id="server-uptime-eyebrow">En vivo</span>
         </p>
 
-        <h2 id="vercel-uptime-label">Horas de vida en Vercel</h2>
+        <h2 id="server-uptime-label">Tiempo en línea del servidor</h2>
         <p class="sub">Contador en tiempo real del tiempo que lleva en línea este servicio.</p>
 
         <div class="home-secondary-grid">
           <div class="counter-card" aria-label="Contador de horas de vida">
             <p class="counter-label">Tiempo en línea</p>
-            <p class="counter-value" id="vercel-uptime-value">--:--:--</p>
-            <p class="counter-note" id="vercel-uptime-note">Calculando tiempo en línea…</p>
+            <p class="counter-value" id="server-uptime-value">--:--:--</p>
+            <p class="counter-note" id="server-uptime-note">Calculando tiempo en línea…</p>
             <p class="footer-line">Actualizado en vivo cada segundo</p>
           </div>
 
@@ -524,7 +521,7 @@
   </main>
 
   <script defer src="/js/torrent-search.js"></script>
-  <script defer src="/js/vercel-status.js"></script>
+  <script defer src="/js/server-status.js"></script>
   <script defer src="/js/background-music.js"></script>
 </body>
 </html>

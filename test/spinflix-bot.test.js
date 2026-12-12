@@ -1,8 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   audioLabel,
   clearSpinflixBotCache,
@@ -17,7 +14,6 @@ import {
 import { handleApiRequest } from '../addon/http.js';
 import { classifyInboundRoute } from '../addon/rate-limit.js';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const jsonRes = (data, status = 200) => ({
   ok: status >= 200 && status < 300,
   status,
@@ -199,12 +195,10 @@ test('getBotCatalog, searchBot (con enlace de spinoff.link) y getBotDetail norma
   assert.deepEqual(detail.videos.map(v => `${v.season}:${v.episode}`), ['1:1', '1:2', '2:1']);
 });
 
-test('rutas HTTP /api/bot/*, rate-limit, vercel.json y aislamiento del addon Stremio', async () => {
+test('rutas HTTP /api/bot/*, rate-limit y aislamiento del addon Stremio', async () => {
   assert.equal(classifyInboundRoute('/api/bot/catalog'), 'catalog');
   assert.equal(classifyInboundRoute('/api/bot/resolve'), 'catalog');
 
-  const vercel = JSON.parse(await readFile(path.join(ROOT, 'vercel.json'), 'utf8'));
-  assert.ok(vercel.rewrites.some(r => r.source === '/api/bot/(.*)' && r.destination === '/api/index?__path=/api/bot/$1'));
 
   const calls = [];
   const fetcher = async raw => {
@@ -219,7 +213,7 @@ test('rutas HTTP /api/bot/*, rate-limit, vercel.json y aislamiento del addon Str
   assert.equal(badRes.status, 400);
 
   const okRes = mockRes();
-  await handleApiRequest({ method: 'GET', url: '/api/index?__path=/api/bot/catalog&kind=peliculas&page=1', headers: { host: 'app.test' } }, okRes, fetcher);
+  await handleApiRequest({ method: 'GET', url: '/api/bot/catalog?kind=peliculas&page=1', headers: { host: 'app.test' } }, okRes, fetcher);
   assert.equal(okRes.status, 200);
   assert.equal(okRes.json().items[0].id, 'tt5555555');
 

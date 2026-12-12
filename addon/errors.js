@@ -22,7 +22,6 @@ export function classifyError(error) {
   if (/\bHTTP 504\b/.test(message)) return new AddonError('UPSTREAM_TIMEOUT', 'La fuente tardó demasiado en responder.', 504);
   if (/\bHTTP 5\d\d\b/.test(message)) return new AddonError('UPSTREAM_UNAVAILABLE', 'Una fuente no está disponible temporalmente.', 503);
   if (error instanceof SyntaxError) return new AddonError('INVALID_RESPONSE', 'Una fuente devolvió una respuesta inválida.', 502);
-  if (error instanceof TypeError) return new AddonError('UPSTREAM_UNAVAILABLE', 'Una fuente no está disponible temporalmente.', 503);
   return new AddonError('UPSTREAM_UNAVAILABLE', 'Una fuente no está disponible temporalmente.', 503);
 }
 
@@ -57,23 +56,14 @@ export function waitForAbort(promise, signal) {
   });
 }
 
-/**
- * Tiempo máximo que una petición puede ocupar el proceso antes de que la
- * plataforma la corte en duro. Los hosts serverless difieren: Vercel Hobby
- * permite 60 s, Netlify Free 10 s, Render/Railway no lo limitan. La variable
- * `REQUEST_BUDGET_MS` (1000–120000, defecto 24000) fija el tope; si la
- * plataforma corta antes, la respuesta se pierde, así que conviene bajarla
- * en Netlify Free. Ver `docs/deploy.md`.
- */
+// Presupuesto compartido por las etapas de la petición, en milisegundos.
 export function defaultRequestBudgetMs(env = process.env) {
   const raw = env.REQUEST_BUDGET_MS;
   if (raw !== undefined && String(raw).trim() !== '') {
     const value = Number(raw);
     if (Number.isFinite(value)) return Math.min(120_000, Math.max(1_000, Math.floor(value)));
   }
-  // Netlify Free corta la función a los 10 s: mejor devolver un error limpio
-  // antes del corte salvo que el operador fije otro valor (p. ej. plan de 26 s).
-  return String(env.NETLIFY || '').toLowerCase() === 'true' ? 9_000 : 24_000;
+  return 24_000;
 }
 
 export const REQUEST_BUDGET_MS = defaultRequestBudgetMs();

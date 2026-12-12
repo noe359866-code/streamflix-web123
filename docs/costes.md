@@ -54,10 +54,8 @@ Y en **caliente** (mismo título repetido dentro de la misma instancia):
   la caché en memoria (15 min para listas con resultados, 1 min para vacías) y
   **no consulta nada**.
 
-Si el CDN del host puede cachear la respuesta (Vercel, Netlify, Beamup), una misma
-combinación título+configuración se sirve desde el borde hasta 15 minutos, y
-eso no gasta invocación. Si el host no tiene CDN (Render, Railway, Koyeb, Fly),
-**cada petición entra al proceso**.
+En Beamup, el proxy nginx puede conservar respuestas durante 2 horas incluso
+si la aplicación envía otros tiempos de caché. Véase [despliegue](deploy.md).
 
 ## 2. Las cuentas: qué cuesta una petición según dónde viva
 
@@ -68,29 +66,10 @@ cada una con esas cifras:
 
 | Host | Límite gratuito que se agota primero | Peticiones que aguanta antes de agotarse |
 | --- | --- | --- |
-| **Vercel Hobby** | 4 h de CPU activa/mes | ~**280.000** peticiones/mes por CPU (o 1 M por invocaciones) |
-| **Vercel Hobby** | 360 GB-h de memoria provisionada | ~**648.000** a 1 GB (1.024 MB) × ~2 s de reloj; ~**162.000** a 1 GB × ~8 s; ~**81.000** a 2 GB × ~8 s |
-| **Render free** | 750 h-instancia/mes (~31 días) | **Ilimitadas** mientras la instancia esté despierta; se suspende el mes si se consumen |
-| **Netlify free** | 125.000 invocaciones/mes | ~**125.000** peticiones/mes (10 s por función; presupuesto propio de 9.000 ms salvo `REQUEST_BUDGET_MS`) |
-| **Koyeb / Fly free** | se duermen por inactividad | sin cuota de peticiones; la instancia se apaga sola |
 | **Beamup** | 1,2 CPU / 1 GB por app y 20 apps por cuenta | sin cuota de peticiones ni suspensión; el nginx cachea 2 h en el borde y el despliegue desde GitHub Actions no cuesta nada |
 | **Upstash free** | 500.000 comandos/mes | ~**500.000** lecturas de la meta de Ko-fi, no depende de las peticiones |
 
-En Vercel **qué cuota se agota primero depende de la espera de reloj**, no solo
-de la CPU. La aritmética: 4 h de CPU son 14.400 s → `14.400 / 0,05 ≈ 288.000`
-búsquedas (~280.000 redondeando a la baja). Y 360 GB-h son `360 × 3.600 =
-1.296.000 GB-s`: con 1 GB (1.024 MB = 1 GiB), el cruce entre ambas cuotas está en
-`1.296.000 / 288.000 = 4,5 s` de reloj por búsqueda. Por debajo de ~4,5 s se
-agota antes la CPU; por encima (índices lentos o fichas `.torrent` pesadas), la
-memoria provisionada: a ~8 s y 1 GB quedan ~162.000 búsquedas/mes, y si la
-función tiene 2 GB asignados, ~81.000. Reducir la memoria de 1.024 MB a 512 MB
-duplica el tope por memoria; es aritmética del límite publicado, no una medición
-de Vercel. Además, Vercel puede considerar los *scrapers* uso no permitido en su
-plan gratuito, límite contractual que ninguna cuenta de cuotas elimina.
-Si quieres que los 50 USD duren, Vercel es el peor sitio para un addon que abre
-decenas de descargas en paralelo; Render/Koyeb/Fly son más baratos pero se
-duermen, y Beamup no tiene cuota de peticiones pero es un servicio de Stremio
-pensado para addons, sin compromiso de disponibilidad.
+Beamup no ofrece una garantía de disponibilidad.
 
 ## 3. Cuántos meses alcanzan 50 USD
 
@@ -118,7 +97,6 @@ agote**. Lo que se agota no es el dinero, es la cuota (tabla anterior).
 
 ### Opción C — planes de pago en la nube (peor relación)
 
-- **Vercel Pro**: 20 USD/mes → 50 USD duran **2 meses y medio**.
 - **Plan gratuito superado** (si el host lo permite): a 0,128 USD/h de CPU,
   50 USD son ~**390 h de CPU**, que a 50 ms/petición son ~**28 millones** de
   búsquedas. El dinero rinde mucho en CPU; lo que duele es la cuota mensual
@@ -206,10 +184,7 @@ las fuentes, cambian los números: vuelve a medir antes de fiarte de la tabla.
   algunos prohíben el acceso automatizado. **No podemos garantizar que usar
   una fuente sea legal en tu país**: eres responsable de lo que descargas y
   compartes.
-- Algunos hosts (por ejemplo Vercel) clasifican los *scrapers* como uso no
-  permitido en sus planes. Por eso este repositorio incluye configuraciones
-  para hosts que lo permiten, y **no** prometemos que Vercel vaya a tolerar el
-  tráfico real.
+- El alojamiento está sujeto a las condiciones de uso de Beamup.
 - Si una autoridad o un titular de derechos pide retirar contenido o una
   fuente, se retira: la lista de fuentes es configurable y se puede apagar sin
   tocar el código.
@@ -223,9 +198,6 @@ las fuentes, cambian los números: vuelve a medir antes de fiarte de la tabla.
 | ¿Cuánto cuesta una petición? | ~170 KB de tráfico y ~50 ms de CPU (medido con fixtures) |
 | ¿Cuántos meses duran 50 USD en un VPS de 5 USD? | **~10 meses**; 12 si es de 4,16 USD/mes |
 | ¿Cuántos si seguimos en planes gratuitos? | **Indefinido** hasta agotar la cuota de peticiones/CPU de cada host |
-| ¿Cuántas peticiones aguanta el plan gratuito de Vercel? | ~280.000/mes por CPU y ~81.000/mes por memoria a 1.024 MB (512 MB lo duplica); se agota antes la memoria |
-| ¿Cuántas aguanta Netlify? | ~125.000/mes |
-| ¿Cuántas Render? | Sin límite de peticiones; 750 h/mes de instancia |
 | ¿Y Beamup? | Sin cuota de peticiones ni suspensión; 1,2 CPU/1 GB por app y caché de 2 h en el borde |
 | ¿Pagan contenido o licencias? | **No** |
 | ¿Hay sueldos? | **No** |

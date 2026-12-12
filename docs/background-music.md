@@ -26,6 +26,5 @@ node scripts/generate-demo-audio.mjs
 
 ## Despliegue
 
-- El CSP permite `media-src 'self' https:` (en `server.js` y `vercel.json`).
+- El CSP permite `media-src 'self' https:` (en `server.js`).
 - El servidor local sirve `.mp3`, `.ogg` y `.wav` con su tipo MIME.
-- Vercel cachea `/audio/*` durante 5 minutos.

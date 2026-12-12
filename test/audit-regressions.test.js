@@ -352,21 +352,17 @@ test('debrid detecta clave completa, partes usuario:clave y Base64, y rechaza UR
   }
 });
 
-test('resolveRequestUrl reensambla extras de catálogo de Vercel sin tragar query ni segmentos inseguros', () => {
+test('resolveRequestUrl separa los extras de catálogo de los parámetros de consulta', () => {
   const host = { host: 'addon.example' };
-  const split = resolveRequestUrl({ url: '/api/index?__path=/cfg/catalog/movie/cm_top/genre=Drama&skip=20.json&lang=es', headers: host });
+  const split = resolveRequestUrl({ url: '/cfg/catalog/movie/cm_top/genre=Drama&skip=20.json?lang=es', headers: host });
   assert.equal(split.pathname, '/cfg/catalog/movie/cm_top/genre=Drama&skip=20.json');
   assert.equal(split.searchParams.get('lang'), 'es');
   assert.equal(split.searchParams.has('skip'), false);
 
-  const encoded = resolveRequestUrl({ url: '/api/index?__path=%2Fcatalog%2Fmovie%2Fcm_top%2Fgenre%3DDrama%26skip%3D20.json', headers: host });
-  assert.equal(encoded.pathname, '/catalog/movie/cm_top/genre=Drama&skip=20.json');
-
-  // Sin .json final el parámetro NO se absorbe en la ruta; con / o & extra tampoco.
-  const query = resolveRequestUrl({ url: '/api/index?__path=/catalog/movie/cm_top/genre=Drama&format=json', headers: host });
+  const query = resolveRequestUrl({ url: '/catalog/movie/cm_top/genre=Drama?format=json', headers: host });
   assert.equal(query.pathname, '/catalog/movie/cm_top/genre=Drama');
   assert.equal(query.searchParams.get('format'), 'json');
-  const unsafe = resolveRequestUrl({ url: '/api/index?__path=/catalog/movie/cm_top/genre=Drama&x=https://evil.example/a.json', headers: host });
+  const unsafe = resolveRequestUrl({ url: '/catalog/movie/cm_top/genre=Drama?x=https://evil.example/a.json', headers: host });
   assert.equal(unsafe.pathname, '/catalog/movie/cm_top/genre=Drama');
   assert.equal(unsafe.searchParams.get('x'), 'https://evil.example/a.json');
 });

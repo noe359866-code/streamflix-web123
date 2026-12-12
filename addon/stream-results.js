@@ -17,7 +17,7 @@ function itemLanguages(item, mediaTitle) {
 
 export { safeSeeders };
 
-function stream(item, style, mediaTitle) {
+function stream(item, style, detected, resolution) {
   const declaredHash = hashOf(item.hash);
   const magnetHash = hashOf(item.magnet);
   if (declaredHash && magnetHash && declaredHash !== magnetHash) return null;
@@ -26,7 +26,6 @@ function stream(item, style, mediaTitle) {
   const size = safeBytes(item.size);
   const totalSize = safeBytes(item.totalSize);
   const seeders = safeSeeders(item.seeders);
-  const detected = itemLanguages(item, mediaTitle);
   const badges = detected.filter(l => LANGUAGE_BADGES[l]).map(l => LANGUAGE_BADGES[l]);
   const sizeLabel = size > 0
     ? `💾 ${(size / 1073741824).toFixed(2)} GB${totalSize > size * 1.05 ? ` (pack ${(totalSize / 1073741824).toFixed(2)} GB)` : ''}`
@@ -41,7 +40,7 @@ function stream(item, style, mediaTitle) {
   const sources = trackers(item.magnet);
   const hasFileIdx = Number.isInteger(item.fileIdx) && item.fileIdx >= 0;
   const formatted = style && style !== 'classic' && isValidStreamStyle(style)
-    ? formatStreamPresentation(item, { style, resolution: quality(item), audio: badges })
+    ? formatStreamPresentation(item, { style, resolution, audio: badges })
     : { name: 'Magnetar', title: details };
   return {
     ...formatted,
@@ -90,7 +89,7 @@ function subtitleBadges(raw) {
  * subtítulos y un magnet reconstruido con trackers públicos validados (sin `xs`/`dn` ajenos).
  * Nunca se adjunta al objeto stream de Stremio.
  */
-function webTorrentDetail(item, candidate, detected) {
+function webTorrentDetail(item, candidate, detected, resolution) {
   const name = String(item.name || '').slice(0, 300);
   const size = safeBytes(item.size);
   const totalSize = safeBytes(item.totalSize);
@@ -99,7 +98,7 @@ function webTorrentDetail(item, candidate, detected) {
     infoHash: candidate.infoHash,
     name,
     magnet: magnetUri(candidate.infoHash, name, [...magnetTrackerList(item.magnet), ...PUBLIC_TRACKERS]),
-    quality: quality(item),
+    quality: resolution,
     sizeBytes: size > 0 ? size : null,
     totalSizeBytes: totalSize > 0 ? totalSize : null,
     seeders: seeders ?? null,
@@ -111,36 +110,46 @@ function webTorrentDetail(item, candidate, detected) {
 }
 
 export function selectStreams(candidates, { meta, type, season, episode, config, collect = null }) {
-  const items = candidates
-    .filter(t => t && typeof t === 'object' && typeof t.name === 'string' && t.name.length > 0 && t.name.length <= 512
-      && (typeof t.languages !== 'string' || t.languages.length <= 1024)
-      && (t.verified || matches(meta.name, t.name, type, season, episode, meta.year)) && config.qualities.includes(quality(t)) && itemLanguages(t, meta.name).some(language => (config.languages || defaults.languages).includes(language)));
+  // Analyze each release once: sorting previously re-ran quality detection on
+  // every comparison and rendering repeated the relatively expensive language scan.
+  const allowedLanguages = config.languages || defaults.languages;
+  const items = [];
+  for (const item of candidates) {
+    if (!item || typeof item !== 'object' || typeof item.name !== 'string' || !item.name.length || item.name.length > 512
+      || (typeof item.languages === 'string' && item.languages.length > 1024)
+      || !(item.verified || matches(meta.name, item.name, type, season, episode, meta.year))) continue;
+    const resolution = quality(item);
+    if (!config.qualities.includes(resolution)) continue;
+    const detected = itemLanguages(item, meta.name);
+    if (!detected.some(language => allowedLanguages.includes(language))) continue;
+    items.push({ item, resolution, detected, seeders: safeSeeders(item.seeders) ?? 0 });
+  }
   const rank = { '2160p': 3, '1080p': 2, '720p': 1, other: 0 };
   items.sort((a, b) => config.sort === 'quality'
-    ? rank[quality(b)] - rank[quality(a)] || (safeSeeders(b.seeders) ?? 0) - (safeSeeders(a.seeders) ?? 0)
-    : (safeSeeders(b.seeders) ?? 0) - (safeSeeders(a.seeders) ?? 0));
+    ? rank[b.resolution] - rank[a.resolution] || b.seeders - a.seeders
+    : b.seeders - a.seeders);
   const streams = [];
   const byHash = new Map();
   const details = Array.isArray(collect) ? new Map() : null;
-  for (const item of items) {
-    const candidate = stream(item, config.streamStyle, meta.name);
+  for (const { item, detected, resolution } of items) {
+    const candidate = stream(item, config.streamStyle, detected, resolution);
     if (!candidate) continue;
     const previous = byHash.get(candidate.infoHash);
     if (previous === undefined) {
       byHash.set(candidate.infoHash, streams.length);
       streams.push(candidate);
-      details?.set(candidate.infoHash, webTorrentDetail(item, candidate, itemLanguages(item, meta.name)));
+      details?.set(candidate.infoHash, { item, candidate, detected, resolution });
     } else if (type === 'series' && item.verified && candidate.fileIdx !== undefined && streams[previous].fileIdx === undefined) {
       // La misma descarga, pero con archivo verificado: conservar la selección segura.
       streams[previous] = candidate;
-      details?.set(candidate.infoHash, webTorrentDetail(item, candidate, itemLanguages(item, meta.name)));
+      details?.set(candidate.infoHash, { item, candidate, detected, resolution });
     }
   }
   const finish = list => {
     if (details) {
       for (const entry of list) {
         const detail = details.get(entry.infoHash);
-        if (detail) collect.push(detail);
+        if (detail) collect.push(webTorrentDetail(detail.item, detail.candidate, detail.detected, detail.resolution));
       }
     }
     return list.map(stripInternal);

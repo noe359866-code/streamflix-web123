@@ -6,53 +6,25 @@
     let loadError = '';
     const regionSelect = document.querySelector('#region');
     const regionCodes = `AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW`.split(/\s+/);
-    try {
-      const regionNames = new Intl.DisplayNames([window.configI18n.locale], { type: 'region' });
-      regionSelect.innerHTML = [...regionCodes].sort((a, b) => regionNames.of(a).localeCompare(regionNames.of(b), 'es')).map(code => `<option value="${code}">${regionNames.of(code)} (${code})</option>`).join('');
-      regionSelect.value = 'NI';
-    } catch { /* queda Nicaragua como opción segura en navegadores sin Intl.DisplayNames */ }
+    function translateRegions() {
+      const savedRegion = regionSelect.value;
+      try {
+        const { locale } = window.configI18n;
+        const names = new Intl.DisplayNames([locale], { type: 'region' });
+        const options = regionCodes.map(code => new Option(`${names.of(code)} (${code})`, code));
+        options.sort((a, b) => a.text.localeCompare(b.text, locale));
+        regionSelect.replaceChildren(...options);
+        regionSelect.value = savedRegion;
+      } catch { /* Conserva las opciones actuales si no hay Intl.DisplayNames. */ }
+    }
+    translateRegions();
+    const languages = [...form.querySelectorAll('[name="languages"]')].map(input => input.value);
     const languagePresets = {
-      all: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino',
-        'turco', 'arabe', 'polaco', 'hungaro', 'tailandes', 'holandes', 'sueco', 'danes', 'noruego',
-        'finlandes', 'griego', 'hebreo', 'ucraniano', 'rumano', 'checo', 'tamil', 'hindi', 'unknown'],
-      tamil: ['tamil'],
-      hindi: ['hindi'],
+      all: languages,
       spanish: ['latino', 'castellano', 'espanol'],
-      latino: ['latino'],
-      castellano: ['castellano'],
-      espanol: ['espanol'],
-      ingles: ['ingles'],
-      frances: ['frances'],
-      portugues: ['portugues'],
-      'portugues-br': ['portugues-br'],
-      aleman: ['aleman'],
-      italiano: ['italiano'],
-      japones: ['japones'],
-      coreano: ['coreano'],
-      ruso: ['ruso'],
-      chino: ['chino'],
-      turco: ['turco'],
-      arabe: ['arabe'],
-      polaco: ['polaco'],
-      hungaro: ['hungaro'],
-      tailandes: ['tailandes'],
-      holandes: ['holandes'],
-      sueco: ['sueco'],
-      danes: ['danes'],
-      noruego: ['noruego'],
-      finlandes: ['finlandes'],
-      griego: ['griego'],
-      hebreo: ['hebreo'],
-      ucraniano: ['ucraniano'],
-      rumano: ['rumano'],
-      checo: ['checo'],
-      unknown: ['unknown']
+      ...Object.fromEntries(languages.map(value => [value, [value]]))
     };
-    const validStreamStyles = [
-      'classic', 'signature', 'torrentio', 'comet', 'mediafusion', 'stremthru', 'jackettio',
-      'knightcrawler', 'torbox', 'gdrive', 'lightgdrive', 'minimalgdrive', 'prism', 'tamtaro',
-      'orion', 'peerflix', 'debridio'
-    ];
+    const validStreamStyles = [...document.querySelector('#stream-style').options].map(option => option.value);
     const debridServices = [
       { id: 'realdebrid', name: 'Real-Debrid', credential: 'apiKey', probe: false },
       { id: 'alldebrid', name: 'AllDebrid', credential: 'apiKey', probe: false },
@@ -123,12 +95,11 @@
       const title = document.createElement('strong');
       title.textContent = service.name;
       const hint = document.createElement('small');
-      hint.textContent = `${service.probe ? 'Comprueba la caché antes de resolver' : 'Sin sonda de caché: solo enlaces inmediatos'}${service.experimental ? ' · experimental' : ''}`;
       copy.append(title, hint);
       choice.append(checkbox, copy);
       const keyLabel = document.createElement('label');
       keyLabel.className = 'debrid-key-label';
-      const keyText = document.createTextNode(t(debridCredentialLabels[service.credential]));
+      const keyText = document.createTextNode('');
       keyLabel.append(keyText);
       const keyInput = document.createElement('input');
       keyInput.type = 'password';
@@ -137,7 +108,6 @@
       keyInput.autocomplete = 'off';
       keyInput.spellcheck = false;
       keyInput.maxLength = 600; // permite pegar y ver el aviso si supera el máximo de 512
-      keyInput.setAttribute('aria-label', `${service.name} — ${t(debridCredentialLabels[service.credential])}`);
       keyLabel.append(keyInput);
       box.append(choice, keyLabel);
       box.dataset.credential = service.credential;
@@ -146,21 +116,22 @@
     }
     function translateDebridCards() {
       for (const service of debridServices) {
-        if (!service.ui) continue;
-        const { hint, keyText, keyInput, checkbox } = service.ui;
+        const { hint, keyText, keyInput } = service.ui;
         hint.textContent = t(`${service.probe ? 'Comprueba la caché antes de resolver' : 'Sin sonda de caché: solo enlaces inmediatos'}${service.experimental ? ' · experimental' : ''}`);
         keyText.textContent = t(debridCredentialLabels[service.credential]);
         keyInput.setAttribute('aria-label', `${service.name} — ${t(debridCredentialLabels[service.credential])}`);
         keyInput.setAttribute('data-original-aria-label', `${service.name} — ${debridCredentialLabels[service.credential]}`);
-        checkbox.closest('.debrid-service')?.toggleAttribute('data-credential-invalid', checkbox.checked && keyInput.value.trim() !== '' && !validDebridCredential(service, keyInput.value));
       }
     }
     function selectedDebrid() {
       const entries = [];
       for (const service of debridServices) {
-        const enabled = form.querySelector(`[name="debrid-enabled"][value="${service.id}"]`)?.checked;
-        const apiKey = form.querySelector(`[name="debrid-key"][data-service="${service.id}"]`)?.value.trim() || '';
-        if (enabled && apiKey) entries.push({ service: service.id, apiKey, name: service.name });
+        const { box, checkbox, keyInput } = service.ui;
+        const apiKey = keyInput.value.trim();
+        const selected = checkbox.checked && apiKey !== '';
+        const invalid = selected && !validDebridCredential(service, apiKey);
+        box.toggleAttribute('data-credential-invalid', invalid);
+        if (selected) entries.push({ service: service.id, apiKey, name: service.name, invalid });
       }
       return entries;
     }
@@ -181,9 +152,10 @@
         if (Array.isArray(config.debrid)) {
           for (const entry of config.debrid) {
             if (!entry || typeof entry !== 'object') continue;
-            const keyInput = form.querySelector(`[name="debrid-key"][data-service="${entry.s}"]`);
-            const enabled = form.querySelector(`[name="debrid-enabled"][value="${entry.s}"]`);
-            if (keyInput && enabled && typeof entry.k === 'string') { keyInput.value = entry.k; enabled.checked = true; }
+            const service = debridServices.find(service => service.id === entry.s);
+            if (!service || typeof entry.k !== 'string') continue;
+            service.ui.keyInput.value = entry.k;
+            service.ui.checkbox.checked = true;
           }
         }
         if (['seeders', 'quality'].includes(config.sort)) document.querySelector('#sort').value = config.sort;
@@ -228,9 +200,8 @@
       if (style !== 'classic' && validStreamStyles.includes(style)) config.streamStyle = style;
       const debrid = selectedDebrid();
       const debridWithinLimit = debrid.length <= 3;
-      const debridFormatValid = debrid.every(entry => validDebridCredential(debridServices.find(s => s.id === entry.service), entry.apiKey));
+      const debridFormatValid = !debrid.some(entry => entry.invalid);
       const debridValid = debridWithinLimit && debridFormatValid;
-      translateDebridCards();
       if (debrid.length) config.debrid = debrid.map(entry => ({ s: entry.service, k: entry.apiKey }));
       for (const card of document.querySelectorAll('[data-style-pick]')) {
         card.setAttribute('aria-pressed', String(card.dataset.stylePick === style));
@@ -344,12 +315,7 @@
       document.querySelector('#language-empty').hidden = visible > 0;
     });
     window.addEventListener('config-locale-change', () => {
-      const savedRegion = regionSelect.value;
-      try {
-        const names = new Intl.DisplayNames([window.configI18n.locale], { type: 'region' });
-        regionSelect.replaceChildren(...[...regionCodes].sort((a,b) => names.of(a).localeCompare(names.of(b), window.configI18n.locale)).map(code => new Option(`${names.of(code)} (${code})`, code)));
-        regionSelect.value = savedRegion;
-      } catch { /* Keep existing region options when Intl is unavailable. */ }
+      translateRegions();
       translateDebridCards();
       update();
       languageSearch.dispatchEvent(new Event('input'));

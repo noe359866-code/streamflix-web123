@@ -96,7 +96,7 @@ export async function readKofiGoal({ env = process.env, fetcher = runtimeFetch, 
 }
 
 async function readBody(req) {
-  // Vercel puede entregar el cuerpo ya interpretado; Node local lo entrega como stream.
+  // Se admite el cuerpo ya interpretado o el stream de Node.
   if (req.body !== undefined) {
     if (typeof req.body === 'object' && req.body !== null && !Buffer.isBuffer(req.body)) {
       const encoded = JSON.stringify(req.body);

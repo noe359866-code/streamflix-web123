@@ -81,7 +81,7 @@ const basePayload = () => ({
 test('la portada ofrece el buscador solo con Nombre, ID TMDb e ID IMDb y conserva estado, donaciones y CSP', async () => {
   const [html, css] = await Promise.all([htmlPromise, readFile(new URL('../public/css/torrent-search.css', import.meta.url), 'utf8')]);
   const doc = new JSDOM(html).window.document;
-  assert.match(doc.title, /Horas de vida en Vercel/);
+  assert.match(doc.title, /Tiempo en línea del servidor/);
   assert.ok(doc.querySelector('link[href="/css/torrent-search.css"]'));
   assert.ok(doc.querySelector('script[src="/js/torrent-search.js"]'));
   for (const id of ['ts-form', 'ts-name', 'ts-tmdb', 'ts-imdb', 'ts-season', 'ts-episode', 'ts-submit', 'ts-results', 'ts-status']) {
@@ -89,11 +89,11 @@ test('la portada ofrece el buscador solo con Nombre, ID TMDb e ID IMDb y conserv
   }
   assert.equal(doc.getElementById('ts-episode-fields').hidden, true);
   assert.equal(doc.querySelectorAll('#ts-form input[name="debrid"], #ts-form input[name="token"], #ts-form input[name="providers"]').length, 0);
-  // Conserva los bloques previos con sus mismos IDs para vercel-status.js.
-  for (const id of ['vercel-uptime', 'vercel-uptime-label', 'vercel-uptime-value', 'donation-card', 'donation-percent', 'donation-bar-fill']) {
+  // Conserva los bloques previos con sus mismos IDs para server-status.js.
+  for (const id of ['server-uptime', 'server-uptime-label', 'server-uptime-value', 'donation-card', 'donation-percent', 'donation-bar-fill']) {
     assert.ok(doc.getElementById(id), id);
   }
-  assert.ok(doc.querySelector('script[src="/js/analytics-init.js"]'));
+  assert.ok(doc.querySelector('script[src="/js/server-status.js"]'));
   assert.doesNotMatch(html, /<script\s*>/i);
   assert.ok(css.length > 3000);
 });

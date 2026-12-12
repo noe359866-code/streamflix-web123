@@ -434,3 +434,24 @@ test('lookupWebTitles valida tipo y recorta consulta sin propagar parámetros ex
   assert.equal(body.tmdbLookup, true);
   assert.ok(body.titles.every(t => t.type === 'movie'));
 });
+
+test('la selección conserva calidad, reserva de español y detalles del archivo verificado', () => {
+  const hash = n => n.toString(16).padStart(40, '0');
+  const candidates = [
+    { name: 'Example 2160p English', hash: hash(1), seeders: 100, verified: true },
+    { name: 'Example 1080p English', hash: hash(2), seeders: 90, verified: true },
+    { name: 'Example 1080p Latino', hash: hash(3), seeders: 0, verified: true },
+    { name: 'Example 2160p English verified', hash: hash(1), seeders: 1, verified: true, fileIdx: 3 }
+  ];
+  const collect = [];
+  const result = selectStreams(candidates, {
+    meta: { name: 'Example' }, type: 'series', season: 1, episode: 1,
+    config: { qualities: ['2160p', '1080p'], languages: ['ingles', 'latino'], sort: 'quality', limit: 3 }, collect
+  });
+  assert.deepEqual(result.map(item => item.infoHash), [hash(1), hash(2), hash(3)]);
+  assert.equal(result[0].fileIdx, 3);
+  assert.equal(collect[0].fileIdx, 3);
+  assert.equal(collect[0].name, 'Example 2160p English verified');
+  assert.equal(collect[0].quality, '2160p');
+  assert.equal(collect[2].languages[0].id, 'latino');
+});

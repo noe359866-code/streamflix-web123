@@ -41,7 +41,7 @@ const warn = message => console.log(`aviso ${message}`);
 // 1. Buildpack: un `Dockerfile` en la raíz gana siempre a Herokuish en Dokku,
 //    y Beamup sólo soporta ese build con un truco de nombre (incluir "docker").
 if (await exists('Dockerfile')) {
-  fail('hay un Dockerfile en la raíz: Beamup/Dokku lo elegiría en vez del buildpack (el de Fly está en deploy/fly/)');
+  fail('hay un Dockerfile en la raíz: Beamup/Dokku lo elegiría en vez del buildpack');
 } else {
   ok('sin Dockerfile en la raíz: Dokku usa el buildpack de Node');
 }

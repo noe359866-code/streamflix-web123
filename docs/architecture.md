@@ -10,7 +10,7 @@ configurador y apoyo) y todo lo demás es backend del addon.
 | Archivo | Responsabilidad |
 | --- | --- |
 | `public/index.html` + `css/torrent-search.css` + `js/torrent-search.js` | Portada `/`: buscador de torrents solo por **Nombre**, **ID TMDb** e **ID IMDb** (Película/Serie y S/E en series). Autocompletado vía `GET /api/torrent-search/titles`, elección de ficha ante homónimos, cruce de IDs vía `GET /api/torrent-search`, filtros locales sin repetir consultas y copia de magnet/hash con fallback |
-| `js/vercel-status.js` + `js/kofi-goal.js` | Bloques inferiores de `/`: contador de horas en línea (lee `/api/status` una vez y cuenta en el cliente) y barra de la meta de Ko-fi (lee `/api/kofi/goal` al cargar, al volver a la pestaña y cada 5 min) |
+| `js/server-status.js` + `js/kofi-goal.js` | Bloques inferiores de `/`: contador de horas en línea (lee `/api/status` una vez y cuenta en el cliente) y barra de la meta de Ko-fi (lee `/api/kofi/goal` al cargar, al volver a la pestaña y cada 5 min) |
 | `public/donation.html` + `js/donation.js` | Página `/donation`: estado de la meta, nota de transparencia y enlace a Ko-fi |
 | `public/addon.html` + `js/config-*.js` | Configurador `/configure`: plataforma de destino, región para el idioma del aviso de apoyo, idiomas de audio, calidad, orden, límite, estilo y debrid. Genera el token base64url del enlace de instalación |
 | `js/config-theme.js` | Temas visuales del configurador; **nunca** entra en el token |
@@ -18,7 +18,6 @@ configurador y apoyo) y todo lo demás es backend del addon.
 | `js/config-platform.js` | Instrucciones de instalación por app (Stremio, AIOStreams, Nuvio, SkyStream, WuPlay) y vista previa de la ficha del addon |
 | `js/config-navigation.js` | Navegación por secciones; los anclajes funcionan sin JavaScript |
 | `js/background-music.js` | Música de fondo con pausa/silencio recordados en `localStorage` |
-| `js/analytics-init.js` | Vercel Web Analytics; **no** se carga en `/configure` |
 
 Reglas que se mantienen:
 
@@ -70,8 +69,7 @@ evitar dependencias circulares.
 
 `server.js` sirve `public/`, ejecuta `addon/http.js` y aplica cabeceras de
 seguridad (CSP sin scripts inline, `X-Frame-Options` fuera del modo vista
-previa). `api/index.js` reutiliza el mismo router en Vercel y
-`netlify/functions/api.js` en Netlify. El host de referencia es Beamup, que
+previa). Beamup
 construye con el buildpack de Node y pone un nginx con caché de 2 h delante:
 [deploy.md](deploy.md) y, para el despliegue automático desde GitHub,
 [beamup-actions.md](beamup-actions.md).

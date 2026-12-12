@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import {
   DEFAULT_REMOTE_MARGIN,
   classifyInboundRoute,
@@ -398,11 +397,6 @@ test('HTTP: /api/metrics no existe sin token, exige Bearer y expone contadores c
   assert.doesNotMatch(ok.body, /token-monitor/);
 });
 
-test('vercel.json enruta /api/metrics a la función', async () => {
-  const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
-  assert.ok(config.rewrites.some(rule => rule.source === '/api/metrics' && rule.destination === '/api/index?__path=/api/metrics'));
-});
-
 test('el servidor local también limita los estáticos con 429', async t => {
   const previous = {
     RATE_LIMIT_STATIC_PER_MIN: process.env.RATE_LIMIT_STATIC_PER_MIN,
@@ -425,9 +419,9 @@ test('el servidor local también limita los estáticos con 429', async t => {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   const origin = `http://127.0.0.1:${server.address().port}`;
-  const first = await fetch(`${origin}/js/vercel-status.js`);
+  const first = await fetch(`${origin}/js/server-status.js`);
   assert.equal(first.status, 200);
-  const second = await fetch(`${origin}/js/vercel-status.js`);
+  const second = await fetch(`${origin}/js/server-status.js`);
   assert.equal(second.status, 429);
   assert.ok(Number(second.headers.get('retry-after')) >= 1);
   assert.equal(second.headers.get('ratelimit-limit'), '1');

@@ -1,6 +1,5 @@
 // Test fixtures only; never used by the production server.
 import { makeTorrent } from './torrent-fixture.mjs';
-import { parseTorrent } from '../addon/torrent-file.js';
 import { setRuntimeFetch } from '../addon/compat.js';
 
 const realFetch = globalThis.fetch;
@@ -207,11 +206,9 @@ const torrentFunkJson = {
 };
 // AniRena y ACG.RIP no publican el infoHash en sus listas: se entrega el .torrent para que el addon lo calcule.
 const aniRenaTorrent = makeTorrent({ name: '[Erai-raws] Example 2020 1080p [MultiSub].mkv', length: 512 * 1024 ** 2 });
-const aniRenaHash = parseTorrent(aniRenaTorrent).infoHash;
 // El feed real solo publica título y enlace a la ficha; el .torrent se deriva de la ruta hermana.
 const aniRenaRss = `<?xml version="1.0"?><rss><channel><item><title>[Erai-raws] Example 2020 1080p [MultiSub]</title><link>https://www.anirena.com/torrent/01a24888-5138-73a1-8fae-b60fd5e51fa0</link></item></channel></rss>`;
 const acgRipTorrent = makeTorrent({ name: '[LoliHouse] Example 2020 1080p [简繁内封字幕].mkv', length: 480 * 1024 ** 2 });
-const acgRipHash = parseTorrent(acgRipTorrent).infoHash;
 const acgRipXml = `<?xml version="1.0"?><rss><channel><item><title>[LoliHouse] Example 2020 1080p [WebRip HEVC AAC][简繁内封字幕]</title><link>https://acg.rip/t/369339</link><size>503316480</size></item></channel></rss>`;
 const torrentelaTable = `<html><body><table>
   <tr><td><a href="https://torrentela.com/torrent/333/example-2020-1080p.html">Example 2020 1080p</a></td><td>12/05</td><td>2.4 GB</td><td>44</td><td>5</td><td>unknown</td><td><img src="https://c.t0r.store/lang/en.svg"></td></tr>

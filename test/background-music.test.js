@@ -21,10 +21,7 @@ test('la demo de audio es un WAV válido y el despliegue la sirve con MIME y CSP
   const server = await read('../server.js');
   assert.match(server, /'\.mp3': 'audio\/mpeg'/);
   assert.match(server, /'\.wav': 'audio\/wav'/);
-  const vercel = JSON.parse(await read('../vercel.json'));
-  const csp = vercel.headers[0].headers.find((h) => h.key === 'Content-Security-Policy').value;
-  assert.match(csp, /media-src 'self'/);
-  assert.match(JSON.stringify(vercel), /audio/);
+  assert.match(server, /media-src 'self' https:/);
 });
 
 const boot = async ({ saved } = {}) => {

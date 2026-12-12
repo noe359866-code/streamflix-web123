@@ -3,10 +3,26 @@
   const links = [...document.querySelectorAll('.config-navigation a')];
   const sections = links.map(link => document.querySelector(link.getAttribute('href'))).filter(Boolean);
   if (!links.length) return;
-  const activate = id => links.forEach(link => {
-    if (link.getAttribute('href') === `#${id}`) link.setAttribute('aria-current', 'location');
-    else link.removeAttribute('aria-current');
-  });
+  const steps = document.querySelectorAll('.journey li');
+  function updateJourney() {
+    const installing = document.querySelector('.config-navigation [href="#install-section"][aria-current]');
+    const active = !document.querySelector('#platform-gate').hidden ? 0 : installing ? 2 : 1;
+    steps.forEach((step, i) => {
+      if (active === i) step.setAttribute('aria-current', 'step');
+      else step.removeAttribute('aria-current');
+      step.classList.toggle('complete', i < active);
+    });
+  }
+  for (const control of ['#platform-continue', '#change-platform']) {
+    document.querySelector(control).addEventListener('click', () => activate(sections[0]?.id));
+  }
+  const activate = id => {
+    links.forEach(link => {
+      if (link.getAttribute('href') === `#${id}`) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    });
+    updateJourney();
+  };
   links.forEach(link => link.addEventListener('click', () => activate(link.hash.slice(1))));
   activate(sections[0]?.id);
   if ('IntersectionObserver' in window) {

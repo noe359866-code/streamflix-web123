@@ -1,16 +1,15 @@
 /**
- * Muestra un contador en vivo de las horas de vida del servicio en Vercel
- * (o del servidor local en desarrollo).
+ * Muestra el tiempo en línea del proceso de Magnetar.
  *
  * Toma la hora de arranque desde /api/status y actualiza el contador cada
  * segundo en el cliente, sin volver a consultar al servidor.
  */
 (() => {
-  const root = document.getElementById('vercel-uptime');
-  const labelEl = document.getElementById('vercel-uptime-label');
-  const valueEl = document.getElementById('vercel-uptime-value');
-  const eyebrowEl = document.getElementById('vercel-uptime-eyebrow');
-  const noteEl = document.getElementById('vercel-uptime-note');
+  const root = document.getElementById('server-uptime');
+  const labelEl = document.getElementById('server-uptime-label');
+  const valueEl = document.getElementById('server-uptime-value');
+  const eyebrowEl = document.getElementById('server-uptime-eyebrow');
+  const noteEl = document.getElementById('server-uptime-note');
   if (!root || !labelEl || !valueEl) return;
 
   const pad2 = (n) => String(Math.max(0, Math.floor(n))).padStart(2, '0');
@@ -31,7 +30,7 @@
     if (eyebrowEl && typeof eyebrow === 'string') eyebrowEl.textContent = eyebrow;
   };
 
-  const startCounter = (startedAtMs, serverNowMs, vercel, vercelRegion) => {
+  const startCounter = (startedAtMs, serverNowMs) => {
     // Compensa el desfase entre el reloj del cliente y el del servidor.
     const offsetMs = serverNowMs - Date.now();
     const startedAt = Number(startedAtMs);
@@ -39,28 +38,20 @@
       setState(
         'offline',
         'no disponible',
-        vercel ? 'Horas de vida en Vercel' : 'Horas de vida del servidor',
+        'Tiempo en línea del servidor',
         'No se pudo leer la hora de arranque.',
         'Sin conexión'
       );
       return;
     }
 
-    const label = vercel ? 'Horas de vida en Vercel' : 'Horas de vida del servidor';
-    const eyebrow = vercel ? 'En vivo en Vercel' : 'En vivo';
-    const regionNote = vercel && vercelRegion ? ` · región ${vercelRegion}` : '';
-    const note = vercel
-      ? `Instancia activa en Vercel${regionNote}`
-      : 'Servidor local activo';
-
-    root.title = vercel
-      ? 'Tiempo en línea de esta instancia en Vercel (en vivo)'
-      : 'Tiempo en línea del servidor local (en vivo)';
+    const label = 'Tiempo en línea del servidor';
+    root.title = 'Tiempo en línea de esta instancia de Magnetar';
 
     const tick = () => {
       const nowMs = Date.now() + offsetMs;
       const elapsedSeconds = Math.floor((nowMs - startedAt) / 1000);
-      setState('live', formatUptime(elapsedSeconds), label, note, eyebrow);
+      setState('live', formatUptime(elapsedSeconds), label, 'Servidor activo', 'En vivo');
     };
 
     tick();
@@ -83,20 +74,18 @@
 
       const startedAtMs = Number(data.startedAtMs);
       const serverNowMs = Number(data.nowMs);
-      const vercel = Boolean(data.vercel);
-      const vercelRegion = typeof data.vercelRegion === 'string' ? data.vercelRegion : null;
 
       if (!Number.isFinite(startedAtMs) || !Number.isFinite(serverNowMs)) {
         throw new Error('Marca de tiempo inválida');
       }
-      startCounter(startedAtMs, serverNowMs, vercel, vercelRegion);
+      startCounter(startedAtMs, serverNowMs);
     } catch {
       // Si la API no está disponible (p. ej. apertura directa del HTML sin servidor),
       // mostramos un estado discreto sin romper la página.
       setState(
         'offline',
         'sin conexión',
-        'Horas de vida en Vercel',
+        'Tiempo en línea del servidor',
         'No se pudo consultar el estado del servidor.',
         'Sin conexión'
       );

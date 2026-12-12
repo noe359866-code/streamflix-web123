@@ -4,7 +4,6 @@ import { Readable } from 'node:stream';
 import { JSDOM } from 'jsdom';
 import { readFile } from 'node:fs/promises';
 import { handleKofiGoal, readKofiGoal, APPLY_EVENT_LUA, clearKofiGoalCache } from '../addon/kofi-goal.js';
-import { resolveRequestUrl } from '../addon/http.js';
 
 const env = { KOFI_GOAL_ENABLED: '1', KOFI_VERIFICATION_TOKEN: 'secret-test', UPSTASH_REDIS_REST_URL: 'https://redis.example', UPSTASH_REDIS_REST_TOKEN: 'redis-secret' };
 function store() {
@@ -108,11 +107,10 @@ test('una lectura usa un solo comando (HMGET) y se reutiliza unos 60 s por insta
   clearKofiGoalCache();
 });
 
-test('soporta el cuerpo ya interpretado por Vercel y las rutas reescritas', async () => {
+test('soporta el cuerpo del webhook ya interpretado', async () => {
   const s = store();
-  const req = request('POST'); req.body = { data: JSON.stringify(payment('vercel')) };
+  const req = request('POST'); req.body = { data: JSON.stringify(payment('parsed')) };
   assert.equal((await call('/api/kofi/webhook', req, s.fetcher)).status, 200);
-  assert.equal(resolveRequestUrl({ url: '/api/index?__path=/api/kofi/webhook', headers: {} }).pathname, '/api/kofi/webhook');
 });
 
 test('la interfaz muestra una cifra estimada y la oculta si el servidor falla', async () => {
