@@ -63,6 +63,7 @@
     ['Configurar Magnetar','Configure Magnetar','Configurar Magnetar','Configurer Magnetar'],
     ['Ir a instalar','Go to installation','Ir para instalação','Aller à l’installation'],
     ['Plataforma de destino','Target platform','Plataforma de destino','Plateforme cible'],
+    ['Recomendado','Recommended','Recomendado','Recommandé'],
     ['Addon personalizado','Custom addon','Addon personalizado','Extension personnalisée'],
     ['Enlace del manifiesto','Manifest link','Link do manifesto','Lien du manifeste'],
     ['Importación manual','Manual import','Importação manual','Importation manuelle'],
@@ -143,7 +144,7 @@
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     let node;
     while ((node = walker.nextNode())) {
-      if (node.parentElement.closest('script, style, #region, #summary-region, #summary-quality, #summary-language, #summary-results, #summary-debrid, #language-count, #status, #platform-instructions, #current-platform, #stream-preview-name, #stream-preview-description, #platform-stream-stage, #preview-platform-badge, #stream-style-repo, #stream-style-description, [data-preview-target="selected"]')) continue;
+      if (node.parentElement.closest('script, style, #region, #summary-region, #summary-quality, #summary-language, #summary-results, #summary-debrid, #language-count, #status, #platform-instructions, #platform-continue-label, #current-platform, #stream-preview-name, #stream-preview-description, #platform-stream-stage, #preview-platform-badge, #stream-style-repo, #stream-style-description, [data-preview-target="selected"]')) continue;
       if (!originals.has(node)) originals.set(node, node.textContent);
       const original = originals.get(node);
       node.textContent = original.replace(original.trim(), t(original.trim()));

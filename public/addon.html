@@ -209,41 +209,56 @@
     <section class="platform-gate" id="platform-gate" aria-labelledby="platform-title">
       <h1 id="platform-title">Elige tu <span>plataforma</span></h1>
       <p class="hero-copy">Selecciona la aplicación donde vas a usar Magnetar.</p>
+      <p class="reminder"><svg class="line-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg> Puedes cambiar de plataforma más adelante.</p>
       <fieldset class="platform-options">
         <legend class="sr-only">Plataforma de destino</legend>
-        <label class="choice"><input type="radio" name="platform" value="stremio">
-          <svg aria-hidden="true" viewBox="0 0 64 64" class="app-logo" fill="url(#stremio)" style="color:#6736eb">
-            <defs><linearGradient id="stremio" x2=".55" y2="1"><stop stop-color="#b1aeff"/><stop offset="1" stop-color="#6736eb"/></linearGradient></defs>
-            <rect x="10" y="10" width="44" height="44" rx="6" transform="rotate(45 32 32)"/><path fill="white" d="M26 20 45 32 26 44Z"/>
-          </svg>
-          <span class="choice-copy"><strong>Stremio</strong><small>Instalación directa</small></span></label>
-        <label class="choice"><input type="radio" name="platform" value="aiostreams">
-          <svg aria-hidden="true" viewBox="0 0 64 64" class="app-logo" fill="url(#aiostreams)" style="color:#3284ff">
-            <defs><linearGradient id="aiostreams" x2=".55" y2="1"><stop stop-color="#55f5e0"/><stop offset="1" stop-color="#3284ff"/></linearGradient></defs>
-            <path fill="none" stroke="url(#aiostreams)" stroke-width="8.5" d="M32 32C19 8 5 19 5 32s14 24 27 0 27-13 27 0-14 24-27 0Z"/>
-          </svg>
+        <label class="choice" data-platform="stremio"><input type="radio" name="platform" value="stremio">
+          <span class="app-logo-wrap">
+            <svg aria-hidden="true" viewBox="0 0 64 64" class="app-logo" fill="url(#stremio)" style="color:#6736eb">
+              <defs><linearGradient id="stremio" x2=".55" y2="1"><stop stop-color="#b1aeff"/><stop offset="1" stop-color="#6736eb"/></linearGradient></defs>
+              <rect x="10" y="10" width="44" height="44" rx="6" transform="rotate(45 32 32)"/><path fill="white" d="M26 20 45 32 26 44Z"/>
+            </svg>
+            <span class="platform-tick" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+          </span>
+          <span class="choice-copy"><span class="platform-tag">Recomendado</span><strong>Stremio</strong><small>Instalación directa</small></span></label>
+        <label class="choice" data-platform="aiostreams"><input type="radio" name="platform" value="aiostreams">
+          <span class="app-logo-wrap">
+            <svg aria-hidden="true" viewBox="0 0 64 64" class="app-logo" fill="url(#aiostreams)" style="color:#3284ff">
+              <defs><linearGradient id="aiostreams" x2=".55" y2="1"><stop stop-color="#55f5e0"/><stop offset="1" stop-color="#3284ff"/></linearGradient></defs>
+              <path fill="none" stroke="url(#aiostreams)" stroke-width="8.5" d="M32 32C19 8 5 19 5 32s14 24 27 0 27-13 27 0-14 24-27 0Z"/>
+            </svg>
+            <span class="platform-tick" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+          </span>
           <span class="choice-copy"><strong>AIOStreams</strong><small>Addon personalizado</small></span></label>
-        <label class="choice"><input type="radio" name="platform" value="nuvio">
-          <svg aria-hidden="true" viewBox="0 0 64 64" class="app-logo" fill="url(#nuvio)" style="color:#ff4046">
-            <defs><linearGradient id="nuvio" x2=".55" y2="1"><stop stop-color="#ffb455"/><stop offset="1" stop-color="#ff4046"/></linearGradient></defs>
-            <path d="M9 54V15q0-7 7-7h6l20 25V8h13v41q0 7-7 7h-6L22 31v23Z"/><path opacity=".2" fill="#8d1349" d="m22 31-13-16v39h13ZM42 33l13 16V8H42Z"/>
-          </svg>
+        <label class="choice" data-platform="nuvio"><input type="radio" name="platform" value="nuvio">
+          <span class="app-logo-wrap">
+            <svg aria-hidden="true" viewBox="0 0 64 64" class="app-logo" fill="url(#nuvio)" style="color:#ff4046">
+              <defs><linearGradient id="nuvio" x2=".55" y2="1"><stop stop-color="#ffb455"/><stop offset="1" stop-color="#ff4046"/></linearGradient></defs>
+              <path d="M9 54V15q0-7 7-7h6l20 25V8h13v41q0 7-7 7h-6L22 31v23Z"/><path opacity=".2" fill="#8d1349" d="m22 31-13-16v39h13ZM42 33l13 16V8H42Z"/>
+            </svg>
+            <span class="platform-tick" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+          </span>
           <span class="choice-copy"><strong>Nuvio</strong><small>Enlace del manifiesto</small></span></label>
-        <label class="choice"><input type="radio" name="platform" value="skystream">
-          <svg aria-hidden="true" viewBox="0 0 64 64" class="app-logo" fill="url(#skystream)" style="color:#2965fa">
-            <defs><linearGradient id="skystream" x2=".55" y2="1"><stop stop-color="#80e3ff"/><stop offset="1" stop-color="#2965fa"/></linearGradient></defs>
-            <path d="M16 51a14 14 0 0 1-1-28 18 18 0 0 1 35 3 12.6 12.6 0 0 1-1 25Z"/><path fill="white" d="M27 25 42 34 27 43Z"/>
-          </svg>
+        <label class="choice" data-platform="skystream"><input type="radio" name="platform" value="skystream">
+          <span class="app-logo-wrap">
+            <svg aria-hidden="true" viewBox="0 0 64 64" class="app-logo" fill="url(#skystream)" style="color:#2965fa">
+              <defs><linearGradient id="skystream" x2=".55" y2="1"><stop stop-color="#80e3ff"/><stop offset="1" stop-color="#2965fa"/></linearGradient></defs>
+              <path d="M16 51a14 14 0 0 1-1-28 18 18 0 0 1 35 3 12.6 12.6 0 0 1-1 25Z"/><path fill="white" d="M27 25 42 34 27 43Z"/>
+            </svg>
+            <span class="platform-tick" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+          </span>
           <span class="choice-copy"><strong>SkyStream</strong><small>Importación manual</small></span></label>
-        <label class="choice"><input type="radio" name="platform" value="wuplay">
-          <svg aria-hidden="true" viewBox="0 0 64 64" class="app-logo" fill="url(#wuplay)" style="color:#f32169">
-            <defs><linearGradient id="wuplay" x2=".55" y2="1"><stop stop-color="#ff91d7"/><stop offset="1" stop-color="#f32169"/></linearGradient></defs>
-            <path d="M1 13h13l8 25 7-21h9l7 21 7-25h12L52 51H39l-6-16-6 16H14Z"/>
-          </svg>
+        <label class="choice" data-platform="wuplay"><input type="radio" name="platform" value="wuplay">
+          <span class="app-logo-wrap">
+            <svg aria-hidden="true" viewBox="0 0 64 64" class="app-logo" fill="url(#wuplay)" style="color:#f32169">
+              <defs><linearGradient id="wuplay" x2=".55" y2="1"><stop stop-color="#ff91d7"/><stop offset="1" stop-color="#f32169"/></linearGradient></defs>
+              <path d="M1 13h13l8 25 7-21h9l7 21 7-25h12L52 51H39l-6-16-6 16H14Z"/>
+            </svg>
+            <span class="platform-tick" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+          </span>
           <span class="choice-copy"><strong>WuPlay</strong><small>Importación manual</small></span></label>
       </fieldset>
-      <button class="button" type="button" id="platform-continue" disabled>Continuar <svg class="line-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
-      <p class="reminder"><svg class="line-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg> Puedes cambiar de plataforma más adelante.</p>
+      <button class="button" type="button" id="platform-continue" disabled><span id="platform-continue-label">Continuar</span> <svg class="line-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
     </section>
     <div id="configuration-content" hidden>
     <header class="hero">

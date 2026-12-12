@@ -13,6 +13,7 @@
   const previewContainer = document.querySelector('#signature-preview');
   const previewStage = document.querySelector('#platform-stream-stage');
   const previewBadge = document.querySelector('#preview-platform-badge');
+  const nextLabel = document.querySelector('#platform-continue-label');
   const styleRepoEl = document.querySelector('#stream-style-repo');
   const styleDescEl = document.querySelector('#stream-style-description');
   let platform = '';
@@ -24,6 +25,15 @@
   };
   const message = translations => translations[languageIndex()] || translations[0];
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+  // Etiqueta del botón de continuar: siempre gestionada por JS (fuera del traductor automático).
+  function refreshContinueLabel() {
+    if (!nextLabel) return;
+    const name = names[platform];
+    nextLabel.textContent = name
+      ? message([`Continuar con ${name}`, `Continue with ${name}`, `Continuar com ${name}`, `Continuer avec ${name}`])
+      : message(['Continuar', 'Continue', 'Continuar', 'Continuer']);
+  }
 
   const audioBadgeMap = {
     latino: '🇲🇽 Latino', castellano: '🇪🇸 Castellano', espanol: '🇪🇸 Español', ingles: '🇬🇧 Inglés',
@@ -588,6 +598,7 @@
       next.disabled = false;
       previewMode = 'selected';
       renderStreamPreview(document.querySelector('#stream-style')?.value || 'classic');
+      refreshContinueLabel();
     });
   });
 
@@ -602,6 +613,7 @@
     content.hidden = true;
     jump.hidden = true;
     document.querySelector(`[name="platform"][value="${platform}"]`)?.focus();
+    refreshContinueLabel();
   });
 
   jump.hidden = true;
@@ -619,4 +631,5 @@
     renderStreamPreview(document.querySelector('#stream-style')?.value || 'classic');
   }
   window.addEventListener('config-locale-change', render);
+  window.addEventListener('config-locale-change', refreshContinueLabel);
 })();
