@@ -17,7 +17,6 @@ import { getBotCatalog, getBotDetail, resolveBotStreams, searchBot } from './spi
 import { handleWebTorrentSearch } from './web-torrents.js';
 
 const UPSTREAM = 'https://v3-cinemeta.strem.io';
-const API_MOUNT_PATHS = new Set(['/api/index', '/api/index.js']);
 
 const CATALOG_CACHE_CONTROL = 'public, max-age=60, s-maxage=900, stale-while-revalidate=3600';
 const MANIFEST_CACHE_CONTROL = 'public, max-age=60, s-maxage=300, stale-while-revalidate=900';
@@ -31,8 +30,7 @@ const PROCESS_STARTED_AT_MS = Date.now();
 
 /**
  * Small bounded response cache with in-process request coalescing.
- * The Vercel CDN is the shared cache; this only prevents duplicate work inside
- * a warm function instance and is intentionally not treated as a distributed cache.
+ * Only coalesces requests inside this Node process.
  */
 export function createResponseCache({ maxEntries = 256, maxBytes = 8 * 1024 * 1024 } = {}) {
   if (!Number.isInteger(maxEntries) || maxEntries < 1) {
@@ -125,43 +123,6 @@ function firstHeader(value) {
   return typeof value === 'string' ? value.split(',')[0].trim() : '';
 }
 
-const CATALOG_EXTRA_PART = /^[A-Za-z][A-Za-z0-9_-]{0,39}=[A-Za-z0-9%._~+-]{0,200}$/;
-const SPLIT_CATALOG_PATH = /^\/(?:[A-Za-z0-9_-]{1,512}\/)?catalog\/(?:movie|series)\/[^/?#\\]{1,200}\/[^/?#\\]{1,300}$/;
-
-function readRewrittenPath(url) {
-  const search = url.search;
-  if (search.length <= 1) return null;
-  const parts = search.slice(1).split('&');
-  for (let i = 0; i < parts.length; i++) {
-    const part = parts[i];
-    const eq = part.indexOf('=');
-    const key = eq === -1 ? part : part.slice(0, eq);
-    if (key !== '__path') continue;
-    const value = eq === -1 ? '' : part.slice(eq + 1);
-    let decoded;
-    try { decoded = decodeURIComponent(value); }
-    catch { decoded = url.searchParams.get('__path'); }
-    if (!decoded) return null;
-    // Vercel interpola capturas en la query sin volver a codificar `&`: un extra
-    // Stremio `genre=Drama&skip=20` llega como `__path=.../genre=Drama&skip=20.json`.
-    // Solo se reincorporan pares `clave=valor` estrictamente seguros hasta el `.json`
-    // final; los parámetros de query posteriores siguen siendo query.
-    if (SPLIT_CATALOG_PATH.test(decoded)) {
-      let rebuilt = decoded;
-      const consumed = new Set([i]);
-      for (let j = i + 1; j < Math.min(parts.length, i + 6); j++) {
-        const candidate = parts[j];
-        if (!CATALOG_EXTRA_PART.test(candidate)) break;
-        rebuilt += `&${candidate}`;
-        consumed.add(j);
-        if (/\.json$/i.test(candidate)) return { path: rebuilt, consumed };
-      }
-    }
-    return { path: decoded, consumed: new Set([i]) };
-  }
-  return null;
-}
-
 /**
  * Host público con el que se construyen las URLs absolutas (logo del
  * manifiesto, origen de la petición). Detrás de un proxy que no reescribe
@@ -236,38 +197,11 @@ export function resolveRequestUrl(req) {
   const protocol = configured?.protocol
     || (process.env.NODE_ENV === 'production' || forwardedProtocol === 'https' ? 'https:' : 'http:');
   const rawHost = publicHost(req);
-  let url;
   try {
-    url = new URL(req.url || '/', `${protocol}//${rawHost}`);
+    return new URL(req.url || '/', `${protocol}//${rawHost}`);
   } catch {
-    url = new URL(req.url || '/', `${protocol}//localhost`);
+    return new URL(req.url || '/', `${protocol}//localhost`);
   }
-
-  // En Vercel, las reglas de `rewrites` envían las rutas dinámicas a `/api/index`
-  // pasando la ruta original en `__path`, ya que la plataforma puede entregar la ruta de destino.
-  if (API_MOUNT_PATHS.has(url.pathname)) {
-    const rewrite = readRewrittenPath(url);
-    const rewritten = rewrite?.path;
-    if (rewritten && rewritten.startsWith('/') && !rewritten.startsWith('//') && !/[\\\r\n]/.test(rewritten)) {
-      const safePath = rewritten.replace(/\?/g, '%3F').replace(/#/g, '%23');
-      try {
-        const target = new URL(safePath, url.origin);
-        if (target.origin === url.origin) {
-          // `url.searchParams` itera en el mismo orden que los pares crudos examinados.
-          let index = 0;
-          for (const [key, value] of url.searchParams.entries()) {
-            if (rewrite.consumed.has(index++)) continue;
-            target.searchParams.append(key, value);
-          }
-          return target;
-        }
-      } catch {
-        // Deja `/api/index` sin modificar para responder 404 de forma segura.
-      }
-    }
-  }
-
-  return url;
 }
 
 function clientAbortController(req, res) {
@@ -284,9 +218,8 @@ function clientAbortController(req, res) {
 
 /**
  * Cabecera con la IP real del cliente cuando la plataforma la escribe ella
- * misma y el proceso no es alcanzable directamente: `fly-client-ip` en
- * Fly.io, o la que use cualquier otro host. Se configura con
- * `CLIENT_IP_HEADER=fly-client-ip`; sin ella solo cuenta el socket y
+ * misma y el proceso no es alcanzable directamente. Sin configurar
+ * `CLIENT_IP_HEADER` solo cuenta el socket y
  * `X-Forwarded-For` de proxies de confianza.
  */
 export function inboundClientHeader(req, name) {
@@ -310,8 +243,8 @@ export function inboundClientAddress(req, trustedCidrs = process.env.TRUSTED_PRO
     try { return ipaddr.parseCIDR(value.trim()); } catch { return null; }
   }).filter(Boolean);
   const trusted = address => address && networks.some(([network, bits]) => address.kind() === network.kind() && address.match(network, bits));
-  // Plataformas que escriben la IP del cliente en una cabecera propia
-  // (p. ej. `fly-client-ip`): se acepta solo si está configurada a mano,
+  // Plataformas que escriben la IP del cliente en una cabecera propia:
+  // se acepta solo si está configurada a mano,
   // porque una cabecera arbitraria sí puede suplantarse.
   const platformClient = inboundClientHeader(req);
   if (platformClient) return platformClient;
@@ -846,7 +779,6 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
   }
 
   // Estado público para la web: hora de inicio del proceso y marca de despliegue.
-  // Permite mostrar en la interfaz un contador "en vivo" de horas de vida en Vercel.
   if (url.pathname === '/api/status') {
     const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
     if (method === 'OPTIONS') {
@@ -860,10 +792,7 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       return true;
     }
     const now = Date.now();
-    const vercel = Boolean(process.env.VERCEL);
-    const rawCommit = process.env.VERCEL_GIT_COMMIT_SHA
-      || process.env.SOURCE_COMMIT || process.env.GIT_COMMIT_SHA || process.env.COMMIT_SHA
-      || process.env.RENDER_GIT_COMMIT || process.env.RAILWAY_GIT_COMMIT_SHA
+    const rawCommit = process.env.SOURCE_COMMIT || process.env.GIT_COMMIT_SHA || process.env.COMMIT_SHA
       || process.env.HEROKU_SLUG_COMMIT || process.env.SOURCE_VERSION || '';
     const commit = /^[a-f0-9]{7,40}$/i.test(rawCommit.trim()) ? rawCommit.trim().slice(0, 7) : null;
     const body = JSON.stringify({
@@ -874,9 +803,6 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       now: new Date(now).toISOString(),
       nowMs: now,
       uptimeSeconds: Math.max(0, Math.floor((now - PROCESS_STARTED_AT_MS) / 1000)),
-      vercel,
-      vercelRegion: process.env.VERCEL_REGION || null,
-      vercelEnv: process.env.VERCEL_ENV || null,
       commit
     });
     res.writeHead(200, headers);

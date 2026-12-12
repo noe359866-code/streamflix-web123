@@ -13,14 +13,14 @@
   <meta property="og:locale" content="es_ES" />
   <meta property="og:title" content="Configurar Magnetar" />
   <meta property="og:description" content="Configura idiomas, calidad y diseño de Magnetar y genera tu enlace de instalación para Stremio." />
-  <meta property="og:url" content="https://streamflix-web123.vercel.app/configure" />
-  <meta property="og:image" content="https://streamflix-web123.vercel.app/images/magnetar-og.png" />
+  <meta property="og:url" content="https://7e2a912be9c9-magnetar.baby-beamup.club/configure" />
+  <meta property="og:image" content="https://7e2a912be9c9-magnetar.baby-beamup.club/images/magnetar-og.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Configurar Magnetar" />
   <meta name="twitter:description" content="Configura idiomas, calidad y diseño de Magnetar y genera tu enlace de instalación para Stremio." />
-  <meta name="twitter:image" content="https://streamflix-web123.vercel.app/images/magnetar-og.png" />
+  <meta name="twitter:image" content="https://7e2a912be9c9-magnetar.baby-beamup.club/images/magnetar-og.png" />
   <link rel="icon" type="image/png" href="/images/magnetar-favicon.png">
   <link rel="apple-touch-icon" href="/images/magnetar-apple-touch-icon.png">
   <style>
@@ -54,16 +54,10 @@
     button, select { font: inherit; }
     .page { width: min(100% - 32px, 960px); margin: 0 auto; padding: 30px 0 64px; }
     .topbar { display: flex; align-items: center; gap: 12px; margin-bottom: 36px; }
-    .brand-icon { width: 42px; height: 42px; border-radius: 13px; border: 1px solid #4b4569; object-fit: cover; box-shadow: 0 8px 24px #0005; }
-    .brand-copy { display: grid; gap: 3px; }
-    .brand-name { color: #c9bcff; font-size: 11px; font-weight: 850; letter-spacing: .2em; }
-    .brand-sub { color: var(--subtle); font-size: 11px; letter-spacing: .04em; }
     .hero { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin-bottom: 25px; }
     .eyebrow { margin: 0 0 10px; color: var(--mint); font-size: 11px; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; }
     h1 { max-width: 680px; margin: 0; font-size: clamp(2.2rem, 6vw, 3.8rem); line-height: 1; letter-spacing: -.065em; }
     .hero-copy { max-width: 660px; margin: 13px 0 0; color: var(--muted); font-size: 15px; line-height: 1.65; }
-    .hero-chip { display: inline-flex; align-items: center; gap: 9px; flex: 0 0 auto; padding: 10px 13px; border: 1px solid #303b48; border-radius: 999px; color: #c6d9d3; background: #121a1caa; font-size: 11px; white-space: nowrap; }
-    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 12px #69e0c180; }
     .layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; align-items: start; }
     .panel { min-width: 0; padding: 21px; border: 1px solid var(--border); border-radius: 19px; background: linear-gradient(145deg, rgba(24, 28, 42, .97), rgba(17, 20, 31, .97)); box-shadow: 0 18px 55px #0002; }
     .panel--wide { grid-column: 1 / -1; }
@@ -130,7 +124,6 @@
     .install-url { position: relative; z-index: 1; margin: 14px 0 0; padding: 11px 12px; border: 1px solid #373448; border-radius: 10px; background: #0c0d15a8; color: #cbbcff; font-size: 10px; line-height: 1.55; overflow-wrap: anywhere; }
     .status { position: relative; z-index: 1; min-height: 18px; margin: 9px 0 0; color: var(--danger); font-size: 11px; }
     .legal { position: relative; z-index: 1; margin: 9px 0 0; color: var(--subtle); font-size: 10px; line-height: 1.55; }
-    .footer { display: flex; justify-content: space-between; gap: 15px; margin-top: 20px; color: var(--subtle); font-size: 10px; line-height: 1.5; }
     .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
     @media (max-width: 820px) {
       .language-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -144,7 +137,6 @@
       .panel { padding: 16px; border-radius: 16px; }
       .section-meta { display: none; }
       .hero-copy { font-size: 13px; }
-      .footer { flex-direction: column; }
     }
     @media (max-width: 410px) {
       .choice-grid, .language-grid, .debrid-grid { grid-template-columns: 1fr; }
@@ -158,26 +150,42 @@
   </style>
   <link rel="stylesheet" href="/css/config.css">
   <link rel="stylesheet" href="/css/config-cinema.css">
-  <link rel="stylesheet" href="/css/config-experience.css">
   <link rel="stylesheet" href="/css/support.css">
   <link rel="stylesheet" href="/css/background-music.css">
+  <link rel="stylesheet" href="/css/config-experience.css">
   <!-- Sin analíticas en esta página: la URL /:token/configure puede contener claves debrid
-       del usuario y no debe enviarse a ningún tercero. La SPA principal sí usa Web Analytics. -->
+       del usuario y no debe enviarse a ningún tercero. -->
 </head>
 <body>
   <noscript><p>Activa JavaScript para configurar Magnetar. Enable JavaScript to configure Magnetar.</p></noscript>
   <main class="page">
-    <div class="topbar">
-      <img class="brand-icon" src="/images/magnetar-icon.png" alt="">
-      <div class="brand-copy">
-        <span class="brand-name">MAGNETAR</span>
-        <span class="brand-sub">TU CENTRO DE CONFIGURACIÓN</span>
-      </div>
-      <label class="locale-control"><span aria-hidden="true">◎</span><select id="page-language" aria-label="Idioma de la página"><option value="es">Español</option><option value="en">English</option><option value="pt">Português</option><option value="fr">Français</option></select></label>
-      <a class="top-link" href="#install-title">Ir a instalar <span aria-hidden="true">↗</span></a>
+    <header class="topbar">
+      <a class="wordmark" href="/" aria-label="Magnetar">
+        <svg width="44" height="44" viewBox="0 0 48 48" aria-hidden="true">
+          <defs><linearGradient id="orbit" x2=".8" y2="1"><stop stop-color="#e5d8ff"/><stop offset=".55" stop-color="#ac85ff"/><stop offset="1" stop-color="#7240ff"/></linearGradient></defs>
+          <g transform="rotate(-34 24 24)" fill="url(#orbit)"><path d="M8 23a16 16 0 0 1 32 0Q24 28 8 23M9 30q15 4 30 0a16 16 0 0 1-30 0"/><path d="M8 18C-17 29 65 29 40 18C72 33-24 33 8 18"/></g>
+          <path fill="currentColor" d="m38 1 1.4 4.6L44 7l-4.6 1.4L38 13l-1.4-4.6L32 7l4.6-1.4z"/>
+        </svg>Magnetar
+      </a>
+      <label class="locale-control"><svg class="line-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></svg><select id="page-language" aria-label="Idioma de la página"><option value="es">Español</option><option value="en">English</option><option value="pt">Português</option><option value="fr">Français</option></select><svg class="line-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></label>
+      <details class="tools" name="menu">
+        <summary aria-label="Personaliza el diseño"><svg class="line-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a10 10 0 1 0 0 20c5 0-2-6 4-6 9 0 7-14-4-14Z"/><path stroke-width="3" d="M6.5 12h0M9 7.5h0M14 7h0M18 10.5h0"/></svg></summary>
+        <div class="flyout"><h2>Personaliza el diseño</h2>
+          <fieldset class="theme-options">
+        <legend class="sr-only">Diseño de la página</legend>
+        <label class="theme-choice"><input type="radio" name="page-theme" value="outline" checked><span class="theme-swatch swatch-outline" aria-hidden="true"></span><strong>Outline</strong><small>Oscuro · Estilo TV</small></label>
+        <label class="theme-choice"><input type="radio" name="page-theme" value="cinema"><span class="theme-swatch swatch-cinema" aria-hidden="true"></span><strong>Cinema</strong><small>Negro y rojo · Cinematográfico</small></label>
+        <label class="theme-choice"><input type="radio" name="page-theme" value="ocean"><span class="theme-swatch swatch-ocean" aria-hidden="true"></span><strong>Ocean</strong><small>Azul profundo · Cristal</small></label>
+        <label class="theme-choice"><input type="radio" name="page-theme" value="forest"><span class="theme-swatch swatch-forest" aria-hidden="true"></span><strong>Forest</strong><small>Verde natural · Suave</small></label>
+        <label class="theme-choice"><input type="radio" name="page-theme" value="paper"><span class="theme-swatch swatch-paper" aria-hidden="true"></span><strong>Paper</strong><small>Claro · Estilo editorial</small></label>
+        <label class="theme-choice"><input type="radio" name="page-theme" value="terminal"><span class="theme-swatch swatch-terminal" aria-hidden="true"></span><strong>Terminal</strong><small>Monoespaciado · Compacto</small></label>
+      </fieldset>
+      <p class="section-help">Solo cambia esta página. No modifica el aspecto del addon en otras aplicaciones.</p>
     </div>
-
-    <aside class="support-notice" aria-labelledby="support-notice-title">
+      </details>
+      <details class="tools donate" name="menu">
+        <summary aria-label="Apoyar"><svg class="line-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5a5.5 5.5 0 0 0-8 1 5.5 5.5 0 0 0-8-1q-4 4 0 9l8 7 8-7q4-5 0-9Z"/></svg><span>Apoyar</span></summary>
+        <div class="flyout"><aside class="support-notice" aria-labelledby="support-notice-title">
       <div class="support-notice__copy">
         <p class="support-notice__eyebrow">Un mensaje de la comunidad</p>
         <h2 id="support-notice-title">Ayúdanos a mantener el proyecto en línea</h2>
@@ -188,56 +196,68 @@
           <progress max="5000" value="0" aria-label="Progreso estimado de la meta"></progress>
         </div>
       </div>
-      <a class="support-notice__button" href="https://ko-fi.com/torrentpro" target="_blank" rel="noopener noreferrer">Ver la meta y apoyar <span aria-hidden="true">↗</span></a>
-    </aside>
-
-    <details class="appearance-panel panel">
-      <summary><span>Personaliza el diseño</span><span class="appearance-hint">6 estilos · Vista previa instantánea</span></summary>
-      <fieldset class="theme-options">
-        <legend class="sr-only">Diseño de la página</legend>
-        <label class="theme-choice"><input type="radio" name="page-theme" value="outline" checked><span class="theme-swatch swatch-outline" aria-hidden="true"></span><strong>Outline</strong><small>Oscuro · Estilo TV</small></label>
-        <label class="theme-choice"><input type="radio" name="page-theme" value="cinema"><span class="theme-swatch swatch-cinema" aria-hidden="true"></span><strong>Cinema</strong><small>Negro y rojo · Cinematográfico</small></label>
-        <label class="theme-choice"><input type="radio" name="page-theme" value="ocean"><span class="theme-swatch swatch-ocean" aria-hidden="true"></span><strong>Ocean</strong><small>Azul profundo · Cristal</small></label>
-        <label class="theme-choice"><input type="radio" name="page-theme" value="forest"><span class="theme-swatch swatch-forest" aria-hidden="true"></span><strong>Forest</strong><small>Verde natural · Suave</small></label>
-        <label class="theme-choice"><input type="radio" name="page-theme" value="paper"><span class="theme-swatch swatch-paper" aria-hidden="true"></span><strong>Paper</strong><small>Claro · Estilo editorial</small></label>
-        <label class="theme-choice"><input type="radio" name="page-theme" value="terminal"><span class="theme-swatch swatch-terminal" aria-hidden="true"></span><strong>Terminal</strong><small>Monoespaciado · Compacto</small></label>
-      </fieldset>
-      <p class="section-help">Solo cambia esta página. No modifica el aspecto del addon en otras aplicaciones.</p>
-    </details>
-    <section class="platform-gate panel" id="platform-gate" aria-labelledby="platform-title">
-      <div class="setup-emblem" aria-hidden="true"><svg viewBox="0 0 80 64" fill="none"><rect x="5" y="5" width="70" height="44" rx="9" stroke="currentColor" stroke-width="2"/><path d="m34 18 17 10-17 10V18Z" fill="currentColor"/><path d="M29 58h22M40 49v9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
-      <p class="eyebrow">EMPIEZA AQUÍ</p>
-      <h1 id="platform-title">¿Dónde vas a usar Magnetar?</h1>
-      <p class="hero-copy">Elige tu aplicación para ver las instrucciones de instalación. Puedes cambiarla después.</p>
+      <a class="coffee-button" href="https://ko-fi.com/torrentpro" target="_blank" rel="noopener noreferrer">Invítame un café <span aria-hidden="true">↗</span></a>
+    </aside></div>
+      </details>
+      <a class="top-link" href="#install-section" hidden>Ir a instalar <span aria-hidden="true">↗</span></a>
+    </header>
+      <ol class="journey">
+        <li aria-current="step"><b>1</b>Plataforma</li>
+        <li><b>2</b>Ajustes</li>
+        <li><b>3</b>Instalación</li>
+      </ol>
+    <section class="platform-gate" id="platform-gate" aria-labelledby="platform-title">
+      <h1 id="platform-title">Elige tu <span>plataforma</span></h1>
+      <p class="hero-copy">Selecciona la aplicación donde vas a usar Magnetar.</p>
       <fieldset class="platform-options">
         <legend class="sr-only">Plataforma de destino</legend>
-        <label class="choice"><input type="radio" name="platform" value="aiostreams"><span class="choice-copy"><strong>AIOStreams</strong><small>Addon personalizado</small></span></label>
-        <label class="choice"><input type="radio" name="platform" value="nuvio"><span class="choice-copy"><strong>Nuvio</strong><small>Enlace del manifiesto</small></span></label>
-        <label class="choice"><input type="radio" name="platform" value="skystream"><span class="choice-copy"><strong>SkyStream</strong><small>Importación manual</small></span></label>
-        <label class="choice"><input type="radio" name="platform" value="wuplay"><span class="choice-copy"><strong>WuPlay</strong><small>Importación manual</small></span></label>
-        <label class="choice"><input type="radio" name="platform" value="stremio"><span class="choice-copy"><strong>Stremio</strong><small>Instalación directa</small></span></label>
+        <label class="choice"><input type="radio" name="platform" value="stremio">
+          <svg aria-hidden="true" viewBox="0 0 64 64" class="app-logo" fill="url(#stremio)" style="color:#6736eb">
+            <defs><linearGradient id="stremio" x2=".55" y2="1"><stop stop-color="#b1aeff"/><stop offset="1" stop-color="#6736eb"/></linearGradient></defs>
+            <rect x="10" y="10" width="44" height="44" rx="6" transform="rotate(45 32 32)"/><path fill="white" d="M26 20 45 32 26 44Z"/>
+          </svg>
+          <span class="choice-copy"><strong>Stremio</strong><small>Instalación directa</small></span></label>
+        <label class="choice"><input type="radio" name="platform" value="aiostreams">
+          <svg aria-hidden="true" viewBox="0 0 64 64" class="app-logo" fill="url(#aiostreams)" style="color:#3284ff">
+            <defs><linearGradient id="aiostreams" x2=".55" y2="1"><stop stop-color="#55f5e0"/><stop offset="1" stop-color="#3284ff"/></linearGradient></defs>
+            <path fill="none" stroke="url(#aiostreams)" stroke-width="8.5" d="M32 32C19 8 5 19 5 32s14 24 27 0 27-13 27 0-14 24-27 0Z"/>
+          </svg>
+          <span class="choice-copy"><strong>AIOStreams</strong><small>Addon personalizado</small></span></label>
+        <label class="choice"><input type="radio" name="platform" value="nuvio">
+          <svg aria-hidden="true" viewBox="0 0 64 64" class="app-logo" fill="url(#nuvio)" style="color:#ff4046">
+            <defs><linearGradient id="nuvio" x2=".55" y2="1"><stop stop-color="#ffb455"/><stop offset="1" stop-color="#ff4046"/></linearGradient></defs>
+            <path d="M9 54V15q0-7 7-7h6l20 25V8h13v41q0 7-7 7h-6L22 31v23Z"/><path opacity=".2" fill="#8d1349" d="m22 31-13-16v39h13ZM42 33l13 16V8H42Z"/>
+          </svg>
+          <span class="choice-copy"><strong>Nuvio</strong><small>Enlace del manifiesto</small></span></label>
+        <label class="choice"><input type="radio" name="platform" value="skystream">
+          <svg aria-hidden="true" viewBox="0 0 64 64" class="app-logo" fill="url(#skystream)" style="color:#2965fa">
+            <defs><linearGradient id="skystream" x2=".55" y2="1"><stop stop-color="#80e3ff"/><stop offset="1" stop-color="#2965fa"/></linearGradient></defs>
+            <path d="M16 51a14 14 0 0 1-1-28 18 18 0 0 1 35 3 12.6 12.6 0 0 1-1 25Z"/><path fill="white" d="M27 25 42 34 27 43Z"/>
+          </svg>
+          <span class="choice-copy"><strong>SkyStream</strong><small>Importación manual</small></span></label>
+        <label class="choice"><input type="radio" name="platform" value="wuplay">
+          <svg aria-hidden="true" viewBox="0 0 64 64" class="app-logo" fill="url(#wuplay)" style="color:#f32169">
+            <defs><linearGradient id="wuplay" x2=".55" y2="1"><stop stop-color="#ff91d7"/><stop offset="1" stop-color="#f32169"/></linearGradient></defs>
+            <path d="M1 13h13l8 25 7-21h9l7 21 7-25h12L52 51H39l-6-16-6 16H14Z"/>
+          </svg>
+          <span class="choice-copy"><strong>WuPlay</strong><small>Importación manual</small></span></label>
       </fieldset>
-      <p class="section-help">La selección adapta las instrucciones; no añade funciones que tu aplicación no admita.</p>
-      <p class="section-help">Privacidad: al reproducir torrents P2P, otros participantes y rastreadores pueden ver tu dirección IP. Los servicios externos reciben tu conexión y pueden registrar actividad. Usa solo contenido que tengas derecho a reproducir.</p>
-      <button class="button" type="button" id="platform-continue" disabled>Continuar a los ajustes</button>
+      <button class="button" type="button" id="platform-continue" disabled>Continuar <svg class="line-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+      <p class="reminder"><svg class="line-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg> Puedes cambiar de plataforma más adelante.</p>
     </section>
     <div id="configuration-content" hidden>
-    <div class="platform-current"><span id="current-platform"></span><button type="button" class="top-link" id="change-platform">Cambiar plataforma</button></div>
     <header class="hero">
-      <div>
-        <p class="eyebrow">Magnetar · Personalización</p>
-        <h1>Menos ruido.<br><span>Más a tu gusto.</span></h1>
-        <p class="hero-copy">Tu idioma. Tu calidad. Tus reglas. Ajusta Magnetar una vez y lleva tus preferencias a tu aplicación con un solo enlace.</p>
+      <div><h1>Configurar Magnetar</h1>
+        <p class="hero-copy">Tu enlace se actualiza automáticamente</p>
       </div>
-      <div class="hero-chip"><span class="status-dot" aria-hidden="true"></span> Búsqueda automática en todas las fuentes</div>
+      <div class="platform-current"><span id="current-platform"></span><button type="button" class="top-link" id="change-platform">Cambiar plataforma</button></div>
     </header>
-
     <nav class="config-navigation" aria-label="Secciones de configuración">
-      <a href="#region-section"><span aria-hidden="true">01</span> Preferencias</a>
-      <a href="#language-section"><span aria-hidden="true">02</span> Audio</a>
-      <a href="#style-section"><span aria-hidden="true">03</span> Estilo</a>
-      <a href="#debrid-section"><span aria-hidden="true">☁</span> Debrid</a>
-      <a href="#install-section"><span aria-hidden="true">04</span> Instalar</a>
+      <a href="#region-section"><svg aria-hidden="true" class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><path d="M3 7h3m4 0h11M3 17h11m4 0h3M6 5h4v4H6zM14 15h4v4h-4z"/></svg> Preferencias</a>
+      <a href="#language-section"><svg aria-hidden="true" class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><path d="M3 14v-3a9 9 0 0 1 18 0v3M3 14h4v7H5a2 2 0 0 1-2-2zM21 14h-4v7h2a2 2 0 0 0 2-2z"/></svg> Audio</a>
+      <a href="#style-section"><svg aria-hidden="true" class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg> Estilo</a>
+      <a href="#debrid-section"><svg aria-hidden="true" class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><path d="M6 19a5 5 0 0 1 0-10 7 7 0 0 1 14 2 4.2 4.2 0 0 1-1 8Z"/></svg> Debrid</a>
+      <a href="#install-section"><svg aria-hidden="true" class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><path d="M12 2v13m-5-5 5 5 5-5M3 15v6h18v-6"/></svg> Instalar</a>
     </nav>
     <form id="config" novalidate>
       <div class="layout">
@@ -524,12 +544,13 @@
     </form>
     <div class="mobile-install-bar"><div><strong>Magnetar</strong><span>Tu enlace se actualiza automáticamente</span></div><a class="button" href="#install-section">Revisar e instalar <span aria-hidden="true">↗</span></a></div>
     </div>
-    <aside class="coffee-support" aria-labelledby="coffee-title">
-      <span class="coffee-icon" aria-hidden="true">☕</span>
-      <div class="coffee-copy"><h2 id="coffee-title">¿Te gusta Magnetar?</h2><p>Si quieres apoyar la compra del VPS, puedes invitarme un café. Es totalmente opcional.</p></div>
-      <a class="coffee-button" href="https://ko-fi.com/torrentpro" target="_blank" rel="noopener noreferrer"><span>Invítame un café</span><span aria-hidden="true">↗</span></a>
-    </aside>
-    <footer class="footer"><span>MAGNETAR</span><span>Las fuentes externas pueden cambiar o dejar de responder.</span></footer>
+    <footer class="dock">
+      <div id="soundtrack"></div>
+      <details class="tools privacy" name="menu">
+        <summary><svg class="line-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5Z M9 12l2 2 4-5"/></svg> Privacidad y uso</summary>
+        <div class="flyout">Privacidad: al reproducir torrents P2P, otros participantes y rastreadores pueden ver tu dirección IP. Los servicios externos reciben tu conexión y pueden registrar actividad. Usa solo contenido que tengas derecho a reproducir.</div>
+      </details>
+    </footer>
   </main>
 
   <script src="/js/config-theme.js"></script>

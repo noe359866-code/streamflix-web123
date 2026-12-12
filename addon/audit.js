@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 /*
  * Auditoría externa: una línea JSON por evento en stdout/stderr del proceso.
- * La plataforma (Vercel, un colector de logs, etc.) puede reenviarlas a un
+ * La plataforma puede reenviarlas a un
  * sistema externo; aquí no se hace ninguna llamada de red.
  *
  * Privacidad: nunca se registran IPs en claro, tokens de configuración,

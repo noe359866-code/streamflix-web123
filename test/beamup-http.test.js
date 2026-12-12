@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { handleApiRequest, resolveRequestUrl } from '../addon/http.js';
 import { setRuntimeFetch } from '../addon/compat.js';
-import vercelHandler from '../api/index.js';
+import { handleRequest } from '../server.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -32,149 +32,13 @@ function createMockRes() {
   };
 }
 
-function sourceToRegex(source) {
-  let pattern = '';
-  let depth = 0;
-  for (let i = 0; i < source.length; i++) {
-    const ch = source[i];
-    if (ch === '\\' && i + 1 < source.length) {
-      pattern += ch + source[++i];
-      continue;
-    }
-    if (ch === '(') depth++;
-    else if (ch === ')' && depth > 0) depth--;
-    pattern += ch === '.' && depth === 0 ? '\\.' : ch;
-  }
-  return new RegExp(`^${pattern}$`);
-}
-
-async function simulateVercelRoute(rewrites, rawPath) {
-  const [pathname, rawQuery = ''] = rawPath.split('?');
-  const candidate = pathname === '/' ? '/index.html' : pathname;
-  const resolved = path.resolve(PUBLIC_DIR, `.${candidate}`);
-  if (resolved.startsWith(PUBLIC_DIR + path.sep)) {
-    try {
-      const info = await stat(resolved);
-      if (info.isFile()) return { kind: 'static', file: path.relative(PUBLIC_DIR, resolved) };
-    } catch { /* Continúa a rewrites como hace handle: filesystem en Vercel. */ }
-  }
-  if (pathname === '/api/index' || pathname === '/api/index.js') {
-    return { kind: 'function', url: rawPath };
-  }
-  for (const rule of rewrites) {
-    const match = pathname.match(sourceToRegex(rule.source));
-    if (!match) continue;
-    const dest = rule.destination.replace(/\$(\d+)/g, (_, idx) => match[Number(idx)] ?? '');
-    if (dest.startsWith('/api/index')) {
-      const sep = dest.includes('?') ? '&' : '?';
-      return { kind: 'function', url: rawQuery ? `${dest}${sep}${rawQuery}` : dest };
-    }
-    return { kind: 'static', file: dest.replace(/^\//, '') };
-  }
-  return { kind: 'not_found' };
-}
-
-test('vercel.json configura CDN estático en public/ y función única api/index.js compatible con Fluid compute', async () => {
-  const config = JSON.parse(await readFile(path.join(ROOT, 'vercel.json'), 'utf8'));
-  assert.equal(config.framework, null);
-  assert.equal(config.buildCommand, '');
-  assert.equal(config.outputDirectory, 'public');
-  assert.equal(config.functions['api/index.js']?.maxDuration, 60);
-  // Fluid compute rechaza `memory` dentro de `functions` en vercel.json.
-  assert.equal('memory' in config.functions['api/index.js'], false);
-  const globalHeaders = Object.fromEntries(config.headers[0].headers.map(h => [h.key, h.value]));
-  assert.equal(globalHeaders['X-Frame-Options'], 'DENY');
-  assert.match(globalHeaders['Content-Security-Policy'], /frame-ancestors 'none'/);
-
-  const token = Buffer.from(JSON.stringify({ qualities: ['1080p'], languages: ['latino'], limit: 10 })).toString('base64url');
-  const checks = [
-    ['/', 'static', 'index.html'],
-    ['/index.html', 'static', 'index.html'],
-    ['/addon.html', 'static', 'addon.html'],
-    ['/js/vercel-status.js', 'static', 'js/vercel-status.js'],
-    ['/css/support.css', 'static', 'css/support.css'],
-    ['/images/magnetar-icon.png', 'static', 'images/magnetar-icon.png'],
-    ['/configure', 'static', 'addon.html'],
-    ['/configure/', 'static', 'addon.html'],
-    [`/${token}/configure`, 'static', 'addon.html'],
-    [`/${token}/configure/`, 'static', 'addon.html'],
-    ['/health', 'function', '/api/index?__path=/health'],
-    ['/manifest.json', 'function', '/api/index?__path=/manifest.json'],
-    [`/${token}/manifest.json`, 'function', `/api/index?__path=/${token}/manifest.json`],
-    ['/catalog/movie/cm_top.json?skip=20&genre=Drama', 'function', '/api/index?__path=/catalog/movie/cm_top.json&skip=20&genre=Drama'],
-    ['/catalog/movie/cm_top/skip=20.json', 'function', '/api/index?__path=/catalog/movie/cm_top/skip=20.json'],
-    ['/catalog/movie/cm_top/genre=Drama&skip=20.json', 'function', '/api/index?__path=/catalog/movie/cm_top/genre=Drama&skip=20.json'],
-    ['/catalog/movie/cm_top/search=Duna%20Parte&skip=0.json', 'function', '/api/index?__path=/catalog/movie/cm_top/search=Duna%20Parte&skip=0.json'],
-    [`/${token}/catalog/series/watch_series_8/skip=40.json`, 'function', `/api/index?__path=/${token}/catalog/series/watch_series_8/skip=40.json`],
-    [`/${token}/catalog/movie/cm_top/genre=Drama&skip=20.json`, 'function', `/api/index?__path=/${token}/catalog/movie/cm_top/genre=Drama&skip=20.json`],
-    ['/stream/movie/tt0111161.json', 'function', '/api/index?__path=/stream/movie/tt0111161.json'],
-    ['/stream/series/tt0903747%3A1%3A2.json', 'function', '/api/index?__path=/stream/series/tt0903747%3A1%3A2.json'],
-    [`/${token}/stream/series/tt0903747:1:2.json`, 'function', `/api/index?__path=/${token}/stream/series/tt0903747:1:2.json`],
-    ['/api/platforms?region=MX', 'function', '/api/index?__path=/api/platforms&region=MX'],
-    ['/api/platforms/movie/8?region=NI&skip=20', 'function', '/api/index?__path=/api/platforms/movie/8&region=NI&skip=20'],
-    ['/api/cinemeta/catalog/movie/top.json', 'function', '/api/index?__path=/api/cinemeta/catalog/movie/top.json'],
-    ['/api/torrent-search?imdb=tt0133093&tmdb=603', 'function', '/api/index?__path=/api/torrent-search&imdb=tt0133093&tmdb=603'],
-    ['/api/torrent-search/titles?q=Matrix&type=movie', 'function', '/api/index?__path=/api/torrent-search/titles&q=Matrix&type=movie'],
-    ['/api/status', 'function', '/api/index?__path=/api/status'],
-    ['/ruta/desconocida', 'static', 'index.html'],
-    ['/api/no-existe', 'not_found', undefined]
-  ];
-
-  for (const [input, kind, expected] of checks) {
-    const routed = await simulateVercelRoute(config.rewrites, input);
-    assert.equal(routed.kind, kind, `ruta ${input}`);
-    if (kind === 'static') assert.equal(routed.file, expected, `archivo ${input}`);
-    if (kind === 'function') assert.equal(routed.url, expected, `destino ${input}`);
-  }
-});
-
-test('la SPA usa Web Analytics estático; /configure no, porque su URL puede llevar claves debrid', async () => {
-  const index = await readFile(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
-  assert.match(index, /<script src="\/js\/analytics-init\.js"><\/script>/);
-  assert.match(await readFile(path.join(PUBLIC_DIR, 'js/analytics-init.js'), 'utf8'), /window\.va = window\.va \|\| function/);
-  assert.match(index, /<script defer src="\/_vercel\/insights\/script\.js"><\/script>/);
-  assert.doesNotMatch(index, /@vercel\/analytics\/next|<unique-path>/);
-
+test('el configurador protege los enlaces de instalación y no carga scripts externos', async () => {
   const addon = await readFile(path.join(PUBLIC_DIR, 'addon.html'), 'utf8');
-  assert.doesNotMatch(addon, /analytics-init|_vercel\/insights/);
+  assert.doesNotMatch(addon, /<script[^>]+src="(?:https?:)?\/\//i);
   assert.match(addon, /<meta name="referrer" content="no-referrer">/);
 });
 
-test('resolveRequestUrl reconstruye rutas reescritas por Vercel, preserva query/caracteres y bloquea spoofing', () => {
-  const rewritten = resolveRequestUrl({
-    url: '/api/index?__path=%2Fcatalog%2Fmovie%2Fcm_top%2Fskip%3D20.json&genre=Action',
-    headers: { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'magnetar.vercel.app', host: 'internal.local' }
-  });
-  assert.equal(rewritten.origin, 'https://magnetar.vercel.app');
-  assert.equal(rewritten.pathname, '/catalog/movie/cm_top/skip=20.json');
-  assert.equal(rewritten.searchParams.get('genre'), 'Action');
-  assert.equal(rewritten.searchParams.get('__path'), null);
-
-  // Preserva '+' literal, '#' y '?' en rutas de búsqueda proxyficadas.
-  const special = resolveRequestUrl({
-    url: '/api/index?__path=%2Fapi%2Fcinemeta%2Fcatalog%2Fsearch%2Fmovie%2Fc+plus%231%3F.json',
-    headers: { host: 'magnetar.vercel.app' }
-  });
-  assert.equal(special.pathname, '/api/cinemeta/catalog/search/movie/c+plus%231%3F.json');
-
-  // Si Vercel entrega la ruta original en req.url, no usa __path (evita spoofing).
-  const direct = resolveRequestUrl({
-    url: '/manifest.json?__path=/health',
-    headers: { 'x-forwarded-proto': 'https', host: 'magnetar.vercel.app' }
-  });
-  assert.equal(direct.pathname, '/manifest.json');
-
-  // Rechaza redirecciones relativas de esquema o backslashes en __path.
-  for (const bad of ['//evil.example/health', '/health\\foo', 'https://evil.example/health']) {
-    const result = resolveRequestUrl({
-      url: `/api/index?__path=${encodeURIComponent(bad)}`,
-      headers: { host: 'magnetar.vercel.app' }
-    });
-    assert.equal(result.pathname, '/api/index', `debió rechazar ${bad}`);
-  }
-});
-
-test('api/index.js atiende health, manifest, catalog, stream y proxy Cinemeta vía rewrite de Vercel sin red real', async t => {
+test('Beamup atiende health, manifest, catalog, stream y proxy Cinemeta sin red real', async t => {
   const token = Buffer.from(JSON.stringify({ qualities: ['1080p'], languages: ['latino'], limit: 5, region: 'NI' })).toString('base64url');
   const { clearNuvioCatalogCache } = await import('../addon/nuvio-catalogs.js');
   const { clearCatalogCache } = await import('../addon/catalog.js');
@@ -189,53 +53,47 @@ test('api/index.js atiende health, manifest, catalog, stream y proxy Cinemeta v�
   });
   t.after(() => { restoreRuntimeFetch(); clearNuvioCatalogCache(); clearCatalogCache(); });
 
-  // Extras Stremio con `&` que Vercel interpola sin recodificar en la query de destino.
+  // Extras Stremio con `&` permanecen en la ruta.
   const splitExtra = resolveRequestUrl({
-    url: '/api/index?__path=/catalog/movie/cm_top/genre=Drama&skip=20.json',
-    headers: { host: 'app.vercel.app' }
+    url: '/catalog/movie/cm_top/genre=Drama&skip=20.json',
+    headers: { host: 'app.baby-beamup.club' }
   });
   assert.equal(splitExtra.pathname, '/catalog/movie/cm_top/genre=Drama&skip=20.json');
   assert.equal(splitExtra.search, '');
   const splitRes = createMockRes();
-  await vercelHandler({ method: 'GET', url: '/api/index?__path=/catalog/movie/cm_top/genre=Drama&skip=20.json', headers: { host: 'app.vercel.app' } }, splitRes);
+  await handleRequest({ method: 'GET', url: '/catalog/movie/cm_top/genre=Drama&skip=20.json', headers: { host: 'app.baby-beamup.club' } }, splitRes);
   assert.equal(splitRes.status, 200);
   assert.equal(splitRes.json().metas[0].id, 'tt1000020');
   assert.ok(upstreams.some(u => u.hostname === 'v3-cinemeta.strem.io' && /\/catalog\/movie\/top\/genre=Drama\.json$/.test(decodeURIComponent(u.pathname))), upstreams.map(u => u.pathname).join(', '));
 
   // GET y HEAD /health
   const healthRes = createMockRes();
-  await vercelHandler({ method: 'GET', url: '/api/index?__path=%2Fhealth', headers: { host: 'app.vercel.app' } }, healthRes);
+  await handleRequest({ method: 'GET', url: '/health', headers: { host: 'app.baby-beamup.club' } }, healthRes);
   assert.equal(healthRes.status, 200);
   assert.equal(healthRes.json().ok, true);
   assert.equal(healthRes.json().service, 'magnetar');
 
   const healthHead = createMockRes();
-  await vercelHandler({ method: 'HEAD', url: '/api/index?__path=%2Fhealth', headers: { host: 'app.vercel.app' } }, healthHead);
+  await handleRequest({ method: 'HEAD', url: '/health', headers: { host: 'app.baby-beamup.club' } }, healthHead);
   assert.equal(healthHead.status, 200);
   assert.equal(healthHead.body, undefined);
 
-  // Acceso directo a /api/index sin __path responde 404 JSON.
-  const bareRes = createMockRes();
-  await vercelHandler({ method: 'GET', url: '/api/index', headers: { host: 'app.vercel.app' } }, bareRes);
-  assert.equal(bareRes.status, 404);
-  assert.deepEqual(bareRes.json(), { error: 'Not found' });
-
   // Manifest con x-forwarded-proto y x-forwarded-host.
   const manifestRes = createMockRes();
-  await vercelHandler({
+  await handleRequest({
     method: 'GET',
-    url: `/api/index?__path=${encodeURIComponent(`/${token}/manifest.json`)}`,
-    headers: { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'mi-magnetar.vercel.app', host: 'internal' }
+    url: `/${token}/manifest.json`,
+    headers: { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'mi-magnetar.baby-beamup.club', host: 'internal' }
   }, manifestRes);
   assert.equal(manifestRes.status, 200);
   assert.equal(manifestRes.headers['cache-control'], 'no-store'); // sin credenciales TMDb no se cachea el manifiesto incompleto
   assert.equal(manifestRes.headers['access-control-allow-origin'], '*');
-  assert.equal(manifestRes.json().logo, 'https://mi-magnetar.vercel.app/images/magnetar-icon.png');
+  assert.equal(manifestRes.json().logo, 'https://mi-magnetar.baby-beamup.club/images/magnetar-icon.png');
   assert.equal(manifestRes.json().behaviorHints.configurationRequired, false);
 
   // Token inválido responde 400 sin caché.
   const invalidRes = createMockRes();
-  await vercelHandler({ method: 'GET', url: '/api/index?__path=%2Finvalid%2Fmanifest.json', headers: { host: 'app.vercel.app' } }, invalidRes);
+  await handleRequest({ method: 'GET', url: '/invalid/manifest.json', headers: { host: 'app.baby-beamup.club' } }, invalidRes);
   assert.equal(invalidRes.status, 400);
   assert.equal(invalidRes.headers['cache-control'], 'no-store');
 
@@ -248,8 +106,8 @@ test('api/index.js atiende health, manifest, catalog, stream y proxy Cinemeta v�
   const proxyRes = createMockRes();
   const handled = await handleApiRequest({
     method: 'GET',
-    url: '/api/index?__path=%2Fapi%2Fcinemeta%2Fcatalog%2Fsearch%2Fmovie%2Fel%2520padrino.json',
-    headers: { host: 'app.vercel.app' }
+    url: '/api/cinemeta/catalog/search/movie/el%20padrino.json',
+    headers: { host: 'app.baby-beamup.club' }
   }, proxyRes, mockFetcher);
   assert.equal(handled, true);
   assert.equal(proxyRes.status, 200);
@@ -260,8 +118,8 @@ test('api/index.js atiende health, manifest, catalog, stream y proxy Cinemeta v�
     const badRes = createMockRes();
     await handleApiRequest({
       method: 'GET',
-      url: `/api/index?__path=${encodeURIComponent(badPath)}`,
-      headers: { host: 'app.vercel.app' }
+      url: badPath,
+      headers: { host: 'app.baby-beamup.club' }
     }, badRes, mockFetcher);
     assert.equal(badRes.status, 400, `debió bloquear ${badPath}`);
   }
@@ -274,8 +132,8 @@ test('api/index.js atiende health, manifest, catalog, stream y proxy Cinemeta v�
     const streamRes = createMockRes();
     await handleApiRequest({
       method: 'GET',
-      url: `/api/index?__path=${encodeURIComponent(`/${token}/stream/series/tt0903747%3A1%3A2.json`)}`,
-      headers: { host: 'app.vercel.app' }
+      url: `/${token}/stream/series/tt0903747%3A1%3A2.json`,
+      headers: { host: 'app.baby-beamup.club' }
     }, streamRes, async (url) => {
       streamCalls.push(String(url));
       return { ok: false, status: 404, json: async () => ({}), text: async () => '' };
@@ -304,7 +162,7 @@ test('coalesces 5,000 identical stream requests into one upstream lookup per war
       await handleApiRequest({
         method: 'GET',
         url: '/stream/movie/tt7654321.json',
-        headers: { host: 'scale-test.vercel.app' }
+        headers: { host: 'scale-test.baby-beamup.club' }
       }, res);
       return res;
     }));
@@ -337,7 +195,7 @@ test('HEAD requests for addon, catalog, and manifest avoid upstream lookups', as
       '/manifest.json'
     ]) {
       const res = createMockRes();
-      await handleApiRequest({ method: 'HEAD', url: path, headers: { host: 'head-test.vercel.app' } }, res, fetcher);
+      await handleApiRequest({ method: 'HEAD', url: path, headers: { host: 'head-test.baby-beamup.club' } }, res, fetcher);
       assert.equal(res.status, 200, path);
       assert.equal(res.body, undefined, path);
       assert.equal(res.headers['cache-control'], 'no-store', path);
@@ -368,7 +226,7 @@ test('shares Cinemeta metadata lookups across different addon configurations', a
       await handleApiRequest({
         method: 'GET',
         url: `/${token}/stream/movie/tt9876543.json`,
-        headers: { host: 'cache-test.vercel.app' }
+        headers: { host: 'cache-test.baby-beamup.club' }
       }, res);
       return res;
     }));
@@ -417,7 +275,7 @@ test('web platform API conserva compatibilidad y el manifest del addon usa catá
   };
   const request = async url => { const res = createMockRes(); await handleApiRequest({ method: 'GET', url, headers: { host: 'example.test' } }, res, fetcher); return res; };
   try {
-    let res = await request('/api/index?__path=/api/platforms&region=MX');
+    let res = await request('/api/platforms?region=MX');
     assert.equal(res.status, 503);
     assert.equal(res.headers['cache-control'], 'no-store');
     assert.ok(!res.body.includes('server-secret'));
@@ -426,10 +284,10 @@ test('web platform API conserva compatibilidad y el manifest del addon usa catá
     assert.equal(res.headers['cache-control'], 'no-store');
     assert.equal(res.json().catalogs.some(c => c.id.startsWith('watch_')), false);
     fail = false;
-    res = await request('/api/index?__path=/api/platforms&region=MX');
+    res = await request('/api/platforms?region=MX');
     assert.equal(res.status, 200);
     assert.ok(res.json().catalogs.some(c => c.id === 'watch_movie_8'));
-    res = await request('/api/index?__path=/api/platforms/movie/8&region=MX&skip=0');
+    res = await request('/api/platforms/movie/8?region=MX&skip=0');
     assert.equal(res.json().metas[0].id, 'tt1234567');
     assert.ok(calls.some(u => u.pathname.includes('/discover/movie') && u.searchParams.get('watch_region') === 'MX'));
     res = await request('/manifest.json');
@@ -483,8 +341,8 @@ test('Stremio recibe páginas de 100 títulos y skip=100 y 200 sin saltos inclus
   try {
     clearPlatformCache();
     const first = await req(`/${token}/catalog/movie/watch_movie_8.json`);
-    clearPlatformCache(); // Vercel puede iniciar otra instancia al solicitar la siguiente página.
-    const second = await req(`/api/index?__path=/${token}/catalog/movie/watch_movie_8/skip=100.json`);
+    clearPlatformCache(); // Simula un reinicio entre páginas.
+    const second = await req(`/${token}/catalog/movie/watch_movie_8/skip=100.json`);
     clearPlatformCache();
     const third = await req(`/${token}/catalog/movie/watch_movie_8/skip=200.json`);
     const expected = Array.from({ length: 260 }, (_, i) => i + 1).filter(i => i % 10 !== 0).map(i => `tt${String(i).padStart(7, '0')}`);
@@ -501,10 +359,9 @@ test('Stremio recibe páginas de 100 títulos y skip=100 y 200 sin saltos inclus
   }
 });
 
-test('extras de género y skip atraviesan rewrites de Vercel y llegan a CinemaMeta', async () => {
+test('extras de género y skip llegan a CinemaMeta', async () => {
   const { clearCatalogCache } = await import('../addon/catalog.js');
   clearCatalogCache();
-  const config = JSON.parse(await readFile(path.join(ROOT, 'vercel.json'), 'utf8'));
   const token = Buffer.from(JSON.stringify({ limit: 5, region: 'NI' })).toString('base64url');
   const calls = [];
   const fetcher = async input => {
@@ -517,10 +374,8 @@ test('extras de género y skip atraviesan rewrites de Vercel y llegan a CinemaMe
     ['/catalog/series/cm_top/genre=Comedy.json', 'genre=Comedy']
   ];
   for (const [input, upstreamExtras] of cases) {
-    const route = await simulateVercelRoute(config.rewrites, input);
-    assert.equal(route.kind, 'function', input);
     const res = createMockRes();
-    await handleApiRequest({ method: 'GET', url: route.url, headers: { host: 'app.test' } }, res, fetcher);
+    await handleApiRequest({ method: 'GET', url: input, headers: { host: 'app.test' } }, res, fetcher);
     assert.equal(res.status, 200);
     assert.equal(res.json().metas.length, 100);
     assert.ok(calls.at(-1).endsWith(`/${upstreamExtras}.json`), calls.at(-1));
@@ -540,4 +395,15 @@ test('el manifiesto de Beamup usa un dominio público aunque el proxy entregue e
     assert.equal(res.status, 200);
     assert.equal(res.json().logo, `https://${internal}.baby-beamup.club/images/magnetar-icon.png`);
   }
+});
+
+test('Beamup sirve el tiempo en línea del proceso Node sin depender del proveedor', async () => {
+  const res = createMockRes();
+  await handleRequest({ method: 'GET', url: '/api/status', headers: { host: 'magnetar.baby-beamup.club' } }, res);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers['cache-control'], 'no-store');
+  const status = res.json();
+  assert.equal(status.ok, true);
+  assert.ok(status.startedAtMs > 0 && status.startedAtMs <= status.nowMs);
+  assert.equal(status.uptimeSeconds, Math.floor((status.nowMs - status.startedAtMs) / 1000));
 });

@@ -34,7 +34,7 @@
       "required": false
     },
     "REQUEST_BUDGET_MS": {
-      "description": "Opcional. Presupuesto total por petición (1000–120000 ms; defecto 24000, en Netlify Free 9000).",
+      "description": "Opcional. Presupuesto total por petición (1000–120000 ms; defecto 24000).",
       "required": false
     },
     "EUROPEANA_API_KEY": {

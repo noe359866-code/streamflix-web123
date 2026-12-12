@@ -31,10 +31,10 @@ Consulta la [arquitectura](docs/architecture.md), la [lista de comprobación ant
 
 - En torrents P2P, otros pares y trackers pueden ver la IP del usuario (y la del servidor cuando la petición sale de ahí). El addon no puede garantizar la privacidad de la aplicación cliente ni de las fuentes externas. La configuración de `/configure` y las preferencias de música se guardan en `localStorage` del navegador, accesible para scripts del mismo origen y otros usuarios del dispositivo.
 - La app **no ejecuta vídeos ni iframes de proveedores**: devuelve enlaces que abre el cliente de Stremio. La CSP sigue sin permitir scripts inline y limita `frame-src` a HTTPS porque el addon puede devolver enlaces externos, pero el addon en sí no los incrusta.
-- Las respuestas incluyen políticas de contenido, permisos y referente; en Vercel se añade HSTS. El servidor local no fuerza HTTPS: en producción debe estar detrás de TLS. Las imágenes de metadatos se restringen a URLs HTTPS sin credenciales ni direcciones IP o nombres locales evidentes; no se verifica su DNS y pueden seguir conectando con terceros.
+- Las respuestas incluyen políticas de contenido, permisos y referente. El servidor local no fuerza HTTPS: en producción debe estar detrás de TLS. Las imágenes de metadatos se restringen a URLs HTTPS sin credenciales ni direcciones IP o nombres locales evidentes; no se verifica su DNS y pueden seguir conectando con terceros.
 - La CSP no permite scripts inline; aún permite estilos inline (interfaz del configurador), imágenes HTTPS y frames HTTPS. No es una garantía contra todas las inyecciones, pero reduce el impacto de un fallo en las páginas estáticas.
 - Si configuras un servicio debrid con tu cuenta, tu clave viaja codificada en el enlace de instalación del addon: trátalo como una contraseña y no lo compartas (quien lo tenga podrá usar tu cuota debrid). El servidor solo la usa para pedir al servicio; nunca aparece en los streams, los diagnósticos ni los logs de auditoría, y cualquier URL de descarga que la contuviera literalmente se descarta. Las respuestas de streams con debrid no se cachean (`no-store`), hay un límite de 30 mejoras por minuto y credencial, y `/configure` no carga analíticas de terceros. Las peticiones salen desde el servidor, así que el servicio ve la IP del servidor y registra en tu cuenta los magnets añadidos o resueltos. Detalle en [docs/debrid.md](docs/debrid.md).
-- El límite de entrada usa por defecto la IP del socket y distingue rutas caras (`stream`: 30/min) de catálogos, métricas y estáticos, con límite global adicional, `Retry-After` calculado y ventana deslizante; en IPv6 agrupa por `/64`. Sin almacén externo es por proceso; definiendo `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` (o `KV_REST_API_*`) los contadores se comparten entre instancias en Redis, con degradación auditada al límite local si Redis falla. Para no agotar la cuota gratuita de Upstash, cada instancia cuenta primero en memoria y solo consulta Redis cuando un cliente se acerca a su límite (`RATE_LIMIT_REMOTE_MARGIN`, 10 peticiones por defecto): el tráfico normal no gasta comandos y el límite distribuido se sigue respetando. `/health` está exento para la monitorización externa, `/api/metrics` solo existe si se define `METRICS_TOKEN`, y los rechazos y fallos del almacén se auditan en JSON sin IPs ni tokens en claro. Detalle, variables y límites de esta protección en [docs/operations.md](docs/operations.md). No confía en `X-Forwarded-For` salvo que el administrador configure `TRUSTED_PROXY_CIDRS` como lista separada por comas de redes CIDR **de proxies bajo su control** (por ejemplo `10.0.0.2/32,2001:db8::1/128`). El proxy debe agregar el origen real al extremo derecho de la cadena y no permitir acceso directo que lo suplante. No uses rangos amplios o redes de clientes como proxies confiables. Configura redes solo después de verificar la topología real; con proxies no configurados, muchos clientes pueden compartir el límite de una IP del proxy. En Vercel u otras plataformas, aplica además límites/WAF en el borde y consulta su documentación para la identidad del cliente: esta configuración no proporciona por sí sola protección global contra abusos.
+- El límite de entrada usa por defecto la IP del socket y distingue rutas caras (`stream`: 30/min) de catálogos, métricas y estáticos, con límite global adicional, `Retry-After` calculado y ventana deslizante; en IPv6 agrupa por `/64`. Sin almacén externo es por proceso; definiendo `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` (o `KV_REST_API_*`) los contadores se comparten entre instancias en Redis, con degradación auditada al límite local si Redis falla. Para no agotar la cuota gratuita de Upstash, cada instancia cuenta primero en memoria y solo consulta Redis cuando un cliente se acerca a su límite (`RATE_LIMIT_REMOTE_MARGIN`, 10 peticiones por defecto): el tráfico normal no gasta comandos y el límite distribuido se sigue respetando. `/health` está exento para la monitorización externa, `/api/metrics` solo existe si se define `METRICS_TOKEN`, y los rechazos y fallos del almacén se auditan en JSON sin IPs ni tokens en claro. Detalle, variables y límites de esta protección en [docs/operations.md](docs/operations.md). No confía en `X-Forwarded-For` salvo que el administrador configure `TRUSTED_PROXY_CIDRS` como lista separada por comas de redes CIDR **de proxies bajo su control** (por ejemplo `10.0.0.2/32,2001:db8::1/128`). El proxy debe agregar el origen real al extremo derecho de la cadena y no permitir acceso directo que lo suplante. No uses rangos amplios o redes de clientes como proxies confiables. Configura redes solo después de verificar la topología real; con proxies no configurados, muchos clientes pueden compartir el límite de una IP del proxy. Si tienes acceso al proxy, aplica además límites/WAF en el borde y consulta su documentación para la identidad del cliente: esta configuración no proporciona por sí sola protección global contra abusos.
 
 ## Qué cuesta y qué financia la meta
 
@@ -46,7 +46,7 @@ disponibilidad y no se puede garantizar la legalidad en todos los países.
 
 ## Ejecutar
 
-Requiere Node.js 18.17 o superior (probado en 18, 20 y 22). El despliegue de referencia del backend es **Beamup** (`*.baby-beamup.club`, el servicio gratuito que Stremio recomienda para addons) con el buildpack de Node; la app también funciona en el plan free de Render, Railway, Koyeb, Fly.io, Netlify y Dokku. Pasos, caché del proxy y límites de cada uno en [docs/deploy.md](docs/deploy.md).
+Requiere Node.js 18.17 o superior (probado en 18, 20 y 22). El despliegue de referencia del backend es **Beamup** (`*.baby-beamup.club`, el servicio gratuito que Stremio recomienda para addons) con el buildpack de Node. Pasos, caché del proxy y límites en [docs/deploy.md](docs/deploy.md).
 
 ```bash
 npm ci --ignore-scripts
@@ -112,38 +112,18 @@ primer despliegue avisa de que la app aún no existe). Detalle completo en
 [docs/deploy.md](docs/deploy.md); el despliegue automático, con resolución de
 problemas y notas de seguridad, en [docs/beamup-actions.md](docs/beamup-actions.md).
 
-## Despliegue en Vercel
+## Variables opcionales de Beamup
 
-El repositorio incluye una configuración técnica de referencia para Vercel en `vercel.json`: la web estática se sirve desde el CDN y las rutas API se enrutan a una función Node.js (`api/index.js`, runtime 22 en Vercel). Revisa la nota de compatibilidad con Vercel antes de alojar allí el backend de búsqueda:
+Configúralas en el entorno de la aplicación, nunca en archivos públicos ni en el repositorio.
 
-- **Páginas estáticas (`/`, `/donation`, `/configure`, `/:token/configure`, `/css/*`, `/js/*`, `/images/*`, `/audio/*`)**: se sirven desde `public/` en el CDN de Vercel (`outputDirectory: "public"`, `framework: null`). `/` es la portada con buscador de torrents y contador de horas en línea, no la SPA de catálogo.
-- **Buscador web (`/api/torrent-search`, `/api/torrent-search/titles`), addon Stremio (`/manifest.json`, `/:token/manifest.json`, `/catalog/...`, `/stream/...`), proxy Cinemeta (`/api/cinemeta/...`) y `/health`**: se enrutan a `api/index.js` (`maxDuration: 60`), compartiendo `addon/http.js` con el servidor local `server.js`. Las rutas públicas usan `s-maxage` y `stale-while-revalidate` para que el CDN de Vercel pueda reutilizar respuestas; las búsquedas `/stream` sin fallos se cachean 15 minutos cuando encuentran resultados y 1 minuto cuando no encuentran; las respuestas parciales no se cachean. La metadata de Cinemeta se comparte 30 minutos entre distintas configuraciones para el mismo título, las respuestas iguales se coalescen dentro de una instancia caliente y las solicitudes `HEAD` no consultan fuentes externas.
-
-### Analítica web
-
-`public/index.html`, `/donation` y el configurador (`public/addon.html`) cargan la integración HTML estática de Vercel Web Analytics desde `/_vercel/insights/script.js`; no se importa `@vercel/analytics/next` ni hace falta instalar el paquete. Activa **Web Analytics** en el dashboard del proyecto de Vercel y vuelve a desplegar para que la ruta del script quede disponible. Son páginas sin rutas internas, así que las cargas de página bastan. `/configure` **no** carga analíticas de terceros desde que puede contener claves debrid. La analítica sirve para medir visitas; no aumenta la capacidad del backend.
-
-### Tráfico concurrente
-
-Los archivos de la web se sirven desde el CDN. Para la API, el caché del CDN ayuda sobre todo cuando muchas solicitudes piden **la misma URL**; la caché en memoria y la coalescencia solo cubren una instancia caliente y no son un almacén distribuido. Por eso, esta configuración mejora los picos repetidos, pero **no garantiza 5.000 búsquedas simultáneas diferentes sin caché**: cada búsqueda puede consultar muchas fuentes externas y está sujeta a los límites de Vercel y de esas fuentes. Para ese patrón hace falta medir en el plan de Vercel que se usará y añadir una caché compartida (por ejemplo Redis) y/o una cola/worker con límites globales, además de una prueba de carga en un entorno de staging. El rate limiting de entrada sí puede compartirse entre instancias con un Redis REST (`UPSTASH_REDIS_REST_*`); la caché de respuestas sigue siendo por instancia y por CDN (ver [docs/operations.md](docs/operations.md)).
-
-**Compatibilidad con Vercel:** este addon consulta sitios externos y analiza sus resultados. Las [guías actuales de uso justo de Vercel](https://vercel.com/docs/limits/fair-use-guidelines) clasifican los *scrapers* como uso no permitido en sus planes; confirma la política antes de alojar ahí el backend de búsqueda. Vercel aún puede servir la parte estática, mientras que el backend debe usar APIs autorizadas y un alojamiento compatible con las condiciones de las fuentes consultadas.
-
-Pasos para desplegar:
-
-1. Importa el repositorio en Vercel (si configuras el **Framework Preset** manualmente en el panel, déjalo en **Other**).
-2. *(Opcional)* Define las variables de entorno privadas en **Project Settings → Environment Variables**:
    - `TORZNAB_URL` y `TORZNAB_API_KEY`: añade un endpoint Torznab del administrador en el servidor (puede ser privado/interno; nunca viaja en el token del cliente).
    - `EUROPEANA_API_KEY`: habilita vídeos abiertos de Europeana (solo CC0, dominio público, CC BY o CC BY-SA; se excluyen NC y ND).
    - `PUBLIC_ORIGIN`: origen público fijo (`https://addon.example`) si tu proxy no expone el dominio en `Host`/`X-Forwarded-Host`. Los hosts con IP privada o sufijos `.localhost`/`.local`/`.internal` se rechazan.
-   - `REQUEST_BUDGET_MS`: presupuesto total por petición (1000–120000 ms; defecto 24000, y 9000 automáticamente cuando `NETLIFY=true` salvo que lo fijes).
+   - `REQUEST_BUDGET_MS`: presupuesto total por petición (1000–120000 ms; defecto 24000).
    - `YGG_BASE_URL`: espejo HTTPS de Yggtorrent (defecto `https://www.yggtorrent.rest`, con respaldo `.my`). `RUTRACKER_RU_REQUIRE_HTTPS` vale `1` por defecto (solo HTTPS estricto); `0` permite probar HTTP únicamente si el puerto 443 no negocia TLS, nunca ante un certificado inválido.
    - `DMHY_BASE_URL` (defecto `https://share.dmhy.org`), `TORRENTSOME_BASE_URL` (defecto `https://torrentsome276.com`, cuyo número de dominio rota) y `BT52_BASE_URL` / `BT52_BASE_URLS` (uno o hasta tres espejos HTTPS separados por comas de 52BT, cuyo subdominio `*.529075.xyz` / `*.529076.xyz` rota; defecto `https://7e1o9rbz.529075.xyz` con respaldo `is290ll2.529075.xyz`): dominios HTTPS de fuentes que cambian de dirección.
    - `NYAA_BASE_URL`, `THERARBG_BASE_URL`, `YTS_API_URL`, `TORRENTELA_BASE_URL`, `RUTOR_BASE_URL`, `MEJORTORRENT_BASE_URL`, `DONTORRENT_BASE_URL`, `DIVXTOTAL_BASE_URL`, `ELITETORRENT_BASE_URL`, `HACKTORRENT_BASE_URL`, `PELISPANDA_BASE_URL`, `PASATEATORRENT_BASE_URL`: dominios HTTPS alternativos opcionales. Un `http://` explícito en estos overrides desactiva ese origen: nunca degrada TLS.
    - `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN` (o `KV_REST_API_URL` y `KV_REST_API_TOKEN`): activan el rate limiting distribuido entre instancias; sin ellas el límite es por proceso. `METRICS_TOKEN` habilita `/api/metrics` para la monitorización externa y `AUDIT_IP_SALT` protege el hash de IPs de los logs de auditoría. Ver [docs/operations.md](docs/operations.md).
-3. Despliega y abre `https://TU-PROYECTO.vercel.app/` para la web o `https://TU-PROYECTO.vercel.app/configure` para instalar el addon en Stremio.
-
-> También puedes desplegar desde la terminal con `npx vercel --prod`.
 
 ### Catálogos de Nuvio
 
@@ -154,17 +134,16 @@ La consulta al manifiesto externo debe responder con un manifiesto Stremio váli
 
 ```
 public/
-  index.html          Portada: buscador por Nombre / ID TMDb / ID IMDb + horas de Vercel + meta de Ko-fi
+  index.html          Portada: buscador por Nombre / ID TMDb / ID IMDb + tiempo en línea + meta de Ko-fi
   addon.html          Página /configure del addon (incluida la sección debrid)
   donation.html       Página /donation con la meta y el estado de la API
   css/                background-music, config (3 hojas), donation, support y torrent-search
   js/torrent-search.js    Buscador de `/`: validación, sugerencias, desambiguación, filtros locales y copia de magnet
   css/torrent-search.css  Estilos del buscador y de la rejilla inferior de `/`
   js/background-music.js  Música de fondo con control de pausa/silencio
-  js/vercel-status.js     Contador de tiempo en línea (lee /api/status)
+  js/server-status.js     Contador de tiempo en línea (lee /api/status)
   js/kofi-goal.js         Lectura de /api/kofi/goal y pintado de la barra
   js/donation.js          Lógica de la página de donaciones
-  js/analytics-init.js    Inicialización de Vercel Web Analytics
   js/config-*.js          Configurador: tema, i18n, generación del token (con debrid), plataforma y navegación
   images/                 Icono, favicon y logo del addon
   audio/                  Demo instrumental (background-demo.wav)
@@ -212,30 +191,19 @@ addon/
   torlock.js          Torlock: tabla con pares reales y magnet en cada ficha
   uindex.js           Índice DHT de uindex.org: magnet, tamaño y pares reales en la lista
   ygg.js              Yggtorrent (.rest principal, .my respaldo; `YGG_BASE_URL`): buscador y fichas en francés/multilingüe
-api/
-  index.js            Función serverless (Vercel; la reutiliza Netlify) para rutas dinámicas
-addon/
   compat.js           Polyfills de Node 18 (`File`, `AbortSignal.any`) y `runtimeFetch` (fetch de undici)
-vercel.json           Despliegue en Vercel (CDN estático + rewrites + headers)
-netlify/
-  functions/api.js    Adaptador de Netlify Functions sobre api/index.js
 beamup.json           Proyecto fijado para Beamup (host de referencia del backend)
 .github/workflows/beamup-deploy.yml
                       Despliegue en Beamup desde GitHub con un token (clave SSH efímera)
-render.yaml, railway.json, koyeb.yaml, netlify.toml, Procfile, app.json
-                      Configuraciones listas para el plan free de cada host (ver docs/deploy.md)
-deploy/fly/
-  Dockerfile, fly.toml  Imagen y config de Fly.io; fuera de la raíz a propósito (Beamup/Dokku)
+Procfile, app.json    Arranque y comprobaciones de salud en Beamup
 scripts/
   beamup-check.js     Verificación previa/posterior al despliegue (buildpack, manifiesto, linter)
   beamup-deploy.js    Registro y revocación de la clave SSH efímera del workflow
 server.js             Servidor HTTP sin framework (páginas estáticas, addon Stremio y proxy Cinemeta)
 ```
 
-Dokku/Beamup eligen el buildpack sólo si la raíz no tiene `Dockerfile`: por eso
-la imagen de contenedor vive en `deploy/fly/` y se construye con
-`docker build -f deploy/fly/Dockerfile .`. `node scripts/beamup-check.js`
-verifica esa condición y el `Procfile` antes de desplegar.
+Dokku/Beamup eligen el buildpack sólo si la raíz no tiene `Dockerfile`.
+`node scripts/beamup-check.js` verifica esa condición y el `Procfile` antes de desplegar.
 
 ## Aviso legal
 
@@ -243,7 +211,7 @@ Magnetar no aloja, sube ni distribuye contenido. Es un índice de enlaces de ter
 
 ## Magnetar para Stremio
 
-Magnetar (`app.magnetar.stremio`, manifiesto `0.0.1`) entrega **torrents con todas las fuentes activadas por defecto**, las listas base de Cinemeta y los catálogos de Nuvio por proxy; también puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Vercel, despliega con `vercel.json` y abre `https://TU-PROYECTO.vercel.app/configure`.
+Magnetar (`app.magnetar.stremio`, manifiesto `0.0.1`) entrega **torrents con todas las fuentes activadas por defecto**, las listas base de Cinemeta y los catálogos de Nuvio por proxy; también puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Beamup, abre `https://7e2a912be9c9-magnetar.baby-beamup.club/configure` después de desplegar.
 
 ### Sin selector de proveedores
 
@@ -378,7 +346,7 @@ Indexan películas, series y anime doblados en castellano y latino (incluidos re
 - **Trackers y seguridad:** antepone trackers públicos activos (OpenTrackr, Stealth, torrent.eu.org, Exodus) a los del `.torrent` o magnet. Todos los enlaces `.torrent` se validan para apuntar únicamente a HTTPS en el mismo dominio del sitio.
 - **Idioma y seeders:** se etiqueta Castellano o Latino según corresponda (`Dual`, `Trial`, `Latino/Japonés`, `Latino/Inglés`); `VOSE` o `Subtitulado` nunca cuentan como doblaje. Como estas webs no publican seeders, no se inventa un `👤 1`: cuando hay más resultados que el límite elegido, se reserva hasta un tercio del cupo para el doblaje en español para que no quede oculto detrás de torrents en inglés con más seeders.
 - **Rotación de dominios:** si un dominio falla o muestra un desafío anti-bot, se prueba el siguiente espejo y el fallido queda en pausa 10 minutos. Opcionalmente `MEJORTORRENT_BASE_URL`, `DONTORRENT_BASE_URL`, `DIVXTOTAL_BASE_URL`, `ELITETORRENT_BASE_URL`, `HACKTORRENT_BASE_URL`, `PELISPANDA_BASE_URL`, `PASATEATORRENT_BASE_URL` y `TORRENTELA_BASE_URL` fijan un dominio HTTPS concreto.
-- **YourBittorrent, TorrentFunk y Torrentela desde servidor:** si el proyecto se despliega en un datacenter (Vercel y similares), estos sitios pueden devolver vacío o bloquear la IP; las demás fuentes siguen respondiendo. YourBittorrent y TorrentFunk permiten solicitar la lista blanca de la IP del servidor desde su página de API.
+- **YourBittorrent, TorrentFunk y Torrentela desde servidor:** si el proyecto se despliega en un datacenter, estos sitios pueden devolver vacío o bloquear la IP; las demás fuentes siguen respondiendo. YourBittorrent y TorrentFunk permiten solicitar la lista blanca de la IP del servidor desde su página de API.
 
 ### Indexadores internacionales y de anime
 
@@ -461,11 +429,11 @@ Estos fallos hacían que Stremio mostrara menos resultados de los que existen, o
 - Los mensajes HTTP no incluyen URLs privadas, tokens, cuerpos de las fuentes ni trazas. Los códigos internos distinguen timeout, límite de consultas, rechazo de acceso y JSON inválido. Los fallbacks agotados y los proveedores no aplicables ya no cuentan como respuestas vacías satisfactorias. Los parseos HTML y los contratos externos pueden cambiar: este mecanismo no es un monitor completo de disponibilidad.
 - Stremio decide cómo muestra los errores HTTP; no se garantiza que presente el texto de `error` en su interfaz.
 
-Pruebas específicas: `node --test test/torrent-requests.test.js test/upstream-transport.test.js test/addon-errors.test.js test/response-cache.test.js test/vercel.test.js`. La [auditoría](docs/torrent-provider-audit.md) detalla las peticiones de las 42 fuentes torrent, Torznab opcional y sus límites pendientes.
+Pruebas específicas: `node --test test/torrent-requests.test.js test/upstream-transport.test.js test/addon-errors.test.js test/response-cache.test.js test/beamup-http.test.js`. La [auditoría](docs/torrent-provider-audit.md) detalla las peticiones de las 42 fuentes torrent, Torznab opcional y sus límites pendientes.
 
 ### Meta de Ko-fi
 
-El contador opcional de la meta de compra del VPS se alimenta de webhooks y necesita Redis REST y configuración en Vercel y Ko-fi. Es una estimación de pagos nuevos, no una lectura del saldo histórico. La lectura usa 1 comando (`HMGET`) y se cachea 60 s por instancia; la web la refresca cada 5 min solo con la pestaña visible. Consulta [la guía de activación, coste y conciliación](docs/kofi-goal.md) antes de habilitarlo o enviar pruebas.
+El contador opcional de la meta de compra del VPS se alimenta de webhooks y necesita Redis REST y configuración en Beamup y Ko-fi. Es una estimación de pagos nuevos, no una lectura del saldo histórico. La lectura usa 1 comando (`HMGET`) y se cachea 60 s por instancia; la web la refresca cada 5 min solo con la pestaña visible. Consulta [la guía de activación, coste y conciliación](docs/kofi-goal.md) antes de habilitarlo o enviar pruebas.
 
 ### Música de fondo
 

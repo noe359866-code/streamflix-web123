@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 const port = Number(process.env.HTTP_SMOKE_PORT || 18983);
 const env = { ...process.env, PORT: String(port), HOST: '127.0.0.1' };
-for (const key of ['TMDB_API_KEY', 'TMDB_READ_ACCESS_TOKEN', 'TMDB_ACCESS_TOKEN', 'PUBLIC_ORIGIN', 'REQUEST_BUDGET_MS', 'NETLIFY', 'TORZNAB_URL', 'TORZNAB_API_KEY', 'EUROPEANA_API_KEY', 'KOFI_GOAL_ENABLED']) delete env[key];
+for (const key of ['TMDB_API_KEY', 'TMDB_READ_ACCESS_TOKEN', 'TMDB_ACCESS_TOKEN', 'PUBLIC_ORIGIN', 'REQUEST_BUDGET_MS', 'TORZNAB_URL', 'TORZNAB_API_KEY', 'EUROPEANA_API_KEY', 'KOFI_GOAL_ENABLED']) delete env[key];
 const child = spawn(process.execPath, ['--import', './scripts/http-smoke-upstreams.mjs', 'server.js'], { env, stdio: 'inherit' });
 let exited = null;
 child.once('exit', (code, signal) => { exited = { code, signal }; });
@@ -26,7 +26,7 @@ try {
     assert.doesNotMatch(html, /Formatos de vídeo directo|name="formats"|HLS/i);
     assert.match(html, /Magnetar/);
     assert.match(html, /Português brasileiro/);
-    assert.match(html, /Búsqueda automática/);
+    assert.match(html, /Todas las fuentes activas se consultan automáticamente/);
     assert.doesNotMatch(html, forbidden, 'La página de configuración no debe mostrar ni permitir elegir proveedores');
   }
   for (const route of ['/manifest.json', `/${token}/manifest.json`]) {
@@ -79,7 +79,7 @@ try {
   assert.equal(homeRes.status, 200);
   assert.doesNotMatch(homeRes.headers.get('content-security-policy').match(/script-src [^;]+/)[0], /'unsafe-inline'/);
   const homeHtml = await homeRes.text();
-  for (const id of ['id="ts-form"', 'id="ts-name"', 'id="ts-tmdb"', 'id="ts-imdb"', 'id="vercel-uptime"', 'id="donation-card"']) assert.ok(homeHtml.includes(id), id);
+  for (const id of ['id="ts-form"', 'id="ts-name"', 'id="ts-tmdb"', 'id="ts-imdb"', 'id="server-uptime"', 'id="donation-card"']) assert.ok(homeHtml.includes(id), id);
   for (const [asset, mime] of [['/css/torrent-search.css', /text\/css/], ['/js/torrent-search.js', /javascript/]]) {
     const assetRes = await fetch(origin + asset);
     assert.equal(assetRes.status, 200);

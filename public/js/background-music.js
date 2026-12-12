@@ -40,6 +40,7 @@
     audio.appendChild(source);
   }
 
+  const dock = document.querySelector('#soundtrack');
   const root = document.createElement('div');
   root.className = 'bg-music';
   root.hidden = true;
@@ -61,6 +62,8 @@
   let wanted = !state.paused;
 
   const render = () => {
+    root.classList.toggle('paused', !wanted);
+    root.classList.toggle('muted', state.muted);
     toggle.textContent = wanted ? '⏸' : '▶';
     toggle.title = wanted ? 'Pausar música de fondo' : 'Reproducir música de fondo';
     toggle.setAttribute('aria-label', toggle.title);
@@ -115,6 +118,6 @@
   for (const name of GESTURES) window.addEventListener(name, gesture, true);
 
   render();
-  (document.body || document.documentElement).append(audio, root);
+  (dock || document.body || document.documentElement).append(audio, root);
   if (wanted) play();
 })();

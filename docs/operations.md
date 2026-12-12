@@ -36,9 +36,7 @@ Notas:
   cuando alguna fuente falla (`stats.degraded`) o ninguna responde (`503/504`).
   `/api/torrent-search/titles` solo consulta los catálogos de búsqueda de
   Cinemeta a partir de 2 caracteres (`s-maxage=300`).
-- Detrás de un CDN (Vercel, Netlify) las respuestas de catálogo y stream se
-  cachean en el borde (`s-maxage`): el limitador solo ve las peticiones que no
-  reutilizan la caché. En **Beamup** el nginx cachea `200/302` durante 2 h
+- En **Beamup** el nginx cachea `200/302` durante 2 h
   **ignorando `Cache-Control`**, así que el tráfico repetido casi no llega al
   proceso; a cambio, un rechazo `429` no se cachea (no es 200) y cada
   despliegue reinicia los contadores en memoria.
@@ -63,7 +61,7 @@ El limitador funciona igual con dos almacenes:
    en paralelo multiplican el límite efectivo.
 2. **Redis vía REST** (distribuido): si se definen
    `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN` (o sus equivalentes
-   `KV_REST_API_URL` / `KV_REST_API_TOKEN` de Vercel KV), todas las
+   `KV_REST_API_URL` / `KV_REST_API_TOKEN`), todas las
    instancias comparten los contadores en ese Redis. Cada comprobación es
    una sola petición pipeline (`INCR` de la ventana actual, `GET` de la
    anterior, `PEXPIRE`), con timeout de 750 ms por defecto
@@ -109,8 +107,7 @@ Compromiso y límites de este diseño:
 - Cerca del umbral sí se suma el consumo compartido y el rechazo es exacto:
   un cliente que agota el límite en una instancia lo ve agotado en las demás
   en cuanto se acerca, no al superarlo.
-- El contador local se reinicia si la plataforma recicla la instancia (Vercel,
-  Render tras dormir, cualquier despliegue en Beamup); la primera petición de
+- El contador local se reinicia si la plataforma recicla la instancia (por ejemplo, tras un despliegue en Beamup); la primera petición de
   un cliente en una instancia nueva empieza desde cero, igual que en el modo
   solo-memoria.
 
@@ -218,9 +215,9 @@ así que no se configura en el servidor (a diferencia de `TORZNAB_URL`).
 | `METRICS_TOKEN` | Habilita `/api/metrics` y fija el Bearer exigido |
 | `AUDIT_IP_SALT` | Sal del hash de IPs en auditoría |
 | `AUDIT_LOG=off` | Silencia los eventos de auditoría |
-| `REQUEST_BUDGET_MS` | Tope de tiempo por petición (1000–120000, defecto 24000; con `NETLIFY=true` y variable vacía/ausente, 9000 automático para el límite de 10 s de Netlify Free). Al agotarse responde 504 (o 503 en fallos de fuente) en vez de que la plataforma corte |
+| `REQUEST_BUDGET_MS` | Tope de tiempo por petición (1000–120000, defecto 24000). Al agotarse responde 504 (o 503 en fallos de fuente) en vez de que la plataforma corte |
 | `PUBLIC_ORIGIN` | Origen público fijo (`https://addon.example`) cuando el proxy no expone el dominio en `Host`/`X-Forwarded-Host`; se rechazan IPs privadas y `.localhost`/`.local`/`.internal` |
-| `CLIENT_IP_HEADER` | Cabecera con la IP real que escribe la plataforma (`fly-client-ip` en Fly.io). Sin ella solo cuenta el socket y `X-Forwarded-For` de `TRUSTED_PROXY_CIDRS` |
+| `CLIENT_IP_HEADER` | Cabecera con la IP real que escribe la plataforma. Sin ella solo cuenta el socket y `X-Forwarded-For` de `TRUSTED_PROXY_CIDRS` |
 | `BEAMUP_GH_TOKEN` | **Sólo CI**: secreto del repositorio que usa `.github/workflows/beamup-deploy.yml` para registrar y revocar la clave SSH efímera del despliegue. Nunca se pasa al proceso de la app |
 
 Siguen pendientes, y este cambio no los resuelve: configurar el Redis real
@@ -229,9 +226,8 @@ métricas entre instancias si se necesitan totales globales, y la primera
 línea de defensa en el borde (WAF/límites del proveedor) contra tráfico
 volumétrico, que ningún limitador por IP en la función puede absorber.
 
-## Otros hosts gratuitos
+## Despliegue
 
-Las configuraciones por plataforma (Render, Railway, Koyeb, Fly.io, Netlify,
-Docker) y sus límites de cold start, tiempo de función y cuotas están en
+Consulta las configuraciones y límites de Beamup en
 [docs/deploy.md](deploy.md). Allí también está la matriz de variables de
 entorno por host.

@@ -8,7 +8,7 @@ import ipaddr from 'ipaddr.js';
  * Algoritmo: ventana deslizante ponderada sobre contadores de dos ventanas
  * (actual y anterior). Solo necesita INCR+GET por ventana, así que el mismo
  * algoritmo funciona con un almacén en memoria (una instancia) o con Redis
- * vía REST (Upstash/Vercel KV, compartido entre instancias).
+ * vía REST (Upstash, compartido entre instancias).
  *
  * Las peticiones rechazadas también incrementan el contador de la ventana
  * actual: reintentar en bucle no es gratis y el castigo decae con la ventana.
@@ -148,7 +148,7 @@ export function createMemoryStore({ maxKeys = 10_000, now = Date.now } = {}) {
 
 /**
  * Almacén distribuido: Redis compatible con la REST API de Upstash
- * (también las variables KV_REST_API_* de Vercel KV). Una sola petición
+ * (también las variables KV_REST_API_*). Una sola petición
  * pipeline por comprobación: INCR ventana actual, GET anterior y PEXPIRE.
  * El TTL de la clave actual cubre lo que queda de ventana más la siguiente,
  * para que sobreviva como «anterior» en la ventana siguiente.

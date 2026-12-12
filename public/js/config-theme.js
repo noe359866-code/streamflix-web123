@@ -6,9 +6,21 @@
     document.documentElement.dataset.theme = theme;
     document.querySelector(`[name="page-theme"][value="${theme}"]`).checked = true;
     document.querySelector('meta[name="theme-color"]').content = {
-      outline: '#080808', cinema: '#110a0c', ocean: '#071927', forest: '#101b16', paper: '#f5f1e9', terminal: '#080c09'
+      outline: '#080810', cinema: '#110a0c', ocean: '#071927', forest: '#101b16', paper: '#f5f1e9', terminal: '#080c09'
     }[theme];
   };
+  const menus = document.querySelectorAll('.tools');
+  document.addEventListener('click', event => {
+    menus.forEach(menu => { if (!menu.contains(event.target)) menu.open = false; });
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    menus.forEach(menu => {
+      if (!menu.open) return;
+      menu.open = false;
+      menu.querySelector('summary').focus();
+    });
+  });
   let saved = 'outline';
   try { saved = localStorage.getItem('magnetar-page-theme') || 'outline'; } catch { /* Optional storage. */ }
   apply(saved);

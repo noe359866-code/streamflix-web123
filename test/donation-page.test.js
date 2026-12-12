@@ -72,7 +72,7 @@ test('la página explica el coste real, la duración de la meta y lo que no incl
   assert.match(text, /60 USD\/año: la meta de 50 USD rinde unos 10 meses/);
   assert.doesNotMatch(text, /cubre el primer año con holgura|dos justos/);
   assert.match(text, /Legalidad en todos los países/);
-  assert.match(text, /Vercel/);
+  assert.match(text, /Beamup/);
   // Enlace a la explicación técnica, sin romper la CSP (target+rel).
   const link = doc.querySelector('.transparency-note a[href$="docs/costes.md"]');
   assert.ok(link);
@@ -80,7 +80,7 @@ test('la página explica el coste real, la duración de la meta y lo que no incl
   dom.window.close();
 });
 
-test('la ruta /donation funciona en el servidor y está reescrita en Vercel', async () => {
+test('la ruta /donation funciona en el servidor', async () => {
   const server = http.createServer(handleRequest);
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   try {
@@ -89,7 +89,5 @@ test('la ruta /donation funciona en el servidor y está reescrita en Vercel', as
       assert.equal(response.status, 200);
       assert.match(await response.text(), /Un hogar para Magnetar/);
     }
-    const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
-    for (const path of ['/donation', '/donation/']) assert.ok(config.rewrites.some(rule => rule.source === path && rule.destination === '/donation.html'));
   } finally { await new Promise(resolve => server.close(resolve)); }
 });

@@ -279,3 +279,27 @@ test('al reconfigurar conserva la plataforma guardada y maneja el almacenamiento
     } finally { dom.window.close(); }
   }
 });
+
+test('el indicador sigue la plataforma, los ajustes y la instalación; Escape cierra el menú', () => {
+  const dom = setup();
+  try {
+    const { document, KeyboardEvent } = dom.window;
+    const current = () => [...document.querySelectorAll('.journey [aria-current="step"] b')].map(el => el.textContent);
+    assert.deepEqual(current(), ['1']);
+    const themes = document.querySelector('.topbar details');
+    themes.querySelector('summary').click();
+    assert.ok(themes.open);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    assert.equal(themes.open, false);
+    assert.equal(document.activeElement, themes.querySelector('summary'));
+    document.querySelector('[name="platform"][value="stremio"]').click();
+    document.querySelector('#platform-continue').click();
+    assert.deepEqual(current(), ['2']);
+    document.querySelector('.config-navigation [href="#install-section"]').click();
+    assert.deepEqual(current(), ['3']);
+    document.querySelector('#change-platform').click();
+    assert.deepEqual(current(), ['1']);
+    document.querySelector('#platform-continue').click();
+    assert.deepEqual(current(), ['2']);
+  } finally { dom.window.close(); }
+});

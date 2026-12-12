@@ -10,8 +10,8 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
 
 // En desarrollo el visor de vista previa embebe la app en un iframe; en
-// producción (Vercel o NODE_ENV=production) se mantiene el bloqueo total.
-const EMBED_PREVIEW = !process.env.VERCEL && process.env.NODE_ENV !== 'production';
+// producción (NODE_ENV=production) se mantiene el bloqueo total.
+const EMBED_PREVIEW = process.env.NODE_ENV !== 'production';
 const FRAME_ANCESTORS = EMBED_PREVIEW
   ? "'self' https://*.e2b.app https://arena.ai https://*.arena.ai"
   : "'none'";
@@ -82,8 +82,7 @@ export async function handleRequest(req, res) {
       return;
     }
 
-    // Los estáticos también tienen límite por IP en el servidor local; en
-    // Vercel los sirve el CDN y esta ruta no se ejecuta.
+    // Los estáticos también tienen límite por IP.
     const decision = await checkInboundRateLimit(req, ['static'], { requestId, method: req.method });
     if (decision && !decision.allowed) {
       res.writeHead(429, {
