@@ -29,6 +29,15 @@ const routeContracts = {
   btsow: ['btsow.yachts', '/search/Example Story 2020', {}],
   torrentkitty: ['www.torrentkitty.cam', '/search/Example Story 2020/', {}],
   mikan: ['mikanani.me', '/Home/Search', { searchstr: 'Example Story' }],
+  torrentgalaxy: ['torrentgalaxy.online', '/api/rss/search/', { q: 'Example Story 2020' }],
+  extratorrent: ['extratorrent.st', '/search/', { srt: 'added', order: 'desc', search: 'Example.Story.2020', new: '1', x: '0', y: '0' }],
+  hdrtorrent: ['hdrtorrents.net', '/index.php', { busca: 'Example Story' }],
+  tamilmv: ['www.1tamilmv.de', '/search/api/search.php', { q: 'Example Story 2020', page: '1', per_page: '40', sort: 'newest' }],
+  torrenttip: ['torrenttip256.top', '/search', { q: 'Example Story 2020', sort: 'time', page: '1' }],
+  bangumimoe: ['bangumi.moe', '/api/v2/torrent/search', {}, 'POST'],
+  anilibria: ['aniliberty.top', '/api/v1/app/search/releases', { query: 'Example Story' }],
+  anibt: ['anibt.net', '/rss/magnets.xml', { q: 'Example Story' }],
+  shanaproject: ['www.shanaproject.com', '/search/', { title: 'Example Story', subber: '' }],
   torrentdownload: ['www.torrentdownload.info', '/feed', { q: 'Example Story 2020' }],
   torrentdownloads: ['www.torrentdownloads.pro', '/rss.xml', { type: 'search', cid: '4', search: 'Example Story 2020' }],
   limetorrents: ['www.limetorrents.fun', '/searchrss/Example Story 2020/', {}],
@@ -64,11 +73,12 @@ const routeContracts = {
   elitetorrent: ['www.elitetorrent.wf', '/', { s: 'Example Story' }],
   hacktorrent: ['hacktorrent.cc', '/wp-json/wpreact/v1/search', { query: metadata.name }],
   pelispanda: ['pelispanda.org', '/wp-json/wpreact/v1/search', { query: metadata.name }],
-  pasateatorrent: ['pasateatorrent.org', '/wp-json/wp/v2/pages', { search: 'Example Story', per_page: '10', _fields: 'id,slug,link,title,content' }]
+  pasateatorrent: ['pasateatorrent.org', '/wp-json/wp/v2/pages', { search: 'Example Story', per_page: '10', _fields: 'id,slug,link,title,content' }],
+  cinecalidad: ['www.cinecalidad.my', '/wp-json/wp/v2/posts', { search: 'Example Story', per_page: '10', _fields: 'id,slug,link,title,content' }]
 };
 
 // No se consulta ninguna web real: el contrato es la petición que construiría el adaptador.
-test('los 54 adaptadores construyen su ruta/método/parámetros y no ocultan HTTP 503', async t => {
+test('los 64 adaptadores construyen su ruta/método/parámetros y no ocultan HTTP 503', async t => {
   assert.deepEqual(Object.keys(routeContracts).sort(), [...torrentProviders].sort());
   for (const provider of torrentProviders) await t.test(provider, async () => {
     const calls = [];
@@ -98,6 +108,11 @@ test('los 54 adaptadores construyen su ruta/método/parámetros y no ocultan HTT
       assert.equal(body.hide_unsafe, true);
       assert.equal(new Headers(options.headers).get('content-type'), 'application/json');
     }
+    if (provider === 'bangumimoe') {
+      const body = JSON.parse(options.body);
+      assert.equal(body.query, 'Example Story');
+      assert.equal(new Headers(options.headers).get('content-type'), 'application/json');
+    }
     if (provider === 'dontorrent') {
       assert.equal(new URLSearchParams(options.body).get('valor'), metadata.name);
       assert.equal(new Headers(options.headers).get('content-type'), 'application/x-www-form-urlencoded');
@@ -121,7 +136,7 @@ test('HTTP 429 y HTML de mantenimiento se notifican; no se confunden con listas 
 });
 
 test('esquemas JSON erróneos no cuentan como búsquedas vacías', async () => {
-  for (const provider of ['knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid', 'bitsearch', 'eztv', 'animetosho', 'animegarden', 'tsukihime', 'youplex', 'yourbittorrent', 'torrentfunk', 'hacktorrent', 'pelispanda', 'pasateatorrent']) {
+  for (const provider of ['knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid', 'bitsearch', 'eztv', 'animetosho', 'animegarden', 'tsukihime', 'youplex', 'yourbittorrent', 'torrentfunk', 'hacktorrent', 'pelispanda', 'pasateatorrent', 'cinecalidad', 'tamilmv', 'bangumimoe', 'anilibria']) {
     const diagnostics = { errors: [] };
     const fetcher = async raw => Response.json(new URL(raw).hostname === 'v3-cinemeta.strem.io' ? { meta: metadata } : {});
     const type = sampleType(provider);

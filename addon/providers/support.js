@@ -1,3 +1,5 @@
+import { AddonError, classifyError, getRequestSignal, remainingRequestMs } from '../errors.js';
+import { checkCancellation, isAntiBotHtml, sourceUnavailable } from '../provider-support.js';
 import { assertCompleteResponse, fetchUpstream } from '../request.js';
 // Transporte y política compartida de los adaptadores externos.
 
@@ -38,7 +40,17 @@ export const endpoints = {
   bt52: ['https://7e1o9rbz.529075.xyz', 'https://is290ll2.529075.xyz', 'https://xrzocy76.529076.xyz'],
   kickass: 'https://kkat.net',
   btsow: 'https://btsow.yachts',
-  mikan: 'https://mikanani.me'
+  mikan: 'https://mikanani.me',
+  torrentgalaxy: ['https://torrentgalaxy.online', 'https://torrentgalaxy.info'],
+  extratorrent: 'https://extratorrent.st',
+  cinecalidad: 'https://www.cinecalidad.my',
+  hdrtorrent: 'https://hdrtorrents.net',
+  tamilmv: ['https://www.1tamilmv.de', 'https://www.1tamilmv.fr'],
+  torrenttip: 'https://torrenttip256.top',
+  bangumimoe: 'https://bangumi.moe',
+  anilibria: 'https://aniliberty.top',
+  anibt: 'https://anibt.net',
+  shanaproject: 'https://www.shanaproject.com'
 };
 
 export async function json(fetcher, url, options = {}) {
@@ -61,9 +73,84 @@ export function httpsMirrorUrls(configured, fallbacks) {
 }
 
 export function magnetTrackerList(magnet) {
-  try { return new URL(String(magnet || '')).searchParams.getAll('tr'); }
-  catch { return []; }
+  if (typeof magnet !== 'string' || !magnet.startsWith('magnet:?')) return [];
+  const query = magnet.slice(8).split('#')[0];
+  if (!query) return [];
+  const out = [];
+  for (const part of query.split('&')) {
+    if (!part) continue;
+    const eq = part.indexOf('=');
+    if (eq !== 2) continue;
+    const key = part.slice(0, 2);
+    if (key !== 'tr' && key !== 'TR' && key.toLowerCase() !== 'tr') continue;
+    const rawVal = part.slice(3);
+    if (!rawVal) continue;
+    try {
+      out.push(decodeURIComponent(rawVal.includes('+') ? rawVal.replace(/\+/g, ' ') : rawVal));
+    } catch {
+      /* parámetro tr malformado */
+    }
+  }
+  return out;
 }
 
 export const UPSTREAM_COOLDOWN_MS = 10 * 60_000;
-export const isAntiBotChallenge = body => /ddos-guard|just a moment|cf-chl|checking your browser/i.test(String(body).slice(0, 5000));
+export const isAntiBotChallenge = body => isAntiBotHtml(String(body || ''), 6000);
+
+/**
+ * Conmutación unificada entre espejos HTTPS con enfriamiento adaptativo (`Retry-After`),
+ * poda automática de entradas caducadas y corte inmediato ante aborto o agotamiento de plazo.
+ */
+export async function withMirrorFailover(candidates, cooldownMap, trackHealth, fn, {
+  cooldownMs = UPSTREAM_COOLDOWN_MS,
+  abortOnTimeout = false
+} = {}) {
+  const all = Array.isArray(candidates) ? candidates.filter(Boolean) : [];
+  if (!all.length) return [];
+  const now = Date.now();
+  let earliestExpiry = Infinity;
+  if (trackHealth && cooldownMap) {
+    for (const [key, until] of cooldownMap) {
+      if (until <= now) cooldownMap.delete(key);
+      else if (until < earliestExpiry) earliestExpiry = until;
+    }
+  }
+  const active = trackHealth && cooldownMap
+    ? all.filter(candidate => (cooldownMap.get(candidate) || 0) <= now)
+    : all;
+  if (trackHealth && cooldownMap && !active.length) {
+    const retryAfterMs = Number.isFinite(earliestExpiry) ? Math.max(1_000, earliestExpiry - now) : undefined;
+    throw new AddonError(
+      'UPSTREAM_UNAVAILABLE',
+      'La fuente no está disponible temporalmente.',
+      503,
+      retryAfterMs ? { retryAfterMs } : undefined
+    );
+  }
+  let lastError = null;
+  for (const candidate of active.length ? active : all) {
+    checkCancellation();
+    if (remainingRequestMs() <= 0) {
+      throw new AddonError('UPSTREAM_TIMEOUT', 'La fuente tardó demasiado en responder.', 504);
+    }
+    try {
+      const result = await fn(candidate);
+      if (trackHealth && cooldownMap) cooldownMap.delete(candidate);
+      return result;
+    } catch (error) {
+      checkCancellation();
+      const classified = classifyError(error);
+      if (getRequestSignal()?.aborted || remainingRequestMs() <= 0 || (abortOnTimeout && classified.code === 'UPSTREAM_TIMEOUT')) {
+        throw error;
+      }
+      if (!lastError || classifyError(lastError).code !== 'RATE_LIMITED' || classified.code === 'RATE_LIMITED') {
+        lastError = error;
+      }
+      if (trackHealth && cooldownMap) {
+        const penalty = Math.min(30 * 60_000, Math.max(cooldownMs, classified.retryAfterMs || 0));
+        cooldownMap.set(candidate, Date.now() + penalty);
+      }
+    }
+  }
+  throw lastError || sourceUnavailable();
+}

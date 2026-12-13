@@ -3,6 +3,7 @@ import { defaults, serverConfig, serverProviders } from './config.js';
 import { isLiveFetcher } from './compat.js';
 import { PUBLIC_TRACKERS, comparableTitle, createRequestGate, hashOf, magnetUri, normalize } from './common.js';
 import { AddonError, budgetMs, classifyError, getRequestSignal, waitForAbort, withDeadline } from './errors.js';
+import { retryAfterSeconds, sendJsonPayload } from './http-payload.js';
 import { cinemetaMetaGate } from './provider-gates.js';
 import { checkCancellation } from './provider-support.js';
 import { hasTmdbCredentials, requestTmdb } from './platforms.js';
@@ -475,15 +476,17 @@ export async function searchWebTorrents(input, fetcher, { cache = null, env = pr
       .filter(stream => hashOf(stream.infoHash || ''))
       .map(stream => byHash.get(stream.infoHash) || fallbackTorrent(stream))
       .filter(Boolean);
-    const failures = (Array.isArray(diagnostics.errors) ? diagnostics.errors : []).slice(0, 60).map(entry => {
+    const failures = (Array.isArray(diagnostics.errors) ? diagnostics.errors : []).slice(0, 80).map(entry => {
       const rawCode = typeof entry?.code === 'string' ? entry.code : classifyError(entry).code;
       return {
         source: String(entry?.source || 'unknown').replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 40) || 'unknown',
         code: /^[A-Z][A-Z0-9_]{1,40}$/.test(rawCode) ? rawCode : 'UPSTREAM_UNAVAILABLE'
       };
     });
+    const byCode = {};
+    for (const entry of failures) byCode[entry.code] = (byCode[entry.code] || 0) + 1;
     const succeeded = Number.isInteger(diagnostics.successes) ? diagnostics.successes : 0;
-    const skipped = (Array.isArray(diagnostics.skipped) ? diagnostics.skipped : []).map(id => String(id).slice(0, 40)).slice(0, 60);
+    const skipped = (Array.isArray(diagnostics.skipped) ? diagnostics.skipped : []).map(id => String(id).slice(0, 40)).slice(0, 80);
     const degraded = failures.length > 0;
     if (!torrents.length && degraded && succeeded === 0) {
       const timedOut = failures.some(entry => entry.code === 'UPSTREAM_TIMEOUT');
@@ -496,11 +499,11 @@ export async function searchWebTorrents(input, fetcher, { cache = null, env = pr
           work,
           torrents: [],
           tmdbLookup,
-          stats: { total: 0, succeeded, failed: failures.length, skipped: skipped.length, degraded: true }
+          stats: { total: 0, succeeded, failed: failures.length, skipped: skipped.length, degraded: true, byCode }
         }),
         ttlMs: 0,
         cacheControl: 'no-store',
-        retryAfter: 15
+        retryAfter: Number(retryAfterSeconds(diagnostics.retryAfterMs))
       };
     }
     return {
@@ -517,7 +520,8 @@ export async function searchWebTorrents(input, fetcher, { cache = null, env = pr
           failed: failures.length,
           skipped: skipped.length,
           degraded,
-          failures
+          failures,
+          byCode
         }
       }),
       ttlMs: degraded ? 0 : torrents.length ? STREAM_CACHE_TTL_MS : EMPTY_CACHE_TTL_MS,
@@ -552,12 +556,6 @@ export async function lookupWebTitles(params, fetcher, env = process.env) {
   };
 }
 
-function sendJson(req, res, method, status, headers, body) {
-  if (res.headersSent) return;
-  res.writeHead(status, headers);
-  res.end(method === 'HEAD' ? undefined : body);
-}
-
 /** Maneja `/api/torrent-search` y `/api/torrent-search/titles`; devuelve false para otras rutas. */
 export async function handleWebTorrentSearch(req, res, url, { fetcher, cache = null, runShared = task => task(), env = process.env } = {}) {
   const isTitles = url.pathname === '/api/torrent-search/titles';
@@ -565,11 +563,11 @@ export async function handleWebTorrentSearch(req, res, url, { fetcher, cache = n
   const method = req.method || 'GET';
   const base = { 'Content-Type': 'application/json; charset=utf-8', 'X-Content-Type-Options': 'nosniff' };
   if (method === 'OPTIONS') {
-    sendJson(req, res, method, 204, { ...base, Allow: 'GET, HEAD, OPTIONS', 'Cache-Control': 'no-store' }, '');
+    await sendJsonPayload(req, res, 204, { ...base, Allow: 'GET, HEAD, OPTIONS', 'Cache-Control': 'no-store' }, '', method);
     return true;
   }
   if (!['GET', 'HEAD'].includes(method)) {
-    sendJson(req, res, method, 405, { ...base, Allow: 'GET, HEAD, OPTIONS', 'Cache-Control': 'no-store' }, JSON.stringify({ ok: false, error: 'Método no permitido', code: 'METHOD_NOT_ALLOWED' }));
+    await sendJsonPayload(req, res, 405, { ...base, Allow: 'GET, HEAD, OPTIONS', 'Cache-Control': 'no-store' }, JSON.stringify({ ok: false, error: 'Método no permitido', code: 'METHOD_NOT_ALLOWED' }), method);
     return true;
   }
   try {
@@ -577,16 +575,16 @@ export async function handleWebTorrentSearch(req, res, url, { fetcher, cache = n
       ? await lookupWebTitles(url.searchParams, fetcher, env)
       : await searchWebTorrents(parseWebSearchParams(url.searchParams), fetcher, { cache, env, runShared });
     if (getRequestSignal()?.aborted) return true;
-    sendJson(req, res, method, result.status || 200, {
+    await sendJsonPayload(req, res, result.status || 200, {
       ...base,
       'Cache-Control': result.cacheControl || 'no-store',
       ...(result.retryAfter ? { 'Retry-After': String(result.retryAfter) } : {})
-    }, result.body);
+    }, result.body, method);
   } catch (error) {
     if (getRequestSignal()?.aborted && !(error instanceof WebSearchError)) {
       if (!res.headersSent) {
         const safe = classifyError(error);
-        sendJson(req, res, method, safe.status === 504 ? 504 : 503, { ...base, 'Cache-Control': 'no-store' }, JSON.stringify({ ok: false, error: 'La búsqueda agotó su tiempo disponible.', code: 'UPSTREAM_TIMEOUT' }));
+        await sendJsonPayload(req, res, safe.status === 504 ? 504 : 503, { ...base, 'Cache-Control': 'no-store' }, JSON.stringify({ ok: false, error: 'La búsqueda agotó su tiempo disponible.', code: 'UPSTREAM_TIMEOUT' }), method);
       }
       return true;
     }
@@ -598,11 +596,11 @@ export async function handleWebTorrentSearch(req, res, url, { fetcher, cache = n
       code: error instanceof WebSearchError ? error.code : safe.code,
       ...(error instanceof WebSearchError && error.extra ? error.extra : {})
     };
-    sendJson(req, res, method, status, {
+    await sendJsonPayload(req, res, status, {
       ...base,
       'Cache-Control': 'no-store',
-      ...(status === 503 || status === 504 ? { 'Retry-After': '15' } : {})
-    }, JSON.stringify(payload));
+      ...(status === 503 || status === 504 ? { 'Retry-After': retryAfterSeconds(safe.retryAfterMs) } : {})
+    }, JSON.stringify(payload), method);
   }
   return true;
 }

@@ -10,6 +10,7 @@ export const PUBLIC_TRACKERS = [
   'https://1.tracker.eu.org/announce',
   'https://2.tracker.eu.org/announce'
 ];
+const PUBLIC_TRACKER_SET = new Set(PUBLIC_TRACKERS);
 
 export async function text(fetcher, url, accept = 'application/xml, text/xml;q=0.9, */*;q=0.8', timeoutMs = 8000, headers = {}, maxBytes = 2_000_000) {
   const response = await fetchUpstream(fetcher, url, { signal: AbortSignal.timeout(budgetMs(timeoutMs)), maxBytes, headers: { Accept: accept, ...headers } });
@@ -25,14 +26,16 @@ export function urlWith(base, params) {
   return url.toString();
 }
 
+const MAGNET_BTIH_RE = /(?:^|[?&])xt=urn(?::|%3a)btih(?::|%3a)([a-f\d]{40}|[a-z2-7]{32})(?:[&#]|$)/i;
+const RAW_BTIH_RE = /^(?:[a-f\d]{40}|[a-z2-7]{32})$/i;
+const VALID_TRACKER_CACHE = new Map();
+const MAX_VALID_TRACKER_CACHE = 512;
+
 export function hashOf(value) {
-  if (typeof value !== 'string' || value.length > 8192) return null;
-  let hash = value.match(/^(?:[a-f\d]{40}|[a-z2-7]{32})$/i)?.[0];
-  if (!hash && value.startsWith('magnet:?')) {
-    try {
-      const xt = new URL(value).searchParams.getAll('xt').find(x => /^urn:btih:(?:[a-f\d]{40}|[a-z2-7]{32})$/i.test(x));
-      hash = xt?.slice(9);
-    } catch { return null; }
+  if (typeof value !== 'string' || !value || value.length > 8192) return null;
+  let hash = RAW_BTIH_RE.test(value) ? value : null;
+  if (!hash && (value.startsWith('magnet:?') || value.slice(0, 8).toLowerCase() === 'magnet:?')) {
+    hash = value.match(MAGNET_BTIH_RE)?.[1] || null;
   }
   if (!hash) return null;
   if (hash.length === 40) return hash.toLowerCase();
@@ -45,18 +48,39 @@ export function hashOf(value) {
   return hex;
 }
 
+function isSafeTrackerUrl(tr) {
+  if (PUBLIC_TRACKER_SET.has(tr)) return true;
+  const cached = VALID_TRACKER_CACHE.get(tr);
+  if (cached !== undefined) {
+    VALID_TRACKER_CACHE.delete(tr);
+    VALID_TRACKER_CACHE.set(tr, cached);
+    return cached;
+  }
+  let valid = false;
+  try {
+    const u = new URL(tr);
+    // Normalizar con URL HTTP también detecta IPv4 abreviadas, octales o hexadecimales.
+    // DNS puede cambiar después: el cliente torrent debe aplicar su propia política de red.
+    valid = ['udp:', 'http:', 'https:'].includes(u.protocol)
+      && !u.username
+      && !u.password
+      && isPublicHttpUrl(`http://${u.host}/`);
+  } catch {
+    valid = false;
+  }
+  if (VALID_TRACKER_CACHE.size >= MAX_VALID_TRACKER_CACHE) {
+    VALID_TRACKER_CACHE.delete(VALID_TRACKER_CACHE.keys().next().value);
+  }
+  VALID_TRACKER_CACHE.set(tr, valid);
+  return valid;
+}
+
 export function sanitizeTrackers(list) {
   const clean = [];
   const seen = new Set();
   for (const tr of Array.isArray(list) ? list.slice(0, 256) : []) {
     if (typeof tr !== 'string' || tr.length > 512 || seen.has(tr)) continue;
-    try {
-      const u = new URL(tr);
-      // Normalizar con URL HTTP también detecta IPv4 abreviadas, octales o hexadecimales.
-      // DNS puede cambiar después: el cliente torrent debe aplicar su propia política de red.
-      if (!['udp:', 'http:', 'https:'].includes(u.protocol) || u.username || u.password
-        || !isPublicHttpUrl(`http://${u.host}/`)) continue;
-    } catch { continue; }
+    if (!isSafeTrackerUrl(tr)) continue;
     seen.add(tr);
     clean.push(tr);
     if (clean.length >= 30) break;
@@ -82,10 +106,21 @@ export function magnetUri(hash, name = '', trackerList = []) {
 // corto («It», «123») podría coincidir por casualidad con una ficha de ese tipo.
 export const ADULT_RELEASE_TITLE = /\b(?:jav|hentai|r-?18|xxx|porn|onlyfans|adult|18禁|milf|faphouse|brazzers|bangbros|realitykings|naughtyamerica)\b|成人|無碼|无码|有码|有碼|里番|裏番|人妖|伪娘|無修正|无修正/i;
 
+const HAS_NON_ASCII_RE = /[^\u0000-\u007f]/;
+const COMBINING_MARKS_RE = /[\u0300-\u036f]/g;
+const APOSTROPHES_RE = /['’ʼ`´]/g;
+const NON_ALNUM_UNICODE_RE = /[^\p{L}\p{N}]+/gu;
+const NON_ALNUM_ASCII_RE = /[^a-z0-9]+/g;
+
 export function normalize(s) {
+  if (!s) return '';
+  const raw = String(s);
+  if (!HAS_NON_ASCII_RE.test(raw)) {
+    return raw.toLowerCase().replace(APOSTROPHES_RE, '').replace(NON_ALNUM_ASCII_RE, ' ').trim();
+  }
   // Se conservan letras y números de cualquier alfabeto: los títulos rusos, japoneses o árabes de
   // Cinemeta también deben poder compararse con el nombre del release (antes quedaban vacíos).
-  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’ʼ`´]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  return raw.normalize('NFD').replace(COMBINING_MARKS_RE, '').toLowerCase().replace(APOSTROPHES_RE, '').replace(NON_ALNUM_UNICODE_RE, ' ').trim();
 }
 
 /** Quita diacríticos para rutas latinas: «Amélie» → «amelie», no «am-lie». */
@@ -136,10 +171,34 @@ export function safeBytes(value) {
   return Number.isSafeInteger(n) && n > 0 ? n : 0;
 }
 
+const COMPARABLE_CACHE = new Map();
+const MAX_COMPARABLE_CACHE = 128;
+
 // Variante para comparar títulos: «Fast & Furious» y «Fast.and.Furious» son el mismo título y
 // «and» no aporta significado al emparejar, así que se omite en ambos lados.
 export function comparableTitle(value) {
-  return normalize(String(value || '').replace(/&/g, ' and ')).replace(/\band\b/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!value) return '';
+  const raw = String(value);
+  const cacheable = raw.length <= 120;
+  if (cacheable) {
+    const cached = COMPARABLE_CACHE.get(raw);
+    if (cached !== undefined) {
+      COMPARABLE_CACHE.delete(raw);
+      COMPARABLE_CACHE.set(raw, cached);
+      return cached;
+    }
+  }
+  const result = normalize(raw.includes('&') ? raw.replace(/&/g, ' and ') : raw)
+    .replace(/\band\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (cacheable) {
+    if (COMPARABLE_CACHE.size >= MAX_COMPARABLE_CACHE) {
+      COMPARABLE_CACHE.delete(COMPARABLE_CACHE.keys().next().value);
+    }
+    COMPARABLE_CACHE.set(raw, result);
+  }
+  return result;
 }
 const comparable = comparableTitle;
 
@@ -151,8 +210,8 @@ const SEQUEL_PREFIX = /^(?:part|pt|chapter)\s*[._-]*(?:[2-9]|i{2,3}|iv|v|two|thr
 // Sin año en el release, `Heat` no debe casar con `Heat 2 1080p` ni `Dune` con
 // `Dune Part Two 1080p`. Solo se mira el comienzo del resto antes de la calidad;
 // el grupo release al final (`...x264-GROUP`) nunca se penaliza.
-export function impliesAnotherMovie(release, title) {
-  const normRelease = comparable(release);
+export function impliesAnotherMovie(release, title, precomputedNormRelease) {
+  const normRelease = precomputedNormRelease ?? comparable(release);
   const index = ` ${normRelease} `.indexOf(` ${title} `);
   if (index < 0) return false;
   // `index` ya incluye el espacio inicial de la cadena acolchada: sumar otro +1
@@ -172,21 +231,32 @@ export function impliesAnotherMovie(release, title) {
   return SEQUEL_PREFIX.test(prefix) || /^[2-9]$/.test(lead[0] || '') || romanSequel;
 }
 
-export function matches(title, name, type, season, episode, year) {
+export function matchesWithPreparedTitle(normalizedTitle, paddedTitle, name, type, season, episode, yearStr) {
+  if (!normalizedTitle) return false;
   const release = String(name || '');
-  const normalizedTitle = comparable(title);
-  if (!normalizedTitle || !(` ${comparable(release)} `.includes(` ${normalizedTitle} `))) return false;
+  const normRelease = comparable(release);
+  if (!(` ${normRelease} `.includes(paddedTitle))) return false;
   if (type === 'series') {
-    // Exigir etiqueta explícita y comprobar todas sus declaraciones: una segunda
-    // etiqueta o un rango ambiguo no puede seleccionarse sin un archivo verificado.
     return EPISODE_TAG.test(release) && episodeMatches(release, season, episode);
   }
   if (/\bS\d{1,2}(?:[\s._-]*E\d{1,3})?\b/i.test(release)) return false;
   const years = release.match(/\b(?:19|20)\d{2}\b/g);
-  // Antes `if (!year || years) return !year || ...` cortocircuitaba con `!year`
-  // y nunca llegaba a `impliesAnotherMovie` cuando faltaba el año en metadatos.
-  if (year && years && !years.includes(String(year))) return false;
-  return !impliesAnotherMovie(release, normalizedTitle);
+  if (yearStr && years && !years.includes(yearStr)) return false;
+  return !impliesAnotherMovie(release, normalizedTitle, normRelease);
+}
+
+export function matches(title, name, type, season, episode, year) {
+  const normalizedTitle = comparable(title);
+  if (!normalizedTitle) return false;
+  return matchesWithPreparedTitle(
+    normalizedTitle,
+    ` ${normalizedTitle} `,
+    name,
+    type,
+    season,
+    episode,
+    year ? String(year) : ''
+  );
 }
 
 export function decodeXml(value) {

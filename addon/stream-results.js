@@ -1,53 +1,195 @@
-import { formatStreamPresentation, isValidStreamStyle } from './presentation.js';
-import { PUBLIC_TRACKERS, hashOf, magnetUri, matches, safeBytes, safeSeeders, trackers } from './common.js';
+import { extractMediaSpecs, formatStreamPresentation, isValidStreamStyle } from './presentation.js';
+import {
+  ADULT_RELEASE_TITLE,
+  PUBLIC_TRACKERS,
+  comparableTitle,
+  hashOf,
+  magnetUri,
+  matchesWithPreparedTitle,
+  normalize,
+  safeBytes,
+  safeSeeders,
+  sanitizeTrackers
+} from './common.js';
 import { magnetTrackerList } from './providers/support.js';
 import { LANGUAGE_BADGES, SPANISH_AUDIO, languagesOf } from './languages.js';
 import { defaults } from './config.js';
 
+const QUALITY_2160_RE = /\b(2160[pi]?|4k|uhd)\b/i;
+const QUALITY_1080_RE = /\b1080[pi]?\b/i;
+const QUALITY_720_RE = /\b720[pi]?\b/i;
+const LOW_SOURCE_RE = /\b(?:hdcam|camrip|telesync|hdts|tsrip|telecine|hdtc|workprint|dvdscr)\b/i;
+const RICH_TOKEN_RE = /\b(?:remux|bluray|blu-ray|bdrip|web-?dl|webrip|hevc|x265|h\.?265|av1|x264|h\.?264|hdr10\+?|dolby[.\s_-]?vision|dovi|10bit|atmos|truehd|dts(?:-?hd)?|ddp|eac3|ac3|aac|flac|5\.1|7\.1)\b/gi;
+const SUBTITLE_BRACKET_RE = /\[\s*Subs?\s+([^\]\r\n]{1,40})\]/gi;
+const COMPOUND_SUBTITLE_MARKERS = [
+  [/\b(?:vostfr|subfrench)\b/i, 'frances'],
+  [/\bkorsub\b/i, 'coreano'],
+  [/\b(?:espsub|subesp)\b/i, 'espanol'],
+  [/\b(?:engsub|subeng)\b/i, 'ingles'],
+  [/\bjapsub\b/i, 'japones'],
+  [/\b(?:chssub|chtsub)\b/i, 'chino']
+];
+const MULTI_SUB_RE = /\bmultisubs?\b/i;
+const RESOLUTION_RANK = { '2160p': 3, '1080p': 2, '720p': 1, other: 0 };
+
 // El campo del proveedor se analiza por separado para que una etiqueta de
 // subtítulos al final del título no absorba una declaración de audio posterior.
 function itemLanguages(item, mediaTitle) {
-  const result = [...new Set([
-    ...languagesOf(item.name || '', mediaTitle),
-    ...languagesOf(typeof item.languages === 'string' ? item.languages : '')
-  ])];
-  const known = result.filter(language => language !== 'unknown');
-  return known.length ? known : ['unknown'];
+  const fromName = languagesOf(item.name || '', mediaTitle);
+  const rawLangs = typeof item.languages === 'string' ? item.languages.trim() : '';
+  if (!rawLangs) return fromName;
+  const fromField = languagesOf(rawLangs);
+  const merged = [];
+  for (const lang of fromName) {
+    if (lang !== 'unknown' && !merged.includes(lang)) merged.push(lang);
+  }
+  for (const lang of fromField) {
+    if (lang !== 'unknown' && !merged.includes(lang)) merged.push(lang);
+  }
+  return merged.length ? merged : ['unknown'];
+}
+
+function mergeLanguages(first, second) {
+  const merged = [];
+  for (const lang of first) {
+    if (lang !== 'unknown' && !merged.includes(lang)) merged.push(lang);
+  }
+  for (const lang of second) {
+    if (lang !== 'unknown' && !merged.includes(lang)) merged.push(lang);
+  }
+  return merged.length ? merged : ['unknown'];
+}
+
+// Descarta spam adulto inyectado por indexadores genéricos sin bloquear obras legítimas
+// cuyo título propio contenga «xXx» o «Adult» (p. ej. «xXx», «Young Adult»).
+function isAdultRelease(name, normMediaTitle) {
+  if (!ADULT_RELEASE_TITLE.test(name)) return false;
+  if (!normMediaTitle) return true;
+  const normRelease = ` ${normalize(name)} `;
+  const stripped = normRelease.split(` ${normMediaTitle} `).join(' ');
+  return ADULT_RELEASE_TITLE.test(stripped);
+}
+
+function resolveCandidateHash(item) {
+  const declaredHash = hashOf(item.hash);
+  const magnetHash = item.magnet ? hashOf(item.magnet) : null;
+  if (declaredHash && magnetHash && declaredHash !== magnetHash) return null;
+  return declaredHash || magnetHash;
+}
+
+function collectTrackersFromMagnets(magnets) {
+  if (!magnets.length) return [];
+  const raw = [];
+  for (const magnet of magnets) {
+    const list = magnetTrackerList(magnet);
+    for (let i = 0; i < list.length; i++) raw.push(list[i]);
+  }
+  return raw.length ? sanitizeTrackers(raw) : [];
+}
+
+function cleanSourceLabel(value) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+}
+
+function addSourceLabel(list, rawSource, promoteFirst = false) {
+  const clean = cleanSourceLabel(rawSource);
+  if (!clean) return;
+  const existingIdx = list.findIndex(s => s.toLowerCase() === clean.toLowerCase());
+  if (existingIdx >= 0) {
+    if (promoteFirst && existingIdx > 0) {
+      const [picked] = list.splice(existingIdx, 1);
+      list.unshift(picked);
+    }
+    return;
+  }
+  if (promoteFirst) {
+    list.unshift(clean);
+    if (list.length > 8) list.length = 8;
+  } else if (list.length < 8) {
+    list.push(clean);
+  }
+}
+
+export function formatFusedSource(sourceNames) {
+  if (!Array.isArray(sourceNames) || !sourceNames.length) return '';
+  if (sourceNames.length === 1) return sourceNames[0];
+  return `${sourceNames[0]} +${sourceNames.length - 1}`;
+}
+
+function releaseRichnessScore(name, lowSource) {
+  const raw = String(name || '');
+  const matches = raw.match(RICH_TOKEN_RE);
+  const specScore = matches ? Math.min(24, new Set(matches.map(t => t.toLowerCase())).size * 4) : 0;
+  const resScore = QUALITY_2160_RE.test(raw) || QUALITY_1080_RE.test(raw) || QUALITY_720_RE.test(raw) ? 2 : 0;
+  const lenScore = Math.min(3, Math.floor(raw.length / 24));
+  return specScore + resScore + lenScore - (lowSource ? 5 : 0);
+}
+
+function mergedSwarmSpecs(names) {
+  const seen = new Set();
+  const merged = [];
+  for (const name of names) {
+    for (const spec of extractMediaSpecs(name)) {
+      if (!seen.has(spec)) {
+        seen.add(spec);
+        merged.push(spec);
+      }
+    }
+  }
+  return merged.slice(0, 8);
 }
 
 export { safeSeeders };
 
-function stream(item, style, detected, resolution) {
-  const declaredHash = hashOf(item.hash);
-  const magnetHash = hashOf(item.magnet);
-  if (declaredHash && magnetHash && declaredHash !== magnetHash) return null;
-  const infoHash = declaredHash || magnetHash;
-  if (!infoHash) return null;
-  const size = safeBytes(item.size);
-  const totalSize = safeBytes(item.totalSize);
-  const seeders = safeSeeders(item.seeders);
+function buildStream(entry, style) {
+  const { infoHash, item, fileIdx, detected, resolution, effectiveSeeders, effectiveSize, effectiveTotalSize, magnets, sourceNames } = entry;
+  const size = effectiveSize;
+  const totalSize = effectiveTotalSize;
+  const seeders = effectiveSeeders;
+  const fusedSource = formatFusedSource(sourceNames) || cleanSourceLabel(item.source);
   const badges = detected.filter(l => LANGUAGE_BADGES[l]).map(l => LANGUAGE_BADGES[l]);
   const sizeLabel = size > 0
     ? `💾 ${(size / 1073741824).toFixed(2)} GB${totalSize > size * 1.05 ? ` (pack ${(totalSize / 1073741824).toFixed(2)} GB)` : ''}`
     : '';
   const metaLine = [
     badges.length ? `🔊 ${badges.join(' · ')}` : '',
-    item.source ? `⚡ ${item.source}` : '',
+    fusedSource ? `⚡ ${fusedSource}` : '',
     seeders !== undefined ? `👤 ${seeders}` : '',
     sizeLabel
   ].filter(Boolean).join('  |  ');
   const details = [item.name, metaLine].filter(Boolean).join('\n');
-  const sources = trackers(item.magnet);
-  const hasFileIdx = Number.isInteger(item.fileIdx) && item.fileIdx >= 0;
+  const cleanTrackers = collectTrackersFromMagnets(magnets);
+  const sources = cleanTrackers.map(tr => `tracker:${tr}`);
+  const hasFileIdx = Number.isInteger(fileIdx) && fileIdx >= 0;
+  const presentationInput = (
+    seeders !== safeSeeders(item.seeders)
+    || size !== safeBytes(item.size)
+    || totalSize !== safeBytes(item.totalSize)
+    || fusedSource !== item.source
+  )
+    ? {
+        ...item,
+        ...(fusedSource ? { source: fusedSource } : {}),
+        ...(seeders !== undefined ? { seeders } : {}),
+        ...(size > 0 ? { size } : {}),
+        ...(totalSize > 0 ? { totalSize } : {})
+      }
+    : item;
   const formatted = style && style !== 'classic' && isValidStreamStyle(style)
-    ? formatStreamPresentation(item, { style, resolution, audio: badges })
+    ? formatStreamPresentation(presentationInput, { style, resolution, audio: badges })
     : { name: 'Magnetar', title: details };
+  const primaryLang = detected[0] || 'unknown';
   return {
     ...formatted,
     infoHash,
-    ...(hasFileIdx ? { fileIdx: item.fileIdx } : {}),
+    ...(hasFileIdx ? { fileIdx } : {}),
     ...(sources.length ? { sources } : {}),
-    _spanishAudio: detected.some(l => SPANISH_AUDIO.has(l))
+    behaviorHints: {
+      bingeGroup: `magnetar-${resolution}-${primaryLang}`,
+      ...(size > 0 ? { videoSize: size } : {})
+    },
+    _spanishAudio: entry.spanishAudio
   };
 }
 
@@ -55,16 +197,17 @@ function quality(item) {
   const name = item.name || '';
   // 1080i, 1080 y HD sin sufijo son Full HD igual que 1080p: antes caían en «otra» y se perdían
   // cuando el usuario marcaba solo las resoluciones concretas.
-  if (/\b(2160[pi]?|4k|uhd)\b/i.test(name)) return '2160p';
-  if (/\b1080[pi]?\b/i.test(name)) return '1080p';
-  if (/\b720[pi]?\b/i.test(name)) return '720p';
+  if (QUALITY_2160_RE.test(name)) return '2160p';
+  if (QUALITY_1080_RE.test(name)) return '1080p';
+  if (QUALITY_720_RE.test(name)) return '720p';
   return 'other';
 }
+
 function subtitleBadges(raw) {
   if (typeof raw !== 'string') return [];
   const out = [];
   const seen = new Set();
-  for (const [, body] of raw.matchAll(/\[\s*Subs?\s+([^\]\r\n]{1,40})\]/gi)) {
+  for (const [, body] of raw.matchAll(SUBTITLE_BRACKET_RE)) {
     const label = body.trim();
     const ids = languagesOf(label).filter(id => id !== 'unknown' && LANGUAGE_BADGES[id]);
     if (!ids.length) {
@@ -81,94 +224,223 @@ function subtitleBadges(raw) {
       out.push({ id: `sub-${id}`, label: `Sub ${LANGUAGE_BADGES[id]}` });
     }
   }
+  for (const [re, id] of COMPOUND_SUBTITLE_MARKERS) {
+    if (seen.has(id) || !LANGUAGE_BADGES[id] || !re.test(raw)) continue;
+    seen.add(id);
+    out.push({ id: `sub-${id}`, label: `Sub ${LANGUAGE_BADGES[id]}` });
+  }
+  if (MULTI_SUB_RE.test(raw) && !seen.has('multi')) {
+    seen.add('multi');
+    out.push({ id: 'sub-other', label: 'Sub Multi' });
+  }
   return out.slice(0, 6);
 }
 
 /**
  * Vista estructurada SOLO para `/api/torrent-search`: conserva bytes, seeders nulos,
- * subtítulos y un magnet reconstruido con trackers públicos validados (sin `xs`/`dn` ajenos).
+ * especificaciones técnicas verificadas, fuentes fusionadas, subtítulos y un magnet
+ * reconstruido con trackers públicos (reutilizando los trackers ya saneados en `builtStream`).
  * Nunca se adjunta al objeto stream de Stremio.
  */
-function webTorrentDetail(item, candidate, detected, resolution) {
+function webTorrentDetail(entry, builtStream) {
+  const { infoHash, item, detected, resolution, effectiveSeeders, effectiveSize, effectiveTotalSize, rawLanguages, allNames, sourceNames } = entry;
   const name = String(item.name || '').slice(0, 300);
-  const size = safeBytes(item.size);
-  const totalSize = safeBytes(item.totalSize);
-  const seeders = safeSeeders(item.seeders);
+  const size = effectiveSize;
+  const totalSize = effectiveTotalSize;
+  const seeders = effectiveSeeders;
+  const alreadySanitized = Array.isArray(builtStream.sources)
+    ? builtStream.sources.filter(s => typeof s === 'string' && s.startsWith('tracker:')).map(s => s.slice(8))
+    : [];
+  const fusedSource = formatFusedSource(sourceNames) || cleanSourceLabel(item.source);
+  const subtitleContext = `${rawLanguages.join('\n').slice(0, 1024)}\n${allNames.join('\n').slice(0, 1024)}`;
   return {
-    infoHash: candidate.infoHash,
+    infoHash,
     name,
-    magnet: magnetUri(candidate.infoHash, name, [...magnetTrackerList(item.magnet), ...PUBLIC_TRACKERS]),
+    magnet: magnetUri(infoHash, name, [...alreadySanitized, ...PUBLIC_TRACKERS]),
     quality: resolution,
+    specs: mergedSwarmSpecs(allNames),
     sizeBytes: size > 0 ? size : null,
     totalSizeBytes: totalSize > 0 ? totalSize : null,
     seeders: seeders ?? null,
     languages: detected.map(id => ({ id, label: LANGUAGE_BADGES[id] || 'Idioma sin etiqueta' })),
-    subtitles: subtitleBadges(`${typeof item.languages === 'string' ? item.languages.slice(0, 1024) : ''}\n${name}`),
-    source: typeof item.source === 'string' && item.source.trim() ? item.source.trim().slice(0, 80) : null,
-    fileIdx: Number.isInteger(candidate.fileIdx) ? candidate.fileIdx : null
+    subtitles: subtitleBadges(subtitleContext),
+    source: fusedSource ? fusedSource.slice(0, 80) : null,
+    sources: sourceNames.length ? [...sourceNames] : (fusedSource ? [fusedSource] : []),
+    fileIdx: Number.isInteger(builtStream.fileIdx) ? builtStream.fileIdx : null
   };
 }
 
-export function selectStreams(candidates, { meta, type, season, episode, config, collect = null }) {
-  // Analyze each release once: sorting previously re-ran quality detection on
-  // every comparison and rendering repeated the relatively expensive language scan.
-  const allowedLanguages = config.languages || defaults.languages;
-  const items = [];
-  for (const item of candidates) {
-    if (!item || typeof item !== 'object' || typeof item.name !== 'string' || !item.name.length || item.name.length > 512
-      || (typeof item.languages === 'string' && item.languages.length > 1024)
-      || !(item.verified || matches(meta.name, item.name, type, season, episode, meta.year))) continue;
-    const resolution = quality(item);
-    if (!config.qualities.includes(resolution)) continue;
-    const detected = itemLanguages(item, meta.name);
-    if (!detected.some(language => allowedLanguages.includes(language))) continue;
-    items.push({ item, resolution, detected, seeders: safeSeeders(item.seeders) ?? 0 });
-  }
-  const rank = { '2160p': 3, '1080p': 2, '720p': 1, other: 0 };
-  items.sort((a, b) => config.sort === 'quality'
-    ? rank[b.resolution] - rank[a.resolution] || b.seeders - a.seeders
-    : b.seeders - a.seeders);
-  const streams = [];
-  const byHash = new Map();
-  const details = Array.isArray(collect) ? new Map() : null;
-  for (const { item, detected, resolution } of items) {
-    const candidate = stream(item, config.streamStyle, detected, resolution);
-    if (!candidate) continue;
-    const previous = byHash.get(candidate.infoHash);
-    if (previous === undefined) {
-      byHash.set(candidate.infoHash, streams.length);
-      streams.push(candidate);
-      details?.set(candidate.infoHash, { item, candidate, detected, resolution });
-    } else if (type === 'series' && item.verified && candidate.fileIdx !== undefined && streams[previous].fileIdx === undefined) {
-      // La misma descarga, pero con archivo verificado: conservar la selección segura.
-      streams[previous] = candidate;
-      details?.set(candidate.infoHash, { item, candidate, detected, resolution });
-    }
-  }
-  const finish = list => {
-    if (details) {
-      for (const entry of list) {
-        const detail = details.get(entry.infoHash);
-        if (detail) collect.push(webTorrentDetail(detail.item, detail.candidate, detail.detected, detail.resolution));
-      }
-    }
-    return list.map(stripInternal);
-  };
-  if (streams.length <= config.limit) return finish(streams);
-  // Los indexadores en castellano/latino no publican seeders: reservamos hasta 1/3 del cupo para que no queden ocultos tras el doblaje en inglés.
-  const spanish = streams.filter(s => s._spanishAudio);
-  if (!spanish.length || config.limit < 3) return finish(streams.slice(0, config.limit));
-  const topSpanish = spanish.slice(0, Math.min(spanish.length, Math.ceil(config.limit / 3)));
+function pickQuotaEntries(entries, limit) {
+  if (!Number.isInteger(limit) || limit <= 0) return [];
+  if (entries.length <= limit) return entries;
+  // Los indexadores en castellano/latino no publican seeders: reservamos hasta 1/3 del cupo para que no queden ocultos tras el doblaje en español ausente de semillas.
+  const spanish = entries.filter(e => e.spanishAudio);
+  if (!spanish.length || limit < 3) return entries.slice(0, limit);
+  const topSpanish = spanish.slice(0, Math.min(spanish.length, Math.ceil(limit / 3)));
   const reserved = new Set(topSpanish);
-  const picked = [...streams.slice(0, config.limit)];
-  const missing = topSpanish.filter(s => !picked.includes(s));
+  const picked = [...entries.slice(0, limit)];
+  const missing = topSpanish.filter(e => !picked.includes(e));
   for (const s of missing) {
     for (let i = picked.length - 1; i >= 0; i--) {
-      if (!reserved.has(picked[i]) && !picked[i]._spanishAudio) { reserved.add(s); picked[i] = s; break; }
+      if (!reserved.has(picked[i]) && !picked[i].spanishAudio) {
+        reserved.add(s);
+        picked[i] = s;
+        break;
+      }
     }
   }
-  return finish(picked);
+  return picked;
 }
+
+export function selectStreams(candidates, { meta, type, season, episode, config, collect = null, extraLimit = 0, extraOut = null }) {
+  const allowedLanguages = config.languages || defaults.languages;
+  const allowedLangSet = new Set(allowedLanguages);
+  const allowedQualities = new Set(config.qualities);
+  const mediaTitle = meta?.name || '';
+  const mediaYear = meta?.year;
+  const normMediaTitle = normalize(mediaTitle);
+  const compMediaTitle = comparableTitle(mediaTitle);
+  const paddedMediaTitle = compMediaTitle ? ` ${compMediaTitle} ` : '';
+  const yearStr = mediaYear ? String(mediaYear) : '';
+
+  // 1) Validar candidatos, extraer infoHash y fusionar de forma conmutativa todos los metadatos del enjambre.
+  const fusedByHash = new Map();
+  for (const item of candidates) {
+    if (!item || typeof item !== 'object' || typeof item.name !== 'string' || !item.name.length || item.name.length > 512
+      || (typeof item.languages === 'string' && item.languages.length > 1024)) continue;
+    if (isAdultRelease(item.name, normMediaTitle)) continue;
+    const infoHash = resolveCandidateHash(item);
+    if (!infoHash) continue;
+    if (!(item.verified || matchesWithPreparedTitle(compMediaTitle, paddedMediaTitle, item.name, type, season, episode, yearStr))) continue;
+
+    const resolution = quality(item);
+    const detected = itemLanguages(item, mediaTitle);
+    const seeders = safeSeeders(item.seeders);
+    const size = safeBytes(item.size);
+    const totalSize = safeBytes(item.totalSize);
+    const hasFileIdx = Number.isInteger(item.fileIdx) && item.fileIdx >= 0;
+    const lowSource = LOW_SOURCE_RE.test(item.name) ? 1 : 0;
+    const richness = releaseRichnessScore(item.name, lowSource);
+
+    const existing = fusedByHash.get(infoHash);
+    if (!existing) {
+      const sourceNames = [];
+      addSourceLabel(sourceNames, item.source);
+      fusedByHash.set(infoHash, {
+        infoHash,
+        item,
+        fileIdx: hasFileIdx ? item.fileIdx : undefined,
+        hasFileIdx,
+        richness,
+        resolution,
+        detected,
+        effectiveSeeders: seeders,
+        sortSeeders: seeders ?? 0,
+        effectiveSize: size,
+        effectiveTotalSize: totalSize,
+        lowSource,
+        spanishAudio: false,
+        sourceNames,
+        allNames: [item.name],
+        magnets: typeof item.magnet === 'string' && item.magnet ? [item.magnet] : [],
+        rawLanguages: typeof item.languages === 'string' && item.languages ? [item.languages] : []
+      });
+      continue;
+    }
+
+    if (typeof item.magnet === 'string' && item.magnet && !existing.magnets.includes(item.magnet) && existing.magnets.length < 8) {
+      existing.magnets.push(item.magnet);
+    }
+    if (typeof item.languages === 'string' && item.languages && !existing.rawLanguages.includes(item.languages) && existing.rawLanguages.length < 4) {
+      existing.rawLanguages.push(item.languages);
+    }
+    if (!existing.allNames.includes(item.name) && existing.allNames.length < 6) {
+      existing.allNames.push(item.name);
+    }
+
+    existing.detected = mergeLanguages(existing.detected, detected);
+    if (RESOLUTION_RANK[resolution] > RESOLUTION_RANK[existing.resolution]) {
+      existing.resolution = resolution;
+    }
+    if (seeders !== undefined) {
+      existing.effectiveSeeders = existing.effectiveSeeders === undefined ? seeders : Math.max(existing.effectiveSeeders, seeders);
+      existing.sortSeeders = Math.max(existing.sortSeeders, seeders);
+    }
+    if (totalSize > existing.effectiveTotalSize) {
+      existing.effectiveTotalSize = totalSize;
+    }
+
+    if (type === 'series' && item.verified && hasFileIdx && !existing.hasFileIdx) {
+      addSourceLabel(existing.sourceNames, item.source, true);
+      existing.item = item;
+      existing.fileIdx = item.fileIdx;
+      existing.hasFileIdx = true;
+      existing.richness = richness;
+      if (size > 0) existing.effectiveSize = size;
+      existing.lowSource = lowSource;
+    } else {
+      addSourceLabel(existing.sourceNames, item.source, false);
+      if (!existing.hasFileIdx) {
+        if (size > existing.effectiveSize) existing.effectiveSize = size;
+        if (richness > existing.richness) {
+          existing.item = item;
+          existing.richness = richness;
+        }
+      } else if (hasFileIdx && item.fileIdx === existing.fileIdx) {
+        if (size > existing.effectiveSize) existing.effectiveSize = size;
+        if (richness > existing.richness) {
+          existing.item = item;
+          existing.richness = richness;
+        }
+      }
+      if (lowSource < existing.lowSource) {
+        existing.lowSource = lowSource;
+      }
+    }
+  }
+
+  // 2) Filtrar por resolución e idioma tras la fusión por infoHash.
+  const entries = [];
+  for (const entry of fusedByHash.values()) {
+    if (!allowedQualities.has(entry.resolution)) continue;
+    if (!entry.detected.some(language => allowedLangSet.has(language))) continue;
+    entry.spanishAudio = entry.detected.some(l => SPANISH_AUDIO.has(l));
+    entries.push(entry);
+  }
+
+  // 3) Ordenar con desempate determinista por calidad real y fuente no-CAM.
+  entries.sort((a, b) => config.sort === 'quality'
+    ? RESOLUTION_RANK[b.resolution] - RESOLUTION_RANK[a.resolution]
+      || a.lowSource - b.lowSource
+      || b.sortSeeders - a.sortSeeders
+    : b.sortSeeders - a.sortSeeders
+      || RESOLUTION_RANK[b.resolution] - RESOLUTION_RANK[a.resolution]
+      || a.lowSource - b.lowSource);
+
+  // 4) Aplicar límite y cuota de 1/3 para audio en español ANTES de construir URLs/trackers/presentación.
+  const pickedEntries = pickQuotaEntries(entries, config.limit);
+
+  // 5) Formatear únicamente los resultados seleccionados (y la ventana extra de Debrid si aplica, en una sola pasada).
+  const wantCollect = Array.isArray(collect);
+  const builtByHash = new Map();
+  const output = [];
+  for (const entry of pickedEntries) {
+    const built = buildStream(entry, config.streamStyle);
+    if (wantCollect) collect.push(webTorrentDetail(entry, built));
+    const clean = stripInternal(built);
+    builtByHash.set(entry.infoHash, clean);
+    output.push(clean);
+  }
+  if (Array.isArray(extraOut) && extraLimit > output.length && output.length > 0) {
+    const extraEntries = pickQuotaEntries(entries, extraLimit);
+    for (const entry of extraEntries) {
+      const reused = builtByHash.get(entry.infoHash);
+      extraOut.push(reused || stripInternal(buildStream(entry, config.streamStyle)));
+    }
+  }
+  return output;
+}
+
 function stripInternal({ _spanishAudio, ...streamObject }) {
   return streamObject;
 }

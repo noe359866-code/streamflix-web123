@@ -2,27 +2,66 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 /* Public error messages never contain upstream URLs, tokens or response bodies. */
 export class AddonError extends Error {
-  constructor(code, message, status = 503) {
+  constructor(code, message, status = 503, options = undefined) {
     super(message);
     this.name = 'AddonError';
     this.code = code;
     this.status = status;
+    const retry = Number(options?.retryAfterMs);
+    this.retryAfterMs = Number.isFinite(retry) && retry > 0
+      ? Math.min(15 * 60_000, Math.max(1_000, Math.floor(retry)))
+      : null;
   }
 }
+
+export function parseRetryAfterMs(raw, nowMs = Date.now(), { minMs = 1_000, maxMs = 15 * 60_000 } = {}) {
+  if (raw === null || raw === undefined) return null;
+  const text = String(raw).trim();
+  if (!text || text.length > 64) return null;
+  if (/^\d+(?:\.\d+)?$/.test(text)) {
+    const seconds = Number(text);
+    if (!Number.isFinite(seconds) || seconds <= 0) return null;
+    return Math.min(maxMs, Math.max(minMs, Math.ceil(seconds * 1000)));
+  }
+  const dateMs = Date.parse(text);
+  if (!Number.isFinite(dateMs)) return null;
+  const delta = dateMs - nowMs;
+  if (delta <= 0) return null;
+  return Math.min(maxMs, Math.max(minMs, Math.ceil(delta)));
+}
+
+const TIMEOUT_ERROR_CODES = new Set([
+  'ABORT_ERR',
+  'ETIMEDOUT',
+  'ESOCKETTIMEDOUT',
+  'UND_ERR_HEADERS_TIMEOUT',
+  'UND_ERR_BODY_TIMEOUT',
+  'UND_ERR_CONNECT_TIMEOUT'
+]);
 
 export function classifyError(error) {
   if (error instanceof AddonError) return error;
   const message = String(error?.message || '');
-  if (['AbortError', 'TimeoutError'].includes(error?.name) || error?.code === 'ABORT_ERR') {
+  const code = String(error?.code || '');
+  const causeCode = String(error?.cause?.code || '');
+  const retryOpts = Number.isFinite(error?.retryAfterMs) && error.retryAfterMs > 0
+    ? { retryAfterMs: error.retryAfterMs }
+    : undefined;
+
+  if (['AbortError', 'TimeoutError'].includes(error?.name)
+    || TIMEOUT_ERROR_CODES.has(code)
+    || TIMEOUT_ERROR_CODES.has(causeCode)) {
     return new AddonError('UPSTREAM_TIMEOUT', 'La fuente tardó demasiado en responder.', 504);
   }
-  if (/\bHTTP 429\b/.test(message)) return new AddonError('RATE_LIMITED', 'Una fuente alcanzó su límite temporal de consultas.', 503);
-  if (/\bHTTP (401|403)\b/.test(message)) return new AddonError('SOURCE_ACCESS_DENIED', 'Una fuente rechazó el acceso. Revisa su configuración.', 503);
-  if (/\bHTTP 404\b/.test(message)) return new AddonError('UPSTREAM_UNAVAILABLE', 'Una fuente no está disponible temporalmente.', 503);
+  if (/\bHTTP 429\b/.test(message)) return new AddonError('RATE_LIMITED', 'Una fuente alcanzó su límite temporal de consultas.', 503, retryOpts);
+  if (/\bHTTP (401|403|451)\b/.test(message)) return new AddonError('SOURCE_ACCESS_DENIED', 'Una fuente rechazó el acceso. Revisa su configuración.', 503, retryOpts);
+  if (/\bHTTP 404\b/.test(message)) return new AddonError('UPSTREAM_UNAVAILABLE', 'Una fuente no está disponible temporalmente.', 503, retryOpts);
   if (/\bHTTP 504\b/.test(message)) return new AddonError('UPSTREAM_TIMEOUT', 'La fuente tardó demasiado en responder.', 504);
-  if (/\bHTTP 5\d\d\b/.test(message)) return new AddonError('UPSTREAM_UNAVAILABLE', 'Una fuente no está disponible temporalmente.', 503);
-  if (error instanceof SyntaxError) return new AddonError('INVALID_RESPONSE', 'Una fuente devolvió una respuesta inválida.', 502);
-  return new AddonError('UPSTREAM_UNAVAILABLE', 'Una fuente no está disponible temporalmente.', 503);
+  if (/\bHTTP 5\d\d\b/.test(message)) return new AddonError('UPSTREAM_UNAVAILABLE', 'Una fuente no está disponible temporalmente.', 503, retryOpts);
+  if (error instanceof SyntaxError || error instanceof URIError || error instanceof RangeError) {
+    return new AddonError('INVALID_RESPONSE', 'Una fuente devolvió una respuesta inválida.', 502);
+  }
+  return new AddonError('UPSTREAM_UNAVAILABLE', 'Una fuente no está disponible temporalmente.', 503, retryOpts);
 }
 
 // El contexto llega a las consultas anidadas sin sustituir la identidad del fetcher.

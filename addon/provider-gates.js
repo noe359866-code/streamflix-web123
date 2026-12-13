@@ -1,68 +1,105 @@
 import { createRequestGate } from './common.js';
 
-// Un único conjunto de cachés y límites por proceso, compartido por los adaptadores.
+// Un único conjunto de cachés, colas de ritmo y cortacircuitos adaptativos por proceso.
+const REGISTERED_GATES = new Map();
 
-export const cinemetaMetaGate = createRequestGate({ propagateErrors: true, ttlMs: 30 * 60_000, emptyTtlMs: 60_000, maxEntries: 1000 });
-export const tokyoToshoGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 30 });
-export const nyaaGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
-export const nekoBtGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
-export const animeToshoGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
-export const subsPleaseGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
-export const theRarbgGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 500 });
-export const eztvGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 500 });
-export const ytsGate = createRequestGate({ propagateErrors: true, ttlMs: 30 * 60_000, emptyTtlMs: 10 * 60_000, minIntervalMs: 400 });
-export const bitsearchGate = createRequestGate({ propagateErrors: true, ttlMs: 30 * 60_000, emptyTtlMs: 10 * 60_000, minIntervalMs: 2000, hourlyCap: 180, windowMs: 24 * 60 * 60_000 });
-export const solidGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 500 });
-export const bt4gGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500 });
-export const torrentDownloadGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
-export const torrentDownloadsGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
-export const limeTorrentsGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
+export function registerGate(id, options) {
+  const gate = createRequestGate({
+    propagateErrors: true,
+    failureThreshold: 4,
+    baseBackoffMs: 5_000,
+    maxBackoffMs: 60_000,
+    respectRetryAfter: true,
+    ...options
+  });
+  REGISTERED_GATES.set(id, gate);
+  return gate;
+}
+
+export function providerGateStats() {
+  const snapshot = {};
+  for (const [id, gate] of REGISTERED_GATES) {
+    snapshot[id] = gate.stats();
+  }
+  return snapshot;
+}
+
+export function resetProviderGates() {
+  for (const gate of REGISTERED_GATES.values()) gate.clear();
+}
+
+export const cinemetaMetaGate = registerGate('cinemeta', { ttlMs: 30 * 60_000, emptyTtlMs: 60_000, maxEntries: 1000, failureThreshold: 6 });
+export const tokyoToshoGate = registerGate('tokyotosho', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 30 });
+export const nyaaGate = registerGate('nyaa', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
+export const nekoBtGate = registerGate('nekobt', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
+export const animeToshoGate = registerGate('animetosho', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
+export const subsPleaseGate = registerGate('subsplease', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
+export const theRarbgGate = registerGate('therarbg', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 500 });
+export const eztvGate = registerGate('eztv', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 500 });
+export const ytsGate = registerGate('yts', { ttlMs: 30 * 60_000, emptyTtlMs: 10 * 60_000, minIntervalMs: 400 });
+export const bitsearchGate = registerGate('bitsearch', { ttlMs: 30 * 60_000, emptyTtlMs: 10 * 60_000, minIntervalMs: 2000, hourlyCap: 180, windowMs: 24 * 60 * 60_000 });
+export const solidGate = registerGate('solid', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 500 });
+export const bt4gGate = registerGate('bt4g', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500 });
+export const torrentDownloadGate = registerGate('torrentdownload', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
+export const torrentDownloadsGate = registerGate('torrentdownloads', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
+export const limeTorrentsGate = registerGate('limetorrents', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
 // YourBittorrent y TorrentFunk piden caché de 15 min en búsquedas y 5 min en `latest`; un fallo se reintenta pronto.
-export const yourBittorrentGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
-export const torrentFunkGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
+export const yourBittorrentGate = registerGate('yourbittorrent', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
+export const torrentFunkGate = registerGate('torrentfunk', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
 // Torrentela no documenta API: se consulta su página de resultados por título con moderación.
-export const torrentelaGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500 });
-export const rutorGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
+export const torrentelaGate = registerGate('torrentela', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500 });
+export const rutorGate = registerGate('rutor', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
 // AniRena y ACG.RIP no publican el infoHash en sus listas: hay que leer el .torrent de cada resultado.
-export const aniRenaGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
-export const acgRipGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
+export const aniRenaGate = registerGate('anirena', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
+export const acgRipGate = registerGate('acgrip', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
 // AcgnX publica el magnet en el propio RSS; se cachea igual que los demás buscadores de anime.
-export const acgnxGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
+export const acgnxGate = registerGate('acgnx', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
 // DMHY entrega el magnet en `<enclosure>` del RSS: 1 petición por consulta, ritmo moderado y cupo anti-abuso.
-export const dmhyGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
-export const animeGardenGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
+export const dmhyGate = registerGate('dmhy', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
+export const animeGardenGate = registerGate('animegarden', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
 // Frozen-Layer publica el magnet en su tabla de resultados, pero un pack obliga a leer su `.torrent`: navegación HTML moderada.
-export const frozenLayerGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
-export const youplexGate = createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
-export const torrentByGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
+export const frozenLayerGate = registerGate('frozenlayer', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
+export const youplexGate = registerGate('youplex', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
+export const torrentByGate = registerGate('torrentby', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
 // torrent9 necesita una ficha por resultado para el magnet: intervalo alto y caché larga.
-export const torrent9Gate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
-export const uindexGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500 });
-export const rutrackerRuGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
+export const torrent9Gate = registerGate('torrent9', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
+export const uindexGate = registerGate('uindex', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500 });
+export const rutrackerRuGate = registerGate('rutrackerru', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
 // Torlock y rargb necesitan una ficha por resultado: mismo patrón que torrent9.
-export const torlockGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
-export const rargbGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
+export const torlockGate = registerGate('torlock', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
+export const rargbGate = registerGate('rargb', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
 // 1337x necesita leer fichas para obtener magnets; BTDig responde con su índice DHT sin ficha.
-export const x1337Gate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
-export const btdigGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
+export const x1337Gate = registerGate('1337x', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
+export const btdigGate = registerGate('btdig', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
 // Trove Search entrega el magnet en la propia página de resultados (una petición por consulta):
 // se trata como buscador HTML con moderación, igual que BTDig.
-export const troveGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
+export const troveGate = registerGate('trove', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
 // Kickass, Torrent Kitty y Mikan entregan el magnet en la propia página de resultados (una petición
 // por consulta); BTSOW necesita una ficha por resultado, así que se trata como torrent9/torlock.
-export const kickassGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 180 });
-export const torrentkittyGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 150 });
-export const mikanGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
-export const btsowGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
+export const kickassGate = registerGate('kickass', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 180 });
+export const torrentkittyGate = registerGate('torrentkitty', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 150 });
+export const mikanGate = registerGate('mikan', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
+export const btsowGate = registerGate('btsow', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
 // Torrentsome abre hasta 4 fichas por búsqueda; 52BT resuelve con una sola página (`requestDelay: 2` en ambos).
-export const torrentsomeGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
-export const bt52Gate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
+export const torrentsomeGate = registerGate('torrentsome', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
+export const bt52Gate = registerGate('bt52', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
+// TorrentGalaxy y ExtraTorrent resuelven en una sola petición RSS/HTML; HDRTorrent, 1TamilMV y Torrenttip abren fichas acotadas.
+export const torrentGalaxyGate = registerGate('torrentgalaxy', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000, hourlyCap: 180 });
+export const extraTorrentGate = registerGate('extratorrent', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 180 });
+export const hdrTorrentGate = registerGate('hdrtorrent', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
+export const tamilMvGate = registerGate('tamilmv', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 120 });
+export const torrenttipGate = registerGate('torrenttip', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
+// Bangumi.moe, AniLibria, AniBT y ShanaProject (anime): moderación por proceso y cupos anti-abuso.
+export const bangumiMoeGate = registerGate('bangumimoe', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
+export const anilibriaGate = registerGate('anilibria', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
+export const anibtGate = registerGate('anibt', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
+export const shanaProjectGate = registerGate('shanaproject', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
 // showRSS publica un único feed global que cambia cada pocos minutos: caché corta y coalescing.
-export const showRssGate = createRequestGate({ propagateErrors: true, ttlMs: 10 * 60_000, emptyTtlMs: 2 * 60_000, minIntervalMs: 1000 });
-export const tsukihimeGate = createRequestGate({ propagateErrors: true, ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000 });
-export const tsukihimeTorrentGate = createRequestGate({ propagateErrors: true, ttlMs: 30 * 60_000, emptyTtlMs: 5 * 60_000, maxEntries: 200 });
-export const tsukihimeApiGate = createRequestGate({ propagateErrors: true, ttlMs: 1, emptyTtlMs: 1, maxEntries: 1000, minIntervalMs: 350 });
+export const showRssGate = registerGate('showrss', { ttlMs: 10 * 60_000, emptyTtlMs: 2 * 60_000, minIntervalMs: 1000 });
+export const tsukihimeGate = registerGate('tsukihime', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000 });
+export const tsukihimeTorrentGate = registerGate('tsukihime-torrent', { ttlMs: 30 * 60_000, emptyTtlMs: 5 * 60_000, maxEntries: 200 });
+export const tsukihimeApiGate = registerGate('tsukihime-api', { ttlMs: 1, emptyTtlMs: 1, maxEntries: 1000, minIntervalMs: 350 });
 
 // Estas APIs también comparten consultas idénticas y moderan su ritmo de búsqueda.
 export const basicProviderGates = Object.fromEntries(['knaben', 'blackhole', 'torrentscsv', 'apibay', 'torznab']
-  .map(provider => [provider, createRequestGate({ propagateErrors: true, ttlMs: 15 * 60_000, emptyTtlMs: 60_000, minIntervalMs: 800 })]));
+  .map(provider => [provider, registerGate(provider, { ttlMs: 15 * 60_000, emptyTtlMs: 60_000, minIntervalMs: 800 })]));

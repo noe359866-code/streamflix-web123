@@ -9,10 +9,10 @@ configurador y apoyo) y todo lo demás es backend del addon.
 
 | Archivo | Responsabilidad |
 | --- | --- |
-| `public/index.html` + `css/torrent-search.css` + `js/torrent-search.js` | Portada `/`: buscador de torrents solo por **Nombre**, **ID TMDb** e **ID IMDb** (Película/Serie y S/E en series). Autocompletado vía `GET /api/torrent-search/titles`, elección de ficha ante homónimos, cruce de IDs vía `GET /api/torrent-search`, filtros locales sin repetir consultas y copia de magnet/hash con fallback |
-| `js/server-status.js` + `js/kofi-goal.js` | Bloques inferiores de `/`: contador de horas en línea (lee `/api/status` una vez y cuenta en el cliente) y barra de la meta de Ko-fi (lee `/api/kofi/goal` al cargar, al volver a la pestaña y cada 5 min) |
+| `public/index.html` + `css/torrent-search.css` + `js/torrent-search.js` | Portada `/`: buscador de torrents solo por **Nombre**, **ID TMDb** e **ID IMDb** (Película/Serie y S/E en series). Autocompletado vía `GET /api/torrent-search/titles`, elección de ficha ante homónimos, cruce de IDs vía `GET /api/torrent-search`, etiquetas técnicas verificadas (`specs`), filtros locales por texto/calidad/idioma/tamaño sin repetir consultas, navegación rápida de episodios y copia de magnet/hash con fallback |
+| `js/server-status.js` + `js/kofi-goal.js` | Bloques inferiores de `/`: contador de horas en línea (lee `/api/status` una vez, cuenta en el cliente y pausa el reloj con pestaña oculta) y barra de la meta de Ko-fi (lee `/api/kofi/goal` al cargar, al volver a la pestaña y cada 5 min) |
 | `public/donation.html` + `js/donation.js` | Página `/donation`: estado de la meta, nota de transparencia y enlace a Ko-fi |
-| `public/addon.html` + `js/config-*.js` | Configurador `/configure`: plataforma de destino, región para el idioma del aviso de apoyo, idiomas de audio, calidad, orden, límite, estilo y debrid. Genera el token base64url del enlace de instalación |
+| `public/addon.html` + `js/config-*.js` | Configurador `/configure`: plataforma de destino, región para el idioma del aviso de apoyo, idiomas de audio (incluido atajo bilingüe Español + Inglés), calidad, orden, límite, estilo, debrid con alternancia de visibilidad, importación local de enlaces existentes y restablecimiento. Genera el token base64url del enlace de instalación |
 | `js/config-theme.js` | Temas visuales del configurador; **nunca** entra en el token |
 | `js/config-i18n.js` | Textos en español, inglés, portugués y francés |
 | `js/config-platform.js` | Instrucciones de instalación por app (Stremio, AIOStreams, Nuvio, SkyStream, WuPlay) y vista previa de la ficha del addon |
@@ -37,12 +37,12 @@ las pruebas; los parsers exportados siguen disponibles desde esa ruta.
 
 | Módulo | Responsabilidad |
 | --- | --- |
-| `http.js` | Rutas y validación: manifiesto, `stream`, `catalog`, proxy Cinemeta, `/api/torrent-search[/titles]`, `/api/platforms`, `/api/bot/*`, `/api/kofi/*`, `/api/metrics`, `/api/status`, `/health`; cabeceras de caché y CORS |
+| `http.js` | Rutas y validación: manifiesto, `stream`, `catalog`, proxy Cinemeta, `/api/torrent-search[/titles]`, `/api/platforms`, `/api/bot/*`, `/api/kofi/*`, `/api/metrics`, `/api/status`, `/health`; compresión `gzip` negociada y cabeceras de caché/CORS |
 | `web-torrents.js` | Búsqueda web de la portada: parseo de Nombre (con año opcional), IMDb (`tt…` o URL) y TMDb (numérico, `movie:`/`tv:` o URL); resolución por búsqueda/meta de Cinemeta y `requestTmdb` cuando el servidor tiene credencial; desambiguación de homónimos (`choose`) y cruce de IDs (`409`); ejecuta `getStreams` sobre los proveedores torrent del servidor (sin `archive`, `loc`, `nasa`, `europeana`, sin debrid y con `serverConfig`) |
 | `config.js` | Manifiesto, valores predeterminados y validación del token (incluido el bloque `debrid`) |
-| `catalog.js` / `nuvio-catalogs.js` | Listas base de Cinemeta y descubrimiento/reenvío con caché acotada de los catálogos anunciados por Nuvio |
-| `sources.js` | Registro de adaptadores, consultas concurrentes con plazos e Intelligent Debrid Search (IDS) sobre candidatos filtrados; entrega `diagnostics.webItems` al colector opcional de `selectStreams` |
-| `stream-results.js` | Filtrado por idioma/calidad, orden, deduplicación y límite; colector opcional (`collect`) que reconstruye el detalle web (magnet saneado con `PUBLIC_TRACKERS`, calidad, tamaños, `seeders` o `null`, idiomas y `Sub …`) sin cambiar el formato de streams de Stremio |
+| `catalog.js` / `nuvio-catalogs.js` | Listas base de Cinemeta y descubrimiento/reenvío con caché LRU acotada de los catálogos anunciados por Nuvio |
+| `sources.js` | Registro de adaptadores, consultas concurrentes con plazos e Intelligent Debrid Search (IDS) en una sola pasada sobre candidatos filtrados; entrega `diagnostics.webItems` al colector opcional de `selectStreams` |
+| `stream-results.js` | Fusión de metadatos por `infoHash` entre fuentes, descarte seguro de spam adulto, filtrado por idioma/calidad, orden con desempate de calidad/no-CAM, `behaviorHints` (`bingeGroup`, `videoSize`) y límite; colector opcional (`collect`) con detalle web (`specs`, magnet saneado con `PUBLIC_TRACKERS`, calidad, tamaños, `seeders` o `null`, idiomas y `Sub …`) |
 | `platforms.js` | Catálogos por plataforma/región y transporte TMDb del servidor (`hasTmdbCredentials` / `requestTmdb`: Bearer `TMDB_READ_ACCESS_TOKEN`/`TMDB_ACCESS_TOKEN` o `TMDB_API_KEY`, nunca devueltos al cliente) |
 | `common.js` | Normalización de títulos, magnets/trackers, `matches` y utilidades |
 | `languages.js` | Detección de las 31 etiquetas de audio |

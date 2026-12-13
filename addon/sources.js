@@ -1,7 +1,7 @@
 import { isLiveFetcher } from './compat.js';
 import { isAnimationMeta, objectRows } from './provider-support.js';
 import { validTorznabUrl } from './config.js';
-import { withDeadline } from './errors.js';
+import { classifyError, withDeadline } from './errors.js';
 import { normalize, urlWith } from './common.js';
 import { querySpanish } from './spanish.js';
 import { selectStreams } from './stream-results.js';
@@ -13,7 +13,9 @@ import {
   tokyoToshoGate, torlockGate, torrent9Gate, torrentByGate, torrentDownloadGate,
   torrentDownloadsGate, torrentFunkGate, torrentelaGate, tsukihimeGate,
   uindexGate, youplexGate, yourBittorrentGate, x1337Gate, btdigGate, troveGate, ytsGate,
-  kickassGate, btsowGate, torrentkittyGate, mikanGate
+  kickassGate, btsowGate, torrentkittyGate, mikanGate,
+  torrentGalaxyGate, extraTorrentGate, hdrTorrentGate, tamilMvGate, torrenttipGate,
+  bangumiMoeGate, anilibriaGate, anibtGate, shanaProjectGate
 } from './provider-gates.js';
 import { queryYgg } from './ygg.js';
 import { queryTorrentBy } from './torrentby.js';
@@ -40,6 +42,15 @@ import { queryKickass } from './kickass.js';
 import { queryBtsow } from './btsow.js';
 import { queryTorrentkitty } from './torrentkitty.js';
 import { queryMikan } from './providers/mikan.js';
+import { queryTorrentGalaxy } from './providers/torrentgalaxy.js';
+import { queryExtraTorrent } from './providers/extratorrent.js';
+import { queryHdrTorrent } from './hdrtorrent.js';
+import { queryTamilMv } from './tamilmv.js';
+import { queryTorrenttip } from './torrenttip.js';
+import { queryBangumiMoe } from './providers/bangumimoe.js';
+import { queryAnilibria } from './providers/anilibria.js';
+import { queryAnibt } from './providers/anibt.js';
+import { queryShanaProject } from './providers/shanaproject.js';
 import { fetchTorznab } from './providers/torznab.js';
 import { debridSearchCandidateLimit, enhanceStreamsWithDebrid } from './debrid.js';
 
@@ -322,6 +333,59 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
       const task = () => queryShowRss(fetcher);
       return isLiveFetcher(fetcher) ? showRssGate('all', task) : task();
     },
+    torrentgalaxy: () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const task = () => queryTorrentGalaxy(fetcher, searchQ, live);
+      return live ? torrentGalaxyGate(`${type}:${searchQ}`, task) : task();
+    },
+    extratorrent: () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const task = () => queryExtraTorrent(fetcher, searchQ);
+      return live ? extraTorrentGate(`${type}:${searchQ}`, task) : task();
+    },
+    hdrtorrent: () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = cleanName || meta.name;
+      const key = `${type}:${imdb || normalize(searchQ)}:${season || 0}:${episode || 0}`;
+      const task = () => queryHdrTorrent(fetcher, type, imdb, meta, season, episode, searchQ);
+      return live ? hdrTorrentGate(key, task) : task();
+    },
+    tamilmv: () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : (cleanName || meta.name);
+      const key = `${type}:${searchQ}:${season || 0}:${episode || 0}`;
+      const task = () => queryTamilMv(fetcher, type, meta, season, episode, searchQ, live);
+      return live ? tamilMvGate(key, task) : task();
+    },
+    torrenttip: () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const key = `${type}:${searchQ}:${season || 0}:${episode || 0}`;
+      const task = () => queryTorrenttip(fetcher, type, searchQ, detailContext);
+      return live ? torrenttipGate(key, task) : task();
+    },
+    bangumimoe: () => {
+      const live = isLiveFetcher(fetcher);
+      const task = () => queryBangumiMoe(fetcher, type, meta, season, episode, animeTitle);
+      return live ? bangumiMoeGate(animeKey, task) : task();
+    },
+    anilibria: () => {
+      const live = isLiveFetcher(fetcher);
+      const task = () => queryAnilibria(fetcher, type, meta, season, episode, animeTitle);
+      return live ? anilibriaGate(animeKey, task) : task();
+    },
+    anibt: () => {
+      const live = isLiveFetcher(fetcher);
+      const task = () => queryAnibt(fetcher, type, meta, season, episode, animeTitle);
+      return live ? anibtGate(animeKey, task) : task();
+    },
+    shanaproject: () => {
+      const live = isLiveFetcher(fetcher);
+      const task = () => queryShanaProject(fetcher, type, meta, season, episode, animeTitle);
+      return live ? shanaProjectGate(animeKey, task) : task();
+    },
     mejortorrent: () => spanishItems('mejortorrent'),
     dontorrent: () => spanishItems('dontorrent'),
     divxtotal: () => spanishItems('divxtotal'),
@@ -329,12 +393,13 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
     hacktorrent: () => spanishItems('hacktorrent'),
     pelispanda: () => spanishItems('pelispanda'),
     pasateatorrent: () => spanishItems('pasateatorrent'),
+    cinecalidad: () => spanishItems('cinecalidad'),
     torznab: async () => fetchTorznab(fetcher, type, imdb, meta, season, episode)
   };
   const isApplicable = provider => {
-    if (provider === 'yts') return type === 'movie';
+    if (provider === 'yts' || provider === 'cinecalidad') return type === 'movie';
     if (['eztv', 'subsplease', 'showrss'].includes(provider)) return type === 'series';
-    if (provider === 'tsukihime' || provider === 'frozenlayer' || provider === 'dmhy' || provider === 'mikan') return isAnimationMeta(meta);
+    if (['tsukihime', 'frozenlayer', 'dmhy', 'mikan', 'bangumimoe', 'anilibria', 'anibt', 'shanaproject'].includes(provider)) return isAnimationMeta(meta);
     if (provider === 'torznab') return !!validTorznabUrl(process.env.TORZNAB_URL);
     return true;
   };
@@ -354,18 +419,21 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
   }
   const candidates = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
   const collect = Array.isArray(diagnostics?.webItems) ? diagnostics.webItems : null;
-  const selected = selectStreams(candidates, { meta, type, season, episode, config, collect });
-  if (!Array.isArray(config.debrid) || !config.debrid.length || !selected.length) return selected;
-  const searchLimit = debridSearchCandidateLimit(Number.isInteger(config.limit) ? config.limit : selected.length);
-  const searchStreams = searchLimit > selected.length
-    ? selectStreams(candidates, { meta, type, season, episode, config: { ...config, limit: searchLimit } })
-    : selected;
+  const hasDebrid = Array.isArray(config.debrid) && config.debrid.length > 0;
+  const extraOut = hasDebrid ? [] : null;
+  const extraLimit = hasDebrid ? debridSearchCandidateLimit(Number.isInteger(config.limit) ? config.limit : 1) : 0;
+  const selected = selectStreams(candidates, { meta, type, season, episode, config, collect, extraLimit, extraOut });
+  if (!hasDebrid || !selected.length) return selected;
+  const searchStreams = extraOut.length > selected.length ? extraOut : selected;
   try {
     return await withDeadline(
       () => enhanceStreamsWithDebrid({ streams: selected, searchStreams, candidates, debrid: config.debrid, fetcher, diagnostics }),
       15000
     );
-  } catch {
+  } catch (error) {
+    if (diagnostics && typeof diagnostics === 'object') {
+      (diagnostics.debrid ||= {})._error = classifyError(error).code;
+    }
     return selected;
   }
 }

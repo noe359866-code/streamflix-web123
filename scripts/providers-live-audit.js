@@ -29,7 +29,7 @@ async function audit() {
   const apolloSample = { type: 'movie', id: 'tt8760684', meta: { name: 'Apollo 11', year: 2019, genres: ['Documentary', 'History'] } };
   // Cada índice se mide con una obra que realmente cataloga: probar Tsukihime/Frozen-Layer
   // solo con Frieren o NASA solo con Sintel confundía «no aplica / sin obra» con una caída.
-  const ANIME_ONLY_INDEXERS = new Set(['tsukihime', 'frozenlayer', 'dmhy']);
+  const ANIME_ONLY_INDEXERS = new Set(['tsukihime', 'frozenlayer', 'dmhy', 'mikan', 'bangumimoe', 'anilibria', 'anibt', 'shanaproject']);
   const ANIME_INDEXERS = new Set([...ANIME_ONLY_INDEXERS, 'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip', 'acgnx', 'animegarden']);
   const samplesFor = provider => {
     if (provider === 'nasa' || provider === 'europeana') return [apolloSample];

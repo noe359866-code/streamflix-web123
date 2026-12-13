@@ -18,13 +18,57 @@ const SOURCE_TAGS = [
   [/\bweb-?dl\b/i, 'WEB-DL'],
   [/\bwebrip\b/i, 'WEBRip'],
   [/\bhdtv\b/i, 'HDTV'],
-  [/\bdvdrip\b/i, 'DVDRip']
+  [/\bhdrip\b/i, 'HDRip'],
+  [/\bdvdrip\b/i, 'DVDRip'],
+  [/\bdvdscr\b/i, 'DVDScr'],
+  [/\b(?:hdcam|camrip|cam)\b/i, 'CAM'],
+  [/\b(?:hdts|telesync|tsrip|hd-?tc|telecine)\b/i, 'TS']
 ];
 const CODEC_TAGS = [
   [/\b(?:hevc|x265|h\.?265)\b/i, 'HEVC'],
   [/\bav1\b/i, 'AV1'],
   [/\b(?:avc|x264|h\.?264)\b/i, 'AVC']
 ];
+
+const MEDIA_SPEC_MATCHERS = [
+  [/\b(?:bluray|bd)?\s*remux\b/i, 'REMUX'],
+  [/\b(?:uhd\s*)?blu-?ray\b|\bbdrip\b|\bbrrip\b/i, 'BluRay'],
+  [/\bweb-?dl\b/i, 'WEB-DL'],
+  [/\bwebrip\b/i, 'WEBRip'],
+  [/\bimax\b/i, 'IMAX'],
+  [/\b(?:dovi|dolby[\s._-]*vision)\b|\bdv\b/i, 'Dolby Vision'],
+  [/\bhdr10(?:\+(?!\w)|plus\b)/i, 'HDR10+'],
+  [/\bhdr(?:10)?\b/i, 'HDR'],
+  [/\bav1\b/i, 'AV1'],
+  [/\b(?:hevc|x265|h\.?265)\b/i, 'HEVC'],
+  [/\b(?:avc|x264|h\.?264)\b/i, 'AVC'],
+  [/\b(?:10[\s._-]?bit|hi10p)\b/i, '10-bit'],
+  [/\batmos\b/i, 'Atmos'],
+  [/\btruehd\b/i, 'TrueHD'],
+  [/\bdts[\s._-]?hd(?:[\s._-]?ma)?\b|\bdts[\s._-]?x\b/i, 'DTS-HD'],
+  [/\bdts\b/i, 'DTS'],
+  [/\b(?:ddp\b|dd\+(?!\w)|eac[\s._-]?3\b)/i, 'DD+'],
+  [/\b(?:ac[\s._-]?3|dd[\s._-]?5[\s._-]?1)\b/i, 'AC3'],
+  [/\bflac\b/i, 'FLAC'],
+  [/\bopus\b/i, 'Opus'],
+  [/\baac\b/i, 'AAC'],
+  [/\b(?:hdcam|camrip|telesync|hdts|tsrip|hd-?tc|telecine)\b/i, 'CAM/TS']
+];
+
+/** Extrae solo especificaciones técnicas presentes de verdad en el nombre del release. */
+export function extractMediaSpecs(rawName) {
+  const title = clean(rawName);
+  if (!title) return [];
+  const specs = [];
+  for (const [re, label] of MEDIA_SPEC_MATCHERS) {
+    if (!re.test(title)) continue;
+    if (label === 'BluRay' && specs.includes('REMUX')) continue;
+    if (label === 'HDR' && specs.includes('HDR10+')) continue;
+    if (label === 'DTS' && specs.includes('DTS-HD')) continue;
+    specs.push(label);
+  }
+  return specs;
+}
 
 function extractFromRelease(rawName) {
   const title = clean(rawName);

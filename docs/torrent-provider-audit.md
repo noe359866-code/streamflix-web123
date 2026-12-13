@@ -1,13 +1,13 @@
 # Auditoría del solicitador de torrents
 
-**Fecha de la revisión original:** 8 de diciembre de 2026; **revisado el 12 de diciembre de 2026** con el árbol actual: **54 adaptadores torrent predeterminados** y Torznab opcional, más cuatro fuentes que no son indexadores torrent (Archive, LOC, NASA y Europeana), 58 en total. Las fichas históricas se mantienen; se añadieron los contratos de 1337x y BTDig y, posteriormente ese mismo día, los de DMHY, Torrentsome y 52BT.
+**Fecha de la revisión original:** 8 de diciembre de 2026; **revisado el 13 de diciembre de 2026** con el árbol actual: **64 adaptadores torrent predeterminados** y Torznab opcional, más cuatro fuentes que no son indexadores torrent (Archive, LOC, NASA y Europeana), 68 en total. Las fichas históricas se mantienen; se añadieron los contratos de 1337x, BTDig, DMHY, Torrentsome, 52BT, Trove Search, Kickass, BTSOW, Torrent Kitty, Mikan y, el 13 de diciembre, TorrentGalaxy (RSS), ExtraTorrent, CineCalidad, HDRTorrent, 1TamilMV, Torrenttip, Bangumi.moe, AniLibria, AniBT y ShanaProject.
 
-> Nota de vigencia: AcgnX (43.º) y Frozen-Layer (44.º) se añadieron el 9 y 10 de diciembre; 1337x (45.º), BTDig (46.º), DMHY (47.º), Torrentsome (48.º) y 52BT (49.º) se incorporan el 10 de diciembre; Trove Search (50.º) se añade el 11 de diciembre, y Kickass (51.º), BTSOW (52.º), Torrent Kitty (53.º) y Mikan (54.º) el 12 de diciembre. El rate limiting de entrada distribuido opcional (Redis REST) y los servicios debrid de la cuenta del usuario tienen su propio documento ([operations.md](operations.md), [debrid.md](debrid.md)). Las cifras históricas de pruebas se conservan en cada sección; la verificación actual está en [reliability.md](reliability.md).
+> Nota de vigencia: AcgnX (43.º) y Frozen-Layer (44.º) se añadieron el 9 y 10 de diciembre; 1337x (45.º), BTDig (46.º), DMHY (47.º), Torrentsome (48.º) y 52BT (49.º) se incorporan el 10 de diciembre; Trove Search (50.º) se añade el 11 de diciembre; Kickass (51.º), BTSOW (52.º), Torrent Kitty (53.º) y Mikan (54.º) el 12 de diciembre; y TorrentGalaxy RSS (55.º), ExtraTorrent (56.º), CineCalidad (57.º), HDRTorrent (58.º), 1TamilMV (59.º), Torrenttip (60.º), Bangumi.moe (61.º), AniLibria (62.º), AniBT (63.º) y ShanaProject (64.º) el 13 de diciembre. El rate limiting de entrada distribuido opcional (Redis REST) y los servicios debrid de la cuenta del usuario tienen su propio documento ([operations.md](operations.md), [debrid.md](debrid.md)). Las cifras históricas de pruebas se conservan en cada sección; la verificación actual está en [reliability.md](reliability.md).
 
-## Ampliación de la revisión: todas las fuentes (10 de diciembre de 2026)
+## Ampliación de la revisión: todas las fuentes (13 de diciembre de 2026)
 
-- Matriz sin red: las **58 fuentes predeterminadas**, en películas y series,
-  ante HTTP 503, JSON de esquema inesperado y fallos de conexión (300 casos).
+- Matriz sin red: las **68 fuentes predeterminadas**, en películas y series,
+  ante HTTP 503, JSON de esquema inesperado y fallos de conexión (408 casos).
   Los casos no aplicables comprueban que no se consulta la fuente. Europeana
   sin clave comprueba la ausencia de peticiones; se prueba además por separado
   con una clave simulada, igual que Torznab con configuración simulada.
@@ -149,6 +149,16 @@ Todas las filas siguientes tienen una comprobación controlada de ruta/método/p
 | HackTorrent | `GET /wp-json/wpreact/v1/search?query=…` | Detalle movie/anime o tabla de serie; IDs/título/año. |
 | Pelispanda | `GET /wp-json/wpreact/v1/search?query=…` | Mismo adaptador de motor, con gate y errores independientes. |
 | PasateaTorrent | `GET /wp-json/wp/v2/pages|series?search=…` | Campos seleccionados, detalle/descarga y reescritura de hosts heredados conocida. |
+| CineCalidad (`CINECALIDAD_BASE_URL`) | `GET www.cinecalidad.my/wp-json/wp/v2/posts?search=…` + `/pelicula/…` + `/protect/ver.php?i=…` | Solo películas; verifica `imdb.com/title/tt…` cuando consta, decodifica en local enlaces envueltos en `?s=` y resuelve magnet en `/protect/ver.php` del mismo origen. Sin seeders. |
+| TorrentGalaxy (`TORRENTGALAXY_BASE_URL`) | `GET torrentgalaxy.online/api/rss/search/?q=…` (espejo `.info`) | RSS por palabras clave con `<guid>` (BTIH), tamaño, seeders reales y filtro de categorías; complementa el `imdbid` de `therarbg`. Gate 1 s / 180 h. |
+| ExtraTorrent (`EXTRATORRENT_BASE_URL`) | `GET extratorrent.st/search/?srt=added&order=desc&search=…&new=1&x=0&y=0` | Tabla HTML en una petición con magnet, `span.c_tor`, tamaño y `td.sy`/`td.sn` (seeders reales). Gate 1,5 s / 180 h. |
+| HDRTorrent (`HDRTORRENT_BASE_URL`) | `GET hdrtorrents.net/index.php?busca=…` + `/*-torrent-download/` | Películas y series en portugués brasileño (`portugues-br` Dublado / Dual Áudio / Legendado); hasta 4 fichas en el mismo origen, comprueba `IMDb` si consta y exige `magnet:?` (hex o Base32). Sin seeders. Gate 2 s / 120 h. |
+| 1TamilMV (`TAMILMV_BASE_URL`) | `GET www.1tamilmv.de/search/api/search.php?q=…` (espejo `.fr`) + `/index.php?/forums/topic/<tid>-<slug>/` | Exige `starter_role` y excluye tráilers/canciones; abre hasta 3 temas y extrae magnets con bytes exactos en `xl=` y audio `[Tamil]`/`[Hindi]`/`[English]`. Sin seeders. Gate 1,5 s / 120 h. |
+| Torrenttip (`TORRENTTIP_BASE_URL`) | `GET torrenttip256.top/search?q=…&sort=time&page=1` + `/t/:id.html` | Descarta entradas caducadas `[  ]` y categorías no audiovisuales; hasta 4 fichas con `hash:` y `size:`; `[Korean]`/`[Sub Korean]` y sin seeders. Gate 2 s / 120 h. |
+| Bangumi.moe (`BANGUMIMOE_BASE_URL`) | `POST bangumi.moe/api/v2/torrent/search` (`{"query":…}`) | Solo animación; JSON v2 con `infoHash`, `size`, `seeders` reales y selección de episodio (`fileIdx`) sobre `content` en packs. Gate 2 s / 120 h. |
+| AniLibria (`ANILIBRIA_BASE_URL`) | `GET aniliberty.top/api/v1/app/search/releases?query=…` + `/api/v1/anime/torrents/release/:id` | Solo animación; valida tipo, descarta adulto y comprueba el rango de episodios en `description`, con bytes y `seeders` reales (`[Russian]`). Gate 2 s / 120 h. |
+| AniBT (`ANIBT_BASE_URL`) | `GET anibt.net/rss/magnets.xml?q=…` | Solo animación; magnet en `<enclosure>`, `<infoHash>` y `<fileSize>` en bytes, sin lotes ni seeders inventados. Gate 1,5 s / 150 h. |
+| ShanaProject (`SHANAPROJECT_BASE_URL`) | `GET www.shanaproject.com/search/?title=…&subber=` + `/download/:id/` | Solo animación; filtra `div.release_block` antes de descargar hasta 2 `.torrent` para calcular `infoHash` SHA-1 y `fileIdx`. Sin seeders. Gate 2 s / 120 h. |
 | Torznab opcional | `GET TORZNAB_URL?t=movie|tvsearch&…` | IMDb, título/año, season/ep; clave solo del servidor. Red privada permitida explícitamente; sin redirecciones. |
 
 ## Límites que siguen abiertos
@@ -161,7 +171,7 @@ Todas las filas siguientes tienen una comprobación controlada de ruta/método/p
 
 ## Validación final realizada
 
-- Cruce estático del registro: los 58 proveedores por defecto de `addon/config.js` se corresponden con los 54 adaptadores torrent más Archive/LOC/NASA/Europeana, que se despachan por separado en `addon/index.js`; Torznab es opcional y su handler está registrado en `addon/sources.js`. No hay IDs predeterminados sin ruta de despacho ni adaptadores torrent extra fuera de la configuración. La lista explícita de proveedores del test de orquestación cubre los 58 IDs.
+- Cruce estático del registro: los 68 proveedores por defecto de `addon/config.js` se corresponden con los 64 adaptadores torrent más Archive/LOC/NASA/Europeana, que se despachan por separado en `addon/index.js`; Torznab es opcional y su handler está registrado en `addon/sources.js`. No hay IDs predeterminados sin ruta de despacho ni adaptadores torrent extra fuera de la configuración. La lista explícita de proveedores del test de orquestación cubre los 68 IDs.
 - Instalación limpia con `npm ci --ignore-scripts --no-audit --no-fund`.
 - **269/269 pruebas aprobadas** en la fecha del informe; la revisión anterior a estas dos fuentes registró 660/660. En la revisión actual, `npm test` aprobó **682/682 pruebas** y `node scripts/http-smoke.js` fue correcto.
 - HTTP smoke: rutas, configuración sin selector de proveedores, manifiesto, validación y CORS; usa upstreams simulados y no consulta los sitios de los proveedores.

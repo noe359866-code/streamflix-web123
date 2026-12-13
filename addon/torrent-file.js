@@ -164,6 +164,7 @@ export function selectVideoFile(torrent, { type, season, episode }) {
 export async function readTorrent(fetcher, url, timeoutMs = 4500) {
   const response = await fetchUpstream(fetcher, url, {
     maxBytes: MAX_TORRENT_BYTES,
+    priority: 'low',
     signal: AbortSignal.timeout(budgetMs(timeoutMs)),
     headers: { Accept: 'application/x-bittorrent, application/octet-stream;q=0.9, */*;q=0.5' }
   });

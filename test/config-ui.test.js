@@ -46,7 +46,7 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
 
     // Ningún proveedor se muestra ni se puede elegir; el enlace es válido desde el primer render.
     assert.equal(document.querySelectorAll('[name="providers"], [name="direct"], [name="formats"]').length, 0);
-    assert.doesNotMatch(html, /knaben|black hole|torrents-csv|apibay|yts|solidtorrents|eztv|therarbg|1337x|torrentgalaxy|bt4g|btdig|trovesearch|trove|kickass|btsow|torrentkitty|mikan|torrentdownload|limetorrents|yourbittorrent|torrentfunk|torrentela|rutor|nyaa|nekobt|animetosho|subsplease|tokyotosho|anirena|acgrip|acgnx|animegarden|tsukihime|youplex|frozenlayer|torrentby|torrent9|uindex|rutrackerru|torlock|rargb|torznab|mejortorrent|divxtotal|elitetorrent|hacktorrent|pelispanda|pasateatorrent/i);
+    assert.doesNotMatch(html, /knaben|black hole|torrents-csv|apibay|yts|solidtorrents|eztv|therarbg|1337x|torrentgalaxy|extratorrent|hdrtorrent|hdrtorrents|tamilmv|1tamilmv|torrenttip|bangumimoe|bangumi\.moe|anilibria|aniliberty|anibt|shanaproject|bt4g|btdig|trovesearch|trove|kickass|btsow|torrentkitty|mikan|torrentdownload|limetorrents|yourbittorrent|torrentfunk|torrentela|rutor|nyaa|nekobt|animetosho|subsplease|tokyotosho|anirena|acgrip|acgnx|animegarden|tsukihime|youplex|frozenlayer|torrentby|torrent9|uindex|rutrackerru|torlock|rargb|torznab|mejortorrent|divxtotal|elitetorrent|hacktorrent|pelispanda|pasateatorrent|cinecalidad/i);
     assert.doesNotMatch(html, /name="formats"|Formatos de vídeo directo|\bHLS\b/i);
     assert.equal(document.querySelector('#copy').disabled, false);
     assert.equal(document.querySelector('#region').value, 'NI');
@@ -106,7 +106,11 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
       'ffffffffffffffffffffffffffffffffffffffff', // Torznab automático
       mejorMovieHash, // MejorTorrent (título traducido vía AKA IMDb)
       divxMovieHash, // DivxTotal (.torrent decodificado)
-      pasateaMovieHash // PasateaTorrent (.torrent con dominio heredado reescrito)
+      pasateaMovieHash, // PasateaTorrent (.torrent con dominio heredado reescrito)
+      'd1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1', // TorrentGalaxy RSS
+      'e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1', // ExtraTorrent HTML
+      'e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2', // CineCalidad WP REST + protect
+      'e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3' // HDRTorrent PT-BR Dual
     ]) assert.ok(hashes.has(expected), `falta el stream ${expected}`);
     assert.ok(data.streams.every(s => !JSON.stringify(s).includes('server-secret')));
 

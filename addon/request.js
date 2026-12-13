@@ -1,5 +1,5 @@
 import { runtimeFetch } from './compat.js';
-import { AddonError, budgetMs, getRequestSignal, remainingRequestMs, waitForAbort } from './errors.js';
+import { AddonError, budgetMs, getRequestSignal, parseRetryAfterMs, remainingRequestMs, waitForAbort } from './errors.js';
 import { assertPublicDestination, publicDispatcher } from './destinations.js';
 
 export const MAX_UPSTREAM_BYTES = 4 * 1024 * 1024;
@@ -11,26 +11,58 @@ export const MAX_UPSTREAM_BYTES = 4 * 1024 * 1024;
  * la rotación de mirrors. No se usa en las altas debrid, cuyo contrato difiere.
  */
 export function assertCompleteResponse(response, label = '') {
+  const retryAfterMs = parseRetryAfterMs(response?.headers?.get?.('retry-after'));
   if (response.status === 202) {
-    throw new AddonError('UPSTREAM_UNAVAILABLE', 'Una fuente devolvió una respuesta provisional.', 503);
+    throw new AddonError(
+      'UPSTREAM_UNAVAILABLE',
+      'Una fuente devolvió una respuesta provisional.',
+      503,
+      retryAfterMs ? { retryAfterMs } : undefined
+    );
   }
-  if (!response.ok) throw new Error(`${label ? `${label} ` : ''}HTTP ${response.status}`);
+  if (!response.ok) {
+    const error = new Error(`${label ? `${label} ` : ''}HTTP ${response.status}`);
+    error.status = response.status;
+    if (retryAfterMs && [429, 503].includes(response.status)) error.retryAfterMs = retryAfterMs;
+    throw error;
+  }
   return response;
 }
 
-/** Límite compartido por proceso, no por usuario ni distribuido entre instancias. */
+/**
+ * Límite compartido por proceso, con dos carriles de prioridad (`high` para búsquedas
+ * y metadatos primarios; `low` para fichas secundarias y descargas `.torrent`) y
+ * cancelación O(1) sin barridos lineales al abortar ráfagas.
+ */
 export function createRequestScheduler({ maxConcurrent = 24, perOrigin = 4, maxQueued = 256 } = {}) {
-  const queue = [];
+  const highQueue = [];
+  const lowQueue = [];
   const origins = new Map();
   let active = 0;
+  let queuedCount = 0;
 
-  function drain() {
-    for (let i = 0; i < queue.length && active < maxConcurrent;) {
-      const entry = queue[i];
-      if ((origins.get(entry.origin) || 0) >= perOrigin) { i++; continue; }
-      queue.splice(i, 1);
+  function drainLane(lane) {
+    for (let i = 0; i < lane.length && active < maxConcurrent;) {
+      const entry = lane[i];
+      if (entry.cancelled) {
+        lane.splice(i, 1);
+        continue;
+      }
+      if (entry.signal?.aborted) {
+        lane.splice(i, 1);
+        queuedCount = Math.max(0, queuedCount - 1);
+        entry.signal.removeEventListener('abort', entry.cancel);
+        entry.reject(entry.signal.reason);
+        continue;
+      }
+      if ((origins.get(entry.origin) || 0) >= perOrigin) {
+        i++;
+        continue;
+      }
+      lane.splice(i, 1);
+      queuedCount = Math.max(0, queuedCount - 1);
+      entry.started = true;
       entry.signal?.removeEventListener('abort', entry.cancel);
-      if (entry.signal?.aborted) { entry.reject(entry.signal.reason); continue; }
       active++;
       origins.set(entry.origin, (origins.get(entry.origin) || 0) + 1);
       Promise.resolve().then(() => {
@@ -39,29 +71,53 @@ export function createRequestScheduler({ maxConcurrent = 24, perOrigin = 4, maxQ
       }).then(entry.resolve, entry.reject).finally(() => {
         active--;
         const remaining = origins.get(entry.origin) - 1;
-        if (remaining) origins.set(entry.origin, remaining); else origins.delete(entry.origin);
+        if (remaining > 0) origins.set(entry.origin, remaining);
+        else origins.delete(entry.origin);
         drain();
       });
     }
   }
 
+  function drain() {
+    drainLane(highQueue);
+    if (active < maxConcurrent) drainLane(lowQueue);
+    if (queuedCount === 0 && (highQueue.length > 0 || lowQueue.length > 0)) {
+      highQueue.length = 0;
+      lowQueue.length = 0;
+    }
+  }
+
   return {
-    run(origin, task, signal) {
+    run(origin, task, signal, priority = 'high') {
       if (signal?.aborted) return Promise.reject(signal.reason);
-      if (queue.length >= maxQueued) return Promise.reject(new AddonError('RATE_LIMITED', 'Demasiadas consultas pendientes.', 503));
+      if (queuedCount >= maxQueued) {
+        return Promise.reject(new AddonError('RATE_LIMITED', 'Demasiadas consultas pendientes.', 503));
+      }
+      const lane = priority === 'low' ? lowQueue : highQueue;
       return new Promise((resolve, reject) => {
-        const entry = { origin, task, signal, resolve, reject, cancel() {
-          const index = queue.indexOf(entry);
-          if (index >= 0) queue.splice(index, 1);
-          reject(signal.reason);
-        } };
+        const entry = {
+          origin,
+          task,
+          signal,
+          resolve,
+          reject,
+          cancelled: false,
+          started: false,
+          cancel() {
+            if (entry.cancelled || entry.started) return;
+            entry.cancelled = true;
+            queuedCount = Math.max(0, queuedCount - 1);
+            reject(signal.reason);
+          }
+        };
         signal?.addEventListener('abort', entry.cancel, { once: true });
-        queue.push(entry);
+        queuedCount++;
+        lane.push(entry);
         drain();
       });
     },
     get active() { return active; },
-    get queued() { return queue.length; }
+    get queued() { return queuedCount; }
   };
 }
 
@@ -121,7 +177,7 @@ export function isMissingTlsTransportError(error) {
  * Solo Torznab, configurado por el administrador, puede permitir una red privada.
  */
 export async function fetchUpstream(fetcher = runtimeFetch, url, options = {}) {
-  const { allowPrivate = false, maxBytes = MAX_UPSTREAM_BYTES, ...init } = options;
+  const { allowPrivate = false, maxBytes = MAX_UPSTREAM_BYTES, priority = 'high', ...init } = options;
   const remaining = remainingRequestMs();
   if (remaining <= 0) {
     getRequestSignal()?.throwIfAborted();
@@ -155,7 +211,7 @@ export async function fetchUpstream(fetcher = runtimeFetch, url, options = {}) {
           return result;
         }
         return boundResponse(result, signal, maxBytes);
-      }, signal);
+      }, signal, priority);
       if (![301, 302, 303, 307, 308].includes(response.status)) return response;
       const location = response.headers?.get?.('location');
       if (init.redirect === 'error' || redirects >= 4 || !location) {

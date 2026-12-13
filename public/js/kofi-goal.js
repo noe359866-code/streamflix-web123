@@ -28,5 +28,6 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
   refresh();
-  setInterval(refresh, REFRESH_MS);
+  const refreshTimer = setInterval(refresh, REFRESH_MS);
+  window.addEventListener('pagehide', () => clearInterval(refreshTimer), { once: true });
 })();

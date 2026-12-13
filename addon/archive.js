@@ -1,6 +1,6 @@
 import { collectResults, objectRows, requireArray } from './provider-support.js';
 import { isLiveFetcher } from './compat.js';
-import { fetchUpstream } from './request.js';
+import { assertCompleteResponse, fetchUpstream } from './request.js';
 import { budgetMs } from './errors.js';
 import { createRequestGate, normalize, urlWith } from './common.js';
 
@@ -10,8 +10,10 @@ const first = v => Array.isArray(v) ? v[0] : v;
 const blocked = v => v === true || v === 1 || ['true', '1', 'yes'].includes(String(v ?? '').toLowerCase());
 async function readJson(fetcher, url) {
   const r = await fetchUpstream(fetcher, url, { signal: AbortSignal.timeout(Math.max(1, budgetMs(8000))), headers: { Accept: 'application/json' } });
-  if (!r.ok) throw Error(`Archive HTTP ${r.status}`);
-  return r.json();
+  assertCompleteResponse(r, 'Archive');
+  const data = await r.json();
+  if (!data || typeof data !== 'object') throw new SyntaxError('Respuesta JSON de Archive inválida');
+  return data;
 }
 
 // Only exact movie title + exact year; archive records can be trailers, uploads or unrelated works.

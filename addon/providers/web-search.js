@@ -1,8 +1,8 @@
 import { isLiveFetcher } from '../compat.js';
-import { collectResults, sourceUnavailable, checkCancellation, requireSearchPage } from '../provider-support.js';
+import { collectResults, requireSearchPage } from '../provider-support.js';
 import { PUBLIC_TRACKERS, asciiSlug, decodeXml, hashOf, htmlHref, htmlText, magnetUri, matches, parseCount, parseSize, sanitizeTrackers, text } from '../common.js';
 import { audioLanguageLabel, mergeLanguageTags } from '../language-codes.js';
-import { endpoints, httpsMirrorUrls, UPSTREAM_COOLDOWN_MS, isAntiBotChallenge } from './support.js';
+import { endpoints, httpsMirrorUrls, isAntiBotChallenge, magnetTrackerList, withMirrorFailover } from './support.js';
 
 // Torrentela no publica API ni feed de búsqueda: se lee su tabla de resultados por título.
 export function parseTorrentelaSearch(html, base = 'https://torrentela.com') {
@@ -66,11 +66,9 @@ export function parseTorrentelaDetail(html) {
   const source = String(html || '');
   if (!source || isAntiBotChallenge(source)) return null;
   const rawMagnet = source.match(/magnet:\?[^"'<>\s]+/i)?.[0] || '';
-  const magnetHash = rawMagnet ? hashOf(decodeXml(rawMagnet)) : null;
-  let trackersInMagnet = [];
-  if (magnetHash) {
-    try { trackersInMagnet = new URL(decodeXml(rawMagnet)).searchParams.getAll('tr'); } catch { /* conservar hash */ }
-  }
+  const decodedMagnet = rawMagnet ? decodeXml(rawMagnet) : '';
+  const magnetHash = decodedMagnet ? hashOf(decodedMagnet) : null;
+  const trackersInMagnet = magnetHash ? magnetTrackerList(decodedMagnet) : [];
   // El hash se muestra como texto plano (normalmente en mayúsculas) bajo el título del torrent.
   const textHash = source.match(/(?<![0-9a-f])([0-9a-f]{40})(?![0-9a-f])/i)?.[1] || '';
   const hash = magnetHash || hashOf(textHash);
@@ -169,26 +167,14 @@ export function parseRutorHtml(html) {
 
 export async function queryRutor(fetcher, type, imdb, rssQuery, trackHealth = false) {
   const all = httpsMirrorUrls(process.env.RUTOR_BASE_URL?.trim(), endpoints.rutor);
-  const now = Date.now();
-  const bases = all.filter(base => !trackHealth || (rutorCooldownUntil.get(base) || 0) <= now);
-  if (trackHealth && all.length && !bases.length) throw sourceUnavailable();
   // En películas buscamos por IMDb ID exacto en título/descripción (010) ordenado por seeders (2);
   // en series buscamos por título + episodio en el nombre (100) para evitar descargar decenas de packs sin episodio individual.
   const searchPath = type === 'movie' && /^tt\d+$/i.test(String(imdb || ''))
     ? `/search/0/0/010/2/${encodeURIComponent(imdb)}`
     : `/search/0/0/100/2/${encodeURIComponent(rssQuery)}`;
-  let lastError = sourceUnavailable();
-  for (const base of bases.length ? bases : all) {
-    try {
-      const html = await text(fetcher, `${base}${searchPath}`, 'text/html, */*;q=0.8', trackHealth ? 5000 : 8000);
-      if (!/<table\b/i.test(html) || isAntiBotChallenge(html)) throw new Error('HTML inválido');
-      if (trackHealth) rutorCooldownUntil.delete(base);
-      return parseRutorHtml(html);
-    } catch (error) {
-      checkCancellation();
-      lastError = error;
-      if (trackHealth) rutorCooldownUntil.set(base, Date.now() + UPSTREAM_COOLDOWN_MS);
-    }
-  }
-  throw lastError;
+  return withMirrorFailover(all, rutorCooldownUntil, trackHealth, async base => {
+    const html = await text(fetcher, `${base}${searchPath}`, 'text/html, */*;q=0.8', trackHealth ? 5000 : 8000);
+    if (!/<table\b/i.test(html) || isAntiBotChallenge(html)) throw new Error('HTML inválido');
+    return parseRutorHtml(html);
+  });
 }

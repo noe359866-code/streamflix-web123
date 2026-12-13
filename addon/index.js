@@ -2,16 +2,18 @@
 import { isLiveFetcher, runtimeFetch } from './compat.js';
 
 export { isLiveFetcher };
-import { AddonError, classifyError, withDeadline, validStreamId } from './errors.js';
+import { AddonError, classifyError, parseRetryAfterMs, withDeadline, validStreamId } from './errors.js';
 import { defaults, serverProviders, serverConfig } from './config.js';
-import { cinemetaMetaGate } from './provider-gates.js';
+import { cinemetaMetaGate, providerGateStats, resetProviderGates } from './provider-gates.js';
 import { json } from './providers/support.js';
 import { sources } from './sources.js';
+import { formatFusedSource } from './stream-results.js';
 import { getArchiveStreams } from './archive.js';
 import { getOpenCinemaStreams } from './open-cinema.js';
 import { getDiscoveryMediaStreams } from './discovery-media.js';
 
 export { matches, parseSize, createRequestGate } from './common.js';
+export { parseRetryAfterMs, providerGateStats, resetProviderGates, formatFusedSource };
 export { parseTorrent, selectVideoFile } from './torrent-file.js';
 export { parseTorrentByHtml, queryTorrentBy } from './torrentby.js';
 export { parseTorrent9SearchHtml, parseTorrent9DetailMagnet, queryTorrent9 } from './torrent9.js';
@@ -51,10 +53,51 @@ export { parseKickassSearchHtml, kickassMagnetFromHref, queryKickass } from './k
 export { parseBtsowSearchHtml, parseBtsowDetail, cleanBtsowTitle, queryBtsow } from './btsow.js';
 export { parseTorrentkittyHtml, queryTorrentkitty } from './torrentkitty.js';
 export { parseMikanSearchHtml, mikanLanguageTags, queryMikan } from './providers/mikan.js';
+export { parseTorrentGalaxyRss, queryTorrentGalaxy } from './providers/torrentgalaxy.js';
+export { parseExtraTorrentHtml, queryExtraTorrent } from './providers/extratorrent.js';
+export { parseCineCalidadPosts, parseCineCalidadMovieHtml, parseCineCalidadProtectHtml, queryCineCalidad } from './cinecalidad.js';
+export { parseHdrTorrentSearchHtml, parseHdrTorrentDetailHtml, queryHdrTorrent } from './hdrtorrent.js';
+export { parseTamilMvSearchJson, parseTamilMvTopicHtml, slugifyTamilMv, queryTamilMv } from './tamilmv.js';
+export { parseTorrenttipListHtml, parseTorrenttipDetailHtml, queryTorrenttip } from './torrenttip.js';
+export { parseBangumiMoeResults, queryBangumiMoe } from './providers/bangumimoe.js';
+export { parseAnilibriaSearch, parseAnilibriaTorrents, anilibriaEpisodeMatches, queryAnilibria } from './providers/anilibria.js';
+export { parseAnibtRss, queryAnibt } from './providers/anibt.js';
+export { parseShanaProjectHtml, queryShanaProject } from './providers/shanaproject.js';
+
+export function dedupeFinalStreams(streams) {
+  const seen = new Set();
+  const out = [];
+  for (const stream of streams) {
+    if (!stream || typeof stream !== 'object') continue;
+    let key = '';
+    if (typeof stream.infoHash === 'string' && stream.infoHash) {
+      key = `btih:${stream.infoHash.toLowerCase()}:${Number.isInteger(stream.fileIdx) ? stream.fileIdx : ''}`;
+    } else if (typeof stream.url === 'string' && stream.url) {
+      try {
+        const parsed = new URL(stream.url);
+        parsed.hash = '';
+        key = `url:${parsed.toString()}`;
+      } catch {
+        key = `url:${stream.url.trim()}`;
+      }
+    }
+    if (key) {
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
+    out.push(stream);
+  }
+  return out;
+}
 
 export async function getStreams(type, id, fetcher = runtimeFetch, config, diagnostics) {
   const report = (source, error) => {
-    if (Array.isArray(diagnostics?.errors)) diagnostics.errors.push({ source, code: classifyError(error).code });
+    if (!Array.isArray(diagnostics?.errors)) return;
+    const safe = classifyError(error);
+    diagnostics.errors.push({ source, code: safe.code });
+    if (Number.isFinite(safe.retryAfterMs) && safe.retryAfterMs > 0) {
+      diagnostics.retryAfterMs = Math.max(diagnostics.retryAfterMs || 0, safe.retryAfterMs);
+    }
   };
   if (!validStreamId(type, id)) return [];
   const match = String(id).match(/^(tt\d+)(?::(\d+):(\d+))?$/);
@@ -92,11 +135,18 @@ export async function getStreams(type, id, fetcher = runtimeFetch, config, diagn
     } catch (error) { report('metadata', error); return { torrents: [], archive: [], loc: [], discovery: [] }; }
   })();
   const { torrents, archive, loc, discovery } = await catalog;
+  const dedupedOpen = dedupeFinalStreams([...archive, ...loc, ...discovery]);
   // Preserve at least one Internet Archive result alongside torrents when the limit allows it.
   if (torrents.length && archive.length && activeConfig.limit > 1) {
-    const reserved = Math.min(archive.length, Math.max(1, Math.min(2, activeConfig.limit - 1)));
-    const selectedTorrents = torrents.slice(0, activeConfig.limit - reserved);
-    return [...selectedTorrents, ...archive.slice(0, activeConfig.limit - selectedTorrents.length), ...loc, ...discovery].slice(0, activeConfig.limit);
+    const dedupedArchive = dedupeFinalStreams(archive);
+    const reserved = Math.min(dedupedArchive.length, Math.max(1, Math.min(2, activeConfig.limit - 1)));
+    const selectedTorrents = dedupeFinalStreams(torrents).slice(0, activeConfig.limit - reserved);
+    return dedupeFinalStreams([
+      ...selectedTorrents,
+      ...dedupedArchive.slice(0, activeConfig.limit - selectedTorrents.length),
+      ...loc,
+      ...discovery
+    ]).slice(0, activeConfig.limit);
   }
-  return [...torrents, ...archive, ...loc, ...discovery].slice(0, activeConfig.limit);
+  return dedupeFinalStreams([...torrents, ...dedupedOpen]).slice(0, activeConfig.limit);
 }

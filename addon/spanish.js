@@ -1,15 +1,18 @@
 import { isLiveFetcher } from './compat.js';
-import { requireArray, collectResults, sourceUnavailable, checkCancellation, requireSearchPage } from './provider-support.js';
+import { requireArray, collectResults, sourceUnavailable, checkCancellation, requireSearchPage, isAntiBotHtml } from './provider-support.js';
 import { getRequestSignal, waitForAbort } from './errors.js';
 import { createDecipheriv, createHash } from 'node:crypto';
 import {
-  PUBLIC_TRACKERS, createRequestGate, decodeXml, hashOf, htmlHref, htmlText, magnetUri,
+  PUBLIC_TRACKERS, decodeXml, hashOf, htmlHref, htmlText, magnetUri,
   normalize, parseSize, sanitizeTrackers, text, urlWith
 } from './common.js';
+import { registerGate } from './provider-gates.js';
+import { withMirrorFailover } from './providers/support.js';
 import { readTorrent, selectVideoFile } from './torrent-file.js';
 import {
   buscarDonTorrent, descargasParaEpisodio, parseDonTorrentFicha, resolverDescargaProtegida
 } from './dontorrent.js';
+import { queryCineCalidad } from './cinecalidad.js';
 
 const MEJORTORRENT_BASES = [
   'https://www48.mejortorrent.eu',
@@ -49,9 +52,24 @@ const SPANISH_COUNTRIES = new Set([
 function createObjectCache({ maxEntries }) {
   const cache = new Map();
   const inflight = new Map();
+  const store = (key, entry, now) => {
+    cache.delete(key);
+    if (cache.size >= maxEntries) {
+      for (const [k, item] of cache) {
+        if (item.expires <= now) cache.delete(k);
+      }
+      while (cache.size >= maxEntries) cache.delete(cache.keys().next().value);
+    }
+    cache.set(key, entry);
+  };
   return (key, ttlMs, errorTtlMs, task) => {
+    const now = Date.now();
     const hit = cache.get(key);
-    if (hit && hit.expires > Date.now()) return hit.error ? Promise.reject(hit.error) : Promise.resolve(hit.value);
+    if (hit && hit.expires > now) {
+      cache.delete(key);
+      cache.set(key, hit);
+      return hit.error ? Promise.reject(hit.error) : Promise.resolve(hit.value);
+    }
     if (hit) cache.delete(key);
     if (inflight.has(key)) return waitForAbort(inflight.get(key), getRequestSignal());
     if (inflight.size >= maxEntries) return Promise.reject(sourceUnavailable());
@@ -60,13 +78,13 @@ function createObjectCache({ maxEntries }) {
         checkCancellation();
         const value = await task();
         checkCancellation();
-        if (cache.size >= maxEntries) cache.delete(cache.keys().next().value);
-        cache.set(key, { value, expires: Date.now() + ttlMs });
+        const completedAt = Date.now();
+        store(key, { value, expires: completedAt + ttlMs }, completedAt);
         return value;
       } catch (error) {
         checkCancellation();
-        if (cache.size >= maxEntries) cache.delete(cache.keys().next().value);
-        cache.set(key, { error, expires: Date.now() + errorTtlMs });
+        const completedAt = Date.now();
+        store(key, { error, expires: completedAt + errorTtlMs }, completedAt);
         throw error;
       } finally {
         inflight.delete(key);
@@ -77,9 +95,17 @@ function createObjectCache({ maxEntries }) {
   };
 }
 
+export const SPANISH_PROVIDERS = ['mejortorrent', 'dontorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent', 'cinecalidad'];
+
 const akaCache = createObjectCache({ maxEntries: 500 });
+const akaByFetcher = new WeakMap();
 const torrentCache = createObjectCache({ maxEntries: 300 });
-const spanishGates = new Map();
+const spanishGates = new Map(
+  SPANISH_PROVIDERS.map(provider => [
+    provider,
+    registerGate(provider, { ttlMs: 30 * 60_000, emptyTtlMs: 10 * 60_000, minIntervalMs: 1000, maxEntries: 200 })
+  ])
+);
 
 function httpsBases(configured, fallbacks) {
   const bases = [];
@@ -130,7 +156,7 @@ export function parseImdbSpanishTitles(html) {
   return { originalTitle, spanishTitles };
 }
 
-async function loadTitleCandidates(fetcher, imdb, meta) {
+function fetchImdbAkasCoalesced(fetcher, imdb) {
   const url = `https://www.imdb.com/title/${imdb}/releaseinfo/`;
   const task = async () => {
     const html = await text(fetcher, url, 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8', 3500, {
@@ -139,9 +165,26 @@ async function loadTitleCandidates(fetcher, imdb, meta) {
     });
     return parseImdbSpanishTitles(html);
   };
-  const parsed = isLiveFetcher(fetcher)
-    ? await akaCache(imdb, 24 * 3_600_000, 30 * 60_000, task).catch(() => null)
-    : await task().catch(() => null);
+  if (isLiveFetcher(fetcher)) {
+    return waitForAbort(akaCache(imdb, 24 * 3_600_000, 30 * 60_000, task).catch(() => null), getRequestSignal());
+  }
+  if (typeof fetcher !== 'function') return task().catch(() => null);
+  let perImdb = akaByFetcher.get(fetcher);
+  if (!perImdb) {
+    perImdb = new Map();
+    akaByFetcher.set(fetcher, perImdb);
+  }
+  const key = String(imdb || '');
+  let pending = perImdb.get(key);
+  if (!pending) {
+    pending = task().catch(() => null);
+    perImdb.set(key, pending);
+  }
+  return waitForAbort(pending, getRequestSignal());
+}
+
+export async function loadTitleCandidates(fetcher, imdb, meta) {
+  const parsed = imdb ? await fetchImdbAkasCoalesced(fetcher, imdb) : null;
   checkCancellation();
   const titles = [];
   const seen = new Set();
@@ -397,7 +440,7 @@ export function parseDivxTotalDetail(html, base = 'https://divxtotal.foo') {
   return { year, quality: '', originalTitle, languageHint, downloads };
 }
 
-const isAntiBot = html => /just a moment|cf-chl|ddos-guard|checking your browser|verifica que eres humano/i.test(String(html).slice(0, 6000));
+const isAntiBot = html => isAntiBotHtml(html, 6000);
 
 function evpBytesToKey(password, salt, keyLen = 32, ivLen = 16) {
   let derived = Buffer.alloc(0);
@@ -1057,24 +1100,11 @@ async function queryPasateaTorrent({ fetcher, live, configured, cooldowns, type,
 }
 
 async function withSiteFallback(fetcher, configured, fallbacks, cooldowns, live, fn) {
-  const all = httpsBases(configured, fallbacks);
-  const now = Date.now();
-  const bases = all.filter(base => !live || (cooldowns.get(base) || 0) <= now);
-  if (live && all.length && !bases.length) throw sourceUnavailable();
-  let lastError = sourceUnavailable();
-  for (const base of bases.length ? bases : all) {
-    try {
-      const value = await fn(base);
-      if (value === null) throw new Error('sitio no disponible');
-      if (live) cooldowns.delete(base);
-      return value;
-    } catch (error) {
-      checkCancellation();
-      lastError = error;
-      if (live) cooldowns.set(base, Date.now() + COOLDOWN_MS);
-    }
-  }
-  throw lastError;
+  return withMirrorFailover(httpsBases(configured, fallbacks), cooldowns, live, async base => {
+    const value = await fn(base);
+    if (value === null) throw new Error('sitio no disponible');
+    return value;
+  }, { cooldownMs: COOLDOWN_MS });
 }
 
 async function loadTorrent(fetcher, url, live) {
@@ -1199,14 +1229,13 @@ const pelispandaCooldown = new Map();
 const eliteCooldown = new Map();
 const pasateaCooldown = new Map();
 const donTorrentCooldown = new Map();
-
-export const SPANISH_PROVIDERS = ['mejortorrent', 'dontorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'];
+const cineCalidadCooldown = new Map();
 
 export async function querySpanishDirect(fetcher, { type, imdb, meta, season, episode, providers = SPANISH_PROVIDERS, env = process.env }) {
   const live = isLiveFetcher(fetcher);
   const acceptedTitles = await loadTitleCandidates(fetcher, imdb, meta);
   if (!acceptedTitles.length) return [];
-  const context = { fetcher, live, type, season, episode, meta, acceptedTitles };
+  const context = { fetcher, live, type, imdb, season, episode, meta, acceptedTitles };
   const jobs = [];
   if (providers.includes('mejortorrent')) {
     jobs.push(querySite({
@@ -1275,16 +1304,29 @@ export async function querySpanishDirect(fetcher, { type, imdb, meta, season, ep
       cooldowns: pasateaCooldown
     }));
   }
+  if (providers.includes('cinecalidad')) {
+    jobs.push(withSiteFallback(
+      fetcher,
+      env.CINECALIDAD_BASE_URL?.trim(),
+      ['https://www.cinecalidad.my'],
+      cineCalidadCooldown,
+      live,
+      base => queryCineCalidad(fetcher, {
+        type,
+        imdb,
+        meta,
+        acceptedTitles,
+        env: { ...env, CINECALIDAD_BASE_URL: base }
+      })
+    ));
+  }
   return collectResults(jobs);
 }
 
 export function querySpanish(fetcher, context) {
   if (!isLiveFetcher(fetcher)) return querySpanishDirect(fetcher, context);
-  // Cada web conserva su propio resultado/error y su propio ritmo, no una cola para las siete.
+  // Cada web conserva su propio resultado/error y su propio ritmo, no una cola para las ocho.
   return collectResults(context.providers.filter(p => SPANISH_PROVIDERS.includes(p)).map(provider => {
-    if (!spanishGates.has(provider)) spanishGates.set(provider, createRequestGate({
-      propagateErrors: true, ttlMs: 30 * 60_000, emptyTtlMs: 10 * 60_000, minIntervalMs: 1000, maxEntries: 200
-    }));
     const key = `${context.type}:${context.imdb}:${context.season || 0}:${context.episode || 0}`;
     return spanishGates.get(provider)(key, () => querySpanishDirect(fetcher, { ...context, providers: [provider] }));
   }));

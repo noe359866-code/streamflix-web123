@@ -313,6 +313,15 @@
   color: #baf3cf;
 }
 
+.ts-btn--retry {
+  min-height: 30px;
+  margin-left: 8px;
+  padding: 5px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  vertical-align: middle;
+}
+
 .tsearch-form-note {
   margin-top: 12px;
   color: #7f7f89;
@@ -807,4 +816,39 @@
   .ts-status[data-kind="busy"]::before {
     animation: none;
   }
+}
+
+.ts-control--search {
+  min-width: 190px;
+  flex: 1 1 190px;
+}
+
+.ts-filter-input {
+  width: 100%;
+  appearance: none;
+}
+
+.ts-badge--spec {
+  border-color: rgba(114, 198, 255, 0.35);
+  background: rgba(114, 198, 255, 0.11);
+  color: #cdeaff;
+}
+
+.ts-badge--warn {
+  border-color: rgba(246, 201, 69, 0.42);
+  background: rgba(246, 201, 69, 0.13);
+  color: #ffe28a;
+}
+
+.ts-id-chip--action {
+  border-color: rgba(67, 209, 122, 0.36);
+  background: rgba(67, 209, 122, 0.1);
+  color: #c6f6d8;
+  text-decoration: none;
+}
+
+.ts-id-chip--action:hover {
+  border-color: rgba(67, 209, 122, 0.6);
+  background: rgba(67, 209, 122, 0.18);
+  color: #fff;
 }

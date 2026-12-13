@@ -127,8 +127,14 @@ export async function getNuvioCatalog(type, localId, pathExtras = '', searchPara
   const extraPath = extras.size ? `/${extras.toString().replaceAll('+', '%20')}` : '';
   const target = new URL(`/catalog/${type}/${encodeURIComponent(catalog.sourceId)}${extraPath}.json`, NUVIO_ORIGIN);
   const key = target.href;
+  const now = Date.now();
   const cached = catalogCache.get(key);
-  if (cached && cached.expires > Date.now()) return cached.metas;
+  if (cached && cached.expires > now) {
+    catalogCache.delete(key);
+    catalogCache.set(key, cached);
+    return cached.metas;
+  }
+  if (cached) catalogCache.delete(key);
   if (catalogPending.has(key)) return catalogPending.get(key);
   const pending = (async () => {
     const response = await fetchUpstream(fetcher, target, {
@@ -140,8 +146,15 @@ export async function getNuvioCatalog(type, localId, pathExtras = '', searchPara
     try { data = await response.json(); }
     catch { throw new SyntaxError('JSON del catálogo Nuvio inválido'); }
     const metas = safeMetaRows(data, type);
-    if (catalogCache.size >= 500) catalogCache.delete(catalogCache.keys().next().value);
-    catalogCache.set(key, { metas, expires: Date.now() + CATALOG_TTL_MS });
+    const completedAt = Date.now();
+    catalogCache.delete(key);
+    if (catalogCache.size >= 500) {
+      for (const [k, item] of catalogCache) {
+        if (item.expires <= completedAt) catalogCache.delete(k);
+      }
+      while (catalogCache.size >= 500) catalogCache.delete(catalogCache.keys().next().value);
+    }
+    catalogCache.set(key, { metas, expires: completedAt + CATALOG_TTL_MS });
     return metas;
   })().finally(() => catalogPending.delete(key));
   catalogPending.set(key, pending);

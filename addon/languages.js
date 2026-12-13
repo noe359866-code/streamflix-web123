@@ -34,135 +34,226 @@ export const LANGUAGE_BADGES = {
 };
 export const SPANISH_AUDIO = new Set(['latino', 'castellano', 'espanol']);
 
-// Detecta etiquetas habituales sin confundir el idioma de subtítulos con el del audio.
-export function languagesOf(name, mediaTitle = '') {
-  const raw = String(name || '');
-  // Un bloque dedicado a subtítulos no aporta pistas de audio, incluso si
-  // enumera varios códigos separados por comas o barras.
-  const withoutSubtitleBlocks = raw.replace(/\[([^\]]+)\]|\(([^)]+)\)|\{([^}]+)\}/g, (block, a, b, c) => {
-    const contents = a ?? b ?? c;
-    return /\b(?:sub|subs|subbed|subtitles?|softsubs?|hardsubs?|subtitulos?|subtitulad[oa])\b/i.test(contents)
-      && !/\b(?:audio|dub|dubbed|dublado)\b/i.test(contents) ? ' ' : block;
-  });
-  const normalizedRaw = withoutSubtitleBlocks.replace(/தமிழ்/gu, ' Tamil ').replace(/हिन्दी|हिंदी/gu, ' Hindi ');
-  let text = normalize(normalizedRaw.replace(/[\/&]/g, ' and '));
-  const normalizedTitle = normalize(String(mediaTitle || '').replace(/[\/&]/g, ' and '));
-  if (normalizedTitle) {
-    const titlePattern = new RegExp(`\\b${normalizedTitle.replace(/\s+/g, '\\s+')}\\b`, 'g');
-    text = text.replace(titlePattern, ' ');
+const BRACKET_BLOCK_RE = /\[([^\]]+)\]|\(([^)]+)\)|\{([^}]+)\}/g;
+const SUBTITLE_IN_BLOCK_RE = /\b(?:sub|subs|subbed|subtitles?|softsubs?|hardsubs?|subtitulos?|subtitulad[oa])\b/i;
+const AUDIO_IN_BLOCK_RE = /\b(?:audio|dub|dubbed|dublado)\b/i;
+const SLASH_AMP_RE = /[\/&]/g;
+const TAMIL_SCRIPT_RE = /தமிழ்/gu;
+const HINDI_SCRIPT_RE = /हिन्दी|हिंदी/gu;
+
+const LANGUAGE_TERM = '(?:spanish\\s+(?:latin|latino|latina|latam)|latin\\s+spanish|espanol\\s+(?:latino|latina|latam)|es\\s+(?:la|mx|419|es)|(?:esp|spa)\\s+lat|(?:esp|spa)\\s+es|brazilian\\s+portuguese|portuguese\\s+(?:(?:from\\s+)?brazil|(?:from\\s+)?portugal|european)|portugues\\s+(?:(?:de|do)\\s+)?(?:brasil|brazil|portugal)|portugues\\s+(?:brasileiro|brasileira|europeu|europeia)|pt\\s+(?:br|pt)|por\\s+(?:br|pt)|ptbr|porbr|ptpt|porpt|truefrench|vff|vfq|vfi|vf2|french|francais|frances|portuguese|portugues|brazilian|german|deutsch|aleman|alemao|italian|italiano|italiana|japanese|japones|japonesa|korean|coreano|coreana|russian|ruso|rusa|chinese|chino|china|mandarin|cantonese|spanish|espanol|espanola|latinoamericano|latinoamericana|latino|latina|latam|castellano|castilian|spain|espana|english|ingles|eng|turkish|turco|turkce|arabic|arabe|arab|polish|polski|polaco|hindi|hungarian|magyar|hungaro|thai|tailandes|dutch|nederlands|holandes|swedish|svenska|sueco|danish|dansk|danes|norwegian|norsk|noruego|finnish|suomi|finlandes|greek|ellinika|griego|hebrew|ivrit|hebreo|ukrainian|ukrayinska|ucraniano|romanian|romana|rumano|czech|cestina|checo|tamil|tam|ta|hin|hi|fra|fre|por|deu|ger|ita|jpn|kor|rus|zho|chi|spa|esp|fr|pt|br|de|it|ja|jp|ko|kr|ru|zh|cn|tr|tur|ar|ara|pl|pol|hu|hun|th|tha|nl|nld|dut|sv|swe|da|dan|no|nor|nb|fi|fin|el|ell|gre|he|heb|uk|ukr|ro|ron|rum|cs|ces|cze)';
+const LANGUAGE_LIST = `${LANGUAGE_TERM}(?:\\s+(?:and|y|or|o)\\s+${LANGUAGE_TERM})*`;
+const SUBTITLE_MARKER = '(?:sub|subs|subbed|subtitle|subtitles|softsub|softsubs|hardsub|hardsubs|subtitulos|subtitulo|subtitulado|subtitulada)';
+
+const HAS_SUBTITLE_MARKER_RE = new RegExp(`\\b${SUBTITLE_MARKER}\\b`);
+const STRIP_SUBTITLE_BEFORE_RE = new RegExp(`\\b${LANGUAGE_LIST}\\s+\\b${SUBTITLE_MARKER}\\b`, 'g');
+const STRIP_SUBTITLE_AFTER_RE = new RegExp(`\\b${SUBTITLE_MARKER}\\b(?:\\s+(?:in|en|language))?\\s+${LANGUAGE_LIST}\\b`, 'g');
+
+const compileAudioCode = codes => new RegExp(`\\b(?:audio|dub|dubbed|dublado|idioma|language)\\s+(?:${codes})\\b`);
+
+// Precompilación única de todos los detectores léxicos para evitar recompilar ~33 RegExp por candidato.
+const DETECTORS = {
+  latinoText: /\b(?:latino|latina|latam|latinoamericano|latinoamericana|spanish\s+latin|spanish\s+latam|latin\s+spanish|espanol\s+latino|espanol\s+latam|(?:es|esp|spa)\s+(?:la|lat|latam|mx|419))\b/,
+  latinoTags: /\b(?:lat|latam|latino|latina|latinoamericano|latinoamericana|es\s+(?:la|mx|419)|(?:esp|spa)\s+lat)\b/,
+  castellanoText: /\b(?:castellano|castilian|spain\s+spanish|spanish\s+spain|espanol\s+(?:de\s+)?espana|espana\s+spanish|(?:es|esp|spa)\s+es)\b/,
+  castellanoTags: /\b(?:cast|castellano|castilian|es\s+es|(?:esp|spa)\s+es)\b/,
+  spanishText: /\b(?:spanish|espanol|espanola|spa|esp)\b/,
+  spanishAudio: compileAudioCode('es|spa|esp'),
+  spanishTags: /\b(?:es|spa|esp)\b/,
+  englishText: /\b(?:english|ingles|eng)\b/,
+  englishAudio: compileAudioCode('en|eng'),
+  englishTags: /\b(?:en|eng)\b/,
+  frenchText: /\b(?:truefrench|vff|vfq|vfi|vf2|french|francais|frances|fra|fre)\b/,
+  frenchAudio: compileAudioCode('fr|fra|fre|vff|vfq|vfi'),
+  frenchTags: /\b(?:fr|fra|fre|truefrench|vff|vfq|vfi|vf2)\b/,
+  ptBrText: /\b(?:brazilian(?:\s+portuguese)?|portuguese\s+(?:(?:from\s+)?brazil)|portugues\s+(?:(?:de|do)\s+)?(?:brasil|brazil)|portugues\s+(?:brasileiro|brasileira)|pt\s+br|por\s+br|ptbr|porbr)\b/,
+  ptBrAudio: compileAudioCode('pt\\s+br|por\\s+br|ptbr|porbr|br|bra'),
+  ptBrTags: /\b(?:pt\s+br|por\s+br|ptbr|porbr|br|bra)\b/,
+  ptPtText: /\b(?:european\s+portuguese|portuguese\s+(?:(?:from\s+)?portugal|european)|portugues\s+(?:(?:de|do)\s+)?portugal|portugues\s+(?:europeu|europeia)|pt\s+pt|por\s+pt|ptpt|porpt)\b/,
+  ptPtAudio: compileAudioCode('pt\\s+pt|por\\s+pt|ptpt|porpt'),
+  ptPtTags: /\b(?:pt\s+pt|por\s+pt|ptpt|porpt)\b/,
+  ptText: /\b(?:portuguese|portugues|por)\b/,
+  ptAudio: compileAudioCode('pt|por'),
+  ptTags: /\b(?:pt|por)\b/,
+  germanText: /\b(?:german|deutsch|aleman|alemao|deu|ger)\b/,
+  germanAudio: compileAudioCode('de|deu|ger'),
+  germanTags: /\b(?:de|deu|ger)\b/,
+  italianText: /\b(?:italian|italiano|italiana|ita)\b/,
+  italianAudio: compileAudioCode('it|ita'),
+  italianTags: /\b(?:it|ita)\b/,
+  japaneseText: /\b(?:japanese|japones|japonesa|jpn)\b/,
+  japaneseAudio: compileAudioCode('ja|jp|jpn'),
+  japaneseTags: /\b(?:ja|jp|jpn)\b/,
+  koreanText: /\b(?:korean|coreano|coreana|kor)\b/,
+  koreanAudio: compileAudioCode('ko|kr|kor'),
+  koreanTags: /\b(?:ko|kr|kor)\b/,
+  russianText: /\b(?:russian|ruso|rusa|rus)\b/,
+  russianAudio: compileAudioCode('ru|rus'),
+  russianTags: /\b(?:ru|rus)\b/,
+  chineseText: /\b(?:chinese|chino|china|mandarin|cantonese|zho|chi)\b/,
+  chineseAudio: compileAudioCode('zh|zho|chi|cn'),
+  chineseTags: /\b(?:zh|zho|chi|cn)\b/,
+  turkishText: /\b(?:turkish|turco|turca|turkce|t(?:ur|r)|yerli)\b/,
+  turkishAudio: compileAudioCode('tr|tur'),
+  turkishTags: /\b(?:tr|tur|yerli)\b/,
+  arabicText: /\b(?:arabic|arabe|ara|arb)\b/,
+  arabicAudio: compileAudioCode('ar|ara'),
+  arabicTags: /\b(?:ar|ara|arb)\b/,
+  polishText: /\b(?:polish|polski|polaco|polska)\b/,
+  polishAudio: compileAudioCode('pl|pol'),
+  polishTags: /\b(?:pl|pol)\b/,
+  hungarianText: /\b(?:hungarian|magyar|hungaro|hungara)\b/,
+  hungarianAudio: compileAudioCode('hu|hun'),
+  hungarianTags: /\b(?:hu|hun)\b/,
+  thaiText: /\b(?:thai|tailandes|tailandesa|phasa thai)\b/,
+  thaiAudio: compileAudioCode('th|tha'),
+  thaiTags: /\b(?:th|tha)\b/,
+  dutchText: /\b(?:dutch|nederlands|holandes|holandesa|flemish)\b/,
+  dutchAudio: compileAudioCode('nl|nld|dut'),
+  dutchTags: /\b(?:nl|nld|dut)\b/,
+  swedishText: /\b(?:swedish|svenska|sueco|sueca)\b/,
+  swedishAudio: compileAudioCode('sv|swe'),
+  swedishTags: /\b(?:sv|swe)\b/,
+  danishText: /\b(?:danish|dansk|danes|danesa)\b/,
+  danishAudio: compileAudioCode('da|dan'),
+  danishTags: /\b(?:da|dan)\b/,
+  norwegianText: /\b(?:norwegian|norsk|noruego|noruega|bokmal)\b/,
+  norwegianAudio: compileAudioCode('no|nor|nb|nob'),
+  norwegianTags: /\b(?:no|nor|nb|nob)\b/,
+  finnishText: /\b(?:finnish|suomi|finlandes|finlandesa)\b/,
+  finnishAudio: compileAudioCode('fi|fin'),
+  finnishTags: /\b(?:fi|fin)\b/,
+  greekText: /\b(?:greek|ellinika|griego|griega)\b/,
+  greekAudio: compileAudioCode('el|ell|gre'),
+  greekTags: /\b(?:el|ell|gre)\b/,
+  hebrewText: /\b(?:hebrew|ivrit|hebreo|hebrea)\b/,
+  hebrewAudio: compileAudioCode('he|heb'),
+  hebrewTags: /\b(?:he|heb|iw)\b/,
+  ukrainianText: /\b(?:ukrainian|ukrayinska|ucraniano|ucraniana|ukrajinska)\b/,
+  ukrainianAudio: compileAudioCode('uk|ukr'),
+  ukrainianTags: /\b(?:uk|ukr)\b/,
+  romanianText: /\b(?:romanian|romana|rumano|rumana)\b/,
+  romanianAudio: compileAudioCode('ro|ron|rum'),
+  romanianTags: /\b(?:ro|ron|rum)\b/,
+  czechText: /\b(?:czech|cestina|checo|checa)\b/,
+  czechAudio: compileAudioCode('cs|ces|cze'),
+  czechTags: /\b(?:cs|ces|cze)\b/,
+  tamilText: /\b(?:tamil|tam)\b/,
+  tamilAudio: compileAudioCode('ta|tam'),
+  tamilTags: /\b(?:ta|tam)\b/,
+  hindiText: /\b(?:hindi|hin)\b/,
+  hindiAudio: compileAudioCode('hi|hin'),
+  hindiTags: /\b(?:hi|hin)\b/
+};
+
+const TITLE_REGEX_CACHE = new Map();
+const MAX_TITLE_REGEX_CACHE = 128;
+
+function getTitlePattern(mediaTitle) {
+  if (!mediaTitle) return null;
+  const rawTitle = String(mediaTitle);
+  const cached = TITLE_REGEX_CACHE.get(rawTitle);
+  if (cached !== undefined) {
+    TITLE_REGEX_CACHE.delete(rawTitle);
+    TITLE_REGEX_CACHE.set(rawTitle, cached);
+    return cached;
   }
-  text = text.replace(/\s+/g, ' ').trim();
-  const bracketText = [...normalizedRaw.matchAll(/\[([^\]]+)\]|\(([^)]+)\)|\{([^}]+)\}/g)]
-    .map(match => normalize((match[1] ?? match[2] ?? match[3]).replace(/[\/&]/g, ' and ')))
-    .filter(tag => tag && !(normalizedTitle && (` ${normalizedTitle} `).includes(` ${tag} `)))
-    .join(' ');
-  const languageTerm = '(?:spanish\\s+(?:latin|latino|latina|latam)|latin\\s+spanish|espanol\\s+(?:latino|latina|latam)|es\\s+(?:la|mx|419|es)|(?:esp|spa)\\s+lat|(?:esp|spa)\\s+es|brazilian\\s+portuguese|portuguese\\s+(?:(?:from\\s+)?brazil|(?:from\\s+)?portugal|european)|portugues\\s+(?:(?:de|do)\\s+)?(?:brasil|brazil|portugal)|portugues\\s+(?:brasileiro|brasileira|europeu|europeia)|pt\\s+(?:br|pt)|por\\s+(?:br|pt)|ptbr|porbr|ptpt|porpt|french|francais|frances|portuguese|portugues|brazilian|german|deutsch|aleman|alemao|italian|italiano|italiana|japanese|japones|japonesa|korean|coreano|coreana|russian|ruso|rusa|chinese|chino|china|mandarin|cantonese|spanish|espanol|espanola|latino|latina|latam|castellano|castilian|spain|espana|english|ingles|eng|turkish|turco|turkce|arabic|arabe|arab|polish|polski|polaco|hindi|hungarian|magyar|hungaro|thai|tailandes|dutch|nederlands|holandes|swedish|svenska|sueco|danish|dansk|danes|norwegian|norsk|noruego|finnish|suomi|finlandes|greek|ellinika|griego|hebrew|ivrit|hebreo|ukrainian|ukrayinska|ucraniano|romanian|romana|rumano|czech|cestina|checo|tamil|tam|ta|hindi|hin|hi|fra|fre|por|deu|ger|ita|jpn|kor|rus|zho|chi|spa|esp|fr|pt|br|de|it|ja|jp|ko|kr|ru|zh|cn|tr|tur|ar|ara|pl|pol|hu|hun|th|tha|nl|nld|dut|sv|swe|da|dan|no|nor|nb|fi|fin|el|ell|gre|he|heb|uk|ukr|ro|ron|rum|cs|ces|cze)';
-  const languageList = `${languageTerm}(?:\\s+(?:and|y|or|o)\\s+${languageTerm})*`;
-  const subtitleMarker = '(?:sub|subs|subbed|subtitle|subtitles|softsub|softsubs|hardsub|hardsubs|subtitulos|subtitulo|subtitulado|subtitulada)';
-  const stripSubtitleLanguages = value => value
-    .replace(new RegExp(`\\b${languageList}\\s+\\b${subtitleMarker}\\b`, 'g'), ' ')
-    .replace(new RegExp(`\\b${subtitleMarker}\\b(?:\\s+(?:in|en|language))?\\s+${languageList}\\b`, 'g'), ' ')
+  const normalizedTitle = normalize(rawTitle.replace(SLASH_AMP_RE, ' and '));
+  const entry = normalizedTitle
+    ? {
+        normalizedTitle,
+        paddedTitle: ` ${normalizedTitle} `,
+        pattern: new RegExp(`\\b${normalizedTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')}\\b`, 'g')
+      }
+    : null;
+  if (TITLE_REGEX_CACHE.size >= MAX_TITLE_REGEX_CACHE) {
+    TITLE_REGEX_CACHE.delete(TITLE_REGEX_CACHE.keys().next().value);
+  }
+  TITLE_REGEX_CACHE.set(rawTitle, entry);
+  return entry;
+}
+
+function stripSubtitleLanguages(value) {
+  if (!value || !HAS_SUBTITLE_MARKER_RE.test(value)) return value;
+  return value
+    .replace(STRIP_SUBTITLE_BEFORE_RE, ' ')
+    .replace(STRIP_SUBTITLE_AFTER_RE, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+// Detecta etiquetas habituales sin confundir el idioma de subtítulos con el del audio.
+export function languagesOf(name, mediaTitle = '') {
+  if (!name) return ['unknown'];
+  const raw = String(name);
+  if (!raw.trim()) return ['unknown'];
+
+  // Un bloque dedicado a subtítulos no aporta pistas de audio, incluso si
+  // enumera varios códigos separados por comas o barras.
+  const withoutSubtitleBlocks = raw.includes('[') || raw.includes('(') || raw.includes('{')
+    ? raw.replace(BRACKET_BLOCK_RE, (block, a, b, c) => {
+        const contents = a ?? b ?? c;
+        return SUBTITLE_IN_BLOCK_RE.test(contents) && !AUDIO_IN_BLOCK_RE.test(contents) ? ' ' : block;
+      })
+    : raw;
+
+  const normalizedRaw = withoutSubtitleBlocks
+    .replace(TAMIL_SCRIPT_RE, ' Tamil ')
+    .replace(HINDI_SCRIPT_RE, ' Hindi ');
+
+  let text = normalize(normalizedRaw.replace(SLASH_AMP_RE, ' and '));
+  const titleInfo = getTitlePattern(mediaTitle);
+  if (titleInfo) {
+    text = text.replace(titleInfo.pattern, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  let bracketText = '';
+  if (normalizedRaw.includes('[') || normalizedRaw.includes('(') || normalizedRaw.includes('{')) {
+    const bracketParts = [];
+    for (const match of normalizedRaw.matchAll(BRACKET_BLOCK_RE)) {
+      const tag = normalize((match[1] ?? match[2] ?? match[3]).replace(SLASH_AMP_RE, ' and '));
+      if (tag && !(titleInfo && titleInfo.paddedTitle.includes(` ${tag} `))) bracketParts.push(tag);
+    }
+    bracketText = bracketParts.join(' ');
+  }
+
   text = stripSubtitleLanguages(text);
+  if (!text && !bracketText) return ['unknown'];
   const tags = stripSubtitleLanguages(bracketText);
-  const audioCode = codes => new RegExp(`\\b(?:audio|dub|dubbed|dublado|idioma|language)\\s+(?:${codes})\\b`).test(text);
-  const latino = /\b(?:latino|latina|latam|spanish\s+latin|spanish\s+latam|latin\s+spanish|espanol\s+latino|espanol\s+latam|(?:es|esp|spa)\s+(?:la|lat|latam|mx|419))\b/.test(text)
-    || /\b(?:lat|latam|latino|latina|es\s+(?:la|mx|419)|(?:esp|spa)\s+lat)\b/.test(tags);
-  const castellano = /\b(?:castellano|castilian|spain\s+spanish|spanish\s+spain|espanol\s+(?:de\s+)?espana|espana\s+spanish|(?:es|esp|spa)\s+es)\b/.test(text)
-    || /\b(?:cast|castellano|castilian|es\s+es|(?:esp|spa)\s+es)\b/.test(tags);
-  const spanish = /\b(?:spanish|espanol|espanola|spa|esp)\b/.test(text)
-    || audioCode('es|spa|esp')
-    || /\b(?:es|spa|esp)\b/.test(tags);
-  const english = /\b(?:english|ingles|eng)\b/.test(text)
-    || audioCode('en|eng')
-    || /\b(?:en|eng)\b/.test(tags);
-  const french = /\b(?:french|francais|frances|fra|fre)\b/.test(text)
-    || audioCode('fr|fra|fre')
-    || /\b(?:fr|fra|fre)\b/.test(tags);
-  const portugueseBrazil = /\b(?:brazilian(?:\s+portuguese)?|portuguese\s+(?:(?:from\s+)?brazil)|portugues\s+(?:(?:de|do)\s+)?(?:brasil|brazil)|portugues\s+(?:brasileiro|brasileira)|pt\s+br|por\s+br|ptbr|porbr)\b/.test(text)
-    || audioCode('pt\\s+br|por\\s+br|ptbr|porbr|br|bra')
-    || /\b(?:pt\s+br|por\s+br|ptbr|porbr|br|bra)\b/.test(tags);
-  const portuguesePortugal = /\b(?:european\s+portuguese|portuguese\s+(?:(?:from\s+)?portugal|european)|portugues\s+(?:(?:de|do)\s+)?portugal|portugues\s+(?:europeu|europeia)|pt\s+pt|por\s+pt|ptpt|porpt)\b/.test(text)
-    || audioCode('pt\\s+pt|por\\s+pt|ptpt|porpt')
-    || /\b(?:pt\s+pt|por\s+pt|ptpt|porpt)\b/.test(tags);
-  const portuguese = /\b(?:portuguese|portugues|por)\b/.test(text)
-    || audioCode('pt|por')
-    || /\b(?:pt|por)\b/.test(tags);
-  const german = /\b(?:german|deutsch|aleman|alemao|deu|ger)\b/.test(text)
-    || audioCode('de|deu|ger')
-    || /\b(?:de|deu|ger)\b/.test(tags);
-  const italian = /\b(?:italian|italiano|italiana|ita)\b/.test(text)
-    || audioCode('it|ita')
-    || /\b(?:it|ita)\b/.test(tags);
-  const japanese = /\b(?:japanese|japones|japonesa|jpn)\b/.test(text)
-    || audioCode('ja|jp|jpn')
-    || /\b(?:ja|jp|jpn)\b/.test(tags);
-  const korean = /\b(?:korean|coreano|coreana|kor)\b/.test(text)
-    || audioCode('ko|kr|kor')
-    || /\b(?:ko|kr|kor)\b/.test(tags);
-  const russian = /\b(?:russian|ruso|rusa|rus)\b/.test(text)
-    || audioCode('ru|rus')
-    || /\b(?:ru|rus)\b/.test(tags);
-  const chinese = /\b(?:chinese|chino|china|mandarin|cantonese|zho|chi)\b/.test(text)
-    || audioCode('zh|zho|chi|cn')
-    || /\b(?:zh|zho|chi|cn)\b/.test(tags);
-  // Bloque ampliado: idiomas habituales en releases de trackers internacionales. Se separan de los anteriores
-  // para no alterar la detección existente (latino/castellano y los 10 idiomas ya soportados).
-  // "Yerli" es el marcador con el que los trackers turcos etiquetan su propio cine
-  // ("Yerli Film", "Yerli Dizi"): sin él, el título en turco quedaba como desconocido y se filtraba.
-  const turkish = /\b(?:turkish|turco|turca|turkce|t(?:ur|r))\b/.test(text)
-    || audioCode('tr|tur')
-    || /\b(?:tr|tur|yerli)\b/.test(tags)
-    || /\byerli\b/.test(text);
-  const arabic = /\b(?:arabic|arabe|ara|arb)\b/.test(text)
-    || audioCode('ar|ara')
-    || /\b(?:ar|ara|arb)\b/.test(tags);
-  const polish = /\b(?:polish|polski|polaco|polska)\b/.test(text)
-    || audioCode('pl|pol')
-    || /\b(?:pl|pol)\b/.test(tags);
-  const hungarian = /\b(?:hungarian|magyar|hungaro|hungara)\b/.test(text)
-    || audioCode('hu|hun')
-    || /\b(?:hu|hun)\b/.test(tags);
-  const thai = /\b(?:thai|tailandes|tailandesa|phasa thai)\b/.test(text)
-    || audioCode('th|tha')
-    || /\b(?:th|tha)\b/.test(tags);
-  const dutch = /\b(?:dutch|nederlands|holandes|holandesa|flemish)\b/.test(text)
-    || audioCode('nl|nld|dut')
-    || /\b(?:nl|nld|dut)\b/.test(tags);
-  const swedish = /\b(?:swedish|svenska|sueco|sueca)\b/.test(text)
-    || audioCode('sv|swe')
-    || /\b(?:sv|swe)\b/.test(tags);
-  const danish = /\b(?:danish|dansk|danes|danesa)\b/.test(text)
-    || audioCode('da|dan')
-    || /\b(?:da|dan)\b/.test(tags);
-  const norwegian = /\b(?:norwegian|norsk|noruego|noruega|bokmal)\b/.test(text)
-    || audioCode('no|nor|nb|nob')
-    || /\b(?:no|nor|nb|nob)\b/.test(tags);
-  const finnish = /\b(?:finnish|suomi|finlandes|finlandesa)\b/.test(text)
-    || audioCode('fi|fin')
-    || /\b(?:fi|fin)\b/.test(tags);
-  const greek = /\b(?:greek|ellinika|griego|griega)\b/.test(text)
-    || audioCode('el|ell|gre')
-    || /\b(?:el|ell|gre)\b/.test(tags);
-  const hebrew = /\b(?:hebrew|ivrit|hebreo|hebrea)\b/.test(text)
-    || audioCode('he|heb')
-    || /\b(?:he|heb|iw)\b/.test(tags);
-  const ukrainian = /\b(?:ukrainian|ukrayinska|ucraniano|ucraniana|ukrajinska)\b/.test(text)
-    || audioCode('uk|ukr')
-    || /\b(?:uk|ukr)\b/.test(tags);
-  const romanian = /\b(?:romanian|romana|rumano|rumana)\b/.test(text)
-    || audioCode('ro|ron|rum')
-    || /\b(?:ro|ron|rum)\b/.test(tags);
-  const czech = /\b(?:czech|cestina|checo|checa)\b/.test(text)
-    || audioCode('cs|ces|cze')
-    || /\b(?:cs|ces|cze)\b/.test(tags);
-  const tamil = /\b(?:tamil|tam)\b/.test(text)
-    || audioCode('ta|tam')
-    || /\b(?:ta|tam)\b/.test(tags);
-  const hindi = /\b(?:hindi|hin)\b/.test(text)
-    || audioCode('hi|hin')
-    || /\b(?:hi|hin)\b/.test(tags);
+  const hasTags = tags.length > 0;
+
+  const latino = DETECTORS.latinoText.test(text) || (hasTags && DETECTORS.latinoTags.test(tags));
+  const castellano = DETECTORS.castellanoText.test(text) || (hasTags && DETECTORS.castellanoTags.test(tags));
+  const spanish = DETECTORS.spanishText.test(text) || DETECTORS.spanishAudio.test(text) || (hasTags && DETECTORS.spanishTags.test(tags));
+  const english = DETECTORS.englishText.test(text) || DETECTORS.englishAudio.test(text) || (hasTags && DETECTORS.englishTags.test(tags));
+  const french = DETECTORS.frenchText.test(text) || DETECTORS.frenchAudio.test(text) || (hasTags && DETECTORS.frenchTags.test(tags));
+  const portugueseBrazil = DETECTORS.ptBrText.test(text) || DETECTORS.ptBrAudio.test(text) || (hasTags && DETECTORS.ptBrTags.test(tags));
+  const portuguesePortugal = DETECTORS.ptPtText.test(text) || DETECTORS.ptPtAudio.test(text) || (hasTags && DETECTORS.ptPtTags.test(tags));
+  const portuguese = DETECTORS.ptText.test(text) || DETECTORS.ptAudio.test(text) || (hasTags && DETECTORS.ptTags.test(tags));
+  const german = DETECTORS.germanText.test(text) || DETECTORS.germanAudio.test(text) || (hasTags && DETECTORS.germanTags.test(tags));
+  const italian = DETECTORS.italianText.test(text) || DETECTORS.italianAudio.test(text) || (hasTags && DETECTORS.italianTags.test(tags));
+  const japanese = DETECTORS.japaneseText.test(text) || DETECTORS.japaneseAudio.test(text) || (hasTags && DETECTORS.japaneseTags.test(tags));
+  const korean = DETECTORS.koreanText.test(text) || DETECTORS.koreanAudio.test(text) || (hasTags && DETECTORS.koreanTags.test(tags));
+  const russian = DETECTORS.russianText.test(text) || DETECTORS.russianAudio.test(text) || (hasTags && DETECTORS.russianTags.test(tags));
+  const chinese = DETECTORS.chineseText.test(text) || DETECTORS.chineseAudio.test(text) || (hasTags && DETECTORS.chineseTags.test(tags));
+  const turkish = DETECTORS.turkishText.test(text) || DETECTORS.turkishAudio.test(text) || (hasTags && DETECTORS.turkishTags.test(tags));
+  const arabic = DETECTORS.arabicText.test(text) || DETECTORS.arabicAudio.test(text) || (hasTags && DETECTORS.arabicTags.test(tags));
+  const polish = DETECTORS.polishText.test(text) || DETECTORS.polishAudio.test(text) || (hasTags && DETECTORS.polishTags.test(tags));
+  const hungarian = DETECTORS.hungarianText.test(text) || DETECTORS.hungarianAudio.test(text) || (hasTags && DETECTORS.hungarianTags.test(tags));
+  const thai = DETECTORS.thaiText.test(text) || DETECTORS.thaiAudio.test(text) || (hasTags && DETECTORS.thaiTags.test(tags));
+  const dutch = DETECTORS.dutchText.test(text) || DETECTORS.dutchAudio.test(text) || (hasTags && DETECTORS.dutchTags.test(tags));
+  const swedish = DETECTORS.swedishText.test(text) || DETECTORS.swedishAudio.test(text) || (hasTags && DETECTORS.swedishTags.test(tags));
+  const danish = DETECTORS.danishText.test(text) || DETECTORS.danishAudio.test(text) || (hasTags && DETECTORS.danishTags.test(tags));
+  const norwegian = DETECTORS.norwegianText.test(text) || DETECTORS.norwegianAudio.test(text) || (hasTags && DETECTORS.norwegianTags.test(tags));
+  const finnish = DETECTORS.finnishText.test(text) || DETECTORS.finnishAudio.test(text) || (hasTags && DETECTORS.finnishTags.test(tags));
+  const greek = DETECTORS.greekText.test(text) || DETECTORS.greekAudio.test(text) || (hasTags && DETECTORS.greekTags.test(tags));
+  const hebrew = DETECTORS.hebrewText.test(text) || DETECTORS.hebrewAudio.test(text) || (hasTags && DETECTORS.hebrewTags.test(tags));
+  const ukrainian = DETECTORS.ukrainianText.test(text) || DETECTORS.ukrainianAudio.test(text) || (hasTags && DETECTORS.ukrainianTags.test(tags));
+  const romanian = DETECTORS.romanianText.test(text) || DETECTORS.romanianAudio.test(text) || (hasTags && DETECTORS.romanianTags.test(tags));
+  const czech = DETECTORS.czechText.test(text) || DETECTORS.czechAudio.test(text) || (hasTags && DETECTORS.czechTags.test(tags));
+  const tamil = DETECTORS.tamilText.test(text) || DETECTORS.tamilAudio.test(text) || (hasTags && DETECTORS.tamilTags.test(tags));
+  const hindi = DETECTORS.hindiText.test(text) || DETECTORS.hindiAudio.test(text) || (hasTags && DETECTORS.hindiTags.test(tags));
+
   const languages = [];
   if (latino) languages.push('latino');
   if (castellano) languages.push('castellano');

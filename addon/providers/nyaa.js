@@ -1,7 +1,7 @@
 import { feedItems } from '../feed.js';
-import { sourceUnavailable, checkCancellation } from '../provider-support.js';
 import { PUBLIC_TRACKERS, decodeXml, hashOf, htmlText, magnetUri, parseCount, parseSize, text, urlWith, xmlNamespacedText, xmlText } from '../common.js';
-import { endpoints, UPSTREAM_COOLDOWN_MS, isAntiBotChallenge } from './support.js';
+import { checkCancellation, sourceUnavailable } from '../provider-support.js';
+import { endpoints, isAntiBotChallenge, withMirrorFailover } from './support.js';
 
 export const NYAA_TRACKERS = [
   'http://nyaa.tracker.wf:7777/announce',
@@ -80,8 +80,9 @@ async function queryNyaaBase(fetcher, base, query, timeoutMs) {
     if (completeFeed) return items;
   } catch (error) {
     checkCancellation();
-    // No intentar sortear el desafío de acceso del mismo dominio.
+    // No intentar sortear el desafío de acceso ni insistir ante 429 del mismo dominio.
     if (error.message === 'SOURCE_CHALLENGE') throw sourceUnavailable();
+    if (error?.status === 429 || error?.code === 'RATE_LIMITED') throw error;
   }
   // Algunos mirrors omiten hashes en RSS y sí los incluyen en su tabla HTML.
   const html = await text(fetcher, urlWith(`${base}/`, { q: query, c: '0_0', f: '0', s: 'seeders', o: 'desc' }), 'text/html, */*;q=0.8', timeoutMs);
@@ -89,21 +90,7 @@ async function queryNyaaBase(fetcher, base, query, timeoutMs) {
   return parseNyaaHtml(html);
 }
 export async function queryNyaa(fetcher, query, trackHealth = false) {
-  const all = nyaaBaseUrls();
-  const now = Date.now();
-  const bases = all.filter(base => !trackHealth || (nyaaCooldownUntil.get(base) || 0) <= now);
-  if (trackHealth && all.length && !bases.length) throw sourceUnavailable();
-  let lastError = sourceUnavailable();
-  for (const base of bases.length ? bases : all) {
-    try {
-      const items = await queryNyaaBase(fetcher, base, query, trackHealth ? 5000 : 8000);
-      if (trackHealth) nyaaCooldownUntil.delete(base);
-      return items;
-    } catch (error) {
-      checkCancellation();
-      lastError = error;
-      if (trackHealth) nyaaCooldownUntil.set(base, Date.now() + UPSTREAM_COOLDOWN_MS);
-    }
-  }
-  throw lastError;
+  return withMirrorFailover(nyaaBaseUrls(), nyaaCooldownUntil, trackHealth, base =>
+    queryNyaaBase(fetcher, base, query, trackHealth ? 5000 : 8000)
+  );
 }

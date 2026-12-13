@@ -9,12 +9,15 @@ import { assertCompleteResponse, fetchUpstream } from './request.js';
 import { classifyInboundRoute, getDefaultRateLimiter, resetDefaultRateLimiter } from './rate-limit.js';
 import { getAuditLogger } from './audit.js';
 import { AddonError, REQUEST_BUDGET_MS, budgetMs, classifyError, getRequestSignal, runWithRequestContext, validStreamId, waitForAbort, withDeadline } from './errors.js';
-import { manifest, getStreams, parseConfig } from './index.js';
+import { manifest, getStreams, parseConfig, providerGateStats } from './index.js';
+import { acceptsGzip, retryAfterSeconds, sendJsonPayload } from './http-payload.js';
 import { DEFAULT_REGION, getPlatformCatalog, platformCatalogs, isValidRegion } from './platforms.js';
 import { cinemetaCatalogs, getCinemetaCatalog, isCinemetaCatalog } from './catalog.js';
 import { getNuvioCatalog, getNuvioCatalogs } from './nuvio-catalogs.js';
 import { getBotCatalog, getBotDetail, resolveBotStreams, searchBot } from './spinflix-bot.js';
 import { handleWebTorrentSearch } from './web-torrents.js';
+
+export { acceptsGzip, sendJsonPayload };
 
 const UPSTREAM = 'https://v3-cinemeta.strem.io';
 
@@ -27,6 +30,19 @@ const GOAL_STREAM_CACHE_CONTROL = 'public, max-age=0, s-maxage=60';
 const STREAM_CACHE_TTL_MS = 15 * 60_000;
 const EMPTY_STREAM_CACHE_TTL_MS = 60_000;
 const PROCESS_STARTED_AT_MS = Date.now();
+
+function summarizeProviderGates(snapshot) {
+  const entries = Object.values(snapshot || {});
+  let cachedEntries = 0;
+  let inflightRequests = 0;
+  let openCircuits = 0;
+  for (const stat of entries) {
+    cachedEntries += Number(stat?.cached) || 0;
+    inflightRequests += Number(stat?.inflight) || 0;
+    if ((Number(stat?.backoffUntil) || 0) > 0) openCircuits += 1;
+  }
+  return { total: entries.length, cachedEntries, inflightRequests, openCircuits };
+}
 
 /**
  * Small bounded response cache with in-process request coalescing.
@@ -367,7 +383,7 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
   res.setHeader?.('X-Request-Id', requestId);
   const url = resolveRequestUrl(req);
   const method = req.method || 'GET';
-
+  try {
   if (url.pathname === '/api/kofi/webhook' || url.pathname === '/api/kofi/goal') {
     const decision = await checkInboundRateLimit(req, ['global', 'default'], { limiter, audit, requestId, method });
     if (decision && !decision.allowed) {
@@ -414,6 +430,11 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
         limits: limiter.limits || {},
         stats: limiter.stats ? limiter.stats() : null
       },
+      responseCache: {
+        entries: streamResponseCache.size,
+        bytes: streamResponseCache.bytes
+      },
+      providerGates: summarizeProviderGates(providerGateStats()),
       memory: { rss: memory.rss, heapUsed: memory.heapUsed, heapTotal: memory.heapTotal }
     });
     res.writeHead(200, { ...headers, ...rateLimitHeaders(decision) });
@@ -436,7 +457,7 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
 
   // Buscador de la portada: solo nombre + ID TMDb + ID IMDb; ya pasó por `global` + `stream`/`catalog`.
   if (url.pathname === '/api/torrent-search' || url.pathname === '/api/torrent-search/titles') {
-    return handleWebTorrentSearch(req, res, url, {
+    return await handleWebTorrentSearch(req, res, url, {
       fetcher,
       cache: streamResponseCache,
       runShared: task => runSharedStreamTask(task)
@@ -461,8 +482,7 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       const data = platformRoute[1]
         ? { metas: await withDeadline(() => getPlatformCatalog(platformRoute[1], platformRoute[2], region, Number(skipText), fetcher), budgetMs(40_000)) }
         : { catalogs: await withDeadline(() => platformCatalogs(region, fetcher), 12_000) };
-      res.writeHead(200, { ...headers, 'Cache-Control': CATALOG_CACHE_CONTROL });
-      res.end(JSON.stringify(data));
+      await sendJsonPayload(req, res, 200, { ...headers, 'Cache-Control': CATALOG_CACHE_CONTROL }, JSON.stringify(data), method);
     } catch (error) {
       if (getRequestSignal()?.aborted) {
         if (!res.headersSent) {
@@ -624,8 +644,7 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       }
       return true;
     }
-    res.writeHead(200, headers);
-    res.end(method === 'HEAD' ? undefined : JSON.stringify({ metas }));
+    await sendJsonPayload(req, res, 200, headers, JSON.stringify({ metas }), method);
     return true;
   }
 
@@ -673,8 +692,7 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
         catalogs: [...cinemetaCatalogs(), ...nuvioCatalogs.map(({ sourceId, ...catalog }) => catalog)],
         ...(token ? { behaviorHints: { ...manifest.behaviorHints, configurationRequired: false } } : {})
       };
-      res.writeHead(200, { ...headers, 'Cache-Control': nuvioError ? 'no-store' : MANIFEST_CACHE_CONTROL });
-      res.end(method === 'HEAD' ? undefined : JSON.stringify(body));
+      await sendJsonPayload(req, res, 200, { ...headers, 'Cache-Control': nuvioError ? 'no-store' : MANIFEST_CACHE_CONTROL }, JSON.stringify(body), method);
       return true;
     }
 
@@ -693,7 +711,13 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       try { streams = await getStreams(type, id, fetcher, config, diagnostics); }
       catch (error) {
         const safe = classifyError(error);
-        return { status: safe.status, body: JSON.stringify({ streams: [], error: safe.message, code: safe.code }), ttlMs: 0, cacheControl: 'no-store' };
+        return {
+          status: safe.status,
+          body: JSON.stringify({ streams: [], error: safe.message, code: safe.code }),
+          ttlMs: 0,
+          cacheControl: 'no-store',
+          retryAfterMs: safe.retryAfterMs
+        };
       }
       const degraded = diagnostics.errors.length > 0;
       // Un vacío parcial sigue siendo compatible con clientes que no manejan errores,
@@ -701,7 +725,13 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       const successful = diagnostics.successes ?? 0;
       if (!streams.length && degraded && !successful) {
         const timedOut = diagnostics.errors.some(error => error.code === 'UPSTREAM_TIMEOUT');
-        return { status: timedOut ? 504 : 503, body: JSON.stringify({ streams: [], error: 'No se pudieron consultar todas las fuentes. Inténtalo de nuevo en unos segundos o revisa la configuración del addon.', code: timedOut ? 'UPSTREAM_TIMEOUT' : 'SOURCES_UNAVAILABLE' }), ttlMs: 0, cacheControl: 'no-store' };
+        return {
+          status: timedOut ? 504 : 503,
+          body: JSON.stringify({ streams: [], error: 'No se pudieron consultar todas las fuentes. Inténtalo de nuevo en unos segundos o revisa la configuración del addon.', code: timedOut ? 'UPSTREAM_TIMEOUT' : 'SOURCES_UNAVAILABLE' }),
+          ttlMs: 0,
+          cacheControl: 'no-store',
+          retryAfterMs: diagnostics.retryAfterMs || null
+        };
       }
       const body = JSON.stringify({
         streams: streams.length
@@ -751,8 +781,18 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       }
     }
     if (getRequestSignal()?.aborted) return true;
-    res.writeHead(streamResponse.status || 200, { ...headers, 'Cache-Control': cacheControl, ...(streamResponse.status ? { 'Retry-After': '15' } : {}) });
-    res.end(method === 'HEAD' ? undefined : body);
+    await sendJsonPayload(
+      req,
+      res,
+      streamResponse.status || 200,
+      {
+        ...headers,
+        'Cache-Control': cacheControl,
+        ...(streamResponse.status ? { 'Retry-After': retryAfterSeconds(streamResponse.retryAfterMs) } : {})
+      },
+      body,
+      method
+    );
     return true;
   }
 
@@ -851,8 +891,7 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       const body = await upstream.text();
       const parsed = JSON.parse(body);
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new SyntaxError('Respuesta de catálogo inválida');
-      res.writeHead(200, { ...baseHeaders, 'Cache-Control': CINEMETA_PROXY_CACHE_CONTROL });
-      res.end(method === 'HEAD' ? undefined : body);
+      await sendJsonPayload(req, res, 200, { ...baseHeaders, 'Cache-Control': CINEMETA_PROXY_CACHE_CONTROL }, body, method);
     } catch (error) {
       const safe = classifyError(error);
       if (!res.headersSent) {
@@ -864,4 +903,28 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
   }
 
   return false;
+  } catch (error) {
+    if (getRequestSignal()?.aborted && (res.headersSent || res.writableEnded)) return true;
+    audit('api.unhandled_error', {
+      requestId,
+      errorName: error?.name || 'Error',
+      status: 500,
+      method
+    });
+    if (!res.headersSent && !res.writableEnded) {
+      const isStremioRoute = /^\/(?:[A-Za-z0-9_-]+\/)?(?:manifest\.json|catalog\/|stream\/)/.test(url.pathname);
+      res.writeHead(500, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Request-Id': requestId,
+        ...(isStremioRoute ? { 'Access-Control-Allow-Origin': '*' } : {})
+      });
+      res.end(method === 'HEAD' ? undefined : JSON.stringify({
+        error: 'Error interno al procesar la solicitud.',
+        code: 'INTERNAL_ERROR',
+        requestId
+      }));
+    }
+    return true;
+  }
 }
