@@ -9,7 +9,9 @@ const allPublicProviders = [
   'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip', 'acgnx', 'dmhy', 'animegarden', 'tsukihime', 'youplex',
   'frozenlayer', 'torrentby', 'torrent9', 'uindex', 'torrentsome', 'bt52', 'rutrackerru', 'torlock', 'rargb', 'showrss', 'trove',
   'kickass', 'btsow', 'torrentkitty', 'mikan',
-  'mejortorrent', 'dontorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent'
+  'torrentgalaxy', 'extratorrent', 'hdrtorrent', 'tamilmv', 'torrenttip',
+  'bangumimoe', 'anilibria', 'anibt', 'shanaproject',
+  'mejortorrent', 'dontorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent', 'cinecalidad'
 ];
 const allLanguages = [
   'latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano',

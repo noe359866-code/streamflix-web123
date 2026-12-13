@@ -54,11 +54,31 @@
       setState('live', formatUptime(elapsedSeconds), label, 'Servidor activo', 'En vivo');
     };
 
+    let timer = null;
+    const startInterval = () => {
+      if (timer !== null) return;
+      timer = window.setInterval(tick, 1000);
+    };
+    const stopInterval = () => {
+      if (timer === null) return;
+      window.clearInterval(timer);
+      timer = null;
+    };
+
     tick();
-    const timer = window.setInterval(tick, 1000);
+    if (!document.hidden) startInterval();
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        stopInterval();
+      } else {
+        tick();
+        startInterval();
+      }
+    });
 
     // Limpieza defensiva si el documento se descarga.
-    window.addEventListener('pagehide', () => window.clearInterval(timer), { once: true });
+    window.addEventListener('pagehide', stopInterval, { once: true });
   };
 
   const load = async () => {
@@ -183,5 +203,6 @@
   const REFRESH_MS = 5 * 60_000;
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
   load();
-  window.setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
+  const refreshTimer = window.setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
+  window.addEventListener('pagehide', () => window.clearInterval(refreshTimer), { once: true });
 })();

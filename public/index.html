@@ -421,6 +421,10 @@
 
       <div class="ts-toolbar" id="ts-toolbar" aria-label="Filtrar resultados" hidden>
         <p class="ts-count" id="ts-count"></p>
+        <label class="ts-control ts-control--search">
+          <span>Filtro rápido</span>
+          <input class="ts-select ts-filter-input" id="ts-filter-text" type="search" maxlength="80" autocomplete="off" spellcheck="false" placeholder="HDR, HEVC, REMUX, Atmos…">
+        </label>
         <label class="ts-control">
           <span>Calidad</span>
           <select class="ts-select" id="ts-filter-quality">
@@ -443,7 +447,8 @@
             <option value="default">Orden del addon</option>
             <option value="seeders">Seeders conocidos</option>
             <option value="quality">Calidad</option>
-            <option value="size">Tamaño</option>
+            <option value="size">Tamaño (mayor)</option>
+            <option value="size-asc">Tamaño (menor)</option>
           </select>
         </label>
         <label class="ts-check">

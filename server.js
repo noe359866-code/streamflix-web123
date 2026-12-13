@@ -1,8 +1,9 @@
 import http from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkInboundRateLimit, handleApiRequest, inboundRequestId, resolveRequestUrl } from './addon/http.js';
+import { constants as zlibConstants, gzipSync } from 'node:zlib';
+import { acceptsGzip, checkInboundRateLimit, handleApiRequest, inboundRequestId, resolveRequestUrl } from './addon/http.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -44,6 +45,122 @@ const MIME = {
   '.ogg': 'audio/ogg',
   '.wav': 'audio/wav'
 };
+
+const COMPRESSIBLE_EXT = new Set(['.html', '.css', '.js', '.mjs', '.json', '.svg', '.txt', '.map']);
+const RANGE_MEDIA_EXT = new Set(['.mp3', '.ogg', '.wav']);
+const STATIC_GZIP_CACHE = new Map();
+const MAX_STATIC_GZIP_ENTRIES = 64;
+
+function weakEtag(stats) {
+  return `W/"${stats.size.toString(16)}-${Math.trunc(stats.mtimeMs).toString(16)}"`;
+}
+
+function matchesIfNoneMatch(headerValue, etag) {
+  if (!headerValue || !etag) return false;
+  const raw = String(headerValue).trim();
+  if (raw === '*') return true;
+  return raw.split(',').some(token => token.trim() === etag);
+}
+
+function getCompressedStatic(filePath, etag, data) {
+  const hit = STATIC_GZIP_CACHE.get(filePath);
+  if (hit && hit.etag === etag) {
+    STATIC_GZIP_CACHE.delete(filePath);
+    STATIC_GZIP_CACHE.set(filePath, hit);
+    return hit.buffer;
+  }
+  const buffer = gzipSync(data, { level: zlibConstants.Z_BEST_SPEED });
+  if (STATIC_GZIP_CACHE.size >= MAX_STATIC_GZIP_ENTRIES) {
+    STATIC_GZIP_CACHE.delete(STATIC_GZIP_CACHE.keys().next().value);
+  }
+  STATIC_GZIP_CACHE.set(filePath, { etag, buffer });
+  return buffer;
+}
+
+function parseSingleByteRange(rangeHeader, totalLength) {
+  const raw = String(rangeHeader || '').trim();
+  const match = raw.match(/^bytes=(\d*)-(\d*)$/i);
+  if (!match || (match[1] === '' && match[2] === '')) return null;
+  if (totalLength <= 0) return { unsatisfiable: true };
+  let start;
+  let end;
+  if (match[1] === '') {
+    const suffixLength = Number(match[2]);
+    if (!Number.isInteger(suffixLength) || suffixLength <= 0) return { unsatisfiable: true };
+    start = Math.max(0, totalLength - suffixLength);
+    end = totalLength - 1;
+  } else {
+    start = Number(match[1]);
+    end = match[2] === '' ? totalLength - 1 : Number(match[2]);
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start >= totalLength || end < start) {
+      return { unsatisfiable: true };
+    }
+    end = Math.min(end, totalLength - 1);
+  }
+  return { start, end };
+}
+
+function sendStaticAsset(req, res, filePath, ext, data, stats) {
+  const isHtml = ext === '.html';
+  const cacheControl = isHtml ? 'no-cache' : 'public, max-age=300';
+  const contentType = MIME[ext] || 'application/octet-stream';
+  const etag = stats ? weakEtag(stats) : '';
+  const method = req.method || 'GET';
+  const compressible = COMPRESSIBLE_EXT.has(ext);
+  const baseHeaders = {
+    'Content-Type': contentType,
+    'Cache-Control': cacheControl,
+    ...(etag ? { ETag: etag } : {}),
+    ...(compressible ? { Vary: 'Accept-Encoding' } : {}),
+    ...(RANGE_MEDIA_EXT.has(ext) ? { 'Accept-Ranges': 'bytes' } : {}),
+    ...SECURITY_HEADERS
+  };
+
+  if (etag && matchesIfNoneMatch(req.headers?.['if-none-match'], etag)) {
+    res.writeHead(304, baseHeaders);
+    res.end();
+    return;
+  }
+
+  if (RANGE_MEDIA_EXT.has(ext) && req.headers?.range) {
+    const parsedRange = parseSingleByteRange(req.headers.range, data.length);
+    if (parsedRange?.unsatisfiable) {
+      res.writeHead(416, {
+        ...baseHeaders,
+        'Content-Range': `bytes */${data.length}`
+      });
+      res.end();
+      return;
+    }
+    if (parsedRange) {
+      const slice = data.subarray(parsedRange.start, parsedRange.end + 1);
+      res.writeHead(206, {
+        ...baseHeaders,
+        'Content-Range': `bytes ${parsedRange.start}-${parsedRange.end}/${data.length}`,
+        'Content-Length': String(slice.length)
+      });
+      res.end(method === 'HEAD' ? undefined : slice);
+      return;
+    }
+  }
+
+  if (compressible && data.length >= 1024 && etag && acceptsGzip(req)) {
+    const compressed = getCompressedStatic(filePath, etag, data);
+    res.writeHead(200, {
+      ...baseHeaders,
+      'Content-Encoding': 'gzip',
+      'Content-Length': String(compressed.length)
+    });
+    res.end(method === 'HEAD' ? undefined : compressed);
+    return;
+  }
+
+  res.writeHead(200, {
+    ...baseHeaders,
+    'Content-Length': String(data.length)
+  });
+  res.end(method === 'HEAD' ? undefined : data);
+}
 
 export async function handleRequest(req, res) {
   try {
@@ -99,7 +216,10 @@ export async function handleRequest(req, res) {
     }
 
     let data;
+    let fileStats = null;
     try {
+      fileStats = await stat(filePath);
+      if (!fileStats.isFile()) throw new Error('Not a regular file');
       data = await readFile(filePath);
     } catch {
       const requestedExt = path.extname(pathname).toLowerCase();
@@ -108,30 +228,20 @@ export async function handleRequest(req, res) {
         res.end(req.method === 'HEAD' ? undefined : 'Not found');
         return;
       }
+      const fallbackPath = path.join(PUBLIC_DIR, 'index.html');
       try {
-        data = await readFile(path.join(PUBLIC_DIR, 'index.html'));
+        [fileStats, data] = await Promise.all([stat(fallbackPath), readFile(fallbackPath)]);
       } catch {
         res.writeHead(500);
         res.end('Internal server error');
         return;
       }
-      res.writeHead(200, {
-        'Content-Type': MIME['.html'],
-        'Cache-Control': 'no-cache',
-        ...SECURITY_HEADERS
-      });
-      res.end(req.method === 'HEAD' ? undefined : data);
+      sendStaticAsset(req, res, fallbackPath, '.html', data, fileStats);
       return;
     }
 
     const ext = path.extname(filePath).toLowerCase();
-    const isHtml = ext === '.html';
-    res.writeHead(200, {
-      'Content-Type': MIME[ext] || 'application/octet-stream',
-      'Cache-Control': isHtml ? 'no-cache' : 'public, max-age=300',
-      ...SECURITY_HEADERS
-    });
-    res.end(req.method === 'HEAD' ? undefined : data);
+    sendStaticAsset(req, res, filePath, ext, data, fileStats);
   } catch (error) {
     console.error(error?.name || 'Error');
     if (!res.headersSent) res.writeHead(500, { 'Cache-Control': 'no-store' });
@@ -152,6 +262,23 @@ if (isDirectRun) {
   server.requestTimeout = 30_000;
   server.maxHeadersCount = 100;
   server.maxRequestsPerSocket = 100;
+  server.on('clientError', (err, socket) => {
+    if (err?.code === 'ECONNRESET' || !socket.writable) {
+      socket.destroy();
+      return;
+    }
+    socket.end('HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain; charset=utf-8\r\nConnection: close\r\nContent-Length: 11\r\n\r\nBad Request');
+  });
+  let shuttingDown = false;
+  const shutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    const forceTimer = setTimeout(() => process.exit(0), 5_000);
+    forceTimer.unref?.();
+    server.close(() => process.exit(0));
+  };
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
   server.listen(PORT, HOST, () => {
     console.log(`Magnetar corriendo en http://${HOST}:${PORT}`);
   });

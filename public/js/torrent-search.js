@@ -31,6 +31,7 @@
   const candidatesTitle = $('ts-candidates-title');
   const toolbar = $('ts-toolbar');
   const countEl = $('ts-count');
+  const textFilterInput = $('ts-filter-text');
   const qualitySel = $('ts-filter-quality');
   const languageSel = $('ts-filter-language');
   const seededChk = $('ts-filter-seeded');
@@ -96,13 +97,21 @@
     for (const input of Object.values(FIELD_INPUTS)) input?.removeAttribute('aria-invalid');
     if (errorBox) {
       errorBox.hidden = true;
-      errorBox.textContent = '';
+      errorBox.replaceChildren();
     }
   }
 
-  function showError(message, field) {
+  function showError(message, field, options = {}) {
     if (!errorBox) return;
-    errorBox.textContent = String(message || 'No se pudo completar la búsqueda.').slice(0, 320);
+    errorBox.replaceChildren();
+    errorBox.appendChild(document.createTextNode(String(message || 'No se pudo completar la búsqueda.').slice(0, 320)));
+    if (options && options.retryable) {
+      errorBox.appendChild(document.createTextNode(' '));
+      const retryBtn = make('button', 'ts-btn ts-btn--retry', 'Reintentar');
+      retryBtn.type = 'button';
+      retryBtn.addEventListener('click', () => startSearch());
+      errorBox.appendChild(retryBtn);
+    }
     errorBox.hidden = false;
     const input = FIELD_INPUTS[field];
     if (input) {
@@ -328,6 +337,33 @@
     } else {
       workIds.appendChild(make('span', 'ts-badge ts-badge--muted', 'TMDb no consta en la ficha pública'));
     }
+    if (/^tt\d{1,14}$/.test(work.imdbId || '')) {
+      const stremioLink = make('a', 'ts-id-chip ts-id-chip--action', 'Abrir en Stremio ↗');
+      const kind = work.type === 'series' ? 'series' : 'movie';
+      stremioLink.href = `stremio:///detail/${kind}/${work.imdbId}/${work.imdbId}`;
+      stremioLink.rel = 'noopener noreferrer';
+      workIds.appendChild(stremioLink);
+    }
+    if (work.type === 'series' && Number.isInteger(work.season) && Number.isInteger(work.episode)) {
+      if (work.episode > 1) {
+        const prevBtn = make('button', 'ts-id-chip ts-id-chip--action', `← Ep. ${work.episode - 1}`);
+        prevBtn.type = 'button';
+        prevBtn.addEventListener('click', () => {
+          episodeInput.value = String(work.episode - 1);
+          startSearch();
+        });
+        workIds.appendChild(prevBtn);
+      }
+      if (work.episode < 999) {
+        const nextBtn = make('button', 'ts-id-chip ts-id-chip--action', `Ep. ${work.episode + 1} →`);
+        nextBtn.type = 'button';
+        nextBtn.addEventListener('click', () => {
+          episodeInput.value = String(work.episode + 1);
+          startSearch();
+        });
+        workIds.appendChild(nextBtn);
+      }
+    }
 
     const notes = [];
     if (work.nameMatch === 'id-authoritative' && nameInput.value.trim()) {
@@ -406,17 +442,35 @@
     const subtitles = (Array.isArray(raw.subtitles) ? raw.subtitles : []).slice(0, 6)
       .filter(s => s && typeof s.id === 'string' && typeof s.label === 'string')
       .map(s => ({ id: s.id.slice(0, 32), label: s.label.slice(0, 44) }));
+    const specs = (Array.isArray(raw.specs) ? raw.specs : []).slice(0, 8)
+      .filter(s => typeof s === 'string' && s.trim())
+      .map(s => s.trim().slice(0, 24));
+    const sources = (Array.isArray(raw.sources) ? raw.sources : []).slice(0, 12)
+      .filter(s => typeof s === 'string' && s.trim())
+      .map(s => s.trim().slice(0, 48));
+    const searchBlob = [
+      name,
+      quality,
+      ...specs,
+      ...languages.map(l => l.label),
+      ...subtitles.map(s => s.label),
+      typeof raw.source === 'string' ? raw.source : '',
+      ...sources
+    ].join(' ').toLowerCase();
     return {
       infoHash,
       name,
       magnet,
       quality,
+      specs,
+      searchBlob,
       sizeBytes,
       totalSizeBytes,
       seeders: validSeeders(raw.seeders),
       languages: languages.length ? languages : [{ id: 'unknown', label: 'Idioma sin etiqueta' }],
       subtitles,
       source: typeof raw.source === 'string' && raw.source.trim() ? raw.source.trim().slice(0, 80) : null,
+      sources,
       fileIdx: Number.isSafeInteger(raw.fileIdx) && raw.fileIdx >= 0 ? raw.fileIdx : null
     };
   }
@@ -446,14 +500,23 @@
     const lang = languageSel?.value || 'all';
     const onlySeeded = Boolean(seededChk?.checked);
     const sort = sortSel?.value || 'default';
+    const textTokens = String(textFilterInput?.value || '')
+      .toLowerCase()
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 6);
     const list = state.torrents
       .map((t, index) => ({ t, index }))
       .filter(({ t }) => (q === 'all' || t.quality === q)
         && (!onlySeeded || t.seeders !== null)
-        && (lang === 'all' || t.languages.some(l => l.id === lang) || t.subtitles.some(s => s.id === lang)));
+        && (lang === 'all' || t.languages.some(l => l.id === lang) || t.subtitles.some(s => s.id === lang))
+        && (!textTokens.length || textTokens.every(tok => t.searchBlob.includes(tok))));
     if (sort === 'seeders') list.sort((a, b) => (b.t.seeders ?? -1) - (a.t.seeders ?? -1) || a.index - b.index);
     else if (sort === 'size') list.sort((a, b) => (b.t.sizeBytes ?? -1) - (a.t.sizeBytes ?? -1) || a.index - b.index);
-    else if (sort === 'quality') {
+    else if (sort === 'size-asc') {
+      list.sort((a, b) => (a.t.sizeBytes ?? Number.MAX_SAFE_INTEGER) - (b.t.sizeBytes ?? Number.MAX_SAFE_INTEGER) || a.index - b.index);
+    } else if (sort === 'quality') {
       list.sort((a, b) => (QUALITY_RANK[b.t.quality] - QUALITY_RANK[a.t.quality]) || (b.t.seeders ?? -1) - (a.t.seeders ?? -1) || a.index - b.index);
     }
     return list.map(entry => entry.t);
@@ -466,6 +529,10 @@
 
     const badges = make('div', 'ts-badges');
     badges.appendChild(make('span', 'ts-badge ts-badge--quality', t.quality === 'other' ? 'Otra calidad' : t.quality));
+    for (const spec of t.specs || []) {
+      const cls = spec === 'CAM/TS' ? 'ts-badge ts-badge--warn' : 'ts-badge ts-badge--spec';
+      badges.appendChild(make('span', cls, spec));
+    }
     const size = formatBytes(t.sizeBytes);
     if (size) badges.appendChild(make('span', 'ts-badge', `💾 ${size}`));
     if (t.totalSizeBytes && (!t.sizeBytes || t.totalSizeBytes > t.sizeBytes * 1.05)) {
@@ -482,7 +549,13 @@
       badges.appendChild(make('span', l.id === 'unknown' ? 'ts-badge ts-badge--muted' : 'ts-badge', l.id === 'unknown' ? 'Audio sin etiqueta' : l.label));
     }
     for (const s of t.subtitles) badges.appendChild(make('span', 'ts-badge ts-badge--sub', `💬 ${s.label}`));
-    if (t.source) badges.appendChild(make('span', 'ts-badge ts-badge--muted', `⚡ ${t.source}`));
+    if (t.source) {
+      const sourceBadge = make('span', 'ts-badge ts-badge--muted', `⚡ ${t.source}`);
+      if (Array.isArray(t.sources) && t.sources.length > 1) {
+        sourceBadge.title = `Fuentes fusionadas: ${t.sources.join(', ')}`;
+      }
+      badges.appendChild(sourceBadge);
+    }
     if (t.fileIdx !== null) badges.appendChild(make('span', 'ts-badge ts-badge--muted', `Archivo #${t.fileIdx} verificado`));
     li.appendChild(badges);
 
@@ -532,9 +605,16 @@
     const succeeded = Number.isInteger(stats.succeeded) ? stats.succeeded : 0;
     const failed = Number.isInteger(stats.failed) ? stats.failed : 0;
     if (!succeeded && !failed) { diagEl.hidden = true; return; }
-    diagSummary.textContent = `${succeeded} ${succeeded === 1 ? 'fuente respondió' : 'fuentes respondieron'} · ${failed} ${failed === 1 ? 'falló' : 'fallaron'}${stats.degraded ? ' (resultados parciales, sin cachear)' : ''}`;
+    let breakdown = '';
+    if (failed > 0 && stats.byCode && typeof stats.byCode === 'object') {
+      const parts = Object.entries(stats.byCode)
+        .filter(([, n]) => Number.isInteger(n) && n > 0)
+        .map(([code, n]) => `${n} ${CODE_LABELS[code] || 'error'}`);
+      if (parts.length) breakdown = ` [${parts.join(', ')}]`;
+    }
+    diagSummary.textContent = `${succeeded} ${succeeded === 1 ? 'fuente respondió' : 'fuentes respondieron'} · ${failed} ${failed === 1 ? 'falló' : 'fallaron'}${breakdown}${stats.degraded ? ' (resultados parciales, sin cachear)' : ''}`;
     diagList.replaceChildren();
-    for (const f of Array.isArray(stats.failures) ? stats.failures.slice(0, 60) : []) {
+    for (const f of Array.isArray(stats.failures) ? stats.failures.slice(0, 80) : []) {
       if (!f || typeof f.source !== 'string') continue;
       const li = make('li');
       li.appendChild(make('strong', '', f.source.slice(0, 40)));
@@ -655,12 +735,13 @@
       if (seq !== state.searchSeq) return;
 
       if (!response.ok) {
+        const retryable = response.status === 429 || response.status >= 500;
         let message = typeof data?.error === 'string' && data.error.trim()
           ? data.error.slice(0, 300)
           : response.status === 429
             ? 'Demasiadas búsquedas seguidas. Espera unos segundos antes de reintentar.'
             : 'No se pudo completar la búsqueda. Inténtalo de nuevo en unos segundos.';
-        if (response.status === 429) {
+        if (response.status === 429 || response.status === 503 || response.status === 504) {
           const retry = Number(response.headers?.get?.('Retry-After'));
           if (Number.isFinite(retry) && retry > 0) message += ` Reintenta en unos ${Math.ceil(retry)} s.`;
         }
@@ -669,7 +750,7 @@
         if (Array.isArray(data?.candidates) && data.candidates.length) {
           renderCandidates(data.candidates, 'Coincidencias y sugerencias');
         }
-        showError(message, data?.field);
+        showError(message, data?.field, { retryable });
         setStatus(response.status >= 500 ? 'La búsqueda no terminó por un fallo de las fuentes; no es un resultado vacío.' : 'Revisa los datos de búsqueda.', 'error');
         return;
       }
@@ -689,6 +770,7 @@
       const torrents = (Array.isArray(data?.torrents) ? data.torrents : []).map(normalizeTorrent).filter(Boolean);
       state.torrents = torrents;
       if (qualitySel) qualitySel.value = 'all';
+      if (textFilterInput) textFilterInput.value = '';
       populateLanguageFilter();
       renderResults();
       renderDiagnostics(data?.stats);
@@ -702,10 +784,10 @@
     } catch (error) {
       if (seq !== state.searchSeq) return;
       if (ctrl.signal.aborted && timedOut) {
-        showError('La búsqueda tardó demasiado y se canceló en el navegador. Inténtalo de nuevo en unos segundos.');
+        showError('La búsqueda tardó demasiado y se canceló en el navegador. Inténtalo de nuevo en unos segundos.', undefined, { retryable: true });
         setStatus('Tiempo de espera agotado.', 'error');
       } else if (!ctrl.signal.aborted) {
-        showError('No se pudo contactar con el servidor de búsqueda. Comprueba tu conexión e inténtalo otra vez.');
+        showError('No se pudo contactar con el servidor de búsqueda. Comprueba tu conexión e inténtalo otra vez.', undefined, { retryable: true });
         setStatus('Error de conexión.', 'error');
       }
     } finally {
@@ -793,6 +875,17 @@
   for (const control of [qualitySel, languageSel, seededChk, sortSel]) {
     control?.addEventListener('change', renderResults);
   }
+  textFilterInput?.addEventListener('input', renderResults);
+
+  document.addEventListener('keydown', event => {
+    if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      const tag = document.activeElement?.tagName;
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT' && !document.activeElement?.isContentEditable) {
+        event.preventDefault();
+        nameInput.focus();
+      }
+    }
+  });
 
   window.addEventListener('pagehide', () => {
     state.searchCtrl?.abort();

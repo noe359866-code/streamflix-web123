@@ -1,8 +1,8 @@
 import { episodeMatches, seasonNumbers } from '../episodes.js';
-import { requireArray, sourceUnavailable, checkCancellation } from '../provider-support.js';
+import { requireArray, sourceUnavailable } from '../provider-support.js';
 import { PUBLIC_TRACKERS, hashOf, magnetUri, normalize, parseSize, safeBytes, safeSeeders, sanitizeTrackers, text, urlWith } from '../common.js';
 import { audioLanguageLabel } from '../language-codes.js';
-import { endpoints, json, httpsMirrorUrls, magnetTrackerList, UPSTREAM_COOLDOWN_MS, isAntiBotChallenge } from './support.js';
+import { endpoints, json, httpsMirrorUrls, magnetTrackerList, isAntiBotChallenge, withMirrorFailover } from './support.js';
 import { parseTorznabItems } from './torznab.js';
 
 export async function queryEztv(fetcher, type, imdb) {
@@ -104,22 +104,9 @@ async function queryTheRarbgBase(fetcher, base, type, imdb, meta, season, episod
 
 export async function queryTheRarbg(fetcher, type, imdb, meta, season, episode, query, trackHealth = false) {
   const all = httpsMirrorUrls(process.env.THERARBG_BASE_URL?.trim(), endpoints.therarbgBases);
-  const now = Date.now();
-  const bases = all.filter(base => !trackHealth || (theRarbgCooldownUntil.get(base) || 0) <= now);
-  if (trackHealth && all.length && !bases.length) throw sourceUnavailable();
-  let lastError = sourceUnavailable();
-  for (const base of bases.length ? bases : all) {
-    try {
-      const items = await queryTheRarbgBase(fetcher, base, type, imdb, meta, season, episode, query);
-      if (trackHealth) theRarbgCooldownUntil.delete(base);
-      return items;
-    } catch (error) {
-      checkCancellation();
-      lastError = error;
-      if (trackHealth) theRarbgCooldownUntil.set(base, Date.now() + UPSTREAM_COOLDOWN_MS);
-    }
-  }
-  throw lastError;
+  return withMirrorFailover(all, theRarbgCooldownUntil, trackHealth, base =>
+    queryTheRarbgBase(fetcher, base, type, imdb, meta, season, episode, query)
+  );
 }
 
 const ytsCooldownUntil = new Map();
@@ -160,26 +147,20 @@ export function parseYtsMovies(data, imdb) {
 export async function queryYts(fetcher, type, imdb, trackHealth = false) {
   if (type !== 'movie' || !/^tt\d+$/i.test(String(imdb || ''))) return [];
   const configured = process.env.YTS_API_URL?.trim();
-  const candidates = configured ? [configured] : endpoints.yts;
-  const now = Date.now();
-  const active = candidates.filter(u => !trackHealth || (ytsCooldownUntil.get(u) || 0) <= now);
-  if (trackHealth && candidates.length && !active.length) throw sourceUnavailable();
-  let lastError = sourceUnavailable();
-  for (const apiUrl of active.length ? active : candidates) {
+  const validUrls = (configured ? [configured] : endpoints.yts).filter(apiUrl => {
     try {
       const parsedUrl = new URL(apiUrl);
-      if (parsedUrl.protocol !== 'https:' || parsedUrl.username || parsedUrl.password) continue;
-      const data = await json(fetcher, urlWith(apiUrl, { query_term: imdb }));
-      if (data.status === 'error' || !data.data || (!Array.isArray(data.data.movies) && data.data.movie_count !== 0)) throw new SyntaxError('Respuesta YTS inválida');
-      if (trackHealth) ytsCooldownUntil.delete(apiUrl);
-      return parseYtsMovies(data, imdb);
-    } catch (error) {
-      checkCancellation();
-      lastError = error;
-      if (trackHealth) ytsCooldownUntil.set(apiUrl, Date.now() + UPSTREAM_COOLDOWN_MS);
+      return parsedUrl.protocol === 'https:' && !parsedUrl.username && !parsedUrl.password;
+    } catch { return false; }
+  });
+  if (!validUrls.length) throw sourceUnavailable();
+  return withMirrorFailover(validUrls, ytsCooldownUntil, trackHealth, async apiUrl => {
+    const data = await json(fetcher, urlWith(apiUrl, { query_term: imdb }));
+    if (data.status === 'error' || !data.data || (!Array.isArray(data.data.movies) && data.data.movie_count !== 0)) {
+      throw new SyntaxError('Respuesta YTS inválida');
     }
-  }
-  throw lastError;
+    return parseYtsMovies(data, imdb);
+  });
 }
 
 export async function queryBitsearch(fetcher, type, query) {

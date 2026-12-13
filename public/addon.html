@@ -337,6 +337,7 @@
           </div>
           <div class="audio-shortcuts" role="group" aria-label="Selección rápida de audio">
             <button type="button" class="audio-shortcut" data-audio-preset="spanish">Español · todos</button>
+            <button type="button" class="audio-shortcut" data-audio-preset="es-en">Español + Inglés</button>
             <button type="button" class="audio-shortcut" data-audio-preset="latino">Español latino</button>
             <button type="button" class="audio-shortcut" data-audio-preset="ingles">Inglés</button>
             <button type="button" class="audio-shortcut" data-audio-preset="all">Todos los idiomas</button>
@@ -347,6 +348,7 @@
               <select id="language-preset" aria-label="Aplicar un filtro rápido de idioma">
                 <option value="all">Todos los idiomas</option>
                 <option value="spanish">Español · todos</option>
+                <option value="es-en">Español + Inglés</option>
                 <option value="latino">Solo español latino</option>
                 <option value="castellano">Solo castellano</option>
                 <option value="espanol">Solo español genérico</option>
@@ -550,9 +552,17 @@
           <div class="buttons">
             <a class="button" id="install" href="#">Añadir a Stremio <span aria-hidden="true">&nbsp;↗</span></a>
             <button class="button button--secondary" type="button" id="copy">Copiar enlace</button>
+            <button class="button button--secondary" type="button" id="reset-config">Restablecer valores</button>
           </div>
           <p class="install-url" id="url"></p>
           <p class="status" id="status" role="status" aria-live="polite"></p>
+          <details class="import-url-box" id="import-url-details">
+            <summary>Importar un enlace existente</summary>
+            <div class="import-url-controls">
+              <input type="text" id="import-url-input" autocomplete="off" spellcheck="false" maxlength="4096" placeholder="Pega tu enlace https://…/manifest.json o stremio://…" aria-label="Enlace de configuración existente">
+              <button class="button button--secondary" type="button" id="import-url-apply">Cargar ajustes</button>
+            </div>
+          </details>
           <p class="legal">Usa solo contenido que tengas derecho a reproducir. En BitTorrent, otros participantes pueden ver tu dirección IP.</p>
         </section>
       </div>

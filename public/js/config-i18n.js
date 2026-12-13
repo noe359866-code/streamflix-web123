@@ -132,7 +132,18 @@
     ['Buscar idioma','Search languages','Buscar idioma','Rechercher une langue'],
     ['Región para el idioma del aviso de apoyo','Region for the language of the support notice','Região para o idioma do aviso de apoio','Région pour la langue du message de soutien'],
     ['La región adapta el idioma habitual del aviso de apoyo; los catálogos se obtienen de Nuvio.','The region selects the usual language for the support notice; catalogs come from Nuvio.','A região adapta o idioma habitual do aviso de apoio; os catálogos vêm do Nuvio.','La région adapte la langue habituelle du message de soutien ; les catalogues viennent de Nuvio.'],
-    ['Aplicar un filtro rápido de idioma','Apply a quick language filter','Aplicar filtro rápido de idioma','Appliquer un filtre rapide de langue']
+    ['Aplicar un filtro rápido de idioma','Apply a quick language filter','Aplicar filtro rápido de idioma','Appliquer un filtre rapide de langue'],
+    ['Español + Inglés','Spanish + English','Espanhol + Inglês','Espagnol + Anglais'],
+    ['Restablecer valores','Reset defaults','Restaurar padrões','Réinitialiser'],
+    ['Importar un enlace existente','Import an existing link','Importar um link existente','Importer un lien existant'],
+    ['Cargar ajustes','Load settings','Carregar ajustes','Charger les réglages'],
+    ['Pega tu enlace https://…/manifest.json o stremio://…','Paste your https://…/manifest.json or stremio://… link','Cole seu link https://…/manifest.json ou stremio://…','Collez votre lien https://…/manifest.json ou stremio://…'],
+    ['Enlace de configuración existente','Existing configuration link','Link de configuração existente','Lien de configuration existant'],
+    ['Ajustes importados desde el enlace.','Settings imported from link.','Ajustes importados do link.','Réglages importés depuis le lien.'],
+    ['Valores restablecidos.','Defaults restored.','Valores restaurados.','Valeurs réinitialisées.'],
+    ['No se pudo reconocer ese enlace de configuración.','Could not recognize that configuration link.','Não foi possível reconhecer esse link de configuração.','Impossible de reconnaître ce lien de configuration.'],
+    ['Mostrar','Show','Mostrar','Afficher'],
+    ['Ocultar','Hide','Ocultar','Masquer']
   ];
   const locales = ['es', 'en', 'pt', 'fr'];
   const dictionary = new Map(rows.map(row => [row[0], row]));
@@ -144,7 +155,7 @@
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     let node;
     while ((node = walker.nextNode())) {
-      if (node.parentElement.closest('script, style, #region, #summary-region, #summary-quality, #summary-language, #summary-results, #summary-debrid, #language-count, #status, #platform-instructions, #platform-continue-label, #current-platform, #stream-preview-name, #stream-preview-description, #platform-stream-stage, #preview-platform-badge, #stream-style-repo, #stream-style-description, [data-preview-target="selected"]')) continue;
+      if (node.parentElement.closest('script, style, #region, #summary-region, #summary-quality, #summary-language, #summary-results, #summary-debrid, #language-count, #status, #platform-instructions, #platform-continue-label, #current-platform, #stream-preview-name, #stream-preview-description, #platform-stream-stage, #preview-platform-badge, #stream-style-repo, #stream-style-description, [data-preview-target="selected"], .debrid-visibility-toggle')) continue;
       if (!originals.has(node)) originals.set(node, node.textContent);
       const original = originals.get(node);
       node.textContent = original.replace(original.trim(), t(original.trim()));

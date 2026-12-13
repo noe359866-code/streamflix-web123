@@ -306,6 +306,52 @@ setRuntimeFetch(async (url, options) => {
   if (value === 'https://acg.rip/t/369339.torrent') return new Response(acgRipTorrent);
   if (value === 'https://torrentela.com/all/torrents/example/lang-all.html') return new Response(torrentelaTable, { headers: { 'Content-Type': 'text/html' } });
   if (value === 'https://torrentela.com/torrent/333/example-2020-1080p.html') return new Response(torrentelaDetail, { headers: { 'Content-Type': 'text/html' } });
+  if (value.startsWith('https://torrentgalaxy.online/api/rss/search/') || value.startsWith('https://torrentgalaxy.info/api/rss/search/')) {
+    return new Response('<rss><channel><item><category>Movies</category><title>Example 2020 1080p Latino</title><guid>d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1</guid><description>2.1 GB - 28 seeders - quality 80/100</description></item></channel></rss>', { headers: { 'Content-Type': 'application/xml' } });
+  }
+  if (value.startsWith('https://extratorrent.st/search/')) {
+    return new Response('<html><body><form action="/search/"></form><table><tr class="tlr"><td><span class="c_tor">in Movies</span><a href="/torrent/99/Example.html">Example 2020 1080p</a><a href="magnet:?xt=urn:btih:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1&amp;dn=Example.2020.1080p">Magnet</a></td><td>2.0 GB</td><td class="sy">21</td></tr></table></body></html>', { headers: { 'Content-Type': 'text/html' } });
+  }
+  if (value.startsWith('https://www.cinecalidad.my/wp-json/wp/v2/posts')) {
+    return Response.json([{
+      id: 50,
+      slug: 'ejemplo-2020-online-descarga',
+      link: 'https://www.cinecalidad.my/pelicula/ejemplo-2020-online-descarga/',
+      title: { rendered: 'Ejemplo (2020)' },
+      content: { rendered: '<p>Títulos: Ejemplo | Example (2020)</p><p>Audio: Latino e Inglés subtitulada</p><p><a href="https://www.imdb.com/title/tt123/">IMDb</a></p>' }
+    }]);
+  }
+  if (value === 'https://www.cinecalidad.my/pelicula/ejemplo-2020-online-descarga/') {
+    return new Response('<html><body><h1>Ejemplo (2020)</h1><p>Audio: Latino e Inglés subtitulada</p><div>1080p <a href="https://www.cinecalidad.my/protect/ver.php?i=tok123">Torrent</a></div></body></html>', { headers: { 'Content-Type': 'text/html' } });
+  }
+  if (value === 'https://www.cinecalidad.my/protect/ver.php?i=tok123') {
+    return new Response('<html><body><a href="magnet:?xt=urn:btih:e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2&amp;dn=Ejemplo.2020.1080p.Dual">Magnet</a></body></html>', { headers: { 'Content-Type': 'text/html' } });
+  }
+  if (value.startsWith('https://hdrtorrents.net/index.php')) {
+    return new Response('<html><body><div class="col"><a class="media-card-link" href="https://hdrtorrents.net/example-torrent-download/">Example (2020) Dual Áudio</a></div></body></html>', { headers: { 'Content-Type': 'text/html' } });
+  }
+  if (value === 'https://hdrtorrents.net/example-torrent-download/') {
+    return new Response('<html><body><h1>Example (2020)</h1><h2>Ficha Técnica</h2><p>Título Original: Example</p><p>Lançamento: 2020</p><p>Idiomas: Português / Inglês</p><p>IMDb <a href="https://www.imdb.com/title/tt123/">7.5/10</a></p><p>DOWNLOAD TORRENT DUAL ÁUDIO 5.1 MKV 1080P <a href="magnet:?xt=urn:btih:e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3&amp;dn=Example.2020.1080p.WEB-DL.DUAL">Magnet Link</a></p></body></html>', { headers: { 'Content-Type': 'text/html' } });
+  }
+  if (value.startsWith('https://www.1tamilmv.de/search/api/search.php') || value.startsWith('https://www.1tamilmv.fr/search/api/search.php')) {
+    return Response.json({ results: [], total: 0 });
+  }
+  if (value.startsWith('https://torrenttip256.top/search')) {
+    return new Response('<html><body><ul class="page-list"></ul>검색결과 0개</body></html>', { headers: { 'Content-Type': 'text/html' } });
+  }
+  if (value.startsWith('https://bangumi.moe/api/v2/torrent/search')) {
+    return Response.json({ torrents: [] });
+  }
+  if (value.startsWith('https://aniliberty.top/api/v1/app/search/releases')) {
+    return Response.json([]);
+  }
+  if (value.startsWith('https://anibt.net/rss/magnets.xml')) {
+    return new Response('<?xml version="1.0"?><rss version="2.0"><channel></channel></rss>', { headers: { 'Content-Type': 'application/xml' } });
+  }
+  if (value.startsWith('https://www.shanaproject.com/search/')) {
+    return new Response('<html><body><div class="release_block release_head"></div><div class="follows_empty">No releases</div></body></html>', { headers: { 'Content-Type': 'text/html' } });
+  }
   if (value.startsWith('https://torznab.mock/')) return new Response(`<rss><channel><item><title>Example 2020 1080p Latino</title><link>magnet:?xt=urn:btih:ffffffffffffffffffffffffffffffffffffffff</link><torznab:attr name="seeders" value="4"/></item></channel></rss>`, { headers: { 'Content-Type': 'application/xml' } });
+  if (!value.startsWith('http://127.0.0.1:')) return new Response('mock upstream unavailable', { status: 503 });
   return realFetch(url, options);
 });

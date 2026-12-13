@@ -1,8 +1,7 @@
 import { checkCancellation } from './provider-support.js';
-import { classifyError, getRequestSignal } from './errors.js';
 import { PUBLIC_TRACKERS, asciiSlug, hashOf, htmlText, magnetUri, sanitizeTrackers, text } from './common.js';
 import { bracketLanguageTags, mergeLanguageTags } from './language-codes.js';
-import { endpoints, httpsMirrorUrls, isAntiBotChallenge, magnetTrackerList } from './providers/support.js';
+import { endpoints, httpsMirrorUrls, isAntiBotChallenge, magnetTrackerList, withMirrorFailover } from './providers/support.js';
 import { looseSize } from './torrentsome.js';
 
 // 52BT: índice público de magnets que publica el infoHash directamente en el
@@ -88,29 +87,19 @@ export async function query52Bt(fetcher, type, query, env = process.env) {
   const slug = asciiSlug(search, { maxLength: 90 });
   const bases = bt52Bases(env);
   if (!slug || !bases.length) return [];
-  let lastError = null;
-  for (const base of bases) {
-    checkCancellation();
+  return withMirrorFailover(bases, null, false, async base => {
     const url = `${base}/search-${encodeURIComponent(slug)}-1-2-1.html?lang=en`;
-    try {
-      const body = await text(fetcher, url, 'text/html, */*;q=0.8', 8000, { 'User-Agent': USER_AGENT });
-      if (isAntiBotChallenge(body) || /Internal Server Error/i.test(body.slice(0, 5000))) {
-        throw new SyntaxError('52BT devolvió desafío o error interno');
-      }
-      const items = parse52BtHtml(body);
-      // Solo una página reconocible de 52BT puede contar como vacío válido: un HTML
-      // de mantenimiento, parking o JSON inesperado es un fallo y pasa al siguiente espejo.
-      const recognizable = items.length > 0
-        || (/52bt/i.test(body) && /(?:no\s+(?:results|resources)|nothing found|暂无|暫無|没有找到|沒有找到|resource-(?:list|grid|empty)|search-[a-z0-9%._-]+-\d+-\d+-\d+\.html)/i.test(body));
-      if (!recognizable) throw new SyntaxError('Página de búsqueda 52BT no reconocida');
-      checkCancellation();
-      return items;
-    } catch (error) {
-      const kind = classifyError(error).code;
-      // Sin presupuesto o cancelado no se prueba otro espejo; tampoco se sustituye un 429 por un 500.
-      if (kind === 'UPSTREAM_TIMEOUT' || getRequestSignal()?.aborted) throw error;
-      if (classifyError(lastError).code !== 'RATE_LIMITED' || kind === 'RATE_LIMITED') lastError = error;
+    const body = await text(fetcher, url, 'text/html, */*;q=0.8', 8000, { 'User-Agent': USER_AGENT });
+    if (isAntiBotChallenge(body) || /Internal Server Error/i.test(body.slice(0, 5000))) {
+      throw new SyntaxError('52BT devolvió desafío o error interno');
     }
-  }
-  throw lastError || new Error('52BT no disponible');
+    const items = parse52BtHtml(body);
+    // Solo una página reconocible de 52BT puede contar como vacío válido: un HTML
+    // de mantenimiento, parking o JSON inesperado es un fallo y pasa al siguiente espejo.
+    const recognizable = items.length > 0
+      || (/52bt/i.test(body) && /(?:no\s+(?:results|resources)|nothing found|暂无|暫無|没有找到|沒有找到|resource-(?:list|grid|empty)|search-[a-z0-9%._-]+-\d+-\d+-\d+\.html)/i.test(body));
+    if (!recognizable) throw new SyntaxError('Página de búsqueda 52BT no reconocida');
+    checkCancellation();
+    return items;
+  }, { abortOnTimeout: true });
 }

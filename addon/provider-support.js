@@ -28,9 +28,15 @@ export function objectRows(value, limit = 100) {
   return valid;
 }
 
+const ANTI_BOT_RE = /ddos-guard|just a moment|cf-chl|_cf_chl_opt|checking your browser|verifica que eres humano|attention required!\s*\|\s*cloudflare|captcha-delivery\.com|sucuri website firewall|making sure you['’]?re not a bot|you are being rate limited|\berror\s+1015\b/i;
+
+export function isAntiBotHtml(body, headChars = 6000) {
+  return typeof body === 'string' && ANTI_BOT_RE.test(body.slice(0, headChars));
+}
+
 export function requireRss(body) {
   if (typeof body !== 'string' || !/<rss\b/i.test(body) || !/<\/rss\s*>/i.test(body)
-    || /<error\b|ddos-guard|just a moment|cf-chl|checking your browser/i.test(body.slice(0, 6000))) {
+    || /<error\b/i.test(body.slice(0, 6000)) || isAntiBotHtml(body, 6000)) {
     throw new SyntaxError('Respuesta RSS inválida');
   }
   return body;
@@ -86,6 +92,6 @@ export function selectDetailRows(rows, { type, query = '', meta = null, season, 
 
 // Las páginas de mantenimiento/aparcadas no son una búsqueda válida sin coincidencias.
 export function requireSearchPage(body, hasRows, emptyMarker = /<table\b|no (?:results|torrents)|aucun (?:résultat|torrent)|sin resultados|no se (?:han )?encontra/i) {
-  if (typeof body !== 'string' || /ddos-guard|just a moment|cf-chl|checking your browser|verifica que eres humano/i.test(body.slice(0, 6000))
+  if (typeof body !== 'string' || isAntiBotHtml(body, 6000)
     || (!hasRows && !emptyMarker.test(body))) throw new SyntaxError('Página de búsqueda no reconocida');
 }

@@ -1,6 +1,6 @@
 import { objectRows } from './provider-support.js';
 import { isLiveFetcher } from './compat.js';
-import { fetchUpstream } from './request.js';
+import { assertCompleteResponse, fetchUpstream } from './request.js';
 import { budgetMs } from './errors.js';
 import { createRequestGate, normalize, urlWith } from './common.js';
 
@@ -17,8 +17,10 @@ const yearOf = value => String(first(value) || '').match(/(?:19|20)\d{2}/)?.[0];
 
 async function json(fetcher, url) {
   const response = await fetchUpstream(fetcher, url, { signal: AbortSignal.timeout(Math.max(1, budgetMs(8000))), headers: { Accept: 'application/json' } });
-  if (!response.ok) throw new Error(`LOC HTTP ${response.status}`);
-  return response.json();
+  assertCompleteResponse(response, 'LOC');
+  const data = await response.json();
+  if (!data || typeof data !== 'object') throw new SyntaxError('Respuesta JSON de LOC inválida');
+  return data;
 }
 
 function explicitPublicDomain(record) {

@@ -22,6 +22,7 @@
     const languagePresets = {
       all: languages,
       spanish: ['latino', 'castellano', 'espanol'],
+      'es-en': ['latino', 'castellano', 'espanol', 'ingles'],
       ...Object.fromEntries(languages.map(value => [value, [value]]))
     };
     const validStreamStyles = [...document.querySelector('#stream-style').options].map(option => option.value);
@@ -101,6 +102,8 @@
       keyLabel.className = 'debrid-key-label';
       const keyText = document.createTextNode('');
       keyLabel.append(keyText);
+      const keyRow = document.createElement('div');
+      keyRow.className = 'debrid-key-row';
       const keyInput = document.createElement('input');
       keyInput.type = 'password';
       keyInput.name = 'debrid-key';
@@ -108,19 +111,31 @@
       keyInput.autocomplete = 'off';
       keyInput.spellcheck = false;
       keyInput.maxLength = 600; // permite pegar y ver el aviso si supera el máximo de 512
-      keyLabel.append(keyInput);
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'debrid-visibility-toggle';
+      toggleBtn.setAttribute('aria-pressed', 'false');
+      toggleBtn.addEventListener('click', () => {
+        const reveal = keyInput.type === 'password';
+        keyInput.type = reveal ? 'text' : 'password';
+        toggleBtn.setAttribute('aria-pressed', String(reveal));
+        toggleBtn.textContent = t(reveal ? 'Ocultar' : 'Mostrar');
+      });
+      keyRow.append(keyInput, toggleBtn);
+      keyLabel.append(keyRow);
       box.append(choice, keyLabel);
       box.dataset.credential = service.credential;
-      service.ui = { box, hint, keyText, keyInput, checkbox };
+      service.ui = { box, hint, keyText, keyInput, checkbox, toggleBtn };
       debridContainer.append(box);
     }
     function translateDebridCards() {
       for (const service of debridServices) {
-        const { hint, keyText, keyInput } = service.ui;
+        const { hint, keyText, keyInput, toggleBtn } = service.ui;
         hint.textContent = t(`${service.probe ? 'Comprueba la caché antes de resolver' : 'Sin sonda de caché: solo enlaces inmediatos'}${service.experimental ? ' · experimental' : ''}`);
         keyText.textContent = t(debridCredentialLabels[service.credential]);
         keyInput.setAttribute('aria-label', `${service.name} — ${t(debridCredentialLabels[service.credential])}`);
         keyInput.setAttribute('data-original-aria-label', `${service.name} — ${debridCredentialLabels[service.credential]}`);
+        if (toggleBtn) toggleBtn.textContent = t(keyInput.type === 'text' ? 'Ocultar' : 'Mostrar');
       }
     }
     function selectedDebrid() {
@@ -135,35 +150,60 @@
       }
       return entries;
     }
+    function applyDecodedConfig(config) {
+      if (!config || typeof config !== 'object' || Array.isArray(config)) throw new Error('Configuración inválida');
+      document.querySelector('#stream-style').value = validStreamStyles.includes(config.streamStyle) ? config.streamStyle : 'classic';
+      if (regionCodes.includes(config.region)) regionSelect.value = config.region;
+      const savedLanguages = config.languages;
+      const restoredLanguages = config.languageVersion === undefined && Array.isArray(savedLanguages) && savedLanguages.includes('portugues') && !savedLanguages.includes('portugues-br')
+        ? [...savedLanguages, 'portugues-br'] : savedLanguages;
+      for (const name of ['qualities', 'languages']) {
+        const values = name === 'languages' ? restoredLanguages : config[name];
+        if (Array.isArray(values)) form.querySelectorAll(`[name="${name}"]`).forEach(el => el.checked = values.includes(el.value));
+      }
+      for (const service of debridServices) {
+        service.ui.checkbox.checked = false;
+        service.ui.keyInput.value = '';
+        service.ui.keyInput.type = 'password';
+        service.ui.toggleBtn?.setAttribute('aria-pressed', 'false');
+      }
+      if (Array.isArray(config.debrid)) {
+        for (const entry of config.debrid) {
+          if (!entry || typeof entry !== 'object') continue;
+          const service = debridServices.find(service => service.id === entry.s);
+          if (!service || typeof entry.k !== 'string') continue;
+          service.ui.keyInput.value = entry.k;
+          service.ui.checkbox.checked = true;
+        }
+      }
+      if (['seeders', 'quality'].includes(config.sort)) document.querySelector('#sort').value = config.sort;
+      if (Number.isInteger(config.limit) && config.limit >= 1 && config.limit <= 100) {
+        const limit = document.querySelector('#limit');
+        if (![...limit.options].some(option => Number(option.value) === config.limit)) limit.add(new Option(String(config.limit), String(config.limit)));
+        limit.value = String(config.limit);
+      }
+    }
+
+    function extractTokenFromInput(raw) {
+      const value = String(raw || '').trim();
+      if (!value) return '';
+      if (/^[A-Za-z0-9_-]{8,4096}$/.test(value)) return value;
+      const normalized = value.replace(/^stremio:\/\//i, 'https://');
+      try {
+        const parsed = new URL(normalized);
+        const segs = parsed.pathname.split('/').filter(Boolean);
+        if (segs.length >= 2 && (segs[1] === 'manifest.json' || segs[1] === 'configure') && /^[A-Za-z0-9_-]+$/.test(segs[0])) {
+          return segs[0];
+        }
+      } catch { /* no es URL válida */ }
+      return '';
+    }
+
     const parts = location.pathname.split('/').filter(Boolean);
     if (parts.length === 2 && parts[1] === 'configure') {
       try {
         const config = decodeConfigToken(parts[0]);
-        if (!config || typeof config !== 'object' || Array.isArray(config)) throw new Error('Configuración inválida');
-        if (validStreamStyles.includes(config.streamStyle)) document.querySelector('#stream-style').value = config.streamStyle;
-        if (regionCodes.includes(config.region)) regionSelect.value = config.region;
-        const savedLanguages = config.languages;
-        const restoredLanguages = config.languageVersion === undefined && Array.isArray(savedLanguages) && savedLanguages.includes('portugues') && !savedLanguages.includes('portugues-br')
-          ? [...savedLanguages, 'portugues-br'] : savedLanguages;
-        for (const name of ['qualities', 'languages']) {
-          const values = name === 'languages' ? restoredLanguages : config[name];
-          if (Array.isArray(values)) form.querySelectorAll(`[name="${name}"]`).forEach(el => el.checked = values.includes(el.value));
-        }
-        if (Array.isArray(config.debrid)) {
-          for (const entry of config.debrid) {
-            if (!entry || typeof entry !== 'object') continue;
-            const service = debridServices.find(service => service.id === entry.s);
-            if (!service || typeof entry.k !== 'string') continue;
-            service.ui.keyInput.value = entry.k;
-            service.ui.checkbox.checked = true;
-          }
-        }
-        if (['seeders', 'quality'].includes(config.sort)) document.querySelector('#sort').value = config.sort;
-        if (Number.isInteger(config.limit) && config.limit >= 1 && config.limit <= 100) {
-          const limit = document.querySelector('#limit');
-          if (![...limit.options].some(option => Number(option.value) === config.limit)) limit.add(new Option(String(config.limit), String(config.limit)));
-          limit.value = String(config.limit);
-        }
+        applyDecodedConfig(config);
         window.torrentProRestoredConfiguration = true;
         // Con claves debrid restauradas, el token sale de la barra de direcciones:
         // la página conserva los valores en los campos y el enlace generado, pero la
@@ -302,6 +342,52 @@
       select.value = card.dataset.stylePick;
       select.dispatchEvent(new Event('change', { bubbles: true }));
     });
+    const importInput = document.querySelector('#import-url-input');
+    const importApply = document.querySelector('#import-url-apply');
+    const importDetails = document.querySelector('#import-url-details');
+    const resetBtn = document.querySelector('#reset-config');
+    function handleImportUrl() {
+      if (!importInput) return;
+      const token = extractTokenFromInput(importInput.value);
+      if (!token) {
+        status.textContent = t('No se pudo reconocer ese enlace de configuración.');
+        return;
+      }
+      try {
+        applyDecodedConfig(decodeConfigToken(token));
+        translateDebridCards();
+        loadError = '';
+        importInput.value = '';
+        if (importDetails) importDetails.open = false;
+        update();
+        status.textContent = t('Ajustes importados desde el enlace.');
+      } catch {
+        status.textContent = t('No se pudo reconocer ese enlace de configuración.');
+      }
+    }
+    importApply?.addEventListener('click', handleImportUrl);
+    importInput?.addEventListener('keydown', event => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        handleImportUrl();
+      }
+    });
+    resetBtn?.addEventListener('click', () => {
+      form.reset();
+      document.querySelector('#stream-style').value = 'classic';
+      regionSelect.value = 'NI';
+      for (const service of debridServices) {
+        service.ui.checkbox.checked = false;
+        service.ui.keyInput.value = '';
+        service.ui.keyInput.type = 'password';
+        service.ui.toggleBtn?.setAttribute('aria-pressed', 'false');
+      }
+      translateDebridCards();
+      loadError = '';
+      update();
+      status.textContent = t('Valores restablecidos.');
+    });
+
     const languageSearch = document.querySelector('#language-search');
     languageSearch.addEventListener('input', () => {
       const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();

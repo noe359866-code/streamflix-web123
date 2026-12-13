@@ -99,12 +99,25 @@ export function parseCinemetaCatalog(data, type) {
 }
 
 async function cached(key, task) {
+  const now = Date.now();
   const entry = cache.get(key);
-  if (entry && entry.expires > Date.now()) return entry.value;
+  if (entry && entry.expires > now) {
+    cache.delete(key);
+    cache.set(key, entry);
+    return entry.value;
+  }
+  if (entry) cache.delete(key);
   if (inflight.has(key)) return inflight.get(key);
   const pending = task().then(value => {
-    if (cache.size > 500) cache.delete(cache.keys().next().value);
-    cache.set(key, { value, expires: Date.now() + CACHE_TTL });
+    const completedAt = Date.now();
+    cache.delete(key);
+    if (cache.size >= 500) {
+      for (const [k, item] of cache) {
+        if (item.expires <= completedAt) cache.delete(k);
+      }
+      while (cache.size >= 500) cache.delete(cache.keys().next().value);
+    }
+    cache.set(key, { value, expires: completedAt + CACHE_TTL });
     return value;
   }).finally(() => inflight.delete(key));
   inflight.set(key, pending);

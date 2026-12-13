@@ -657,19 +657,34 @@ export const DEBRID_ADAPTERS = {
   pikpak
 };
 
-/** Mapa hash -> datos del candidato torrent (nombre/tamaño/fileIdx) para elegir archivo en el debrid. */
+/** Mapa hash -> datos fusionados del enjambre (nombre más rico, tamaño y fileIdx verificado) para elegir archivo en el debrid. */
 export function candidateInfoByHash(candidates) {
   const byHash = new Map();
   for (const item of Array.isArray(candidates) ? candidates : []) {
     const hash = hashOf(item?.hash) || hashOf(item?.magnet);
     if (!hash) continue;
-    const info = {
-      name: typeof item.name === 'string' ? item.name : '',
-      size: sizeOf(item.size),
-      ...(Number.isInteger(item.fileIdx) && item.fileIdx >= 0 ? { fileIdx: item.fileIdx } : {})
-    };
+    const name = typeof item.name === 'string' ? item.name : '';
+    const size = sizeOf(item.size);
+    const hasFileIdx = Number.isInteger(item.fileIdx) && item.fileIdx >= 0;
     const previous = byHash.get(hash);
-    if (!previous || (previous.fileIdx === undefined && info.fileIdx !== undefined)) byHash.set(hash, info);
+    if (!previous) {
+      byHash.set(hash, {
+        name,
+        size,
+        ...(hasFileIdx ? { fileIdx: item.fileIdx } : {})
+      });
+      continue;
+    }
+    if (hasFileIdx && previous.fileIdx === undefined) {
+      previous.fileIdx = item.fileIdx;
+      if (size > 0) previous.size = size;
+      if (name) previous.name = name;
+      continue;
+    }
+    if (previous.fileIdx === undefined) {
+      if (size > previous.size) previous.size = size;
+      if (name.length > previous.name.length) previous.name = name;
+    }
   }
   return byHash;
 }
@@ -773,18 +788,30 @@ export async function enhanceStreamsWithDebrid({ streams, searchStreams, candida
     if (tags?.length && typeof stream.title === 'string') stream.title = `${stream.title}\n${tags.map(tag => `[${tag}+]`).join(' ')}`;
   }
 
-  const resolvedStreams = perService.flatMap(({ service, resolved }) => resolved.map(result => {
+  const seenResolvedUrls = new Set();
+  const resolvedStreams = perService.flatMap(({ service, resolved }) => resolved.flatMap(result => {
+    if (!result?.url || seenResolvedUrls.has(result.url)) return [];
+    seenResolvedUrls.add(result.url);
     const filename = cleanDebridFilename(result.filename, cleanDebridFilename(result.hint.name, service.name));
     const size = sizeOf(result.size) || sizeOf(result.hint.size);
-    return {
+    const resTag = /\b(2160[pi]?|4k|uhd)\b/i.test(filename)
+      ? '2160p'
+      : /\b1080[pi]?\b/i.test(filename)
+        ? '1080p'
+        : /\b720[pi]?\b/i.test(filename)
+          ? '720p'
+          : 'other';
+    const sizeLabel = size > 0 ? `💾 ${(size / 1073741824).toFixed(2)} GB` : '';
+    return [{
       name: service.name,
-      title: [filename, `☁️ ${service.name} · [${service.tag}+]`].filter(Boolean).join('\n'),
+      title: [filename, [`☁️ ${service.name} · [${service.tag}+]`, sizeLabel].filter(Boolean).join(' · ')].filter(Boolean).join('\n'),
       url: result.url,
       behaviorHints: {
+        bingeGroup: `magnetar-${service.id}-${resTag}`,
         ...(filename ? { filename } : {}),
         ...(size ? { videoSize: size } : {})
       }
-    };
+    }];
   }));
 
   return [...resolvedStreams, ...displayStreams];
