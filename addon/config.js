@@ -3,7 +3,7 @@ import { cinemetaCatalogs } from './catalog.js';
 import { DEBRID_SERVICE_IDS, MAX_DEBRID_SERVICES, isValidDebridCredential } from './debrid.js';
 
 export const manifest = {
-  id: 'app.magnetar.stremio', version: '0.0.1', name: 'Magnetar',
+  id: 'app.magnetar.stremio', version: '0.0.2', name: 'Magnetar',
   description: 'Catálogos de Cinemeta y Nuvio, torrents en varios idiomas y MP4 de Internet Archive.',
   behaviorHints: { configurable: true, p2p: true },
   // El servidor añade los catálogos descubiertos en Nuvio a estas listas base de Cinemeta.
@@ -13,14 +13,16 @@ export const manifest = {
 export const defaults = {
   providers: [
     'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid', 'bitsearch', 'archive', 'loc', 'nasa', 'europeana', 'yggmy',
-    'eztv', 'therarbg', '1337x', 'bt4g', 'btdig', 'torrentdownload', 'torrentdownloads', 'limetorrents',
+    'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents',
     'yourbittorrent', 'torrentfunk', 'torrentela', 'rutor',
     'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip', 'acgnx', 'dmhy', 'animegarden', 'tsukihime', 'youplex',
-    'frozenlayer', 'torrentby', 'torrent9', 'uindex', 'torrentsome', 'bt52', 'rutrackerru', 'torlock', 'rargb', 'showrss', 'trove',
+    'frozenlayer', 'torrent9', 'uindex', 'torrentsome', 'torlock', 'rargb', 'showrss', 'trove',
     'kickass', 'btsow', 'torrentkitty', 'mikan',
-    'torrentgalaxy', 'extratorrent', 'hdrtorrent', 'tamilmv', 'torrenttip',
-    'bangumimoe', 'anilibria', 'anibt', 'shanaproject',
-    'mejortorrent', 'dontorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent', 'cinecalidad'
+    'torrentgalaxy', 'extratorrent', 'hdrtorrent', 'torrenttip',
+    'bangumimoe', 'anilibria', 'anibt', 'shanaproject', 'seadex',
+    'zamundalife', 'filemood', 'sktorrent', 'btdirectory',
+    'bigfangroup', 'comando', 'bt1lou', 'nnmclub',
+    'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent', 'cinecalidad'
   ],
   languages: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino',
     'turco', 'arabe', 'polaco', 'hungaro', 'tailandes', 'holandes', 'sueco', 'danes', 'noruego',
@@ -30,7 +32,8 @@ export const defaults = {
   sort: 'seeders',
   limit: 50
 };
-const KNOWN_PROVIDERS = [...defaults.providers, 'torznab'];
+export const LEGACY_PROVIDERS = ['1337x', 'btdig', 'bt52', 'dontorrent', 'tamilmv', 'rutrackerru', 'torrentby', 'torrentsdb', 'peerflix', 'torz', 'pipe', 'comet'];
+const KNOWN_PROVIDERS = [...defaults.providers, ...LEGACY_PROVIDERS, 'torznab'];
 
 export function validTorznabUrl(raw) {
   if (!raw) return null;

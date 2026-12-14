@@ -1,5 +1,5 @@
-// Solo metadatos: consulta las búsquedas de torrent9, uindex, rutracker.ru, torlock, rargb, showRSS, DonTorrent,
-// AcgnX y Frozen-Layer y valida lo que devuelven sus parsers. No se descarga ningún vídeo (solo el .torrent de
+// Solo metadatos: consulta las búsquedas de torrent9, uindex, torlock, rargb, showRSS,
+// AcgnX, Frozen-Layer, Zamunda.life y FileMood y valida lo que devuelven sus parsers. No se descarga ningún vídeo (solo el .torrent de
 // los packs, para elegir el archivo del episodio).
 const cases = [
   {
@@ -33,9 +33,15 @@ const cases = [
     query: 'Clayface'
   },
   {
-    name: 'rutracker.ru',
-    module: '../addon/rutracker-ru.js',
-    query: 'Clayface'
+    name: 'zamundalife',
+    module: '../addon/providers/zamundalife.js',
+    query: 'Matrix',
+    mode: 'movie'
+  },
+  {
+    name: 'filemood',
+    module: '../addon/providers/filemood.js',
+    query: 'Sintel'
   },
   {
     name: 'torlock',
@@ -80,26 +86,6 @@ const cases = [
       const items = await queryFrozenLayer(fetch, 'series', { name: query, year: 2002 }, 1, 5, query);
       const magnet = items.filter(item => /^magnet:\?xt=urn:btih:[0-9a-f]{40}/.test(item.magnet || '')).length;
       return `items ${items.length}; con magnet ${magnet}; con fileIdx ${items.filter(item => Number.isInteger(item.fileIdx)).length}; con seeders ${items.filter(item => item.seeders !== undefined).length}; muestra ${items.slice(0, 2).map(item => item.name).join(' | ') || 'ninguna'}`;
-    }
-  },
-  {
-    name: 'dontorrent',
-    module: '../addon/dontorrent.js',
-    // Su buscador exige POST y la descarga un reto SHA-256: se valida búsqueda, ficha y reto (sin bajar el .torrent).
-    probe: async query => {
-      const { buscarDonTorrent, parseDonTorrentFicha, resolucionPow } = await import('../addon/dontorrent.js');
-      const base = 'https://dontorrent.bargains';
-      const filas = await buscarDonTorrent(fetch, base, query);
-      const primera = filas[0];
-      let fichaInfo = 'sin ficha';
-      if (primera) {
-        const res = await fetch(primera.url, { headers: { Accept: 'text/html', 'User-Agent': 'Magnetar/1.0 (Magnetar Stremio addon)' }, signal: AbortSignal.timeout(20000) });
-        const ficha = parseDonTorrentFicha(await res.text(), primera.url);
-        const descarga = ficha.sueltos[0] || ficha.porEpisodio[0];
-        const reto = resolucionPow('reto-de-prueba', 2);
-        fichaInfo = `HTTP ${res.status}; año ${ficha.year || '?'}; formato ${ficha.quality || '?'}; enlaces ${ficha.sueltos.length + ficha.porEpisodio.length}; ${descarga ? `content-id ${descarga.contentId}` : 'sin enlace'}; pow ${reto === null ? 'falla' : 'ok'}`;
-      }
-      return `búsqueda ${filas.length} filas (${filas.map(f => f.category).join('/') || 'ninguna'}); ${fichaInfo}; muestra ${primera?.title || 'ninguna'}`;
     }
   }
 ];

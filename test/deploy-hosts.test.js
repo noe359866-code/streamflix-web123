@@ -85,6 +85,11 @@ test('el repositorio sirve para el buildpack de Beamup (Dokku/Herokuish)', async
   // Beamup inyecta PORT y el proceso debe escuchar en todas las interfaces.
   assert.match(server, /process\.env\.PORT/);
   assert.match(server, /process\.env\.HOST \|\| '0\.0\.0\.0'/);
+  assert.match(server, /server\.keepAliveTimeout\s*=\s*65_000/);
+  assert.match(server, /server\.headersTimeout\s*=\s*66_000/);
+
+  const checks = await read('CHECKS');
+  assert.match(checks, /^\/health\s+"ok":true$/m);
 
   const check = await read('scripts/beamup-check.js');
   assert.match(check, /stremio-addon-linter/);

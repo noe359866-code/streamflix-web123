@@ -1,7 +1,7 @@
 import { checkCancellation, collectResults, requireSearchPage, selectDetailRows } from './provider-support.js';
-// rargb.to: índice público heredero de RARBG. La búsqueda es por categoría
-// (`/movies/?search=` o `/tv/?search=`), la tabla publica tamaño, seeders y leechers reales y el
-// magnet está en la ficha `/torrent/<slug>-<id>.html` (se leen como máximo 12 por búsqueda).
+// rargb.to: índice público heredero de RARBG. La búsqueda usa el buscador filtrado
+// (`/search/?search=<clave>&category[]=movies|tv`), la tabla publica tamaño, seeders y leechers reales
+// y el magnet está en la ficha `/torrent/<slug>-<id>.html` (se leen como máximo 12 por búsqueda).
 // Sigue la misma pauta que el resto: solo HTML público, nunca el `.torrent`.
 import { PUBLIC_TRACKERS, hashOf, htmlText, magnetUri, parseSize, sanitizeTrackers, text } from './common.js';
 import { bracketLanguageTags, mergeLanguageTags } from './language-codes.js';
@@ -74,7 +74,7 @@ export async function queryRargb(fetcher, type, query, context = {}) {
   const search = String(query || '').replace(/\bS\d{1,2}E\d{1,3}\b/gi, '').replace(/\s+/g, ' ').trim().slice(0, 120);
   if (!search) return [];
   const section = type === 'series' ? 'tv' : 'movies';
-  const listUrl = `${RARGB_BASE}/${section}/?search=${encodeURIComponent(search)}`;
+  const listUrl = `${RARGB_BASE}/search/?search=${encodeURIComponent(search)}&category[]=${section}`;
   const headers = { 'User-Agent': USER_AGENT };
   const listHtml = await text(fetcher, listUrl, 'text/html, */*;q=0.8', 8000, headers);
   if (!/rargb\.to/i.test(listHtml)) throw new SyntaxError('HTML inválido');

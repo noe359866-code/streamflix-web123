@@ -402,8 +402,106 @@ test('Beamup sirve el tiempo en línea del proceso Node sin depender del proveed
   await handleRequest({ method: 'GET', url: '/api/status', headers: { host: 'magnetar.baby-beamup.club' } }, res);
   assert.equal(res.status, 200);
   assert.equal(res.headers['cache-control'], 'no-store');
+  assert.equal(res.headers['x-accel-expires'], '0');
   const status = res.json();
   assert.equal(status.ok, true);
+  assert.equal(status.version, '0.0.2');
   assert.ok(status.startedAtMs > 0 && status.startedAtMs <= status.nowMs);
   assert.equal(status.uptimeSeconds, Math.floor((status.nowMs - status.startedAtMs) / 1000));
+
+  const healthRes = createMockRes();
+  await handleRequest({ method: 'GET', url: '/health', headers: { host: 'magnetar.baby-beamup.club' } }, healthRes);
+  assert.equal(healthRes.status, 200);
+  assert.equal(healthRes.headers['cache-control'], 'no-store');
+  assert.equal(healthRes.headers['x-accel-expires'], '0');
+  assert.equal(healthRes.json().version, '0.0.2');
+});
+
+test('Beamup extrae la IP real tras el proxy de Swarm sin configuración manual y bloquea suplantaciones externas', async () => {
+  const { inboundClientAddress } = await import('../addon/http.js');
+  const prevTrusted = process.env.TRUSTED_PROXY_CIDRS;
+  const prevHeader = process.env.CLIENT_IP_HEADER;
+  delete process.env.TRUSTED_PROXY_CIDRS;
+  delete process.env.CLIENT_IP_HEADER;
+  try {
+    // Detrás del proxy interno de Dokku/Swarm en Beamup, lee el último salto público.
+    const swarmReq = {
+      socket: { remoteAddress: '172.18.0.5' },
+      headers: {
+        host: '7e2a912be9c9-magnetar.baby-beamup.club',
+        'x-forwarded-for': '198.51.100.77, 10.0.2.4'
+      }
+    };
+    assert.equal(inboundClientAddress(swarmReq), '198.51.100.77');
+
+    // Si un cliente salta directamente desde Internet falsificando Host y X-Forwarded-For, no se confía.
+    const spoofedDirect = {
+      socket: { remoteAddress: '203.0.113.9' },
+      headers: {
+        host: '7e2a912be9c9-magnetar.baby-beamup.club',
+        'x-forwarded-for': '198.51.100.1'
+      }
+    };
+    assert.equal(inboundClientAddress(spoofedDirect), '203.0.113.9');
+
+    // Fuera de Beamup, sin TRUSTED_PROXY_CIDRS sigue sin confiarse en X-Forwarded-For.
+    const genericReq = {
+      socket: { remoteAddress: '172.18.0.5' },
+      headers: {
+        host: 'addon.example.com',
+        'x-forwarded-for': '198.51.100.77'
+      }
+    };
+    assert.equal(inboundClientAddress(genericReq), '172.18.0.5');
+
+    // Definir TRUSTED_PROXY_CIDRS="" explícitamente desactiva incluso la confianza automática en Beamup.
+    process.env.TRUSTED_PROXY_CIDRS = '';
+    assert.equal(inboundClientAddress(swarmReq), '172.18.0.5');
+  } finally {
+    if (prevTrusted === undefined) delete process.env.TRUSTED_PROXY_CIDRS; else process.env.TRUSTED_PROXY_CIDRS = prevTrusted;
+    if (prevHeader === undefined) delete process.env.CLIENT_IP_HEADER; else process.env.CLIENT_IP_HEADER = prevHeader;
+  }
+});
+
+test('Beamup limpia puertos internos en *.baby-beamup.club y emite X-Accel-Expires coherente con Cache-Control', async () => {
+  const { clearNuvioCatalogCache } = await import('../addon/nuvio-catalogs.js');
+  clearNuvioCatalogCache();
+  const internal = '7e2a912be9c9-magnetar';
+  const okRes = createMockRes();
+  await handleApiRequest(
+    { method: 'GET', url: '/manifest.json', headers: { host: `${internal}.baby-beamup.club:5000`, 'x-forwarded-proto': 'https' } },
+    okRes,
+    async () => Response.json({ catalogs: [{ type: 'movie', id: 'trending', name: 'Trending' }] })
+  );
+  assert.equal(okRes.status, 200);
+  assert.equal(okRes.json().logo, `https://${internal}.baby-beamup.club/images/magnetar-icon.png`);
+  assert.equal(okRes.headers['x-accel-expires'], '300');
+
+  clearNuvioCatalogCache();
+  const degradedRes = createMockRes();
+  await handleApiRequest(
+    { method: 'GET', url: '/manifest.json', headers: { host: `${internal}.baby-beamup.club:80`, 'x-forwarded-proto': 'https' } },
+    degradedRes,
+    async () => new Response('gateway timeout', { status: 504 })
+  );
+  assert.equal(degradedRes.status, 200);
+  assert.equal(degradedRes.headers['cache-control'], 'no-store');
+  assert.equal(degradedRes.headers['x-accel-expires'], '0');
+  clearNuvioCatalogCache();
+});
+
+test('createResponseCache purga entradas caducadas antes de expulsar respuestas vivas', async () => {
+  const { createResponseCache } = await import('../addon/http.js');
+  const cache = createResponseCache({ maxEntries: 2 });
+  await cache.get('short', async () => ({ body: 'a', ttlMs: 15 }));
+  await cache.get('live', async () => ({ body: 'b', ttlMs: 5_000 }));
+  await new Promise(resolve => setTimeout(resolve, 30));
+  await cache.get('fresh', async () => ({ body: 'c', ttlMs: 5_000 }));
+  let recomputedLive = false;
+  const kept = await cache.get('live', async () => {
+    recomputedLive = true;
+    return { body: 'b2', ttlMs: 5_000 };
+  });
+  assert.equal(recomputedLive, false);
+  assert.equal(kept.body, 'b');
 });

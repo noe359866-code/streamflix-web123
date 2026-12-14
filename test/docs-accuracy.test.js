@@ -9,7 +9,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = file => readFile(path.join(ROOT, file), 'utf8');
 const exists = async file => { try { await access(path.join(ROOT, file)); return true; } catch { return false; } };
 
-const DOCS = ['README.md', 'docs/architecture.md', 'docs/deploy.md', 'docs/operations.md', 'docs/reliability.md', 'docs/costes.md', 'docs/debrid.md', 'docs/kofi-goal.md', 'docs/background-music.md', 'docs/beamup-actions.md', 'docs/provider-history.md', 'docs/torrent-provider-audit.md'];
+const DOCS = ['README.md', 'docs/architecture.md', 'docs/deploy.md', 'docs/operations.md', 'docs/reliability.md', 'docs/debrid.md', 'docs/background-music.md', 'docs/beamup-actions.md', 'docs/provider-history.md', 'docs/torrent-provider-audit.md'];
 
 test('la documentación no describe módulos del frontend que no existen', async () => {
   // El README los nombra una vez para decir que NO están; esa frase es la
@@ -63,12 +63,15 @@ test('las cifras y el alcance de la documentación coinciden con el código', as
   const manifest = await import('../addon/index.js');
   const torrents = defaults.providers.filter(id => !['archive', 'loc', 'nasa', 'europeana'].includes(id)).length;
 
-  // Conteo de proveedores: 64 torrent + 4 fuentes abiertas.
-  assert.equal(torrents, 64);
-  assert.equal(defaults.providers.length, 68);
+  // Conteo de proveedores: 66 torrent directos + 4 fuentes abiertas = 70 fuentes predeterminadas (sin addons anidados).
+  assert.equal(torrents, 66);
+  assert.equal(defaults.providers.length, 70);
   const readme = await read('README.md');
-  assert.match(readme, /64 adaptadores/);
-  assert.match(readme, /68 fuentes/);
+  assert.match(readme, /66 adaptadores/);
+  assert.match(readme, /70 fuentes/);
+  for (const docFile of DOCS) {
+    assert.doesNotMatch(await read(docFile), /\bVPS\b/i, `${docFile} no debe mencionar VPS`);
+  }
 
   // Versión del manifiesto citada en README y en el smoke HTTP.
   const smoke = await read('scripts/http-smoke.js');

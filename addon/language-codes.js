@@ -46,9 +46,9 @@ export const LOCAL_AUDIO_LABELS = Object.freeze({
 
 const LANGUAGE_NAME_ALIASES = Object.freeze({
   latino: 'Latin Spanish', 'latin american spanish': 'Latin Spanish', 'spanish (latin america)': 'Latin Spanish',
-  'spanish (mexico)': 'Latin Spanish', 'español latino': 'Latin Spanish', 'espanol latino': 'Latin Spanish',
+  'spanish (latino)': 'Latin Spanish', 'spanish (mexico)': 'Latin Spanish', 'español latino': 'Latin Spanish', 'espanol latino': 'Latin Spanish',
   castellano: 'Castilian Spanish', castilian: 'Castilian Spanish', 'spanish (spain)': 'Castilian Spanish',
-  'european spanish': 'Castilian Spanish', 'español': 'Spanish', 'espanol': 'Spanish',
+  'spanish (castilian)': 'Castilian Spanish', 'european spanish': 'Castilian Spanish', 'español': 'Spanish', 'espanol': 'Spanish',
   'portuguese (brazil)': 'Brazilian Portuguese', 'brazilian portuguese': 'Brazilian Portuguese', brazilian: 'Brazilian Portuguese',
   'português (brasil)': 'Brazilian Portuguese', 'portugues brasileiro': 'Brazilian Portuguese',
   'portuguese (portugal)': 'Portuguese', 'european portuguese': 'Portuguese',

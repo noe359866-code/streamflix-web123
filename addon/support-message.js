@@ -1,50 +1,65 @@
-// El idioma habitual de una región es una aproximación, no una preferencia personal.
-// En regiones con varios idiomas se usa el idioma predeterminado de CLDR; el
-// selector de idioma de la página y los filtros de audio no se envían aquí.
+// La región seleccionada aproxima el idioma de la tarjeta de comunidad cuando no hay preferencia explícita.
+export const DISCORD_INVITE_URL = 'https://discord.gg/t9CV2jXRVN';
+
 const messages = {
-  es: ['☕ Apóyanos en Ko-fi', 'Compra del VPS', 'estimado'],
-  en: ['☕ Support us on Ko-fi', 'VPS purchase', 'estimated'],
-  pt: ['☕ Apoie-nos no Ko-fi', 'Compra do VPS', 'estimado'],
-  fr: ['☕ Soutenez-nous sur Ko-fi', 'Achat du VPS', 'estimé'],
-  de: ['☕ Unterstütze uns auf Ko-fi', 'VPS-Kauf', 'geschätzt'],
-  it: ['☕ Sostienici su Ko-fi', 'Acquisto del VPS', 'stimato'],
-  ja: ['☕ Ko-fiで応援する', 'VPS購入', '推定'],
-  ko: ['☕ Ko-fi에서 후원하기', 'VPS 구매', '예상'],
-  zh: ['☕ 在 Ko-fi 支持我们', '购买 VPS', '估计'],
-  ar: ['☕ ادعمنا على Ko-fi', 'شراء VPS', 'تقديري'],
-  hi: ['☕ Ko-fi पर हमारा समर्थन करें', 'VPS खरीद', 'अनुमानित'],
-  ru: ['☕ Поддержите нас на Ko-fi', 'Покупка VPS', 'приблизительно'],
-  uk: ['☕ Підтримайте нас на Ko-fi', 'Купівля VPS', 'приблизно'],
-  tr: ['☕ Ko-fi üzerinden destek ol', 'VPS satın alma', 'tahmini'],
-  nl: ['☕ Steun ons op Ko-fi', 'VPS-aankoop', 'geschat'],
-  pl: ['☕ Wesprzyj nas na Ko-fi', 'Zakup VPS', 'szacunkowo'],
-  sv: ['☕ Stöd oss på Ko-fi', 'VPS-köp', 'uppskattat'],
-  da: ['☕ Støt os på Ko-fi', 'VPS-køb', 'anslået'],
-  no: ['☕ Støtt oss på Ko-fi', 'VPS-kjøp', 'anslag'],
-  nb: ['☕ Støtt oss på Ko-fi', 'VPS-kjøp', 'anslag'],
-  fi: ['☕ Tue meitä Ko-fissa', 'VPS-osto', 'arvio'],
-  el: ['☕ Υποστηρίξτε μας στο Ko-fi', 'Αγορά VPS', 'εκτίμηση'],
-  he: ['☕ תמכו בנו ב-Ko-fi', 'רכישת VPS', 'הערכה'],
-  cs: ['☕ Podpořte nás na Ko-fi', 'Nákup VPS', 'odhad'],
-  ro: ['☕ Susține-ne pe Ko-fi', 'Cumpărarea VPS', 'estimat'],
-  hu: ['☕ Támogass minket a Ko-fin', 'VPS-vásárlás', 'becslés'],
-  th: ['☕ สนับสนุนเราบน Ko-fi', 'ซื้อ VPS', 'โดยประมาณ'],
-  id: ['☕ Dukung kami di Ko-fi', 'Pembelian VPS', 'perkiraan'],
-  vi: ['☕ Ủng hộ chúng tôi trên Ko-fi', 'Mua VPS', 'ước tính']
+  es: `💬 Únete a nuestro Discord\n${DISCORD_INVITE_URL}`,
+  en: `💬 Join our Discord\n${DISCORD_INVITE_URL}`,
+  pt: `💬 Entre no nosso Discord\n${DISCORD_INVITE_URL}`,
+  fr: `💬 Rejoignez notre Discord\n${DISCORD_INVITE_URL}`,
+  de: `💬 Tritt unserem Discord bei\n${DISCORD_INVITE_URL}`,
+  it: `💬 Unisciti al nostro Discord\n${DISCORD_INVITE_URL}`,
+  ja: `💬 Discordに参加する\n${DISCORD_INVITE_URL}`,
+  ko: `💬 Discord 커뮤니티 참여하기\n${DISCORD_INVITE_URL}`,
+  zh: `💬 加入我们的 Discord\n${DISCORD_INVITE_URL}`,
+  ar: `💬 انضم إلى مجتمعنا على Discord\n${DISCORD_INVITE_URL}`,
+  hi: `💬 हमारे Discord से जुड़ें\n${DISCORD_INVITE_URL}`,
+  ru: `💬 Присоединяйтесь к нашему Discord\n${DISCORD_INVITE_URL}`,
+  uk: `💬 Приєднуйтесь до нашого Discord\n${DISCORD_INVITE_URL}`,
+  tr: `💬 Discord sunucumuza katıl\n${DISCORD_INVITE_URL}`,
+  nl: `💬 Word lid van onze Discord\n${DISCORD_INVITE_URL}`,
+  pl: `💬 Dołącz do naszego Discorda\n${DISCORD_INVITE_URL}`,
+  sv: `💬 Gå med i vår Discord\n${DISCORD_INVITE_URL}`,
+  da: `💬 Kom med på vores Discord\n${DISCORD_INVITE_URL}`,
+  no: `💬 Bli med på vår Discord\n${DISCORD_INVITE_URL}`,
+  nb: `💬 Bli med på vår Discord\n${DISCORD_INVITE_URL}`,
+  fi: `💬 Liity Discord-yhteisöömme\n${DISCORD_INVITE_URL}`,
+  el: `💬 Μπείτε στο Discord μας\n${DISCORD_INVITE_URL}`,
+  he: `💬 הצטרפו ל-Discord שלנו\n${DISCORD_INVITE_URL}`,
+  cs: `💬 Připojte se na náš Discord\n${DISCORD_INVITE_URL}`,
+  ro: `💬 Alătură-te pe Discord\n${DISCORD_INVITE_URL}`,
+  hu: `💬 Csatlakozz a Discordunkhoz\n${DISCORD_INVITE_URL}`,
+  th: `💬 เข้าร่วม Discord ของเรา\n${DISCORD_INVITE_URL}`,
+  id: `💬 Gabung ke Discord kami\n${DISCORD_INVITE_URL}`,
+  vi: `💬 Tham gia Discord của chúng tôi\n${DISCORD_INVITE_URL}`
 };
 
-export function supportLanguage(region = 'NI') {
-  try {
-    if (!/^[A-Z]{2}$/.test(region)) return 'en';
-    const language = new Intl.Locale(`und-${region}`).maximize().language;
-    return Object.hasOwn(messages, language) ? language : 'en';
-  } catch { return 'en'; }
+const regions = [
+  ['es', 'AR BO CL CO CR CU DO EC ES GQ GT HN MX NI PA PE PR PY SV UY VE'],
+  ['pt', 'AO BR CV GW MZ PT ST TL'],
+  ['fr', 'BE BF BJ CD CF CG CI CM DJ FR GA GN HT LU MC MG ML NE RW SC SN TD TG'],
+  ['de', 'AT CH DE LI'],
+  ['it', 'IT SM VA'],
+  ['ar', 'AE BH DZ EG IQ JO KW LB LY MA MR OM PS QA SA SD SY TN YE'],
+  ['ru', 'BY KG KZ RU'],
+  ['zh', 'CN HK MO TW']
+];
+
+const single = {
+  JP: 'ja', KR: 'ko', IN: 'hi', UA: 'uk', TR: 'tr', NL: 'nl', SR: 'nl', PL: 'pl',
+  SE: 'sv', DK: 'da', NO: 'no', FI: 'fi', GR: 'el', CY: 'el', IL: 'he', CZ: 'cs',
+  RO: 'ro', MD: 'ro', HU: 'hu', TH: 'th', ID: 'id', VN: 'vi'
+};
+
+const byRegion = Object.fromEntries([
+  ...regions.flatMap(([lang, list]) => list.split(' ').map((code) => [code, lang])),
+  ...Object.entries(single)
+]);
+
+export function supportLanguage(region) {
+  const code = typeof region === 'string' ? region.trim().toUpperCase() : '';
+  return messages[byRegion[code]] ? byRegion[code] : 'en';
 }
 
-export function supportTitle(region, percent) {
-  const language = supportLanguage(region);
-  const [intro, goal, estimated] = messages[language];
-  if (typeof percent !== 'number' || !Number.isFinite(percent) || percent < 0) return intro;
-  const value = new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(Math.min(percent, 100));
-  return `${intro}\n${goal}: ${value}% (${estimated})`;
+export function supportTitle(region) {
+  return messages[supportLanguage(region)];
 }

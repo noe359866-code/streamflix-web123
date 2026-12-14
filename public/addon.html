@@ -183,24 +183,17 @@
       <p class="section-help">Solo cambia esta página. No modifica el aspecto del addon en otras aplicaciones.</p>
     </div>
       </details>
-      <details class="tools donate" name="menu">
-        <summary aria-label="Apoyar"><svg class="line-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5a5.5 5.5 0 0 0-8 1 5.5 5.5 0 0 0-8-1q-4 4 0 9l8 7 8-7q4-5 0-9Z"/></svg><span>Apoyar</span></summary>
-        <div class="flyout"><aside class="support-notice" aria-labelledby="support-notice-title">
-      <div class="support-notice__copy">
-        <p class="support-notice__eyebrow">Un mensaje de la comunidad</p>
-        <h2 id="support-notice-title">Ayúdanos a mantener el proyecto en línea</h2>
-        <p>Nuestra meta es reunir 50 USD para comprar un VPS y mejoras futuras. El uso del servidor se acerca al límite y, si no conseguimos apoyo, el servicio podría quedar fuera de línea durante varios días.</p>
-        <p class="support-notice__note">Tras comprarlo, buscamos cubrir varios meses o más, según los costos. Cada aporte ayuda, pero donar es totalmente opcional. Consulta el progreso en Ko-fi.</p>
-        <div class="support-progress" data-kofi-goal hidden>
-          <p><span>Progreso estimado desde la activación</span> <strong data-kofi-amount></strong></p>
-          <progress max="5000" value="0" aria-label="Progreso estimado de la meta"></progress>
-        </div>
-      </div>
-      <a class="coffee-button" href="https://ko-fi.com/torrentpro" target="_blank" rel="noopener noreferrer">Invítame un café <span aria-hidden="true">↗</span></a>
-    </aside></div>
-      </details>
+      <a class="topbar-kofi" href="https://ko-fi.com/torrentpro" target="_blank" rel="noopener noreferrer">☕ Ko-fi <span aria-hidden="true">↗</span></a>
       <a class="top-link" href="#install-section" hidden>Ir a instalar <span aria-hidden="true">↗</span></a>
     </header>
+    <aside class="support-notice" aria-labelledby="support-notice-title">
+      <div class="support-notice__copy">
+        <p class="support-notice__eyebrow">Un mensaje de la comunidad</p>
+        <h2 id="support-notice-title">Apoya el proyecto en Ko-fi</h2>
+        <p>Magnetar es gratuito, sin anuncios ni cuentas obligatorias. Si te resulta útil, puedes apoyarnos de forma totalmente opcional desde la web.</p>
+      </div>
+      <a class="coffee-button" href="https://ko-fi.com/torrentpro" target="_blank" rel="noopener noreferrer">Invítame un café <span aria-hidden="true">↗</span></a>
+    </aside>
       <ol class="journey">
         <li aria-current="step"><b>1</b>Plataforma</li>
         <li><b>2</b>Ajustes</li>
@@ -281,12 +274,12 @@
             <span class="step" aria-hidden="true">01</span>
             <div class="heading-copy">
               <h2 id="region-title">Tu región</h2>
-              <p class="section-help">La región adapta el idioma habitual del aviso de apoyo; los catálogos se obtienen de Nuvio.</p>
+              <p class="section-help">La región adapta el idioma habitual del sello de comunidad; los catálogos se obtienen de Nuvio.</p>
             </div>
           </div>
           <div class="field-block">
             <label class="field-label" for="region">País o región</label>
-            <div class="select-wrap"><select id="region" aria-label="Región para el idioma del aviso de apoyo"><option value="NI">Nicaragua (NI)</option></select></div>
+            <div class="select-wrap"><select id="region" aria-label="Región para el idioma del sello de comunidad"><option value="NI">Nicaragua (NI)</option></select></div>
           </div>
         </section>
         <section class="panel" aria-labelledby="quality-title">
@@ -583,7 +576,6 @@
   <script src="/js/config-main.js"></script>
   <script src="/js/config-platform.js"></script>
   <script src="/js/config-navigation.js"></script>
-  <script defer src="/js/kofi-goal.js"></script>
   <script defer src="/js/background-music.js"></script>
 </body>
 </html>

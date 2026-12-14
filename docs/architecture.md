@@ -10,9 +10,9 @@ configurador y apoyo) y todo lo demás es backend del addon.
 | Archivo | Responsabilidad |
 | --- | --- |
 | `public/index.html` + `css/torrent-search.css` + `js/torrent-search.js` | Portada `/`: buscador de torrents solo por **Nombre**, **ID TMDb** e **ID IMDb** (Película/Serie y S/E en series). Autocompletado vía `GET /api/torrent-search/titles`, elección de ficha ante homónimos, cruce de IDs vía `GET /api/torrent-search`, etiquetas técnicas verificadas (`specs`), filtros locales por texto/calidad/idioma/tamaño sin repetir consultas, navegación rápida de episodios y copia de magnet/hash con fallback |
-| `js/server-status.js` + `js/kofi-goal.js` | Bloques inferiores de `/`: contador de horas en línea (lee `/api/status` una vez, cuenta en el cliente y pausa el reloj con pestaña oculta) y barra de la meta de Ko-fi (lee `/api/kofi/goal` al cargar, al volver a la pestaña y cada 5 min) |
-| `public/donation.html` + `js/donation.js` | Página `/donation`: estado de la meta, nota de transparencia y enlace a Ko-fi |
-| `public/addon.html` + `js/config-*.js` | Configurador `/configure`: plataforma de destino, región para el idioma del aviso de apoyo, idiomas de audio (incluido atajo bilingüe Español + Inglés), calidad, orden, límite, estilo, debrid con alternancia de visibilidad, importación local de enlaces existentes y restablecimiento. Genera el token base64url del enlace de instalación |
+| `js/server-status.js` | Bloque inferior de `/`: contador de horas en línea (lee `/api/status` una vez, cuenta en el cliente y pausa el reloj con pestaña oculta), acompañado por la tarjeta estática de apoyo opcional en Ko-fi |
+| `public/donation.html` | Página `/donation`: apoyo opcional en Ko-fi, enlace a la comunidad en Discord y nota de transparencia |
+| `public/addon.html` + `js/config-*.js` | Configurador `/configure`: plataforma de destino, región para el idioma del sello de comunidad, idiomas de audio (incluido atajo bilingüe Español + Inglés), calidad, orden, límite, estilo, debrid con alternancia de visibilidad, importación local de enlaces existentes, acceso visible a Ko-fi y restablecimiento. Genera el token base64url del enlace de instalación |
 | `js/config-theme.js` | Temas visuales del configurador; **nunca** entra en el token |
 | `js/config-i18n.js` | Textos en español, inglés, portugués y francés |
 | `js/config-platform.js` | Instrucciones de instalación por app (Stremio, AIOStreams, Nuvio, SkyStream, WuPlay) y vista previa de la ficha del addon |
@@ -37,7 +37,7 @@ las pruebas; los parsers exportados siguen disponibles desde esa ruta.
 
 | Módulo | Responsabilidad |
 | --- | --- |
-| `http.js` | Rutas y validación: manifiesto, `stream`, `catalog`, proxy Cinemeta, `/api/torrent-search[/titles]`, `/api/platforms`, `/api/bot/*`, `/api/kofi/*`, `/api/metrics`, `/api/status`, `/health`; compresión `gzip` negociada y cabeceras de caché/CORS |
+| `http.js` | Rutas y validación: manifiesto, `stream`, `catalog`, proxy Cinemeta, `/api/torrent-search[/titles]`, `/api/platforms`, `/api/bot/*`, `/api/metrics`, `/api/status`, `/health`; compresión `gzip` negociada y cabeceras de caché/CORS |
 | `web-torrents.js` | Búsqueda web de la portada: parseo de Nombre (con año opcional), IMDb (`tt…` o URL) y TMDb (numérico, `movie:`/`tv:` o URL); resolución por búsqueda/meta de Cinemeta y `requestTmdb` cuando el servidor tiene credencial; desambiguación de homónimos (`choose`) y cruce de IDs (`409`); ejecuta `getStreams` sobre los proveedores torrent del servidor (sin `archive`, `loc`, `nasa`, `europeana`, sin debrid y con `serverConfig`) |
 | `config.js` | Manifiesto, valores predeterminados y validación del token (incluido el bloque `debrid`) |
 | `catalog.js` / `nuvio-catalogs.js` | Listas base de Cinemeta y descubrimiento/reenvío con caché LRU acotada de los catálogos anunciados por Nuvio |
@@ -57,7 +57,7 @@ las pruebas; los parsers exportados siguen disponibles desde esa ruta.
 | `rate-limit.js` / `audit.js` | Límite de entrada por categoría (memoria o Redis REST) y auditoría JSON sin IPs ni tokens |
 | `debrid.js` | 12 servicios debrid de la cuenta del usuario: búsqueda IDS de caché, promoción `[XX+]` y enlaces directos ([debrid.md](debrid.md)) |
 | `spinflix-bot.js` | Catálogo, búsqueda y ficha de la API del bot ([README](../README.md)) |
-| `kofi-goal.js` / `support-message.js` | Meta de Ko-fi y texto del sello de apoyo |
+| `support-message.js` | Texto localizado del sello de comunidad en Discord (`https://discord.gg/t9CV2jXRVN`) al entregar streams |
 
 Las cachés y las pausas por fuente son **por proceso**: no son un límite global
 ni una caché distribuida. El rate limiting de entrada puede ser distribuido con

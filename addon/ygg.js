@@ -2,7 +2,7 @@ import { isLiveFetcher } from './compat.js';
 import { checkCancellation, collectResults, requireSearchPage } from './provider-support.js';
 import { fetchUpstream } from './request.js';
 import { budgetMs } from './errors.js';
-import { createRequestGate, decodeXml, hashOf, htmlText, magnetUri, matches, PUBLIC_TRACKERS, sanitizeTrackers } from './common.js';
+import { createRequestGate, decodeXml, hashOf, htmlText, magnetUri, matches, parseSize, PUBLIC_TRACKERS, safeSeeders, sanitizeTrackers } from './common.js';
 import { isAntiBotChallenge } from './providers/support.js';
 
 // Índice público inspirado en Ygg (no es el tracker privado original). `.rest` es el dominio
@@ -60,19 +60,33 @@ async function lookupMirror(fetcher, base, type, meta, season, episode, search) 
     if (!name || seen.has(match[1]) || !matches(meta.name, name, type, season, episode, meta.year)) continue;
     // For movies, require the release year in the title, not merely a partial title match.
     if (type === 'movie' && (!meta.year || !new RegExp(`\\b${meta.year}\\b`).test(name))) continue;
-    seen.add(match[1]); details.push({ path: match[1], name });
-    if (details.length >= 4) break;
+    const cells = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td\s*>/gi)].map(c => htmlText(c[1]).trim());
+    const sizeIdx = cells.findIndex(c => /^[\d.,]+\s*(?:[KMGT]i?B|Go|Mo|Ko|To)$/i.test(c));
+    const size = sizeIdx >= 0 ? parseSize(cells[sizeIdx].replace(/Go$/i, 'GB').replace(/Mo$/i, 'MB').replace(/Ko$/i, 'KB').replace(/To$/i, 'TB')) : 0;
+    // Columnas en yggtorrent.rest: Type | Nom | NFO | Age | Taille | Compl | Seed | Leech
+    const seeders = sizeIdx >= 0 && cells.length >= sizeIdx + 3 ? safeSeeders(cells[sizeIdx + 2].replace(/\D/g, '')) : undefined;
+    seen.add(match[1]); details.push({ path: match[1], name, size, seeders });
+    if (details.length >= 8) break;
   }
   if (!details.length) return [];
+  details.sort((a, b) => (b.seeders ?? -1) - (a.seeders ?? -1));
+  const picked = details.slice(0, 4);
   const source = sourceLabel(base);
-  return collectResults(details.map(async ({ path, name }) => {
+  return collectResults(picked.map(async ({ path, name, size, seeders }) => {
     const detail = await html(fetcher, base + path);
     const raw = decodeXml(detail.match(/magnet:\?xt=urn:btih:[^\s"'<>]+/i)?.[0] || '');
     const hash = hashOf(raw);
     if (!hash) return [];
     let trs = [];
     try { trs = new URL(raw).searchParams.getAll('tr'); } catch { /* ignore */ }
-    return [{ source, name, hash, magnet: magnetUri(hash, name, sanitizeTrackers([...PUBLIC_TRACKERS, ...trs])) }];
+    return [{
+      source,
+      name,
+      hash,
+      magnet: magnetUri(hash, name, sanitizeTrackers([...PUBLIC_TRACKERS, ...trs])),
+      ...(size > 0 ? { size } : {}),
+      ...(seeders !== undefined ? { seeders } : {})
+    }];
   }));
 }
 

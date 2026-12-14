@@ -74,7 +74,7 @@ const basePayload = () => ({
   ],
   stats: {
     total: 3, succeeded: 40, failed: 2, skipped: 7, degraded: true,
-    failures: [{ source: 'bt52', code: 'UPSTREAM_UNAVAILABLE' }, { source: 'torrentsome', code: 'RATE_LIMITED' }]
+    failures: [{ source: 'btdirectory', code: 'UPSTREAM_UNAVAILABLE' }, { source: 'torrentsome', code: 'RATE_LIMITED' }]
   }
 });
 
@@ -89,10 +89,12 @@ test('la portada ofrece el buscador solo con Nombre, ID TMDb e ID IMDb y conserv
   }
   assert.equal(doc.getElementById('ts-episode-fields').hidden, true);
   assert.equal(doc.querySelectorAll('#ts-form input[name="debrid"], #ts-form input[name="token"], #ts-form input[name="providers"]').length, 0);
-  // Conserva los bloques previos con sus mismos IDs para server-status.js.
-  for (const id of ['server-uptime', 'server-uptime-label', 'server-uptime-value', 'donation-card', 'donation-percent', 'donation-bar-fill']) {
+  // Conserva los bloques de tiempo en línea y apoyo web en Ko-fi sin menciones a VPS.
+  for (const id of ['server-uptime', 'server-uptime-label', 'server-uptime-value', 'donation-card']) {
     assert.ok(doc.getElementById(id), id);
   }
+  assert.ok(doc.querySelector('.home-topbar a[href="https://ko-fi.com/torrentpro"]'));
+  assert.doesNotMatch(html, /\bVPS\b/i);
   assert.ok(doc.querySelector('script[src="/js/server-status.js"]'));
   assert.doesNotMatch(html, /<script\s*>/i);
   assert.ok(css.length > 3000);
@@ -173,7 +175,7 @@ test('busca por URL de IMDb + TMDb, pinta sin inyectar HTML, muestra seeders nul
   // Diagnóstico parcial honesto.
   assert.equal(doc.getElementById('ts-diagnostics').hidden, false);
   assert.match(doc.getElementById('ts-diag-summary').textContent, /parciales/);
-  assert.match(doc.getElementById('ts-diag-list').textContent, /bt52: no disponible/);
+  assert.match(doc.getElementById('ts-diag-list').textContent, /btdirectory: no disponible/);
   assert.match(doc.getElementById('ts-diag-list').textContent, /torrentsome: límite temporal/);
 
   // Filtros cliente: cero peticiones adicionales.

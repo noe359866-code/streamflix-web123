@@ -15,12 +15,9 @@ import { getDiscoveryMediaStreams } from './discovery-media.js';
 export { matches, parseSize, createRequestGate } from './common.js';
 export { parseRetryAfterMs, providerGateStats, resetProviderGates, formatFusedSource };
 export { parseTorrent, selectVideoFile } from './torrent-file.js';
-export { parseTorrentByHtml, queryTorrentBy } from './torrentby.js';
 export { parseTorrent9SearchHtml, parseTorrent9DetailMagnet, queryTorrent9 } from './torrent9.js';
 export { parseUindexHtml, queryUindex } from './uindex.js';
 export { parseTorrentsomeListHtml, parseTorrentsomeDetailHtml, queryTorrentsome } from './torrentsome.js';
-export { parse52BtHtml, query52Bt } from './bt52.js';
-export { parseRutrackerRuHtml, queryRutrackerRu, rutrackerRuEpisodeTag } from './rutracker-ru.js';
 export { parseTorlockListHtml, parseTorlockMagnetHtml, queryTorlock } from './torlock.js';
 export { parseRargbListHtml, parseRargbMagnetHtml, queryRargb } from './rargb.js';
 export { parseShowRssFeed, queryShowRss } from './showrss.js';
@@ -32,7 +29,7 @@ export {
   querySpanishDirect
 } from './spanish.js';
 
-export { manifest, defaults, parseConfig, serverProviders, serverConfig } from './config.js';
+export { manifest, defaults, LEGACY_PROVIDERS, parseConfig, serverProviders, serverConfig } from './config.js';
 export { DEBRID_SERVICES, DEBRID_ADAPTERS, MAX_DEBRID_SEARCH_STREAMS, debridSearchCandidateLimit, enhanceStreamsWithDebrid, pickDebridFile, isValidDebridCredential, resetDebridUsageLimiter } from './debrid.js';
 export { LANGUAGE_BADGES, languagesOf } from './languages.js';
 export { parseNyaaRss, parseNyaaHtml } from './providers/nyaa.js';
@@ -47,7 +44,6 @@ export { parseTsukihimeResults } from './providers/tsukihime.js';
 export { parseTheRarbgStremioStreams, parseYtsMovies, parseSeedJson, parseYouplexTorrents } from './providers/general.js';
 export { parseBt4gRss, parseTorrentDownloadRss, parseTorrentDownloadsRss, parseLimeTorrentsRss } from './providers/rss.js';
 export { parseTorrentelaSearch, parseTorrentelaDetail, parseRutorHtml } from './providers/web-search.js';
-export { parse1337xSearch, parse1337xDetail, query1337x, parseBtdigSearch, queryBtdig } from './providers/extra-indexers.js';
 export { parseTroveSearchHtml, queryTrove } from './trove.js';
 export { parseKickassSearchHtml, kickassMagnetFromHref, queryKickass } from './kickass.js';
 export { parseBtsowSearchHtml, parseBtsowDetail, cleanBtsowTitle, queryBtsow } from './btsow.js';
@@ -57,12 +53,20 @@ export { parseTorrentGalaxyRss, queryTorrentGalaxy } from './providers/torrentga
 export { parseExtraTorrentHtml, queryExtraTorrent } from './providers/extratorrent.js';
 export { parseCineCalidadPosts, parseCineCalidadMovieHtml, parseCineCalidadProtectHtml, queryCineCalidad } from './cinecalidad.js';
 export { parseHdrTorrentSearchHtml, parseHdrTorrentDetailHtml, queryHdrTorrent } from './hdrtorrent.js';
-export { parseTamilMvSearchJson, parseTamilMvTopicHtml, slugifyTamilMv, queryTamilMv } from './tamilmv.js';
 export { parseTorrenttipListHtml, parseTorrenttipDetailHtml, queryTorrenttip } from './torrenttip.js';
 export { parseBangumiMoeResults, queryBangumiMoe } from './providers/bangumimoe.js';
 export { parseAnilibriaSearch, parseAnilibriaTorrents, anilibriaEpisodeMatches, queryAnilibria } from './providers/anilibria.js';
 export { parseAnibtRss, queryAnibt } from './providers/anibt.js';
 export { parseShanaProjectHtml, queryShanaProject } from './providers/shanaproject.js';
+export { buildSeaDexFilter, parseSeaDexRecords, querySeaDex } from './providers/seadex.js';
+export { parseZamundaLifeResults, queryZamundaLife } from './providers/zamundalife.js';
+export { parseFileMoodHtml, queryFileMood } from './providers/filemood.js';
+export { parseSkTorrentHtml, querySkTorrent } from './providers/sktorrent.js';
+export { parseBtDirectoryHtml, queryBtDirectory } from './providers/btdirectory.js';
+export { parseBigFanGroupSearchHtml, parseBigFanGroupDetailHtml, queryBigFanGroup } from './providers/bigfangroup.js';
+export { parseComandoSearchHtml, parseComandoDetailHtml, queryComando } from './providers/comando.js';
+export { encodeBt1LouKeyword, parseBt1LouSearchHtml, parseBt1LouThreadHtml, queryBt1Lou } from './providers/bt1lou.js';
+export { encodeWindows1251Form, parseNnmClubSearchHtml, queryNnmClub } from './providers/nnmclub.js';
 
 export function dedupeFinalStreams(streams) {
   const seen = new Set();

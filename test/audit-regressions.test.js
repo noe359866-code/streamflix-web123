@@ -16,11 +16,9 @@ import { animeReleaseMatches, filterAnimeItems, parseAnimeToshoJson } from '../a
 import { audioLanguageLabel, bracketLanguageTags, mergeLanguageTags } from '../addon/language-codes.js';
 import { selectStreams } from '../addon/stream-results.js';
 import { defaults } from '../addon/config.js';
-import { queryRutrackerRu } from '../addon/rutracker-ru.js';
 import { fetchTorznab, parseTorznabItems } from '../addon/providers/torznab.js';
 import { parseBt4gRss, queryBt4g, parseTorrentDownloadRss, parseTorrentDownloadsRss } from '../addon/providers/rss.js';
 import { parseNyaaRss } from '../addon/providers/nyaa.js';
-import { parse1337xDetail } from '../addon/providers/extra-indexers.js';
 import { getDiscoveryMediaStreams } from '../addon/discovery-media.js';
 import { cleanDebridFilename, enhanceStreamsWithDebrid, resetDebridUsageLimiter, urlEmbedsCredential } from '../addon/debrid.js';
 import { createUpstashStore } from '../addon/rate-limit.js';
@@ -265,31 +263,8 @@ test('slugs ASCII eliminan diacríticos y no fabrican rutas vacías con títulos
   assert.equal(asciiSlug(`${'a'.repeat(90)} palabra final`, { maxLength: 20 }).length <= 20, true);
 });
 
-test('ficha 1337x encuentra el magnet aunque vaya tras más de 200 enlaces de navegación', () => {
-  const nav = Array.from({ length: 240 }, (_, i) => `<a href="https://1337x.to/cat/${i}">Nav ${i}</a>`).join('');
-  const html = `<div class="box-info-heading"><h1>Example 2020 1080p</h1></div>${nav}<a href="magnet:?xt=urn:btih:${H1}&amp;tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce">Magnet</a>`;
-  assert.equal(parse1337xDetail(html).hash, H1);
-});
-
-test('RuTracker nunca degrada a HTTP por 403, reto o certificado; solo por ausencia de TLS con opción explícita', async () => {
-  for (const failing of [
-    async () => ({ ok: false, status: 403, text: async () => 'Forbidden' }),
-    async () => ({ ok: true, status: 200, text: async () => '<title>Just a moment...</title>rutracker.ru' }),
-    async () => { throw Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('unable to verify the first certificate'), { code: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' }) }); }
-  ]) {
-    const protocols = [];
-    await assert.rejects(queryRutrackerRu(async raw => { protocols.push(new URL(raw).protocol); return failing(raw); }, 'Example', { RUTRACKER_RU_REQUIRE_HTTPS: '0' }));
-    assert.deepEqual(protocols, ['https:'], 'no debe reintentar en claro');
-  }
+test('isMissingTlsTransportError no trata AddonError de disponibilidad como ausencia de TLS', () => {
   assert.equal(isMissingTlsTransportError(new AddonError('UPSTREAM_UNAVAILABLE', 'x')), false);
-  const protocols = [];
-  const items = await queryRutrackerRu(async raw => {
-    const url = new URL(raw); protocols.push(url.protocol);
-    if (url.protocol === 'https:') throw Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('wrong version number'), { code: 'ERR_SSL_WRONG_VERSION_NUMBER' }) });
-    return { ok: true, status: 200, text: async () => '<html><title>Tracker :: RuTracker.RU</title></html>' };
-  }, 'Example', { RUTRACKER_RU_REQUIRE_HTTPS: '0' });
-  assert.deepEqual(protocols, ['https:', 'http:']);
-  assert.deepEqual(items, []);
 });
 
 test('Europeana exige HTTPS público, escapa comillas y no bloquea NASA sin clave Europeana', async () => {

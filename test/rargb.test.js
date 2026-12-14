@@ -42,8 +42,9 @@ test('rargb consulta la sección de películas y ordena por seeders reales', asy
     const url = new URL(String(rawUrl));
     calls.push(url);
     if (url.hostname === 'v3-cinemeta.strem.io') return response({ meta: { name: 'Clayface', year: 2026 } });
-    if (url.hostname === 'rargb.to' && url.pathname === '/movies/') {
+    if (url.hostname === 'rargb.to' && url.pathname === '/search/') {
       assert.equal(url.searchParams.get('search'), 'Clayface 2026');
+      assert.equal(url.searchParams.get('category[]'), 'movies');
       return response(PAGE);
     }
     if (url.pathname.includes('6768533')) return response(`<a href="magnet:?xt=urn:btih:${hash}">m</a>`);
@@ -63,7 +64,7 @@ test('rargb descarta fichas sin magnet sin romper la lista', async () => {
   const fetcher = async rawUrl => {
     const url = new URL(String(rawUrl));
     if (url.hostname === 'v3-cinemeta.strem.io') return response({ meta: { name: 'Clayface', year: 2026 } });
-    if (url.pathname === '/movies/' && !url.pathname.includes('torrent')) return response(PAGE);
+    if (url.pathname === '/search/' && url.searchParams.get('category[]') === 'movies') return response(PAGE);
     if (url.pathname.includes('6768533')) return response(`<a href="magnet:?xt=urn:btih:${hash}">m</a>`);
     return response('<html>sin magnet</html>');
   };
@@ -85,7 +86,9 @@ test('rargb prioriza la ficha del episodio pedido antes de abrir 12', async () =
     const url = new URL(String(rawUrl));
     calls.push(url);
     if (url.hostname === 'v3-cinemeta.strem.io') return response({ meta: { name: 'Clayface', year: 2026 } });
-    if (url.pathname === '/tv/') return response(`<html><title>Clayface torrents - RARBG</title><table>${many}</table></html>`);
+    if (url.pathname === '/search/' && url.searchParams.get('category[]') === 'tv') {
+      return response(`<html><title>Clayface torrents - RARBG</title><table>${many}</table></html>`);
+    }
     const episode = Number(url.pathname.match(/s01e0(\d)/i)?.[1]);
     return response(`<a href="magnet:?xt=urn:btih:${String(episode).repeat(40).slice(0, 40)}">m</a>`);
   };

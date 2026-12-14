@@ -6,7 +6,6 @@ import {
   parseExtraTorrentHtml, queryExtraTorrent,
   parseCineCalidadPosts, parseCineCalidadMovieHtml, parseCineCalidadProtectHtml, queryCineCalidad,
   parseHdrTorrentSearchHtml, parseHdrTorrentDetailHtml, queryHdrTorrent,
-  parseTamilMvSearchJson, parseTamilMvTopicHtml, slugifyTamilMv, queryTamilMv,
   parseTorrenttipListHtml, parseTorrenttipDetailHtml, queryTorrenttip,
   parseBangumiMoeResults, queryBangumiMoe,
   parseAnilibriaSearch, parseAnilibriaTorrents, anilibriaEpisodeMatches, queryAnilibria,
@@ -188,46 +187,6 @@ test('HDRTorrent: detecta Português Brasileiro Dublado/Dual/Legendado, decodifi
   assert.equal(ptStreams.length, 1, 'solo el stream con audio PT-BR pasa el filtro portugues-br (no el legendado solo sub)');
   assert.equal(ptStreams[0].infoHash, H1);
   assert.match(ptStreams[0].title, /🇧🇷 Portugués BR/);
-});
-
-test('1TamilMV: filtra starter_role y tráilers, limpia prefijos y etiqueta audio Tamil/Hindi/English con bytes xl', async () => {
-  assert.equal(slugifyTamilMv('Deadpool & Wolverine (2024) DD+5.1'), 'deadpool-wolverine-2024-dd51');
-  const searchJson = {
-    results: [
-      { tid: 183870, title: 'Deadpool & Wolverine (2024) [4K & 1080p - Tamil + Telugu + Hindi + Eng]', starter_role: 'Moderator' },
-      { tid: 175619, title: 'Deadpool & Wolverine | Official Teaser [Tamil + Hindi]', starter_role: 'Elite' },
-      { tid: 201507, title: 'Deadpool & Wolverine (2024) [GDrive]', starter_role: null }
-    ]
-  };
-  const topics = parseTamilMvSearchJson(searchJson);
-  assert.equal(topics.length, 1);
-  assert.equal(topics[0].tid, 183870);
-
-  const topicHtml = `<html><body id="ipsLayout_body">
-    <h1>Deadpool &amp; Wolverine (2024) Multi Audio</h1>
-    <div class="cPost">
-      <a href="magnet:?xt=urn:btih:${H1}&amp;dn=www.1TamilMV.de%20-%20Deadpool%20%26%20Wolverine%20(2024)%201080p%20BluRay%20-%20%5BTam%20%2B%20Tel%20%2B%20Hin%20%2B%20Eng%5D%20-%20ESub.mkv&amp;xl=2576980377">MAGNET</a>
-    </div>
-  </body></html>`;
-  const releases = parseTamilMvTopicHtml(topicHtml);
-  assert.equal(releases.length, 1);
-  assert.equal(releases[0].hash, H1);
-  assert.equal(releases[0].size, 2576980377);
-  assert.equal(releases[0].seeders, undefined);
-  assert.doesNotMatch(releases[0].name, /1TamilMV/i);
-
-  const tamilStreams = await getStreams('movie', 'tt6263850', async raw => {
-    const u = String(raw);
-    if (u.includes('cinemeta')) return Response.json({ meta: { name: 'Deadpool & Wolverine', year: 2024 } });
-    if (u.includes('1tamilmv.de/search/api/search.php')) return new Response('503', { status: 503 });
-    if (u.includes('1tamilmv.fr/search/api/search.php')) return Response.json(searchJson);
-    if (u.includes('/forums/topic/183870-')) return new Response(topicHtml);
-    throw new Error(`URL inesperada: ${u}`);
-  }, { providers: ['tamilmv'], languages: ['tamil'], qualities: ['1080p'], limit: 10 });
-
-  assert.equal(tamilStreams.length, 1);
-  assert.equal(tamilStreams[0].infoHash, H1);
-  assert.match(tamilStreams[0].title, /🇮🇳 Tamil/);
 });
 
 test('Torrenttip: excluye entradas caducadas [  ] y no audiovisuales, extrae hash/size y etiqueta coreano', async () => {

@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 const port = Number(process.env.HTTP_SMOKE_PORT || 18983);
 const env = { ...process.env, PORT: String(port), HOST: '127.0.0.1' };
-for (const key of ['TMDB_API_KEY', 'TMDB_READ_ACCESS_TOKEN', 'TMDB_ACCESS_TOKEN', 'PUBLIC_ORIGIN', 'REQUEST_BUDGET_MS', 'TORZNAB_URL', 'TORZNAB_API_KEY', 'EUROPEANA_API_KEY', 'KOFI_GOAL_ENABLED']) delete env[key];
+for (const key of ['TMDB_API_KEY', 'TMDB_READ_ACCESS_TOKEN', 'TMDB_ACCESS_TOKEN', 'PUBLIC_ORIGIN', 'REQUEST_BUDGET_MS', 'TORZNAB_URL', 'TORZNAB_API_KEY', 'EUROPEANA_API_KEY']) delete env[key];
 const child = spawn(process.execPath, ['--import', './scripts/http-smoke-upstreams.mjs', 'server.js'], { env, stdio: 'inherit' });
 let exited = null;
 child.once('exit', (code, signal) => { exited = { code, signal }; });
@@ -18,13 +18,14 @@ try {
   assert.ok(ready, `El servidor no arrancó en ${origin}${exited ? ` (salió con código ${exited.code ?? exited.signal}; ¿puerto ocupado?)` : ''}`);
   const config = { qualities: ['1080p'], languages: ['latino'], sort: 'seeders', limit: 10, languageVersion: 2 };
   const token = Buffer.from(JSON.stringify(config)).toString('base64url');
-  const forbidden = /knaben|black hole|torrents-csv|apibay|yts|solidtorrents|eztv|therarbg|1337x|torrentgalaxy|extratorrent|hdrtorrent|hdrtorrents|tamilmv|1tamilmv|torrenttip|bangumimoe|bangumi\.moe|anilibria|aniliberty|anibt|shanaproject|bt4g|btdig|trovesearch|trove|kickass|btsow|torrentkitty|mikan|torrentdownload|limetorrents|yourbittorrent|torrentfunk|torrentela|rutor|nyaa|nekobt|animetosho|subsplease|tokyotosho|anirena|acgrip|acgnx|animegarden|tsukihime|youplex|frozenlayer|torrentby|torrent9|uindex|rutrackerru|torlock|rargb|showrss|showrss\.info|dontorrent|dontorrent\.(?:bargains|meme|gs)|torznab|mejortorrent|divxtotal|elitetorrent|hacktorrent|pelispanda|pasateatorrent|cinecalidad|name="providers"|name="direct"|name="formats"|HLS/i;
+  const forbidden = /knaben|black hole|torrents-csv|apibay|yts|solidtorrents|eztv|therarbg|1337x|torrentgalaxy|extratorrent|hdrtorrent|hdrtorrents|tamilmv|1tamilmv|torrenttip|bangumimoe|bangumi\.moe|anilibria|aniliberty|anibt|shanaproject|seadex|seadex\.moe|releases\.moe|torrentsdb|zamundalife|zamunda\.life|filemood|sktorrent|btdirectory|btmulu|bigfangroup|freebfg|comando1|bt1lou|1lou\.me|nnmclub|bt4g|btdig|trovesearch|trove|kickass|btsow|torrentkitty|mikan|torrentdownload|limetorrents|yourbittorrent|torrentfunk|torrentela|rutor|nyaa|nekobt|animetosho|subsplease|tokyotosho|anirena|acgrip|acgnx|animegarden|tsukihime|youplex|frozenlayer|torrentby|torrent9|uindex|rutrackerru|torlock|rargb|showrss|showrss\.info|dontorrent|dontorrent\.(?:bargains|meme|gs)|torznab|mejortorrent|divxtotal|elitetorrent|hacktorrent|pelispanda|pasateatorrent|cinecalidad|name="providers"|name="direct"|name="formats"|HLS/i;
   for (const route of ['/configure', `/${token}/configure`]) {
     const res = await fetch(origin + route);
     assert.equal(res.status, 200); assert.match(res.headers.get('content-type'), /text\/html/);
     const html = await res.text();
-    assert.doesNotMatch(html, /Formatos de vídeo directo|name="formats"|HLS/i);
+    assert.doesNotMatch(html, /Formatos de vídeo directo|name="formats"|HLS|\bVPS\b/i);
     assert.match(html, /Magnetar/);
+    assert.match(html, /https:\/\/ko-fi\.com\/torrentpro/);
     assert.match(html, /Português brasileiro/);
     assert.match(html, /Todas las fuentes activas se consultan automáticamente/);
     assert.doesNotMatch(html, forbidden, 'La página de configuración no debe mostrar ni permitir elegir proveedores');
@@ -32,7 +33,7 @@ try {
   for (const route of ['/manifest.json', `/${token}/manifest.json`]) {
     const res = await fetch(origin + route);
     assert.equal(res.status, 200); assert.equal(res.headers.get('access-control-allow-origin'), '*');
-    const manifest = await res.json(); assert.equal(manifest.logo, `${origin}/images/magnetar-icon.png`); assert.equal((await fetch(manifest.logo)).headers.get('content-type'), 'image/png'); assert.equal(manifest.name, 'Magnetar'); assert.equal(manifest.version, '0.0.1'); assert.ok(manifest.resources.includes('stream')); assert.ok(manifest.behaviorHints.configurable);
+    const manifest = await res.json(); assert.equal(manifest.logo, `${origin}/images/magnetar-icon.png`); assert.equal((await fetch(manifest.logo)).headers.get('content-type'), 'image/png'); assert.equal(manifest.name, 'Magnetar'); assert.equal(manifest.version, '0.0.2'); assert.ok(manifest.resources.includes('stream')); assert.ok(manifest.behaviorHints.configurable);
   }
   const baseManifest = await (await fetch(`${origin}/manifest.json`)).json();
   assert.deepEqual(baseManifest.catalogs.map(catalog => [catalog.type, catalog.id]), [
@@ -74,12 +75,28 @@ try {
   assert.equal(invalidStream.code, 'INVALID_ID');
   res = await fetch(`${origin}/${token}/stream/movie/tt123.json`, { method: 'OPTIONS' }); assert.equal(res.status, 204);
 
-  // Portada: buscador por Nombre / TMDb / IMDb conservando estado y donaciones, con sus estáticos y CSP sin inline.
+  // Portada y apoyo web: Ko-fi visible solo en la web y sello Discord al pedir streams, sin menciones a VPS.
   const homeRes = await fetch(origin + '/');
   assert.equal(homeRes.status, 200);
   assert.doesNotMatch(homeRes.headers.get('content-security-policy').match(/script-src [^;]+/)[0], /'unsafe-inline'/);
   const homeHtml = await homeRes.text();
   for (const id of ['id="ts-form"', 'id="ts-name"', 'id="ts-tmdb"', 'id="ts-imdb"', 'id="server-uptime"', 'id="donation-card"']) assert.ok(homeHtml.includes(id), id);
+  assert.match(homeHtml, /https:\/\/ko-fi\.com\/torrentpro/);
+  assert.doesNotMatch(homeHtml, /\bVPS\b/i);
+
+  const donationRes = await fetch(origin + '/donation');
+  assert.equal(donationRes.status, 200);
+  const donationHtml = await donationRes.text();
+  assert.match(donationHtml, /https:\/\/ko-fi\.com\/torrentpro/);
+  assert.doesNotMatch(donationHtml, /\bVPS\b/i);
+
+  const streamRes = await fetch(`${origin}/stream/movie/tt0133093.json`);
+  assert.equal(streamRes.status, 200);
+  const streamJson = await streamRes.json();
+  assert.equal(streamJson.streams[0]?.name, 'Magnetar');
+  assert.equal(streamJson.streams[0]?.externalUrl, 'https://discord.gg/t9CV2jXRVN');
+  assert.doesNotMatch(JSON.stringify(streamJson), /ko-fi\.com|\bVPS\b/i);
+
   for (const [asset, mime] of [['/css/torrent-search.css', /text\/css/], ['/js/torrent-search.js', /javascript/]]) {
     const assetRes = await fetch(origin + asset);
     assert.equal(assetRes.status, 200);

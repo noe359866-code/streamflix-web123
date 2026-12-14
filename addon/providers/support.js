@@ -10,8 +10,6 @@ export const endpoints = {
   apibay: 'https://apibay.org/q.php',
   yts: ['https://movies-api.accel.li/api/v2/list_movies.json', 'https://yts.pw/api/v2/list_movies.json'],
   solid: 'https://solidtorrents.eu/api/v1/search',
-  x1337: 'https://1337x.to',
-  btdig: 'https://btdig.com/search',
   bitsearch: 'https://bitsearch.eu/api/v1/search',
   bt4g: 'https://bt4gprx.com/search',
   torrentdownload: 'https://www.torrentdownload.info/feed',
@@ -37,20 +35,27 @@ export const endpoints = {
   tsukihime: 'https://api.tsukihime.org/v1/search/torrents',
   tsukihimeTorrents: 'https://api.tsukihime.org/v1/torrents',
   torrentsome: 'https://torrentsome276.com',
-  bt52: ['https://7e1o9rbz.529075.xyz', 'https://is290ll2.529075.xyz', 'https://xrzocy76.529076.xyz'],
   kickass: 'https://kkat.net',
   btsow: 'https://btsow.yachts',
   mikan: 'https://mikanani.me',
   torrentgalaxy: ['https://torrentgalaxy.online', 'https://torrentgalaxy.info'],
   extratorrent: 'https://extratorrent.st',
   cinecalidad: 'https://www.cinecalidad.my',
-  hdrtorrent: 'https://hdrtorrents.net',
-  tamilmv: ['https://www.1tamilmv.de', 'https://www.1tamilmv.fr'],
+  hdrtorrent: ['https://hdrtorrents.net', 'https://apachetorrents.com', 'https://redestorrents.com'],
   torrenttip: 'https://torrenttip256.top',
   bangumimoe: 'https://bangumi.moe',
   anilibria: 'https://aniliberty.top',
   anibt: 'https://anibt.net',
-  shanaproject: 'https://www.shanaproject.com'
+  shanaproject: 'https://www.shanaproject.com',
+  seadex: ['https://seadex.moe', 'https://releases.moe'],
+  zamundalife: 'https://zamunda.life',
+  filemood: 'https://filemood.com',
+  sktorrent: 'https://sktorrent.eu',
+  btdirectory: ['https://www.btmulu.cyou', 'https://www.btmulu.cfd', 'https://www.btmulu.help', 'https://www.btmulu.beauty'],
+  bigfangroup: ['https://bigfangroup.org', 'https://www.freebfg.org'],
+  comando: ['https://comando1.com', 'https://comando.la'],
+  bt1lou: 'https://www.1lou.me',
+  nnmclub: 'https://nnmclub.to'
 };
 
 export async function json(fetcher, url, options = {}) {
@@ -59,6 +64,41 @@ export async function json(fetcher, url, options = {}) {
   const data = await response.json();
   if (!data || typeof data !== 'object') throw new SyntaxError('Respuesta JSON inválida');
   return data;
+}
+
+const strictUtf8 = new TextDecoder('utf-8', { fatal: true });
+const DECODERS = new Map([['windows-1251', new TextDecoder('windows-1251')]]);
+
+export function decodeHtmlBytes(input, contentType = '', fallbackEncoding = 'windows-1251') {
+  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input || []);
+  const headerCharset = String(contentType || '').match(/charset\s*=\s*["']?([a-z0-9_-]+)/i)?.[1]?.toLowerCase() || '';
+  if (headerCharset.includes('1251')) {
+    return (DECODERS.get('windows-1251') || new TextDecoder('windows-1251')).decode(bytes);
+  }
+  try {
+    return strictUtf8.decode(bytes);
+  } catch {
+    let decoder = DECODERS.get(fallbackEncoding);
+    if (!decoder) {
+      decoder = new TextDecoder(fallbackEncoding);
+      DECODERS.set(fallbackEncoding, decoder);
+    }
+    return decoder.decode(bytes);
+  }
+}
+
+export async function fetchDecodedHtml(fetcher, url, { fallbackEncoding = 'windows-1251', ...options } = {}) {
+  const response = await fetchUpstream(fetcher, url, {
+    ...options,
+    headers: { Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8', ...options.headers }
+  });
+  assertCompleteResponse(response);
+  if (typeof response.arrayBuffer === 'function') {
+    const ab = await response.arrayBuffer();
+    const ct = typeof response.headers?.get === 'function' ? (response.headers.get('content-type') || '') : '';
+    return decodeHtmlBytes(ab, ct, fallbackEncoding);
+  }
+  return response.text();
 }
 
 export function httpsMirrorUrls(configured, fallbacks) {

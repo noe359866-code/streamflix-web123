@@ -5,6 +5,7 @@ import { checkCancellation, collectResults, requireSearchPage, selectDetailRows 
 // descarga el `.torrent` ni se usa la cuenta de la que habla el aviso de registro de la ficha.
 import { PUBLIC_TRACKERS, asciiSlug, decodeXml, hashOf, htmlText, magnetUri, sanitizeTrackers, text } from './common.js';
 import { bracketLanguageTags, mergeLanguageTags } from './language-codes.js';
+import { httpsMirrorUrls, withMirrorFailover } from './providers/support.js';
 
 // El episodio pedido llega como «Título S01E07»; se usa para priorizar fichas antes de abrirlas.
 function matchesEpisodeTag(name, query) {
@@ -15,6 +16,8 @@ function matchesEpisodeTag(name, query) {
 }
 
 export const TORRENT9_BASE = 'https://www7.torrent9.to';
+export const TORRENT9_MIRRORS = [TORRENT9_BASE, 'https://torrent9.app'];
+const torrent9Cooldowns = new Map();
 const USER_AGENT = 'Magnetar/1.0 (Magnetar Stremio addon)';
 const MAX_ITEMS = 60;
 // Cada resultado exige una petición a su ficha. 12 cubre las 8 filas de una temporada de 8
@@ -86,34 +89,38 @@ export function parseTorrent9DetailMagnet(html) {
   return { hash, trackers };
 }
 
-export async function queryTorrent9(fetcher, query, context = {}) {
+export async function queryTorrent9(fetcher, query, context = {}, trackHealth = false, env = process.env) {
   const type = context.type || 'movie';
   const search = String(query || '').replace(/\bS\d{1,2}E\d{1,3}\b/gi, '').replace(/\s+/g, ' ').trim().slice(0, 120);
   if (!search) return [];
   const slug = asciiSlug(search, { lower: false, maxLength: 120 });
   if (!slug) return [];
-  const listUrl = `${TORRENT9_BASE}/search_torrent/${encodeURIComponent(slug)}.html`;
+  const bases = httpsMirrorUrls(env.TORRENT9_BASE_URL?.trim(), TORRENT9_MIRRORS);
   const headers = { 'User-Agent': USER_AGENT };
-  const listHtml = await text(fetcher, listUrl, 'text/html, */*;q=0.8', 8000, headers);
-  const rows = parseTorrent9SearchHtml(listHtml);
-  requireSearchPage(listHtml, rows.length > 0);
-  checkCancellation();
-  // Solo se abren filas que aún pueden superar `matches` con su propio título: abrir
-  // episodios vecinos u otra película gastaba peticiones para descartarlas al final.
-  const wanted = selectDetailRows(rows, { type, query, meta: context.meta, season: context.season, episode: context.episode, maxDetails: MAX_DETAILS, matchesEpisodeTag });
-  if (!wanted.length) return [];
-  return collectResults(wanted.map(async row => {
-    const body = await text(fetcher, `${TORRENT9_BASE}${row.path}`, 'text/html, */*;q=0.8', 8000, headers);
-    const found = parseTorrent9DetailMagnet(body);
-    if (!found) return [];
-    return [{
-      source: 'torrent9',
-      name: row.name,
-      hash: found.hash,
-      magnet: magnetUri(found.hash, row.name, sanitizeTrackers([...found.trackers, ...PUBLIC_TRACKERS])),
-      ...(row.size ? { size: row.size } : {}),
-      ...(row.seeders !== undefined ? { seeders: row.seeders } : {}),
-      ...(row.languages ? { languages: row.languages } : {})
-    }];
-  }));
+
+  return withMirrorFailover(bases, torrent9Cooldowns, trackHealth, async base => {
+    const listUrl = `${base}/search_torrent/${encodeURIComponent(slug)}.html`;
+    const listHtml = await text(fetcher, listUrl, 'text/html, */*;q=0.8', 8000, headers);
+    const rows = parseTorrent9SearchHtml(listHtml);
+    requireSearchPage(listHtml, rows.length > 0);
+    checkCancellation();
+    // Solo se abren filas que aún pueden superar `matches` con su propio título: abrir
+    // episodios vecinos u otra película gastaba peticiones para descartarlas al final.
+    const wanted = selectDetailRows(rows, { type, query, meta: context.meta, season: context.season, episode: context.episode, maxDetails: MAX_DETAILS, matchesEpisodeTag });
+    if (!wanted.length) return [];
+    return collectResults(wanted.map(async row => {
+      const body = await text(fetcher, `${base}${row.path}`, 'text/html, */*;q=0.8', 8000, headers);
+      const found = parseTorrent9DetailMagnet(body);
+      if (!found) return [];
+      return [{
+        source: 'torrent9',
+        name: row.name,
+        hash: found.hash,
+        magnet: magnetUri(found.hash, row.name, sanitizeTrackers([...found.trackers, ...PUBLIC_TRACKERS])),
+        ...(row.size ? { size: row.size } : {}),
+        ...(row.seeders !== undefined ? { seeders: row.seeders } : {}),
+        ...(row.languages ? { languages: row.languages } : {})
+      }];
+    }));
+  });
 }

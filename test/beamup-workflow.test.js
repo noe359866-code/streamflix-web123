@@ -138,4 +138,11 @@ test('Beamup instala y comprueba los imports antes de crear credenciales o despl
   assert.ok(importAt > installAt, 'comprobar el grafo real del addon después de npm ci');
   assert.match(workflow, /await import\('stremio-addon-linter'\)/);
   assert.ok(keyAt > importAt, 'fallar antes de crear claves SSH si faltan dependencias');
+
+  const offlineCheck = spawnSync(process.execPath, ['scripts/beamup-check.js', '--offline'], {
+    cwd: ROOT,
+    encoding: 'utf8'
+  });
+  assert.equal(offlineCheck.status, 0, offlineCheck.stdout + offlineCheck.stderr);
+  assert.match(offlineCheck.stdout, /stremio-addon-linter \(offline\): manifiesto local 0\.0\.2 válido/);
 });

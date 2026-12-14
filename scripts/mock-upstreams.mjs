@@ -140,17 +140,6 @@ const torrentDownloadXml = `<rss><channel><item><title>Example 2020 1080p Latino
 const torrentDownloadsXml = `<rss><channel><item><title>Example 2020 1080p Latino</title><size>2040109465</size><seeders>13</seeders><info_hash>5555555555555555555555555555555555555555</info_hash></item></channel></rss>`;
 const limeTorrentsXml = `<rss><channel><item><title>Example 2020 1080p Latino</title><category>Movies</category><size>2100000000</size><description>Seeds: 10 , Leechers 2</description><enclosure url="http://itorrents.org/torrent/6666666666666666666666666666666666666666.torrent" length="2100000000" type="application/x-bittorrent"/></item></channel></rss>`;
 const rutorHtml = `<html><body><table id="index"><tbody><tr><td>10 Май 20</td><td><a class="downgif" href="https://d.rutor.info/download/1">D</a><a href="magnet:?xt=urn:btih:7777777777777777777777777777777777777777&amp;dn=rutor.info">M</a><a href="/torrent/1/example">Пример / Example (2020) BDRip 1080p | D, A</a></td><td>2.00 GB</td><td><span class="green">16</span></td></tr></tbody></table></body></html>`;
-const x1337Hash = '1313131313131313131313131313131313131313';
-const btdigHash = '1414141414141414141414141414141414141414';
-const x1337SearchHtml = `<html><table class="table-list"><tbody><tr>
-  <td class="coll-1 name"><a href="/category-search/Movies/1/">Movies</a><a href="/torrent/123/example-2020-1080p/">Example 2020 1080p</a></td>
-  <td class="coll-2 seeds">24</td><td class="coll-3 leeches">3</td><td class="coll-4 size">1.8 GB</td><td class="coll-5">Uploader</td>
-</tr></tbody></table></html>`;
-const x1337DetailHtml = `<html><div class="box-info-heading"><h1>Example 2020 1080p</h1></div>
-  <div class="file-size">1.8 GB</div><span class="seeds">24</span><span class="leeches">3</span>
-  <a href="magnet:?xt=urn:btih:${x1337Hash}&amp;dn=Example.2020.1080p">Magnet Download</a></html>`;
-const btdigSearchHtml = `<html><div class="one_result"><div class="torrent_name"><a href="/${btdigHash}">Example 2020 1080p</a></div>
-  <div class="torrent_size">1.7 GB</div><a href="magnet:?xt=urn:btih:${btdigHash}&amp;dn=Example.2020.1080p">Magnet</a></div></html>`;
 const animeToshoJson = [{
   is_seadex: true,
   info_hash: '8888888888888888888888888888888888888888',
@@ -248,9 +237,6 @@ setRuntimeFetch(async (url, options) => {
   if (value.startsWith('https://api.tsukihime.org/v1/search/torrents')) return Response.json(tsukihimeSearchJson);
   if (value.startsWith('https://api.tsukihime.org/v1/torrents/')) return Response.json(tsukihimeTorrentJson);
   if (value.startsWith('https://solidtorrents.eu/api/v1/search')) return Response.json(solidMovieJson);
-  if (value.startsWith('https://1337x.to/search/')) return new Response(x1337SearchHtml, { headers: { 'Content-Type': 'text/html' } });
-  if (value.startsWith('https://1337x.to/torrent/')) return new Response(x1337DetailHtml, { headers: { 'Content-Type': 'text/html' } });
-  if (value.startsWith('https://btdig.com/search?')) return new Response(btdigSearchHtml, { headers: { 'Content-Type': 'text/html' } });
   if (value.startsWith('https://bt4gprx.com/search')) return new Response(bt4gXml, { headers: { 'Content-Type': 'application/xml' } });
   if (value.startsWith('https://www.torrentdownload.info/feed')) return new Response(torrentDownloadXml, { headers: { 'Content-Type': 'application/xml' } });
   if (value.startsWith('https://www.torrentdownloads.pro/rss.xml')) return new Response(torrentDownloadsXml, { headers: { 'Content-Type': 'application/xml' } });
@@ -300,9 +286,6 @@ setRuntimeFetch(async (url, options) => {
   if (value.startsWith('https://torrentsome276.com/search/index')) {
     return new Response('<!doctype html><html lang="ko"><title>토렌트썸</title><body>검색결과 0개</body></html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
   }
-  if (/^https:\/\/(?:7e1o9rbz|is290ll2|xrzocy76)\.52907[56]\.xyz\/search-/.test(value)) {
-    return new Response('<!doctype html><html lang="en"><title>52BT</title><body><div class="resource-list">No results</div></body></html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
-  }
   if (value === 'https://acg.rip/t/369339.torrent') return new Response(acgRipTorrent);
   if (value === 'https://torrentela.com/all/torrents/example/lang-all.html') return new Response(torrentelaTable, { headers: { 'Content-Type': 'text/html' } });
   if (value === 'https://torrentela.com/torrent/333/example-2020-1080p.html') return new Response(torrentelaDetail, { headers: { 'Content-Type': 'text/html' } });
@@ -333,8 +316,38 @@ setRuntimeFetch(async (url, options) => {
   if (value === 'https://hdrtorrents.net/example-torrent-download/') {
     return new Response('<html><body><h1>Example (2020)</h1><h2>Ficha Técnica</h2><p>Título Original: Example</p><p>Lançamento: 2020</p><p>Idiomas: Português / Inglês</p><p>IMDb <a href="https://www.imdb.com/title/tt123/">7.5/10</a></p><p>DOWNLOAD TORRENT DUAL ÁUDIO 5.1 MKV 1080P <a href="magnet:?xt=urn:btih:e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3&amp;dn=Example.2020.1080p.WEB-DL.DUAL">Magnet Link</a></p></body></html>', { headers: { 'Content-Type': 'text/html' } });
   }
-  if (value.startsWith('https://www.1tamilmv.de/search/api/search.php') || value.startsWith('https://www.1tamilmv.fr/search/api/search.php')) {
-    return Response.json({ results: [], total: 0 });
+  if (value.startsWith('https://zamunda.life/api/torrents')) {
+    return Response.json([{
+      id: 1,
+      title: 'Example (2020) 1080p WEB-DL',
+      category: 'Филми/HD',
+      size: '2.10 GB',
+      link: 'magnet:?xt=urn:btih:e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5&dn=Example.2020.1080p.WEB-DL'
+    }]);
+  }
+  if (value.startsWith('https://filemood.com/result')) {
+    return new Response('<html><title>FileMood</title><body><table><tr><td class="dn-title">Example 2020 1080p WEB-DL</td><td class="dn-size">1.95 GB</td><td class="dn-status">19/2</td><td><a href="/download?h=e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6&amp;t=Example">Download</a></td></tr></table></body></html>', { headers: { 'Content-Type': 'text/html' } });
+  }
+  if (value.startsWith('https://sktorrent.eu/torrent/torrents_v2.php')) {
+    return new Response('<html><title>SkTorrent.eu</title><body><table><tr><td><a href="torrents_v2.php?category=19">Filmy</a><a href="details.php?name=Example&amp;id=e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7">Example 2020 1080p WEB-DL</a><div>Velkost 2.0 GB | Pridany 13/12/2026<br>Odosielaju : 15<br>Stahuju : 1</div></td></tr></table></body></html>', { headers: { 'Content-Type': 'text/html' } });
+  }
+  if (/^https:\/\/www\.btmulu\.(?:cyou|cfd|help|beauty)\/en\/search\.html/.test(value)) {
+    return new Response('<html><title>BT Directory</title><body><article class="item"><h4><span>Video</span><a href="/en/hash/e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8.html">Example 2020 1080p WEB-DL</a></h4><p>Size：1.88 GB Files：1</p></article></body></html>', { headers: { 'Content-Type': 'text/html' } });
+  }
+  if (value.startsWith('https://bigfangroup.org/browse.php') || value.startsWith('https://www.freebfg.org/browse.php')) {
+    return new Response('<html><title>BigFANGroup</title><body><table id="releases-table"><tbody></tbody></table></body></html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+  }
+  if (value.startsWith('https://comando1.com/') || value.startsWith('https://comando.la/')) {
+    return new Response('<html><title>Comando Torrents</title><body><main class="main">Nenhum resultado</main></body></html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+  }
+  if (value.startsWith('https://www.1lou.me/search-') || value.startsWith('https://www.1lou.pro/search-') || value.startsWith('https://www.1lou.org/search-')) {
+    return new Response('<html><title>BT之家 1LOU</title><body><ul class="threadlist"></ul></body></html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+  }
+  if (value.startsWith('https://nnmclub.to/forum/tracker.php')) {
+    return new Response('<html><title>NNM-Club :: Трекер</title><body><table class="tablesorter"><tbody></tbody></table></body></html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+  }
+  if (value.startsWith('https://seadex.moe/api/collections/torrents/records') || value.startsWith('https://releases.moe/api/collections/torrents/records')) {
+    return Response.json({ page: 1, perPage: 50, totalItems: 0, items: [] });
   }
   if (value.startsWith('https://torrenttip256.top/search')) {
     return new Response('<html><body><ul class="page-list"></ul>검색결과 0개</body></html>', { headers: { 'Content-Type': 'text/html' } });

@@ -7,23 +7,22 @@ import { querySpanish } from './spanish.js';
 import { selectStreams } from './stream-results.js';
 import { endpoints, json } from './providers/support.js';
 import {
-  basicProviderGates, acgRipGate, acgnxGate, aniRenaGate, animeGardenGate, animeToshoGate, bitsearchGate, bt4gGate, bt52Gate, dmhyGate,
+  basicProviderGates, acgRipGate, acgnxGate, aniRenaGate, animeGardenGate, animeToshoGate, bitsearchGate, bt4gGate, dmhyGate,
   eztvGate, frozenLayerGate, limeTorrentsGate, nekoBtGate, nyaaGate, rargbGate, rutorGate, torrentsomeGate,
-  rutrackerRuGate, showRssGate, solidGate, subsPleaseGate, theRarbgGate,
-  tokyoToshoGate, torlockGate, torrent9Gate, torrentByGate, torrentDownloadGate,
+  showRssGate, solidGate, subsPleaseGate, theRarbgGate,
+  tokyoToshoGate, torlockGate, torrent9Gate, torrentDownloadGate,
   torrentDownloadsGate, torrentFunkGate, torrentelaGate, tsukihimeGate,
-  uindexGate, youplexGate, yourBittorrentGate, x1337Gate, btdigGate, troveGate, ytsGate,
+  uindexGate, youplexGate, yourBittorrentGate, troveGate, ytsGate,
   kickassGate, btsowGate, torrentkittyGate, mikanGate,
-  torrentGalaxyGate, extraTorrentGate, hdrTorrentGate, tamilMvGate, torrenttipGate,
-  bangumiMoeGate, anilibriaGate, anibtGate, shanaProjectGate
+  torrentGalaxyGate, extraTorrentGate, hdrTorrentGate, torrenttipGate,
+  bangumiMoeGate, anilibriaGate, anibtGate, shanaProjectGate, seadexGate,
+  zamundaLifeGate, fileMoodGate, skTorrentGate, btDirectoryGate,
+  bigFanGroupGate, comandoGate, bt1LouGate, nnmClubGate
 } from './provider-gates.js';
 import { queryYgg } from './ygg.js';
-import { queryTorrentBy } from './torrentby.js';
 import { queryTorrent9 } from './torrent9.js';
 import { queryUindex } from './uindex.js';
 import { queryTorrentsome } from './torrentsome.js';
-import { query52Bt } from './bt52.js';
-import { queryRutrackerRu } from './rutracker-ru.js';
 import { queryTorlock } from './torlock.js';
 import { queryRargb } from './rargb.js';
 import { queryShowRss } from './showrss.js';
@@ -36,7 +35,6 @@ import { tsukihimeNormalizeTitle, queryTsukihime } from './providers/tsukihime.j
 import { queryEztv, queryTheRarbg, queryYts, queryBitsearch, querySolidTorrents, querySeedJson, queryYouplex } from './providers/general.js';
 import { queryBt4g, queryTorrentDownload, queryTorrentDownloads, queryLimeTorrents } from './providers/rss.js';
 import { queryTorrentelaStreams, queryRutor } from './providers/web-search.js';
-import { query1337x, queryBtdig } from './providers/extra-indexers.js';
 import { queryTrove } from './trove.js';
 import { queryKickass } from './kickass.js';
 import { queryBtsow } from './btsow.js';
@@ -45,12 +43,20 @@ import { queryMikan } from './providers/mikan.js';
 import { queryTorrentGalaxy } from './providers/torrentgalaxy.js';
 import { queryExtraTorrent } from './providers/extratorrent.js';
 import { queryHdrTorrent } from './hdrtorrent.js';
-import { queryTamilMv } from './tamilmv.js';
 import { queryTorrenttip } from './torrenttip.js';
 import { queryBangumiMoe } from './providers/bangumimoe.js';
 import { queryAnilibria } from './providers/anilibria.js';
 import { queryAnibt } from './providers/anibt.js';
 import { queryShanaProject } from './providers/shanaproject.js';
+import { querySeaDex } from './providers/seadex.js';
+import { queryZamundaLife } from './providers/zamundalife.js';
+import { queryFileMood } from './providers/filemood.js';
+import { querySkTorrent } from './providers/sktorrent.js';
+import { queryBtDirectory } from './providers/btdirectory.js';
+import { queryBigFanGroup } from './providers/bigfangroup.js';
+import { queryComando } from './providers/comando.js';
+import { queryBt1Lou } from './providers/bt1lou.js';
+import { queryNnmClub } from './providers/nnmclub.js';
 import { fetchTorznab } from './providers/torznab.js';
 import { debridSearchCandidateLimit, enhanceStreamsWithDebrid } from './debrid.js';
 
@@ -109,12 +115,6 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
       const task = () => queryTheRarbg(fetcher, type, imdb, meta, season, episode, query, live);
       return live ? theRarbgGate(key, task) : task();
     },
-    '1337x': () => {
-      const live = isLiveFetcher(fetcher);
-      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
-      const task = () => query1337x(fetcher, type, meta, season, episode, searchQ);
-      return live ? x1337Gate(`${type}:${searchQ}`, task) : task();
-    },
     yggmy: () => queryYgg(fetcher, type, meta, season, episode),
     bitsearch: () => {
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
@@ -125,12 +125,6 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
       const task = () => queryBt4g(fetcher, searchQ, type);
       return isLiveFetcher(fetcher) ? bt4gGate(`${type}:${searchQ}`, task) : task();
-    },
-    btdig: () => {
-      const live = isLiveFetcher(fetcher);
-      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
-      const task = () => queryBtdig(fetcher, type, meta, season, episode, searchQ);
-      return live ? btdigGate(`${type}:${searchQ}`, task) : task();
     },
     trove: () => {
       const live = isLiveFetcher(fetcher);
@@ -271,18 +265,11 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
       const task = () => queryYouplex(fetcher, type, meta, season, episode);
       return live ? youplexGate(key, task) : task();
     },
-    torrentby: () => {
-      const live = isLiveFetcher(fetcher);
-      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : (cleanName || meta.name);
-      const key = `${type}:${searchQ}`;
-      const task = () => queryTorrentBy(fetcher, searchQ);
-      return live ? torrentByGate(key, task) : task();
-    },
     torrent9: () => {
       const live = isLiveFetcher(fetcher);
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
       const key = `${type}:${searchQ}`;
-      const task = () => queryTorrent9(fetcher, searchQ, detailContext);
+      const task = () => queryTorrent9(fetcher, searchQ, detailContext, live);
       return live ? torrent9Gate(key, task) : task();
     },
     uindex: () => {
@@ -298,20 +285,6 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
       const key = `${type}:${searchQ}:${season || 0}:${episode || 0}`;
       const task = () => queryTorrentsome(fetcher, type, searchQ, detailContext);
       return live ? torrentsomeGate(key, task) : task();
-    },
-    bt52: () => {
-      const live = isLiveFetcher(fetcher);
-      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
-      const key = `${type}:${searchQ}:${season || 0}:${episode || 0}`;
-      const task = () => query52Bt(fetcher, type, searchQ);
-      return live ? bt52Gate(key, task) : task();
-    },
-    rutrackerru: () => {
-      const live = isLiveFetcher(fetcher);
-      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : (cleanName || meta.name);
-      const key = `${type}:${searchQ}`;
-      const task = () => queryRutrackerRu(fetcher, searchQ);
-      return live ? rutrackerRuGate(key, task) : task();
     },
     torlock: () => {
       const live = isLiveFetcher(fetcher);
@@ -349,15 +322,8 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
       const live = isLiveFetcher(fetcher);
       const searchQ = cleanName || meta.name;
       const key = `${type}:${imdb || normalize(searchQ)}:${season || 0}:${episode || 0}`;
-      const task = () => queryHdrTorrent(fetcher, type, imdb, meta, season, episode, searchQ);
+      const task = () => queryHdrTorrent(fetcher, type, imdb, meta, season, episode, searchQ, live);
       return live ? hdrTorrentGate(key, task) : task();
-    },
-    tamilmv: () => {
-      const live = isLiveFetcher(fetcher);
-      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : (cleanName || meta.name);
-      const key = `${type}:${searchQ}:${season || 0}:${episode || 0}`;
-      const task = () => queryTamilMv(fetcher, type, meta, season, episode, searchQ, live);
-      return live ? tamilMvGate(key, task) : task();
     },
     torrenttip: () => {
       const live = isLiveFetcher(fetcher);
@@ -386,8 +352,64 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
       const task = () => queryShanaProject(fetcher, type, meta, season, episode, animeTitle);
       return live ? shanaProjectGate(animeKey, task) : task();
     },
+    seadex: () => {
+      const live = isLiveFetcher(fetcher);
+      const task = () => querySeaDex(fetcher, type, meta, season, episode, animeTitle, live);
+      return live ? seadexGate(animeKey, task) : task();
+    },
+    zamundalife: () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const task = () => queryZamundaLife(fetcher, type, searchQ, live);
+      return live ? zamundaLifeGate(`${type}:${searchQ}`, task) : task();
+    },
+    filemood: () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const task = () => queryFileMood(fetcher, searchQ, live);
+      return live ? fileMoodGate(`${type}:${searchQ}`, task) : task();
+    },
+    sktorrent: () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const task = () => querySkTorrent(fetcher, type, searchQ, live);
+      return live ? skTorrentGate(`${type}:${searchQ}`, task) : task();
+    },
+    btdirectory: () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const task = () => queryBtDirectory(fetcher, searchQ, live);
+      return live ? btDirectoryGate(`${type}:${searchQ}`, task) : task();
+    },
+    bigfangroup: () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const key = `${type}:${imdb || normalize(searchQ)}:${season || 0}:${episode || 0}`;
+      const task = () => queryBigFanGroup(fetcher, type, imdb, searchQ, detailContext, live);
+      return live ? bigFanGroupGate(key, task) : task();
+    },
+    comando: () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = cleanName || meta.name;
+      const key = `${type}:${imdb || normalize(searchQ)}:${season || 0}:${episode || 0}`;
+      const task = () => queryComando(fetcher, type, imdb, meta, season, episode, searchQ, live);
+      return live ? comandoGate(key, task) : task();
+    },
+    bt1lou: () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : (cleanName || meta.name);
+      const key = `${type}:${imdb || normalize(searchQ)}:${season || 0}:${episode || 0}`;
+      const task = () => queryBt1Lou(fetcher, type, imdb, meta, season, episode, searchQ, live);
+      return live ? bt1LouGate(key, task) : task();
+    },
+    nnmclub: () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : (cleanName || meta.name);
+      const key = `${type}:${normalize(searchQ)}:${season || 0}:${episode || 0}`;
+      const task = () => queryNnmClub(fetcher, type, meta, season, episode, searchQ, live);
+      return live ? nnmClubGate(key, task) : task();
+    },
     mejortorrent: () => spanishItems('mejortorrent'),
-    dontorrent: () => spanishItems('dontorrent'),
     divxtotal: () => spanishItems('divxtotal'),
     elitetorrent: () => spanishItems('elitetorrent'),
     hacktorrent: () => spanishItems('hacktorrent'),
@@ -399,7 +421,7 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
   const isApplicable = provider => {
     if (provider === 'yts' || provider === 'cinecalidad') return type === 'movie';
     if (['eztv', 'subsplease', 'showrss'].includes(provider)) return type === 'series';
-    if (['tsukihime', 'frozenlayer', 'dmhy', 'mikan', 'bangumimoe', 'anilibria', 'anibt', 'shanaproject'].includes(provider)) return isAnimationMeta(meta);
+    if (['tsukihime', 'frozenlayer', 'dmhy', 'mikan', 'bangumimoe', 'anilibria', 'anibt', 'shanaproject', 'seadex'].includes(provider)) return isAnimationMeta(meta);
     if (provider === 'torznab') return !!validTorznabUrl(process.env.TORZNAB_URL);
     return true;
   };

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { JSDOM } from 'jsdom';
 
-test('la web principal ofrece el buscador por Nombre/TMDb/IMDb y conserva tiempo en línea y donaciones', async () => {
+test('la web principal ofrece el buscador por Nombre/TMDb/IMDb, tiempo en línea y Ko-fi visible sin VPS', async () => {
   const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
   const doc = new JSDOM(html).window.document;
   assert.match(doc.querySelector('title')?.textContent || '', /Tiempo en línea del servidor/);
@@ -18,14 +18,10 @@ test('la web principal ofrece el buscador por Nombre/TMDb/IMDb y conserva tiempo
   assert.equal(doc.querySelector('#server-uptime-label')?.textContent, 'Tiempo en línea del servidor');
   assert.ok(doc.querySelector('script[src="/js/server-status.js"]'));
 
-  // Donaciones: porcentaje y meses estimados.
+  assert.ok(doc.querySelector('.home-topbar a[href="https://ko-fi.com/torrentpro"]'));
   assert.ok(doc.querySelector('#donation-card'));
-  assert.ok(doc.querySelector('#donation-percent'));
-  assert.ok(doc.querySelector('#donation-amount'));
-  assert.ok(doc.querySelector('#donation-months'));
-  assert.ok(doc.querySelector('#donation-bar-fill'));
-  assert.match(doc.querySelector('#donation-card')?.textContent || '', /Alcanza para/);
-
+  assert.ok(doc.querySelector('#donation-card a[href="https://ko-fi.com/torrentpro"]'));
+  assert.doesNotMatch(html, /\bVPS\b/i);
   assert.doesNotMatch(html, /<script\s*>/i);
 });
 

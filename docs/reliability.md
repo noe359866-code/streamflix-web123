@@ -73,14 +73,11 @@ Los filtros y etiquetas de audio emplean la misma detección, excluyen el títul
 - Se corrigió el README y la arquitectura, que describían una SPA de catálogo
   (`public/js/app.js`, `views/`, `router.js`, reproductor de iframes,
   favoritos, servidores personalizados) **que no existe en este árbol**. El
-  frontend real son `index.html` (contador en línea + meta), `donation.html` y
+  frontend real son `index.html` (buscador de torrents + contador en línea + apoyo web), `donation.html` y
   `addon.html` (configurador), con los scripts de `public/js/`.
 - En esa revisión de documentación se registraron 643 pruebas; la cifra quedó
   superada por las ampliaciones posteriores. El resultado verificado más reciente
-  (682 pruebas) está al inicio de este documento.
-- No se ha vuelto a medir el tráfico de [costes.md](costes.md): sus cifras
-  (tráfico, CPU, peticiones por búsqueda) son las de su fecha y siguen marcadas
-  como reproducibles con los fixtures.
+  está al inicio de este documento.
 - `test/docs-accuracy.test.js` impide volver atrás: falla si la documentación
   cita módulos inexistentes, si un enlace relativo se rompe o si el número de
   fuentes o la versión del manifiesto dejan de coincidir con el código.

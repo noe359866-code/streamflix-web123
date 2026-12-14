@@ -6,7 +6,7 @@ import {
   looseSize, parseTorrentsomeListHtml, parseTorrentsomeDetailHtml, queryTorrentsome,
   torrentsomeBases, torrentsomeLanguageTags
 } from '../addon/torrentsome.js';
-import { bt52Bases, parse52BtHtml, query52Bt } from '../addon/bt52.js';
+import { parseBtDirectoryHtml, queryBtDirectory, btDirectoryBases } from '../addon/providers/btdirectory.js';
 import { selectStreams } from '../addon/stream-results.js';
 import { languagesOf } from '../addon/languages.js';
 
@@ -250,25 +250,25 @@ test('Torrentsome: «검색결과 0개» es vacío válido y mantenimiento/esque
 });
 
 function btCard({ hash = H2, category = 'Video', title = 'Striking.Rescue.2024.1080p.WEB-DL.H264.AAC', size = '1.80 GB', extra = '' }) {
-  return `<article class="resource-card">
-    <h3 class="title"><a href="/hash/${hash}"><span class="tag">【${category}】</span>${title}</a></h3>
-    <div class="meta"><span>Added：2026-12-09</span><span>Size：${size}</span><span>Files：1</span></div>
+  return `<article class="item">
+    <h4><span>${category}</span><a href="/en/hash/${hash}.html">${title}</a></h4>
+    <p>Size：${size} Files：1</p>
     ${extra}
   </article>`;
 }
 
-test('52BT: extrae BTIH de /hash/<40hex>, quita etiqueta de categoría y filtra no-vídeo/adulto', () => {
-  const items = parse52BtHtml(`<html><title>52BT</title><body>
+test('BT Directory: extrae BTIH de /en/hash/<40hex>.html, exige categoría Video y filtra no-vídeo/adulto', () => {
+  const items = parseBtDirectoryHtml(`<html><title>BT Directory</title><body>
     ${btCard({ hash: H2 })}
     ${btCard({ hash: H2, title: 'Duplicado mismo hash' })}
     ${btCard({ hash: H3, category: 'Music', title: 'Striking.Rescue.2024.OST.FLAC', size: '300 MB' })}
     ${btCard({ hash: H4, category: 'Software', title: 'Striking.Rescue.Player.2024', size: '80 MB' })}
     ${btCard({ hash: H5, category: 'Video', title: 'JAV Striking.Rescue.2024' })}
     ${btCard({ hash: H6, category: '影视', title: 'Striking.Rescue.2024.中字.720p', size: '2.1GB' })}
-    <article class="resource-card"><a href="/hash/NOESUNHASH">Inválido</a></article>
+    <article class="item"><h4><span>Video</span><a href="/en/hash/NOESUNHASH.html">Inválido</a></h4></article>
   </body></html>`);
   assert.deepEqual(items.map(i => i.hash), [H2, H6]);
-  assert.equal(items[0].source, '52BT');
+  assert.equal(items[0].source, 'BT Directory');
   assert.equal(items[0].name, 'Striking.Rescue.2024.1080p.WEB-DL.H264.AAC');
   assert.equal(items[0].size, Math.round(1.80 * 1024 ** 3));
   assert.equal(items[0].seeders, undefined);
@@ -276,31 +276,24 @@ test('52BT: extrae BTIH de /hash/<40hex>, quita etiqueta de categoría y filtra 
   assert.equal(items[1].languages, '[Sub Chinese]');
 });
 
-test('52BT: usa search-<slug>-1-2-1.html?lang=en, rota espejo ante 500/Internal Server Error y corta en timeout', async () => {
+test('BT Directory: usa /en/search.html?name=<q>, rota espejo ante 500 y corta en timeout', async () => {
   const calls = [];
-  const items = await query52Bt(async raw => {
+  const items = await queryBtDirectory(async raw => {
     const url = new URL(raw);
     calls.push(url);
-    if (url.hostname === '7e1o9rbz.529075.xyz') return new Response('Internal Server Error', { status: 500 });
-    return htmlResponse(`<html><title>52BT</title>${btCard({ hash: H2, title: 'Example S01 1080p' })}</html>`);
-  }, 'series', 'Example S01E02');
+    if (url.hostname === 'www.btmulu.cyou') return new Response('Internal Server Error', { status: 500 });
+    return htmlResponse(`<html><title>BT Directory</title>${btCard({ hash: H2, title: 'Example S01 1080p' })}</html>`);
+  }, 'Example S01E02', false);
   assert.equal(items.length, 1);
   assert.equal(calls.length, 2);
   assert.equal(calls[0].protocol, 'https:');
-  assert.equal(calls[0].pathname, '/search-example-1-2-1.html');
-  assert.equal(calls[0].searchParams.get('lang'), 'en');
-  assert.equal(calls[1].hostname, 'is290ll2.529075.xyz');
+  assert.equal(calls[0].pathname, '/en/search.html');
+  assert.equal(calls[0].searchParams.get('name'), 'Example S01E02');
+  assert.equal(calls[1].hostname, 'www.btmulu.cfd');
 
-  // 200 con «Internal Server Error» o anti-bot tampoco cuenta como vacío válido.
   await assert.rejects(
-    query52Bt(async () => htmlResponse('<html><body><h1>Internal Server Error</h1></body></html>'), 'movie', 'Sintel 2010', {
-      BT52_BASE_URL: 'https://only.529075.xyz', BT52_BASE_URLS: 'https://only.529075.xyz'
-    }),
-    SyntaxError
-  );
-  await assert.rejects(
-    query52Bt(async () => htmlResponse('<html><h1>Maintenance</h1></html>'), 'movie', 'Sintel 2010', {
-      BT52_BASE_URLS: 'https://only.529075.xyz'
+    queryBtDirectory(async () => htmlResponse('<html><h1>Maintenance</h1></html>'), 'Sintel 2010', false, {
+      BTDIRECTORY_BASE_URL: 'https://only.btmulu.example'
     }),
     SyntaxError
   );
@@ -308,29 +301,26 @@ test('52BT: usa search-<slug>-1-2-1.html?lang=en, rota espejo ante 500/Internal 
   let timeoutCalls = 0;
   const controller = new AbortController();
   await assert.rejects(runWithRequestContext({ signal: controller.signal, deadlineAt: Date.now() + 1000 }, () =>
-    query52Bt(async () => {
+    queryBtDirectory(async () => {
       timeoutCalls++;
       const err = new Error('The operation timed out');
       err.name = 'TimeoutError';
       throw err;
-    }, 'movie', 'Sintel 2010', { BT52_BASE_URLS: 'https://one.529075.xyz,https://two.529075.xyz' })
+    }, 'Sintel 2010', false, { BTDIRECTORY_BASE_URL: 'https://one.btmulu.example' })
   ), error => error?.code === 'UPSTREAM_TIMEOUT' && error?.status === 504);
   assert.equal(timeoutCalls, 1);
 });
 
-test('52BT: respeta espejos configurados (máx. 3, solo HTTPS) y reconoce página vacía propia', async () => {
-  assert.deepEqual(bt52Bases({ BT52_BASE_URLS: 'http://inseguro.example, https://uno.example/, https://dos.example' }), [
-    'https://uno.example', 'https://dos.example'
-  ]);
-  assert.deepEqual(bt52Bases({}), ['https://7e1o9rbz.529075.xyz', 'https://is290ll2.529075.xyz']);
+test('BT Directory: respeta espejos HTTPS configurados y reconoce página vacía propia', async () => {
+  assert.deepEqual(btDirectoryBases({ BTDIRECTORY_BASE_URL: 'https://mirror.example/' })[0], 'https://mirror.example');
   const calls = [];
-  const empty = await query52Bt(async raw => {
+  const empty = await queryBtDirectory(async raw => {
     calls.push(String(raw));
-    return htmlResponse('<html lang="en"><title>Search - 52BT</title><div class="resource-list">No results found</div></html>');
-  }, 'movie', 'Sintel 2010', { BT52_BASE_URL: 'https://mirror.example' });
+    return htmlResponse('<html lang="en"><title>Search - BT Directory</title><div class="list">No results found</div></html>');
+  }, 'Sintel 2010', false, { BTDIRECTORY_BASE_URL: 'https://mirror.example' });
   assert.deepEqual(empty, []);
   assert.equal(calls.length, 1);
-  assert.match(calls[0], /^https:\/\/mirror\.example\/search-sintel-2010-1-2-1\.html\?lang=en$/);
+  assert.match(calls[0], /^https:\/\/mirror\.example\/en\/search\.html\?name=Sintel\+2010$/);
 });
 
 test('extremo a extremo: getStreams integra los 3 orígenes, filtra año/episodio y no filtra KORSUB/CHT como doblaje', async t => {
@@ -368,12 +358,12 @@ test('extremo a extremo: getStreams integra los 3 orígenes, filtra año/episodi
     assert.equal(anyAudio.length, 2);
   });
 
-  await t.test('52BT descarta otro año y otra película en selectStreams', async () => {
+  await t.test('BT Directory descarta otro año y otra película en selectStreams', async () => {
     const fetcher = async raw => {
       const url = new URL(raw);
       if (url.hostname === 'v3-cinemeta.strem.io') return Response.json({ meta: { name: 'Striking Rescue', year: 2024, genres: ['Action'] } });
-      if (url.hostname === '7e1o9rbz.529075.xyz') {
-        return htmlResponse(`<html><title>52BT</title>
+      if (url.hostname === 'www.btmulu.cyou') {
+        return htmlResponse(`<html><title>BT Directory</title>
           ${btCard({ hash: H2, title: 'Striking.Rescue.2024.1080p.WEB-DL' })}
           ${btCard({ hash: H3, title: 'Striking.Rescue.2022.1080p.WEB-DL' })}
           ${btCard({ hash: H4, title: 'Cave.Rescue.2024.1080p.WEB-DL' })}
@@ -381,7 +371,7 @@ test('extremo a extremo: getStreams integra los 3 orígenes, filtra año/episodi
       }
       throw new Error(`URL inesperada: ${url}`);
     };
-    const streams = await getStreams('movie', 'tt0000003', fetcher, { providers: ['bt52'], languages: ['unknown'] });
+    const streams = await getStreams('movie', 'tt0000003', fetcher, { providers: ['btdirectory'], languages: ['unknown'] });
     assert.deepEqual(streams.map(s => s.infoHash), [H2]);
   });
 });
