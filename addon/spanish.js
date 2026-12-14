@@ -9,9 +9,6 @@ import {
 import { registerGate } from './provider-gates.js';
 import { withMirrorFailover } from './providers/support.js';
 import { readTorrent, selectVideoFile } from './torrent-file.js';
-import {
-  buscarDonTorrent, descargasParaEpisodio, parseDonTorrentFicha, resolverDescargaProtegida
-} from './dontorrent.js';
 import { queryCineCalidad } from './cinecalidad.js';
 
 const MEJORTORRENT_BASES = [
@@ -29,12 +26,6 @@ const HACKTORRENT_BASES = ['https://hacktorrent.cc'];
 const PELISPANDA_BASES = ['https://pelispanda.org'];
 const ELITETORRENT_BASES = ['https://www.elitetorrent.wf'];
 const PASATEATORRENT_BASES = ['https://pasateatorrent.org'];
-// DonTorrent cambia de dominio casi cada semana; DONTTORRENT_BASE_URL lo sobreescribe.
-const DONTTORRENT_BASES = [
-  'https://dontorrent.bargains',
-  'https://dontorrent.meme',
-  'https://dontorrent.gs'
-];
 const ACORTALINK_SECRET = Buffer.from('fee631d2cffda38a78b96ee6d2dfb43a', 'utf8');
 const PASATEATORRENT_LEGACY_HOSTS = new Set(['dl.grantorrent.wf', 'files.pasateatorrent.org', 'grantorrent.mov']);
 const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -42,7 +33,6 @@ const COOLDOWN_MS = 10 * 60_000;
 const MAX_SEARCH_QUERIES = 3;
 const MAX_DETAILS_PER_SITE = 4;
 const MAX_TORRENTS_PER_SITE = 4;
-const MAX_FICHA_PROBES = 3;
 
 const SPANISH_COUNTRIES = new Set([
   'ES', 'MX', 'AR', 'CO', 'CL', 'PE', 'VE', 'UY', 'BO', 'PY', 'EC',
@@ -95,7 +85,7 @@ function createObjectCache({ maxEntries }) {
   };
 }
 
-export const SPANISH_PROVIDERS = ['mejortorrent', 'dontorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent', 'cinecalidad'];
+export const SPANISH_PROVIDERS = ['mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent', 'cinecalidad'];
 
 const akaCache = createObjectCache({ maxEntries: 500 });
 const akaByFetcher = new WeakMap();
@@ -921,97 +911,6 @@ function pasateaQueries(acceptedTitles) {
   return queries.slice(0, MAX_SEARCH_QUERIES + 1);
 }
 
-// DonTorrent: buscador por POST + fichas con descarga protegida (reto SHA-256) o .torrent directo.
-async function queryDonTorrent({ fetcher, live, configured, cooldowns, type, season, episode, meta, acceptedTitles }) {
-  return withSiteFallback(fetcher, configured, DONTTORRENT_BASES, cooldowns, live, async base => {
-    const candidates = [];
-    const seenUrls = new Set();
-    // Las sondas de título original son secuenciales: sin techo, una búsqueda con decenas de
-    // filas homónimas consumía todo el presupuesto antes de llegar a los demás proveedores.
-    let fichaProbes = 0;
-    for (const title of acceptedTitles) {
-      const cleaned = String(title).replace(/['’ʼ`´]/g, '').replace(/[^\u0020-\u00FF]+/g, ' ').replace(/\s+/g, ' ').trim();
-      if (cleaned.length < 2) continue;
-      // Un fallo puntual de la búsqueda no debe poner el dominio en cuarentena: solo
-      // se propaga si no queda ningún título por probar (así withSiteFallback rota de dominio).
-      let rows;
-      try {
-        rows = await buscarDonTorrent(fetcher, base, cleaned);
-      } catch (error) {
-        if (title === acceptedTitles.at(-1)) throw error;
-        continue;
-      }
-      for (const row of rows) {
-        if (row.category !== type || seenUrls.has(row.url)) continue;
-        // El título de la fila está en español ("La edad dorada"), pero Cinemeta suele dar el inglés
-        // ("The Gilded Age"): si la fila no casa, se comprueba contra la ficha, que publica el
-        // título original en la cabecera. Sin esto se descartaba el resultado antes de leerla.
-        if (!candidateMatches(type === 'series' ? baseSeriesTitle(row.title) : stripEditionTags(row.title), acceptedTitles)) {
-          if (fichaProbes >= MAX_FICHA_PROBES) continue;
-          fichaProbes += 1;
-          try {
-            const html = await text(fetcher, row.url, 'text/html, */*;q=0.8', 5000, { 'User-Agent': BROWSER_UA, Referer: `${base}/` });
-            if (isAntiBot(html)) continue;
-            const ficha = parseDonTorrentFicha(html, row.url);
-            const titleOk = ficha.originalTitle && acceptedTitles.some(t => normalize(t) === normalize(ficha.originalTitle));
-            if (!titleOk) continue;
-            row.originalTitle = ficha.originalTitle;
-            row.ficha = ficha;
-          } catch { continue; }
-        }
-        if (type === 'series') {
-          const rowSeason = seasonOfRow(row.title);
-          if (rowSeason !== null && rowSeason !== season) continue;
-        }
-        seenUrls.add(row.url);
-        candidates.push(row);
-      }
-      if (candidates.length) break;
-    }
-    if (!candidates.length) return [];
-
-    candidates.sort((a, b) => qualityRank(`${b.title} ${b.quality || ''}`) - qualityRank(`${a.title} ${a.quality || ''}`));
-    const picked = candidates.slice(0, MAX_DETAILS_PER_SITE);
-    const detalles = await collectResults(picked.map(async row => {
-      let ficha = row.ficha;
-      if (!ficha) {
-        const html = await text(fetcher, row.url, 'text/html, */*;q=0.8', 5000, { 'User-Agent': BROWSER_UA, Referer: `${base}/` });
-        if (isAntiBot(html)) throw new SyntaxError('Desafío de acceso');
-        ficha = parseDonTorrentFicha(html, row.url);
-      }
-      return descargasParaEpisodio(ficha, { type, season, episode })
-        .slice(0, 2)
-        .map(download => ({ row, ficha, download }));
-    }));
-    const trabajos = detalles.flat().slice(0, MAX_TORRENTS_PER_SITE);
-    const torrents = await collectResults(trabajos.map(async ({ row, ficha, download }) => {
-      let torrentUrl = download.torrentUrl;
-      if (!torrentUrl && download.contentId) {
-        torrentUrl = await resolverDescargaProtegida(fetcher, new URL(row.url).origin, row.url, download, { timeoutMs: 5000 });
-      }
-      if (!torrentUrl) return null;
-      const torrent = await loadTorrent(fetcher, torrentUrl, live);
-      if (!torrent) return null;
-      const selection = selectVideoFile(torrent, { type, season, episode });
-      if (!selection) return null;
-      return buildItem({
-        providerName: 'DonTorrent', providerKey: 'dontorrent',
-        row: { ...row, quality: ficha.quality || row.quality },
-        detail: { year: ficha.year, quality: ficha.quality, originalTitle: ficha.originalTitle, languageHint: '', downloads: [] },
-        torrent, selection, type, season, episode, meta, acceptedTitles
-      });
-    }));
-    const seenHashes = new Set();
-    return torrents.filter(item => {
-      if (!item) return false;
-      const key = `${item.hash}:${item.fileIdx ?? ''}`;
-      if (seenHashes.has(key)) return false;
-      seenHashes.add(key);
-      return true;
-    });
-  });
-}
-
 async function queryPasateaTorrent({ fetcher, live, configured, cooldowns, type, season, episode, meta, acceptedTitles }) {
   return withSiteFallback(fetcher, configured, PASATEATORRENT_BASES, cooldowns, live, async base => {
     const endpoint = type === 'series' ? 'series' : 'pages';
@@ -1142,7 +1041,7 @@ function buildItem({ providerName, providerKey, row, detail, torrent, selection,
   const inferredHd = row.subcat === 'peliculas-hd' || row.subcat === 'peliculas-3-d' ? '1080p' : '';
   const q = qualityLabel(`${row.title} ${detail.quality || ''}`, row.quality || '') || inferredHd;
   const lang = spanishLanguageTag(`${row.title} ${detail.languageHint || ''}`, '', `${torrent.name} ${selection.fileName}`,
-    { assumeCastellano: providerKey !== 'dontorrent' });
+    { assumeCastellano: true });
   const epPart = type === 'series' ? `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}` : String(detail.year || tYear || meta.year || '').trim();
   const name = [cleanRow, epPart, q, lang].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
   return {
@@ -1228,7 +1127,6 @@ const hackCooldown = new Map();
 const pelispandaCooldown = new Map();
 const eliteCooldown = new Map();
 const pasateaCooldown = new Map();
-const donTorrentCooldown = new Map();
 const cineCalidadCooldown = new Map();
 
 export async function querySpanishDirect(fetcher, { type, imdb, meta, season, episode, providers = SPANISH_PROVIDERS, env = process.env }) {
@@ -1248,13 +1146,6 @@ export async function querySpanishDirect(fetcher, { type, imdb, meta, season, ep
       parseSearch: parseMejorTorrentSearch,
       parseDetail: parseMejorTorrentDetail,
       searchUrl: (base, q) => urlWith(`${base}/busqueda/page/1/`, { q })
-    }));
-  }
-  if (providers.includes('dontorrent')) {
-    jobs.push(queryDonTorrent({
-      ...context,
-      configured: env.DONTORRENT_BASE_URL?.trim(),
-      cooldowns: donTorrentCooldown
     }));
   }
   if (providers.includes('divxtotal')) {

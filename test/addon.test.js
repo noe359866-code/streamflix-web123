@@ -4,14 +4,16 @@ import { getStreams, manifest, matches, createRequestGate, parseYouplexTorrents,
 const hash = '0123456789abcdef0123456789abcdef01234567';
 const allPublicProviders = [
   'knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid', 'bitsearch', 'archive', 'loc', 'nasa', 'europeana', 'yggmy',
-  'eztv', 'therarbg', '1337x', 'bt4g', 'btdig', 'torrentdownload', 'torrentdownloads', 'limetorrents',
+  'eztv', 'therarbg', 'bt4g', 'torrentdownload', 'torrentdownloads', 'limetorrents',
   'yourbittorrent', 'torrentfunk', 'torrentela', 'rutor',
   'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip', 'acgnx', 'dmhy', 'animegarden', 'tsukihime', 'youplex',
-  'frozenlayer', 'torrentby', 'torrent9', 'uindex', 'torrentsome', 'bt52', 'rutrackerru', 'torlock', 'rargb', 'showrss', 'trove',
+  'frozenlayer', 'torrent9', 'uindex', 'torrentsome', 'torlock', 'rargb', 'showrss', 'trove',
   'kickass', 'btsow', 'torrentkitty', 'mikan',
-  'torrentgalaxy', 'extratorrent', 'hdrtorrent', 'tamilmv', 'torrenttip',
-  'bangumimoe', 'anilibria', 'anibt', 'shanaproject',
-  'mejortorrent', 'dontorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent', 'cinecalidad'
+  'torrentgalaxy', 'extratorrent', 'hdrtorrent', 'torrenttip',
+  'bangumimoe', 'anilibria', 'anibt', 'shanaproject', 'seadex',
+  'zamundalife', 'filemood', 'sktorrent', 'btdirectory',
+  'bigfangroup', 'comando', 'bt1lou', 'nnmclub',
+  'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent', 'cinecalidad'
 ];
 const allLanguages = [
   'latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano',
@@ -21,12 +23,12 @@ const allLanguages = [
   'unknown'
 ];
 const response = data => ({ ok: true, json: async () => data });
-test('el manifiesto lleva la identidad Magnetar (ID propio y versión 0.0.1)', () => {
+test('el manifiesto lleva la identidad Magnetar (ID propio y versión 0.0.2)', () => {
   // El ID es la identidad del addon en Stremio: un cambio de nombre de marca
   // sin ID nuevo dejaría a los clientes con la identidad antigua.
   assert.equal(manifest.id, 'app.magnetar.stremio');
   assert.equal(manifest.name, 'Magnetar');
-  assert.match(manifest.version, /^0\.0\.1$/);
+  assert.match(manifest.version, /^0\.0\.2$/);
 });
 
 test('manifiesto base declara streams y las listas públicas de Cinemeta', () => {

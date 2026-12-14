@@ -12,7 +12,9 @@ proxy, límites) está en [deploy.md](deploy.md).
 Beamup **no tiene API ni token propio**: autoriza por SSH y comprueba quién eres
 leyendo `https://github.com/<tu-usuario>.keys`. Por eso el workflow:
 
-1. Genera un par de claves ed25519 **solo para ese job**
+1. Valida en local (`node scripts/beamup-check.js --offline`), pasa `npm test`
+   y `http-smoke.js`, limpia claves `beamup-ci` huérfanas de más de 24 h y
+   genera un par de claves ed25519 **solo para ese job**
    (`scripts/beamup-deploy.js register`).
 2. Registra la clave pública en tu cuenta de GitHub (`POST /user/keys`).
 2b. **Pide a Beamup que la autorice** (`scripts/beamup-sync-keys.js`). Este paso

@@ -73,19 +73,26 @@ const sshOptions = [
   '-o', 'BatchMode=yes',
   '-o', 'StrictHostKeyChecking=accept-new',
   '-o', 'IdentitiesOnly=yes',
-  '-o', 'ConnectTimeout=20'
+  '-o', 'ConnectTimeout=20',
+  '-o', 'ServerAliveInterval=10',
+  '-o', 'ServerAliveCountMax=2'
 ];
 
 const run = args => execFileSync('ssh', [...sshOptions, `dokku@${HOST}`, ...args], {
   encoding: 'utf8',
-  stdio: ['ignore', 'pipe', 'pipe']
+  stdio: ['ignore', 'pipe', 'pipe'],
+  timeout: 45_000
 });
 
 try {
   // 1. Comprobar quién soy para la clave de control (diagnóstico legible).
   let banner = '';
   try {
-    banner = execFileSync('ssh', [...sshOptions, `dokku@${HOST}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    banner = execFileSync('ssh', [...sshOptions, `dokku@${HOST}`], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 30_000
+    });
   } catch (error) {
     banner = `${error.stdout || ''}${error.stderr || ''}`;
   }

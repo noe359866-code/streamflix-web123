@@ -4,121 +4,109 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b0a0a">
-  <meta name="description" content="Consulta el progreso estimado de la meta para comprar un VPS y apoyar Magnetar.">
-  <title>Apoya el proyecto — Magnetar</title>
-  <!-- Metadatos sociales: si cambias de dominio, actualiza estas URLs (og:url y og:image). -->
+  <meta name="description" content="Apoya Magnetar de forma opcional en Ko-fi y únete a la comunidad en Discord.">
+  <meta name="referrer" content="no-referrer">
+  <title>Apoyar Magnetar</title>
   <meta name="robots" content="index,follow" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Magnetar" />
   <meta property="og:locale" content="es_ES" />
-  <meta property="og:title" content="Apoya el proyecto — Magnetar" />
-  <meta property="og:description" content="Progreso estimado de la meta para comprar un VPS y apoyar Magnetar." />
+  <meta property="og:title" content="Apoyar Magnetar" />
+  <meta property="og:description" content="Apoyo opcional en Ko-fi y comunidad oficial de Magnetar en Discord." />
   <meta property="og:url" content="https://7e2a912be9c9-magnetar.baby-beamup.club/donation" />
   <meta property="og:image" content="https://7e2a912be9c9-magnetar.baby-beamup.club/images/magnetar-og.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Apoya el proyecto — Magnetar" />
-  <meta name="twitter:description" content="Progreso estimado de la meta para comprar un VPS y apoyar Magnetar." />
+  <meta name="twitter:title" content="Apoyar Magnetar" />
+  <meta name="twitter:description" content="Apoyo opcional en Ko-fi y comunidad oficial de Magnetar en Discord." />
   <meta name="twitter:image" content="https://7e2a912be9c9-magnetar.baby-beamup.club/images/magnetar-og.png" />
   <link rel="icon" type="image/png" href="/images/magnetar-favicon.png">
   <link rel="apple-touch-icon" href="/images/magnetar-apple-touch-icon.png">
   <link rel="stylesheet" href="/css/donation.css">
   <link rel="stylesheet" href="/css/background-music.css">
-  <script defer src="/js/donation.js"></script>
-  <script defer src="/js/background-music.js"></script>
 </head>
 <body>
   <header class="header">
     <div class="header-inner">
-      <a class="brand" href="/" aria-label="Magnetar, volver al inicio"><span class="brand-icon" aria-hidden="true">▶</span> Magnetar</a>
-      <a class="back" href="/">← <span>Volver al inicio</span></a>
+      <a class="brand" href="/" aria-label="Magnetar">
+        <span class="brand-icon" aria-hidden="true">✦</span>
+        <span>MAGNETAR</span>
+      </a>
+      <a class="back" href="/configure">← Volver al configurador</a>
     </div>
   </header>
+
   <main class="page">
-    <div class="intro">
-      <span class="eyebrow"><span class="sparkle">✦</span> UNA COMUNIDAD, UN PROYECTO</span>
-      <h1>Juntos mantenemos<br><em>la historia en marcha.</em></h1>
-      <p>Tu apoyo nos ayuda a comprar un VPS y seguir mejorando el proyecto. Cada aporte cuenta, y donar siempre es opcional.</p>
-    </div>
+    <section class="intro" aria-labelledby="donation-title">
+      <p class="eyebrow"><span class="sparkle" aria-hidden="true">✦</span>PROYECTO ABIERTO Y COMUNITARIO</p>
+      <h1 id="donation-title">Apoya el proyecto<br><em>si te resulta útil</em></h1>
+      <p>Magnetar es gratuito, sin anuncios ni cuentas obligatorias. Si quieres apoyar su desarrollo continuo, puedes invitarnos un café en Ko-fi de forma totalmente opcional.</p>
+    </section>
 
     <div class="layout">
       <section class="card goal" aria-labelledby="goal-title">
         <div class="card-heading">
-          <div><span class="overline">NUESTRA META</span><h2 id="goal-title">Un hogar para Magnetar</h2></div>
-          <span class="goal-icon" aria-hidden="true">♡</span>
+          <div>
+            <p class="overline">APOYO EN LA WEB</p>
+            <h2 id="goal-title">Invítanos un café en Ko-fi</h2>
+          </div>
+          <span class="goal-icon" aria-hidden="true">☕</span>
         </div>
-        <p class="card-description">Una meta de 50 USD para comprar el servidor y futuras mejoras. Abajo explicamos, con cifras medidas en este proyecto, cuánto dura ese dinero y qué no incluye.</p>
-        <div class="progress-summary">
-          <div><span class="metric-label">RECAUDADO ESTIMADO</span><div class="amount" data-amount>—</div></div>
-          <div class="percent-wrap"><span data-percent>—</span><small>completado</small></div>
-        </div>
-        <progress data-progress max="5000" value="0" aria-label="Progreso estimado de la meta" hidden></progress>
-        <div class="progress-meta"><span data-progress-status role="status">Consultando el progreso…</span><span>Meta: $50.00 USD</span></div>
+        <p class="card-description">Los aportes voluntarios ayudan a sostener el mantenimiento técnico del código, la revisión periódica de indexadores directos y la experiencia web sin publicidad.</p>
+
         <div class="stats">
-          <div><span>Meta</span><strong>$50.00</strong></div>
-          <div><span>Por alcanzar</span><strong data-remaining>—</strong></div>
-          <div><span>Actualización</span><strong>Automática</strong></div>
+          <div><span>Modalidad</span><strong>100 % voluntaria</strong></div>
+          <div><span>Publicidad</span><strong>Ninguna</strong></div>
+          <div><span>Acceso</span><strong>Igual para todos</strong></div>
         </div>
-        <a class="primary-button" href="https://ko-fi.com/torrentpro" target="_blank" rel="noopener noreferrer">Apoyar en Ko-fi <span aria-hidden="true">↗</span></a>
-        <p class="fine-print">Los pagos se realizan en Ko-fi. Agradecemos tu apoyo de cualquier forma.</p>
+
+        <a class="primary-button" href="https://ko-fi.com/torrentpro" target="_blank" rel="noopener noreferrer">☕ Apoyar en Ko-fi <span aria-hidden="true">↗</span></a>
+        <p class="fine-print">Ko-fi se muestra únicamente aquí en la web; dentro del addon el sello enlaza directamente con nuestra comunidad en Discord.</p>
       </section>
 
-      <aside class="side">
+      <div class="side">
         <section class="card community" aria-labelledby="community-title">
-          <div class="small-icon" aria-hidden="true">✧</div>
-          <span class="overline">LA COMUNIDAD</span>
-          <h2 id="community-title">Cada aporte<br>hace la diferencia.</h2>
-          <p>Gracias a quienes ayudan a que este espacio siga creciendo. No importa el tamaño del aporte: estar aquí también cuenta.</p>
+          <span class="small-icon" aria-hidden="true">💬</span>
+          <h2 id="community-title">Comunidad en Discord</h2>
+          <p>Comparte sugerencias, avisa si algún indexador cambia de dominio o conversa con otros usuarios en nuestro servidor oficial de Discord.</p>
           <div class="divider"></div>
-          <div class="leader-heading"><h3>Top donadores</h3><span>COMUNIDAD</span></div>
-          <div class="empty-rank"><span aria-hidden="true">♡</span><p>El ranking todavía no está disponible.</p><small>Por privacidad, actualmente no guardamos nombres ni importes individuales de donantes.</small></div>
+          <a class="primary-button" href="https://discord.gg/t9CV2jXRVN" target="_blank" rel="noopener noreferrer">Unirse a Discord <span aria-hidden="true">↗</span></a>
         </section>
-        <section class="note"><span aria-hidden="true">ⓘ</span><p><strong>Transparencia ante todo</strong><br>El progreso es una estimación de pagos recibidos desde la activación, no el saldo oficial de Ko-fi. Puede diferir por reembolsos, pagos no recibidos o ajustes.</p></section>
-      </aside>
-    </div>
-    <section class="transparency" aria-labelledby="costes-title">
-      <span class="overline">SIN HUMO</span>
-      <h2 id="costes-title">Qué cuestan 50 USD y cuánto duran</h2>
-      <p class="transparency-intro">Cada vez que pides una película o un episodio desde Stremio, el servidor consulta decenas de fuentes públicas, descarga sus fichas y te devuelve los enlaces. Eso tiene un coste real. Estas son las cifras que hemos medido en este proyecto, no una estimación de folleto.</p>
 
-      <div class="facts">
-        <div class="fact"><span class="fact-label">UNA BÚSQUEDA EN FRÍO</span><strong>~60 peticiones</strong><small>a las fuentes activas (hasta 50 por defecto); unos 170 KB de descarga de media (película ~506 KB, episodio ~166 KB)</small></div>
-        <div class="fact"><span class="fact-label">CPU POR BÚSQUEDA</span><strong>~50 ms</strong><small>tiempo de proceso medido; el vídeo no pasa por el servidor</small></div>
-        <div class="fact"><span class="fact-label">VPS DE 5 USD/MES</span><strong>~10 meses</strong><small>50 USD duran unos 10 meses; 12 si el servidor cuesta hasta 4,16 USD/mes</small></div>
-        <div class="fact"><span class="fact-label">PLANES GRATUITOS</span><strong>0 USD</strong><small>no gastan la meta: se agota la cuota del host, no el dinero</small></div>
+        <section class="note"><span aria-hidden="true">ⓘ</span><p><strong>Sin ventajas de pago</strong><br>Magnetar ofrece exactamente las mismas funciones a todas las personas, donen o no.</p></section>
       </div>
+    </div>
+
+    <section class="transparency" aria-labelledby="transparency-title">
+      <p class="overline">TRANSPARENCIA</p>
+      <h2 id="transparency-title">Principios claros y sin letra pequeña</h2>
+      <p class="transparency-intro">Magnetar es un proyecto técnico independiente: consulta únicamente indexadores públicos directos y archivos abiertos, nunca anida otros addons de Stremio dentro del nuestro y no comercializa acceso ni contenido.</p>
 
       <div class="two-col">
         <div>
-          <h3>Qué financiamos</h3>
+          <h3>Qué sí es este apoyo</h3>
           <ul>
-            <li>El servidor (VPS de ~5 USD/mes o un plan gratuito).</li>
-            <li>El dominio y, si hace falta, el almacén del contador.</li>
-            <li>Tiempo para mantener las fuentes y arreglar extracciones.</li>
-          </ul>
-          <h3>Qué no financiamos</h3>
-          <ul>
-            <li><strong>No pagamos contenido ni licencias.</strong> No compramos películas ni pagamos plataformas.</li>
-            <li><strong>No hay sueldos.</strong> Nadie cobra por esto.</li>
-            <li><strong>No hay anuncios</strong> ni venta de datos.</li>
+            <li>Un gesto voluntario de agradecimiento por el trabajo abierto en el código y las pruebas.</li>
+            <li>Visible exclusivamente en la web, sin avisos intrusivos ni muros de pago.</li>
+            <li>Compatible con un uso completamente anónimo y sin registro.</li>
           </ul>
         </div>
         <div>
-          <h3>Lo que no podemos prometer</h3>
+          <h3>Qué no compran ni prometen las donaciones</h3>
           <ul>
-            <li><strong>Disponibilidad.</strong> Un plan gratuito puede dormirse o caerse, y sus condiciones pueden cambiar.</li>
-            <li><strong>Que 50 USD duren un año.</strong> Un VPS de 5 USD/mes son 60 USD/año: la meta de 50 USD rinde unos 10 meses a ese precio, y 12 meses solo si el servidor cuesta hasta ~4,16 USD/mes.</li>
-            <li><strong>Legalidad en todos los países.</strong> Consultamos sitios de terceros; cada uno tiene sus términos. Eres responsable de lo que descargas y compartes.</li>
-            <li><strong>Que un host lo tolere.</strong> Beamup puede limitar o suspender el servicio según sus condiciones de uso.</li>
+            <li><strong>Ningún contenido, licencia ni catálogo.</strong> Magnetar no aloja vídeo ni paga por derechos.</li>
+            <li><strong>Ningún trato preferente ni «plan pro».</strong> No existen cuentas prioritarias ni funciones bloqueadas.</li>
+            <li><strong>Ningún sueldo ni reparto comercial.</strong> Tampoco hay anuncios, rastreo comercial ni venta de datos.</li>
           </ul>
         </div>
       </div>
-
-      <p class="fine-print transparency-note">Si el dinero no llega, el servicio sigue funcionando como pueda en planes gratuitos, con sus límites de peticiones y sus caídas. No prometemos más de lo que podemos cumplir. Puedes ver el detalle técnico y cómo repetir las mediciones en <a href="https://github.com/noe359866-code/streamflix-web123/blob/main/docs/costes.md" target="_blank" rel="noopener noreferrer">docs/costes.md</a>.</p>
     </section>
-    <p class="closing">Gracias por ser parte de esta historia. <span>♥</span></p>
+
+    <p class="closing"><span aria-hidden="true">♡</span> Gracias por formar parte de la comunidad de Magnetar</p>
   </main>
-  <footer>MAGNETAR <span>·</span> HECHO PARA LA COMUNIDAD</footer>
+
+  <footer>PROYECTO INDEPENDIENTE <span>·</span> CÓDIGO ABIERTO <span>·</span> APOYO OPCIONAL</footer>
+  <script defer src="/js/background-music.js"></script>
 </body>
 </html>

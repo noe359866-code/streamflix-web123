@@ -46,7 +46,7 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
 
     // Ningún proveedor se muestra ni se puede elegir; el enlace es válido desde el primer render.
     assert.equal(document.querySelectorAll('[name="providers"], [name="direct"], [name="formats"]').length, 0);
-    assert.doesNotMatch(html, /knaben|black hole|torrents-csv|apibay|yts|solidtorrents|eztv|therarbg|1337x|torrentgalaxy|extratorrent|hdrtorrent|hdrtorrents|tamilmv|1tamilmv|torrenttip|bangumimoe|bangumi\.moe|anilibria|aniliberty|anibt|shanaproject|bt4g|btdig|trovesearch|trove|kickass|btsow|torrentkitty|mikan|torrentdownload|limetorrents|yourbittorrent|torrentfunk|torrentela|rutor|nyaa|nekobt|animetosho|subsplease|tokyotosho|anirena|acgrip|acgnx|animegarden|tsukihime|youplex|frozenlayer|torrentby|torrent9|uindex|rutrackerru|torlock|rargb|torznab|mejortorrent|divxtotal|elitetorrent|hacktorrent|pelispanda|pasateatorrent|cinecalidad/i);
+    assert.doesNotMatch(html, /knaben|black hole|torrents-csv|apibay|yts|solidtorrents|eztv|therarbg|1337x|torrentgalaxy|extratorrent|hdrtorrent|hdrtorrents|tamilmv|1tamilmv|torrenttip|bangumimoe|bangumi\.moe|anilibria|aniliberty|anibt|shanaproject|seadex|seadex\.moe|releases\.moe|torrentsdb|zamundalife|zamunda\.life|filemood|sktorrent|btdirectory|btmulu|bigfangroup|freebfg|comando1|bt1lou|1lou\.me|nnmclub|bt4g|btdig|trovesearch|trove|kickass|btsow|torrentkitty|mikan|torrentdownload|limetorrents|yourbittorrent|torrentfunk|torrentela|rutor|nyaa|nekobt|animetosho|subsplease|tokyotosho|anirena|acgrip|acgnx|animegarden|tsukihime|youplex|frozenlayer|torrentby|torrent9|uindex|rutrackerru|torlock|rargb|torznab|mejortorrent|divxtotal|elitetorrent|hacktorrent|pelispanda|pasateatorrent|cinecalidad/i);
     assert.doesNotMatch(html, /name="formats"|Formatos de vídeo directo|\bHLS\b/i);
     assert.equal(document.querySelector('#copy').disabled, false);
     assert.equal(document.querySelector('#region').value, 'NI');
@@ -70,14 +70,15 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
       assert.ok([...document.querySelector('#language-preset').options].some(option => option.value === language), `falta el filtro rápido ${language}`);
     }
 
-    // Sin tocar proveedores, la instalación por defecto consulta todas las fuentes públicas, de anime, españolas y Torznab.
+    // Sin tocar proveedores, la instalación por defecto consulta todas las fuentes públicas directas, de anime, españolas y Torznab.
     let res = await fetch(initialUrl.replace('/manifest.json', '/stream/movie/tt123.json'));
     let data = await res.json();
     assert.deepEqual(data.streams[0], {
       name: 'Magnetar',
-      title: '☕ Apóyanos en Ko-fi',
-      externalUrl: 'https://ko-fi.com/torrentpro'
+      title: '💬 Únete a nuestro Discord\nhttps://discord.gg/t9CV2jXRVN',
+      externalUrl: 'https://discord.gg/t9CV2jXRVN'
     });
+    assert.doesNotMatch(JSON.stringify(data.streams), /ko-fi\.com|\bVPS\b/i);
     const hashes = new Set(data.streams.filter(s => s.infoHash).map(s => s.infoHash));
     for (const expected of [
       'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', // Knaben
@@ -89,9 +90,7 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
       'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', // nekoBT
       '1111111111111111111111111111111111111111', // YTS
       '2222222222222222222222222222222222222222', // SolidTorrents
-      '1313131313131313131313131313131313131313', // 1337x
       '3333333333333333333333333333333333333333', // BT4G
-      '1414141414141414141414141414141414141414', // BTDig
       '4444444444444444444444444444444444444444', // TorrentDownload
       '5555555555555555555555555555555555555555', // TorrentDownloads
       '6666666666666666666666666666666666666666', // LimeTorrents
@@ -110,7 +109,11 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
       'd1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1', // TorrentGalaxy RSS
       'e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1', // ExtraTorrent HTML
       'e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2', // CineCalidad WP REST + protect
-      'e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3' // HDRTorrent PT-BR Dual
+      'e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3', // HDRTorrent PT-BR Dual
+      'e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5', // Zamunda.life JSON
+      'e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6', // FileMood HTML
+      'e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7', // SkTorrent HTML
+      'e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8'  // BT Directory HTML
     ]) assert.ok(hashes.has(expected), `falta el stream ${expected}`);
     assert.ok(data.streams.every(s => !JSON.stringify(s).includes('server-secret')));
 

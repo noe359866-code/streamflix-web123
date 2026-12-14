@@ -1,6 +1,6 @@
 {
   "name": "magnetar",
-  "description": "Addon de Stremio (Node, sin build): torrents, catálogos TMDb y configurador web.",
+  "description": "Addon de Stremio (Node, sin build): 70 fuentes torrent y archivo abierto, catálogos Cinemeta/Nuvio y configurador web.",
   "repository": "https://github.com/noe359866-code/streamflix-web123",
   "logo": "https://raw.githubusercontent.com/noe359866-code/streamflix-web123/main/public/images/magnetar-icon.png",
   "keywords": ["stremio", "addon", "node"],
@@ -21,16 +21,16 @@
       "description": "Opcional. Habilita la pestaña de plataformas de streaming.",
       "required": false
     },
-    "KOFI_VERIFICATION_TOKEN": {
-      "description": "Opcional. Token de verificación del webhook de Ko-fi.",
-      "required": false
-    },
-    "KOFI_GOAL_ENABLED": {
-      "description": "Opcional. Pon 1 para publicar el progreso de donaciones.",
-      "required": false
-    },
     "PUBLIC_ORIGIN": {
       "description": "Opcional. Origen público fijo (https://addon.example) si el proxy no expone el dominio en Host/X-Forwarded-Host.",
+      "required": false
+    },
+    "TRUSTED_PROXY_CIDRS": {
+      "description": "Opcional. CIDRs de proxies inversos de confianza (en Beamup las redes privadas de Swarm se aceptan automáticamente).",
+      "required": false
+    },
+    "RESPONSE_CACHE_MAX_BYTES": {
+      "description": "Opcional. Límite en bytes de la caché en memoria de respuestas de stream (defecto 8388608 = 8 MiB).",
       "required": false
     },
     "REQUEST_BUDGET_MS": {

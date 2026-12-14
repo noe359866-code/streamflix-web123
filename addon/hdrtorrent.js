@@ -3,13 +3,18 @@ import {
   ADULT_RELEASE_TITLE, PUBLIC_TRACKERS, decodeXml, hashOf, htmlHref, htmlText,
   magnetUri, matches, normalize, parseSize, sanitizeTrackers, text, urlWith
 } from './common.js';
-import { endpoints, httpsMirrorUrls, isAntiBotChallenge, magnetTrackerList } from './providers/support.js';
+import {
+  endpoints, httpsMirrorUrls, isAntiBotChallenge, magnetTrackerList, withMirrorFailover
+} from './providers/support.js';
 
 const EMPTY_SEARCH_MARKER = /media-card|nenhum resultado|nada (?:foi )?encontrado|index\.php\?busca=/i;
+const DETAIL_PATH_RE = /^\/(?!(?:category|tag|page|wp-content|wp-json|wp-admin|feed|author|sobre|contato|dmca|genero|series|filmes|lancamentos|dublados|legendados)(?:\/|$))[a-z0-9][a-z0-9-]*(?:-(?:torrent(?:-[a-z0-9-]+)?-download|baixar-torrent|dublad[oa]?|dual|legendad[oa]?|1080p|720p|2160p|4k|bluray|web-dl|hdrip)|-(?:19|20)\d{2}-)[a-z0-9-]*\/?$/i;
 const MAX_DETAILS = 4;
+const hdrTorrentCooldowns = new Map();
 
 export function hdrTorrentBases(env = process.env) {
-  return httpsMirrorUrls(env.HDRTORRENT_BASE_URL?.trim(), [endpoints.hdrtorrent]);
+  const defaults = Array.isArray(endpoints.hdrtorrent) ? endpoints.hdrtorrent : [endpoints.hdrtorrent];
+  return httpsMirrorUrls(env.HDRTORRENT_BASE_URL?.trim(), defaults);
 }
 
 function cleanPortugueseCardTitle(raw) {
@@ -24,7 +29,7 @@ function stripLeadingArticle(normTitle) {
   return String(normTitle || '').replace(/^(?:the|a|an|o|os|as|um|uma|el|la|los|las)\s+/i, '').trim();
 }
 
-export function parseHdrTorrentSearchHtml(html, base = endpoints.hdrtorrent) {
+export function parseHdrTorrentSearchHtml(html, base = Array.isArray(endpoints.hdrtorrent) ? endpoints.hdrtorrent[0] : endpoints.hdrtorrent) {
   if (isAntiBotChallenge(html)) throw new SyntaxError('Desafío anti-bot en HDRTorrent');
   const raw = String(html || '');
   const origin = new URL(base).origin;
@@ -37,7 +42,7 @@ export function parseHdrTorrentSearchHtml(html, base = endpoints.hdrtorrent) {
     if (!href) continue;
     let url;
     try { url = new URL(href, origin); } catch { continue; }
-    if (url.origin !== origin || !/-torrent-download\/?$/i.test(url.pathname) || seen.has(url.href)) continue;
+    if (url.origin !== origin || !DETAIL_PATH_RE.test(url.pathname) || seen.has(url.href)) continue;
     const rawTitle = htmlText(match[2]) || decodeXml(attrs.match(/\btitle\s*=\s*["']([^"']+)["']/i)?.[1] || '');
     if (!rawTitle || ADULT_RELEASE_TITLE.test(rawTitle)) continue;
     seen.add(url.href);
@@ -159,44 +164,47 @@ export function parseHdrTorrentDetailHtml(html, { imdb = '', fallbackSeason = 0 
   return items;
 }
 
-export async function queryHdrTorrent(fetcher, type, imdb, meta, season, episode, query, env = process.env) {
+export async function queryHdrTorrent(fetcher, type, imdb, meta, season, episode, query, trackHealth = false, env = process.env) {
   const search = String(query || meta?.name || '').trim();
   if (!search) return [];
-  const [base] = hdrTorrentBases(env);
-  if (!base) return [];
-  const html = await text(fetcher, urlWith(`${base}/index.php`, { busca: search }), 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8');
-  checkCancellation();
-  const rows = parseHdrTorrentSearchHtml(html, base).filter(row => {
-    if (type === 'movie' && row.isSeries) return false;
-    if (type === 'series' && row.season && season && row.season !== season) return false;
-    if (type === 'movie' && meta?.year && row.year && Math.abs(row.year - meta.year) > 1) return false;
-    if (meta?.name) {
-      const wanted = stripLeadingArticle(normalize(meta.name));
-      const got = stripLeadingArticle(normalize(row.title));
-      if (wanted && got && !got.includes(wanted) && !wanted.includes(got)) return false;
-    }
-    return true;
-  }).slice(0, MAX_DETAILS);
-  if (!rows.length) return [];
+  const bases = hdrTorrentBases(env);
+  if (!bases.length) return [];
 
-  const cleanImdb = String(imdb || '').toLowerCase();
-  const collected = await collectResults(rows.map(async row => {
-    const detailHtml = await text(fetcher, row.url, 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8');
+  return withMirrorFailover(bases, hdrTorrentCooldowns, trackHealth, async base => {
+    const html = await text(fetcher, urlWith(`${base}/index.php`, { busca: search }), 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8');
     checkCancellation();
-    const parsed = parseHdrTorrentDetailHtml(detailHtml, { imdb, fallbackSeason: row.season || season });
-    return parsed.flatMap(item => {
-      if (item.imdbId && cleanImdb && item.imdbId === cleanImdb) {
-        if (type === 'movie') return [{ ...item, verified: true }];
-        return matches(meta?.name || row.title, item.name, type, season, episode, meta?.year) ? [{ ...item, verified: true }] : [];
+    const rows = parseHdrTorrentSearchHtml(html, base).filter(row => {
+      if (type === 'movie' && row.isSeries) return false;
+      if (type === 'series' && row.season && season && row.season !== season) return false;
+      if (type === 'movie' && meta?.year && row.year && Math.abs(row.year - meta.year) > 1) return false;
+      if (meta?.name) {
+        const wanted = stripLeadingArticle(normalize(meta.name));
+        const got = stripLeadingArticle(normalize(row.title));
+        if (wanted && got && !got.includes(wanted) && !wanted.includes(got)) return false;
       }
-      return !meta?.name || matches(meta.name, item.name, type, season, episode, meta.year) ? [item] : [];
-    });
-  }));
+      return true;
+    }).slice(0, MAX_DETAILS);
+    if (!rows.length) return [];
 
-  const seen = new Set();
-  return collected.filter(item => {
-    if (!item || seen.has(item.hash)) return false;
-    seen.add(item.hash);
-    return true;
+    const cleanImdb = String(imdb || '').toLowerCase();
+    const collected = await collectResults(rows.map(async row => {
+      const detailHtml = await text(fetcher, row.url, 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8');
+      checkCancellation();
+      const parsed = parseHdrTorrentDetailHtml(detailHtml, { imdb, fallbackSeason: row.season || season });
+      return parsed.flatMap(item => {
+        if (item.imdbId && cleanImdb && item.imdbId === cleanImdb) {
+          if (type === 'movie') return [{ ...item, verified: true }];
+          return matches(meta?.name || row.title, item.name, type, season, episode, meta?.year) ? [{ ...item, verified: true }] : [];
+        }
+        return !meta?.name || matches(meta.name, item.name, type, season, episode, meta.year) ? [item] : [];
+      });
+    }));
+
+    const seen = new Set();
+    return collected.filter(item => {
+      if (!item || seen.has(item.hash)) return false;
+      seen.add(item.hash);
+      return true;
+    });
   });
 }

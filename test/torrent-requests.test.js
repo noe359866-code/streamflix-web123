@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { defaults, getStreams, parseTorrent, selectVideoFile, animeReleaseMatches } from '../addon/index.js';
 import { queryYts } from '../addon/providers/general.js';
 import { queryShowRss } from '../addon/showrss.js';
-import { parseDonTorrentFicha, resolverDescargaProtegida } from '../addon/dontorrent.js';
 import { makeTorrent, bencode } from '../scripts/torrent-fixture.mjs';
 
 const metadata = { name: 'Example & Story', year: 2020, genres: ['Animation'] };
@@ -21,9 +20,7 @@ const routeContracts = {
   yggmy: ['www.yggtorrent.rest', '/recherche/Example & Story', {}],
   eztv: ['eztvx.to', '/api/get-torrents', { imdb_id: '123', limit: '100', page: '1' }],
   therarbg: ['therarbg.com', '/api/torznab', { t: 'movie', imdbid: 'tt123' }],
-  '1337x': ['1337x.to', '/search/Example Story 2020/1/', {}],
   bt4g: ['bt4gprx.com', '/search', { q: 'Example Story 2020', category: 'movie', page: 'rss' }],
-  btdig: ['btdig.com', '/search', { q: 'Example Story 2020', order: '0' }],
   trove: ['trovesearch.org', '/search', { q: 'Example Story 2020', type: 'magnet' }],
   kickass: ['kkat.net', '/usearch/Example Story 2020/', { field: 'seeders', sorder: 'desc' }],
   btsow: ['btsow.yachts', '/search/Example Story 2020', {}],
@@ -32,12 +29,20 @@ const routeContracts = {
   torrentgalaxy: ['torrentgalaxy.online', '/api/rss/search/', { q: 'Example Story 2020' }],
   extratorrent: ['extratorrent.st', '/search/', { srt: 'added', order: 'desc', search: 'Example.Story.2020', new: '1', x: '0', y: '0' }],
   hdrtorrent: ['hdrtorrents.net', '/index.php', { busca: 'Example Story' }],
-  tamilmv: ['www.1tamilmv.de', '/search/api/search.php', { q: 'Example Story 2020', page: '1', per_page: '40', sort: 'newest' }],
   torrenttip: ['torrenttip256.top', '/search', { q: 'Example Story 2020', sort: 'time', page: '1' }],
   bangumimoe: ['bangumi.moe', '/api/v2/torrent/search', {}, 'POST'],
   anilibria: ['aniliberty.top', '/api/v1/app/search/releases', { query: 'Example Story' }],
   anibt: ['anibt.net', '/rss/magnets.xml', { q: 'Example Story' }],
   shanaproject: ['www.shanaproject.com', '/search/', { title: 'Example Story', subber: '' }],
+  seadex: ['seadex.moe', '/api/collections/torrents/records', { perPage: '50', skipTotal: '1' }],
+  zamundalife: ['zamunda.life', '/api/torrents', { q: 'Example Story 2020' }],
+  filemood: ['filemood.com', '/result', { q: 'Example Story 2020 in:title' }],
+  sktorrent: ['sktorrent.eu', '/torrent/torrents_v2.php', { search: 'Example Story 2020', category: '0', active: '1', order: 'seeders', by: 'DESC' }],
+  btdirectory: ['www.btmulu.cyou', '/en/search.html', { name: 'Example Story 2020' }],
+  bigfangroup: ['bigfangroup.org', '/browse.php', { ajax: '1', search: 'Example Story 2020', cat: '0', incldead: '0' }],
+  comando: ['comando1.com', '/', { s: 'Example Story' }],
+  bt1lou: ['www.1lou.me', '/search-_Example_20Story_202020.htm', {}],
+  nnmclub: ['nnmclub.to', '/forum/tracker.php', {}, 'POST'],
   torrentdownload: ['www.torrentdownload.info', '/feed', { q: 'Example Story 2020' }],
   torrentdownloads: ['www.torrentdownloads.pro', '/rss.xml', { type: 'search', cid: '4', search: 'Example Story 2020' }],
   limetorrents: ['www.limetorrents.fun', '/searchrss/Example Story 2020/', {}],
@@ -58,17 +63,13 @@ const routeContracts = {
   tsukihime: ['api.tsukihime.org', '/v1/search/torrents', { q: 'Example Story 2020', is_adult: '0', limit: '100' }],
   frozenlayer: ['www.frozen-layer.com', '/buscar/descargas/anime/Example Story', { search: 'Buscar' }],
   youplex: ['youplex.cc', '/api/torrents', { q: metadata.name, year: '2020', category: 'movies' }],
-  torrentby: ['torrent.by', '/search/', { search: 'Example Story 2020' }],
   torrent9: ['www7.torrent9.to', '/search_torrent/Example-Story-2020.html', {}],
   uindex: ['uindex.org', '/search.php', { search: 'Example Story 2020', c: '0' }],
   torrentsome: ['torrentsome276.com', '/search/index', { keywords: 'Example Story 2020', search_type: '0', order: 'time', page: '1' }],
-  bt52: ['7e1o9rbz.529075.xyz', '/search-example-story-2020-1-2-1.html', { lang: 'en' }],
-  rutrackerru: ['rutracker.ru', '/tracker.php', { 'f[]': '-1', nm: 'Example Story 2020', o: '10', s: '2', tm: '-1' }],
   torlock: ['www.torlock.com', '/movie/torrents/example-story-2020.html', {}],
-  rargb: ['rargb.to', '/movies/', { search: 'Example Story 2020' }],
+  rargb: ['rargb.to', '/search/', { search: 'Example Story 2020', 'category[]': 'movies' }],
   showrss: ['showrss.info', '/other/all.rss', {}],
   mejortorrent: ['www48.mejortorrent.eu', '/busqueda/page/1/', { q: metadata.name }],
-  dontorrent: ['dontorrent.bargains', '/buscar', {}, 'POST'],
   divxtotal: ['divxtotal.foo', '/', { s: metadata.name }],
   elitetorrent: ['www.elitetorrent.wf', '/', { s: 'Example Story' }],
   hacktorrent: ['hacktorrent.cc', '/wp-json/wpreact/v1/search', { query: metadata.name }],
@@ -78,7 +79,7 @@ const routeContracts = {
 };
 
 // No se consulta ninguna web real: el contrato es la petición que construiría el adaptador.
-test('los 64 adaptadores construyen su ruta/método/parámetros y no ocultan HTTP 503', async t => {
+test('los 66 adaptadores construyen su ruta/método/parámetros y no ocultan HTTP 503', async t => {
   assert.deepEqual(Object.keys(routeContracts).sort(), [...torrentProviders].sort());
   for (const provider of torrentProviders) await t.test(provider, async () => {
     const calls = [];
@@ -113,8 +114,9 @@ test('los 64 adaptadores construyen su ruta/método/parámetros y no ocultan HTT
       assert.equal(body.query, 'Example Story');
       assert.equal(new Headers(options.headers).get('content-type'), 'application/json');
     }
-    if (provider === 'dontorrent') {
-      assert.equal(new URLSearchParams(options.body).get('valor'), metadata.name);
+    if (provider === 'nnmclub') {
+      assert.match(String(options.body), /(?:^|&)nm=Example\+Story\+2020(?:&|$)/);
+      assert.match(String(options.body), /(?:^|&)sds=4(?:&|$)/);
       assert.equal(new Headers(options.headers).get('content-type'), 'application/x-www-form-urlencoded');
     }
   });
@@ -136,7 +138,7 @@ test('HTTP 429 y HTML de mantenimiento se notifican; no se confunden con listas 
 });
 
 test('esquemas JSON erróneos no cuentan como búsquedas vacías', async () => {
-  for (const provider of ['knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid', 'bitsearch', 'eztv', 'animetosho', 'animegarden', 'tsukihime', 'youplex', 'yourbittorrent', 'torrentfunk', 'hacktorrent', 'pelispanda', 'pasateatorrent', 'cinecalidad', 'tamilmv', 'bangumimoe', 'anilibria']) {
+  for (const provider of ['knaben', 'blackhole', 'torrentscsv', 'apibay', 'yts', 'solid', 'bitsearch', 'eztv', 'animetosho', 'animegarden', 'tsukihime', 'youplex', 'yourbittorrent', 'torrentfunk', 'hacktorrent', 'pelispanda', 'pasateatorrent', 'cinecalidad', 'bangumimoe', 'anilibria', 'seadex', 'zamundalife']) {
     const diagnostics = { errors: [] };
     const fetcher = async raw => Response.json(new URL(raw).hostname === 'v3-cinemeta.strem.io' ? { meta: metadata } : {});
     const type = sampleType(provider);
@@ -257,13 +259,6 @@ test('bencode ambiguo, sobrantes y torrents v2 puros se rechazan en vez de fabri
   assert.throws(() => parseTorrent(Buffer.concat([Buffer.from('d4:info'), first, Buffer.from('4:info'), second, Buffer.from('e')])), /duplicada/);
   assert.throws(() => parseTorrent(Buffer.concat([makeTorrent({ name: 'A.mkv', length: 100_000_000 }), Buffer.from('junk')])), /tras el bencode/);
   assert.throws(() => parseTorrent(bencode({ info: { name: 'A.mkv', length: 100_000_000, 'meta version': 2 } })), /v2/);
-});
-
-test('DonTorrent resuelve enlaces relativos en su origen y rechaza retos CPU abusivos', async () => {
-  const ficha = parseDonTorrentFicha('<a href="/descargas/1.torrent">Descargar</a><a href="http://127.0.0.1/a.torrent">Descargar</a>', 'https://dontorrent.bargains/pelicula/1/test');
-  assert.deepEqual(ficha.sueltos.map(item => item.torrentUrl), ['https://dontorrent.bargains/descargas/1.torrent']);
-  const fetcher = async () => Response.json({ success: true, challenge: 'x'.repeat(257), difficulty: 8 });
-  await assert.rejects(resolverDescargaProtegida(fetcher, 'https://dontorrent.bargains', 'https://dontorrent.bargains/pelicula/1/test', { contentId: '1', tabla: 'peliculas' }), /Reto inválido/);
 });
 
 test('showRSS admite su feed grande con límite explícito, no el límite HTML de 2 MB', async () => {

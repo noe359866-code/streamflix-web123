@@ -1,6 +1,6 @@
 {
   "name": "magnetar",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "private": true,
   "type": "module",
   "description": "Magnetar — addon de Stremio con torrents, catálogos TMDb, debrid y configurador web.",

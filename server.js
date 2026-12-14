@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { constants as zlibConstants, gzipSync } from 'node:zlib';
 import { acceptsGzip, checkInboundRateLimit, handleApiRequest, inboundRequestId, resolveRequestUrl } from './addon/http.js';
+import { getNuvioCatalogs } from './addon/nuvio-catalogs.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -258,10 +259,15 @@ if (isDirectRun) {
     console.error('uncaughtException', error?.name || 'Error');
   });
   const server = http.createServer(handleRequest);
-  server.headersTimeout = 15_000;
+  // Detrás de nginx/Dokku (Beamup mantiene upstream keepalive ~60 s), el
+  // keepAliveTimeout por defecto de Node (5 s) cerraría sockets justo cuando
+  // el proxy reutiliza la conexión, provocando 502 Bad Gateway esporádicos.
+  // headersTimeout debe superar siempre a keepAliveTimeout.
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
   server.requestTimeout = 30_000;
   server.maxHeadersCount = 100;
-  server.maxRequestsPerSocket = 100;
+  server.maxRequestsPerSocket = 1000;
   server.on('clientError', (err, socket) => {
     if (err?.code === 'ECONNRESET' || !socket.writable) {
       socket.destroy();
@@ -273,7 +279,11 @@ if (isDirectRun) {
   const shutdown = () => {
     if (shuttingDown) return;
     shuttingDown = true;
-    const forceTimer = setTimeout(() => process.exit(0), 5_000);
+    server.closeIdleConnections?.();
+    const forceTimer = setTimeout(() => {
+      server.closeAllConnections?.();
+      process.exit(0);
+    }, 8_000);
     forceTimer.unref?.();
     server.close(() => process.exit(0));
   };
@@ -281,5 +291,13 @@ if (isDirectRun) {
   process.once('SIGINT', shutdown);
   server.listen(PORT, HOST, () => {
     console.log(`Magnetar corriendo en http://${HOST}:${PORT}`);
+    if (process.env.NODE_ENV === 'production' && process.env.WARM_NUVIO_ON_BOOT !== '0') {
+      // Precalienta el manifiesto de Nuvio en segundo plano para que el primer
+      // /manifest.json tras un despliegue en Beamup no quede degradado en caché.
+      const warmupTimer = setTimeout(() => {
+        getNuvioCatalogs().catch(() => {});
+      }, 50);
+      warmupTimer.unref?.();
+    }
   });
 }

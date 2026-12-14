@@ -4,10 +4,11 @@
  * Beamup autentica por SSH: lee las claves públicas de `https://github.com/
  * <usuario>.keys` y autoriza el push `dokku@<host>:<hash>/<proyecto>`. Por eso
  * no basta un token de Beamup (no existe): hace falta una clave SSH asociada a
- * la cuenta de GitHub. Este script la crea efímera, la registra, deja los datos
- * del remoto en la salida del step y, al terminar (pase o falle), la revoca.
+ * la cuenta de GitHub. Este script la crea efímera, limpia claves `beamup-ci`
+ * huérfanas de jobs cancelados (>24 h), registra la nueva, deja los datos del
+ * remoto en la salida del step y, al terminar (pase o falle), la revoca.
  *
- * Requiere Node 20+ (fetch global). Lo usa `.github/workflows/beamup-deploy.yml`;
+ * Requiere Node 18.17+ (fetch global). Lo usa `.github/workflows/beamup-deploy.yml`;
  * localmente el camino es `beamup-cli`.
  *
  *   node scripts/beamup-deploy.js register   # crea clave + registra + salidas
@@ -19,7 +20,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -27,6 +28,7 @@ const API = 'https://api.github.com';
 const HOST = String(process.env.PUBLIC_HOST || 'a.baby-beamup.club').replace(/^https?:\/\//, '').replace(/\/$/, '');
 const TOKEN = String(process.env.GH_TOKEN || process.env.GITHUB_TOKEN || '').trim();
 const MODE = process.argv[2] || 'register';
+const STALE_CI_KEY_MS = 24 * 60 * 60_000;
 
 const fail = message => {
   console.error(`\n::error::${message}`);
@@ -36,26 +38,46 @@ const fail = message => {
 if (!TOKEN) fail('Falta el token: pega el PAT en Settings → Secrets and variables → Actions → New repository secret, nombre BEAMUP_GH_TOKEN (no en Variables ni en un archivo). Vale un clásico con "admin:public_key" o un fine-grained con "Git SSH keys" en lectura y escritura.');
 
 async function api(method, route, body) {
-  const res = await fetch(`${API}${route}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${TOKEN}`,
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-      ...(body ? { 'Content-Type': 'application/json' } : {})
-    },
-    ...(body ? { body: JSON.stringify(body) } : {})
-  });
-  const text = await res.text();
-  let data = null;
-  try { data = text ? JSON.parse(text) : null; } catch { /* respuesta no JSON */ }
-  if (!res.ok) {
-    const error = new Error(data?.message || `HTTP ${res.status}`);
-    error.status = res.status;
-    error.details = data;
-    throw error;
+  let lastError = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const res = await fetch(`${API}${route}`, {
+        method,
+        headers: {
+          Authorization: `Bearer ${TOKEN}`,
+          Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+          ...(body ? { 'Content-Type': 'application/json' } : {})
+        },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+        signal: AbortSignal.timeout(15_000)
+      });
+      const text = await res.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch { /* respuesta no JSON */ }
+      if (!res.ok) {
+        const error = new Error(data?.message || `HTTP ${res.status}`);
+        error.status = res.status;
+        error.details = data;
+        if ((res.status === 429 || res.status >= 500) && attempt < 3) {
+          lastError = error;
+          await new Promise(resolve => setTimeout(resolve, attempt * 1000));
+          continue;
+        }
+        throw error;
+      }
+      return data;
+    } catch (error) {
+      lastError = error;
+      if (error?.status && error.status < 500 && error.status !== 429) throw error;
+      if (attempt < 3) {
+        await new Promise(resolve => setTimeout(resolve, attempt * 1000));
+        continue;
+      }
+      throw error;
+    }
   }
-  return data;
+  throw lastError;
 }
 
 function githubUserFromToken() {
@@ -77,22 +99,40 @@ function appDomain(host) {
 function writeOutputs(values) {
   const lines = Object.entries(values).map(([key, value]) => `${key}=${String(value).replace(/\r?\n/g, ' ')}`);
   if (process.env.GITHUB_OUTPUT) {
-    // Se usa `>>` para no pisar salidas de otros steps; formato clave=valor.
-    execFileSync('bash', ['-c', `printf '%s\\n' ${lines.map(line => JSON.stringify(line)).join(' ')} >> "$GITHUB_OUTPUT"`]);
+    appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join('\n')}\n`, 'utf8');
   }
   if (process.env.GITHUB_STEP_SUMMARY) {
-    const rows = Object.entries(values).map(([key, value]) => `| \`${key}\` | \`${value}\` |`).join('\n');
-    execFileSync('bash', ['-c', 'cat >> "$GITHUB_STEP_SUMMARY"'], {
-      input: `\n| Salida | Valor |\n| --- | --- |\n${rows}\n`
-    });
+    const rows = Object.entries(values).map(([key, value]) => `| \`${key}\` | \`${String(value).replace(/\|/g, '\\|')}\` |`).join('\n');
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n| Salida | Valor |\n| --- | --- |\n${rows}\n`, 'utf8');
   }
   for (const [key, value] of Object.entries(values)) console.log(`${key}=${value}`);
+}
+
+async function pruneStaleCiKeys() {
+  try {
+    const keys = await api('GET', '/user/keys?per_page=100');
+    if (!Array.isArray(keys)) return;
+    const cutoff = Date.now() - STALE_CI_KEY_MS;
+    for (const item of keys) {
+      if (!item?.id || typeof item.title !== 'string' || !item.title.startsWith('beamup-ci ')) continue;
+      const createdAtMs = Date.parse(item.created_at || '');
+      if (!Number.isFinite(createdAtMs) || createdAtMs > cutoff) continue;
+      try {
+        await api('DELETE', `/user/keys/${item.id}`);
+        console.log(`Clave huérfana antigua eliminada: "${item.title}" (${item.id}).`);
+      } catch { /* limpieza de mejor esfuerzo */ }
+    }
+  } catch {
+    // Si el token sólo permite crear/borrar claves puntuales o falla el listado, no bloquea el registro.
+  }
 }
 
 async function register() {
   const user = String(process.env.BEAMUP_GITHUB_USER || await githubUserFromToken()).toLowerCase();
   const project = String(process.env.BEAMUP_PROJECT || JSON.parse(readFileSync('beamup.json', 'utf8')).projectName || '').trim();
   if (!/^[a-z0-9-]+$/.test(project)) fail(`beamup.json no fija un projectName válido (recibido: "${project}").`);
+
+  await pruneStaleCiKeys();
 
   const dir = mkdtempSync(path.join(tmpdir(), 'beamup-key-'));
   const keyPath = path.join(dir, 'beamup_ci');
@@ -109,7 +149,11 @@ async function register() {
 
     // La clave privada sólo vive en este runner y en ~/.ssh del propio job.
     const sshDir = path.join(process.env.HOME || tmpdir(), '.ssh');
-    execFileSync('bash', ['-c', 'mkdir -p "$1" && chmod 700 "$1" && cp "$2" "$3" && chmod 600 "$3"', 'bash', sshDir, keyPath, path.join(sshDir, 'beamup_ci')]);
+    const destKey = path.join(sshDir, 'beamup_ci');
+    mkdirSync(sshDir, { recursive: true, mode: 0o700 });
+    chmodSync(sshDir, 0o700);
+    copyFileSync(keyPath, destKey);
+    chmodSync(destKey, 0o600);
     rmSync(keyPath, { force: true });
 
     const url = process.env.BEAMUP_URL || `https://${beamupHash(user)}-${project}.${appDomain(HOST)}`;

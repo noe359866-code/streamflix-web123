@@ -74,23 +74,32 @@ cabeceras del origen. Consecuencias sobre lo que ya hace la app:
   réplica, así que el límite es consistente, pero los rechazos de nginx no
   cuentan y el límite se reinicia en cada despliegue.
 
-### 3. IP del cliente
+### 3. IP del cliente y despliegues sin corte
 
 nginx reenvía `X-Forwarded-For` con la IP real y `proxy_set_header Host`
 (por defecto) con el dominio público, así que el logo del manifiesto sale con
-el dominio correcto. El limitador usa la IP del socket salvo que configures
-`TRUSTED_PROXY_CIDRS`; en Beamup el socket es el del proxy. Dos opciones:
+el dominio correcto (descartando puertos internos como `:80` o `:5000` si algún
+salto los añade).
 
-- **Recomendado si el límite por IP importa**: averigua el rango del proxy y
-  decláralo, por ejemplo `TRUSTED_PROXY_CIDRS=10.0.0.0/8,172.16.0.0/12`. Es un
-  rango privado de la red de Dokku/swarm. Con eso el limitador toma el último
-  salto de `X-Forwarded-For` que no sea del proxy, es decir, el cliente.
-- **Sin configurar**: todas las peticiones cuentan con la IP del proxy y el
-  límite se comporta casi como un límite global del proceso. Para un addon
-  público es aceptable al principio, pero bloquea a todos a la vez si alguien
-  abusa.
+- **Detección automática en Beamup (`*.baby-beamup.club`):** si no defines
+  `TRUSTED_PROXY_CIDRS` y el socket entrante pertenece a la red privada de
+  Docker Swarm/Dokku (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`,
+  loopback o `fc00::/7`), `inboundClientAddress` recorre `X-Forwarded-For` y
+  aísla el límite por la IP real de cada usuario sin necesidad de `beamup secrets`.
+- **Personalización explícita:** si despliegas tras otro proxy inverso (o
+  quieres fijar un rango concreto), define `TRUSTED_PROXY_CIDRS` (por ejemplo
+  `10.0.0.0/8,172.16.0.0/12`; `TRUSTED_PROXY_CIDRS=""` desactiva por completo
+  la lectura de `X-Forwarded-For`).
+- **Keep-alive y `CHECKS`:** `server.js` fija `keepAliveTimeout = 65 s` y
+  `headersTimeout = 66 s` por encima del `keepalive_timeout` de nginx para
+  evitar `502 Bad Gateway` esporádicos, precalienta el manifiesto de Nuvio al
+  arrancar en producción e incluye el archivo `CHECKS` (`/health "ok":true`) en
+  la raíz para que Dokku valide el contenedor nuevo antes de conmutar tráfico.
+- **Cabeceras de borde (`X-Accel-Expires`):** las respuestas JSON emiten
+  `X-Accel-Expires: 0` cuando llevan `no-store` (y el `s-maxage` exacto cuando
+  son cacheables) para proxies nginx que respetan `X-Accel-Expires`.
 
-`CLIENT_IP_HEADER` no aplica (no hay una cabecera propia como
+`CLIENT_IP_HEADER` no aplica en Beamup (no hay una cabecera propia como
 `fly-client-ip`). La auditoría sigue sin guardar IPs en claro.
 
 ### Desplegar desde GitHub (sin terminal)
@@ -214,7 +223,6 @@ memoria.
 | `BT52_BASE_URL` / `BT52_BASE_URLS` | Uno o hasta tres espejos HTTPS de 52BT separados por comas (defecto `https://7e1o9rbz.529075.xyz` y `https://is290ll2.529075.xyz`; el subdominio rota semanalmente) |
 | `CLIENT_IP_HEADER` | Cabecera de IP real del proxy de la plataforma (`fly-client-ip`) |
 | `TRUSTED_PROXY_CIDRS` | Redes de proxies propios cuyo `X-Forwarded-For` se acepta (el rango interno del proxy de Beamup, si lo conoces) |
-| `KOFI_VERIFICATION_TOKEN`, `KOFI_GOAL_ENABLED=1` | Progreso de donaciones |
 | `METRICS_TOKEN` | Habilita `/api/metrics` |
 | `AUDIT_IP_SALT`, `AUDIT_LOG=off` | Auditoría |
 
@@ -224,14 +232,12 @@ scripts de despliegue): `BEAMUP_GH_TOKEN` (secreto), `BEAMUP_URL`,
 de Beamup.
 
 Detalle del limitador y del coste en Redis en
-[docs/operations.md](operations.md); la meta de Ko-fi en
-[docs/kofi-goal.md](kofi-goal.md).
+[docs/operations.md](operations.md).
 
-## Tráfico y coste
+## Tráfico por búsqueda
 
 Cada búsqueda de Stremio cuesta ~170 KB de descarga de fuentes y ~50 ms de CPU
-(medido con los fixtures). Qué implica para las cuotas gratuitas y cuántos
-meses alcanzan 50 USD: [docs/costes.md](costes.md).
+(medido con los fixtures).
 
 ## Comprobaciones antes de publicar
 
@@ -261,7 +267,6 @@ disponible). Para comprobar el arranque usa `GET /health`.
 - **Una instancia**: la caché en memoria no se comparte. Con varias
   instancias hace falta Redis para el límite y no hay caché distribuida.
 - **Cuotas**: Beamup admite 20 apps y 1 GB por app sin
-  cuota de peticiones. El servicio no garantiza disponibilidad;
-  para producción real conviene un plan de pago o un VPS.
+  cuota de peticiones. El servicio es compartido y no ofrece acuerdo de nivel de servicio (SLA).
 - **Tráfico volumétrico**: ningún limitador dentro del proceso sustituye al
   WAF/límites del borde de la plataforma.

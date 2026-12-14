@@ -60,19 +60,13 @@ export const animeGardenGate = registerGate('animegarden', { ttlMs: 20 * 60_000,
 // Frozen-Layer publica el magnet en su tabla de resultados, pero un pack obliga a leer su `.torrent`: navegación HTML moderada.
 export const frozenLayerGate = registerGate('frozenlayer', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
 export const youplexGate = registerGate('youplex', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });
-export const torrentByGate = registerGate('torrentby', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
 // torrent9 necesita una ficha por resultado para el magnet: intervalo alto y caché larga.
 export const torrent9Gate = registerGate('torrent9', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
 export const uindexGate = registerGate('uindex', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500 });
-export const rutrackerRuGate = registerGate('rutrackerru', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
 // Torlock y rargb necesitan una ficha por resultado: mismo patrón que torrent9.
 export const torlockGate = registerGate('torlock', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
 export const rargbGate = registerGate('rargb', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
-// 1337x necesita leer fichas para obtener magnets; BTDig responde con su índice DHT sin ficha.
-export const x1337Gate = registerGate('1337x', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
-export const btdigGate = registerGate('btdig', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
-// Trove Search entrega el magnet en la propia página de resultados (una petición por consulta):
-// se trata como buscador HTML con moderación, igual que BTDig.
+// Trove Search entrega el magnet en la propia página de resultados (una petición por consulta).
 export const troveGate = registerGate('trove', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
 // Kickass, Torrent Kitty y Mikan entregan el magnet en la propia página de resultados (una petición
 // por consulta); BTSOW necesita una ficha por resultado, así que se trata como torrent9/torlock.
@@ -80,20 +74,28 @@ export const kickassGate = registerGate('kickass', { ttlMs: 20 * 60_000, emptyTt
 export const torrentkittyGate = registerGate('torrentkitty', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 150 });
 export const mikanGate = registerGate('mikan', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
 export const btsowGate = registerGate('btsow', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
-// Torrentsome abre hasta 4 fichas por búsqueda; 52BT resuelve con una sola página (`requestDelay: 2` en ambos).
+// Torrentsome abre hasta 4 fichas por búsqueda.
 export const torrentsomeGate = registerGate('torrentsome', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
-export const bt52Gate = registerGate('bt52', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
-// TorrentGalaxy y ExtraTorrent resuelven en una sola petición RSS/HTML; HDRTorrent, 1TamilMV y Torrenttip abren fichas acotadas.
+// TorrentGalaxy y ExtraTorrent resuelven en una sola petición RSS/HTML; HDRTorrent y Torrenttip abren fichas acotadas.
 export const torrentGalaxyGate = registerGate('torrentgalaxy', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000, hourlyCap: 180 });
 export const extraTorrentGate = registerGate('extratorrent', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 180 });
 export const hdrTorrentGate = registerGate('hdrtorrent', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
-export const tamilMvGate = registerGate('tamilmv', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 120 });
 export const torrenttipGate = registerGate('torrenttip', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
-// Bangumi.moe, AniLibria, AniBT y ShanaProject (anime): moderación por proceso y cupos anti-abuso.
+// Bangumi.moe, AniLibria, AniBT, ShanaProject y SeaDex (anime): moderación por proceso y cupos anti-abuso.
 export const bangumiMoeGate = registerGate('bangumimoe', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
 export const anilibriaGate = registerGate('anilibria', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
 export const anibtGate = registerGate('anibt', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
 export const shanaProjectGate = registerGate('shanaproject', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
+export const seadexGate = registerGate('seadex', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000, hourlyCap: 180 });
+// Fuentes públicas limpias sin retos anti-bot: APIs JSON/HTML de 1 petición y trackers acotados.
+export const zamundaLifeGate = registerGate('zamundalife', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000, hourlyCap: 180 });
+export const fileMoodGate = registerGate('filemood', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
+export const skTorrentGate = registerGate('sktorrent', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
+export const btDirectoryGate = registerGate('btdirectory', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
+export const bigFanGroupGate = registerGate('bigfangroup', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
+export const comandoGate = registerGate('comando', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
+export const bt1LouGate = registerGate('bt1lou', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
+export const nnmClubGate = registerGate('nnmclub', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
 // showRSS publica un único feed global que cambia cada pocos minutos: caché corta y coalescing.
 export const showRssGate = registerGate('showrss', { ttlMs: 10 * 60_000, emptyTtlMs: 2 * 60_000, minIntervalMs: 1000 });
 export const tsukihimeGate = registerGate('tsukihime', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000 });

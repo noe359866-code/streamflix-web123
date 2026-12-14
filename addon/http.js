@@ -1,5 +1,4 @@
-import { handleKofiGoal, readKofiGoal } from './kofi-goal.js';
-import { supportTitle } from './support-message.js';
+import { DISCORD_INVITE_URL, supportTitle } from './support-message.js';
 import { isLiveFetcher, runtimeFetch } from './compat.js';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
@@ -26,7 +25,6 @@ const MANIFEST_CACHE_CONTROL = 'public, max-age=60, s-maxage=300, stale-while-re
 const CINEMETA_PROXY_CACHE_CONTROL = 'public, max-age=60, s-maxage=300, stale-while-revalidate=900';
 const STREAM_CACHE_CONTROL = 'public, max-age=0, s-maxage=900, stale-while-revalidate=900';
 const EMPTY_STREAM_CACHE_CONTROL = 'public, max-age=0, s-maxage=60, stale-while-revalidate=120';
-const GOAL_STREAM_CACHE_CONTROL = 'public, max-age=0, s-maxage=60';
 const STREAM_CACHE_TTL_MS = 15 * 60_000;
 const EMPTY_STREAM_CACHE_TTL_MS = 60_000;
 const PROCESS_STARTED_AT_MS = Date.now();
@@ -93,10 +91,16 @@ export function createResponseCache({ maxEntries = 256, maxBytes = 8 * 1024 * 10
           const ttlMs = Number(value?.ttlMs);
           const sizeBytes = typeof value?.body === 'string' ? Buffer.byteLength(value.body) : 0;
           if (requestGeneration === generation && Number.isFinite(ttlMs) && ttlMs > 0 && sizeBytes <= maxBytes) {
+            const storedAt = Date.now();
+            if (cache.size >= maxEntries || cacheBytes + sizeBytes > maxBytes) {
+              for (const [k, item] of cache) {
+                if (item.expiresAt <= storedAt) remove(k);
+              }
+            }
             while (cache.size >= maxEntries || cacheBytes + sizeBytes > maxBytes) {
               remove(cache.keys().next().value);
             }
-            cache.set(key, { value, expiresAt: Date.now() + ttlMs, sizeBytes });
+            cache.set(key, { value, expiresAt: storedAt + ttlMs, sizeBytes });
             cacheBytes += sizeBytes;
           }
           return value;
@@ -123,7 +127,15 @@ export function createResponseCache({ maxEntries = 256, maxBytes = 8 * 1024 * 10
   };
 }
 
-const streamResponseCache = createResponseCache({ maxEntries: 512 });
+function responseCacheConfigFromEnv(env = process.env) {
+  const rawEntries = Number(env?.RESPONSE_CACHE_MAX_ENTRIES);
+  const rawBytes = Number(env?.RESPONSE_CACHE_MAX_BYTES);
+  const maxEntries = Number.isInteger(rawEntries) && rawEntries >= 16 && rawEntries <= 4096 ? rawEntries : 512;
+  const maxBytes = Number.isSafeInteger(rawBytes) && rawBytes >= 262_144 && rawBytes <= 67_108_864 ? rawBytes : 8 * 1024 * 1024;
+  return { maxEntries, maxBytes };
+}
+
+const streamResponseCache = createResponseCache(responseCacheConfigFromEnv());
 
 // El trabajo compartido no pertenece al primer cliente: su desconexión o un
 // presupuesto más corto no cancelan a los demás. Aun así nunca supera el tope
@@ -195,13 +207,28 @@ function publicHost(req) {
       return hostname.includes('.') || hostname.startsWith('[');
     } catch { return false; }
   });
-  if (qualified) return qualified;
+  if (qualified) {
+    // En Beamup el tráfico público entra siempre por HTTPS estándar (:443):
+    // descartar puertos internos (:80, :5000…) que algunos proxies añaden.
+    if (/\.baby-beamup\.club:\d+$/i.test(qualified)) {
+      return qualified.replace(/:\d+$/, '').toLowerCase();
+    }
+    return qualified;
+  }
   // Beamup también puede entregar SOLO el nombre interno <hash>-<proyecto>.
   // Su dominio público sigue la convención documentada del servicio. No
   // añadir el sufijo a nombres cortos arbitrarios de otros alojamientos.
   const beamup = publicCandidates.find(value => /^[a-f0-9]{12}-[a-z0-9]+(?:-[a-z0-9]+)*(?::\d{1,5})?$/i.test(value));
   if (beamup) return `${beamup.replace(/:\d+$/, '').toLowerCase()}.baby-beamup.club`;
   return publicCandidates[0] || candidates[0] || 'localhost';
+}
+
+export const BEAMUP_SWARM_CIDRS = '127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7';
+
+export function isBeamupRequest(req, env = process.env) {
+  if (String(env?.BEAMUP || '').trim() === '1') return true;
+  const host = publicHost(req).replace(/:\d+$/, '').toLowerCase();
+  return host === 'baby-beamup.club' || host.endsWith('.baby-beamup.club');
 }
 
 export function resolveRequestUrl(req) {
@@ -249,13 +276,20 @@ export function inboundClientHeader(req, name) {
   try { return ipaddr.process(value.trim()).toString(); } catch { return ''; }
 }
 
-// Solo aceptar X-Forwarded-For desde proxies expresamente configurados.
-// Se recorre la cadena desde el socket hacia el cliente, parando en el primer salto no confiable.
-export function inboundClientAddress(req, trustedCidrs = process.env.TRUSTED_PROXY_CIDRS || '') {
+// Solo aceptar X-Forwarded-For desde proxies expresamente configurados
+// (o desde las redes internas de Docker Swarm/Dokku cuando la petición entra por Beamup
+// y no se ha definido TRUSTED_PROXY_CIDRS). Se recorre la cadena desde el socket hacia
+// el cliente, parando en el primer salto no confiable.
+export function inboundClientAddress(req, trustedCidrs) {
+  const effectiveCidrs = trustedCidrs !== undefined
+    ? trustedCidrs
+    : (process.env.TRUSTED_PROXY_CIDRS !== undefined
+      ? process.env.TRUSTED_PROXY_CIDRS
+      : (isBeamupRequest(req) ? BEAMUP_SWARM_CIDRS : ''));
   const parseAddress = value => {
     try { return ipaddr.process(value); } catch { return null; }
   };
-  const networks = String(trustedCidrs).split(',').map(value => {
+  const networks = String(effectiveCidrs).split(',').map(value => {
     try { return ipaddr.parseCIDR(value.trim()); } catch { return null; }
   }).filter(Boolean);
   const trusted = address => address && networks.some(([network, bits]) => address.kind() === network.kind() && address.match(network, bits));
@@ -384,16 +418,6 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
   const url = resolveRequestUrl(req);
   const method = req.method || 'GET';
   try {
-  if (url.pathname === '/api/kofi/webhook' || url.pathname === '/api/kofi/goal') {
-    const decision = await checkInboundRateLimit(req, ['global', 'default'], { limiter, audit, requestId, method });
-    if (decision && !decision.allowed) {
-      res.writeHead(429, deniedHeaders(decision, requestId));
-      res.end(JSON.stringify({ error: 'Demasiadas solicitudes', code: 'RATE_LIMITED' }));
-      return true;
-    }
-    if (await handleKofiGoal(req, res, url.pathname, { fetcher })) return true;
-  }
-
   // Métricas para la monitorización externa: sin token configurado la ruta
   // no existe (404); con token exige Bearer y está limitada por IP.
   if (url.pathname === '/api/metrics') {
@@ -735,7 +759,7 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       }
       const body = JSON.stringify({
         streams: streams.length
-          ? [{ name: 'Magnetar', title: supportTitle(config?.region ?? 'NI'), externalUrl: 'https://ko-fi.com/torrentpro' }, ...streams]
+          ? [{ name: 'Magnetar', title: supportTitle(config?.region ?? 'NI'), externalUrl: DISCORD_INVITE_URL }, ...streams]
           : streams
       });
       const hasResults = streams.length > 0;
@@ -761,43 +785,27 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       throw error;
     }
     if (getRequestSignal()?.aborted) return true;
-    // La lista de torrents sigue cacheada independientemente; el aviso de la meta
-    // se incorpora al final para no conservar el porcentaje 15 minutos en memoria.
-    let body = streamResponse.body;
-    let cacheControl = streamResponse.cacheControl;
-    if (!streamResponse.status && process.env.KOFI_GOAL_ENABLED === '1') {
-      const result = JSON.parse(body);
-      if (result.streams.length) {
-        try {
-          const goal = await readKofiGoal({ fetcher });
-          const percent = Math.min(100, goal.amountCents / goal.targetCents * 100);
-          result.streams[0].title = supportTitle(config?.region ?? 'NI', percent);
-          body = JSON.stringify(result);
-          if (cacheControl !== 'no-store') cacheControl = GOAL_STREAM_CACHE_CONTROL;
-        } catch {
-          // Si falla la lectura o necesita revisión, conserva el aviso sin cifra.
-          cacheControl = 'no-store';
-        }
-      }
-    }
-    if (getRequestSignal()?.aborted) return true;
     await sendJsonPayload(
       req,
       res,
       streamResponse.status || 200,
       {
         ...headers,
-        'Cache-Control': cacheControl,
+        'Cache-Control': streamResponse.cacheControl,
         ...(streamResponse.status ? { 'Retry-After': retryAfterSeconds(streamResponse.retryAfterMs) } : {})
       },
-      body,
+      streamResponse.body,
       method
     );
     return true;
   }
 
   if (url.pathname === '/health') {
-    const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
+    const headers = {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Accel-Expires': '0'
+    };
     if (method === 'OPTIONS') {
       res.writeHead(204, { ...headers, 'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS' });
       res.end();
@@ -812,6 +820,7 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
     res.end(method === 'HEAD' ? undefined : JSON.stringify({
       ok: true,
       service: 'magnetar',
+      version: manifest.version,
       uptime: process.uptime(),
       rateLimit: { mode: limiter.mode || 'memory', distributed: Boolean(limiter.distributed) }
     }));
@@ -820,14 +829,18 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
 
   // Estado público para la web: hora de inicio del proceso y marca de despliegue.
   if (url.pathname === '/api/status') {
-    const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
+    const headers = {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Accel-Expires': '0'
+    };
     if (method === 'OPTIONS') {
       res.writeHead(204, { ...headers, 'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS' });
       res.end();
       return true;
     }
     if (!['GET', 'HEAD'].includes(method)) {
-      res.writeHead(405, { ...headers, Allow: 'GET, HEAD, OPTIONS', 'Cache-Control': 'no-store' });
+      res.writeHead(405, { ...headers, Allow: 'GET, HEAD, OPTIONS' });
       res.end(method === 'HEAD' ? undefined : JSON.stringify({ error: 'Método no permitido' }));
       return true;
     }
@@ -838,6 +851,7 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
     const body = JSON.stringify({
       ok: true,
       service: 'magnetar',
+      version: manifest.version,
       startedAt: new Date(PROCESS_STARTED_AT_MS).toISOString(),
       startedAtMs: PROCESS_STARTED_AT_MS,
       now: new Date(now).toISOString(),

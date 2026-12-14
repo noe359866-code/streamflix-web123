@@ -68,6 +68,9 @@ jobs:
       - name: Comprobar imports del addon antes de desplegar
         run: node --input-type=module -e "await import('./addon/http.js'); await import('stremio-addon-linter');"
 
+      - name: Validar contrato local de Beamup
+        run: node scripts/beamup-check.js --offline
+
       # Un push a main ejecuta este workflow de forma independiente de test.yml:
       # sin esta puerta un commit con pruebas en rojo podía llegar a producción.
       - name: Ejecutar pruebas y smoke HTTP antes de desplegar
@@ -112,9 +115,9 @@ jobs:
       - name: Empujar a Beamup (buildpack + linter)
         id: deploy
         env:
-          # Clave efímera para el push; identidades fijas para no depender de
-          # la configuración SSH del runner.
-          GIT_SSH_COMMAND: ssh -i ~/.ssh/beamup_ci -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o BatchMode=yes
+          # Clave efímera para el push; identidades y keepalive fijos para no
+          # cortar el canal SSH mientras Dokku construye la imagen Herokuish.
+          GIT_SSH_COMMAND: ssh -i ~/.ssh/beamup_ci -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4
         run: |
           # El primer push crea la app; los siguientes actualizan.
           # -f porque Beamup espera `HEAD:master` y el runner hace checkout
@@ -130,8 +133,8 @@ jobs:
         run: |
           URL="${{ steps.key.outputs.url }}"
           for intento in $(seq 1 20); do
-            if code=$(curl -fsS -o /tmp/manifest.json -w '%{http_code}' "$URL/manifest.json"); then
-              echo "Manifiesto OK (HTTP $code)"
+            if curl -fsS -o /dev/null "$URL/health?_=$(date +%s)" && code=$(curl -fsS -o /tmp/manifest.json -w '%{http_code}' "$URL/manifest.json"); then
+              echo "Salud y manifiesto OK (HTTP $code)"
               break
             fi
             echo "Intento $intento: el addon aún no responde en $URL"

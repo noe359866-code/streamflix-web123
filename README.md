@@ -1,18 +1,18 @@
 # Magnetar
 
-Addon para **Stremio** con buscador de torrents en varios idiomas, listas base de Cinemeta y catálogos de Nuvio integrados por proxy, MP4 de Internet Archive e **Intelligent Debrid Search (IDS)** con 12 servicios debrid de la cuenta del usuario. Incluye tres páginas estáticas: la portada (`/`) con buscador de torrents por nombre, ID de TMDb e ID de IMDb (además del contador de horas en línea y la meta de donaciones), el configurador del addon (`/configure`) y la página de apoyo (`/donation`). El repositorio **no aloja vídeos**: ofrece enlaces magnet/torrent y, si se configura debrid en Stremio, enlaces directos del servicio del usuario. No se garantiza disponibilidad, reproducción ni ausencia de publicidad de terceros.
+Addon para **Stremio** con buscador de torrents en varios idiomas, listas base de Cinemeta y catálogos de Nuvio integrados por proxy, MP4 de Internet Archive e **Intelligent Debrid Search (IDS)** con 12 servicios debrid de la cuenta del usuario. Incluye tres páginas estáticas: la portada (`/`) con buscador de torrents por nombre, ID de TMDb e ID de IMDb (además del contador de horas en línea y el apoyo opcional en Ko-fi), el configurador del addon (`/configure`) y la página de apoyo y comunidad (`/donation`). El repositorio **no aloja vídeos**: ofrece enlaces magnet/torrent y, si se configura debrid en Stremio, enlaces directos del servicio del usuario. No se garantiza disponibilidad, reproducción ni ausencia de publicidad de terceros.
 
-> **Alcance real del repositorio web.** Esta rama no incluye la SPA de catálogo con reproductor de iframes y favoritos. `public/index.html` es la portada con buscador de torrents por Nombre / ID TMDb / ID IMDb, el contador de horas en línea y el progreso de la meta de Ko-fi; `addon.html` es el configurador del addon. Si buscas la web antigua, no está aquí: los módulos `public/js/app.js`, `views/`, `router.js`, `store.js`, `providers.js` y compañía no existen en este árbol.
+> **Alcance real del repositorio web.** Esta rama no incluye la SPA de catálogo con reproductor de iframes y favoritos. `public/index.html` es la portada con buscador de torrents por Nombre / ID TMDb / ID IMDb, el contador de horas en línea y el enlace visible a Ko-fi; `addon.html` es el configurador del addon. Si buscas la web antigua, no está aquí: los módulos `public/js/app.js`, `views/`, `router.js`, `store.js`, `providers.js` y compañía no existen en este árbol.
 
 ## Características
 
-- **Addon de Stremio** (`/manifest.json`, `/:token/manifest.json`, `/stream/...`, `/catalog/...`) con búsqueda en torrents: 64 adaptadores predeterminados, Torznab opcional, seis listas base de Cinemeta y proxy de catálogos anunciados por Nuvio.
+- **Addon de Stremio** (`/manifest.json`, `/:token/manifest.json`, `/stream/...`, `/catalog/...`) con búsqueda directa en indexadores torrent (sin anidar otros addons de Stremio): 66 adaptadores predeterminados, Torznab opcional, seis listas base de Cinemeta, proxy de catálogos anunciados por Nuvio y sello de comunidad en Discord (`https://discord.gg/t9CV2jXRVN`) al entregar streams.
 - **Filtros de audio y calidad**: 31 idiomas de audio y 2160p/1080p/720p/otros, con orden por seeders o calidad y límite de resultados.
 - **MP4 de Internet Archive** y colecciones abiertas (Library of Congress, NASA, Europeana) cuando hay coincidencia verificada.
 - **Intelligent Debrid Search (IDS)** con 12 servicios opcionales: cuando un servicio puede consultar su caché, busca hasta 100 torrents elegibles, promueve los hits aunque estén fuera del límite visible y resuelve los mejores. Los servicios sin sonda solo intentan hasta tres resultados visibles para no añadir magnets extra a la cuenta. Detalle en [docs/debrid.md](docs/debrid.md).
 - **Configurador** en `/configure` (y `/:token/configure`) que genera el enlace de instalación con la configuración codificada en la ruta; no expone la lista de proveedores.
 - **Buscador web en `/` solo con Nombre, ID TMDb e ID IMDb** (Película o Serie con temporada/episodio), sin cuenta ni debrid: autocompletado de títulos, elección de ficha si varias obras comparten nombre exacto, cruce entre IDs (`409` si contradicen obras distintas) y tarjetas con calidad, tamaño, seeders reales o «sin dato», audio, `Sub …`, fuente y magnet saneado para abrir o copiar. Usa los proveedores torrent del servidor (sin fuentes de MP4 abiertos); sin credencial TMDb en el servidor, un ID TMDb solo se resuelve cuando va acompañado del nombre o del ID de IMDb y Cinemeta declara `moviedb_id`.
-- **Página de apoyo** en `/donation` y, en la parte inferior de `/`, contador de horas en línea con el progreso estimado de la meta de Ko-fi ([docs/kofi-goal.md](docs/kofi-goal.md)).
+- **Apoyo en la web y comunidad en Discord**: el enlace opcional de Ko-fi (`https://ko-fi.com/torrentpro`) se muestra únicamente en la web (`/`, `/configure` y `/donation`); cuando un usuario solicita contenido en el addon, el sello de Magnetar enlaza a la comunidad oficial en Discord (`https://discord.gg/t9CV2jXRVN`).
 - **Rate limiting de entrada** por IP y categoría, en memoria o distribuido con Upstash/KV ([docs/operations.md](docs/operations.md)).
 - **Sin build**: nada que compilar en el frontend; el backend usa `undici` e `ipaddr.js` como únicas dependencias de producción.
 
@@ -36,13 +36,9 @@ Consulta la [arquitectura](docs/architecture.md), la [lista de comprobación ant
 - Si configuras un servicio debrid con tu cuenta, tu clave viaja codificada en el enlace de instalación del addon: trátalo como una contraseña y no lo compartas (quien lo tenga podrá usar tu cuota debrid). El servidor solo la usa para pedir al servicio; nunca aparece en los streams, los diagnósticos ni los logs de auditoría, y cualquier URL de descarga que la contuviera literalmente se descarta. Las respuestas de streams con debrid no se cachean (`no-store`), hay un límite de 30 mejoras por minuto y credencial, y `/configure` no carga analíticas de terceros. Las peticiones salen desde el servidor, así que el servicio ve la IP del servidor y registra en tu cuenta los magnets añadidos o resueltos. Detalle en [docs/debrid.md](docs/debrid.md).
 - El límite de entrada usa por defecto la IP del socket y distingue rutas caras (`stream`: 30/min) de catálogos, métricas y estáticos, con límite global adicional, `Retry-After` calculado y ventana deslizante; en IPv6 agrupa por `/64`. Sin almacén externo es por proceso; definiendo `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` (o `KV_REST_API_*`) los contadores se comparten entre instancias en Redis, con degradación auditada al límite local si Redis falla. Para no agotar la cuota gratuita de Upstash, cada instancia cuenta primero en memoria y solo consulta Redis cuando un cliente se acerca a su límite (`RATE_LIMIT_REMOTE_MARGIN`, 10 peticiones por defecto): el tráfico normal no gasta comandos y el límite distribuido se sigue respetando. `/health` está exento para la monitorización externa, `/api/metrics` solo existe si se define `METRICS_TOKEN`, y los rechazos y fallos del almacén se auditan en JSON sin IPs ni tokens en claro. Detalle, variables y límites de esta protección en [docs/operations.md](docs/operations.md). No confía en `X-Forwarded-For` salvo que el administrador configure `TRUSTED_PROXY_CIDRS` como lista separada por comas de redes CIDR **de proxies bajo su control** (por ejemplo `10.0.0.2/32,2001:db8::1/128`). El proxy debe agregar el origen real al extremo derecho de la cadena y no permitir acceso directo que lo suplante. No uses rangos amplios o redes de clientes como proxies confiables. Configura redes solo después de verificar la topología real; con proxies no configurados, muchos clientes pueden compartir el límite de una IP del proxy. Si tienes acceso al proxy, aplica además límites/WAF en el borde y consulta su documentación para la identidad del cliente: esta configuración no proporciona por sí sola protección global contra abusos.
 
-## Qué cuesta y qué financia la meta
+## Apoyo opcional y comunidad
 
-El proyecto pide 50 USD para el servidor. **Cuánto duran y qué incluyen está
-explicado con cifras medidas** (fuentes consultadas por búsqueda, CPU, tráfico
-y meses por host) en [docs/costes.md](docs/costes.md): 50 USD son ~10 meses de
-un VPS de 5 USD/mes, no hay sueldos ni pago por contenido, no se promete
-disponibilidad y no se puede garantizar la legalidad en todos los países.
+Magnetar es gratuito, sin anuncios ni planes de pago. El botón opcional de apoyo en Ko-fi (`https://ko-fi.com/torrentpro`) aparece **solo en la web** en puntos visibles (`/`, `/configure` y `/donation`). No hay sueldos ni venta de contenido, no se promete disponibilidad y las funciones del proyecto son idénticas para todas las personas. En el addon, el sello de Magnetar invita únicamente al servidor oficial de Discord (`https://discord.gg/t9CV2jXRVN`).
 
 ## Ejecutar
 
@@ -122,7 +118,7 @@ Configúralas en el entorno de la aplicación, nunca en archivos públicos ni en
    - `REQUEST_BUDGET_MS`: presupuesto total por petición (1000–120000 ms; defecto 24000).
    - `YGG_BASE_URL`: espejo HTTPS de Yggtorrent (defecto `https://www.yggtorrent.rest`, con respaldo `.my`). `RUTRACKER_RU_REQUIRE_HTTPS` vale `1` por defecto (solo HTTPS estricto); `0` permite probar HTTP únicamente si el puerto 443 no negocia TLS, nunca ante un certificado inválido.
    - `DMHY_BASE_URL` (defecto `https://share.dmhy.org`), `TORRENTSOME_BASE_URL` (defecto `https://torrentsome276.com`, cuyo número de dominio rota) y `BT52_BASE_URL` / `BT52_BASE_URLS` (uno o hasta tres espejos HTTPS separados por comas de 52BT, cuyo subdominio `*.529075.xyz` / `*.529076.xyz` rota; defecto `https://7e1o9rbz.529075.xyz` con respaldo `is290ll2.529075.xyz`): dominios HTTPS de fuentes que cambian de dirección.
-   - `NYAA_BASE_URL`, `THERARBG_BASE_URL`, `TORRENTGALAXY_BASE_URL`, `EXTRATORRENT_BASE_URL`, `HDRTORRENT_BASE_URL`, `TAMILMV_BASE_URL`, `TORRENTTIP_BASE_URL`, `BANGUMIMOE_BASE_URL`, `ANILIBRIA_BASE_URL`, `ANIBT_BASE_URL`, `SHANAPROJECT_BASE_URL`, `YTS_API_URL`, `TORRENTELA_BASE_URL`, `RUTOR_BASE_URL`, `MEJORTORRENT_BASE_URL`, `DONTORRENT_BASE_URL`, `DIVXTOTAL_BASE_URL`, `ELITETORRENT_BASE_URL`, `HACKTORRENT_BASE_URL`, `PELISPANDA_BASE_URL`, `PASATEATORRENT_BASE_URL`, `CINECALIDAD_BASE_URL`: dominios HTTPS alternativos opcionales. Un `http://` explícito en estos overrides desactiva ese origen: nunca degrada TLS.
+   - `NYAA_BASE_URL`, `THERARBG_BASE_URL`, `TORRENTGALAXY_BASE_URL`, `EXTRATORRENT_BASE_URL`, `HDRTORRENT_BASE_URL`, `TAMILMV_BASE_URL`, `TORRENTTIP_BASE_URL`, `BANGUMIMOE_BASE_URL`, `ANILIBRIA_BASE_URL`, `ANIBT_BASE_URL`, `SHANAPROJECT_BASE_URL`, `PEERFLIX_BASE_URL`, `STREMTHRU_TORZ_BASE_URL`, `PIPE_BASE_URL`, `COMET_BASE_URL`, `YTS_API_URL`, `TORRENTELA_BASE_URL`, `RUTOR_BASE_URL`, `MEJORTORRENT_BASE_URL`, `DONTORRENT_BASE_URL`, `DIVXTOTAL_BASE_URL`, `ELITETORRENT_BASE_URL`, `HACKTORRENT_BASE_URL`, `PELISPANDA_BASE_URL`, `PASATEATORRENT_BASE_URL`, `CINECALIDAD_BASE_URL`: dominios HTTPS alternativos opcionales. Un `http://` explícito en estos overrides desactiva ese origen: nunca degrada TLS.
    - `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN` (o `KV_REST_API_URL` y `KV_REST_API_TOKEN`): activan el rate limiting distribuido entre instancias; sin ellas el límite es por proceso. `METRICS_TOKEN` habilita `/api/metrics` para la monitorización externa y `AUDIT_IP_SALT` protege el hash de IPs de los logs de auditoría. Ver [docs/operations.md](docs/operations.md).
 
 ### Catálogos de Nuvio
@@ -142,8 +138,6 @@ public/
   css/torrent-search.css  Estilos del buscador y de la rejilla inferior de `/`
   js/background-music.js  Música de fondo con control de pausa/silencio
   js/server-status.js     Contador de tiempo en línea (lee /api/status)
-  js/kofi-goal.js         Lectura de /api/kofi/goal y pintado de la barra
-  js/donation.js          Lógica de la página de donaciones
   js/config-*.js          Configurador: tema, i18n, generación del token (con debrid), plataforma y navegación
   images/                 Icono, favicon y logo del addon
   audio/                  Demo instrumental (background-demo.wav)
@@ -156,7 +150,6 @@ addon/
   debrid.js           Adaptadores de los 12 servicios debrid de la cuenta del usuario (ver docs/debrid.md)
   destinations.js     Validación de destinos públicos y DNS del transporte
   discovery-media.js  NASA/Europeana para películas
-  dontorrent.js       DonTorrent: buscador POST, reto SHA-256 y .torrent → magnet
   episodes.js         Coincidencia y selección de episodios
   errors.js           Errores tipados, plazos y señales de cancelación
   feed.js             Extracción acotada de feeds RSS/XML
@@ -168,33 +161,29 @@ addon/
   presentation.js     Estilos de presentación de los streams
   provider-gates.js   Cachés y límites por proveedor y proceso
   provider-support.js Contratos de respuesta de proveedores
-  providers/          Adaptadores agrupados por familia (anime, general, nyaa, rss, web-search, tsukihime, torznab) y transporte compartido
+  providers/          Adaptadores directos agrupados por familia (anime, general, nyaa, rss, web-search, tsukihime, torznab, seadex, zamundalife, filemood, sktorrent, btdirectory, bigfangroup, comando, bt1lou, nnmclub, etc.) y transporte compartido
   rate-limit.js       Rate limiting de entrada por categoría (memoria o Redis REST)
   request-gate.js     Caché/coalescing por proceso para consultas repetidas
   request.js          Scheduler de transporte compartido por origen
-  rargb.js            rargb.to: sección cine/TV con seeders reales y magnet en la ficha
-  rutracker-ru.js     Tracker ruso rutracker.ru: magnets en la lista y episodios «Сезон/Серия»
+  rargb.js            rargb.to: búsqueda `/search/?search=...&category[]=...` con seeders reales y magnet en la ficha
   showrss.js          showRSS: feed global de episodios recién publicados con magnet directo
   sources.js          Registro de proveedores; búsqueda IDS sobre candidatos filtrados y mejora debrid si está configurada
   spanish.js          Proveedores en castellano/latino (MejorTorrent, DivxTotal, EliteTorrent, HackTorrent, Pelispanda, PasateaTorrent, CineCalidad) y AKA de IMDb
   cinecalidad.js      CineCalidad: películas 1080p/4K Dual Latino/Inglés vía WP REST + `/protect/ver.php` del mismo origen
-  hdrtorrent.js       HDRTorrent: películas y series en portugués brasileño (`portugues-br` Dublado / Dual Áudio / Legendado)
-  tamilmv.js          1TamilMV: películas y series multilingües (`[Tamil]`, `[Hindi]`, `[English]`) con tamaño exacto `xl`
+  hdrtorrent.js       HDRTorrent: películas y series en portugués brasileño (`hdrtorrents.net`, `apachetorrents.com`, `redestorrents.com`)
   torrenttip.js       Torrenttip: películas, series, Netflix y anime en coreano/internacional con hash en ficha `/t/<id>.html`
   stream-results.js   Filtrado, ordenación, deduplicación y detalle opcional para el buscador web
   web-torrents.js     `/api/torrent-search` y `/api/torrent-search/titles`: resolución Nombre/TMDb/IMDb y torrents sin debrid
   torrent-file.js     Decodificador bencode acotado, infoHash SHA-1 y fileIdx en packs
-  torrent9.js         Buscador francés de torrent9: tabla de resultados y magnet en cada ficha
-  torrentby.js        Buscador de torrent.by: magnets, tamaño, seeders y filtros de pack
+  torrent9.js         Buscador francés de torrent9 (`www7.torrent9.to` / `torrent9.app`): tabla y magnet en cada ficha
   torrentsome.js      Torrentsome (coreano): lista `div.topic-item` y hasta 4 fichas `/v/:id` con magnet; visitas no son seeders
   trove.js            Trove Search: magnets, tamaño y seeders del estado RSC de `/search` (una petición, sin fichas)
   kickass.js          Kickass (clon público): magnet de la lista vía `mylink.cloud`, con tamaño y seeders en la tabla
   btsow.js            BTSOW: índice DHT; hash y tamaño en la lista y magnet completo en la ficha `/magnet/detail/<hash>`
   torrentkitty.js     Torrent Kitty: índice DHT con el magnet completo en la propia tabla de resultados
-  bt52.js             52BT: BTIH en `/hash/<40hex>` de `article.resource-card`, sin fichas ni seeders inventados
   torlock.js          Torlock: tabla con pares reales y magnet en cada ficha
   uindex.js           Índice DHT de uindex.org: magnet, tamaño y pares reales en la lista
-  ygg.js              Yggtorrent (.rest principal, .my respaldo; `YGG_BASE_URL`): buscador y fichas en francés/multilingüe
+  ygg.js              Yggtorrent (.rest principal, .my respaldo; `YGG_BASE_URL`): buscador con tamaño/seeders reales y fichas en francés/multilingüe
   compat.js           Polyfills de Node 18 (`File`, `AbortSignal.any`) y `runtimeFetch` (fetch de undici)
 beamup.json           Proyecto fijado para Beamup (host de referencia del backend)
 .github/workflows/beamup-deploy.yml
@@ -215,49 +204,47 @@ Magnetar no aloja, sube ni distribuye contenido. Es un índice de enlaces de ter
 
 ## Magnetar para Stremio
 
-Magnetar (`app.magnetar.stremio`, manifiesto `0.0.1`) entrega **torrents con todas las fuentes activadas por defecto**, las listas base de Cinemeta y los catálogos de Nuvio por proxy; también puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Beamup, abre `https://7e2a912be9c9-magnetar.baby-beamup.club/configure` después de desplegar.
+Magnetar (`app.magnetar.stremio`, manifiesto `0.0.2`) entrega **torrents con todas las fuentes activadas por defecto**, las listas base de Cinemeta y los catálogos de Nuvio por proxy; también puede añadir MP4 de Internet Archive a las películas cuando encuentra una coincidencia verificada por título y año. Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Beamup, abre `https://7e2a912be9c9-magnetar.baby-beamup.club/configure` después de desplegar.
 
 ### Sin selector de proveedores
 
 - **El usuario nunca elige proveedores de torrents y estos no se muestran en `/configure`.** La página permite ajustar calidad, orden y límite, e idiomas de audio (con filtros rápidos como latino, castellano o español en general). La única elección de servicios visible es la cuenta debrid propia (abajo), porque la clave la aporta el usuario.
-- **Fuentes públicas siempre activas (64 proveedores de torrents; 68 fuentes en total con Internet Archive, LOC, NASA y Europeana, que no son indexadores torrent):** Knaben, Black Hole Bay, Torrents-CSV, ApiBay, **YTS**, **SolidTorrents**, **Bitsearch**, **Yggtorrent** (`.rest`/`.my`), EZTV, TheRARBG, **TorrentGalaxy** (RSS), **ExtraTorrent**, **1337x**, **BT4G**, **BTDig**, **TorrentDownload**, **TorrentDownloads**, **LimeTorrents**, **YourBittorrent**, **TorrentFunk**, **Torrentela**, **RuTor**, Nyaa, nekoBT, **AnimeTosho**, **SubsPlease**, TokyoTosho, **AniRena**, **ACG.RIP**, **AcgnX**, **DMHY**, **AnimeGarden**, **Tsukihime**, **Youplex**, **Frozen-Layer**, **torrent.by**, **Torrent9**, **UIndex**, **Torrentsome**, **Torrenttip**, **52BT**, **Trove Search**, **Kickass** (clon público), **BTSOW** (índice DHT), **Torrent Kitty** (índice DHT), **Mikan**, **Bangumi.moe**, **AniLibria**, **AniBT**, **ShanaProject**, **HDRTorrent**, **1TamilMV**, **RuTracker.RU**, **Torlock**, **RARBG**, **showRSS**, **MejorTorrent**, **DonTorrent**, **DivxTotal**, **EliteTorrent**, **HackTorrent**, **Pelispanda**, **PasateaTorrent** y **CineCalidad**. Se consultan en paralelo; si una falla o no responde, las demás siguen entregando resultados.
-- **Catálogo siempre disponible, sin claves:** el addon presenta seis listas propias construidas con el catálogo público de Cinemeta (el mismo que resuelve las fichas IMDb de los streams): **Películas populares**, **Series populares**, **Películas recientes**, **Series recientes**, **Películas destacadas** y **Series destacadas**. Cada una pagina con `skip` y acepta filtro por `genre` —o por año en las listas de recientes—; las rutas admiten tanto extras en la ruta de Stremio (`/genre=Drama&skip=100.json`) como parámetros en la consulta. Se sirven desde `GET /catalog/movie|series/<id>.json`, con caché de 10 minutos; si Cinemeta falla, el servidor devuelve un error sin cachear, no una lista vacía. Al elegir una película o serie, la app busca los torrents de ese título con las 68 fuentes activas.
+- **Fuentes públicas siempre activas (66 proveedores de torrents directos; 70 fuentes en total con Internet Archive, LOC, NASA y Europeana, que no son indexadores torrent):** Knaben, Black Hole Bay, Torrents-CSV, ApiBay, **YTS**, **SolidTorrents**, **Bitsearch**, **Yggtorrent** (`.rest`/`.my`), EZTV, TheRARBG, **TorrentGalaxy** (RSS), **ExtraTorrent**, **BT4G**, **TorrentDownload**, **TorrentDownloads**, **LimeTorrents**, **YourBittorrent**, **TorrentFunk**, **Torrentela**, **RuTor**, Nyaa, nekoBT, **AnimeTosho**, **SubsPlease**, TokyoTosho, **AniRena**, **ACG.RIP**, **AcgnX**, **DMHY**, **AnimeGarden**, **Tsukihime**, **Youplex**, **Frozen-Layer**, **Torrent9**, **UIndex**, **Torrentsome**, **Torrenttip**, **Trove Search**, **Kickass** (clon público), **BTSOW** (índice DHT), **Torrent Kitty** (índice DHT), **Mikan**, **Bangumi.moe**, **AniLibria**, **AniBT**, **ShanaProject**, **SeaDex**, **Zamunda.life**, **FileMood**, **SkTorrent**, **BT Directory**, **BigFANGroup**, **Comando Torrents**, **BT之家 1LOU**, **NNM-Club**, **HDRTorrent**, **Torlock**, **RARBG**, **showRSS**, **MejorTorrent**, **DivxTotal**, **EliteTorrent**, **HackTorrent**, **Pelispanda**, **PasateaTorrent** y **CineCalidad**. Regla estricta: Magnetar consulta indexadores y APIs directas, **nunca otros addons de Stremio**. Se consultan en paralelo; si una falla o no responde, las demás siguen entregando resultados.
+- **Catálogo siempre disponible, sin claves:** el addon presenta seis listas propias construidas con el catálogo público de Cinemeta (el mismo que resuelve las fichas IMDb de los streams): **Películas populares**, **Series populares**, **Películas recientes**, **Series recientes**, **Películas destacadas** y **Series destacadas**. Cada una pagina con `skip` y acepta filtro por `genre` —o por año en las listas de recientes—; las rutas admiten tanto extras en la ruta de Stremio (`/genre=Drama&skip=100.json`) como parámetros en la consulta. Se sirven desde `GET /catalog/movie|series/<id>.json`, con caché de 10 minutos; si Cinemeta falla, el servidor devuelve un error sin cachear, no una lista vacía. Al elegir una película o serie, la app busca los torrents de ese título con las 70 fuentes activas.
 - **Catálogos de Nuvio:** el manifiesto externo `https://catalog.nuvio.tv/manifest.json` declara las listas movie/series que el addon integra con IDs locales prefijados; las peticiones de catálogo se reenvían a Nuvio con sus extras/paginación. Se conservan las seis listas base de Cinemeta. No se necesita clave de TMDb. La conexión y los esquemas actuales de Nuvio deben verificarse en vivo; las pruebas locales usan un manifiesto simulado.
 - **Fuentes activadas por el servidor:** si defines `TORZNAB_URL` (con `TORZNAB_API_KEY` opcional) se suma tu endpoint **Torznab**. Las claves y URLs privadas permanecen en el servidor y nunca se codifican en el enlace de Stremio.
 - **Compatibilidad con enlaces antiguos:** los tokens anteriores que incluyan campos de selección de proveedores o reproducción siguen siendo aceptados; esos campos se ignoran y se usan las fuentes actuales del servidor.
 - **Intelligent Debrid Search (tu cuenta):** en `/configure` puedes activar hasta 3 de 12 servicios (Real-Debrid, AllDebrid, Premiumize, TorBox, Debrid-Link, OffCloud, EasyDebrid, Debrider, Torrin, Put.io, Seedr y PikPak). Los servicios con sonda revisan hasta 100 torrents elegibles y promueven los que ya están en caché `[XX+]`; los demás solo intentan hasta 3 del límite normal y pueden añadir esos magnets a tu nube. Los mejores enlaces directos se anteponen a los torrents. La clave viaja solo dentro de tu enlace de instalación: trátalo como una contraseña. Detalle, credenciales y límites en [docs/debrid.md](docs/debrid.md).
 
-### torrent.by
+### Limpieza anti-protecciones y 9 fuentes directas nuevas sin anidar addons (0.0.2)
 
-[torrent.by](https://torrent.by) es un tracker ruso público con magnets visibles en todas sus listas y sin registro. Se integra por su buscador de fichas:
+En la revisión en vivo de todos los proveedores se retiraron del conjunto activo las 7 webs bloqueadas por protecciones anti-bot pesadas, CAPTCHA, PoW o TLS roto desde servidor (`1337x`, `btdig`, `bt52`, `dontorrent`, `tamilmv`, `rutrackerru` y `torrentby`), conservando sus IDs en `KNOWN_PROVIDERS` para que ningún enlace antiguo devuelva HTTP 400 y evitando así degradar la caché de respuestas en Beamup (`diagnostics.failed > 0` → `no-store`). Se cumple de forma estricta la regla de **no poner ningún addon de Stremio dentro de nuestro addon**: **Youplex** (`youplex.cc/api/torrents`) se conserva como API JSON directa y se suman **9 fuentes públicas directas limpias sin anti-bot**:
 
-- **Búsqueda real:** `GET /search/?search=<título>` con el título limpio y, en películas, el año (`Clayface 2026`). En series se consulta solo el título y el episodio se filtra después. Los resultados se leen de la tabla de fichas: título, magnet con `infoHash`, tamaño, seeders/leechers y los trackers del propio magnet (más los públicos de siempre). No se usan `/rss.xml` (solo lista las últimas subidas, sin filtro) ni `/d/` (descarga de `.torrent`, que `robots.txt` reserva y aquí no se toca).
-- **Filtros:** pasan por los filtros generales (título, año, episodio, calidad e idioma) más la validación de packs: se acepta un pack cuando su propia cabecera declara el episodio pedido (`[02x01 их 10]`, `[01-04 из 04]`, `[S02]` con episodios) y se rechazan las fichas de otra temporada o de episodios vecinos. Los packs multi-episodio sin episodio identificable no se ofrecen, igual que en el resto de fuentes.
-- **Idioma:** el tracker publica el doblaje ruso como `| D` (y `MVO`/`DVO`), que se anuncia como **Ruso**; `| Sub` o `| P` no se cuentan como idioma. No se inventan seeders.
-- **Límites:** navegación HTML, no API: caché de 20 minutos (5 si está vacía), separación mínima de 2 segundos entre consultas y timeout de 8 s. Si el sitio responde con un reto anti-bot o no responde, las demás fuentes siguen funcionando.
+- **SeaDex** (`seadex.moe` / `releases.moe`): API PocketBase curada de anime (`/api/collections/torrents/records`), con selección de `fileIdx` sobre `files[]`, tamaño exacto en bytes y marca `[Japanese] [English]` cuando declara `dualAudio: true`.
+- **Zamunda.life** (`zamunda.life/api/torrents?q=...`): API JSON pública búlgara/internacional con magnet directo, tamaño y filtrado de categorías de vídeo (`Филми*`, `Сериали*`, `Анимации*`, `Blu-ray`).
+- **FileMood** (`filemood.com/result?q=<texto> in:title`): buscador DHT de una sola petición con BTIH de 40 hex en los enlaces de fila, tamaño (`td.dn-size`) y `seeders` reales (`td.dn-status`).
+- **SkTorrent** (`sktorrent.eu/torrent/torrents_v2.php`): tracker público checo/eslovaco (`[Czech]`) de una sola petición con BTIH de 40 hex en `details.php?...&id=<hash>`, `Velkost` y `Odosielaju` (seeders reales).
+- **BT Directory** (`www.btmulu.cyou` / `.cfd` / `.help` / `.beauty`): índice DHT en inglés/CJK (`/en/search.html?name=...`) con BTIH directo en `/en/hash/<40hex>.html`, insignia `Video` obligatoria y tamaño.
+- **BigFANGroup** (`bigfangroup.org` / `www.freebfg.org`): tracker ruso público en `windows-1251` con búsqueda `browse.php?ajax=1` (incluye ID de IMDb) y hasta 4 fichas `details.php?id=...` que exponen `Хэш релиза` (40 hex) sin cuenta ni descarga de `.torrent`.
+- **Comando Torrents** (`comando1.com` / `comando.la`): portal brasileño en portugués (`/?s=...`) con cruce de IMDb `tt...` y fichas con magnets directos etiquetados (`DUAL ÁUDIO` / `DUBLADO` → `portugues-br`, `LEGENDADO` → `[Sub Portuguese]`).
+- **BT之家 1LOU** (`www.1lou.me` / `.pro` / `.org`): foro público chino/multilingüe (`/search-<hex>.htm`) con hilos que declaran `tt...` y adjuntos `.torrent` crudos (`attach-download-*.htm`, máx. 3 por búsqueda) decodificados localmente para obtener `infoHash` SHA-1 exacto y `fileIdx` en packs.
+- **NNM-Club** (`nnmclub.to/forum/tracker.php`): tracker público ruso en `windows-1251` con búsqueda anónima `POST` (`sds=4` *freeleech* sin login, ordenado por seeders reales `td.seedmed`) y decodificación local de `download.php?id=...` (`.torrent`, máx. 3 por búsqueda) con soporte de packs `fileIdx`.
 
-### Torrent9, UIndex y RuTracker.RU
+### Torrent9, UIndex, Torlock y rargb.to
 
-Tres fuentes públicas añadidas en la 1.8.0 tras revisar las definiciones de [Jackett](https://github.com/Jackett/Jackett): se eligieron las que publican magnet utilizable sin cuenta, sin reto anti-bot y con pares reales.
+Fuentes públicas verificadas que publican magnet utilizable sin cuenta, sin reto anti-bot y con pares reales:
 
-- **Torrent9** ([torrent9.to](https://www7.torrent9.to), francés): `GET /search_torrent/<clave>.html` devuelve la tabla con nombre, fecha, tamaño (`Go`/`Mo`) y seed/leech; el magnet está en la ficha `/torrent/<id>/<slug>`, así que se leen como máximo **6 fichas** por búsqueda. `TRUEFRENCH`/`FRENCH`/`MULTi` se anuncian como **Francés**; `VOSTFR` solo indica subtítulos y no se cuenta como audio. Nunca se descarga el `.torrent` ni se usa la cuenta que ofrece la ficha.
-- **UIndex** ([uindex.org](https://uindex.org), inglés): índice de la DHT con la tabla completa en una sola petición (`GET /search.php?search=<texto>&c=0`). Cada fila trae magnet, tamaño y pares reales (con separador de miles). No se visita `/details.php` ni `/download.php`. Su catálogo incluye copias en español y otros idiomas: el idioma se deduce del título y, si no hay etiqueta, el resultado queda como `unknown`.
-- **RuTracker.RU** ([rutracker.ru](https://rutracker.ru), ruso): tracker sin registro. Se consulta primero por **HTTPS con certificado válido**; solo si `RUTRACKER_RU_REQUIRE_HTTPS=0` y el puerto 443 no llega a negociar TLS se prueba HTTP en claro (un error de certificado, anti-bot o timeout **nunca** baja a HTTP). `GET /tracker.php?f[]=-1&nm=<texto>&o=10&s=2&tm=-1` ordena por seeders y trae magnet, tamaño y pares. No es `rutracker.org`. Los títulos «Сезон: 2, серия: 3 (из 10)» y «1 сезон / 4 серия из 8» se normalizan a `S02E03` para el filtro de episodio, y los packs de varios episodios se descartan. `MVO`/`DVO`/`Dub` (y «Дубл», «Многоголос») se anuncian como **Ruso**.
+- **Torrent9** ([torrent9.to](https://www7.torrent9.to) / `torrent9.app`, francés): `GET /search_torrent/<clave>.html` devuelve la tabla con nombre, fecha, tamaño (`Go`/`Mo`) y seed/leech; el magnet está en la ficha `/torrent/<id>/<slug>`, así que se leen como máximo **6 fichas** por búsqueda. `TRUEFRENCH`/`FRENCH`/`MULTi` se anuncian como **Francés**; `VOSTFR` solo indica subtítulos y no se cuenta como audio.
+- **UIndex** ([uindex.org](https://uindex.org), inglés): índice de la DHT con la tabla completa en una sola petición (`GET /search.php?search=<texto>&c=0`). Cada fila trae magnet, tamaño y pares reales (con separador de miles). No se visita `/details.php` ni `/download.php`.
+- **Torlock** ([torlock.com](https://www.torlock.com)): la tabla de `/movie/torrents/<clave>.html` o `/television/torrents/<clave>.html` trae tamaño, seeds y peers; el magnet está en `/torrent/<id>/<slug>.html`, así que se abren como máximo **6 fichas** de las más sembradas.
+- **rargb.to** ([rargb.to](https://rargb.to)): heredero público de RARBG (`/search/?search=<texto>&category[]=movies|tv`), con seeds/peers reales y magnet en la ficha (**6 fichas** por búsqueda). Detecta el audio italiano (`iTA`, `ITA-ENG`) y el polaco (`DEVIL-TORRENTS.PL`).
 
-Las tres aplican los filtros generales, nunca inventan seeders, usan caché de 20 minutos (5 si está vacía) y fallan de forma aislada: si una no responde, las demás fuentes siguen entregando resultados. RuTracker.RU usa separación mínima de 2 s, UIndex 1,5 s y Torrent9 2,5 s con tope horario, porque necesita una ficha por resultado.
+### DMHY y Torrentsome
 
-Además se sumaron **Torlock** y **rargb.to**, dos índices que Jackett no cubre y que también publican pares reales:
-
-- **Torlock** ([torlock.com](https://www.torlock.com)): la tabla de `/movie/torrents/<clave>.html` o `/television/torrents/<clave>.html` trae tamaño, seeds y peers; el magnet está en `/torrent/<id>/<slug>.html`, así que se abren como máximo **6 fichas** de las más sembradas. La sección de cine/TV evita adultos y juegos.
-- **rargb.to** ([rargb.to](https://rargb.to)): heredero público de RARBG, con secciones `/movies/` y `/tv/` que publican seeds/peers reales y cuya ficha contiene el magnet (también **6 fichas** por búsqueda). Detecta el audio italiano (`iTA`, `ITA-ENG`) y el polaco (`DEVIL-TORRENTS.PL`), etiquetas frecuentes en este índice y hasta ahora sin cobertura.
-
-### DMHY, Torrentsome y 52BT
-
-Tres índices públicos asiáticos integrados a petición del usuario. Los tres entregan magnets reales sin cuenta, no descargan `.torrent`, no sortean retos anti-bot y **dejan `seeders` sin definir** porque ninguno publica pares reales en esas vistas (no se copia el `1` fijo de otros scrapers ni se confunden las visitas de Torrentsome con seeders):
+Dos índices públicos asiáticos que entregan magnets reales sin cuenta, no descargan `.torrent`, no sortean retos anti-bot y **dejan `seeders` sin definir** porque ninguno publica pares reales en esas vistas:
 
 - **DMHY / 動漫花園** ([share.dmhy.org](https://share.dmhy.org), anime): `GET /topics/rss/rss.xml?keyword=<título>&sort_id=2&team_id=0&order=date-desc` (solo 動畫; nunca `31` 季度全集, manga, música ni juegos). El magnet sale de `<enclosure url="magnet:?xt=…">` y el tamaño de `length` o de `File size : …` en MediaInfo. Solo se consulta si Cinemeta declara animación; se descartan rangos (`01-12`, 全集) y se validan alias `中文 / Romaji`, prefijo local `中文名 Romaji - NN`, temporadas `第2季`/`第二季` y episodios `第N集` (con `verified: true` tras comprobarlos). `[CHT]`, `[CHS]`, `简繁`, `BIG5`, `内封` se anotan como **subtítulos en chino** (`[Sub Chinese]`, nunca doblaje); solo `国配`/`中配`/`国语`/`粤配` declaran audio **Chino**.
 - **Torrentsome / 토렌트썸** ([torrentsome276.com](https://torrentsome276.com), coreano/multilingüe): `GET /search/index?keywords=<texto>&search_type=0&order=time&page=1`. Su buscador mezcla resultados parciales, así que se filtran localmente categoría (solo cine, drama, película/serie de Netflix, documental y animación; fuera música, cómics, juegos, `19+` y vídeo online), título, año y episodio **antes** de abrir como máximo **4 fichas** `/v/<id>` en el mismo origen HTTPS. La ficha debe traer `magnet:?xt=urn:btih:<40hex>` coherente con `Info Hash`; aporta `<h1 class="text-base">` completo (para títulos recortados con `…`) y `Total Size`. `KORSUB`, `[자막]`, `자체자막` y adjuntos `.smi` se marcan como **subtítulos en coreano** (`[Sub Korean]`); solo `더빙`/`한국어더빙` o las categorías `한국영화`/`한국드라마` declaran audio **Coreano**.
-- **52BT** ([7e1o9rbz.529075.xyz](https://7e1o9rbz.529075.xyz), chino/multilingüe): `GET /search-<slug>-1-2-1.html?lang=en` (categoría `1` Film & Television, orden por fecha). Cada `article.resource-card` enlaza `/hash/<40hex>`, del que se construye el magnet con trackers públicos sin abrir fichas; se lee `Size：` y se descartan música, imágenes, libros, archivos, software y adulto. Un HTTP 500, «Internal Server Error», anti-bot o página irreconocible se trata como fallo (nunca como «0 resultados»), prueba el siguiente espejo configurado salvo timeout/cancelación y queda aislado del resto de fuentes. En las sondas de integración los subdominios probados devolvieron HTTP 500; la rotación semanal se actualiza con `BT52_BASE_URL`/`BT52_BASE_URLS` (ver [docs/provider-history.md](docs/provider-history.md)).
 
 Ambas usan caché de 20 minutos (5 si está vacía), separación mínima de 2,5 s con tope horario y fallo aislado.
 
@@ -314,19 +301,6 @@ Ambas usan caché de 20 minutos (5 si está vacía), separación mínima de 2,5 
 - **Límites honestos:** no publica seeders ni tamaño; el addon no los inventa y los resultados quedan detrás de otras fuentes al ordenar por seeders. **Solo incluye lo recién publicado** (horas o pocos días), así que sirve para «acabo de verlo en la tele» pero no para catálogo antiguo. No tiene películas: la fuente se omite para `movie`. Sin etiqueta de idioma (el feed es en inglés).
 - **Caché y ritmo:** 10 minutos (2 si viene vacío), coalescing de peticiones simultáneas y separación mínima de 1 s. `fetch` con timeout de 9 s y tope de 6 MB, porque el feed pesa varios MB.
 
-### DonTorrent
-
-[dontorrent.bargains](https://dontorrent.bargains) es una web española en castellano con ~31.000 películas, ~15.000 series y ~130.000 episodios. Es la fuente que más títulos añade a las búsquedas en español.
-
-- **Buscador:** `POST /buscar` con el campo `valor` (el `GET /buscar/<texto>` devuelve 404 desde hace tiempo; no se usa).
-- **Ficha:** `/pelicula/<id>/<slug>` o `/serie/<id>/<id>/<slug>`. La de serie trae una tabla de episodios (`4x05 | Descargar | fecha`) y cada fila tiene su propio enlace de descarga, así que solo se resuelve el capítulo pedido.
-- **Descarga protegida:** el enlace no es un magnet, es un botón `a.protected-download[data-content-id][data-tabla]`. Se resuelve con `POST /api_validate_pow.php`: pide un reto (`generate`), se busca un `nonce` tal que `sha256(reto + nonce)` empiece por N ceros (dificultad 3 por defecto, ~4.000 intentos, instantáneo) y se valida (`validate`) para recibir la URL del `.torrent`.
-- **`.torrent` → magnet:** el archivo se decodifica con el bencode propio del addon (`torrent-file.js`), de ahí salen el `infoHash` SHA-1 exacto, el tamaño real y el `fileIdx` del vídeo del episodio. Nunca se inventa un hash.
-- **Por qué merece la pena:** cubre películas recientes y clásicas que MejorTorrent no publica, y su catálogo de series en español es el más amplio de las fuentes integradas.
-- **Título en español:** DonTorrent titula en castellano ("La edad dorada") mientras Stremio pide el nombre original ("The Gilded Age"). Si la fila del buscador no casa, se lee la ficha y se compara su *Título original*; sin eso la serie se quedaba fuera antes de descargar nada.
-- **Límites honestos:** el dominio rota casi todas las semanas (se prueban `dontorrent.bargains`, `.meme` y `.gs`, y `DONTORRENT_BASE_URL` permite fijar el vigente). Un dominio caducado que responda con un 200 genérico se detecta por la falta del texto propio del buscador, así que la rotación se activa igual. No publica seeders, así que los resultados no se ordenan por popularidad real. Una ficha necesita ~3 peticiones (búsqueda, ficha y reto + `.torrent`), por eso se limita a 4 fichas y 4 torrents por búsqueda, con caché de 6 horas para los `.torrent` ya resueltos.
-- **Seguridad:** la URL del `.torrent` la dicta la respuesta del reto; solo se acepta si es `http(s)` de un host público (se rechazan `localhost`, rangos privados, link-local de metadatos de nube y nombres internos).
-
 ### Yggtorrent (`.rest` / `.my`)
 
 Se integra como fuente pública adicional en francés y multilingüe, sin cuenta. **No se trata del YggTorrent privado original**, cuyo cierre fue anunciado; no se ha verificado quién opera estos dominios. Se intenta `https://www.yggtorrent.rest` y, si falla a nivel de red/HTTP anti-bot, `https://www.yggtorrent.my` (o solo el origen fijado en `YGG_BASE_URL`). Se consulta el buscador y hasta cuatro fichas por búsqueda, exclusivamente dentro del mismo origen que respondió (sin redirecciones entre dominios); se extraen magnets, se rechazan categorías ajenas, títulos o episodios incorrectos y para películas se exige el año. Se aplican los filtros habituales y no se inventan seeders ni audio español. Usa caché de 20 minutos (5 si está vacía), con separación mínima de 2 segundos. La disponibilidad y la procedencia de los archivos no están garantizadas.
@@ -349,7 +323,7 @@ Indexan películas, series y anime doblados en castellano y latino (incluidos re
 - **HackTorrent y Pelispanda (latino y dual sin llamadas a acortadores):** ambos usan el motor `/wp-json/wpreact/v1/search` validando `tmdb_id` frente a `moviedb_id` de Cinemeta, leen magnets directos en `/movie/{slug}` y `/anime/{slug}` (limpiando trackers truncados al final del enlace) y, en `/serie/{slug}/`, desencriptan localmente los enlaces `acortalink.net/s.php?i=...` con AES-256-CBC sin hacer peticiones externas al acortador.
 - **Trackers y seguridad:** antepone trackers públicos activos (OpenTrackr, Stealth, torrent.eu.org, Exodus) a los del `.torrent` o magnet. Todos los enlaces `.torrent` se validan para apuntar únicamente a HTTPS en el mismo dominio del sitio.
 - **Idioma y seeders:** se etiqueta Castellano o Latino según corresponda (`Dual`, `Trial`, `Latino/Japonés`, `Latino/Inglés`); `VOSE` o `Subtitulado` nunca cuentan como doblaje. Como estas webs no publican seeders, no se inventa un `👤 1`: cuando hay más resultados que el límite elegido, se reserva hasta un tercio del cupo para el doblaje en español para que no quede oculto detrás de torrents en inglés con más seeders.
-- **Rotación de dominios:** si un dominio falla o muestra un desafío anti-bot, se prueba el siguiente espejo y el fallido queda en pausa 10 minutos. Opcionalmente `MEJORTORRENT_BASE_URL`, `DONTORRENT_BASE_URL`, `DIVXTOTAL_BASE_URL`, `ELITETORRENT_BASE_URL`, `HACKTORRENT_BASE_URL`, `PELISPANDA_BASE_URL`, `PASATEATORRENT_BASE_URL` y `TORRENTELA_BASE_URL` fijan un dominio HTTPS concreto.
+- **Rotación de dominios:** si un dominio falla o muestra un desafío anti-bot, se prueba el siguiente espejo y el fallido queda en pausa 10 minutos. Opcionalmente `MEJORTORRENT_BASE_URL`, `DIVXTOTAL_BASE_URL`, `ELITETORRENT_BASE_URL`, `HACKTORRENT_BASE_URL`, `PELISPANDA_BASE_URL`, `PASATEATORRENT_BASE_URL`, `CINECALIDAD_BASE_URL` y `TORRENTELA_BASE_URL` fijan un dominio HTTPS concreto.
 - **YourBittorrent, TorrentFunk y Torrentela desde servidor:** si el proyecto se despliega en un datacenter, estos sitios pueden devolver vacío o bloquear la IP; las demás fuentes siguen respondiendo. YourBittorrent y TorrentFunk permiten solicitar la lista blanca de la IP del servidor desde su página de API.
 
 ### Indexadores internacionales y de anime
@@ -383,6 +357,16 @@ Los filtros de idioma y calidad afectan a los torrents; el audio y la calidad de
 
 Los torrents pueden exponer tu dirección IP a otros participantes del enjambre. Si una fuente falla, las demás siguen resolviéndose de forma independiente.
 
+## Novedades de la 0.0.2
+
+**Optimización integral para Beamup (`*.baby-beamup.club`), limpieza de proveedores con protecciones anti-bot y 70 fuentes activas directas (66 de torrents + 4 abiertas, sin addons anidados).**
+
+- **Versión del manifiesto `0.0.2`** sincronizada en `addon/config.js`, `package.json`, `package-lock.json` y expuesta en vivo en `/health` y `/api/status` (visible en el contador de estado de `/`).
+- **Rate limiting real por cliente en Beamup sin configuración manual:** cuando la petición llega a `*.baby-beamup.club` desde la red privada de Docker Swarm/Dokku y no se ha definido `TRUSTED_PROXY_CIDRS`, `inboundClientAddress` confía automáticamente en el salto interno del proxy y extrae la IP real de `X-Forwarded-For` (evitando que todos los usuarios compartan el mismo cupo de 30 peticiones/minuto del proxy).
+- **Control de caché del borde (`X-Accel-Expires`) y normalización de dominio:** las respuestas JSON propagan `X-Accel-Expires` acorde a `Cache-Control` (`0` en `no-store`/privadas, `s-maxage` en públicas) para proxies nginx/OpenResty, se limpian puertos internos (`:80`, `:5000`) en hosts `*.baby-beamup.club`, y `server-status.js` consulta `/api/status` con marca temporal para no heredar instantáneas de 2 h.
+- **Cero cortes (`CHECKS`) y keep-alive alineado con nginx:** archivo `CHECKS` en la raíz (`/health "ok":true`) para despliegues sin corte en Dokku, `keepAliveTimeout = 65 s` / `headersTimeout = 66 s` para eliminar errores `502 Bad Gateway` por cierre prematuro de sockets, cierre limpio de conexiones ociosas en `SIGTERM`, precalentado en segundo plano del manifiesto de Nuvio con reintento rápido ante fallos transitorios y purga prioritaria de entradas caducadas en la caché de streams.
+- **CI y verificación de Beamup reforzados:** `scripts/beamup-check.js` añade modo `--offline` (lint local del manifiesto, `.nvmrc`, `CHECKS` y sincronía de versiones) además de verificar `/health`, `/configure` y el `Content-Type` del logo en vivo; `scripts/beamup-deploy.js` opera con `node:fs` nativo, reintentos ante fallos 5xx de la API de GitHub y limpieza automática de claves `beamup-ci` huérfanas (>24 h).
+
 ## Novedades de la 0.0.1
 
 **Identidad nueva y reconstrucción de la imagen.** Magnetar deja de arrastrar la identidad de la etapa anterior:
@@ -391,11 +375,11 @@ Los torrents pueden exponer tu dirección IP a otros participantes del enjambre.
 - **Versión del manifiesto 0.0.1** (paquete y `package-lock.json` alineados).
 - **Iconos redibujados:** imán con destello en `magnetar-icon.png` (256 px), `magnetar-favicon.png` (48 px) y `magnetar-apple-touch-icon.png` (180 px), más la tarjeta social `magnetar-og.png` (1200×630).
 - **Páginas reconstruidas:** las tres páginas usan el mismo favicon, `robots` propio y metadatos Open Graph/Twitter con la tarjeta social nueva, para que el enlace se vea presentable al compartirlo.
-- Sigue igual lo que importa: torrents, catálogos, debrid, rate limiting y las claves Redis de la meta de Ko-fi (documentadas en [docs/kofi-goal.md](docs/kofi-goal.md)).
+- Sigue igual lo que importa: torrents, catálogos, debrid y rate limiting.
 
 ## Novedades de la 1.10.0
 
-- **Cambio de nombre: de Torrent Pro a Magnetar.** El addon pasa a llamarse **Magnetar** en Stremio, en la web y en el enlace de instalación: `https://<hash>-magnetar.baby-beamup.club` (projectName `magnetar` en `beamup.json`). El **ID de Stremio se mantiene** (`org.streamflix.torrents`) para no invalidar instalaciones existentes, al igual que las claves Redis de la meta de Ko-fi. El repositorio y el servicio de logs también pasan a `magnetar`.
+- **Cambio de nombre: de Torrent Pro a Magnetar.** El addon pasa a llamarse **Magnetar** en Stremio, en la web y en el enlace de instalación: `https://<hash>-magnetar.baby-beamup.club` (projectName `magnetar` en `beamup.json`). El **ID de Stremio se mantiene** (`org.streamflix.torrents`) en esa serie para no invalidar instalaciones existentes. El repositorio y el servicio de logs también pasan a `magnetar`.
 - **Iconos nuevos** con la misma paleta: `public/images/magnetar-icon.png` (256 px) y `magnetar-favicon.png` (48 px).
 - Se incorporan además **1337x** y **BTDig** como fuentes públicas predeterminadas: 1337x lee resultados y magnets de sus fichas (máximo seis fichas por búsqueda); BTDig extrae el BTIH de sus resultados o magnets y no inventa seeders. Ambas pasan por los filtros habituales de título, año y episodio, caché y límites de peticiones. No se sortean retos ni se usan cookies o proxies; un bloqueo se registra como fallo aislado y las demás fuentes continúan. La última sonda pública registrada observó HTTP 403 de Cloudflare en 1337x y una página de posible desafío sin hashes en BTDig, así que la integración está cubierta por pruebas locales simuladas, pero su disponibilidad en vivo no está garantizada. Contratos y limitaciones en [la auditoría](docs/torrent-provider-audit.md) y [el historial de investigación](docs/provider-history.md).
 
@@ -435,9 +419,9 @@ Estos fallos hacían que Stremio mostrara menos resultados de los que existen, o
 
 Pruebas específicas: `node --test test/torrent-requests.test.js test/upstream-transport.test.js test/addon-errors.test.js test/response-cache.test.js test/beamup-http.test.js`. La [auditoría](docs/torrent-provider-audit.md) detalla las peticiones de las 42 fuentes torrent, Torznab opcional y sus límites pendientes.
 
-### Meta de Ko-fi
+### Sello de comunidad y apoyo en la web
 
-El contador opcional de la meta de compra del VPS se alimenta de webhooks y necesita Redis REST y configuración en Beamup y Ko-fi. Es una estimación de pagos nuevos, no una lectura del saldo histórico. La lectura usa 1 comando (`HMGET`) y se cachea 60 s por instancia; la web la refresca cada 5 min solo con la pestaña visible. Consulta [la guía de activación, coste y conciliación](docs/kofi-goal.md) antes de habilitarlo o enviar pruebas.
+Cuando un usuario solicita streams en el addon, el primer resultado (`Magnetar`) actúa como sello informativo y enlaza con el servidor oficial de Discord (`https://discord.gg/t9CV2jXRVN`), adaptando su idioma según la región seleccionada. El botón opcional de Ko-fi (`https://ko-fi.com/torrentpro`) se mantiene exclusivamente en las páginas web (`/`, `/configure` y `/donation`).
 
 ### Música de fondo
 

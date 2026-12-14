@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#080808" />
-  <meta name="description" content="Buscador de torrents por nombre, ID de TMDb e ID de IMDb, con tiempo en línea del servidor y progreso de donaciones." />
+  <meta name="description" content="Buscador de torrents por nombre, ID de TMDb e ID de IMDb, con tiempo en línea del servidor." />
   <meta name="color-scheme" content="dark" />
   <title>Magnetar · Buscador de torrents — Tiempo en línea del servidor</title>
   <!-- Metadatos sociales: si cambias de dominio, actualiza estas URLs (og:url y og:image). -->
@@ -13,14 +13,14 @@
   <meta property="og:site_name" content="Magnetar" />
   <meta property="og:locale" content="es_ES" />
   <meta property="og:title" content="Magnetar · Buscador de torrents para Stremio" />
-  <meta property="og:description" content="Buscador de torrents por nombre, ID de TMDb e ID de IMDb, con horas de vida y progreso de donaciones." />
+  <meta property="og:description" content="Buscador de torrents por nombre, ID de TMDb e ID de IMDb, con tiempo en línea del servidor." />
   <meta property="og:url" content="https://7e2a912be9c9-magnetar.baby-beamup.club/" />
   <meta property="og:image" content="https://7e2a912be9c9-magnetar.baby-beamup.club/images/magnetar-og.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Magnetar · Buscador de torrents para Stremio" />
-  <meta name="twitter:description" content="Buscador de torrents por nombre, ID de TMDb e ID de IMDb, con horas de vida y progreso de donaciones." />
+  <meta name="twitter:description" content="Buscador de torrents por nombre, ID de TMDb e ID de IMDb, con tiempo en línea del servidor." />
   <meta name="twitter:image" content="https://7e2a912be9c9-magnetar.baby-beamup.club/images/magnetar-og.png" />
   <link rel="icon" type="image/png" href="/images/magnetar-favicon.png">
   <link rel="apple-touch-icon" href="/images/magnetar-apple-touch-icon.png">
@@ -319,6 +319,51 @@
       }
     }
 
+    .home-nav .home-kofi-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(246, 201, 69, 0.45);
+      background: rgba(246, 201, 69, 0.14);
+      color: #ffe38e;
+      font-weight: 700;
+      text-decoration: none;
+      transition: background 140ms ease, border-color 140ms ease;
+    }
+
+    .home-nav .home-kofi-pill:hover {
+      background: rgba(246, 201, 69, 0.24);
+      border-color: rgba(246, 201, 69, 0.72);
+    }
+
+    .donation-actions {
+      margin-top: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .donation-secondary-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .donation-secondary-link:hover {
+      background: rgba(255, 255, 255, 0.09);
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         animation-duration: 0.01ms !important;
@@ -334,7 +379,8 @@
       <div class="home-brand"><span class="home-brand-mark" aria-hidden="true"></span><span>Magnetar</span></div>
       <nav class="home-nav" aria-label="Enlaces del addon">
         <a href="/configure">Configurar en Stremio</a>
-        <a href="/donation">Donaciones</a>
+        <a class="home-kofi-pill" href="https://ko-fi.com/torrentpro" target="_blank" rel="noopener noreferrer">☕ Apoyar en Ko-fi <span aria-hidden="true">↗</span></a>
+        <a href="https://discord.gg/t9CV2jXRVN" target="_blank" rel="noopener noreferrer">Discord <span aria-hidden="true">↗</span></a>
       </nav>
     </header>
 
@@ -489,36 +535,20 @@
             <p class="footer-line">Actualizado en vivo cada segundo</p>
           </div>
 
-          <section class="donation-card" id="donation-card" data-state="loading" aria-labelledby="donation-title">
+          <section class="donation-card" id="donation-card" aria-labelledby="donation-title">
             <div class="donation-head">
               <div>
-                <p class="counter-label" id="donation-title">Donaciones</p>
-                <p class="donation-sub">Meta para la compra del VPS</p>
-              </div>
-              <p class="donation-percent" id="donation-percent">—%</p>
-            </div>
-
-            <div class="donation-bar" role="progressbar" aria-label="Porcentaje estimado de la meta" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="donation-bar">
-              <div class="donation-bar-fill" id="donation-bar-fill"></div>
-            </div>
-
-            <div class="donation-stats">
-              <div class="donation-stat">
-                <span class="donation-stat-label">Recaudado estimado</span>
-                <strong class="donation-stat-value" id="donation-amount">—</strong>
-              </div>
-              <div class="donation-stat">
-                <span class="donation-stat-label">Meta</span>
-                <strong class="donation-stat-value" id="donation-target">$50.00 USD</strong>
-              </div>
-              <div class="donation-stat">
-                <span class="donation-stat-label">Alcanza para</span>
-                <strong class="donation-stat-value" id="donation-months">—</strong>
+                <p class="counter-label" id="donation-title">Apoyar en Ko-fi</p>
+                <p class="donation-sub">Proyecto abierto y sin anuncios</p>
               </div>
             </div>
 
-            <p class="donation-note" id="donation-note">Consultando donaciones…</p>
-            <a class="donation-link" href="https://ko-fi.com/torrentpro" target="_blank" rel="noopener noreferrer">Apoyar en Ko-fi <span aria-hidden="true">↗</span></a>
+            <p class="donation-note" id="donation-note">Si Magnetar te resulta útil, puedes invitar un café en Ko-fi. El apoyo es siempre voluntario y solo se muestra aquí en la web.</p>
+            <div class="donation-actions">
+              <a class="donation-link" href="https://ko-fi.com/torrentpro" target="_blank" rel="noopener noreferrer">☕ Apoyar en Ko-fi <span aria-hidden="true">↗</span></a>
+              <a class="donation-secondary-link" href="https://discord.gg/t9CV2jXRVN" target="_blank" rel="noopener noreferrer">Unirse a Discord <span aria-hidden="true">↗</span></a>
+              <a class="donation-secondary-link" href="/donation">Más información</a>
+            </div>
           </section>
         </div>
       </div>

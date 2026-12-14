@@ -16,10 +16,34 @@ export function retryAfterSeconds(retryAfterMs, fallbackSeconds = 15) {
   return String(Math.min(120, Math.max(5, Math.ceil(ms / 1000))));
 }
 
+/**
+ * Traduce `Cache-Control` a `X-Accel-Expires` para proxies nginx/OpenResty
+ * (como el frontal de Beamup/Dokku) que ignoran `Cache-Control` con
+ * `proxy_cache_valid 200 302 2h` pero respetan `X-Accel-Expires`.
+ */
+export function accelExpiresForCacheControl(cacheControl) {
+  const raw = String(cacheControl || '').trim();
+  if (!raw) return null;
+  if (/\b(?:no-store|no-cache|private)\b/i.test(raw)) return '0';
+  const shared = raw.match(/\bs-maxage=(\d+)\b/i);
+  if (shared) return shared[1];
+  const maxAge = raw.match(/\bmax-age=(\d+)\b/i);
+  if (maxAge) return maxAge[1];
+  return null;
+}
+
+function withEdgeCacheHeaders(headers = {}) {
+  if ('X-Accel-Expires' in headers || 'x-accel-expires' in headers) return headers;
+  const cc = headers['Cache-Control'] ?? headers['cache-control'];
+  const accel = accelExpiresForCacheControl(cc);
+  return accel !== null ? { ...headers, 'X-Accel-Expires': accel } : headers;
+}
+
 export async function sendJsonPayload(req, res, status, headers, body, method = req?.method || 'GET') {
   if (res.headersSent || res.writableEnded) return;
+  const effectiveHeaders = withEdgeCacheHeaders(headers);
   if (method === 'HEAD' || status === 204 || body === undefined) {
-    res.writeHead(status, headers);
+    res.writeHead(status, effectiveHeaders);
     res.end();
     return;
   }
@@ -27,14 +51,14 @@ export async function sendJsonPayload(req, res, status, headers, body, method = 
     const compressed = await gzipAsync(body, { level: zlibConstants.Z_BEST_SPEED });
     if (res.headersSent || res.writableEnded) return;
     res.writeHead(status, {
-      ...headers,
+      ...effectiveHeaders,
       'Content-Encoding': 'gzip',
-      Vary: headers.Vary ? `${headers.Vary}, Accept-Encoding` : 'Accept-Encoding',
+      Vary: effectiveHeaders.Vary ? `${effectiveHeaders.Vary}, Accept-Encoding` : 'Accept-Encoding',
       'Content-Length': String(compressed.byteLength)
     });
     res.end(compressed);
     return;
   }
-  res.writeHead(status, headers);
+  res.writeHead(status, effectiveHeaders);
   res.end(body);
 }

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { runtimeFetch } from './compat.js';
+import { isLiveFetcher, runtimeFetch } from './compat.js';
 import { fetchUpstream } from './request.js';
-import { budgetMs } from './errors.js';
+import { budgetMs, getRequestSignal } from './errors.js';
 
 export const NUVIO_MANIFEST_URL = 'https://catalog.nuvio.tv/manifest.json';
 const NUVIO_ORIGIN = new URL(NUVIO_MANIFEST_URL).origin;
@@ -65,7 +65,7 @@ function parseManifest(data) {
   return catalogs;
 }
 
-async function loadManifest(fetcher) {
+async function fetchManifestOnce(fetcher) {
   const response = await fetchUpstream(fetcher, NUVIO_MANIFEST_URL, {
     headers: { Accept: 'application/json' },
     signal: AbortSignal.timeout(Math.max(1, budgetMs(8000)))
@@ -75,6 +75,24 @@ async function loadManifest(fetcher) {
   try { data = await response.json(); }
   catch { throw new SyntaxError('JSON del manifiesto Nuvio inválido'); }
   return parseManifest(data);
+}
+
+async function loadManifest(fetcher) {
+  try {
+    return await fetchManifestOnce(fetcher);
+  } catch (error) {
+    // En arranque en frío en Beamup (cuya caché nginx retiene respuestas 200 dos horas),
+    // un tropiezo puntual de red o HTTP 5xx contra Nuvio merece un único reintento rápido.
+    const transient = isLiveFetcher(fetcher)
+      && !(error instanceof SyntaxError)
+      && !/HTTP 4\d\d/.test(String(error?.message || ''))
+      && !getRequestSignal()?.aborted
+      && budgetMs(1500) >= 600;
+    if (!transient) throw error;
+    await new Promise(resolve => setTimeout(resolve, 200));
+    if (getRequestSignal()?.aborted) throw error;
+    return fetchManifestOnce(fetcher);
+  }
 }
 
 export async function getNuvioCatalogs(fetcher = runtimeFetch) {
