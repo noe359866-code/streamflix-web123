@@ -4,6 +4,7 @@ import { withDeadline, validStreamId, classifyError } from '../addon/errors.js';
 import { getStreams } from '../addon/index.js';
 import { createRequestGate } from '../addon/common.js';
 import { handleApiRequest } from '../addon/http.js';
+import { FANPELIS_ORIGIN } from '../addon/fanpelis.js';
 
 const config = { providers: ['knaben', 'blackhole'], qualities: ['1080p'], languages: ['unknown'], limit: 10 };
 const token = Buffer.from(JSON.stringify(config)).toString('base64url');
@@ -28,10 +29,15 @@ test('deadline limita adaptadores colgados y consume rechazos tardíos', async (
   assert.equal(await withDeadline(() => 42, 100), 42);
 });
 
-test('valida IDs de episodio y rechaza temporadas especiales u otros inválidos', () => {
+test('valida IDs IMDb/TMDb del manifiesto y rechaza temporadas especiales u otros inválidos', () => {
+  assert.equal(validStreamId('movie', 'tt123'), true);
+  assert.equal(validStreamId('movie', 'tmdb:603'), true);
+  assert.equal(validStreamId('series', 'tt123:1:2'), true);
+  assert.equal(validStreamId('series', 'tmdb:1399:1:1'), true);
   assert.equal(validStreamId('series', 'tt123:0:1'), false);
-  for (const id of ['tt123', 'tt123:1:0', 'tt123:1000:1', 'tt123:1:1000', 'tt123:1:1:2']) assert.equal(validStreamId('series', id), false);
+  for (const id of ['tt123', 'tt123:1:0', 'tt123:1000:1', 'tt123:1:1000', 'tt123:1:1:2', 'tmdb:1399:0:1']) assert.equal(validStreamId('series', id), false);
   assert.equal(validStreamId('movie', 'tt123:1:1'), false);
+  assert.equal(validStreamId('movie', 'tmdb:0'), false);
 });
 
 test('GET y HEAD inválidos no consultan proveedores', async () => {
@@ -41,6 +47,20 @@ test('GET y HEAD inválidos no consultan proveedores', async () => {
     assert.equal(res.headers['Cache-Control'], 'no-store');
     if (method === 'HEAD') assert.equal(res.body, undefined);
   }
+});
+
+test('la ruta Stremio acepta tmdb: y usa FanPelis como HLS sin consultar fuentes que exigen IMDb', async () => {
+  const calls = [];
+  const res = await request('/stream/movie/tmdb%3A603.json', async raw => {
+    const url = new URL(String(raw));
+    calls.push(url.href);
+    assert.equal(url.origin, FANPELIS_ORIGIN);
+    return response({ streams: [{ title: 'The Matrix · 1080p HLS', url: 'https://cdn.example/movie/master.m3u8' }] });
+  });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers['Cache-Control'], 'no-store');
+  assert.deepEqual(calls, [`${FANPELIS_ORIGIN}/stream/movie/tmdb%3A603.json`]);
+  assert.ok(JSON.parse(res.body).streams.some(stream => stream.url === 'https://cdn.example/movie/master.m3u8'));
 });
 
 test('fallos reales responden JSON seguro, CORS y sin caché; vacío válido sigue siendo 200', async () => {

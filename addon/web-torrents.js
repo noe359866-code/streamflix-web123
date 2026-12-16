@@ -468,7 +468,7 @@ export async function searchWebTorrents(input, fetcher, { cache = null, env = pr
   const produce = async () => {
     const baseProviders = Array.isArray(forcedProviders) ? forcedProviders : serverProviders(env);
     const providers = baseProviders.filter(id => !NON_TORRENT_PROVIDERS.has(id));
-    const config = { ...serverConfig(env), providers, debrid: [], limit: Math.min(MAX_TORRENTS, Math.max(1, defaults.limit)) };
+    const config = { ...serverConfig(env), providers, hlsProviders: [], debrid: [], limit: Math.min(MAX_TORRENTS, Math.max(1, defaults.limit)) };
     const diagnostics = { errors: [], webItems: [] };
     const streams = await getStreams(work.type, streamId, fetcher, config, diagnostics);
     const byHash = new Map(diagnostics.webItems.map(item => [item.infoHash, item]));

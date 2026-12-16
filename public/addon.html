@@ -12,14 +12,14 @@
   <meta property="og:site_name" content="Magnetar" />
   <meta property="og:locale" content="es_ES" />
   <meta property="og:title" content="Configurar Magnetar" />
-  <meta property="og:description" content="Configura idiomas, calidad y diseño de Magnetar y genera tu enlace de instalación para Stremio." />
+  <meta property="og:description" content="Elige torrents, enlaces HLS de FanPelis o ambos; configura idiomas, calidad y diseño de Magnetar." />
   <meta property="og:url" content="https://7e2a912be9c9-magnetar.baby-beamup.club/configure" />
   <meta property="og:image" content="https://7e2a912be9c9-magnetar.baby-beamup.club/images/magnetar-og.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Configurar Magnetar" />
-  <meta name="twitter:description" content="Configura idiomas, calidad y diseño de Magnetar y genera tu enlace de instalación para Stremio." />
+  <meta name="twitter:description" content="Elige torrents, enlaces HLS de FanPelis o ambos; configura idiomas, calidad y diseño de Magnetar." />
   <meta name="twitter:image" content="https://7e2a912be9c9-magnetar.baby-beamup.club/images/magnetar-og.png" />
   <link rel="icon" type="image/png" href="/images/magnetar-favicon.png">
   <link rel="apple-touch-icon" href="/images/magnetar-apple-touch-icon.png">
@@ -68,6 +68,7 @@
     .section-help { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
     .section-meta { flex: 0 0 auto; margin: 5px 0 0 auto; color: var(--subtle); font-size: 11px; }
     .choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .source-mode-grid { grid-template-columns: 1fr; }
     .choice {
       display: flex;
       align-items: flex-start;
@@ -262,6 +263,7 @@
     </header>
     <nav class="config-navigation" aria-label="Secciones de configuración">
       <a href="#region-section"><svg aria-hidden="true" class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><path d="M3 7h3m4 0h11M3 17h11m4 0h3M6 5h4v4H6zM14 15h4v4h-4z"/></svg> Preferencias</a>
+      <a href="#source-mode-section"><svg aria-hidden="true" class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><path d="M4 5h16M4 12h16M4 19h16M8 3v4m8 3v4m-5 3v4"/></svg> Resultados</a>
       <a href="#language-section"><svg aria-hidden="true" class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><path d="M3 14v-3a9 9 0 0 1 18 0v3M3 14h4v7H5a2 2 0 0 1-2-2zM21 14h-4v7h2a2 2 0 0 0 2-2z"/></svg> Audio</a>
       <a href="#style-section"><svg aria-hidden="true" class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg> Estilo</a>
       <a href="#debrid-section"><svg aria-hidden="true" class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><path d="M6 19a5 5 0 0 1 0-10 7 7 0 0 1 14 2 4.2 4.2 0 0 1-1 8Z"/></svg> Debrid</a>
@@ -298,10 +300,26 @@
             <label class="choice"><input type="checkbox" name="qualities" value="other" checked><span class="choice-copy"><strong>Otra / desconocida</strong><small>Sin etiqueta de resolución</small></span></label>
           </fieldset>
         </section>
+        <section class="panel" id="source-mode-section" aria-labelledby="source-mode-title">
+          <div class="section-heading">
+            <span class="step" aria-hidden="true">03</span>
+            <div class="heading-copy">
+              <h2 id="source-mode-title">Tipo de resultados</h2>
+              <p class="section-help">Elige si quieres torrents, enlaces directos HLS de FanPelis o ambos.</p>
+            </div>
+          </div>
+          <fieldset class="choice-grid source-mode-grid">
+            <legend class="sr-only">Tipo de resultados</legend>
+            <label class="choice"><input type="radio" name="linkMode" value="both" checked><span class="choice-copy"><strong>Torrents + HLS de FanPelis</strong><small>Todos los torrents y enlaces HLS; se conservan los vídeos abiertos disponibles.</small></span></label>
+            <label class="choice"><input type="radio" name="linkMode" value="torrents"><span class="choice-copy"><strong>Solo torrents</strong><small>Omite HLS de FanPelis y otros enlaces de vídeo directo.</small></span></label>
+            <label class="choice"><input type="radio" name="linkMode" value="hls"><span class="choice-copy"><strong>Solo HLS de FanPelis</strong><small>No consulta fuentes torrent ni vídeos directos de otras fuentes.</small></span></label>
+          </fieldset>
+          <p class="section-help">Si el modo incluye torrents, sus fuentes se consultan automáticamente en conjunto; no eliges proveedores individuales.</p>
+        </section>
 
         <section class="panel" aria-labelledby="results-title">
           <div class="section-heading">
-            <span class="step" aria-hidden="true">03</span>
+            <span class="step" aria-hidden="true">04</span>
             <div class="heading-copy">
               <h2 id="results-title">Orden y cantidad</h2>
               <p class="section-help">El límite es el número máximo de resultados que verás en Stremio. Se aplica después de filtrar por calidad e idioma: si eliges pocos idiomas o una sola calidad, habrá menos releases que puedan pasar el filtro.</p>
@@ -322,7 +340,7 @@
 
         <section class="panel panel--wide" id="language-section" aria-labelledby="language-title">
           <div class="section-heading">
-            <span class="step" aria-hidden="true">04</span>
+            <span class="step" aria-hidden="true">05</span>
             <div class="heading-copy">
               <h2 id="language-title">Idioma del audio</h2>
               <p class="section-help">Selecciona solo los idiomas que quieres ver. Un resultado con varios idiomas coincide si incluye al menos uno seleccionado.</p>
@@ -526,6 +544,7 @@
             <div><dt>Región</dt><dd id="summary-region"></dd></div>
             <div><dt>Calidades</dt><dd id="summary-quality"></dd></div>
             <div><dt>Audio</dt><dd id="summary-language"></dd></div>
+            <div><dt>Tipo de resultados</dt><dd id="summary-link-mode"></dd></div>
             <div><dt>Resultados</dt><dd id="summary-results"></dd></div>
             <div><dt>Debrid</dt><dd id="summary-debrid"></dd></div>
           </dl>
@@ -534,14 +553,14 @@
 
         <section class="panel panel--wide install-panel" id="install-section" aria-labelledby="install-title">
           <div class="section-heading">
-            <span class="step" aria-hidden="true">05</span>
+            <span class="step" aria-hidden="true">06</span>
             <div class="heading-copy">
               <h2 id="install-title">Instalar en Stremio</h2>
               <p class="section-help">Genera el enlace y ábrelo en Stremio. Si cambias estos ajustes más tarde, vuelve a instalar el addon.</p>
             </div>
           </div>
           <p class="notice" id="platform-instructions"></p>
-          <p class="install-copy">Los ajustes de idioma, calidad, orden y límite —y tu clave debrid si la añades— se codifican en el enlace. Trata ese enlace como una contraseña: quien lo tenga podrá usar tu cuenta debrid.</p>
+          <p class="install-copy">El tipo de resultados, los ajustes de idioma, calidad, orden y límite —y tu clave debrid si la añades— se codifican en el enlace. Trata ese enlace como una contraseña: quien lo tenga podrá usar tu cuenta debrid.</p>
           <div class="buttons">
             <a class="button" id="install" href="#">Añadir a Stremio <span aria-hidden="true">&nbsp;↗</span></a>
             <button class="button button--secondary" type="button" id="copy">Copiar enlace</button>

@@ -38,12 +38,13 @@ las pruebas; los parsers exportados siguen disponibles desde esa ruta.
 | Módulo | Responsabilidad |
 | --- | --- |
 | `http.js` | Rutas y validación: manifiesto, `stream`, `catalog`, proxy Cinemeta, `/api/torrent-search[/titles]`, `/api/platforms`, `/api/bot/*`, `/api/metrics`, `/api/status`, `/health`; compresión `gzip` negociada y cabeceras de caché/CORS |
-| `web-torrents.js` | Búsqueda web de la portada: parseo de Nombre (con año opcional), IMDb (`tt…` o URL) y TMDb (numérico, `movie:`/`tv:` o URL); resolución por búsqueda/meta de Cinemeta y `requestTmdb` cuando el servidor tiene credencial; desambiguación de homónimos (`choose`) y cruce de IDs (`409`); ejecuta `getStreams` sobre los proveedores torrent del servidor (sin `archive`, `loc`, `nasa`, `europeana`, sin debrid y con `serverConfig`) |
-| `config.js` | Manifiesto, valores predeterminados y validación del token (incluido el bloque `debrid`) |
+| `web-torrents.js` | Búsqueda web de la portada: parseo de Nombre (con año opcional), IMDb (`tt…` o URL) y TMDb (numérico, `movie:`/`tv:` o URL); resolución por búsqueda/meta de Cinemeta y `requestTmdb` cuando el servidor tiene credencial; desambiguación de homónimos (`choose`) y cruce de IDs (`409`); ejecuta `getStreams` solo sobre proveedores torrent del servidor (sin fuentes abiertas, debrid ni HLS FanPelis) |
+| `config.js` | Manifiesto, valores predeterminados y validación del token (bloque `debrid` y modo `linkMode`: `both`, `torrents` o `hls`) |
 | `catalog.js` / `nuvio-catalogs.js` | Listas base de Cinemeta y descubrimiento/reenvío con caché LRU acotada de los catálogos anunciados por Nuvio |
 | `sources.js` | Registro de adaptadores, consultas concurrentes con plazos e Intelligent Debrid Search (IDS) en una sola pasada sobre candidatos filtrados; entrega `diagnostics.webItems` al colector opcional de `selectStreams` |
 | `stream-results.js` | Fusión de metadatos por `infoHash` entre fuentes, descarte seguro de spam adulto, filtrado por idioma/calidad, orden con desempate de calidad/no-CAM, `behaviorHints` (`bingeGroup`, `videoSize`) y límite; colector opcional (`collect`) con detalle web (`specs`, magnet saneado con `PUBLIC_TRACKERS`, calidad, tamaños, `seeders` o `null`, idiomas y `Sub …`) |
 | `platforms.js` | Catálogos por plataforma/región y transporte TMDb del servidor (`hasTmdbCredentials` / `requestTmdb`: Bearer `TMDB_READ_ACCESS_TOKEN`/`TMDB_ACCESS_TOKEN` o `TMDB_API_KEY`, nunca devueltos al cliente) |
+| `fanpelis.js` | Fuente HLS FanPelis: contrato verificado (`stream`, `movie`/`series`, prefijos `tt`/`tmdb:`), respuesta `{streams:[{name,title,url,behaviorHints}]}`; valida HLS HTTPS público y conserva solo los hints seguros (`bingeGroup`, `notWebReady`, `videoSize`, cabeceras permitidas) |
 | `common.js` | Normalización de títulos, magnets/trackers, `matches` y utilidades |
 | `languages.js` | Detección de las 31 etiquetas de audio |
 | `episodes.js` | Coincidencia de temporada/episodio y packs |
@@ -58,6 +59,14 @@ las pruebas; los parsers exportados siguen disponibles desde esa ruta.
 | `debrid.js` | 12 servicios debrid de la cuenta del usuario: búsqueda IDS de caché, promoción `[XX+]` y enlaces directos ([debrid.md](debrid.md)) |
 | `spinflix-bot.js` | Catálogo, búsqueda y ficha de la API del bot ([README](../README.md)) |
 | `support-message.js` | Texto localizado del sello de comunidad en Discord (`https://discord.gg/t9CV2jXRVN`) al entregar streams |
+
+`/configure` serializa `linkMode` en el token. `both` (predeterminado, también
+para tokens anteriores que no tengan ese campo) combina torrents, HLS de
+FanPelis y conserva los medios abiertos disponibles; `torrents` omite HLS y
+vídeos directos; `hls` consulta únicamente FanPelis y no necesita metadatos de
+Cinemeta. La selección no controla proveedores torrent individuales: todas las
+fuentes de esa clase siguen activas automáticamente cuando el modo las incluye.
+FanPelis continúa siendo la única excepción autorizada de addon externo.
 
 Las cachés y las pausas por fuente son **por proceso**: no son un límite global
 ni una caché distribuida. El rate limiting de entrada puede ser distribuido con

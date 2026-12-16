@@ -36,6 +36,9 @@ setRuntimeFetch(async input => {
       }
     });
   }
+  if (url.hostname === '7e2a912be9c9-fanpelis-stremio.baby-beamup.club' && url.pathname.startsWith('/stream/')) {
+    return Response.json({ streams: [{ name: 'FanPelis', title: 'The Matrix HLS', url: 'https://media.example.com/matrix/master.m3u8' }] });
+  }
   if (url.hostname === 'api.knaben.org') {
     return Response.json({
       hits: [{

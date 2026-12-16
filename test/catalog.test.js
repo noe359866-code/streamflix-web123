@@ -85,7 +85,7 @@ test('descarta fichas sin id IMDb, sin nombre y duplicadas, y rellena la imagen 
   assert.equal(metas[0].background, 'https://images.metahub.space/background/medium/tt2000/img');
 });
 
-test('pagina CinemaMeta en bloques de 100 y permite desplazamientos no alineados', async () => {
+test('CinemaMeta respeta el skip exacto aunque el desplazamiento no esté alineado a 100', async () => {
   clearCatalogCache();
   const calls = [];
   const fetcher = async url => {
@@ -106,7 +106,28 @@ test('pagina CinemaMeta en bloques de 100 y permite desplazamientos no alineados
   assert.equal(between.at(-1).id, 'tt1104');
   assert.match(calls[0], /\/top\/catalog\/movie\/top\.json$/);
   assert.match(calls[1], /\/top\/catalog\/movie\/top\/skip=100\.json$/);
-  assert.equal(calls.length, 2);
+  assert.match(calls[2], /\/top\/catalog\/movie\/top\/skip=5\.json$/);
+  assert.equal(calls.length, 3);
+});
+
+test('continúa los catálogos CinemaMeta de 20 fichas sin quedarse en la primera página', async () => {
+  clearCatalogCache();
+  const calls = [];
+  const fetcher = async url => {
+    const parsed = new URL(url);
+    calls.push(parsed.pathname);
+    const skip = Number(parsed.pathname.match(/skip=(\d+)/)?.[1] ?? 0);
+    return { ok: true, json: async () => page(skip, 20) };
+  };
+  const first = await getCinemetaCatalog('series', 'cm_top', 0, fetcher);
+  const next = await getCinemetaCatalog('series', 'cm_top', 20, fetcher);
+  assert.equal(first.length, 20);
+  assert.equal(next.length, 20);
+  assert.equal(first[0].id, 'tt1000');
+  assert.equal(first.at(-1).id, 'tt1019');
+  assert.equal(next[0].id, 'tt1020');
+  assert.equal(next.at(-1).id, 'tt1039');
+  assert.match(calls[1], /\/top\/catalog\/series\/top\/skip=20\.json$/);
 });
 
 test('pasa el género como filtro y lo aísla en la caché', async () => {

@@ -140,11 +140,9 @@ export async function getCinemetaCatalog(type, catalogId, skip = 0, fetcher = ru
   const filter = catalog.genreParam === 'year'
     ? (CATALOG_YEARS.includes(String(genre ?? '')) ? String(genre) : String(LAST_YEAR))
     : (typeof genre === 'string' && genre.trim() ? genre.trim().slice(0, 40) : '');
-  // CinemaMeta usa las mismas rutas de extras que Stremio, no query strings.
-  // Alineamos al bloque de 100 y, si el offset cae dentro del bloque,
-  // pedimos también el siguiente para no cortar la página.
-  const page = Math.floor(offset / PAGE_SIZE) * PAGE_SIZE;
-  const from = offset % PAGE_SIZE;
+  // El tamaño de página no es fijo: según el cliente y el catálogo, Cinemeta
+  // puede devolver 20 o hasta 100 fichas. Reenviamos el `skip` exacto que pide
+  // Stremio para que la siguiente página empiece donde terminó la anterior.
   const fetchPage = async pageSkip => cached(`cinemeta:${catalog.path}:${filter}:${pageSkip}`, async () => {
     const extras = new URLSearchParams();
     if (filter) extras.set('genre', filter);
@@ -169,10 +167,7 @@ export async function getCinemetaCatalog(type, catalogId, skip = 0, fetcher = ru
     }
     throw lastError;
   });
-  const first = await fetchPage(page);
-  if (from === 0 || first.length < PAGE_SIZE) return first.slice(from, from + PAGE_SIZE);
-  const second = await fetchPage(page + PAGE_SIZE);
-  return [...first.slice(from), ...second].slice(0, PAGE_SIZE);
+  return (await fetchPage(offset)).slice(0, PAGE_SIZE);
 }
 
 export function clearCatalogCache() {

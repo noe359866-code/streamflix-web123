@@ -47,7 +47,10 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     // Ningún proveedor se muestra ni se puede elegir; el enlace es válido desde el primer render.
     assert.equal(document.querySelectorAll('[name="providers"], [name="direct"], [name="formats"]').length, 0);
     assert.doesNotMatch(html, /knaben|black hole|torrents-csv|apibay|yts|solidtorrents|eztv|therarbg|1337x|torrentgalaxy|extratorrent|hdrtorrent|hdrtorrents|tamilmv|1tamilmv|torrenttip|bangumimoe|bangumi\.moe|anilibria|aniliberty|anibt|shanaproject|seadex|seadex\.moe|releases\.moe|torrentsdb|zamundalife|zamunda\.life|filemood|sktorrent|btdirectory|btmulu|bigfangroup|freebfg|comando1|bt1lou|1lou\.me|nnmclub|bt4g|btdig|trovesearch|trove|kickass|btsow|torrentkitty|mikan|torrentdownload|limetorrents|yourbittorrent|torrentfunk|torrentela|rutor|nyaa|nekobt|animetosho|subsplease|tokyotosho|anirena|acgrip|acgnx|animegarden|tsukihime|youplex|frozenlayer|torrentby|torrent9|uindex|rutrackerru|torlock|rargb|torznab|mejortorrent|divxtotal|elitetorrent|hacktorrent|pelispanda|pasateatorrent|cinecalidad/i);
-    assert.doesNotMatch(html, /name="formats"|Formatos de vídeo directo|\bHLS\b/i);
+    assert.doesNotMatch(html, /name="formats"|Formatos de vídeo directo/i);
+    assert.match(html, /Torrents \+ HLS de FanPelis/);
+    assert.equal(document.querySelectorAll('[name="linkMode"]').length, 3);
+    assert.equal(document.querySelector('[name="linkMode"][value="both"]').checked, true);
     assert.equal(document.querySelector('#copy').disabled, false);
     assert.equal(document.querySelector('#region').value, 'NI');
     assert.equal(document.querySelectorAll('#region option').length, 249);
@@ -59,6 +62,14 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     assert.equal('direct' in initialConfig, false);
     assert.equal('formats' in initialConfig, false);
     assert.equal('debrid' in initialConfig, false);
+    assert.equal(initialConfig.linkMode, 'both');
+    assert.equal(document.querySelector('#summary-link-mode').textContent, 'Torrents + HLS de FanPelis');
+    for (const mode of ['torrents', 'hls', 'both']) {
+      change(`[name="linkMode"][value="${mode}"]`, 'checked', true);
+      const modeToken = new URL(document.querySelector('#url').textContent).pathname.split('/')[1];
+      assert.equal(JSON.parse(Buffer.from(modeToken, 'base64url').toString()).linkMode, mode);
+    }
+    assert.equal(document.querySelector('[name="linkMode"][value="both"]').checked, true);
     assert.equal(document.querySelectorAll('[name="debrid-enabled"]').length, 12);
     assert.match(document.querySelector('#debrid-section').textContent, /Intelligent Debrid Search \(IDS\)/);
     assert.equal(document.querySelector('#summary-debrid').textContent, 'Ninguno');
@@ -80,6 +91,7 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     });
     assert.doesNotMatch(JSON.stringify(data.streams), /ko-fi\.com|\bVPS\b/i);
     const hashes = new Set(data.streams.filter(s => s.infoHash).map(s => s.infoHash));
+    assert.ok(data.streams.some(stream => stream.name === 'FanPelis · HLS'), 'el modo predeterminado combinado incluye HLS de FanPelis');
     for (const expected of [
       'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', // Knaben
       'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', // Nyaa
@@ -173,6 +185,7 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     assert.equal(restored.window.document.querySelector('[name="languages"][value="latino"]').checked, true);
     assert.equal(restored.window.document.querySelector('[name="languages"][value="ingles"]').checked, false);
     assert.equal(restored.window.document.querySelector('#limit').value, '20');
+    assert.equal(restored.window.document.querySelector('[name="linkMode"][value="both"]').checked, true);
     assert.equal(restored.window.document.querySelector('#url').textContent, manifestUrl);
 
     // Un token antiguo con providers: ['blackhole'] ya no limita fuentes; otro token previo a v2 migra portugués de Brasil en la UI.
@@ -186,10 +199,12 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     const migratedToken = new URL(legacy.window.document.querySelector('#url').textContent).pathname.split('/')[1];
     const migratedConfig = JSON.parse(Buffer.from(migratedToken, 'base64url').toString());
     assert.deepEqual(migratedConfig.languages, ['portugues', 'portugues-br']);
+    assert.equal(migratedConfig.linkMode, 'both', 'los tokens anteriores sin modo conservan torrents y HLS');
     assert.equal('providers' in migratedConfig, false);
     const legacyStreams = await (await fetch(`${origin}/${legacyToken}/stream/movie/tt123.json`)).json();
-    // qualities: ['1080p'] filtra resoluciones desconocidas pero consulta todas las fuentes activas.
+    // Sin `linkMode`, el token viejo conserva la combinación de torrents y FanPelis HLS.
     assert.ok(legacyStreams.streams.some(s => s.infoHash === 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'));
+    assert.ok(legacyStreams.streams.some(s => s.name === 'FanPelis · HLS'));
 
     // Debrid opcional: marcar un servicio y escribir su clave la codifica en el token y se refleja en el resumen.
     const tbEnable = document.querySelector('[name="debrid-enabled"][value="torbox"]');
