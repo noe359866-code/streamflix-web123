@@ -14,6 +14,7 @@ import { DEFAULT_REGION, getPlatformCatalog, platformCatalogs, isValidRegion } f
 import { cinemetaCatalogs, getCinemetaCatalog, isCinemetaCatalog } from './catalog.js';
 import { getNuvioCatalog, getNuvioCatalogs } from './nuvio-catalogs.js';
 import { getBotCatalog, getBotDetail, resolveBotStreams, searchBot } from './spinflix-bot.js';
+import { FANPELIS_STREAM_NAME } from './fanpelis.js';
 import { handleWebTorrentSearch } from './web-torrents.js';
 
 export { acceptsGzip, sendJsonPayload };
@@ -744,6 +745,7 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
         };
       }
       const degraded = diagnostics.errors.length > 0;
+      const hasEphemeralHls = streams.some(stream => stream?.name === FANPELIS_STREAM_NAME);
       // Un vacío parcial sigue siendo compatible con clientes que no manejan errores,
       // pero no se cachea: una fuente caída puede recuperarse en el siguiente intento.
       const successful = diagnostics.successes ?? 0;
@@ -768,8 +770,8 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
         : { body, ttlMs: EMPTY_STREAM_CACHE_TTL_MS, cacheControl: EMPTY_STREAM_CACHE_CONTROL };
       return {
         body,
-        ttlMs: degraded || hasDebrid ? 0 : STREAM_CACHE_TTL_MS,
-        cacheControl: degraded || hasDebrid ? 'no-store' : STREAM_CACHE_CONTROL
+        ttlMs: degraded || hasDebrid || hasEphemeralHls ? 0 : STREAM_CACHE_TTL_MS,
+        cacheControl: degraded || hasDebrid || hasEphemeralHls ? 'no-store' : STREAM_CACHE_CONTROL
       };
     };
 

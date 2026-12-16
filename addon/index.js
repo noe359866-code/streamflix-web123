@@ -3,7 +3,8 @@ import { isLiveFetcher, runtimeFetch } from './compat.js';
 
 export { isLiveFetcher };
 import { AddonError, classifyError, parseRetryAfterMs, withDeadline, validStreamId } from './errors.js';
-import { defaults, serverProviders, serverConfig } from './config.js';
+import { DEFAULT_LINK_MODE, LINK_MODES, OPEN_MEDIA_PROVIDERS, defaults, serverProviders, serverConfig } from './config.js';
+import { getFanPelisStreams, MAX_FANPELIS_STREAMS } from './fanpelis.js';
 import { cinemetaMetaGate, providerGateStats, resetProviderGates } from './provider-gates.js';
 import { json } from './providers/support.js';
 import { sources } from './sources.js';
@@ -29,7 +30,8 @@ export {
   querySpanishDirect
 } from './spanish.js';
 
-export { manifest, defaults, LEGACY_PROVIDERS, parseConfig, serverProviders, serverConfig } from './config.js';
+export { manifest, defaults, LEGACY_PROVIDERS, DEFAULT_HLS_PROVIDERS, DEFAULT_LINK_MODE, LINK_MODES, OPEN_MEDIA_PROVIDERS, parseConfig, serverProviders, serverConfig } from './config.js';
+export { FANPELIS_MANIFEST_CONTRACT, FANPELIS_MANIFEST_URL, FANPELIS_ORIGIN, FANPELIS_STREAM_NAME, MAX_FANPELIS_STREAMS, getFanPelisStreams, parseFanPelisStreams } from './fanpelis.js';
 export { DEBRID_SERVICES, DEBRID_ADAPTERS, MAX_DEBRID_SEARCH_STREAMS, debridSearchCandidateLimit, enhanceStreamsWithDebrid, pickDebridFile, isValidDebridCredential, resetDebridUsageLimiter } from './debrid.js';
 export { LANGUAGE_BADGES, languagesOf } from './languages.js';
 export { parseNyaaRss, parseNyaaHtml } from './providers/nyaa.js';
@@ -104,14 +106,45 @@ export async function getStreams(type, id, fetcher = runtimeFetch, config, diagn
     }
   };
   if (!validStreamId(type, id)) return [];
-  const match = String(id).match(/^(tt\d+)(?::(\d+):(\d+))?$/);
-  if (!match || !['movie', 'series'].includes(type) || (type === 'series' && (!match[2] || !match[3] || +match[2] > 999 || +match[3] > 999 || +match[3] < 1)) || (type === 'movie' && match[2])) return [];
+  const match = String(id).match(/^(tt\d+|tmdb:[1-9]\d*)(?::(\d+):(\d+))?$/);
+  if (!match || !['movie', 'series'].includes(type) || (type === 'series' && (!match[2] || !match[3] || +match[2] > 999 || +match[3] > 999 || +match[2] < 1 || +match[3] < 1)) || (type === 'movie' && match[2])) return [];
   const activeConfig = config
-    ? { providers: config.providers ?? serverProviders(), qualities: config.qualities ?? defaults.qualities, languages: config.languages ?? defaults.languages, sort: config.sort ?? defaults.sort, limit: config.limit ?? defaults.limit, streamStyle: config.streamStyle, debrid: Array.isArray(config.debrid) ? config.debrid : [] }
+    ? {
+        providers: config.providers ?? serverProviders(),
+        hlsProviders: Array.isArray(config.hlsProviders) ? config.hlsProviders : [],
+        linkMode: LINK_MODES.includes(config.linkMode) ? config.linkMode : DEFAULT_LINK_MODE,
+        qualities: config.qualities ?? defaults.qualities,
+        languages: config.languages ?? defaults.languages,
+        sort: config.sort ?? defaults.sort,
+        limit: config.limit ?? defaults.limit,
+        streamStyle: config.streamStyle,
+        debrid: Array.isArray(config.debrid) ? config.debrid : []
+      }
     : { ...serverConfig(), debrid: [] };
+  const wantsTorrents = activeConfig.linkMode !== 'hls';
+  const wantsHls = activeConfig.linkMode !== 'torrents';
+  const wantsOpenMedia = activeConfig.linkMode === 'both';
+  const catalogProviders = wantsOpenMedia
+    ? activeConfig.providers
+    : activeConfig.providers.filter(provider => !OPEN_MEDIA_PROVIDERS.includes(provider));
   const season = Number(match[2]), episode = Number(match[3]);
+  const fanPelisTask = wantsHls && activeConfig.hlsProviders.includes('fanpelis')
+    ? withDeadline(() => getFanPelisStreams(type, id, fetcher), 7000).then(streams => {
+        if (diagnostics && typeof diagnostics === 'object') diagnostics.successes = (diagnostics.successes ?? 0) + 1;
+        return streams;
+      }).catch(error => {
+        report('fanpelis_hls', error);
+        return [];
+      })
+    : Promise.resolve([]);
+  if (match[1].startsWith('tmdb:')) {
+    // FanPelis declara tmdb: en su manifiesto; las fuentes torrent de Magnetar requieren IMDb.
+    if (!wantsHls) return [];
+    const tmdbHlsStreams = dedupeFinalStreams(await fanPelisTask);
+    return tmdbHlsStreams.slice(0, Math.min(MAX_FANPELIS_STREAMS, activeConfig.limit));
+  }
   const catalog = (async () => {
-    if (!activeConfig.providers.length) return { torrents: [], archive: [], loc: [], discovery: [] };
+    if (!wantsTorrents || !catalogProviders.length) return { torrents: [], archive: [], loc: [], discovery: [] };
     try {
       const metadataUrl = `https://v3-cinemeta.strem.io/meta/${type}/${match[1]}.json`;
       const loadMetadata = async () => {
@@ -127,30 +160,38 @@ export async function getStreams(type, id, fetcher = runtimeFetch, config, diagn
       const meta = metadata[0] ? { ...metadata[0] } : null;
       if (!meta?.name) return { torrents: [], archive: [], loc: [], discovery: [] };
       meta.year = Number(meta.year || String(meta.releaseInfo || '').match(/\d{4}/)?.[0]) || undefined;
-      const selectedDiscovery = activeConfig.providers.filter(provider => ['nasa', 'europeana'].includes(provider));
+      const selectedDiscovery = catalogProviders.filter(provider => ['nasa', 'europeana'].includes(provider));
+      const torrentConfig = { ...activeConfig, providers: catalogProviders };
       const [torrents, archive, loc, discovery] = await Promise.allSettled([
-        sources(fetcher, type, match[1], meta, season, episode, activeConfig, report, diagnostics),
-        activeConfig.providers.includes('archive') ? withDeadline(() => getArchiveStreams(fetcher, type, meta)) : [],
-        activeConfig.providers.includes('loc') ? withDeadline(() => getOpenCinemaStreams(fetcher, type, meta)) : [],
+        sources(fetcher, type, match[1], meta, season, episode, torrentConfig, report, diagnostics),
+        catalogProviders.includes('archive') ? withDeadline(() => getArchiveStreams(fetcher, type, meta)) : [],
+        catalogProviders.includes('loc') ? withDeadline(() => getOpenCinemaStreams(fetcher, type, meta)) : [],
         selectedDiscovery.length ? withDeadline(() => getDiscoveryMediaStreams(fetcher, type, meta, selectedDiscovery)) : []
       ]);
       [torrents, archive, loc, discovery].forEach((result, i) => { if (result.status === 'rejected') report(['torrents', 'archive', 'loc', 'discovery'][i], result.reason); });
       return { torrents: torrents.status === 'fulfilled' ? torrents.value : [], archive: archive.status === 'fulfilled' ? archive.value : [], loc: loc.status === 'fulfilled' ? loc.value : [], discovery: discovery.status === 'fulfilled' ? discovery.value : [] };
     } catch (error) { report('metadata', error); return { torrents: [], archive: [], loc: [], discovery: [] }; }
   })();
-  const { torrents, archive, loc, discovery } = await catalog;
+  const [{ torrents, archive, loc, discovery }, rawFanPelis] = await Promise.all([catalog, fanPelisTask]);
+  const hlsStreams = dedupeFinalStreams(rawFanPelis).slice(0, MAX_FANPELIS_STREAMS);
+  const torrentStreams = dedupeFinalStreams(torrents);
   const dedupedOpen = dedupeFinalStreams([...archive, ...loc, ...discovery]);
+  // Keep FanPelis visible before the other sources, but still respect the user's total stream limit.
   // Preserve at least one Internet Archive result alongside torrents when the limit allows it.
-  if (torrents.length && archive.length && activeConfig.limit > 1) {
+  if (torrentStreams.length && archive.length && activeConfig.limit > 1) {
     const dedupedArchive = dedupeFinalStreams(archive);
-    const reserved = Math.min(dedupedArchive.length, Math.max(1, Math.min(2, activeConfig.limit - 1)));
-    const selectedTorrents = dedupeFinalStreams(torrents).slice(0, activeConfig.limit - reserved);
+    const reservedArchive = Math.min(dedupedArchive.length, Math.max(1, Math.min(2, activeConfig.limit - 1)));
+    const selectedHls = hlsStreams.slice(0, Math.min(hlsStreams.length, activeConfig.limit - reservedArchive));
+    const selectedTorrents = torrentStreams.slice(0, Math.max(0, activeConfig.limit - reservedArchive - selectedHls.length));
     return dedupeFinalStreams([
+      ...selectedHls,
       ...selectedTorrents,
-      ...dedupedArchive.slice(0, activeConfig.limit - selectedTorrents.length),
+      ...dedupedArchive.slice(0, activeConfig.limit - selectedHls.length - selectedTorrents.length),
       ...loc,
       ...discovery
     ]).slice(0, activeConfig.limit);
   }
-  return dedupeFinalStreams([...torrents, ...dedupedOpen]).slice(0, activeConfig.limit);
+  const selectedHls = hlsStreams.slice(0, Math.min(hlsStreams.length, activeConfig.limit));
+  const selectedTorrents = torrentStreams.slice(0, Math.max(0, activeConfig.limit - selectedHls.length));
+  return dedupeFinalStreams([...selectedHls, ...selectedTorrents, ...dedupedOpen]).slice(0, activeConfig.limit);
 }

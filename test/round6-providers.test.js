@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  defaults, LEGACY_PROVIDERS, parseConfig, getStreams,
+  defaults, LEGACY_PROVIDERS, DEFAULT_HLS_PROVIDERS, FANPELIS_MANIFEST_URL, parseConfig, getStreams,
   queryHdrTorrent, queryTorrent9,
   buildSeaDexFilter, parseSeaDexRecords, querySeaDex,
   parseZamundaLifeResults, queryZamundaLife,
@@ -33,19 +33,22 @@ function encodeWin1251(text) {
   return Uint8Array.from(bytes);
 }
 
-test('configuración 0.0.2: 70 fuentes activas directas (66 torrent + 4 abiertas), regla estricta sin addons anidados y compatibilidad con LEGACY_PROVIDERS', () => {
+test('configuración: 70 fuentes directas más la excepción HLS explícita de FanPelis', () => {
   assert.equal(defaults.providers.length, 70);
   const torrents = defaults.providers.filter(id => !['archive', 'loc', 'nasa', 'europeana'].includes(id));
   assert.equal(torrents.length, 66);
+  assert.deepEqual(DEFAULT_HLS_PROVIDERS, ['fanpelis']);
+  assert.equal(FANPELIS_MANIFEST_URL, 'https://7e2a912be9c9-fanpelis-stremio.baby-beamup.club/manifest.json');
   for (const retired of LEGACY_PROVIDERS) {
     assert.equal(defaults.providers.includes(retired), false, `${retired} no debe quedar activo por defecto`);
   }
-  // Regla estricta: ningún proveedor activo ni endpoint puede apuntar a otro addon de Stremio.
+  // Las APIs de torrents siguen siendo directas; FanPelis es la única excepción HLS autorizada.
   const nestedAddonIds = ['torrentsdb', 'peerflix', 'torz', 'pipe', 'comet', 'torrentio', 'mediafusion', 'knightcrawler', 'jackettio', 'annatar', 'aiostreams', 'stremthru'];
   for (const nested of nestedAddonIds) {
     assert.equal(defaults.providers.includes(nested), false, `no debe anidarse el addon ${nested}`);
     assert.equal(nested in endpoints, false, `no debe existir endpoint hacia el addon ${nested}`);
   }
+  // El registro `endpoints` contiene únicamente APIs directas; FanPelis se integra por su adaptador HLS separado.
   const allEndpointUrls = Object.values(endpoints).flatMap(v => Array.isArray(v) ? v : [v]);
   for (const url of allEndpointUrls) {
     assert.doesNotMatch(String(url), /\/stream\/(?:movie|series)\/|\/manifest\.json$|peerflix\.mov|stremthru|boringways\.workers\.dev|comet\.feels\.legal|torrentsdb\.com/i);
@@ -62,6 +65,7 @@ test('configuración 0.0.2: 70 fuentes activas directas (66 torrent + 4 abiertas
   const parsed = parseConfig(legacyToken, {});
   assert.ok(parsed, 'los tokens antiguos con proveedores retirados no deben devolver 400');
   assert.deepEqual(parsed.providers, defaults.providers);
+  assert.equal(parsed.linkMode, 'both', 'los tokens anteriores deben conservar torrents y HLS');
 });
 
 test('decodeHtmlBytes decodifica UTF-8 válido y cae a windows-1251 automáticamente en bytes cirílicos', () => {

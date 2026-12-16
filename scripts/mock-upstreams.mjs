@@ -222,6 +222,7 @@ setRuntimeFetch(async (url, options) => {
     });
   }
   if (value.startsWith('https://api.themoviedb.org/')) return new Response('{"status_code":34,"status_message":"The resource you requested could not be found."}', { status: 404, headers: { 'Content-Type': 'application/json' } });
+  if (value.startsWith('https://7e2a912be9c9-fanpelis-stremio.baby-beamup.club/stream/')) return Response.json({ streams: [{ name: 'FanPelis', title: 'Example 2020 · 1080p', url: 'https://media.example.com/fanpelis/example.m3u8' }] });
   if (value.startsWith('https://images-api.nasa.gov/search')) return Response.json({ collection: { items: [] } });
   if (value.startsWith('https://api.europeana.eu/record/v2/search.json')) return Response.json({ items: [] });
   if (value.startsWith('https://www.imdb.com/title/')) return new Response(imdbAkas, { headers: { 'Content-Type': 'text/html' } });

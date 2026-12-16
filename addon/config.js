@@ -2,12 +2,18 @@ import { isValidStreamStyle } from './presentation.js';
 import { cinemetaCatalogs } from './catalog.js';
 import { DEBRID_SERVICE_IDS, MAX_DEBRID_SERVICES, isValidDebridCredential } from './debrid.js';
 
+// Explicitly scoped exception: no other Stremio addon may be nested as a provider.
+export const DEFAULT_HLS_PROVIDERS = Object.freeze(['fanpelis']);
+export const OPEN_MEDIA_PROVIDERS = Object.freeze(['archive', 'loc', 'nasa', 'europeana']);
+export const LINK_MODES = Object.freeze(['both', 'torrents', 'hls']);
+export const DEFAULT_LINK_MODE = 'both';
+
 export const manifest = {
-  id: 'app.magnetar.stremio', version: '0.0.2', name: 'Magnetar',
-  description: 'Catálogos de Cinemeta y Nuvio, torrents en varios idiomas y MP4 de Internet Archive.',
+  id: 'app.magnetar.stremio', version: '0.0.3', name: 'Magnetar',
+  description: 'Catálogos de Cinemeta y Nuvio, FanPelis HLS, torrents en varios idiomas y MP4 de Internet Archive.',
   behaviorHints: { configurable: true, p2p: true },
   // El servidor añade los catálogos descubiertos en Nuvio a estas listas base de Cinemeta.
-  resources: ['stream', 'catalog'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: cinemetaCatalogs()
+  resources: ['stream', 'catalog'], types: ['movie', 'series'], idPrefixes: ['tt', 'tmdb:'], catalogs: cinemetaCatalogs()
 };
 
 export const defaults = {
@@ -49,7 +55,12 @@ export function serverProviders(env = process.env) {
   return validTorznabUrl(env.TORZNAB_URL) ? [...defaults.providers, 'torznab'] : [...defaults.providers];
 }
 export function serverConfig(env = process.env) {
-  return { ...defaults, providers: serverProviders(env) };
+  return {
+    ...defaults,
+    providers: serverProviders(env),
+    hlsProviders: [...DEFAULT_HLS_PROVIDERS],
+    linkMode: DEFAULT_LINK_MODE
+  };
 }
 
 export function parseConfig(token, env = process.env) {
@@ -58,6 +69,7 @@ export function parseConfig(token, env = process.env) {
     const c = JSON.parse(Buffer.from(token, 'base64url').toString('utf8'));
     if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
     const qualities = c.qualities ?? defaults.qualities, sort = c.sort ?? defaults.sort;
+    const linkMode = c.linkMode ?? DEFAULT_LINK_MODE;
     const region = c.region ?? 'NI';
     let languages = c.languages ?? defaults.languages;
     if (c.languageVersion !== undefined && c.languageVersion !== 2) return null;
@@ -65,6 +77,7 @@ export function parseConfig(token, env = process.env) {
     const validList = (list, allowed, empty = false) => Array.isArray(list) && (empty || list.length > 0) && list.every(x => allowed.includes(x)) && new Set(list).size === list.length;
     // Los campos heredados providers/direct/formats se aceptan, pero no seleccionan fuentes ni opciones de reproducción.
     if (c.providers !== undefined && !validList(c.providers, KNOWN_PROVIDERS, true)) return null;
+    if (!LINK_MODES.includes(linkMode)) return null;
     if (!validList(qualities, defaults.qualities) || !validList(languages, defaults.languages) || !['seeders', 'quality'].includes(sort) || !/^[A-Z]{2}$/.test(region) || !Number.isInteger(c.limit) || c.limit < 1 || c.limit > 100) return null;
     if (c.streamStyle !== undefined && !isValidStreamStyle(c.streamStyle)) return null;
     let debrid = [];
@@ -78,6 +91,10 @@ export function parseConfig(token, env = process.env) {
         debrid.push({ service: entry.s, apiKey: entry.k.trim() });
       }
     }
-    return { providers: serverProviders(env), qualities, languages, sort, limit: c.limit, region, debrid, ...(c.streamStyle ? { streamStyle: c.streamStyle } : {}) };
+    return {
+      providers: serverProviders(env), hlsProviders: [...DEFAULT_HLS_PROVIDERS], linkMode,
+      qualities, languages, sort, limit: c.limit, region, debrid,
+      ...(c.streamStyle ? { streamStyle: c.streamStyle } : {})
+    };
   } catch { return null; }
 }

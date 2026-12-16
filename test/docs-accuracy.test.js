@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFile, access, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defaults } from '../addon/config.js';
+import { defaults, DEFAULT_HLS_PROVIDERS, DEFAULT_LINK_MODE, LINK_MODES, OPEN_MEDIA_PROVIDERS } from '../addon/config.js';
+import { FANPELIS_MANIFEST_CONTRACT } from '../addon/fanpelis.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = file => readFile(path.join(ROOT, file), 'utf8');
@@ -63,12 +64,18 @@ test('las cifras y el alcance de la documentación coinciden con el código', as
   const manifest = await import('../addon/index.js');
   const torrents = defaults.providers.filter(id => !['archive', 'loc', 'nasa', 'europeana'].includes(id)).length;
 
-  // Conteo de proveedores: 66 torrent directos + 4 fuentes abiertas = 70 fuentes predeterminadas (sin addons anidados).
+  // Conteo de proveedores: 70 fuentes directas; FanPelis HLS es una excepción separada.
   assert.equal(torrents, 66);
   assert.equal(defaults.providers.length, 70);
+  assert.deepEqual(DEFAULT_HLS_PROVIDERS, ['fanpelis']);
+  assert.equal(DEFAULT_LINK_MODE, 'both');
+  assert.deepEqual(LINK_MODES, ['both', 'torrents', 'hls']);
+  assert.deepEqual(OPEN_MEDIA_PROVIDERS, ['archive', 'loc', 'nasa', 'europeana']);
   const readme = await read('README.md');
   assert.match(readme, /66 adaptadores/);
   assert.match(readme, /70 fuentes/);
+  assert.match(readme, /FanPelis[^\n]*HLS/i);
+  assert.match(readme, /tokens anteriores sin `linkMode` se leen como `both`/);
   for (const docFile of DOCS) {
     assert.doesNotMatch(await read(docFile), /\bVPS\b/i, `${docFile} no debe mencionar VPS`);
   }
@@ -86,6 +93,21 @@ test('las cifras y el alcance de la documentación coinciden con el código', as
 
   // El paquete no debe describirse como una web de catálogo con reproductores.
   assert.doesNotMatch(pkg.description, /reproductores externos/i);
+});
+
+test('la documentación refleja el contrato verificado de FanPelis y la excepción HLS acotada', async () => {
+  const [readme, architecture, history] = await Promise.all([
+    read('README.md'), read('docs/architecture.md'), read('docs/provider-history.md')
+  ]);
+  assert.deepEqual(FANPELIS_MANIFEST_CONTRACT, {
+    resources: ['stream'], types: ['movie', 'series'], idPrefixes: ['tt', 'tmdb:']
+  });
+  assert.match(readme, /manifiesto real consultado el 16 de diciembre de 2026/);
+  assert.match(readme, /prefijos `tt` y `tmdb:`/);
+  assert.match(readme, /MP4\/DASH/);
+  assert.match(architecture, /contrato verificado.*`tt`\/`tmdb:`/);
+  assert.match(history, /La comprobación en vivo del 16 de diciembre de 2026 confirmó/);
+  assert.doesNotMatch(history, /disponibilidad real del manifest no se comprobó/);
 });
 
 test('el alcance del repositorio está declarado en el README', async () => {

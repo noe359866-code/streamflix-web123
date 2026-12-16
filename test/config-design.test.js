@@ -9,8 +9,8 @@ let html = await readFile(new URL('../public/addon.html', import.meta.url), 'utf
 for (const file of ['config-theme.js', 'config-i18n.js', 'config-main.js', 'config-platform.js', 'config-navigation.js']) {
   html = html.replace(`<script src="/js/${file}"></script>`, () => `<script>${scripts[file]}</script>`);
 }
-function setup() {
-  return new JSDOM(html, { url: 'https://example.com/configure', runScripts: 'dangerously' });
+function setup(url = 'https://example.com/configure') {
+  return new JSDOM(html, { url, runScripts: 'dangerously' });
 }
 
 test('resumen reactivo y validación conservan enlaces coherentes', () => {
@@ -82,17 +82,51 @@ test('idiomas de página traducen interfaz sin modificar filtros y permiten volv
     const { document, Event } = dom.window;
     const originalUrl = document.querySelector('#url').textContent;
     const select = document.querySelector('#page-language');
-    for (const [locale, heading] of [['en', 'Your region'], ['pt', 'Sua região'], ['fr', 'Votre région'], ['es', 'Tu región']]) {
+    for (const [locale, heading, modeHeading, modeSummary] of [
+      ['en', 'Your region', 'Result types', 'Torrents + FanPelis HLS'],
+      ['pt', 'Sua região', 'Tipos de resultados', 'Torrents + HLS do FanPelis'],
+      ['fr', 'Votre région', 'Types de résultats', 'Torrents + HLS de FanPelis'],
+      ['es', 'Tu región', 'Tipo de resultados', 'Torrents + HLS de FanPelis']
+    ]) {
       select.value = locale;
       select.dispatchEvent(new Event('change', { bubbles: true }));
       assert.equal(document.documentElement.lang, locale);
       assert.equal(document.querySelector('#region-title').textContent, heading);
+      assert.equal(document.querySelector('#source-mode-title').textContent, modeHeading);
+      assert.equal(document.querySelector('#summary-link-mode').textContent, modeSummary);
+      assert.equal(document.querySelector('[name="linkMode"][value="both"]').closest('label').querySelector('strong').textContent, modeSummary);
+      assert.equal(document.querySelector('[name="linkMode"][value="both"]').checked, true);
       assert.equal(document.querySelector('#url').textContent, originalUrl);
       assert.equal(document.querySelector('#region').value, 'NI');
       assert.equal(dom.window.localStorage.getItem('magnetar-ui-locale'), locale);
     }
     assert.equal(document.querySelector('[name="languages"][value="japones"]').closest('label').querySelector('strong').textContent, '日本語 · Japonés');
   } finally { dom.window.close(); }
+});
+
+test('el modo de resultados persiste y los tokens anteriores se restauran como combinado', () => {
+  let dom, restored, legacy;
+  try {
+    dom = setup();
+    const { document, Event } = dom.window;
+    const hlsRadio = document.querySelector('[name="linkMode"][value="hls"]');
+    hlsRadio.checked = true;
+    hlsRadio.dispatchEvent(new Event('change', { bubbles: true }));
+    const hlsUrl = document.querySelector('#url').textContent;
+    const hlsToken = new URL(hlsUrl).pathname.split('/')[1];
+    assert.equal(JSON.parse(Buffer.from(hlsToken, 'base64url').toString()).linkMode, 'hls');
+
+    restored = setup(hlsUrl.replace('/manifest.json', '/configure'));
+    assert.equal(restored.window.document.querySelector('[name="linkMode"][value="hls"]').checked, true);
+    assert.equal(restored.window.document.querySelector('#summary-link-mode').textContent, 'Solo HLS de FanPelis');
+    assert.equal(restored.window.document.querySelector('#url').textContent, hlsUrl);
+
+    const oldToken = Buffer.from(JSON.stringify({ qualities: ['1080p'], languages: ['latino'], languageVersion: 2, sort: 'seeders', limit: 10 })).toString('base64url');
+    legacy = setup(`https://example.com/${oldToken}/configure`);
+    assert.equal(legacy.window.document.querySelector('[name="linkMode"][value="both"]').checked, true);
+    const migratedToken = new URL(legacy.window.document.querySelector('#url').textContent).pathname.split('/')[1];
+    assert.equal(JSON.parse(Buffer.from(migratedToken, 'base64url').toString()).linkMode, 'both');
+  } finally { legacy?.window.close(); restored?.window.close(); dom?.window.close(); }
 });
 
 test('seis diseños se aplican sin alterar el manifiesto ni los filtros', () => {
@@ -253,6 +287,7 @@ test('reconfigurar desde el manifiesto restaura ajustes y facilita volver a Stre
     assert.equal(document.querySelector('[name="platform"]:checked').value, 'stremio');
     assert.equal(document.querySelector('[name="languages"][value="latino"]').checked, true);
     assert.equal(document.querySelector('[name="languages"][value="ingles"]').checked, false);
+    assert.equal(document.querySelector('[name="linkMode"][value="both"]').checked, true);
     assert.equal(document.querySelector('#limit').value, '20');
     assert.match(document.querySelector('#platform-instructions').textContent, /confirma la instalación/);
     document.querySelector('#limit').value = '30';
@@ -260,7 +295,9 @@ test('reconfigurar desde el manifiesto restaura ajustes y facilita volver a Stre
     const newUrl = document.querySelector('#url').textContent;
     assert.notEqual(newUrl, `https://example.com/${token}/manifest.json`);
     assert.equal(document.querySelector('#install').href, newUrl.replace('https:', 'stremio:'));
-    assert.equal(JSON.parse(Buffer.from(new URL(newUrl).pathname.split('/')[1], 'base64url').toString()).limit, 30);
+    const newConfig = JSON.parse(Buffer.from(new URL(newUrl).pathname.split('/')[1], 'base64url').toString());
+    assert.equal(newConfig.limit, 30);
+    assert.equal(newConfig.linkMode, 'both');
     document.querySelector('#change-platform').click();
     assert.equal(document.querySelector('#platform-gate').hidden, false);
   } finally { dom.window.close(); }
@@ -276,6 +313,7 @@ test('al reconfigurar conserva la plataforma guardada y maneja el almacenamiento
     try {
       assert.equal(dom.window.document.querySelector('#configuration-content').hidden, false);
       assert.equal(dom.window.document.querySelector('[name="platform"]:checked').value, saved || 'stremio');
+      assert.equal(dom.window.document.querySelector('[name="linkMode"][value="both"]').checked, true);
     } finally { dom.window.close(); }
   }
 });

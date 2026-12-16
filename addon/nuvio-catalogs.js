@@ -37,6 +37,12 @@ function safeCatalog(raw) {
     }
     return [value];
   }) : [];
+  // Stremio solo pide más resultados si el manifiesto anuncia `skip`. Nuvio no
+  // siempre lo incluye, así que lo exponemos en todas las listas y lo reenviamos
+  // al catálogo remoto en getNuvioCatalog().
+  const skip = extra.find(item => item.name === 'skip');
+  if (skip) skip.isRequired = false;
+  else extra.push({ name: 'skip', isRequired: false });
   return { type, id, name: name.slice(0, 200), extra };
 }
 

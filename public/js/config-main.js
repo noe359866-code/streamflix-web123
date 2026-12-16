@@ -26,6 +26,12 @@
       ...Object.fromEntries(languages.map(value => [value, [value]]))
     };
     const validStreamStyles = [...document.querySelector('#stream-style').options].map(option => option.value);
+    const validLinkModes = ['both', 'torrents', 'hls'];
+    const linkModeLabels = {
+      both: 'Torrents + HLS de FanPelis',
+      torrents: 'Solo torrents',
+      hls: 'Solo HLS de FanPelis'
+    };
     const debridServices = [
       { id: 'realdebrid', name: 'Real-Debrid', credential: 'apiKey', probe: false },
       { id: 'alldebrid', name: 'AllDebrid', credential: 'apiKey', probe: false },
@@ -153,6 +159,8 @@
     function applyDecodedConfig(config) {
       if (!config || typeof config !== 'object' || Array.isArray(config)) throw new Error('Configuración inválida');
       document.querySelector('#stream-style').value = validStreamStyles.includes(config.streamStyle) ? config.streamStyle : 'classic';
+      const linkMode = validLinkModes.includes(config.linkMode) ? config.linkMode : 'both';
+      form.querySelectorAll('[name="linkMode"]').forEach(input => input.checked = input.value === linkMode);
       if (regionCodes.includes(config.region)) regionSelect.value = config.region;
       const savedLanguages = config.languages;
       const restoredLanguages = config.languageVersion === undefined && Array.isArray(savedLanguages) && savedLanguages.includes('portugues') && !savedLanguages.includes('portugues-br')
@@ -230,6 +238,7 @@
     function update() {
       const config = {
         region: regionSelect.value,
+        linkMode: selected('linkMode')[0] || 'both',
         qualities: selected('qualities'),
         languages: selected('languages'),
         languageVersion: 2,
@@ -269,6 +278,7 @@
       document.querySelector('#summary-region').textContent = regionSelect.selectedOptions[0]?.textContent || config.region;
       document.querySelector('#summary-quality').textContent = config.qualities.map(q => q === 'other' ? window.configI18n.t('Otra') : q === '2160p' ? '4K' : q).join(' · ') || window.configI18n.t('Sin seleccionar');
       document.querySelector('#summary-language').textContent = config.languages.length ? window.configI18n.t('{n} idiomas seleccionados').replace('{n}', config.languages.length) : window.configI18n.t('Sin seleccionar');
+      document.querySelector('#summary-link-mode').textContent = t(linkModeLabels[config.linkMode] || linkModeLabels.both);
       document.querySelector('#summary-results').textContent = `${config.limit} ${window.configI18n.t('máx.')} · ${window.configI18n.t(config.sort === 'seeders' ? 'Más seeders' : 'Mayor calidad')}`;
       document.querySelector('#summary-debrid').textContent = debrid.length ? debrid.map(entry => entry.name).join(' · ') : window.configI18n.t('Ninguno');
       document.querySelector('#language-count').textContent = window.configI18n.t('{n} seleccionados').replace('{n}', config.languages.length);

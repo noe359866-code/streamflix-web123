@@ -8,6 +8,7 @@ import {
 } from '../addon/web-torrents.js';
 import { selectStreams } from '../addon/stream-results.js';
 import { getStreams } from '../addon/index.js';
+import { FANPELIS_ORIGIN } from '../addon/fanpelis.js';
 
 const H1 = '0123456789abcdef0123456789abcdef01234567';
 const H2 = 'a'.repeat(40);
@@ -153,13 +154,19 @@ test('GET /api/torrent-search por IMDb devuelve torrents estructurados, magnet s
 });
 
 test('búsqueda limpia sin degradación fija caché pública; vacío real dura 60 s; fallo total da 503/504 + Retry-After', async () => {
-  const ok = await searchWebTorrents(parseWebSearchParams(new URLSearchParams('imdb=tt0133093')), matrixFetcher(), { providers: ['knaben'] });
+  const seenOrigins = [];
+  const ok = await searchWebTorrents(
+    parseWebSearchParams(new URLSearchParams('imdb=tt0133093')),
+    matrixFetcher({ onCall: url => seenOrigins.push(url.origin) }),
+    { providers: ['knaben'] }
+  );
   assert.equal(ok.status, 200);
   assert.equal(ok.ttlMs, 15 * 60_000);
   assert.match(ok.cacheControl, /s-maxage=900/);
   const okBody = JSON.parse(ok.body);
   assert.equal(okBody.stats.degraded, false);
   assert.equal(okBody.stats.failed, 0);
+  assert.equal(seenOrigins.includes(FANPELIS_ORIGIN), false, 'la búsqueda web solo consulta proveedores torrent directos');
 
   const empty = await searchWebTorrents(parseWebSearchParams(new URLSearchParams('imdb=tt0133093')), matrixFetcher({ hits: [] }), { providers: ['knaben'] });
   assert.equal(empty.status, 200);

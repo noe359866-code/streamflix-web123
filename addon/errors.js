@@ -148,9 +148,9 @@ export async function withDeadline(task, timeoutMs = 12_000) {
 
 export function validStreamId(type, id) {
   if (typeof id !== 'string' || id.length > 80) return false;
-  if (type === 'movie') return /^tt\d+$/.test(id);
+  if (type === 'movie') return /^(?:tt\d+|tmdb:[1-9]\d*)$/.test(id);
   if (type !== 'series') return false;
-  const match = id.match(/^tt\d+:(\d+):(\d+)$/);
+  const match = id.match(/^(?:tt\d+|tmdb:[1-9]\d*):(\d+):(\d+)$/);
   return !!match && Number(match[1]) >= 1 && Number(match[1]) <= 999 && Number(match[2]) >= 1 && Number(match[2]) <= 999;
 }
 

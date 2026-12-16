@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { handleApiRequest, resolveRequestUrl } from '../addon/http.js';
 import { setRuntimeFetch } from '../addon/compat.js';
 import { handleRequest } from '../server.js';
+import { FANPELIS_ORIGIN } from '../addon/fanpelis.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -47,7 +48,10 @@ test('Beamup atiende health, manifest, catalog, stream y proxy Cinemeta sin red 
   clearCatalogCache();
   const restoreRuntimeFetch = setRuntimeFetch(async raw => {
     const url = new URL(String(raw)); upstreams.push(url);
-    if (url.hostname === 'v3-cinemeta.strem.io') return Response.json({ metas: Array.from({ length: 100 }, (_, i) => ({ id: `tt${1000000 + i}`, type: 'movie', name: `Película ${i}` })) });
+    if (url.hostname === 'v3-cinemeta.strem.io') {
+      const skip = Number(url.pathname.match(/skip=(\d+)/)?.[1] ?? 0);
+      return Response.json({ metas: Array.from({ length: 100 }, (_, i) => ({ id: `tt${1000000 + skip + i}`, type: 'movie', name: `Película ${skip + i}` })) });
+    }
     // Nuvio u otro host no simulado: fallo determinista, nunca red real.
     return new Response('offline', { status: 503 });
   });
@@ -64,7 +68,7 @@ test('Beamup atiende health, manifest, catalog, stream y proxy Cinemeta sin red 
   await handleRequest({ method: 'GET', url: '/catalog/movie/cm_top/genre=Drama&skip=20.json', headers: { host: 'app.baby-beamup.club' } }, splitRes);
   assert.equal(splitRes.status, 200);
   assert.equal(splitRes.json().metas[0].id, 'tt1000020');
-  assert.ok(upstreams.some(u => u.hostname === 'v3-cinemeta.strem.io' && /\/catalog\/movie\/top\/genre=Drama\.json$/.test(decodeURIComponent(u.pathname))), upstreams.map(u => u.pathname).join(', '));
+  assert.ok(upstreams.some(u => u.hostname === 'v3-cinemeta.strem.io' && /\/catalog\/movie\/top\/genre=Drama&skip=20\.json$/.test(decodeURIComponent(u.pathname))), upstreams.map(u => u.pathname).join(', '));
 
   // GET y HEAD /health
   const healthRes = createMockRes();
@@ -149,10 +153,11 @@ test('Beamup atiende health, manifest, catalog, stream y proxy Cinemeta sin red 
   }
 });
 
-test('coalesces 5,000 identical stream requests into one upstream lookup per warm instance', async () => {
-  let upstreamCalls = 0;
-  const restoreFetch = setRuntimeFetch(async () => {
-    upstreamCalls += 1;
+test('coalesces 5,000 identical stream requests into one metadata and one FanPelis lookup', async () => {
+  const upstreams = [];
+  const restoreFetch = setRuntimeFetch(async raw => {
+    const url = new URL(String(raw));
+    upstreams.push({ origin: url.origin, pathname: url.pathname });
     return { ok: false, status: 503, json: async () => ({}), text: async () => '' };
   });
 
@@ -167,7 +172,9 @@ test('coalesces 5,000 identical stream requests into one upstream lookup per war
       return res;
     }));
 
-    assert.equal(upstreamCalls, 1);
+    assert.equal(upstreams.length, 2);
+    assert.equal(upstreams.filter(({ origin, pathname }) => origin === FANPELIS_ORIGIN && pathname === '/stream/movie/tt7654321.json').length, 1);
+    assert.equal(upstreams.filter(({ origin, pathname }) => origin === 'https://v3-cinemeta.strem.io' && pathname === '/meta/movie/tt7654321.json').length, 1);
     assert.equal(results.length, 5_000);
     assert.ok(results.every(res => res.status === 503));
     assert.ok(results.every(res => res.json().code === 'SOURCES_UNAVAILABLE'));
@@ -210,9 +217,10 @@ test('HEAD requests for addon, catalog, and manifest avoid upstream lookups', as
 });
 
 test('shares Cinemeta metadata lookups across different addon configurations', async () => {
-  let upstreamCalls = 0;
-  const restoreFetch = setRuntimeFetch(async () => {
-    upstreamCalls += 1;
+  const upstreams = [];
+  const restoreFetch = setRuntimeFetch(async raw => {
+    const url = new URL(String(raw));
+    upstreams.push({ origin: url.origin, pathname: url.pathname });
     return { ok: true, status: 200, json: async () => ({ meta: {} }), text: async () => '' };
   });
 
@@ -231,7 +239,8 @@ test('shares Cinemeta metadata lookups across different addon configurations', a
       return res;
     }));
 
-    assert.equal(upstreamCalls, 1);
+    assert.equal(upstreams.filter(({ origin, pathname }) => origin === 'https://v3-cinemeta.strem.io' && pathname === '/meta/movie/tt9876543.json').length, 1);
+    assert.equal(upstreams.filter(({ origin, pathname }) => origin === FANPELIS_ORIGIN && pathname === '/stream/movie/tt9876543.json').length, 2);
     assert.ok(responses.every(res => res.status === 503));
     assert.ok(responses.every(res => res.json().code === 'SOURCES_UNAVAILABLE'));
   } finally {
@@ -259,7 +268,7 @@ test('web platform API conserva compatibilidad y el manifest del addon usa catá
     if (url.hostname === 'catalog.nuvio.tv') {
       if (fail) return { ok: false, status: 503 };
       if (url.pathname === '/manifest.json') return { ok: true, json: async () => ({ catalogs: [
-        { type: 'movie', id: 'trending', name: 'Nuvio Trending', extra: [{ name: 'skip' }] }
+        { type: 'movie', id: 'trending', name: 'Nuvio Trending' }
       ] }) };
       if (url.pathname === '/catalog/movie/trending/skip=20.json') return { ok: true, json: async () => ({ metas: [
         { id: 'tt1234567', type: 'movie', name: 'Nuvio result' },
@@ -294,6 +303,7 @@ test('web platform API conserva compatibilidad y el manifest del addon usa catá
     assert.equal(res.headers['cache-control'], 'public, max-age=60, s-maxage=300, stale-while-revalidate=900');
     const nuvio = res.json().catalogs.find(c => c.name === 'Nuvio Trending');
     assert.ok(nuvio?.id.startsWith('nuvio_'));
+    assert.deepEqual(nuvio.extra, [{ name: 'skip', isRequired: false }]);
     assert.equal(res.json().catalogs.some(c => c.id.startsWith('watch_')), false);
     res = await request(`/catalog/movie/${nuvio.id}/skip=20.json`);
     assert.deepEqual(res.json().metas.map(meta => meta.name), ['Nuvio result']);
@@ -405,7 +415,7 @@ test('Beamup sirve el tiempo en línea del proceso Node sin depender del proveed
   assert.equal(res.headers['x-accel-expires'], '0');
   const status = res.json();
   assert.equal(status.ok, true);
-  assert.equal(status.version, '0.0.2');
+  assert.equal(status.version, '0.0.3');
   assert.ok(status.startedAtMs > 0 && status.startedAtMs <= status.nowMs);
   assert.equal(status.uptimeSeconds, Math.floor((status.nowMs - status.startedAtMs) / 1000));
 
@@ -414,7 +424,7 @@ test('Beamup sirve el tiempo en línea del proceso Node sin depender del proveed
   assert.equal(healthRes.status, 200);
   assert.equal(healthRes.headers['cache-control'], 'no-store');
   assert.equal(healthRes.headers['x-accel-expires'], '0');
-  assert.equal(healthRes.json().version, '0.0.2');
+  assert.equal(healthRes.json().version, '0.0.3');
 });
 
 test('Beamup extrae la IP real tras el proxy de Swarm sin configuración manual y bloquea suplantaciones externas', async () => {

@@ -23,12 +23,12 @@ const allLanguages = [
   'unknown'
 ];
 const response = data => ({ ok: true, json: async () => data });
-test('el manifiesto lleva la identidad Magnetar (ID propio y versión 0.0.2)', () => {
+test('el manifiesto lleva la identidad Magnetar (ID propio y versión 0.0.3)', () => {
   // El ID es la identidad del addon en Stremio: un cambio de nombre de marca
   // sin ID nuevo dejaría a los clientes con la identidad antigua.
   assert.equal(manifest.id, 'app.magnetar.stremio');
   assert.equal(manifest.name, 'Magnetar');
-  assert.match(manifest.version, /^0\.0\.2$/);
+  assert.match(manifest.version, /^0\.0\.3$/);
 });
 
 test('manifiesto base declara streams y las listas públicas de Cinemeta', () => {
@@ -43,7 +43,7 @@ test('manifiesto base declara streams y las listas públicas de Cinemeta', () =>
     ['movie', 'cm_featured'],
     ['series', 'cm_featured']
   ]);
-  assert.deepEqual(manifest.idPrefixes, ['tt']);
+  assert.deepEqual(manifest.idPrefixes, ['tt', 'tmdb:']);
 });
 test('filtra título, año y episodio', () => {
   assert.equal(matches('Example', 'Example 2020 1080p', 'movie', 0, 0, 2020), true);
@@ -159,16 +159,62 @@ test('la configuración limita proveedores, calidad, orden y cantidad', async ()
   assert.equal(requested.length, 2);
 });
 
+test('el modo de resultados controla torrents y HLS sin seleccionar proveedores individuales', async () => {
+  const calls = [];
+  const fanpelisUrl = 'https://media.example.com/fanpelis/example.m3u8';
+  const fetcher = async rawUrl => {
+    const url = String(rawUrl);
+    calls.push(url);
+    if (url.includes('/stream/movie/')) return response({ streams: [{ name: 'FanPelis', title: 'Example HLS', url: fanpelisUrl }] });
+    if (url.includes('/meta/movie/')) return response({ meta: { name: 'Example', releaseInfo: '2020' } });
+    if (url.startsWith('https://archive.org/advancedsearch.php')) return response({ response: { docs: [{ identifier: 'example-open-media', title: 'Example', year: '2020' }] } });
+    if (url.startsWith('https://archive.org/metadata/')) return response({ metadata: { title: 'Example', year: '2020', mediatype: 'movies' }, files: [{ name: 'Example.mp4', size: 1200 }] });
+    if (url.includes('api.knaben.org')) return response({ hits: [{ title: 'Example 2020 1080p Latino', hash, seeders: 5 }] });
+    throw Error(`Proveedor no seleccionado: ${url}`);
+  };
+  const base = { providers: ['knaben', 'archive'], hlsProviders: ['fanpelis'], qualities: ['1080p'], languages: ['latino'], sort: 'seeders', limit: 10 };
+
+  const combined = await getStreams('movie', 'tt123', fetcher, { ...base, linkMode: 'both' });
+  assert.equal(combined.some(stream => stream.infoHash === hash), true);
+  assert.equal(combined.some(stream => stream.url === fanpelisUrl), true);
+  assert.ok(combined.some(stream => stream.url?.includes('archive.org/download/')), 'el modo combinado conserva los vídeos abiertos');
+  assert.ok(calls.some(url => url.includes('api.knaben.org')));
+  assert.ok(calls.some(url => url.includes('/stream/movie/')));
+  assert.ok(calls.some(url => url.includes('archive.org/advancedsearch.php')));
+
+  calls.length = 0;
+  const torrents = await getStreams('movie', 'tt123', fetcher, { ...base, linkMode: 'torrents' });
+  assert.deepEqual(torrents.map(stream => stream.infoHash), [hash]);
+  assert.ok(calls.some(url => url.includes('api.knaben.org')));
+  assert.equal(calls.some(url => url.includes('/stream/movie/')), false);
+  assert.equal(calls.some(url => url.includes('archive.org/')), false, 'solo torrents omite fuentes de vídeo directo');
+
+  calls.length = 0;
+  const hls = await getStreams('movie', 'tt123', fetcher, { ...base, linkMode: 'hls' });
+  assert.deepEqual(hls.map(stream => stream.url), [fanpelisUrl]);
+  assert.equal(calls.some(url => url.includes('/meta/movie/')), false);
+  assert.equal(calls.some(url => url.includes('api.knaben.org')), false);
+  assert.equal(calls.some(url => url.includes('archive.org/')), false);
+
+  calls.length = 0;
+  const tmdbHls = await getStreams('movie', 'tmdb:603', fetcher, { ...base, linkMode: 'hls' });
+  assert.deepEqual(tmdbHls.map(stream => stream.url), [fanpelisUrl]);
+  assert.deepEqual(await getStreams('movie', 'tmdb:603', fetcher, { ...base, linkMode: 'torrents' }), []);
+});
+
 test('valida configuración en la URL y siempre activa todos los proveedores', async () => {
   const { parseConfig } = await import('../addon/index.js');
   const encode = x => Buffer.from(JSON.stringify(x)).toString('base64url');
   const valid = { providers: ['knaben'], qualities: ['720p'], sort: 'seeders', limit: 10 };
-  assert.deepEqual(parseConfig(encode(valid), {}), { providers: allPublicProviders, qualities: ['720p'], sort: 'seeders', limit: 10, languages: allLanguages, region: 'NI', debrid: [] });
+  assert.deepEqual(parseConfig(encode(valid), {}), { providers: allPublicProviders, hlsProviders: ['fanpelis'], linkMode: 'both', qualities: ['720p'], sort: 'seeders', limit: 10, languages: allLanguages, region: 'NI', debrid: [] });
+  for (const linkMode of ['both', 'torrents', 'hls']) assert.equal(parseConfig(encode({ ...valid, linkMode }), {}).linkMode, linkMode);
+  assert.equal(parseConfig(encode({ ...valid, linkMode: 'unsupported' }), {}), null);
   assert.equal(parseConfig(encode({ ...valid, region: 'MX' })).region, 'MX');
   assert.equal(parseConfig(encode({ ...valid, region: 'XX1' })), null);
   const modern = { direct: ['legacy-source'], formats: ['hls'], qualities: ['1080p'], languages: ['latino'], languageVersion: 2, sort: 'quality', limit: 20 };
   const parsedModern = parseConfig(encode(modern), {});
   assert.deepEqual(parsedModern.providers, allPublicProviders);
+  assert.equal(parsedModern.linkMode, 'both');
   assert.equal('direct' in parsedModern, false);
   assert.equal('formats' in parsedModern, false);
   assert.deepEqual(parseConfig(encode({ ...valid, providers: ['torrentscsv', 'apibay'] }), {}).providers, allPublicProviders);
@@ -197,7 +243,7 @@ test('idioma explícito y filtro sin asumir que el desconocido es inglés', asyn
   assert.deepEqual(languagesOf('The Office US S01E01 720p'), ['unknown']);
   const base = { providers: ['knaben'], qualities: ['1080p'], languages: ['latino'], sort: 'seeders', limit: 10 };
   const token = Buffer.from(JSON.stringify(base)).toString('base64url');
-  assert.deepEqual(parseConfig(token, {}), { ...base, providers: allPublicProviders, region: 'NI', debrid: [] });
+  assert.deepEqual(parseConfig(token, {}), { ...base, providers: allPublicProviders, region: 'NI', debrid: [], hlsProviders: ['fanpelis'], linkMode: 'both' });
   assert.equal(parseConfig(Buffer.from(JSON.stringify({ ...base, languages: [] })).toString('base64url')), null);
   const fetcher = async url => url.includes('cinemeta') ? response({ meta: { name: 'Example' } }) : response({ hits: [
     { title: 'Example 1080p Latino', hash },
@@ -419,6 +465,7 @@ test('todas las fuentes públicas se activan por defecto y se ignoran opciones a
   assert.equal('direct' in parsed, false);
   assert.equal('formats' in parsed, false);
   assert.deepEqual(serverConfig({}).providers, allPublicProviders);
+  assert.equal(serverConfig({}).linkMode, 'both');
   assert.equal('direct' in serverConfig({}), false);
   assert.equal('formats' in serverConfig({}), false);
 });

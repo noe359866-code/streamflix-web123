@@ -1,13 +1,13 @@
 # Auditoría del solicitador de torrents
 
-**Fecha de la revisión original:** 8 de diciembre de 2026; **revisado el 13 de diciembre de 2026 (0.0.2)** con el árbol actual: **66 adaptadores torrent predeterminados directos** y Torznab opcional, más cuatro fuentes que no son indexadores torrent (Archive, LOC, NASA y Europeana), **70 en total** (bajo la regla estricta de no anidar otros addons de Stremio dentro de Magnetar). En la auditoría anti-protecciones del 13 de diciembre se retiraron del conjunto activo las 7 webs con protecciones pesadas, PoW, CAPTCHA o TLS roto desde servidor (`1337x`, `btdig`, `bt52`, `dontorrent`, `tamilmv`, `rutrackerru` y `torrentby`, manteniendo sus IDs en `KNOWN_PROVIDERS` para compatibilidad con tokens antiguos) y se añadieron 9 fuentes públicas directas limpias sin desafíos (`seadex`, `zamundalife`, `filemood`, `sktorrent`, `btdirectory`, `bigfangroup`, `comando`, `bt1lou` y `nnmclub`).
+**Fecha de la revisión original:** 8 de diciembre de 2026; **revisado el 13 de diciembre de 2026 (0.0.2)** sobre el árbol de esa fecha: **66 adaptadores torrent directos predeterminados** y Torznab opcional, más cuatro fuentes abiertas que no son indexadores torrent (Archive, LOC, NASA y Europeana), **70 fuentes directas en total**. En la auditoría anti-protecciones del 13 de diciembre se retiraron del conjunto activo las 7 webs con protecciones pesadas, PoW, CAPTCHA o TLS roto desde servidor (`1337x`, `btdig`, `bt52`, `dontorrent`, `tamilmv`, `rutrackerru` y `torrentby`, manteniendo sus IDs en `KNOWN_PROVIDERS` para compatibilidad con tokens antiguos) y se añadieron 9 fuentes públicas directas limpias sin desafíos (`seadex`, `zamundalife`, `filemood`, `sktorrent`, `btdirectory`, `bigfangroup`, `comando`, `bt1lou` y `nnmclub`).
 
-> Nota de vigencia: tras las tandas previas (hasta 64 adaptadores torrent), la revisión anti-bot de la `0.0.2` (13 de diciembre de 2026) retiró 7 proveedores bloqueados y sumó 9 fuentes públicas directas limpias (**66 adaptadores torrent / 70 fuentes predeterminadas**, sin addons de Stremio anidados). El rate limiting de entrada distribuido opcional (Redis REST) y los servicios debrid de la cuenta del usuario tienen su propio documento ([operations.md](operations.md), [debrid.md](debrid.md)). Las cifras históricas de pruebas se conservan en cada sección; la verificación actual está en [reliability.md](reliability.md).
+> Nota de vigencia: las cifras de esta auditoría describen las 70 fuentes directas (66 torrent + Archive/LOC/NASA/Europeana). El 16 de diciembre de 2026 se autorizó además **FanPelis como fuente HLS externa separada**; no forma parte del registro ni del análisis de adaptadores torrent. El rate limiting de entrada distribuido opcional (Redis REST) y los servicios debrid de la cuenta del usuario tienen su propio documento ([operations.md](operations.md), [debrid.md](debrid.md)). Las cifras históricas de pruebas se conservan en cada sección; la verificación actual está en [reliability.md](reliability.md).
 
 ## Ampliación de la revisión: todas las fuentes (13 de diciembre de 2026)
 
-- Matriz sin red: las **70 fuentes predeterminadas**, en películas y series,
-  ante HTTP 503, JSON de esquema inesperado y fallos de conexión (408 casos).
+- Matriz sin red: las **70 fuentes directas predeterminadas**, en películas y series,
+  ante HTTP 503, JSON de esquema inesperado y fallos de conexión (408 casos). FanPelis HLS se prueba en una suite separada con respuestas simuladas; su contrato `stream`/`movie`/`series`/`tt`/`tmdb:` se contrastó en vivo el 16 de diciembre de 2026 (ver [provider-history.md](provider-history.md)).
   Los casos no aplicables comprueban que no se consulta la fuente. Europeana
   sin clave comprueba la ausencia de peticiones; se prueba además por separado
   con una clave simulada, igual que Torznab con configuración simulada.
@@ -20,7 +20,7 @@
 - El script `scripts/providers-live-audit.js` incluye ahora Archive, LOC, NASA
   y Europeana, además de Torznab cuando esté configurado. Cuenta por separado
   hashes y enlaces directos; Europeana sin clave se informa como «sin configurar».
-- Este entorno solo permite salida directa a GitHub y registros de paquetes. La única sonda en vivo de los candidatos nuevos fue una consulta fija en GitHub Actions: 1337x devolvió 403 de Cloudflare y BTDig una página de posible desafío sin hashes (ver [provider-history.md](provider-history.md)). No se certifican disponibilidad sostenida, seeders, reproducción ni autenticación real de servicios debrid; la suite de debrid usa servicios simulados.
+- Las ejecuciones Node/shell de este entorno tienen salida restringida a GitHub y registros de paquetes. La consulta puntual del manifiesto y de cuatro rutas de FanPelis quedó documentada por separado; no equivale a una prueba sostenida. La única sonda en vivo de los otros candidatos nuevos fue una consulta fija en GitHub Actions: 1337x devolvió 403 de Cloudflare y BTDig una página de posible desafío sin hashes (ver [provider-history.md](provider-history.md)). No se certifican disponibilidad sostenida, seeders, reproducción ni autenticación real de servicios debrid; la suite de debrid usa servicios simulados.
 
 ### Repetir la comprobación real fuera de este entorno
 
@@ -171,7 +171,7 @@ Todas las filas siguientes tienen una comprobación controlada de ruta/método/p
 
 ## Validación final realizada
 
-- Cruce estático del registro: los 70 proveedores por defecto de `addon/config.js` se corresponden con los 66 adaptadores torrent directos más Archive/LOC/NASA/Europeana, que se despachan por separado en `addon/index.js`; Torznab es opcional y su handler está registrado en `addon/sources.js`, mientras `LEGACY_PROVIDERS` mantiene compatibilidad para tokens antiguos sin activar fuentes retiradas ni anidar otros addons de Stremio. No hay IDs predeterminados sin ruta de despacho ni adaptadores torrent extra fuera de la configuración. La lista explícita de proveedores del test de orquestación cubre los 70 IDs.
+- Cruce estático del registro: los 70 proveedores directos por defecto de `addon/config.js` se corresponden con los 66 adaptadores torrent más Archive/LOC/NASA/Europeana, que se despachan por separado en `addon/index.js`; Torznab es opcional y su handler está registrado en `addon/sources.js`. `LEGACY_PROVIDERS` mantiene compatibilidad para tokens antiguos sin activar fuentes retiradas. La excepción HLS FanPelis vive en `addon/fanpelis.js` y `hlsProviders`, separada del registro de torrents. La lista explícita de proveedores del test de orquestación cubre los 70 IDs directos.
 - Instalación limpia con `npm ci --ignore-scripts --no-audit --no-fund`.
 - **269/269 pruebas aprobadas** en la fecha del informe; la revisión anterior a estas dos fuentes registró 660/660. En la revisión actual, `npm test` aprobó **682/682 pruebas** y `node scripts/http-smoke.js` fue correcto.
 - HTTP smoke: rutas, configuración sin selector de proveedores, manifiesto, validación y CORS; usa upstreams simulados y no consulta los sitios de los proveedores.
