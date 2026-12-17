@@ -11,6 +11,7 @@ const MAX_CATALOGS = 100;
 const MAX_METAS = 100;
 let manifestEntry = null;
 let manifestPending = null;
+let manifestGeneration = 0;
 const catalogCache = new Map();
 const catalogPending = new Map();
 
@@ -103,16 +104,25 @@ async function loadManifest(fetcher) {
 
 export async function getNuvioCatalogs(fetcher = runtimeFetch) {
   if (manifestEntry && manifestEntry.expires > Date.now()) return manifestEntry.catalogs;
-  if (manifestPending) return manifestPending;
-  manifestPending = loadManifest(fetcher).then(catalogs => {
-    manifestEntry = { catalogs, expires: Date.now() + MANIFEST_TTL_MS };
-    return catalogs;
-  }).catch(error => {
-    // Tras el primer éxito, conservar el último manifiesto válido si Nuvio falla temporalmente.
-    if (manifestEntry) return manifestEntry.catalogs;
-    throw error;
-  }).finally(() => { manifestPending = null; });
-  return manifestPending;
+  const staleCatalogs = manifestEntry?.catalogs || null;
+  if (!manifestPending) {
+    const generation = manifestGeneration;
+    let pending;
+    pending = loadManifest(fetcher).then(catalogs => {
+      if (generation === manifestGeneration) manifestEntry = { catalogs, expires: Date.now() + MANIFEST_TTL_MS };
+      return catalogs;
+    }).catch(error => {
+      // Tras el primer éxito, conservar el último manifiesto válido si Nuvio falla temporalmente.
+      if (manifestEntry) return manifestEntry.catalogs;
+      throw error;
+    }).finally(() => {
+      if (manifestPending === pending) manifestPending = null;
+    });
+    manifestPending = pending;
+  }
+  // Con una copia anterior disponible, no bloqueamos el catálogo por la renovación:
+  // el manifiesto se actualiza en segundo plano y el último valor sigue siendo válido.
+  return staleCatalogs || manifestPending;
 }
 
 export function isNuvioCatalog(type, localId) {
@@ -186,6 +196,7 @@ export async function getNuvioCatalog(type, localId, pathExtras = '', searchPara
 }
 
 export function clearNuvioCatalogCache() {
+  manifestGeneration++;
   manifestEntry = null;
   manifestPending = null;
   catalogCache.clear();

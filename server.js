@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { constants as zlibConstants, gzipSync } from 'node:zlib';
 import { acceptsGzip, checkInboundRateLimit, handleApiRequest, inboundRequestId, resolveRequestUrl } from './addon/http.js';
 import { getNuvioCatalogs } from './addon/nuvio-catalogs.js';
+import { warmCinemetaCatalogs } from './addon/catalog.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -291,11 +292,13 @@ if (isDirectRun) {
   process.once('SIGINT', shutdown);
   server.listen(PORT, HOST, () => {
     console.log(`Magnetar corriendo en http://${HOST}:${PORT}`);
-    if (process.env.NODE_ENV === 'production' && process.env.WARM_NUVIO_ON_BOOT !== '0') {
-      // Precalienta el manifiesto de Nuvio en segundo plano para que el primer
-      // /manifest.json tras un despliegue en Beamup no quede degradado en caché.
+    if (process.env.NODE_ENV === 'production') {
+      // Precalienta en segundo plano las primeras páginas para que el catálogo
+      // inicial responda desde caché. Las listas dinámicas de Nuvio también se
+      // descubren antes del primer /manifest.json, salvo que se desactive.
       const warmupTimer = setTimeout(() => {
-        getNuvioCatalogs().catch(() => {});
+        warmCinemetaCatalogs().catch(() => {});
+        if (process.env.WARM_NUVIO_ON_BOOT !== '0') getNuvioCatalogs().catch(() => {});
       }, 50);
       warmupTimer.unref?.();
     }

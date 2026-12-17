@@ -319,6 +319,46 @@ test('web platform API conserva compatibilidad y el manifest del addon usa catá
   }
 });
 
+test('el manifiesto no deja que Nuvio lento retrase las listas base y conserva el refresh en segundo plano', async () => {
+  const { clearNuvioCatalogCache, getNuvioCatalogs } = await import('../addon/nuvio-catalogs.js');
+  clearNuvioCatalogCache();
+  let release;
+  let markStarted;
+  const started = new Promise(resolve => { markStarted = resolve; });
+  const fetcher = async input => {
+    const url = new URL(input);
+    if (url.hostname !== 'catalog.nuvio.tv') throw new Error(`Origen inesperado: ${url.hostname}`);
+    markStarted();
+    await new Promise(resolve => { release = resolve; });
+    return { ok: true, json: async () => ({ catalogs: [
+      { type: 'movie', id: 'trending', name: 'Nuvio Dynamic' }
+    ] }) };
+  };
+  const request = async () => {
+    const res = createMockRes();
+    await handleApiRequest({ method: 'GET', url: '/manifest.json', headers: { host: 'example.test' } }, res, fetcher, { nuvioManifestWaitMs: 40 });
+    return res;
+  };
+  try {
+    const pendingResponse = request();
+    await started;
+    const first = await pendingResponse;
+    assert.equal(first.status, 200);
+    assert.equal(first.headers['cache-control'], 'no-store');
+    assert.equal(first.json().catalogs.length, 6, 'las listas base salen aunque Nuvio siga lento');
+    assert.equal(first.json().catalogs.some(catalog => catalog.id.startsWith('nuvio_')), false);
+
+    release();
+    const refreshed = await getNuvioCatalogs(fetcher);
+    assert.equal(refreshed[0].name, 'Nuvio Dynamic');
+    const second = await request();
+    assert.ok(second.json().catalogs.some(catalog => catalog.name === 'Nuvio Dynamic'));
+  } finally {
+    release?.();
+    clearNuvioCatalogCache();
+  }
+});
+
 test('Stremio recibe páginas de 100 títulos y skip=100 y 200 sin saltos incluso con instancias frías', async () => {
   const { clearPlatformCache } = await import('../addon/platforms.js');
   const previous = process.env.TMDB_API_KEY;

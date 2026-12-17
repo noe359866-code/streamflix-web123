@@ -6,7 +6,8 @@ import {
   clearCatalogCache,
   getCinemetaCatalog,
   isCinemetaCatalog,
-  parseCinemetaCatalog
+  parseCinemetaCatalog,
+  warmCinemetaCatalogs
 } from '../addon/catalog.js';
 
 const page = (from = 0, size = 20) => ({
@@ -197,6 +198,50 @@ test('si CinemaMeta falla se informa el error para no cachear un catálogo vací
   await assert.rejects(getCinemetaCatalog('movie', 'cm_featured', 0, broken), /503/);
   const junk = async () => ({ ok: true, json: async () => ({ metas: 'nada' }) });
   await assert.rejects(getCinemetaCatalog('movie', 'cm_featured', 0, junk), /inválida/);
+});
+
+test('lanza el respaldo de CinemaMeta si el host principal tarda y cancela la consulta perdedora', async () => {
+  clearCatalogCache();
+  const calls = [];
+  let primarySignal;
+  const fetcher = async (input, options = {}) => {
+    const url = new URL(input);
+    calls.push(url.hostname);
+    if (url.hostname === 'cinemeta-catalogs.strem.io') {
+      primarySignal = options.signal;
+      return new Promise((resolve, reject) => {
+        const fail = () => reject(options.signal.reason || new Error('Consulta principal cancelada'));
+        if (options.signal.aborted) fail();
+        else options.signal.addEventListener('abort', fail, { once: true });
+      });
+    }
+    return { ok: true, json: async () => page(0, 3) };
+  };
+  const metas = await getCinemetaCatalog('movie', 'cm_top', 0, fetcher);
+  assert.equal(metas.length, 3);
+  assert.deepEqual(calls, ['cinemeta-catalogs.strem.io', 'v3-cinemeta.strem.io']);
+  assert.equal(primarySignal.aborted, true);
+  clearCatalogCache();
+});
+
+test('precalienta las primeras páginas de las seis listas base para acelerar la carga inicial', async () => {
+  clearCatalogCache();
+  const calls = [];
+  const fetcher = fetcherFor(page(0), calls);
+  const results = await warmCinemetaCatalogs(fetcher);
+  assert.equal(results.length, CINEMETA_CATALOGS.length);
+  assert.ok(results.every(result => result.status === 'fulfilled'));
+  assert.equal(calls.length, CINEMETA_CATALOGS.length);
+  const before = calls.length;
+  await Promise.all(CINEMETA_CATALOGS.map(catalog => getCinemetaCatalog(
+    catalog.type,
+    catalog.id,
+    0,
+    fetcher,
+    catalog.genreParam === 'year' ? String(new Date().getFullYear()) : null
+  )));
+  assert.equal(calls.length, before, 'la primera carga reutiliza las páginas precargadas');
+  clearCatalogCache();
 });
 
 test('pide las listas al host de catálogos y conserva el clásico como respaldo', async () => {

@@ -1,8 +1,8 @@
 # Magnetar
 
-Addon para **Stremio** con buscador de torrents en varios idiomas, fuente HLS de FanPelis, listas base de Cinemeta y catálogos de Nuvio integrados por proxy, MP4 de Internet Archive e **Intelligent Debrid Search (IDS)** con 12 servicios debrid de la cuenta del usuario. Incluye tres páginas estáticas: la portada (`/`) con buscador de torrents por nombre, ID de TMDb e ID de IMDb (además del contador de horas en línea y el apoyo opcional en Ko-fi), el configurador del addon (`/configure`) y la página de apoyo y comunidad (`/donation`). El repositorio **no aloja vídeos**: entrega enlaces de fuentes de terceros, magnets/torrents y, si se configura debrid en Stremio, enlaces directos del servicio del usuario. No se garantiza disponibilidad, reproducción ni ausencia de publicidad de terceros.
+Addon para **Stremio** con buscador de torrents en varios idiomas, fuente HLS de FanPelis, listas base de Cinemeta y catálogos de Nuvio integrados por proxy, MP4 de Internet Archive e **Intelligent Debrid Search (IDS)** con 12 servicios debrid de la cuenta del usuario. Incluye tres páginas estáticas: la portada (`/`) con buscador de torrents por nombre, ID de TMDb e ID de IMDb (además del contador de horas en línea y accesos de apoyo), el configurador del addon (`/configure`) y la página de apoyo y comunidad (`/donation`) con Ko-fi y una dirección de donación cripto. El repositorio **no aloja vídeos**: entrega enlaces de fuentes de terceros, magnets/torrents y, si se configura debrid en Stremio, enlaces directos del servicio del usuario. No se garantiza disponibilidad, reproducción ni ausencia de publicidad de terceros.
 
-> **Alcance real del repositorio web.** Esta rama no incluye la SPA de catálogo con reproductor de iframes y favoritos. `public/index.html` es la portada con buscador de torrents por Nombre / ID TMDb / ID IMDb, el contador de horas en línea y el enlace visible a Ko-fi; `addon.html` es el configurador del addon. Si buscas la web antigua, no está aquí: los módulos `public/js/app.js`, `views/`, `router.js`, `store.js`, `providers.js` y compañía no existen en este árbol.
+> **Alcance real del repositorio web.** Esta rama no incluye la SPA de catálogo con reproductor de iframes y favoritos. `public/index.html` es la portada con buscador de torrents por Nombre / ID TMDb / ID IMDb, el contador de horas en línea y accesos a Ko-fi y a la opción cripto; `addon.html` es el configurador del addon. Si buscas la web antigua, no está aquí: los módulos `public/js/app.js`, `views/`, `router.js`, `store.js`, `providers.js` y compañía no existen en este árbol.
 
 ## Características
 
@@ -12,7 +12,7 @@ Addon para **Stremio** con buscador de torrents en varios idiomas, fuente HLS de
 - **Intelligent Debrid Search (IDS)** con 12 servicios opcionales: cuando un servicio puede consultar su caché, busca hasta 100 torrents elegibles, promueve los hits aunque estén fuera del límite visible y resuelve los mejores. Los servicios sin sonda solo intentan hasta tres resultados visibles para no añadir magnets extra a la cuenta. Detalle en [docs/debrid.md](docs/debrid.md).
 - **Configurador** en `/configure` (y `/:token/configure`) que genera el enlace de instalación con la configuración codificada en la ruta; no expone la lista de proveedores.
 - **Buscador web en `/` solo con Nombre, ID TMDb e ID IMDb** (Película o Serie con temporada/episodio), sin cuenta ni debrid: autocompletado de títulos, elección de ficha si varias obras comparten nombre exacto, cruce entre IDs (`409` si contradicen obras distintas) y tarjetas con calidad, tamaño, seeders reales o «sin dato», audio, `Sub …`, fuente y magnet saneado para abrir o copiar. Usa los proveedores torrent del servidor (sin fuentes de MP4 abiertos); sin credencial TMDb en el servidor, un ID TMDb solo se resuelve cuando va acompañado del nombre o del ID de IMDb y Cinemeta declara `moviedb_id`.
-- **Apoyo en la web y comunidad en Discord**: el enlace opcional de Ko-fi (`https://ko-fi.com/torrentpro`) se muestra únicamente en la web (`/`, `/configure` y `/donation`); cuando un usuario solicita contenido en el addon, el sello de Magnetar enlaza a la comunidad oficial en Discord (`https://discord.gg/t9CV2jXRVN`).
+- **Apoyo en la web y comunidad en Discord**: el enlace opcional de Ko-fi (`https://ko-fi.com/torrentpro`) se muestra en la web; la dirección de donación cripto está en `/donation` y se puede copiar desde la página. El prefijo `0x` no especifica por sí solo la red ni el activo, así que hay que verificar compatibilidad antes de enviar. Cuando un usuario solicita contenido en el addon, el sello de Magnetar enlaza a la comunidad oficial en Discord (`https://discord.gg/t9CV2jXRVN`).
 - **Rate limiting de entrada** por IP y categoría, en memoria o distribuido con Upstash/KV ([docs/operations.md](docs/operations.md)).
 - **Sin build**: nada que compilar en el frontend; el backend usa `undici` e `ipaddr.js` como únicas dependencias de producción.
 
@@ -38,7 +38,7 @@ Consulta la [arquitectura](docs/architecture.md), la [lista de comprobación ant
 
 ## Apoyo opcional y comunidad
 
-Magnetar es gratuito, sin anuncios ni planes de pago. El botón opcional de apoyo en Ko-fi (`https://ko-fi.com/torrentpro`) aparece **solo en la web** en puntos visibles (`/`, `/configure` y `/donation`). No hay sueldos ni venta de contenido, no se promete disponibilidad y las funciones del proyecto son idénticas para todas las personas. En el addon, el sello de Magnetar invita únicamente al servidor oficial de Discord (`https://discord.gg/t9CV2jXRVN`).
+Magnetar es gratuito, sin anuncios ni planes de pago. El botón opcional de Ko-fi (`https://ko-fi.com/torrentpro`) aparece en la web; `/donation` también ofrece una dirección de donación cripto con botón para copiar. Confirma la red y el activo compatibles antes de enviar fondos a una dirección `0x`; las transacciones pueden ser irreversibles. No hay sueldos ni venta de contenido, no se promete disponibilidad y las funciones del proyecto son idénticas para todas las personas. En el addon, el sello de Magnetar invita únicamente al servidor oficial de Discord (`https://discord.gg/t9CV2jXRVN`).
 
 ## Ejecutar
 
@@ -123,16 +123,16 @@ Configúralas en el entorno de la aplicación, nunca en archivos públicos ni en
 
 ### Catálogos de Nuvio
 
-El manifiesto del addon mantiene las seis listas base de Cinemeta —pedidas a `https://cinemeta-catalogs.strem.io` (las rutas `/top/…` y `/year/…` dejaron de existir en `v3-cinemeta.strem.io` en diciembre de 2026; el addon usa ese host como respaldo)— y añade los catálogos `movie` y `series` que anuncia `https://catalog.nuvio.tv/manifest.json`. Las solicitudes de esas listas se reenvían desde el backend al endpoint de catálogo correspondiente de Nuvio; las credenciales del cliente no son necesarias. Solo se aceptan metadatos con ID IMDb `tt…`, compatibles con las rutas de streams de Magnetar. El manifiesto y las páginas de catálogo se cachean brevemente por proceso.
+El manifiesto del addon mantiene seis listas base de Cinemeta —se consultan en `https://cinemeta-catalogs.strem.io`, con `v3-cinemeta.strem.io` como respaldo— y añade los catálogos `movie` y `series` anunciados por `https://catalog.nuvio.tv/manifest.json`. El backend reenvía las solicitudes de esas listas al endpoint correspondiente de Nuvio; las credenciales del cliente no son necesarias. Solo se aceptan metadatos con ID IMDb `tt…`, compatibles con las rutas de streams de Magnetar. Las páginas Cinemeta se cachean 10 minutos por proceso y sus primeras páginas se precalientan al arrancar en producción; si el host primario tarda más de 300 ms, se prueba el respaldo en paralelo. La consulta fría del manifiesto Nuvio solo puede retrasar `/manifest.json` hasta 1,5 s: si excede ese plazo se devuelven enseguida las listas base, mientras la consulta dinámica continúa en segundo plano. Los manifiestos Nuvio anteriores se sirven mientras se renuevan.
 
-La consulta al manifiesto externo debe responder con un manifiesto Stremio válido. Si falla, `/manifest.json` queda marcado `no-store`; Beamup puede ignorar esa cabecera y cachear una respuesta degradada hasta 2 h. Antes de fijar una URL de Beamup, valida el manifiesto con `node scripts/beamup-check.js https://TU-URL`. No se requiere TMDb para los catálogos del addon.
+Si la consulta Nuvio falla o supera el límite, `/manifest.json` queda marcado `no-store`; Beamup puede ignorar esa cabecera y cachear una respuesta degradada hasta 2 h. Antes de fijar una URL de Beamup, valida el manifiesto con `node scripts/beamup-check.js https://TU-URL`. No se requiere TMDb para los catálogos del addon.
 ## Estructura
 
 ```
 public/
-  index.html          Portada: buscador por Nombre / ID TMDb / ID IMDb + tiempo en línea + meta de Ko-fi
+  index.html          Portada: buscador por Nombre / ID TMDb / ID IMDb + tiempo en línea + accesos de apoyo
   addon.html          Página /configure del addon (incluida la sección debrid)
-  donation.html       Página /donation con la meta y el estado de la API
+  donation.html       Página /donation con Ko-fi, la dirección cripto y Discord
   css/                background-music, config (3 hojas), donation, support y torrent-search
   js/torrent-search.js    Buscador de `/`: validación, sugerencias, desambiguación, filtros locales y copia de magnet
   css/torrent-search.css  Estilos del buscador y de la rejilla inferior de `/`
@@ -429,7 +429,7 @@ Pruebas específicas: `node --test test/torrent-requests.test.js test/upstream-t
 
 ### Sello de comunidad y apoyo en la web
 
-Cuando un usuario solicita streams en el addon, el primer resultado (`Magnetar`) actúa como sello informativo y enlaza con el servidor oficial de Discord (`https://discord.gg/t9CV2jXRVN`), adaptando su idioma según la región seleccionada. El botón opcional de Ko-fi (`https://ko-fi.com/torrentpro`) se mantiene exclusivamente en las páginas web (`/`, `/configure` y `/donation`).
+Cuando un usuario solicita streams en el addon, el primer resultado (`Magnetar`) actúa como sello informativo y enlaza con el servidor oficial de Discord (`https://discord.gg/t9CV2jXRVN`), adaptando su idioma según la región seleccionada. Ko-fi (`https://ko-fi.com/torrentpro`) y la dirección de donación cripto se ofrecen únicamente en las páginas web; la dirección y el botón para copiar están en `/donation`.
 
 ### Música de fondo
 
