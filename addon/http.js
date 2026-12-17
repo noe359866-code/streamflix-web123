@@ -23,6 +23,7 @@ const UPSTREAM = 'https://v3-cinemeta.strem.io';
 
 const CATALOG_CACHE_CONTROL = 'public, max-age=60, s-maxage=900, stale-while-revalidate=3600';
 const MANIFEST_CACHE_CONTROL = 'public, max-age=60, s-maxage=300, stale-while-revalidate=900';
+const NUVIO_MANIFEST_WAIT_MS = 1500;
 const CINEMETA_PROXY_CACHE_CONTROL = 'public, max-age=60, s-maxage=300, stale-while-revalidate=900';
 const STREAM_CACHE_CONTROL = 'public, max-age=0, s-maxage=900, stale-while-revalidate=900';
 const EMPTY_STREAM_CACHE_CONTROL = 'public, max-age=0, s-maxage=60, stale-while-revalidate=120';
@@ -709,8 +710,17 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       const logo = `${url.protocol}//${url.host}/images/magnetar-icon.png`;
       let nuvioCatalogs = [];
       let nuvioError = false;
-      try { nuvioCatalogs = await withDeadline(() => getNuvioCatalogs(fetcher), 12_000); }
-      catch { nuvioError = true; }
+      // Nuvio es complementario: no dejamos que un manifiesto lento retrase todas
+      // las listas base. La consulta sigue en segundo plano y se cachea al completarse.
+      const requestedWaitMs = Number(options.nuvioManifestWaitMs);
+      const nuvioWaitMs = Number.isFinite(requestedWaitMs)
+        ? Math.max(1, Math.min(NUVIO_MANIFEST_WAIT_MS, Math.floor(requestedWaitMs)))
+        : NUVIO_MANIFEST_WAIT_MS;
+      try {
+        const nuvioRefresh = runWithRequestContext(null, () => getNuvioCatalogs(fetcher));
+        nuvioRefresh.catch(() => {}); // El refresh puede acabar después de responder al cliente.
+        nuvioCatalogs = await withDeadline(() => nuvioRefresh, nuvioWaitMs);
+      } catch { nuvioError = true; }
       const body = {
         ...manifest,
         logo,

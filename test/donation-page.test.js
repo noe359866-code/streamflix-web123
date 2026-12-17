@@ -5,7 +5,7 @@ import { JSDOM } from 'jsdom';
 
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 
-test('la página de apoyo expone Ko-fi y Discord sin scripts inline ni referencias a VPS', async () => {
+test('la página de apoyo expone Ko-fi, la dirección cripto y Discord sin scripts inline ni referencias a VPS', async () => {
   const html = await read('../public/donation.html');
   assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/i);
   assert.doesNotMatch(html, /\bon[a-z]+\s*=/i);
@@ -20,6 +20,14 @@ test('la página de apoyo expone Ko-fi y Discord sin scripts inline ni referenci
   assert.match(kofi.getAttribute('rel') || '', /\bnoopener\b/);
   assert.match(kofi.getAttribute('rel') || '', /\bnoreferrer\b/);
 
+  const wallet = doc.querySelector('#crypto-wallet-address');
+  assert.equal(wallet?.textContent.trim(), '0xd320c740529da8ef9799486a1f1584defeb5f9bc');
+  assert.ok(doc.querySelector('#crypto-donation'), 'la dirección cripto debe tener una sección enlazable');
+  assert.ok(doc.querySelector('#copy-crypto-address[type="button"]'), 'debe ofrecer un botón para copiar la dirección');
+  assert.ok(doc.querySelector('#crypto-copy-status[role="status"][aria-live="polite"]'));
+  assert.match(doc.querySelector('.wallet-warning')?.textContent || '', /red y la moneda compatibles/i);
+  assert.ok(doc.querySelector('script[src="/js/donation.js"]'));
+
   const discord = doc.querySelector('a[href="https://discord.gg/t9CV2jXRVN"]');
   assert.ok(discord, 'debe enlazar también a la comunidad en Discord');
   assert.equal(discord.getAttribute('target'), '_blank');
@@ -30,4 +38,24 @@ test('la página de apoyo expone Ko-fi y Discord sin scripts inline ni referenci
   assert.match(copy, /Ningún contenido, licencia ni catálogo/i);
   assert.match(copy, /plan pro|trato preferente/i);
   assert.match(copy, /sueldo|venta de datos/i);
+});
+
+test('el botón copia la dirección cripto exacta y anuncia el resultado', async () => {
+  const html = await read('../public/donation.html');
+  const script = await read('../public/js/donation.js');
+  const dom = new JSDOM(html, { url: 'https://example.com/donation', runScripts: 'outside-only' });
+  const copied = [];
+  Object.defineProperty(dom.window.navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: async text => { copied.push(text); } }
+  });
+  try {
+    dom.window.eval(script);
+    dom.window.document.querySelector('#copy-crypto-address').click();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(copied, ['0xd320c740529da8ef9799486a1f1584defeb5f9bc']);
+    assert.equal(dom.window.document.querySelector('#crypto-copy-status').textContent, 'Dirección copiada.');
+  } finally {
+    dom.window.close();
+  }
 });

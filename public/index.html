@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#080808" />
-  <meta name="description" content="Buscador de torrents por nombre, ID de TMDb e ID de IMDb, con tiempo en línea del servidor." />
+  <meta name="theme-color" content="#090711" />
+  <meta name="description" content="Encuentra torrents para películas y series con Magnetar. Busca por título, ID de TMDb o ID de IMDb." />
   <meta name="color-scheme" content="dark" />
   <title>Magnetar · Buscador de torrents — Tiempo en línea del servidor</title>
   <!-- Metadatos sociales: si cambias de dominio, actualiza estas URLs (og:url y og:image). -->
@@ -31,29 +31,36 @@
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     :root {
-      --bg: #080808;
-      --bg-2: #101012;
-      --surface: rgba(255, 255, 255, 0.045);
-      --surface-2: rgba(255, 255, 255, 0.025);
-      --text: #f5f5f7;
-      --muted: #9a9aa1;
-      --muted-2: #7f7f87;
-      --line: rgba(255, 255, 255, 0.1);
-      --green: #43d17a;
+      color-scheme: dark;
+      --bg: #090711;
+      --bg-2: #100c1c;
+      --surface: rgba(25, 17, 42, 0.78);
+      --surface-2: rgba(255, 255, 255, 0.035);
+      --text: #f6f1ff;
+      --muted: #b8adc9;
+      --muted-2: #968aa9;
+      --line: rgba(211, 185, 255, 0.16);
+      --green: #70dfa0;
       --gold: #f6c945;
-      --gray: #6f6f76;
+      --gray: #777181;
+      --accent: #b98aff;
+      --accent-bright: #d6b8ff;
     }
 
     html, body { min-height: 100%; }
+    html { scroll-behavior: smooth; }
 
     body {
+      position: relative;
       min-height: 100vh;
       display: grid;
       place-items: start center;
-      padding: 28px 20px 56px;
+      padding: 24px 24px 72px;
+      overflow-x: hidden;
+      isolation: isolate;
       background:
-        radial-gradient(ellipse 900px 500px at 50% -10%, rgba(67, 209, 122, 0.10), transparent 70%),
-        radial-gradient(ellipse 700px 400px at 80% 100%, rgba(255, 255, 255, 0.04), transparent 70%),
+        radial-gradient(ellipse 900px 500px at 50% -10%, rgba(141, 82, 217, 0.14), transparent 70%),
+        radial-gradient(ellipse 700px 400px at 85% 100%, rgba(151, 111, 214, 0.07), transparent 70%),
         var(--bg);
       color: var(--text);
       font-family: "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -62,8 +69,21 @@
       text-rendering: optimizeLegibility;
     }
 
+    body::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset: 0 0 auto;
+      height: min(600px, 78vw);
+      min-height: 380px;
+      pointer-events: none;
+      background: linear-gradient(180deg, rgba(9, 7, 17, .16), rgba(9, 7, 17, .28) 40%, var(--bg) 100%), url('/images/orbit.jpg') center 34% / cover no-repeat;
+      opacity: .64;
+      mask-image: linear-gradient(#000 0%, rgba(0,0,0,.88) 45%, transparent 100%);
+    }
+
     .wrap {
-      width: min(100%, 1040px);
+      width: min(100%, 1120px);
       text-align: center;
     }
 
@@ -364,10 +384,402 @@
       background: rgba(255, 255, 255, 0.09);
     }
 
+    /* Identidad visual de la portada: espacio profundo, cristales violeta y contraste legible. */
+    .home-topbar {
+      position: relative;
+      z-index: 5;
+      min-height: 66px;
+      margin-bottom: 38px;
+      padding: 10px 12px 10px 16px;
+      border: 1px solid rgba(225, 207, 255, .14);
+      border-radius: 18px;
+      background: rgba(12, 9, 22, .66);
+      box-shadow: 0 14px 48px rgba(0, 0, 0, .2);
+      -webkit-backdrop-filter: blur(18px);
+      backdrop-filter: blur(18px);
+      text-align: left;
+    }
+
+    .home-brand {
+      flex-shrink: 0;
+      gap: 11px;
+      color: #f7f1ff;
+      font-size: 17px;
+      font-weight: 780;
+      letter-spacing: -.55px;
+      text-decoration: none;
+    }
+
+    .home-brand-mark {
+      display: block;
+      width: 42px;
+      height: 42px;
+      border: 1px solid rgba(225, 207, 255, .18);
+      border-radius: 13px;
+      background: #100a1c;
+      box-shadow: 0 0 25px rgba(154, 99, 255, .25);
+      object-fit: cover;
+    }
+
+    .home-nav {
+      align-items: center;
+      justify-content: flex-end;
+      gap: 4px;
+    }
+
+    .home-nav a {
+      padding: 10px 13px;
+      border: 1px solid transparent;
+      border-radius: 11px;
+      color: #ded5ec;
+      font-size: 13px;
+      font-weight: 650;
+      transition: background 160ms ease, border-color 160ms ease, color 160ms ease, transform 160ms ease;
+    }
+
+    .home-nav a:hover {
+      transform: translateY(-1px);
+      border-color: rgba(218, 194, 255, .15);
+      background: rgba(255, 255, 255, .06);
+      color: #fff;
+    }
+
+    .home-nav .home-kofi-pill {
+      padding: 9px 13px;
+      border: 1px solid rgba(246, 201, 69, .25);
+      border-radius: 11px;
+      background: rgba(246, 201, 69, .09);
+      color: #ffe6a1;
+    }
+
+    .home-nav .home-kofi-pill:hover {
+      border-color: rgba(246, 201, 69, .48);
+      background: rgba(246, 201, 69, .16);
+    }
+
+    .tsearch-card {
+      position: relative;
+      padding: clamp(26px, 5vw, 48px);
+      border: 1px solid rgba(214, 190, 255, .18);
+      border-radius: 28px;
+      background: linear-gradient(145deg, rgba(25, 17, 42, .94), rgba(13, 10, 23, .93) 70%);
+      box-shadow: 0 28px 90px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .035);
+      -webkit-backdrop-filter: blur(18px);
+      backdrop-filter: blur(18px);
+    }
+
+    .home-kicker {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      margin: 0 0 13px !important;
+      color: #c9a9ff !important;
+      font-size: 11px !important;
+      font-weight: 760;
+      letter-spacing: 1.6px;
+      line-height: 1.4 !important;
+    }
+
+    .home-kicker span {
+      width: 7px;
+      height: 7px;
+      flex: 0 0 7px;
+      border-radius: 50%;
+      background: #bd8aff;
+      box-shadow: 0 0 13px rgba(189, 138, 255, .8);
+    }
+
+    .tsearch-head h1 {
+      margin: 0 0 13px;
+      color: #fbf8ff;
+      font-size: clamp(32px, 5.2vw, 52px);
+      font-weight: 780;
+      letter-spacing: -1.9px;
+      line-height: 1.06;
+      text-wrap: balance;
+    }
+
+    .tsearch-head > p:not(.home-kicker) {
+      max-width: 740px;
+      color: #b8adc9;
+      font-size: 15px;
+      line-height: 1.75;
+    }
+
+    .tsearch-head strong { color: #e3d2ff; }
+
+    .tsearch-form { margin-top: 30px; }
+
+    .tsearch-types {
+      gap: 5px;
+      margin-bottom: 19px;
+      padding: 4px;
+      border-color: rgba(214, 190, 255, .15);
+      border-radius: 13px;
+      background: rgba(5, 4, 10, .42);
+    }
+
+    .tsearch-type span {
+      padding: 9px 17px;
+      border-radius: 9px;
+      color: #b7aac9;
+      font-size: 13px;
+    }
+
+    .tsearch-type input:checked + span {
+      background: linear-gradient(135deg, #c99eff, #a773f2);
+      color: #1a0d2a;
+      box-shadow: 0 4px 14px rgba(172, 112, 248, .25);
+    }
+
+    .tsearch-type input:focus-visible + span {
+      outline: 2px solid #e3ccff;
+      outline-offset: 3px;
+    }
+
+    .tsearch-grid { gap: 16px; }
+
+    .tsearch-field label,
+    .tsearch-ep-field label {
+      margin-bottom: 8px;
+      color: #e0d6ed;
+      font-size: 12px;
+      letter-spacing: .15px;
+    }
+
+    .tsearch-field input,
+    .tsearch-ep-field input,
+    .ts-select {
+      min-height: 50px;
+      padding: 12px 14px;
+      border-color: rgba(217, 198, 245, .17);
+      border-radius: 12px;
+      background: rgba(8, 6, 15, .68);
+      color: #f6f1ff;
+    }
+
+    .tsearch-field input::placeholder { color: #837990; }
+
+    .tsearch-field input:focus,
+    .tsearch-ep-field input:focus,
+    .ts-select:focus {
+      border-color: rgba(190, 144, 255, .76);
+      box-shadow: 0 0 0 3px rgba(167, 112, 239, .18);
+    }
+
+    .tsearch-hint {
+      color: #9b91aa;
+      font-size: 11.5px;
+    }
+
+    .tsearch-actions { margin-top: 21px; }
+
+    .ts-btn {
+      min-height: 46px;
+      padding: 11px 17px;
+      border-color: rgba(217, 198, 245, .18);
+      border-radius: 12px;
+      background: rgba(255, 255, 255, .045);
+      color: #eee7f8;
+    }
+
+    .ts-btn:hover {
+      border-color: rgba(214, 190, 255, .34);
+      background: rgba(255, 255, 255, .08);
+    }
+
+    .ts-btn:focus-visible {
+      outline: 2px solid #d6b8ff;
+      outline-offset: 3px;
+    }
+
+    .ts-btn--primary {
+      border-color: transparent;
+      background: linear-gradient(135deg, #d0aaff, #ac78f4);
+      color: #190d27;
+      box-shadow: 0 8px 22px rgba(151, 89, 224, .24);
+    }
+
+    .ts-btn--primary:hover {
+      border-color: transparent;
+      background: linear-gradient(135deg, #dec5ff, #bd91ff);
+    }
+
+    .ts-btn--magnet {
+      border-color: rgba(185, 138, 255, .36);
+      background: rgba(185, 138, 255, .12);
+      color: #e2caff;
+    }
+
+    .tsearch-form-note {
+      max-width: 870px;
+      margin-top: 16px;
+      color: #9a91a8;
+      line-height: 1.65;
+    }
+
+    .ts-status { color: #d4c8e4; }
+
+    .ts-work,
+    .ts-torrent,
+    .ts-candidate-btn {
+      border-color: rgba(214, 190, 255, .14);
+      background: rgba(255, 255, 255, .035);
+    }
+
+    .ts-work-placeholder { color: #e1c9ff; }
+
+    .ts-toolbar {
+      border-top-color: rgba(214, 190, 255, .13);
+    }
+
+    .ts-results { gap: 11px; }
+
+    .ts-torrent {
+      padding: 17px 18px;
+      border-radius: 16px;
+    }
+
+    .ts-badge--quality {
+      background: rgba(185, 138, 255, .15);
+      color: #e0c8ff;
+    }
+
+    .home-secondary { margin-top: 42px; }
+
+    .home-secondary .eyebrow {
+      margin-bottom: 15px;
+      padding: 8px 13px;
+      border-color: rgba(214, 190, 255, .17);
+      background: rgba(18, 13, 30, .7);
+      color: #d8cce8;
+      font-size: 12px;
+    }
+
+    .home-secondary .server-uptime > h2 {
+      color: #f4edff;
+      font-size: clamp(22px, 3vw, 28px);
+      font-weight: 730;
+      letter-spacing: -.65px;
+    }
+
+    .home-secondary .sub {
+      margin: 8px auto 24px;
+      color: #aaa0ba;
+      font-size: 14px;
+    }
+
+    .home-secondary-grid {
+      grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    .home-secondary .counter-card,
+    .home-secondary .donation-card {
+      border-color: rgba(214, 190, 255, .16);
+      border-radius: 22px;
+      background: linear-gradient(150deg, rgba(26, 19, 42, .85), rgba(15, 12, 24, .88));
+      box-shadow: 0 18px 55px rgba(0, 0, 0, .22), inset 0 1px 0 rgba(255, 255, 255, .035);
+      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(14px);
+    }
+
+    .home-secondary .counter-card {
+      gap: 13px;
+      padding: 30px 22px;
+    }
+
+    .counter-label { color: #c8bad9; }
+
+    .home-secondary .counter-value {
+      color: #efe3ff;
+      font-size: clamp(30px, 4vw, 42px);
+      letter-spacing: -1px;
+    }
+
+    .counter-note,
+    .home-secondary .footer-line { color: #a197ae; }
+
+    .home-secondary .donation-card {
+      padding: 26px 25px 23px;
+      text-align: left;
+    }
+
+    .donation-sub { color: #aaa0ba; }
+    .donation-note { color: #a99fba; }
+
+    .donation-link {
+      color: #ffe6a1;
+      border-color: rgba(246, 201, 69, .32);
+    }
+
+    .donation-link:hover {
+      color: #fff1c4;
+      border-color: rgba(246, 201, 69, .68);
+    }
+
+    .donation-secondary-link {
+      border-color: rgba(214, 190, 255, .17);
+      background: rgba(255, 255, 255, .045);
+      color: #e9e0f5;
+      transition: background 150ms ease, border-color 150ms ease, transform 150ms ease;
+    }
+
+    .donation-secondary-link:hover {
+      transform: translateY(-1px);
+      border-color: rgba(214, 190, 255, .33);
+      background: rgba(185, 138, 255, .1);
+    }
+
+    .home-nav a:focus-visible,
+    .home-brand:focus-visible,
+    .donation-link:focus-visible,
+    .donation-secondary-link:focus-visible {
+      outline: 2px solid #d6b8ff;
+      outline-offset: 3px;
+    }
+
+    @media (max-width: 860px) {
+      .tsearch-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .tsearch-field:first-child { grid-column: 1 / -1; }
+      .home-secondary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 760px) {
+      body { padding: 16px 16px 52px; }
+      .home-topbar {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 8px;
+        margin-bottom: 26px;
+        padding: 12px;
+      }
+      .home-nav { width: 100%; justify-content: flex-start; }
+    }
+
+    @media (max-width: 620px) {
+      .tsearch-card { padding: 23px 18px; border-radius: 23px; }
+      .tsearch-grid,
+      .home-secondary-grid { grid-template-columns: minmax(0, 1fr); }
+      .tsearch-field:first-child { grid-column: auto; }
+      .tsearch-head h1 { font-size: clamp(30px, 9vw, 42px); letter-spacing: -1.25px; }
+      .home-secondary .donation-card { padding: 22px 19px; }
+    }
+
+    @media (max-width: 420px) {
+      body { padding-right: 12px; padding-left: 12px; }
+      .home-nav { gap: 2px; }
+      .home-nav a { padding: 8px 9px; font-size: 11.5px; }
+      .home-nav .home-kofi-pill { padding: 8px 9px; }
+      .tsearch-actions .ts-btn { flex: 1 1 auto; }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
         transition-duration: 0.01ms !important;
       }
     }
@@ -376,7 +788,10 @@
 <body>
   <main class="wrap">
     <header class="home-topbar">
-      <div class="home-brand"><span class="home-brand-mark" aria-hidden="true"></span><span>Magnetar</span></div>
+      <a class="home-brand" href="/" aria-label="Magnetar, inicio">
+        <img class="home-brand-mark" src="/images/magnetar-icon.png" alt="" width="42" height="42">
+        <span>Magnetar</span>
+      </a>
       <nav class="home-nav" aria-label="Enlaces del addon">
         <a href="/configure">Configurar en Stremio</a>
         <a class="home-kofi-pill" href="https://ko-fi.com/torrentpro" target="_blank" rel="noopener noreferrer">☕ Apoyar en Ko-fi <span aria-hidden="true">↗</span></a>
@@ -386,8 +801,9 @@
 
     <section class="tsearch-card" id="torrent-search" aria-labelledby="ts-heading">
       <div class="tsearch-head">
-        <h1 id="ts-heading">Buscador de torrents</h1>
-        <p>Busca usando solo el <strong>nombre</strong>, el <strong>ID de TMDb</strong> o el <strong>ID de IMDb</strong>. Sin cuenta ni token: se comprueba que los IDs y el año correspondan a la misma obra y nunca se inventan seeders ni pistas de audio.</p>
+        <p class="home-kicker"><span aria-hidden="true"></span> PELÍCULAS Y SERIES, EN UN SOLO LUGAR</p>
+        <h1 id="ts-heading">Encuentra tu próxima historia</h1>
+        <p>Busca por <strong>título</strong>, ID de TMDb o ID de IMDb. Sin cuenta ni token: verificamos que los identificadores y el año correspondan a la misma obra; no inventamos seeders ni pistas de audio.</p>
       </div>
 
       <form class="tsearch-form" id="ts-form" novalidate aria-busy="false">
@@ -543,9 +959,10 @@
               </div>
             </div>
 
-            <p class="donation-note" id="donation-note">Si Magnetar te resulta útil, puedes invitar un café en Ko-fi. El apoyo es siempre voluntario y solo se muestra aquí en la web.</p>
+            <p class="donation-note" id="donation-note">Si Magnetar te resulta útil, puedes apoyarlo voluntariamente en Ko-fi o con criptomoneda desde la página de apoyo.</p>
             <div class="donation-actions">
               <a class="donation-link" href="https://ko-fi.com/torrentpro" target="_blank" rel="noopener noreferrer">☕ Apoyar en Ko-fi <span aria-hidden="true">↗</span></a>
+              <a class="donation-secondary-link" href="/donation#crypto-donation">Donar con cripto</a>
               <a class="donation-secondary-link" href="https://discord.gg/t9CV2jXRVN" target="_blank" rel="noopener noreferrer">Unirse a Discord <span aria-hidden="true">↗</span></a>
               <a class="donation-secondary-link" href="/donation">Más información</a>
             </div>

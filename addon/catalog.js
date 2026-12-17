@@ -1,6 +1,5 @@
 import { runtimeFetch } from './compat.js';
 import { fetchUpstream } from './request.js';
-import { budgetMs } from './errors.js';
 // Catálogos base de Cinemeta: son públicos y no requieren clave. Los catálogos
 // externos de Nuvio se descubren y se reenvían desde nuvio-catalogs.js.
 //
@@ -14,6 +13,7 @@ const CACHE_TTL = 10 * 60_000;
 const cache = new Map();
 const inflight = new Map();
 const PAGE_SIZE = 100;
+const FALLBACK_HEDGE_DELAY_MS = 300;
 
 const MOVIE_GENRES = ['Action', 'Adventure', 'Animation', 'Biography', 'Comedy', 'Crime', 'Documentary', 'Drama', 'Family', 'Fantasy', 'History', 'Horror', 'Mystery', 'Romance', 'Sci-Fi', 'Sport', 'Thriller', 'War', 'Western'];
 const SERIES_GENRES = ['Action', 'Adventure', 'Animation', 'Biography', 'Comedy', 'Crime', 'Documentary', 'Drama', 'Family', 'Fantasy', 'History', 'Horror', 'Mystery', 'Romance', 'Sci-Fi', 'Sport', 'Thriller', 'War', 'Western', 'Reality-TV', 'Talk-Show', 'Game-Show'];
@@ -132,6 +132,64 @@ export function cinemetaCatalogs() {
   return CINEMETA_CATALOGS.map(({ type, id, name, extra }) => ({ type, id, name, extra }));
 }
 
+function startCinemetaPageRequest(base, path, type, fetcher) {
+  const controller = new AbortController();
+  const promise = (async () => {
+    const response = await fetchUpstream(fetcher, new URL(`${base}${path}`), {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' }
+    });
+    if (!response.ok) throw new Error(`CinemaMeta HTTP ${response.status}`);
+    const data = await response.json();
+    if (!Array.isArray(data?.metas)) throw new Error('Respuesta inválida de CinemaMeta');
+    return parseCinemetaCatalog(data, type);
+  })();
+  const outcome = promise.then(
+    value => ({ ok: true, value, base }),
+    error => ({ ok: false, error, base })
+  );
+  return { controller, outcome };
+}
+
+async function fetchCinemetaPage(path, type, fetcher) {
+  const primary = startCinemetaPageRequest(CINEMETA_CATALOG_BASE, path, type, fetcher);
+  let hedgeTimer;
+  const hedgeDelay = new Promise(resolve => {
+    hedgeTimer = setTimeout(() => resolve(null), FALLBACK_HEDGE_DELAY_MS);
+  });
+  const first = await Promise.race([primary.outcome, hedgeDelay]);
+  if (first) {
+    clearTimeout(hedgeTimer);
+    if (first.ok) return first.value;
+    const fallback = startCinemetaPageRequest(CINEMETA_CATALOG_FALLBACK, path, type, fetcher);
+    const result = await fallback.outcome;
+    if (result.ok) return result.value;
+    throw result.error || first.error;
+  }
+
+  // Si el host primario tarda, se prueba el respaldo en paralelo en vez de esperar
+  // todo su timeout. Gana la primera respuesta válida; se cancela el otro transporte.
+  const fallback = startCinemetaPageRequest(CINEMETA_CATALOG_FALLBACK, path, type, fetcher);
+  const firstOutcome = await Promise.race([primary.outcome, fallback.outcome]);
+  if (firstOutcome.ok) {
+    (firstOutcome.base === CINEMETA_CATALOG_BASE ? fallback : primary).controller.abort();
+    return firstOutcome.value;
+  }
+  const secondOutcome = await (firstOutcome.base === CINEMETA_CATALOG_BASE ? fallback.outcome : primary.outcome);
+  if (secondOutcome.ok) {
+    (secondOutcome.base === CINEMETA_CATALOG_BASE ? fallback : primary).controller.abort();
+    return secondOutcome.value;
+  }
+  throw secondOutcome.error || firstOutcome.error;
+}
+
+export async function warmCinemetaCatalogs(fetcher = runtimeFetch) {
+  const currentYear = String(LAST_YEAR);
+  return Promise.allSettled(CINEMETA_CATALOGS.map(catalog =>
+    getCinemetaCatalog(catalog.type, catalog.id, 0, fetcher, catalog.genreParam === 'year' ? currentYear : null)
+  ));
+}
+
 export async function getCinemetaCatalog(type, catalogId, skip = 0, fetcher = runtimeFetch, genre = null) {
   const catalog = CINEMETA_IDS.get(`${type}:${catalogId}`);
   const offset = Number(skip);
@@ -149,23 +207,7 @@ export async function getCinemetaCatalog(type, catalogId, skip = 0, fetcher = ru
     if (pageSkip) extras.set('skip', String(pageSkip));
     const extraPath = extras.toString();
     const path = extraPath ? catalog.path.replace(/\.json$/, `/${extraPath}.json`) : catalog.path;
-    let lastError = null;
-    // El host de catálogos cambió sin aviso: si el primero falla (red, 404 o
-    // 5xx), se prueba el clásico antes de dar la lista por caída.
-    for (const base of [CINEMETA_CATALOG_BASE, CINEMETA_CATALOG_FALLBACK]) {
-      try {
-        const response = await fetchUpstream(fetcher, new URL(`${base}${path}`), {
-          signal: AbortSignal.timeout(Math.max(1, budgetMs(8000))), headers: { Accept: 'application/json' }
-        });
-        if (!response.ok) throw new Error(`CinemaMeta HTTP ${response.status}`);
-        const data = await response.json();
-        if (!Array.isArray(data?.metas)) throw new Error('Respuesta inválida de CinemaMeta');
-        return parseCinemetaCatalog(data, type);
-      } catch (error) {
-        lastError = error;
-      }
-    }
-    throw lastError;
+    return fetchCinemetaPage(path, type, fetcher);
   });
   return (await fetchPage(offset)).slice(0, PAGE_SIZE);
 }
