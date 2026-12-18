@@ -23,7 +23,13 @@ function restoreEnv(t, names) {
 
 for (const [provider, urlEnv, keyEnv, label] of [
   ['prowlarr', 'PROWLARR_URL', 'PROWLARR_API_KEY', 'Prowlarr'],
-  ['jackett', 'JACKETT_URL', 'JACKETT_API_KEY', 'Jackett']
+  ['jackett', 'JACKETT_URL', 'JACKETT_API_KEY', 'Jackett'],
+  ['damagnet', 'DAMAGNET_URL', 'DAMAGNET_API_KEY', 'DaMagNet'],
+  ['magnetdownload', 'MAGNETDOWNLOAD_URL', 'MAGNETDOWNLOAD_API_KEY', 'MagnetDownload'],
+  ['megapeer', 'MEGAPEER_URL', 'MEGAPEER_API_KEY', 'MegaPeer'],
+  ['newstudio', 'NEWSTUDIO_URL', 'NEWSTUDIO_API_KEY', 'NewStudio'],
+  ['magnetissimo', 'MAGNETISSIMO_URL', 'MAGNETISSIMO_API_KEY', 'Magnetissimo'],
+  ['bitmagnet', 'BITMAGNET_URL', 'BITMAGNET_API_KEY', 'Bitmagnet']
 ]) {
   test(`${provider} consulta Torznab con su propia configuración y filtro de idioma`, async t => {
     restoreEnv(t, [urlEnv, keyEnv]);
@@ -37,6 +43,16 @@ for (const [provider, urlEnv, keyEnv, label] of [
       return new Response(xml, { headers: { 'Content-Type': 'application/xml' } });
     };
     const config = { providers: [provider], languages: ['ingles'], qualities: ['1080p'], sort: 'seeders', limit: 10 };
+    if (provider === 'newstudio') {
+      assert.deepEqual(await getStreams('movie', 'tt123', fetcher, config), []);
+      assert.equal(calls.length, 0);
+      const { fetchTorznab } = await import('../addon/providers/torznab.js');
+      const items = await fetchTorznab(fetcher, 'series', 'tt123', { name: 'Example' }, 1, 2, process.env, provider);
+      assert.equal(items[0].source, label);
+      assert.equal(calls[0].searchParams.get('t'), 'tvsearch');
+      assert.equal(calls[0].searchParams.get('ep'), '2');
+      return;
+    }
     const streams = await getStreams('movie', 'tt123', fetcher, config);
     assert.equal(calls.length, 1);
     assert.equal(calls[0].origin, `https://${provider}.example`);
@@ -67,3 +83,21 @@ for (const [provider, urlEnv, keyEnv, label] of [
     assert.equal(serverProviders({}).includes(provider), false);
   });
 }
+
+test('MegaPeer resuelve .torrent solo en el mismo índice y sin seguir redirecciones', async () => {
+  const { fetchTorznab } = await import('../addon/providers/torznab.js');
+  const base = 'https://index.example/7';
+  const links = ['https://other.example/7/download', 'https://index.example/8/download', `${base}/download`];
+  const calls = [];
+  const items = await fetchTorznab(async (raw, options) => {
+    calls.push(String(raw));
+    if (calls.length === 1) return new Response(`<rss><channel>${links.map(link =>
+      `<item><title>Example</title><link>${link}?link=opaque</link></item>`).join('')}</channel></rss>`);
+    assert.equal(options.redirect, 'error');
+    return new Response('d4:infod6:lengthi123e4:name7:foo.mp4ee');
+  }, 'movie', 'tt123', { name: 'Example' }, null, null, { MEGAPEER_URL: `${base}/api` }, 'megapeer');
+  assert.deepEqual(calls.slice(1), [`${base}/download?link=opaque`]);
+  assert.equal(items.length, 1);
+  assert.match(items[0].hash, /^[a-f0-9]{40}$/);
+  assert.equal(items[0].size, 123);
+});

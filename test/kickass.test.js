@@ -78,3 +78,18 @@ test('Kickass prueba los espejos en orden y no confunde un HTML de desafío con 
   const empty = await queryKickass(async () => response('<html><body><div>results page 1 from 0</div></table></body></html>'), 'movie', 'Nada');
   assert.deepEqual(empty, []);
 });
+
+test('Kickass.to busca por q y lee magnets directos si el principal no tiene resultados', async () => {
+  const hash = 'b'.repeat(40);
+  const calls = [];
+  const rows = await queryKickass(async raw => {
+    const url = new URL(raw);
+    calls.push(url.hostname);
+    if (url.hostname === 'kkat.net') return response('<html><body>No results</body></html>');
+    assert.equal(url.searchParams.get('q'), 'Example 2020');
+    return response(`<html><table><tr><td><a class="cellMainLink">Example 2020</a><a href="magnet:?xt=urn:btih:${hash}">Download</a></td><td>1 GB</td><td>3</td><td>Yesterday</td><td>42</td><td>8</td></tr></table></html>`);
+  }, 'movie', 'Example 2020');
+  assert.deepEqual(calls, ['kkat.net', 'kickass.torrentbay.st']);
+  assert.equal(rows[0].hash, hash);
+  assert.equal(rows[0].seeders, 42);
+});

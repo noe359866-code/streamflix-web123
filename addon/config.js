@@ -13,7 +13,13 @@ export const DEFAULT_LINK_MODE = 'both';
 export const TORZNAB_PROVIDERS = Object.freeze({
   torznab: Object.freeze({ urlEnv: 'TORZNAB_URL', keyEnv: 'TORZNAB_API_KEY', label: 'Torznab' }),
   prowlarr: Object.freeze({ urlEnv: 'PROWLARR_URL', keyEnv: 'PROWLARR_API_KEY', label: 'Prowlarr' }),
-  jackett: Object.freeze({ urlEnv: 'JACKETT_URL', keyEnv: 'JACKETT_API_KEY', label: 'Jackett' })
+  jackett: Object.freeze({ urlEnv: 'JACKETT_URL', keyEnv: 'JACKETT_API_KEY', label: 'Jackett' }),
+  damagnet: Object.freeze({ urlEnv: 'DAMAGNET_URL', keyEnv: 'DAMAGNET_API_KEY', label: 'DaMagNet' }),
+  magnetdownload: Object.freeze({ urlEnv: 'MAGNETDOWNLOAD_URL', keyEnv: 'MAGNETDOWNLOAD_API_KEY', label: 'MagnetDownload' }),
+  megapeer: Object.freeze({ urlEnv: 'MEGAPEER_URL', keyEnv: 'MEGAPEER_API_KEY', label: 'MegaPeer' }),
+  newstudio: Object.freeze({ urlEnv: 'NEWSTUDIO_URL', keyEnv: 'NEWSTUDIO_API_KEY', label: 'NewStudio' }),
+  magnetissimo: Object.freeze({ urlEnv: 'MAGNETISSIMO_URL', keyEnv: 'MAGNETISSIMO_API_KEY', label: 'Magnetissimo' }),
+  bitmagnet: Object.freeze({ urlEnv: 'BITMAGNET_URL', keyEnv: 'BITMAGNET_API_KEY', label: 'Bitmagnet' })
 });
 
 export const manifest = {
