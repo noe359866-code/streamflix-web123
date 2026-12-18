@@ -1,5 +1,5 @@
 import { feedItems } from '../feed.js';
-import { PUBLIC_TRACKERS, decodeXml, hashOf, htmlText, magnetUri, parseCount, parseSize, safeBytes, sanitizeTrackers, text, urlWith, xmlAttribute, xmlLink, xmlText } from '../common.js';
+import { PUBLIC_TRACKERS, consistentHash, decodeXml, htmlText, magnetUri, parseCount, parseSize, safeBytes, sanitizeTrackers, text, urlWith, xmlAttribute, xmlLink, xmlText } from '../common.js';
 import { endpoints, isAntiBotChallenge } from './support.js';
 
 const BT4G_NON_VIDEO_CATEGORY = /^(?:audio|music|e-?books?|books?|software|applications?|apps?|games?|xxx|adult|porn|hentai|jav)$/i;
@@ -11,7 +11,7 @@ export function parseBt4gRss(xml) {
     const link = xmlLink(block);
     const rawMagnet = /^magnet:\?/i.test(link) ? link : decodeXml(block.match(/magnet:\?[^\s"'<>]+/i)?.[0] || '');
     const description = xmlText(block, 'description');
-    const hash = hashOf(rawMagnet) || hashOf(description.match(/\b([a-f\d]{40})\b/i)?.[1]);
+    const hash = consistentHash(rawMagnet, description.match(/\b([a-f\d]{40})\b/i)?.[1] || '');
     if (!name || !hash) continue;
     if (/\b(?:xxx|porn|hentai|jav|adult)\b/i.test(description)) continue;
     const parts = description.split(/<br\s*\/?>/i).map(p => htmlText(p)).filter(Boolean);
@@ -46,8 +46,10 @@ export function parseTorrentDownloadRss(xml) {
     const name = xmlText(block, 'title');
     const description = htmlText(xmlText(block, 'description'));
     const link = xmlLink(block) || xmlText(block, 'guid');
-    const hash = hashOf(description.match(/\bHash:\s*([a-f\d]{40})\b/i)?.[1])
-      || hashOf(link.match(/\/([a-f\d]{40})\/?$/i)?.[1]);
+    const hash = consistentHash(
+      description.match(/\bHash:\s*([a-f\d]{40})\b/i)?.[1] || '',
+      link.match(/\/([a-f\d]{40})\/?$/i)?.[1] || ''
+    );
     if (!name || !hash) continue;
     const size = parseSize(description.match(/\bSize:\s*(\d[\d.,]*\s*(?:[KMGT]i?B|Bytes?))/i)?.[1] || '');
     const seedsMatch = description.match(/\bSeeds:\s*([\d,]+)/i);
@@ -77,7 +79,7 @@ export function parseTorrentDownloadsRss(xml) {
     const rawTitle = xmlText(block, 'title').replace(/^-\s+/, '').trim();
     const rawHash = xmlText(block, 'info_hash') || xmlText(block, 'infohash') || xmlText(block, 'hash');
     const rawMagnet = xmlText(block, 'magnetURI') || decodeXml(block.match(/magnet:\?[^\s"'<>]+/i)?.[0] || '');
-    const hash = hashOf(rawHash) || hashOf(rawMagnet);
+    const hash = consistentHash(rawHash, rawMagnet);
     if (!rawTitle || !hash) continue;
     const sizeText = xmlText(block, 'size');
     const size = /^\d+$/.test(sizeText) ? safeBytes(sizeText) : parseSize(sizeText);
@@ -112,9 +114,11 @@ export function parseLimeTorrentsRss(xml) {
     const enclosureTag = block.match(/<enclosure\b([^>]*)\/?\s*>/i)?.[1] || '';
     const enclosureUrl = xmlAttribute(enclosureTag, 'url');
     const rawMagnet = decodeXml(block.match(/magnet:\?[^\s"'<>]+/i)?.[0] || '');
-    const hash = hashOf(rawMagnet)
-      || hashOf(enclosureUrl.match(/\/([a-f\d]{40})\.torrent\b/i)?.[1])
-      || hashOf(xmlText(block, 'info_hash'));
+    const hash = consistentHash(
+      rawMagnet,
+      enclosureUrl.match(/\/([a-f\d]{40})\.torrent\b/i)?.[1] || '',
+      xmlText(block, 'info_hash')
+    );
     if (!name || !hash) continue;
     const sizeTag = xmlText(block, 'size') || xmlAttribute(enclosureTag, 'length');
     const size = /^\d+$/.test(sizeTag) ? safeBytes(sizeTag) : parseSize(sizeTag);

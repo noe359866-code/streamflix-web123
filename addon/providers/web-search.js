@@ -1,6 +1,6 @@
 import { isLiveFetcher } from '../compat.js';
 import { collectResults, requireSearchPage } from '../provider-support.js';
-import { PUBLIC_TRACKERS, asciiSlug, decodeXml, hashOf, htmlHref, htmlText, magnetUri, matches, parseCount, parseSize, sanitizeTrackers, text } from '../common.js';
+import { PUBLIC_TRACKERS, asciiSlug, consistentHash, decodeXml, hashOf, htmlHref, htmlText, magnetUri, matches, parseCount, parseSize, sanitizeTrackers, text } from '../common.js';
 import { audioLanguageLabel, mergeLanguageTags } from '../language-codes.js';
 import { endpoints, httpsMirrorUrls, isAntiBotChallenge, magnetTrackerList, withMirrorFailover } from './support.js';
 
@@ -70,8 +70,10 @@ export function parseTorrentelaDetail(html) {
   const magnetHash = decodedMagnet ? hashOf(decodedMagnet) : null;
   const trackersInMagnet = magnetHash ? magnetTrackerList(decodedMagnet) : [];
   // El hash se muestra como texto plano (normalmente en mayúsculas) bajo el título del torrent.
-  const textHash = source.match(/(?<![0-9a-f])([0-9a-f]{40})(?![0-9a-f])/i)?.[1] || '';
-  const hash = magnetHash || hashOf(textHash);
+  // Se revisan todas las ocurrencias: la primera puede ser el propio BTIH del magnet y
+  // ocultaría una contradicción con el hash impreso después.
+  const textHashes = [...source.matchAll(/(?<![0-9a-f])([0-9a-f]{40})(?![0-9a-f])/gi)].map(match => match[1]);
+  const hash = consistentHash(decodedMagnet, ...textHashes);
   if (!hash) return null;
   return { hash, magnetTrackers: sanitizeTrackers(trackersInMagnet) };
 }

@@ -1,5 +1,5 @@
 import { feedItems } from '../feed.js';
-import { PUBLIC_TRACKERS, decodeXml, hashOf, htmlText, magnetUri, parseCount, parseSize, text, urlWith, xmlNamespacedText, xmlText } from '../common.js';
+import { PUBLIC_TRACKERS, consistentHash, decodeXml, hashOf, htmlText, magnetUri, parseCount, parseSize, text, urlWith, xmlNamespacedText, xmlText } from '../common.js';
 import { checkCancellation, sourceUnavailable } from '../provider-support.js';
 import { endpoints, isAntiBotChallenge, withMirrorFailover } from './support.js';
 
@@ -28,9 +28,10 @@ export function parseNyaaRss(xml) {
     const name = xmlText(block, 'title');
     const rawMagnet = block.match(/magnet:\?[^\s"'<>]+/i)?.[0] || '';
     const feedMagnet = decodeXml(rawMagnet);
-    const hash = hashOf(xmlNamespacedText(block, 'infoHash')) || hashOf(feedMagnet);
+    const feedMagnetHash = hashOf(feedMagnet);
+    const hash = consistentHash(xmlNamespacedText(block, 'infoHash'), feedMagnet);
     if (!name || !hash) continue;
-    const magnet = hashOf(feedMagnet) === hash ? feedMagnet : nyaaMagnet(hash, name);
+    const magnet = feedMagnetHash === hash ? feedMagnet : nyaaMagnet(hash, name);
     const seeders = parseCount(xmlNamespacedText(block, 'seeders'));
     const size = parseSize(xmlNamespacedText(block, 'size'));
     items.push({ source: 'Nyaa', name, hash, magnet, size, ...(seeders !== undefined ? { seeders } : {}) });

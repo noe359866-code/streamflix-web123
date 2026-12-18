@@ -2,9 +2,9 @@ import { feedItems } from '../feed.js';
 import { requireRss } from '../provider-support.js';
 import { assertCompleteResponse, fetchUpstream } from '../request.js';
 import { budgetMs } from '../errors.js';
-import { hashOf, safeBytes, safeSeeders, urlWith, xmlAttribute, xmlLink, xmlText } from '../common.js';
+import { consistentHash, safeBytes, safeSeeders, urlWith, xmlAttribute, xmlLink, xmlText } from '../common.js';
 import { audioLanguageLabel, mergeLanguageTags } from '../language-codes.js';
-import { validTorznabUrl } from '../config.js';
+import { TORZNAB_PROVIDERS, validTorznabUrl } from '../config.js';
 
 function torznabLanguageTags(values) {
   const tags = [];
@@ -30,9 +30,11 @@ export function parseTorznabItems(xml, sourceName = 'Torznab') {
     const link = xmlLink(block);
     const enclosure = block.match(/<enclosure\b([^>]*)\/?\s*>/i);
     const candidates = [link, enclosure && xmlAttribute(enclosure[1], 'url'), ...values('magneturl'), ...values('download')].filter(Boolean);
-    const magnet = candidates.find(value => /^magnet:\?/i.test(value)) || '';
-    const rawHash = values('infohash')[0] || values('hash')[0] || '';
-    const hash = hashOf(rawHash.replace(/^urn:btih:/i, '')) || hashOf(magnet);
+    const magnets = candidates.filter(value => /^magnet:\?/i.test(value));
+    const magnet = magnets[0] || '';
+    const declaredHashes = [...values('infohash'), ...values('hash')]
+      .map(value => value.replace(/^urn:btih:/i, ''));
+    const hash = consistentHash(...declaredHashes, ...magnets);
     const rawSeeders = values('seeders')[0] ?? xmlText(block, 'seeders');
     const seeders = rawSeeders === '' || rawSeeders === undefined ? undefined : safeSeeders(rawSeeders);
     const size = safeBytes(xmlText(block, 'size') || values('size')[0]);
@@ -53,8 +55,9 @@ export function parseTorznabItems(xml, sourceName = 'Torznab') {
   return items;
 }
 
-export async function fetchTorznab(fetcher, type, imdb, meta, season, episode, env = process.env) {
-  const endpoint = validTorznabUrl(env.TORZNAB_URL);
+export async function fetchTorznab(fetcher, type, imdb, meta, season, episode, env = process.env, provider = 'torznab') {
+  const settings = TORZNAB_PROVIDERS[provider] || TORZNAB_PROVIDERS.torznab;
+  const endpoint = validTorznabUrl(env[settings.urlEnv]);
   if (!endpoint) return [];
   const rawImdb = String(imdb || '').trim();
   const imdbId = /^tt\d{1,12}$/i.test(rawImdb) ? rawImdb.toLowerCase() : '';
@@ -76,7 +79,7 @@ export async function fetchTorznab(fetcher, type, imdb, meta, season, episode, e
   } else if (/^(?:19|20)\d{2}$/.test(String(meta?.year || ''))) {
     params.year = String(meta.year);
   }
-  const apiKey = String(env.TORZNAB_API_KEY || '').trim();
+  const apiKey = String(env[settings.keyEnv] || '').trim();
   if (apiKey) params.apikey = apiKey;
   const response = await fetchUpstream(fetcher, urlWith(endpoint.toString(), params), {
     maxBytes: 2_000_000,
@@ -88,5 +91,5 @@ export async function fetchTorznab(fetcher, type, imdb, meta, season, episode, e
   assertCompleteResponse(response, 'Torznab');
   const xml = await response.text();
   if (typeof xml !== 'string' || xml.length > 2_000_000) throw new SyntaxError('Respuesta RSS inválida');
-  return parseTorznabItems(xml);
+  return parseTorznabItems(xml, settings.label);
 }

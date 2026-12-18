@@ -1,6 +1,6 @@
 import { checkCancellation, objectRows } from '../provider-support.js';
 import {
-  ADULT_RELEASE_TITLE, PUBLIC_TRACKERS, hashOf, magnetUri,
+  ADULT_RELEASE_TITLE, PUBLIC_TRACKERS, consistentHash, magnetUri,
   parseSize, safeBytes, sanitizeTrackers, urlWith
 } from '../common.js';
 import { bracketLanguageTags, mergeLanguageTags } from '../language-codes.js';
@@ -29,7 +29,7 @@ export function parseZamundaLifeResults(data, type = 'movie') {
     if (type === 'series' && /^Филми/i.test(category) && !/\bS\d{1,2}[\s._-]*E\d{1,3}\b/i.test(rawName)) continue;
 
     const rawMagnet = String(row?.link || row?.magnet || '').trim();
-    const hash = hashOf(row?.infohash || rawMagnet);
+    const hash = consistentHash(row?.infohash, rawMagnet);
     if (!hash || seen.has(hash)) continue;
     seen.add(hash);
 

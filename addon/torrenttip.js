@@ -1,6 +1,6 @@
 import { checkCancellation, collectResults, requireSearchPage, selectDetailRows } from './provider-support.js';
 import {
-  ADULT_RELEASE_TITLE, PUBLIC_TRACKERS, decodeXml, hashOf, htmlHref, htmlText,
+  ADULT_RELEASE_TITLE, PUBLIC_TRACKERS, consistentHash, decodeXml, htmlHref, htmlText,
   magnetUri, parseSize, sanitizeTrackers, text, urlWith
 } from './common.js';
 import { bracketLanguageTags, mergeLanguageTags } from './language-codes.js';
@@ -72,9 +72,11 @@ export function parseTorrenttipDetailHtml(html, fallbackRow = {}) {
   const raw = String(html || '');
   const rawMagnet = decodeXml(raw.match(/magnet:\?xt=urn:btih:[^\s"'<>]+/i)?.[0] || '');
   const plain = htmlText(raw);
-  const hash = hashOf(rawMagnet)
-    || hashOf(plain.match(/\bhash\s*:\s*([a-f\d]{40})\b/i)?.[1])
-    || hashOf(raw.match(/fa-magnet[\s\S]{0,240}?\b([a-f\d]{40})\b/i)?.[1]);
+  const hash = consistentHash(
+    rawMagnet,
+    plain.match(/\bhash\s*:\s*([a-f\d]{40})\b/i)?.[1] || '',
+    raw.match(/fa-magnet[\s\S]{0,240}?\b([a-f\d]{40})\b/i)?.[1] || ''
+  );
   if (!hash) throw new SyntaxError('Ficha Torrenttip sin hash válido');
 
   const torrentTitle = plain.match(/([^\n<>]{4,240}?\.torrent)\b/i)?.[1]?.replace(/\.torrent$/i, '').trim()

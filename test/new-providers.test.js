@@ -273,18 +273,19 @@ test('Bangumi.moe, AniLibria, AniBT y ShanaProject: cubren JSON, packs, rangos r
   assert.equal(anilibriaReleases[0].id, 9542);
 
   const anilibriaTorrents = parseAnilibriaTorrents([
-    { hash: H2, size: 15_000_000_000, seeders: 77, description: '1-28', label: 'Sousou no Frieren [AniLibria.TV]', quality: { value: '1080p' }, codec: { value: 'HEVC' } },
+    { hash: H2, fileIdx: 9, size: 15_000_000_000, seeders: 77, description: '1-28', label: 'Sousou no Frieren [AniLibria.TV]', quality: { value: '1080p' }, codec: { value: 'HEVC' } },
     { hash: H3, size: 8_000_000_000, seeders: 12, description: '1-5', label: 'Sousou no Frieren Part 1', quality: { value: '1080p' } }
   ], anilibriaReleases[0], { type: 'series', season: 1, episode: 10 });
   assert.equal(anilibriaTorrents.length, 1);
   assert.equal(anilibriaTorrents[0].hash, H2);
+  assert.equal(anilibriaTorrents[0].fileIdx, 9);
   assert.equal(anilibriaTorrents[0].seeders, 77);
   assert.equal(anilibriaTorrents[0].languages, '[Russian]');
 
   const ruStreams = await queryAnilibria(async raw => {
     const u = String(raw);
     if (u.includes('/app/search/releases')) return Response.json([{ id: 9542, year: 2023, type: { value: 'TV' }, name: { english: 'Sousou no Frieren' } }]);
-    if (u.endsWith('/anime/torrents/release/9542')) return Response.json([{ hash: H2, size: 15_000_000_000, seeders: 77, description: '1-28', label: 'Sousou no Frieren', quality: { value: '1080p' } }]);
+    if (u.endsWith('/anime/torrents/release/9542')) return Response.json([{ hash: H2, fileIdx: 9, size: 15_000_000_000, seeders: 77, description: '1-28', label: 'Sousou no Frieren', quality: { value: '1080p' } }]);
     throw new Error(`URL inesperada: ${u}`);
   }, 'series', { name: 'Sousou no Frieren', year: 2023, genres: ['Animation'] }, 1, 10, 'Sousou no Frieren');
   assert.equal(ruStreams.length, 1);

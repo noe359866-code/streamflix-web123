@@ -103,5 +103,5 @@ export const tsukihimeTorrentGate = registerGate('tsukihime-torrent', { ttlMs: 3
 export const tsukihimeApiGate = registerGate('tsukihime-api', { ttlMs: 1, emptyTtlMs: 1, maxEntries: 1000, minIntervalMs: 350 });
 
 // Estas APIs también comparten consultas idénticas y moderan su ritmo de búsqueda.
-export const basicProviderGates = Object.fromEntries(['knaben', 'blackhole', 'torrentscsv', 'apibay', 'torznab']
+export const basicProviderGates = Object.fromEntries(['knaben', 'blackhole', 'torrentscsv', 'apibay', 'torznab', 'prowlarr', 'jackett']
   .map(provider => [provider, registerGate(provider, { ttlMs: 15 * 60_000, emptyTtlMs: 60_000, minIntervalMs: 800 })]));

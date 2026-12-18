@@ -8,6 +8,14 @@ export const OPEN_MEDIA_PROVIDERS = Object.freeze(['archive', 'loc', 'nasa', 'eu
 export const LINK_MODES = Object.freeze(['both', 'torrents', 'hls']);
 export const DEFAULT_LINK_MODE = 'both';
 
+// Torznab ya existía; Prowlarr y Jackett son fuentes opcionales del mismo
+// protocolo. No se activan peticiones nuevas si el operador no configura URL.
+export const TORZNAB_PROVIDERS = Object.freeze({
+  torznab: Object.freeze({ urlEnv: 'TORZNAB_URL', keyEnv: 'TORZNAB_API_KEY', label: 'Torznab' }),
+  prowlarr: Object.freeze({ urlEnv: 'PROWLARR_URL', keyEnv: 'PROWLARR_API_KEY', label: 'Prowlarr' }),
+  jackett: Object.freeze({ urlEnv: 'JACKETT_URL', keyEnv: 'JACKETT_API_KEY', label: 'Jackett' })
+});
+
 export const manifest = {
   id: 'app.magnetar.stremio', version: '0.0.3', name: 'Magnetar',
   description: 'Catálogos de Cinemeta y Nuvio, FanPelis HLS, torrents en varios idiomas y MP4 de Internet Archive.',
@@ -39,7 +47,7 @@ export const defaults = {
   limit: 50
 };
 export const LEGACY_PROVIDERS = ['1337x', 'btdig', 'bt52', 'dontorrent', 'tamilmv', 'rutrackerru', 'torrentby', 'torrentsdb', 'peerflix', 'torz', 'pipe', 'comet'];
-const KNOWN_PROVIDERS = [...defaults.providers, ...LEGACY_PROVIDERS, 'torznab'];
+const KNOWN_PROVIDERS = [...defaults.providers, ...LEGACY_PROVIDERS, ...Object.keys(TORZNAB_PROVIDERS)];
 
 export function validTorznabUrl(raw) {
   if (!raw) return null;
@@ -50,9 +58,13 @@ export function validTorznabUrl(raw) {
   } catch { return null; }
 }
 
-// Todas las fuentes integradas están siempre activas; las de servidor se suman solas al definir sus variables de entorno.
+// Todas las fuentes públicas-integradas están activas; los indexadores Torznab
+// de servidor se suman sólo cuando su operador configura una URL válida.
 export function serverProviders(env = process.env) {
-  return validTorznabUrl(env.TORZNAB_URL) ? [...defaults.providers, 'torznab'] : [...defaults.providers];
+  const optional = Object.entries(TORZNAB_PROVIDERS)
+    .filter(([, settings]) => validTorznabUrl(env[settings.urlEnv]))
+    .map(([id]) => id);
+  return [...defaults.providers, ...optional];
 }
 export function serverConfig(env = process.env) {
   return {

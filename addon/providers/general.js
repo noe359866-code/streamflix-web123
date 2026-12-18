@@ -1,6 +1,6 @@
 import { episodeMatches, seasonNumbers } from '../episodes.js';
 import { requireArray, sourceUnavailable } from '../provider-support.js';
-import { PUBLIC_TRACKERS, hashOf, magnetUri, normalize, parseSize, safeBytes, safeSeeders, sanitizeTrackers, text, urlWith } from '../common.js';
+import { PUBLIC_TRACKERS, comparableTitle, consistentHash, hashOf, impliesAnotherMovie, magnetUri, normalize, parseSize, safeBytes, safeSeeders, sanitizeTrackers, text, urlWith } from '../common.js';
 import { audioLanguageLabel } from '../language-codes.js';
 import { endpoints, json, httpsMirrorUrls, magnetTrackerList, isAntiBotChallenge, withMirrorFailover } from './support.js';
 import { parseTorznabItems } from './torznab.js';
@@ -11,18 +11,75 @@ export async function queryEztv(fetcher, type, imdb) {
   if (!/^\d+$/.test(imdbDigits)) return [];
   const data = await json(fetcher, urlWith(endpoints.eztv, { imdb_id: imdbDigits, limit: '100', page: '1' }));
   const torrents = data.torrents_count === 0 && data.torrents == null ? [] : requireArray(data.torrents);
-  return torrents.slice(0, 100).map(t => {
+  return torrents.slice(0, 100).flatMap(t => {
+    const hash = consistentHash(t?.hash, t?.magnet_url);
+    if (!hash) return [];
     const size = safeBytes(t.size_bytes);
     const seeders = safeSeeders(t.seeds);
-    return {
+    return [{
       source: 'EZTV',
       name: t.title || t.filename || '',
-      hash: t.hash,
+      hash,
       magnet: t.magnet_url,
       size,
       ...(seeders !== undefined ? { seeders } : {})
-    };
+    }];
   });
+}
+
+const EXPLICIT_EPISODE_RE = /\bS\d{1,3}[\s._-]*E\d{1,3}|\b\d{1,3}x\d{1,3}/i;
+const EPISODE_WORD_RE = /\b(?:episode|episodio|ep\.?|cap(?:[ií]tulo)?|cap)\s*[._-]?\s*\d{1,4}\b/i;
+const CJK_EPISODE_RE = /第\s*(?:\d{1,3}|[零〇一二两三四五六七八九十]{1,3})\s*[集話话]|제\s*\d{1,3}\s*화/i;
+const EPISODE_RANGE_RE = /(?:^|[^0-9A-Za-z])(?:(?:episode|episodio|ep|cap(?:[ií]tulo)?|cap|e)\s*[._-]*)?0*(\d{1,3})(?:v\d+)?\s*[-–~]\s*(?:e)?0*(\d{1,3})(?:v\d+)?(?=$|[^0-9A-Za-z])/gi;
+const COMPACT_EPISODE_PACK_RE = /\bS(\d{1,3})[\s._-]*((?:E\d{1,3}){2,})(?![-–~\d])/gi;
+const EXPLICIT_EPISODE_TAG_RE = /\bS(\d{1,3})[\s._-]*E(\d{1,3})(?!\d)|\b(\d{1,3})x(\d{1,3})(?!\d)/gi;
+
+// Los packs verificados de TheRARBG pueden no llevar SxxEyy: el fileIdx selecciona
+// el archivo. Pero un título que sí declara otro episodio no puede usar ese permiso.
+// Se retiran sólo los marcadores de temporada antes de buscar números sueltos para no
+// confundir «Season 2» con el episodio 2; años, resoluciones y codecs no entran en el patrón.
+function verifiedSeriesTitleMatches(releaseTitle, meta, season, episode, seasons) {
+  if (seasons.some(value => value !== season)) return false;
+  if (meta?.name && impliesAnotherMovie(releaseTitle, comparableTitle(meta.name))) return false;
+  const withoutSeason = String(releaseTitle)
+    .replace(/\b(?:season|temporada|temp|s)[\s._-]*0*\d{1,3}(?!\d)/gi, ' ')
+    .replace(/\b\d{1,3}(?:st|nd|rd|th)\s+season\b/gi, ' ')
+    .replace(/第\s*(?:\d{1,3}|[零〇一二两三四五六七八九十]{1,3})\s*季/g, ' ')
+    .replace(/시즌\s*0*\d{1,3}(?!\d)/g, ' ');
+  const compactPacks = [...releaseTitle.matchAll(COMPACT_EPISODE_PACK_RE)];
+  if (compactPacks.length) {
+    const wanted = Number(episode);
+    return compactPacks.some(match => Number(match[1]) === season
+      && [...match[2].matchAll(/E(\d{1,3})/gi)].some(ep => Number(ep[1]) === wanted));
+  }
+  const explicitTags = [...releaseTitle.matchAll(EXPLICIT_EPISODE_TAG_RE)];
+  if (explicitTags.length > 1) {
+    const wanted = Number(episode);
+    return explicitTags.every(tag => Number(tag[1] || tag[3]) === season)
+      && explicitTags.some(tag => Number(tag[2] || tag[4]) === wanted);
+  }
+  const ranges = [...withoutSeason.matchAll(EPISODE_RANGE_RE)];
+  if (ranges.length) {
+    // Un rango sí es un pack válido cuando fileIdx selecciona una de sus entradas.
+    // Sin temporada explícita sólo podemos atribuirlo a la primera temporada.
+    if (!seasons.length && season !== 1) return false;
+    const wanted = Number(episode);
+    const contains = (start, end, value) => value >= Math.min(start, end) && value <= Math.max(start, end);
+    if (explicitTags.length === 1) {
+      const tag = explicitTags[0];
+      const tagSeason = Number(tag[1] || tag[3]);
+      const tagEpisode = Number(tag[2] || tag[4]);
+      if (tagSeason !== season || !ranges.some(match => contains(Number(match[1]), Number(match[2]), tagEpisode))) return false;
+    }
+    return ranges.some(match => contains(Number(match[1]), Number(match[2]), wanted));
+  }
+  if (EXPLICIT_EPISODE_RE.test(releaseTitle)) return episodeMatches(releaseTitle, season, episode);
+  const hasEpisodeLabel = EPISODE_WORD_RE.test(releaseTitle)
+    || CJK_EPISODE_RE.test(releaseTitle)
+    || /(?:^|[\s._-])(?:[-–]\s*)?\d{1,3}(?:v\d+)?(?=$|[\s._\[\]()])/i.test(withoutSeason);
+  // Sin temporada declarada sólo se admite una numeración que episodeMatches
+  // pueda comprobar; una temporada declarada sin episodio puede ser un pack.
+  return hasEpisodeLabel || !seasons.length ? episodeMatches(releaseTitle, season, episode) : true;
 }
 
 export function parseTheRarbgStremioStreams(data, meta, type, season, episode) {
@@ -35,10 +92,14 @@ export function parseTheRarbgStremioStreams(data, meta, type, season, episode) {
     const releaseTitle = lines[0] || '';
     const metaLine = lines.slice(1).join(' ');
     if (!releaseTitle) continue;
+    const hasFileIdx = Number.isInteger(entry.fileIdx) && entry.fileIdx >= 0;
+    const isVerifiedPack = type === 'series' && hasFileIdx && /✔\s*verified/i.test(metaLine);
     if (type === 'series' && Number.isInteger(season)) {
-      if (seasonNumbers(releaseTitle).some(value => value !== season)) continue;
-      if (/\bS\d{1,3}[\s._-]*E\d{1,3}|\b\d{1,3}x\d{1,3}/i.test(releaseTitle)
-        && !episodeMatches(releaseTitle, season, episode)) continue;
+      const seasons = seasonNumbers(releaseTitle);
+      if (seasons.some(value => value !== season)) continue;
+      if (isVerifiedPack) {
+        if (!verifiedSeriesTitleMatches(releaseTitle, meta, season, episode, seasons)) continue;
+      } else if (EXPLICIT_EPISODE_RE.test(releaseTitle) && !episodeMatches(releaseTitle, season, episode)) continue;
     }
     if (meta?.name) {
       const normTitle = normalize(meta.name);
@@ -56,8 +117,6 @@ export function parseTheRarbgStremioStreams(data, meta, type, season, episode) {
         .filter(s => typeof s === 'string' && s.startsWith('tracker:'))
         .map(s => s.slice('tracker:'.length))
     );
-    const hasFileIdx = Number.isInteger(entry.fileIdx) && entry.fileIdx >= 0;
-    const isVerifiedPack = type === 'series' && hasFileIdx && /✔\s*verified/i.test(metaLine);
     const resolutionTag = String(entry.name || '').match(/\b(2160p|1080p|720p)\b/i)?.[1] || '';
     const displayName = resolutionTag && !/\b(2160p|4k|1080p|720p)\b/i.test(releaseTitle)
       ? `${releaseTitle} ${resolutionTag}`
@@ -187,7 +246,7 @@ export async function querySolidTorrents(fetcher, query) {
     // category 1 = Video, 2 = Video/Movies/TV; rechazar explícitamente categorías ajenas si se informan (> 2).
     const cat = Number(t?.category);
     if (Number.isInteger(cat) && cat > 2) continue;
-    const hash = hashOf(t?.infohash) || hashOf(t?.magnet);
+    const hash = consistentHash(t?.infohash, t?.magnet);
     const name = String(t?.title || '').trim();
     if (!hash || !name) continue;
     const seeders = safeSeeders(t?.seeders ?? t?.swarm?.seeders);
@@ -213,7 +272,7 @@ export function parseSeedJson(data, sourceName) {
     const categoryId = Number(entry?.category_id);
     if (Number.isFinite(categoryId) && entry?.category_id !== null && entry?.category_id !== '' && !SEED_JSON_VIDEO_CATEGORIES.has(categoryId)) continue;
     const name = String(entry?.name || '').replace(/\s+/g, ' ').trim();
-    const hash = hashOf(entry?.infohash) || hashOf(entry?.magnet);
+    const hash = consistentHash(entry?.infohash, entry?.magnet);
     if (!name || !hash) continue;
     const rawMagnet = typeof entry?.magnet === 'string' && entry.magnet.startsWith('magnet:?') ? entry.magnet : '';
     let magnetTrackers = [];
@@ -254,7 +313,7 @@ export function parseYouplexTorrents(data) {
   for (const entry of results.slice(0, 100)) {
     const name = String(entry?.title || entry?.name || '').replace(/\s+/g, ' ').trim();
     const rawMagnet = String(entry?.magnetUrl || entry?.magnet_url || entry?.magnet || '').trim();
-    const hash = hashOf(entry?.infoHash) || hashOf(entry?.infohash) || hashOf(entry?.info_hash) || hashOf(rawMagnet);
+    const hash = consistentHash(entry?.infoHash, entry?.infohash, entry?.info_hash, rawMagnet);
     if (!name || !hash) continue;
 
     const rawSize = Number(entry?.rawSize ?? entry?.size_bytes ?? entry?.sizeBytes ?? entry?.size);

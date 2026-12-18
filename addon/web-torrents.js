@@ -1,5 +1,5 @@
 import { getStreams } from './index.js';
-import { defaults, serverConfig, serverProviders } from './config.js';
+import { defaults, serverConfig, serverProviders, TORZNAB_PROVIDERS } from './config.js';
 import { isLiveFetcher } from './compat.js';
 import { PUBLIC_TRACKERS, comparableTitle, createRequestGate, hashOf, magnetUri, normalize } from './common.js';
 import { AddonError, budgetMs, classifyError, getRequestSignal, waitForAbort, withDeadline } from './errors.js';
@@ -530,7 +530,8 @@ export async function searchWebTorrents(input, fetcher, { cache = null, env = pr
   };
 
   if (isLiveFetcher(fetcher) && cache && !forcedProviders) {
-    const key = `web-torrent-search\n${work.type}\n${streamId}\n${env.TORZNAB_URL ? 'torznab' : 'public'}`;
+    const torznabProviders = serverProviders(env).filter(provider => TORZNAB_PROVIDERS[provider]);
+    const key = `web-torrent-search\n${work.type}\n${streamId}\n${torznabProviders.join(',') || 'public'}`;
     return waitForAbort(cache.get(key, () => runShared(produce)), getRequestSignal());
   }
   return produce();

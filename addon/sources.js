@@ -1,6 +1,6 @@
 import { isLiveFetcher } from './compat.js';
 import { isAnimationMeta, objectRows } from './provider-support.js';
-import { validTorznabUrl } from './config.js';
+import { TORZNAB_PROVIDERS, validTorznabUrl } from './config.js';
 import { classifyError, withDeadline } from './errors.js';
 import { normalize, urlWith } from './common.js';
 import { querySpanish } from './spanish.js';
@@ -416,13 +416,18 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
     pelispanda: () => spanishItems('pelispanda'),
     pasateatorrent: () => spanishItems('pasateatorrent'),
     cinecalidad: () => spanishItems('cinecalidad'),
-    torznab: async () => fetchTorznab(fetcher, type, imdb, meta, season, episode)
+    torznab: async () => fetchTorznab(fetcher, type, imdb, meta, season, episode),
+    prowlarr: async () => fetchTorznab(fetcher, type, imdb, meta, season, episode, process.env, 'prowlarr'),
+    jackett: async () => fetchTorznab(fetcher, type, imdb, meta, season, episode, process.env, 'jackett')
   };
   const isApplicable = provider => {
     if (provider === 'yts' || provider === 'cinecalidad') return type === 'movie';
     if (['eztv', 'subsplease', 'showrss'].includes(provider)) return type === 'series';
     if (['tsukihime', 'frozenlayer', 'dmhy', 'mikan', 'bangumimoe', 'anilibria', 'anibt', 'shanaproject', 'seadex'].includes(provider)) return isAnimationMeta(meta);
-    if (provider === 'torznab') return !!validTorznabUrl(process.env.TORZNAB_URL);
+    if (TORZNAB_PROVIDERS[provider]) {
+      const settings = TORZNAB_PROVIDERS[provider];
+      return !!validTorznabUrl(process.env[settings.urlEnv]);
+    }
     return true;
   };
   const requested = [...new Set(activeProviders)].filter(p => providers[p]);

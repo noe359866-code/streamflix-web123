@@ -31,22 +31,34 @@ const COMPOUND_SUBTITLE_MARKERS = [
 ];
 const MULTI_SUB_RE = /\bmultisubs?\b/i;
 const RESOLUTION_RANK = { '2160p': 3, '1080p': 2, '720p': 1, other: 0 };
+const EMPTY_LIST = Object.freeze([]);
 
 // El campo del proveedor se analiza por separado para que una etiqueta de
 // subtítulos al final del título no absorba una declaración de audio posterior.
-function itemLanguages(item, mediaTitle) {
-  const fromName = languagesOf(item.name || '', mediaTitle);
+function itemLanguages(item, mediaTitle, cache = null) {
+  const rawName = item.name || '';
   const rawLangs = typeof item.languages === 'string' ? item.languages.trim() : '';
-  if (!rawLangs) return fromName;
-  const fromField = languagesOf(rawLangs);
-  const merged = [];
-  for (const lang of fromName) {
-    if (lang !== 'unknown' && !merged.includes(lang)) merged.push(lang);
+  // mediaTitle es constante dentro de selectStreams. La caché local evita
+  // repetir todo el detector cuando varias fuentes publican el mismo release.
+  const key = `${rawName.length}:${rawName}\u0000${rawLangs.length}:${rawLangs}`;
+  if (cache?.has(key)) return cache.get(key);
+  const fromName = languagesOf(rawName, mediaTitle);
+  let result = fromName;
+  if (rawLangs) {
+    const fromField = languagesOf(rawLangs);
+    const merged = [];
+    for (const lang of fromName) {
+      if (lang !== 'unknown' && !merged.includes(lang)) merged.push(lang);
+    }
+    for (const lang of fromField) {
+      if (lang !== 'unknown' && !merged.includes(lang)) merged.push(lang);
+    }
+    result = merged.length ? merged : ['unknown'];
   }
-  for (const lang of fromField) {
-    if (lang !== 'unknown' && !merged.includes(lang)) merged.push(lang);
-  }
-  return merged.length ? merged : ['unknown'];
+  // La caché es privada de la selección: los consumidores no reciben este
+  // arreglo y no pueden mutarlo desde fuera.
+  cache?.set(key, result);
+  return result;
 }
 
 function mergeLanguages(first, second) {
@@ -273,18 +285,27 @@ function webTorrentDetail(entry, builtStream) {
 function pickQuotaEntries(entries, limit) {
   if (!Number.isInteger(limit) || limit <= 0) return [];
   if (entries.length <= limit) return entries;
+  if (limit < 3) return entries.slice(0, limit);
   // Los indexadores en castellano/latino no publican seeders: reservamos hasta 1/3 del cupo para que no queden ocultos tras el doblaje en español ausente de semillas.
-  const spanish = entries.filter(e => e.spanishAudio);
-  if (!spanish.length || limit < 3) return entries.slice(0, limit);
-  const topSpanish = spanish.slice(0, Math.min(spanish.length, Math.ceil(limit / 3)));
+  const quota = Math.ceil(limit / 3);
+  const topSpanish = [];
+  for (const entry of entries) {
+    if (!entry.spanishAudio) continue;
+    topSpanish.push(entry);
+    if (topSpanish.length >= quota) break;
+  }
+  if (!topSpanish.length) return entries.slice(0, limit);
   const reserved = new Set(topSpanish);
-  const picked = [...entries.slice(0, limit)];
-  const missing = topSpanish.filter(e => !picked.includes(e));
-  for (const s of missing) {
+  const picked = entries.slice(0, limit);
+  const pickedSet = new Set(picked);
+  for (const spanish of topSpanish) {
+    if (pickedSet.has(spanish)) continue;
     for (let i = picked.length - 1; i >= 0; i--) {
       if (!reserved.has(picked[i]) && !picked[i].spanishAudio) {
-        reserved.add(s);
-        picked[i] = s;
+        reserved.add(spanish);
+        pickedSet.delete(picked[i]);
+        picked[i] = spanish;
+        pickedSet.add(spanish);
         break;
       }
     }
@@ -305,6 +326,8 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
 
   // 1) Validar candidatos, extraer infoHash y fusionar de forma conmutativa todos los metadatos del enjambre.
   const fusedByHash = new Map();
+  const languageCache = new Map();
+  const releaseCache = new Map();
   for (const item of candidates) {
     if (!item || typeof item !== 'object' || typeof item.name !== 'string' || !item.name.length || item.name.length > 512
       || (typeof item.languages === 'string' && item.languages.length > 1024)) continue;
@@ -313,14 +336,22 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
     if (!infoHash) continue;
     if (!(item.verified || matchesWithPreparedTitle(compMediaTitle, paddedMediaTitle, item.name, type, season, episode, yearStr))) continue;
 
-    const resolution = quality(item);
-    const detected = itemLanguages(item, mediaTitle);
+    const detected = itemLanguages(item, mediaTitle, languageCache);
+    let metrics = releaseCache.get(item.name);
+    if (!metrics) {
+      const lowSource = LOW_SOURCE_RE.test(item.name) ? 1 : 0;
+      metrics = {
+        resolution: quality(item),
+        lowSource,
+        richness: releaseRichnessScore(item.name, lowSource)
+      };
+      releaseCache.set(item.name, metrics);
+    }
+    const { resolution, lowSource, richness } = metrics;
     const seeders = safeSeeders(item.seeders);
     const size = safeBytes(item.size);
     const totalSize = safeBytes(item.totalSize);
     const hasFileIdx = Number.isInteger(item.fileIdx) && item.fileIdx >= 0;
-    const lowSource = LOW_SOURCE_RE.test(item.name) ? 1 : 0;
-    const richness = releaseRichnessScore(item.name, lowSource);
 
     const existing = fusedByHash.get(infoHash);
     if (!existing) {
@@ -342,17 +373,19 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
         spanishAudio: false,
         sourceNames,
         allNames: [item.name],
-        magnets: typeof item.magnet === 'string' && item.magnet ? [item.magnet] : [],
-        rawLanguages: typeof item.languages === 'string' && item.languages ? [item.languages] : []
+        magnets: typeof item.magnet === 'string' && item.magnet ? [item.magnet] : EMPTY_LIST,
+        rawLanguages: typeof item.languages === 'string' && item.languages ? [item.languages] : EMPTY_LIST
       });
       continue;
     }
 
-    if (typeof item.magnet === 'string' && item.magnet && !existing.magnets.includes(item.magnet) && existing.magnets.length < 8) {
-      existing.magnets.push(item.magnet);
+    if (typeof item.magnet === 'string' && item.magnet) {
+      if (existing.magnets === EMPTY_LIST) existing.magnets = [];
+      if (!existing.magnets.includes(item.magnet) && existing.magnets.length < 8) existing.magnets.push(item.magnet);
     }
-    if (typeof item.languages === 'string' && item.languages && !existing.rawLanguages.includes(item.languages) && existing.rawLanguages.length < 4) {
-      existing.rawLanguages.push(item.languages);
+    if (typeof item.languages === 'string' && item.languages) {
+      if (existing.rawLanguages === EMPTY_LIST) existing.rawLanguages = [];
+      if (!existing.rawLanguages.includes(item.languages) && existing.rawLanguages.length < 4) existing.rawLanguages.push(item.languages);
     }
     if (!existing.allNames.includes(item.name) && existing.allNames.length < 6) {
       existing.allNames.push(item.name);

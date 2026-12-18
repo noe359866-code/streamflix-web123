@@ -1,7 +1,7 @@
 import { feedItems } from '../feed.js';
 import { checkCancellation, isAnimationMeta, requireRss } from '../provider-support.js';
 import {
-  ADULT_RELEASE_TITLE, PUBLIC_TRACKERS, decodeXml, hashOf, magnetUri,
+  ADULT_RELEASE_TITLE, PUBLIC_TRACKERS, consistentHash, decodeXml, magnetUri,
   parseSize, safeBytes, sanitizeTrackers, text, urlWith, xmlAttribute, xmlText
 } from '../common.js';
 import { dmhyLanguageTags } from './dmhy.js';
@@ -32,7 +32,7 @@ export function parseAnibtRss(xml) {
       if (/^magnet:\?/i.test(candidate)) { enclosureUrl = candidate; break; }
     }
     const rawMagnet = enclosureUrl || decodeXml(block.match(/magnet:\?[^\s"'<>]+/i)?.[0] || '');
-    const hash = hashOf(xmlText(block, 'infoHash') || xmlText(block, 'info_hash')) || hashOf(rawMagnet);
+    const hash = consistentHash(xmlText(block, 'infoHash'), xmlText(block, 'info_hash'), rawMagnet);
     if (!hash || seen.has(hash)) continue;
     seen.add(hash);
 
