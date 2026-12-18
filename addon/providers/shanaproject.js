@@ -1,5 +1,5 @@
 import { isLiveFetcher } from '../compat.js';
-import { checkCancellation, collectResults, isAnimationMeta, requireSearchPage } from '../provider-support.js';
+import { checkCancellation, collectResults, isKnownNonAnimationMeta, requireSearchPage } from '../provider-support.js';
 import {
   ADULT_RELEASE_TITLE, PUBLIC_TRACKERS, decodeXml, htmlHref, htmlText,
   magnetUri, parseSize, sanitizeTrackers, text, urlWith
@@ -62,7 +62,7 @@ export function parseShanaProjectHtml(html, base = endpoints.shanaproject) {
 }
 
 export async function queryShanaProject(fetcher, type, meta, season, episode, query, env = process.env) {
-  if (!isAnimationMeta(meta)) return [];
+  if (!meta || isKnownNonAnimationMeta(meta)) return [];
   const search = String(query || meta?.name || '').replace(/\bS\d{1,2}E\d{1,3}\b/gi, '').replace(/\s+/g, ' ').trim().slice(0, 120);
   if (!search) return [];
   const [base] = shanaProjectBases(env);

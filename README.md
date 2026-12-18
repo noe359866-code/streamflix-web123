@@ -22,7 +22,7 @@ Los enlaces son resultados de **terceros**, no servidores verificados en tiempo 
 
 - Un `200` o un magnet no confirman que el torrent tenga pares ni que el vídeo se reproduzca. La app no promete disponibilidad.
 - Una búsqueda vacía es distinta de una caída de fuentes: los errores devuelven `503`/`504` con `Retry-After` y **no se cachean**, para que el cliente reintente; las respuestas parciales también se marcan y no se guardan.
-- Las respuestas con resultados se cachean 15 min en memoria y con `s-maxage` en hosts con CDN; las vacías, 1 min. En Beamup el nginx del borde cachea 2 h ignorando `Cache-Control` (ver [docs/deploy.md](docs/deploy.md)).
+- Las respuestas con resultados se cachean 15 min en memoria y con `s-maxage` en hosts con CDN; las vacías, 1 min. En Beamup, `proxy_cache_valid 200/302 2h` es el valor por defecto, pero `Cache-Control` y `X-Accel-Expires` tienen prioridad (ver [docs/deploy.md](docs/deploy.md)).
 - La metadata de Cinemeta se comparte entre configuraciones para el mismo título y las peticiones iguales se coalescen dentro de una instancia; no hay caché distribuida.
 
 Consulta la [arquitectura](docs/architecture.md), la [lista de comprobación antes de publicar](docs/reliability.md), la [auditoría del solicitador de torrents](docs/torrent-provider-audit.md), el [historial de proveedores](docs/provider-history.md), la [operación de rate limiting/monitorización/auditoría](docs/operations.md) y los [servicios debrid](docs/debrid.md). Las pruebas controladas y el historial no sustituyen una comprobación actual en vivo.
@@ -34,7 +34,7 @@ Consulta la [arquitectura](docs/architecture.md), la [lista de comprobación ant
 - Las respuestas incluyen políticas de contenido, permisos y referente. El servidor local no fuerza HTTPS: en producción debe estar detrás de TLS. Las imágenes de metadatos se restringen a URLs HTTPS sin credenciales ni direcciones IP o nombres locales evidentes; no se verifica su DNS y pueden seguir conectando con terceros.
 - La CSP no permite scripts inline; aún permite estilos inline (interfaz del configurador), imágenes HTTPS y frames HTTPS. No es una garantía contra todas las inyecciones, pero reduce el impacto de un fallo en las páginas estáticas.
 - Si configuras un servicio debrid con tu cuenta, tu clave viaja codificada en el enlace de instalación del addon: trátalo como una contraseña y no lo compartas (quien lo tenga podrá usar tu cuota debrid). El servidor solo la usa para pedir al servicio; nunca aparece en los streams, los diagnósticos ni los logs de auditoría, y cualquier URL de descarga que la contuviera literalmente se descarta. Las respuestas de streams con debrid no se cachean (`no-store`), hay un límite de 30 mejoras por minuto y credencial, y `/configure` no carga analíticas de terceros. Las peticiones salen desde el servidor, así que el servicio ve la IP del servidor y registra en tu cuenta los magnets añadidos o resueltos. Detalle en [docs/debrid.md](docs/debrid.md).
-- El límite de entrada usa por defecto la IP del socket y distingue rutas caras (`stream`: 30/min) de catálogos, métricas y estáticos, con límite global adicional, `Retry-After` calculado y ventana deslizante; en IPv6 agrupa por `/64`. Sin almacén externo es por proceso; definiendo `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` (o `KV_REST_API_*`) los contadores se comparten entre instancias en Redis, con degradación auditada al límite local si Redis falla. Para no agotar la cuota gratuita de Upstash, cada instancia cuenta primero en memoria y solo consulta Redis cuando un cliente se acerca a su límite (`RATE_LIMIT_REMOTE_MARGIN`, 10 peticiones por defecto): el tráfico normal no gasta comandos y el límite distribuido se sigue respetando. `/health` está exento para la monitorización externa, `/api/metrics` solo existe si se define `METRICS_TOKEN`, y los rechazos y fallos del almacén se auditan en JSON sin IPs ni tokens en claro. Detalle, variables y límites de esta protección en [docs/operations.md](docs/operations.md). No confía en `X-Forwarded-For` salvo que el administrador configure `TRUSTED_PROXY_CIDRS` como lista separada por comas de redes CIDR **de proxies bajo su control** (por ejemplo `10.0.0.2/32,2001:db8::1/128`). El proxy debe agregar el origen real al extremo derecho de la cadena y no permitir acceso directo que lo suplante. No uses rangos amplios o redes de clientes como proxies confiables. Configura redes solo después de verificar la topología real; con proxies no configurados, muchos clientes pueden compartir el límite de una IP del proxy. Si tienes acceso al proxy, aplica además límites/WAF en el borde y consulta su documentación para la identidad del cliente: esta configuración no proporciona por sí sola protección global contra abusos.
+- El límite de entrada usa por defecto la IP del socket y distingue rutas caras (`stream`: 30/min) de catálogos, métricas y estáticos, con límite global adicional, `Retry-After` calculado y ventana deslizante; en IPv6 agrupa por `/64`. Sin almacén externo es por proceso; definiendo `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` (o `KV_REST_API_*`) los contadores se comparten entre instancias en Redis, con degradación auditada al límite local si Redis falla. Para no agotar la cuota gratuita de Upstash, cada instancia cuenta primero en memoria y solo consulta Redis cuando un cliente se acerca a su límite (`RATE_LIMIT_REMOTE_MARGIN`, 10 peticiones por defecto): el tráfico normal no gasta comandos y el límite distribuido se sigue respetando. `/health` está exento para la monitorización externa, `/api/metrics` solo existe si se define `METRICS_TOKEN`, y los rechazos y fallos del almacén se auditan en JSON sin IPs ni tokens en claro. Detalle, variables y límites de esta protección en [docs/operations.md](docs/operations.md). Fuera del caso automático de Beamup (socket privado, host Beamup y `X-Forwarded-For` válido), no confía en `X-Forwarded-For` salvo que el administrador configure `TRUSTED_PROXY_CIDRS` como lista separada por comas de redes CIDR **de proxies bajo su control** (por ejemplo `10.0.0.2/32,2001:db8::1/128`). El proxy debe agregar el origen real al extremo derecho de la cadena y no permitir acceso directo que lo suplante. No uses rangos amplios o redes de clientes como proxies confiables. Configura redes solo después de verificar la topología real; con proxies no configurados, muchos clientes pueden compartir el límite de una IP del proxy. Si tienes acceso al proxy, aplica además límites/WAF en el borde y consulta su documentación para la identidad del cliente: esta configuración no proporciona por sí sola protección global contra abusos.
 
 ## Apoyo opcional y comunidad
 
@@ -94,13 +94,19 @@ beamup deploy                    # https://<hash-de-tu-usuario>-magnetar.baby-be
 
 - `beamup.json` fija el nombre del proyecto (`magnetar`); un mismo
   repositorio no se puede desplegar dos veces sin `beamup delete`.
-- El nginx de Beamup cachea respuestas `200`/`302` **2 h sin mirar
-  `Cache-Control`**: el manifiesto, los catálogos y los `stream` se sirven desde
-  el borde. Los errores (`503`) no se cachean.
+- La plantilla de Beamup declara `proxy_cache_valid 200/302 2h`, pero respeta
+  las cabeceras de respuesta: `Cache-Control` y `X-Accel-Expires` tienen
+  prioridad (la configuración efectiva del servidor no está verificada aquí).
+  El manifiesto, los catálogos y los `stream` pueden servirse desde el borde
+  cuando sus cabeceras lo permiten; las respuestas de la app con `no-store`
+  llevan `X-Accel-Expires: 0` y no se guardan por defecto. Los errores (`503`)
+  no entran en esa regla de caché.
 - Variables opcionales con `beamup secrets NOMBRE valor` (`UPSTASH_REDIS_REST_*`,
   `METRICS_TOKEN`…). No se necesita secreto de TMDb para los catálogos.
-- El límite por IP necesita saber el rango interno del proxy
-  (`TRUSTED_PROXY_CIDRS`); sin él funciona como límite casi global.
+- En proxies genéricos el límite por IP necesita conocer el rango interno del
+  proxy (`TRUSTED_PROXY_CIDRS`). Beamup tiene detección automática cuando el
+  socket es privado y llega `X-Forwarded-For`; si falta esa cadena, el límite
+  usa la IP del proxy y puede ser global.
 
 `node scripts/beamup-check.js` sin argumentos calcula la URL de tu cuenta y
 comprueba el manifiesto en vivo, su caché y el linter que usa Beamup (antes del
@@ -115,7 +121,7 @@ Configúralas en el entorno de la aplicación, nunca en archivos públicos ni en
    - `TORZNAB_URL` y `TORZNAB_API_KEY`: añade un endpoint Torznab del administrador en el servidor (puede ser privado/interno; nunca viaja en el token del cliente).
    - `PROWLARR_URL` / `PROWLARR_API_KEY` y `JACKETT_URL` / `JACKETT_API_KEY`: suman indexadores Prowlarr o Jackett compatibles con Torznab. Son opcionales: si no defines la URL, no se activa ninguna petición adicional.
    - `EUROPEANA_API_KEY`: habilita vídeos abiertos de Europeana (solo CC0, dominio público, CC BY o CC BY-SA; se excluyen NC y ND).
-   - `PUBLIC_ORIGIN`: origen público fijo (`https://addon.example`) si tu proxy no expone el dominio en `Host`/`X-Forwarded-Host`. Los hosts con IP privada o sufijos `.localhost`/`.local`/`.internal` se rechazan.
+   - `PUBLIC_ORIGIN`: origen público fijo (`https://addon.example`) si tu proxy no expone el dominio en `Host`/`X-Forwarded-Host`. Los hosts con IP privada o sufijos `.localhost`/`.local`/`.internal` se rechazan como candidatos y, en producción, también como origen configurado; en desarrollo se permite un origen local explícito. Si en producción no queda ningún host público utilizable, el fallback es `localhost` y conviene fijar `PUBLIC_ORIGIN`.
    - `REQUEST_BUDGET_MS`: presupuesto total por petición (1000–120000 ms; defecto 24000).
    - `YGG_BASE_URL`: espejo HTTPS de Yggtorrent (defecto `https://www.yggtorrent.rest`, con respaldo `.my`). `RUTRACKER_RU_REQUIRE_HTTPS` vale `1` por defecto (solo HTTPS estricto); `0` permite probar HTTP únicamente si el puerto 443 no negocia TLS, nunca ante un certificado inválido.
    - `DMHY_BASE_URL` (defecto `https://share.dmhy.org`), `TORRENTSOME_BASE_URL` (defecto `https://torrentsome276.com`, cuyo número de dominio rota) y `BT52_BASE_URL` / `BT52_BASE_URLS` (uno o hasta tres espejos HTTPS separados por comas de 52BT, cuyo subdominio `*.529075.xyz` / `*.529076.xyz` rota; defecto `https://7e1o9rbz.529075.xyz` con respaldo `is290ll2.529075.xyz`): dominios HTTPS de fuentes que cambian de dirección.
@@ -126,7 +132,7 @@ Configúralas en el entorno de la aplicación, nunca en archivos públicos ni en
 
 El manifiesto del addon mantiene seis listas base de Cinemeta —se consultan en `https://cinemeta-catalogs.strem.io`, con `v3-cinemeta.strem.io` como respaldo— y añade los catálogos `movie` y `series` anunciados por `https://catalog.nuvio.tv/manifest.json`. El backend reenvía las solicitudes de esas listas al endpoint correspondiente de Nuvio; las credenciales del cliente no son necesarias. Solo se aceptan metadatos con ID IMDb `tt…`, compatibles con las rutas de streams de Magnetar. Las páginas Cinemeta se cachean 10 minutos por proceso y sus primeras páginas se precalientan al arrancar en producción; si el host primario tarda más de 300 ms, se prueba el respaldo en paralelo. La consulta fría del manifiesto Nuvio solo puede retrasar `/manifest.json` hasta 1,5 s: si excede ese plazo se devuelven enseguida las listas base, mientras la consulta dinámica continúa en segundo plano. Los manifiestos Nuvio anteriores se sirven mientras se renuevan.
 
-Si la consulta Nuvio falla o supera el límite, `/manifest.json` queda marcado `no-store`; Beamup puede ignorar esa cabecera y cachear una respuesta degradada hasta 2 h. Antes de fijar una URL de Beamup, valida el manifiesto con `node scripts/beamup-check.js https://TU-URL`. No se requiere TMDb para los catálogos del addon.
+Si la consulta Nuvio falla o supera el límite, `/manifest.json` queda marcado `no-store` con `X-Accel-Expires: 0`; nginx no lo cacheará por defecto. Antes de fijar una URL de Beamup, valida el manifiesto con `node scripts/beamup-check.js https://TU-URL` para detectar una respuesta incompleta y comprobar el logo y el linter. No se requiere TMDb para los catálogos del addon.
 ## Estructura
 
 ```
@@ -206,7 +212,7 @@ Magnetar no aloja, sube ni distribuye contenido. Es un índice de enlaces de ter
 
 ## Magnetar para Stremio
 
-Magnetar (`app.magnetar.stremio`, manifiesto `0.0.3`) ofrece como modo predeterminado **torrents + enlaces directos HLS de FanPelis**, las listas base de Cinemeta y los catálogos de Nuvio por proxy; el modo combinado conserva además los MP4 abiertos disponibles (Internet Archive, LOC, NASA y Europeana). Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Beamup, abre `https://7e2a912be9c9-magnetar.baby-beamup.club/configure` después de desplegar.
+Magnetar (`app.magnetar.stremio`, manifiesto `0.0.4`) ofrece como modo predeterminado **torrents + enlaces directos HLS de FanPelis**, las listas base de Cinemeta y los catálogos de Nuvio por proxy; el modo combinado conserva además los MP4 abiertos disponibles (Internet Archive, LOC, NASA y Europeana). Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Beamup, abre `https://7e2a912be9c9-magnetar.baby-beamup.club/configure` después de desplegar.
 
 ### Tipos de resultados, sin selector individual de proveedores
 
@@ -361,6 +367,12 @@ Los filtros de idioma y calidad afectan a los torrents; el audio y la calidad de
 
 Los torrents pueden exponer tu dirección IP a otros participantes del enjambre. Si una fuente falla, las demás siguen resolviéndose de forma independiente.
 
+## Novedades de la 0.0.4
+
+- **Versión del manifiesto `0.0.4`** sincronizada entre `addon/config.js`, `package.json` y `package-lock.json`; se expone en `/health` y `/api/status`.
+- **Fuentes anime más selectivas:** no se consultan índices exclusivos de anime cuando los géneros de Cinemeta descartan animación; si la metadata no incluye géneros, se mantiene la búsqueda para no perder releases.
+- **Estáticos más resilientes:** las imágenes, el audio y las páginas estáticas se aíslan del limitador de la API y un fallo del almacén de límites no convierte su descarga en un HTTP 500. Las rutas dinámicas conservan su contrato de error.
+
 ## Novedades de la 0.0.3
 
 - **Versión del manifiesto `0.0.3`** sincronizada entre `addon/config.js`, `package.json` y `package-lock.json`; se expone en `/health` y `/api/status`.
@@ -372,8 +384,8 @@ Los torrents pueden exponer tu dirección IP a otros participantes del enjambre.
 
 - **Versión del manifiesto `0.0.2`** sincronizada en `addon/config.js`, `package.json`, `package-lock.json` y expuesta en vivo en `/health` y `/api/status` (visible en el contador de estado de `/`).
 - **Rate limiting real por cliente en Beamup sin configuración manual:** cuando la petición llega a `*.baby-beamup.club` desde la red privada de Docker Swarm/Dokku y no se ha definido `TRUSTED_PROXY_CIDRS`, `inboundClientAddress` confía automáticamente en el salto interno del proxy y extrae la IP real de `X-Forwarded-For` (evitando que todos los usuarios compartan el mismo cupo de 30 peticiones/minuto del proxy).
-- **Control de caché del borde (`X-Accel-Expires`) y normalización de dominio:** las respuestas JSON propagan `X-Accel-Expires` acorde a `Cache-Control` (`0` en `no-store`/privadas, `s-maxage` en públicas) para proxies nginx/OpenResty, se limpian puertos internos (`:80`, `:5000`) en hosts `*.baby-beamup.club`, y `server-status.js` consulta `/api/status` con marca temporal para no heredar instantáneas de 2 h.
-- **Cero cortes (`CHECKS`) y keep-alive alineado con nginx:** archivo `CHECKS` en la raíz (`/health "ok":true`) para despliegues sin corte en Dokku, `keepAliveTimeout = 65 s` / `headersTimeout = 66 s` para eliminar errores `502 Bad Gateway` por cierre prematuro de sockets, cierre limpio de conexiones ociosas en `SIGTERM`, precalentado en segundo plano del manifiesto de Nuvio con reintento rápido ante fallos transitorios y purga prioritaria de entradas caducadas en la caché de streams.
+- **Control de caché del borde (`X-Accel-Expires`) y normalización de dominio:** las respuestas JSON que pasan por `sendJsonPayload` traducen `Cache-Control` a `X-Accel-Expires` (`0` en `no-store`/privadas, `s-maxage` en públicas); `/health` y `/api/status` lo declaran explícitamente. Las respuestas directas con `res.writeHead` no heredan esa traducción y conservan su `Cache-Control`. Se limpian puertos internos (`:80`, `:5000`) en hosts `*.baby-beamup.club`, y `server-status.js` consulta `/api/status` con marca temporal para no heredar instantáneas cacheadas.
+- **Cero cortes (`CHECKS`) y keep-alive:** archivo `CHECKS` en la raíz (`/health "ok":true`) para despliegues sin corte en Dokku, `keepAliveTimeout = 65 s` / `headersTimeout = 66 s` para que Node no cierre primero una conexión reutilizable por el proxy —el timeout efectivo de Beamup debe comprobarse si aparecen `502`—, cierre limpio de conexiones ociosas en `SIGTERM`, precalentado en segundo plano del manifiesto de Nuvio con reintento rápido ante fallos transitorios y purga prioritaria de entradas caducadas en la caché de streams.
 - **CI y verificación de Beamup reforzados:** `scripts/beamup-check.js` añade modo `--offline` (lint local del manifiesto, `.nvmrc`, `CHECKS` y sincronía de versiones) además de verificar `/health`, `/configure` y el `Content-Type` del logo en vivo; `scripts/beamup-deploy.js` opera con `node:fs` nativo, reintentos ante fallos 5xx de la API de GitHub y limpieza automática de claves `beamup-ci` huérfanas (>24 h).
 
 ## Novedades de la 0.0.1

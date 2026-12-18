@@ -17,7 +17,7 @@ export const TORZNAB_PROVIDERS = Object.freeze({
 });
 
 export const manifest = {
-  id: 'app.magnetar.stremio', version: '0.0.3', name: 'Magnetar',
+  id: 'app.magnetar.stremio', version: '0.0.4', name: 'Magnetar',
   description: 'Catálogos de Cinemeta y Nuvio, FanPelis HLS, torrents en varios idiomas y MP4 de Internet Archive.',
   behaviorHints: { configurable: true, p2p: true },
   // El servidor añade los catálogos descubiertos en Nuvio a estas listas base de Cinemeta.

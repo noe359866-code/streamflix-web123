@@ -202,7 +202,7 @@ export async function handleRequest(req, res) {
     }
 
     // Los estáticos también tienen límite por IP.
-    const decision = await checkInboundRateLimit(req, ['static'], { requestId, method: req.method });
+    const decision = await checkInboundRateLimit(req, ['static'], { requestId, method: req.method, failOpen: true });
     if (decision && !decision.allowed) {
       res.writeHead(429, {
         'Content-Type': 'text/plain; charset=utf-8',
@@ -260,10 +260,11 @@ if (isDirectRun) {
     console.error('uncaughtException', error?.name || 'Error');
   });
   const server = http.createServer(handleRequest);
-  // Detrás de nginx/Dokku (Beamup mantiene upstream keepalive ~60 s), el
-  // keepAliveTimeout por defecto de Node (5 s) cerraría sockets justo cuando
-  // el proxy reutiliza la conexión, provocando 502 Bad Gateway esporádicos.
-  // headersTimeout debe superar siempre a keepAliveTimeout.
+  // Detrás de nginx/Dokku, keepAliveTimeout por defecto de Node (5 s) puede
+  // cerrar sockets antes que el proxy y provocar 502 esporádicos. Se fija por
+  // encima del keepalive_timeout documentado de nginx (60 s); headersTimeout
+  // debe superar siempre a keepAliveTimeout. El timeout efectivo del proxy
+  // instalado debe comprobarse si se investigan errores 502.
   server.keepAliveTimeout = 65_000;
   server.headersTimeout = 66_000;
   server.requestTimeout = 30_000;

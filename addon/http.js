@@ -3,7 +3,7 @@ import { isLiveFetcher, runtimeFetch } from './compat.js';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
 import ipaddr from 'ipaddr.js';
-import { isPublicAddress } from './destinations.js';
+import { isPublicAddress, isPublicHttpUrl } from './destinations.js';
 import { assertCompleteResponse, fetchUpstream } from './request.js';
 import { classifyInboundRoute, getDefaultRateLimiter, resetDefaultRateLimiter } from './rate-limit.js';
 import { getAuditLogger } from './audit.js';
@@ -153,12 +153,30 @@ function firstHeader(value) {
   return typeof value === 'string' ? value.split(',')[0].trim() : '';
 }
 
+// Los archivos de `public/` no son rutas de la API. Especialmente cuando el
+// limitador distribuido está configurado, pasarlos por él duplicaba el consumo
+// y podía convertir un fallo del almacén en un 500 para una imagen o un audio.
+const STATIC_FILE_RE = /\.(?:html|css|js|mjs|png|jpe?g|webp|svg|ico|woff2?|txt|map|mp3|ogg|wav)$/i;
+function isStaticAssetPath(pathname) {
+  const path = String(pathname || '');
+  if (path === '/' || /^\/donation\/?$/.test(path)
+    || /^\/(?:[A-Za-z0-9_-]+\/)?configure\/?$/.test(path)) return true;
+  // Estas rutas terminan en .json o tienen otras extensiones, pero las resuelve
+  // `handleApiRequest`; no deben desviarse al servidor de archivos.
+  if (path.startsWith('/api/') || path === '/health'
+    || /(?:^|\/)manifest\.json$/.test(path)
+    || /(?:^|\/)catalog\//.test(path)
+    || /(?:^|\/)stream\//.test(path)) return false;
+  return STATIC_FILE_RE.test(path);
+}
+
 /**
  * Host público con el que se construyen las URLs absolutas (logo del
  * manifiesto, origen de la petición). Detrás de un proxy que no reescribe
  * `Host` —algunos proxies de Dokku/nginx— el `Host` que llega al proceso es
  * `127.0.0.1:PUERTO`; en ese caso se prefiere `X-Forwarded-Host` aunque no
- * haya `X-Forwarded-Proto`, y nunca se devuelve un host local.
+ * haya `X-Forwarded-Proto`. En producción no se publica una IP privada como
+ * fallback; en desarrollo se conserva el Host local para las pruebas.
  */
 // Un `Host`/`X-Forwarded-Host` llega como nombre DNS, IPv4 (con puerto
 // opcional) o IPv6 entre corchetes. Cualquier otra cosa se descarta entera:
@@ -166,12 +184,16 @@ function firstHeader(value) {
 const PUBLIC_HOST_RE = /^(?:\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*)(?::\d{1,5})?$/;
 
 function configuredPublicOrigin(env = process.env) {
-  const raw = String(env.PUBLIC_ORIGIN || '').trim();
+  const raw = String(env?.PUBLIC_ORIGIN || '').trim();
   if (!raw) return null;
   try {
     const url = new URL(raw);
     if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password
       || (url.pathname && url.pathname !== '/') || url.search || url.hash) return null;
+    // Un origen configurado también puede publicarse en el manifiesto. En
+    // producción no debe convertir una IP privada o un nombre interno en una
+    // URL pública; en desarrollo se permite seguir usando localhost:PUERTO.
+    if (env?.NODE_ENV === 'production' && !isPublicHttpUrl(raw)) return null;
     return url;
   } catch { return null; }
 }
@@ -182,8 +204,8 @@ function validPublicHost(value) {
   return !port || (Number(port) >= 1 && Number(port) <= 65535);
 }
 
-function publicHost(req) {
-  const configured = configuredPublicOrigin();
+function publicHost(req, env = process.env) {
+  const configured = configuredPublicOrigin(env);
   if (configured) return configured.host;
   // Orden: primero lo que el proxy declara (`X-Forwarded-Host`), luego `Host`.
   // En un proxy que no reescribe `Host` (algunos despliegues de Dokku/nginx)
@@ -193,7 +215,10 @@ function publicHost(req) {
     .map(value => String(value || '').split(',')[0].trim())
     .filter(validPublicHost);
   const publicName = value => {
-    const hostname = value.replace(/^\[/, '').replace(/\](?::\d+)?$/, '').replace(/:\d+$/, '').toLowerCase();
+    let hostname;
+    try {
+      hostname = new URL(`http://${value}`).hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    } catch { return false; }
     if (!hostname || hostname === 'localhost' || hostname.endsWith('.localhost') || hostname.endsWith('.local') || hostname.endsWith('.internal')) return false;
     // Una IP privada/loopback tiene puntos y sin esta comprobación ganaba al dominio de `Host`.
     if (isIP(hostname)) return isPublicAddress(hostname);
@@ -222,26 +247,31 @@ function publicHost(req) {
   // añadir el sufijo a nombres cortos arbitrarios de otros alojamientos.
   const beamup = publicCandidates.find(value => /^[a-f0-9]{12}-[a-z0-9]+(?:-[a-z0-9]+)*(?::\d{1,5})?$/i.test(value));
   if (beamup) return `${beamup.replace(/:\d+$/, '').toLowerCase()}.baby-beamup.club`;
-  return publicCandidates[0] || candidates[0] || 'localhost';
+  // En desarrollo se conserva el Host local para las pruebas HTTP y el
+  // configurador. En producción no debe publicarse una IP privada/loopback ni
+  // un nombre corto de contenedor como origen absoluto: localhost señala que
+  // falta PUBLIC_ORIGIN o un host público en las cabeceras del proxy.
+  if (env?.NODE_ENV !== 'production') return publicCandidates[0] || candidates[0] || 'localhost';
+  return 'localhost';
 }
 
 export const BEAMUP_SWARM_CIDRS = '127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7';
 
 export function isBeamupRequest(req, env = process.env) {
   if (String(env?.BEAMUP || '').trim() === '1') return true;
-  const host = publicHost(req).replace(/:\d+$/, '').toLowerCase();
+  const host = publicHost(req, env).replace(/:\d+$/, '').toLowerCase();
   return host === 'baby-beamup.club' || host.endsWith('.baby-beamup.club');
 }
 
-export function resolveRequestUrl(req) {
-  const configured = configuredPublicOrigin();
+export function resolveRequestUrl(req, env = process.env) {
+  const configured = configuredPublicOrigin(env);
   const forwardedProtocol = firstHeader(req.headers?.['x-forwarded-proto']).toLowerCase();
   // All production hosts for this addon are served publicly over HTTPS. Some
   // Dokku/Beamup proxy paths omit X-Forwarded-Proto, which would otherwise
   // publish an http:// logo URL in the Stremio manifest.
   const protocol = configured?.protocol
-    || (process.env.NODE_ENV === 'production' || forwardedProtocol === 'https' ? 'https:' : 'http:');
-  const rawHost = publicHost(req);
+    || (env?.NODE_ENV === 'production' || forwardedProtocol === 'https' ? 'https:' : 'http:');
+  const rawHost = publicHost(req, env);
   try {
     return new URL(req.url || '/', `${protocol}//${rawHost}`);
   } catch {
@@ -356,7 +386,7 @@ function deniedHeaders(decision, requestId) {
  * si la petición está exenta. Un fallo del almacén distribuido cae al
  * almacén local de la instancia (fail-open acotado) y queda auditado.
  */
-export async function checkInboundRateLimit(req, categories, { limiter, audit, requestId, method } = {}) {
+export async function checkInboundRateLimit(req, categories, { limiter, audit, requestId, method, failOpen = false } = {}) {
   const ip = inboundClientAddress(req);
   if (!ip || !req.socket) return null;
   const activeLimiter = limiter || getDefaultRateLimiter(process.env, {
@@ -365,7 +395,23 @@ export async function checkInboundRateLimit(req, categories, { limiter, audit, r
       rateLimitMode: 'distributed'
     })
   });
-  const decision = await activeLimiter.consume(ip, categories);
+  let decision;
+  try {
+    decision = await activeLimiter.consume(ip, categories);
+  } catch (error) {
+    if (!failOpen) throw error;
+    // Los estáticos son recursos independientes de las APIs: si su limitador
+    // falla, se audita y se sirven sin convertir una imagen en un 500. Las
+    // rutas dinámicas conservan su contrato de error estructurado.
+    (audit || getAuditLogger())('rate_limit.store_error', {
+      requestId,
+      errorName: error?.name || 'Error',
+      category: Array.isArray(categories) ? categories.join(',') : categories,
+      rateLimitMode: activeLimiter.mode,
+      method: method || req.method || undefined
+    });
+    return null;
+  }
   if (decision?.allowed || decision?.exempt) return decision;
   (audit || getAuditLogger())('rate_limit.denied', {
     requestId,
@@ -408,6 +454,10 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       client.signal.removeEventListener('abort', onClientAbort);
     }
   }
+  const url = resolveRequestUrl(req);
+  // Devolver false permite que `server.js` sirva el archivo por su propio camino,
+  // sin inicializar ni consumir el limitador de la API.
+  if (isStaticAssetPath(url.pathname)) return false;
   const audit = options.audit || getAuditLogger();
   const limiter = options.rateLimiter || getDefaultRateLimiter(process.env, {
     onStoreError: error => audit('rate_limit.store_error', {
@@ -417,7 +467,6 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
     })
   });
   res.setHeader?.('X-Request-Id', requestId);
-  const url = resolveRequestUrl(req);
   const method = req.method || 'GET';
   try {
   // Métricas para la monitorización externa: sin token configurado la ruta

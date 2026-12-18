@@ -3,10 +3,11 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { handleApiRequest, resolveRequestUrl } from '../addon/http.js';
+import { checkInboundRateLimit, handleApiRequest, resolveRequestUrl } from '../addon/http.js';
 import { setRuntimeFetch } from '../addon/compat.js';
 import { handleRequest } from '../server.js';
 import { FANPELIS_ORIGIN } from '../addon/fanpelis.js';
+import { createAuditLogger } from '../addon/audit.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -37,6 +38,83 @@ test('el configurador protege los enlaces de instalación y no carga scripts ext
   const addon = await readFile(path.join(PUBLIC_DIR, 'addon.html'), 'utf8');
   assert.doesNotMatch(addon, /<script[^>]+src="(?:https?:)?\/\//i);
   assert.match(addon, /<meta name="referrer" content="no-referrer">/);
+});
+
+test('los estáticos no consumen el limitador de API y un fallo del almacén no produce 500', async () => {
+  let limiterCalls = 0;
+  const limiter = {
+    mode: 'memory',
+    consume: async () => {
+      limiterCalls++;
+      throw new Error('rate-limit store unavailable');
+    }
+  };
+  const request = url => ({
+    method: 'GET', url, headers: { host: 'app.example' },
+    socket: { remoteAddress: '8.8.8.8' }
+  });
+  const staticRes = createMockRes();
+  const staticHandled = await handleApiRequest(
+    request('/images/magnetar-icon.png'), staticRes,
+    async () => { throw new Error('no upstream should be called'); },
+    { rateLimiter: limiter, audit: () => {} }
+  );
+  assert.equal(staticHandled, false);
+  assert.equal(limiterCalls, 0);
+  assert.equal(staticRes.body, undefined);
+  const donationHandled = await handleApiRequest(
+    request('/donation'), createMockRes(),
+    async () => { throw new Error('no upstream should be called'); },
+    { rateLimiter: limiter, audit: () => {} }
+  );
+  assert.equal(donationHandled, false);
+  assert.equal(limiterCalls, 0);
+
+  const staticDecision = await checkInboundRateLimit(
+    request('/images/magnetar-icon.png'), ['static'],
+    { limiter, audit: () => {}, requestId: 'static-test', method: 'GET', failOpen: true }
+  );
+  assert.equal(staticDecision, null);
+  assert.equal(limiterCalls, 1);
+
+  // La opción fail-open no cambia el contrato de las rutas dinámicas.
+  await assert.rejects(checkInboundRateLimit(
+    request('/api/status'), ['default'],
+    { limiter, audit: () => {}, requestId: 'api-test', method: 'GET' }
+  ), /rate-limit store unavailable/);
+  assert.equal(limiterCalls, 2);
+});
+
+test('el fallo del limitador de estáticos audita sin filtrar IP, URL ni detalles internos', async () => {
+  const lines = [];
+  const audit = createAuditLogger({ sink: { log: line => lines.push(line) } });
+  const limiter = {
+    mode: 'memory',
+    consume: async () => { throw new Error('https://internal-redis.local:6379'); }
+  };
+  const req = {
+    method: 'GET', url: '/images/magnetar-icon.png', headers: { host: 'app.example' },
+    socket: { remoteAddress: '203.0.113.10' }
+  };
+  const decision = await checkInboundRateLimit(req, ['static'], {
+    limiter, audit, requestId: 'static-audit', method: 'GET', failOpen: true
+  });
+  assert.equal(decision, null);
+  assert.equal(lines.length, 1);
+  const record = JSON.parse(lines[0]);
+  assert.equal(record.event, 'rate_limit.store_error');
+  assert.equal(record.requestId, 'static-audit');
+  assert.equal(record.category, 'static');
+  assert.equal(record.rateLimitMode, 'memory');
+  assert.equal(record.method, 'GET');
+  assert.equal(record.errorName, 'Error');
+  assert.doesNotMatch(lines[0], /internal-redis|203\.0\.113\.10|https?:\/\//);
+
+  await assert.rejects(checkInboundRateLimit(
+    { ...req, url: '/api/status' }, ['default'],
+    { limiter, audit, requestId: 'api-audit', method: 'GET' }
+  ), /internal-redis/);
+  assert.equal(lines.length, 1);
 });
 
 test('Beamup atiende health, manifest, catalog, stream y proxy Cinemeta sin red real', async t => {
@@ -447,6 +525,45 @@ test('el manifiesto de Beamup usa un dominio público aunque el proxy entregue e
   }
 });
 
+test('no publica IPs privadas ni nombres internos como logo en producción', async t => {
+  const previousNodeEnv = process.env.NODE_ENV;
+  const { clearNuvioCatalogCache } = await import('../addon/nuvio-catalogs.js');
+  process.env.NODE_ENV = 'production';
+  clearNuvioCatalogCache();
+  t.after(() => {
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+    clearNuvioCatalogCache();
+  });
+
+  for (const host of ['127.0.0.1:8123', '10.0.0.2:5000', '[::1]:8123', 'internal-container']) {
+    const res = createMockRes();
+    await handleApiRequest(
+      { method: 'GET', url: '/manifest.json', headers: { host, 'x-forwarded-proto': 'https' } },
+      res,
+      async () => Response.json({ catalogs: [] })
+    );
+    assert.equal(res.status, 200, host);
+    const logo = new URL(res.json().logo);
+    assert.equal(logo.hostname, 'localhost', host);
+    assert.doesNotMatch(res.json().logo, /127\.0\.0\.1|10\.0\.0\.2|::1|internal-container/, host);
+  }
+});
+
+test('PUBLIC_ORIGIN no puede publicar hosts privados en producción', () => {
+  const req = { url: '/manifest.json', headers: { host: '10.0.0.2:5000' } };
+  for (const origin of ['http://10.0.0.2:5000', 'http://127.0.0.1:8123', 'http://[::1]:8123', 'http://internal-container']) {
+    const url = resolveRequestUrl(req, { NODE_ENV: 'production', PUBLIC_ORIGIN: origin });
+    assert.equal(url.hostname, 'localhost', origin);
+    assert.equal(url.protocol, 'https:', origin);
+  }
+  assert.equal(resolveRequestUrl(req, { NODE_ENV: 'production', PUBLIC_ORIGIN: 'https://addon.example' }).origin,
+    'https://addon.example');
+  // El origen local explícito sigue disponible para el desarrollo.
+  assert.equal(resolveRequestUrl(req, { NODE_ENV: 'development', PUBLIC_ORIGIN: 'http://127.0.0.1:8123' }).origin,
+    'http://127.0.0.1:8123');
+});
+
 test('Beamup sirve el tiempo en línea del proceso Node sin depender del proveedor', async () => {
   const res = createMockRes();
   await handleRequest({ method: 'GET', url: '/api/status', headers: { host: 'magnetar.baby-beamup.club' } }, res);
@@ -455,7 +572,7 @@ test('Beamup sirve el tiempo en línea del proceso Node sin depender del proveed
   assert.equal(res.headers['x-accel-expires'], '0');
   const status = res.json();
   assert.equal(status.ok, true);
-  assert.equal(status.version, '0.0.3');
+  assert.equal(status.version, '0.0.4');
   assert.ok(status.startedAtMs > 0 && status.startedAtMs <= status.nowMs);
   assert.equal(status.uptimeSeconds, Math.floor((status.nowMs - status.startedAtMs) / 1000));
 
@@ -464,7 +581,7 @@ test('Beamup sirve el tiempo en línea del proceso Node sin depender del proveed
   assert.equal(healthRes.status, 200);
   assert.equal(healthRes.headers['cache-control'], 'no-store');
   assert.equal(healthRes.headers['x-accel-expires'], '0');
-  assert.equal(healthRes.json().version, '0.0.3');
+  assert.equal(healthRes.json().version, '0.0.4');
 });
 
 test('Beamup extrae la IP real tras el proxy de Swarm sin configuración manual y bloquea suplantaciones externas', async () => {

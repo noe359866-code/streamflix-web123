@@ -1,7 +1,7 @@
 # Desplegar en Beamup desde GitHub Actions
 
-Esta es la guía corta. El detalle técnico (buildpack de Dokku, caché de 2 h del
-proxy, límites) está en [deploy.md](deploy.md).
+Esta es la guía corta. El detalle técnico (buildpack de Dokku, caché con
+fallback de 2 h del proxy y límites) está en [deploy.md](deploy.md).
 
 ## Qué hace el workflow
 
@@ -76,8 +76,9 @@ El primer run crea la app y tarda unos minutos (buildpack + linter de Beamup).
 
 - **A mano** (`workflow_dispatch`), con un campo opcional para forzar la URL.
 - **En cada push a `main`**, excepto si sólo cambian `**.md`, `docs/`, `test/`,
-  `public/audio/` o `.github/`. El nginx de Beamup cachea 2 h, así que
-  desplegar por un cambio de documentación no aporta nada y sólo reinicia la app.
+  `public/audio/` o `.github/`. Desplegar por un cambio de documentación no
+  aporta nada al addon y sólo reinicia la app; el caché del borde depende de
+  las cabeceras de cada respuesta.
 
 ## Variables opcionales
 
@@ -106,7 +107,7 @@ Dokku y no en GitHub. Los catálogos de Nuvio no requieren credenciales.
 | `La clave SSH ya existe` | Una ejecución anterior se canceló antes de revocar. Bórrala en Settings → SSH and GPG keys (se llama `beamup-ci …`) y relanza. |
 | `dokku@a.baby-beamup.club: Permission denied (publickey)` | La clave existe en GitHub pero **Beamup no la ha sincronizado**. Es lo que arregla el paso *Autorizar la clave en Beamup*: si falla, Beamup no pudo ejecutar `sync-github-keys` (host inaccesible o `BEAMUP_GITHUB_USER` mal). Reproducible en local con `beamup config` o `node scripts/beamup-sync-keys.js`. |
 | `sync-github-keys` falla o da timeout | Comprueba `https://github.com/<usuario>.keys` (debe devolver al menos una clave) y que el host de Beamup responde. El workflow reintenta 3 veces. |
-| El preflight informa que `/manifest.json` llega con `no-store` | El manifiesto se generó, pero falló la descarga o validación del manifiesto de Nuvio (`https://catalog.nuvio.tv/manifest.json`). Comprueba que Nuvio responda y publique catálogos `movie`/`series`; el nginx de Beamup cachea `200/302` hasta 2 h ignorando `Cache-Control` (vale tanto para un manifiesto degradado como para los streams con URL debrid firmada de un mismo token: cada enlace debrid caduca según el proveedor). |
+| El preflight informa que `/manifest.json` llega con `no-store` | El manifiesto se generó, pero falló la descarga o validación del manifiesto de Nuvio (`https://catalog.nuvio.tv/manifest.json`), o la respuesta tiene otra cabecera que desactiva el caché. Comprueba que Nuvio responda y publique catálogos `movie`/`series`. Con `no-store` y `X-Accel-Expires: 0`, nginx no debe cachear la respuesta por defecto; las URLs debrid firmadas también llevan esa protección y caducan según el proveedor. |
 | Falla `Ejecutar pruebas y smoke HTTP antes de desplegar` | Es intencionado: el push a `main` corre un job independiente de `test.yml`. Antes de crear la clave SSH o empujar a Beamup se exigen `npm test` y `node scripts/http-smoke.js` en verde; corrige el fallo y vuelve a empujar o lanza **Run workflow** sobre el commit ya corregido. |
 | `addon is not a valid Stremio addon` | El addon arrancó mal en Beamup: `beamup logs` o el log del run. El linter es el mismo que `node scripts/beamup-check.js`. |
 | `app name is invalid` | El nombre (`hash-proyecto`) debe ser sólo minúsculas, dígitos y guiones. Revisa `BEAMUP_PROJECT` y `beamup.json`. |
@@ -138,8 +139,9 @@ específico de Beamup (12 dígitos hexadecimales y proyecto), reconstruye
 `<hash>-<proyecto>.baby-beamup.club`. No añade ese sufijo a contenedores arbitrarios.
 
 Después de desplegar, comprueba el campo `logo` en **el mismo enlace** que
-rechazaba el directorio. Beamup puede conservar el manifiesto anterior en su
-caché de borde durante 2 h; fusionar el código no actualiza por sí solo una
+rechazaba el directorio. Beamup puede conservar el manifiesto anterior según el
+TTL de su caché de borde (2 h como fallback de la plantilla, si las cabeceras
+no imponen otro valor); fusionar el código no actualiza por sí solo una
 respuesta cacheada. La comprobación `beamup-check.js` rechaza ahora también
 URLs HTTPS que sólo contienen un nombre corto, algo que el linter de Stremio
 incluido como dependencia no verifica.

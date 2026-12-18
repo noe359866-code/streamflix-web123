@@ -36,13 +36,18 @@ Notas:
   cuando alguna fuente falla (`stats.degraded`) o ninguna responde (`503/504`).
   `/api/torrent-search/titles` solo consulta los catálogos de búsqueda de
   Cinemeta a partir de 2 caracteres (`s-maxage=300`).
-- En **Beamup** el nginx cachea `200/302` durante 2 h
-  **ignorando `Cache-Control`**, así que el tráfico repetido casi no llega al
-  proceso; a cambio, un rechazo `429` no se cachea (no es 200) y cada
+- En la plantilla de **Beamup**, nginx declara `200/302` durante 2 h como
+  valor por defecto, pero respeta `Cache-Control`, `X-Accel-Expires`,
+  `Set-Cookie` y `Vary: *` (la configuración efectiva no está verificada aquí).
+  Las respuestas cacheables pueden evitar tráfico repetido al proceso; las
+  respuestas de la app con `no-store` llevan `X-Accel-Expires: 0` y no se
+  guardan por defecto. Un rechazo `429` no entra en la regla `200/302` y cada
   despliegue reinicia los contadores en memoria.
-- En Beamup todos los clientes llegan con la IP del proxy si no configuras
-  `TRUSTED_PROXY_CIDRS`: en la práctica el límite pasa a ser global del
-  proceso. Ver [deploy.md](deploy.md).
+- En Beamup, si el socket es privado y llega una cadena `X-Forwarded-For`
+  válida, la detección automática usa la IP real sin configurar CIDRs. Si falta
+  esa cadena, el límite usa la IP del proxy y puede ser global del proceso;
+  `TRUSTED_PROXY_CIDRS` permite ajustar la confianza para otros proxies. Ver
+  [deploy.md](deploy.md).
 - `/health` está exento a propósito: es lo que sondea la monitorización
   externa y no consulta ninguna fuente. Si un atacante lo inunda, es una
   respuesta JSON estática barata; la primera línea ahí es el límite del
@@ -216,7 +221,7 @@ así que no se configura en el servidor (a diferencia de `TORZNAB_URL`).
 | `AUDIT_IP_SALT` | Sal del hash de IPs en auditoría |
 | `AUDIT_LOG=off` | Silencia los eventos de auditoría |
 | `REQUEST_BUDGET_MS` | Tope de tiempo por petición (1000–120000, defecto 24000). Al agotarse responde 504 (o 503 en fallos de fuente) en vez de que la plataforma corte |
-| `PUBLIC_ORIGIN` | Origen público fijo (`https://addon.example`) cuando el proxy no expone el dominio en `Host`/`X-Forwarded-Host`; se rechazan IPs privadas y `.localhost`/`.local`/`.internal` |
+| `PUBLIC_ORIGIN` | Origen público fijo (`https://addon.example`) cuando el proxy no expone el dominio en `Host`/`X-Forwarded-Host`; en producción se rechazan IPs privadas y `.localhost`/`.local`/`.internal`, y en desarrollo se permite un origen local explícito |
 | `CLIENT_IP_HEADER` | Cabecera con la IP real que escribe la plataforma. Sin ella solo cuenta el socket y `X-Forwarded-For` de `TRUSTED_PROXY_CIDRS` |
 | `BEAMUP_GH_TOKEN` | **Sólo CI**: secreto del repositorio que usa `.github/workflows/beamup-deploy.yml` para registrar y revocar la clave SSH efímera del despliegue. Nunca se pasa al proceso de la app |
 

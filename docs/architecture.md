@@ -79,7 +79,8 @@ evitar dependencias circulares.
 `server.js` sirve `public/`, ejecuta `addon/http.js` y aplica cabeceras de
 seguridad (CSP sin scripts inline, `X-Frame-Options` fuera del modo vista
 previa). Beamup
-construye con el buildpack de Node y pone un nginx con caché de 2 h delante:
+construye con el buildpack de Node y pone un nginx con caché cuyo fallback de
+la plantilla es de 2 h, sujeto a las cabeceras de cada respuesta:
 [deploy.md](deploy.md) y, para el despliegue automático desde GitHub,
 [beamup-actions.md](beamup-actions.md).
 

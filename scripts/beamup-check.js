@@ -9,11 +9,13 @@
  *
  *   1. Contrato local de buildpack/runtime: raíz sin `Dockerfile`, `.nvmrc`,
  *      `package.json` sincronizado con `package-lock.json` y `addon/config.js`,
- *      `Procfile`, `CHECKS`, `app.json`, `server.js` (`0.0.0.0:$PORT` +
- *      keep-alive detrás de nginx) y lint offline del manifiesto base.
+ *      `Procfile` (ejecutado por Herokuish como `/start web`), `CHECKS`,
+ *      `app.json`, `server.js` (`0.0.0.0:$PORT` + keep-alive detrás de nginx)
+ *      y lint offline del manifiesto base.
  *   2. Con URL (salvo `--offline`): `/health` sin caché, manifiesto en vivo,
- *      coherencia de versión frente a la caché de 2 h de nginx en Beamup,
- *      logo absoluto HTTPS con respuesta `image/png`, `/configure` y linter.
+ *      coherencia de versión frente a una posible respuesta cacheada por el
+ *      borde, logo absoluto HTTPS con respuesta `image/png`, `/configure` y
+ *      linter.
  *
  * Uso:
  *   node scripts/beamup-check.js
@@ -27,6 +29,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { manifest as localBaseManifest } from '../addon/config.js';
+import { beamupEdgeCachePolicy } from './beamup-cache-policy.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = file => readFile(path.join(ROOT, file), 'utf8');
@@ -48,7 +51,7 @@ if (await exists('Dockerfile')) {
 const pkg = JSON.parse(await read('package.json'));
 if (pkg.scripts?.start === 'node server.js') ok('package.json declara scripts.start');
 else fail('package.json.scripts.start debe ser "node server.js"');
-if (pkg.engines?.node) ok(`engines.node = ${pkg.engines.node} (Beamup elige la versión de Node con esto y .nvmrc)`);
+if (pkg.engines?.node) ok(`engines.node = ${pkg.engines.node} (lo lee el buildpack de Node; .nvmrc fija el runner local/CI)`);
 else fail('package.json no declara engines.node');
 if (!pkg.devDependencies?.['stremio-addon-linter']) warn('stremio-addon-linter no está en devDependencies: el linter local no se ejecutará');
 
@@ -57,7 +60,7 @@ if (await exists('.nvmrc')) {
   if (/^\d+(?:\.\d+){0,2}$/.test(nvmrc) && Number(nvmrc.split('.')[0]) >= 18) ok(`.nvmrc fija Node ${nvmrc}`);
   else fail(`.nvmrc inválido: "${nvmrc}"`);
 } else {
-  warn('falta .nvmrc: Beamup usará sólo package.json.engines.node');
+  warn('falta .nvmrc: el runner local/CI usará package.json.engines.node; el buildpack también lo lee');
 }
 
 if (await exists('package-lock.json')) {
@@ -70,7 +73,7 @@ if (await exists('package-lock.json')) {
 }
 
 const procfile = (await read('Procfile')).trim();
-if (procfile === 'web: node server.js') ok('Procfile con el proceso web');
+if (procfile === 'web: node server.js') ok('Procfile web: node server.js (Herokuish /start web lo ejecuta)');
 else fail(`Procfile inesperado: "${procfile}"`);
 
 if (await exists('CHECKS')) {
@@ -88,9 +91,9 @@ else fail('server.js no lee PORT');
 if (/process\.env\.HOST \|\| '0\.0\.0\.0'/.test(server)) ok('server.js escucha en 0.0.0.0 por defecto');
 else fail('server.js debe escuchar en 0.0.0.0 (HOST)');
 if (/server\.keepAliveTimeout\s*=\s*65_000/.test(server) && /server\.headersTimeout\s*=\s*66_000/.test(server)) {
-  ok('server.js ajusta keepAliveTimeout/headersTimeout para evitar 502 detrás de nginx');
+  ok('server.js fija keepAliveTimeout/headersTimeout en 65/66 s; el keepalive_timeout efectivo del proxy no está verificado');
 } else {
-  warn('server.js no fija keepAliveTimeout >= 65 s por encima del keepalive de nginx');
+  warn('server.js no fija keepAliveTimeout/headersTimeout en 65/66 s; revisa el keep-alive detrás de nginx');
 }
 
 const beamupFile = JSON.parse(await read('beamup.json'));
@@ -110,9 +113,11 @@ if (lintManifest) {
   else fail(`stremio-addon-linter (offline) rechaza el manifiesto local: ${errors.map(e => e.message).join('; ')}`);
 }
 
-// nginx de Beamup cachea 200/302 durante 2 h sin mirar `Cache-Control`.
-// El endpoint manifiesto usa `no-store` si falla Nuvio al cargar el listado
-// de catálogos; esa respuesta degradada quedaría congelada en el borde.
+// La plantilla de Beamup declara `proxy_cache_valid 200 302 2h`, pero no
+// incluye `proxy_ignore_headers`: Cache-Control y X-Accel-Expires tienen
+// prioridad. No se verifica aquí el nginx efectivo de la instancia. El endpoint
+// manifiesto usa `no-store` si falla Nuvio al cargar el listado de catálogos;
+// esa respuesta degradada no debe quedar congelada en el borde.
 /** Hash del espacio de nombres que usa Beamup: sha256(usuario + "\n")[:12]. */
 const beamupHash = user => createHash('sha256').update(`${String(user).toLowerCase()}\n`).digest('hex').slice(0, 12);
 
@@ -168,12 +173,12 @@ if (offlineOnly) {
       if (manifest?.id && manifest?.version) ok(`manifiesto en vivo: ${manifest.id} ${manifest.version}`);
       else fail('la respuesta no parece un manifiesto de Stremio');
       if (liveHealthVersion && manifest?.version && manifest.version !== liveHealthVersion) {
-        warn(`/manifest.json devuelve ${manifest.version} mientras /health ya corre ${liveHealthVersion} (caché de borde de Beamup aún vigente)`);
+        warn(`/manifest.json devuelve ${manifest.version} mientras /health ya corre ${liveHealthVersion} (posible respuesta cacheada por el borde)`);
       }
-      const cacheable = !/no-store/.test(cacheControl);
-      if (cacheable) ok(`el manifiesto se puede cachear en Beamup ("${cacheControl || 'sin cabecera'}")`);
-      else if (localOrigin) warn(`en local el manifiesto llega con "${cacheControl}" (Nuvio no respondió o devolvió un formato inválido); en producción debe ser cacheable`);
-      else fail(`el manifiesto llega con "${cacheControl}": falló la consulta al manifiesto de Nuvio (error HTTP/red o respuesta inválida); Beamup lo cachearía 2 h igualmente. Comprueba https://catalog.nuvio.tv/manifest.json antes de fijar la URL`);
+      const cachePolicy = beamupEdgeCachePolicy(res.headers, res.status);
+      if (cachePolicy.cacheable) ok(`según la plantilla, el manifiesto puede cachearse en Beamup (${cachePolicy.reason}; TTL ${cachePolicy.ttlSeconds} s; Cache-Control: ${cacheControl || 'sin cabecera'})`);
+      else if (localOrigin) warn(`en local el manifiesto llega sin caché (${cachePolicy.reason}; Cache-Control: ${cacheControl || 'sin cabecera'}); Nuvio no respondió o devolvió un formato inválido, o la respuesta tiene otra política no cacheable`);
+      else fail(`el manifiesto no se cacheará en Beamup por defecto (${cachePolicy.reason}): falló la consulta al manifiesto de Nuvio (error HTTP/red o respuesta inválida) o la respuesta incluye una cabecera que desactiva el caché. Comprueba https://catalog.nuvio.tv/manifest.json antes de fijar la URL`);
       const logo = String(manifest?.logo || '');
       let publicLogo = false;
       try {

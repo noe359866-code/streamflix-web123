@@ -1,4 +1,4 @@
-import { checkCancellation, isAnimationMeta, objectRows } from '../provider-support.js';
+import { checkCancellation, isKnownNonAnimationMeta, objectRows } from '../provider-support.js';
 import {
   ADULT_RELEASE_TITLE, PUBLIC_TRACKERS, consistentHash, magnetUri, matches,
   parseSize, safeBytes, safeSeeders, sanitizeTrackers
@@ -92,7 +92,7 @@ export function parseBangumiMoeResults(data, { type = 'movie', meta = null, seas
 }
 
 export async function queryBangumiMoe(fetcher, type, meta, season, episode, query, env = process.env) {
-  if (!isAnimationMeta(meta)) return [];
+  if (!meta || isKnownNonAnimationMeta(meta)) return [];
   const search = String(query || meta?.name || '').replace(/\bS\d{1,2}E\d{1,3}\b/gi, '').replace(/\s+/g, ' ').trim().slice(0, 120);
   if (!search) return [];
   const [base] = bangumiMoeBases(env);
