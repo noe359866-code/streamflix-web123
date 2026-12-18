@@ -1,3 +1,4 @@
+import { parseTorrent, MAX_TORRENT_BYTES } from '../torrent-file.js';
 import { feedItems } from '../feed.js';
 import { requireRss } from '../provider-support.js';
 import { assertCompleteResponse, fetchUpstream } from '../request.js';
@@ -18,7 +19,7 @@ function torznabLanguageTags(values) {
   return mergeLanguageTags(tags.join(' '));
 }
 
-export function parseTorznabItems(xml, sourceName = 'Torznab') {
+export function parseTorznabItems(xml, sourceName = 'Torznab', queueDownload) {
   requireRss(xml);
   const items = [];
   for (const block of feedItems(xml)) {
@@ -39,9 +40,9 @@ export function parseTorznabItems(xml, sourceName = 'Torznab') {
     const seeders = rawSeeders === '' || rawSeeders === undefined ? undefined : safeSeeders(rawSeeders);
     const size = safeBytes(xmlText(block, 'size') || values('size')[0]);
     const name = xmlText(block, 'title');
-    if (!name || !hash) continue;
+    if (!name) continue;
     const languages = torznabLanguageTags([...values('language'), ...values('audiolangs')]);
-    items.push({
+    const item = {
       source: sourceName,
       name,
       hash,
@@ -49,7 +50,9 @@ export function parseTorznabItems(xml, sourceName = 'Torznab') {
       ...(size > 0 ? { size } : {}),
       ...(seeders !== undefined ? { seeders } : {}),
       ...(languages ? { languages } : {})
-    });
+    };
+    if (hash) items.push(item);
+    else if (!declaredHashes.length && !magnets.length) queueDownload?.(item, candidates);
     if (items.length >= 100) break;
   }
   return items;
@@ -91,5 +94,32 @@ export async function fetchTorznab(fetcher, type, imdb, meta, season, episode, e
   assertCompleteResponse(response, 'Torznab');
   const xml = await response.text();
   if (typeof xml !== 'string' || xml.length > 2_000_000) throw new SyntaxError('Respuesta RSS inválida');
-  return parseTorznabItems(xml, settings.label);
+  // Solo el endpoint de descarga del mismo índice Prowlarr configurado.
+  // Nunca consultar una URL arbitraria del RSS ni seguir sus redirecciones.
+  const downloads = new Map();
+  const path = endpoint.pathname.replace(/\/api\/?$/, '/download');
+  const canDownload = ['damagnet', 'magnetdownload', 'megapeer', 'newstudio'].includes(provider)
+    && /\/\d+\/download$/.test(path) && path !== endpoint.pathname;
+  const items = parseTorznabItems(xml, settings.label, (item, candidates) => {
+    if (!canDownload || downloads.size >= 3) return;
+    for (const raw of candidates) {
+      const url = validTorznabUrl(raw);
+      if (url?.origin !== endpoint.origin || url.pathname !== path || !url.searchParams.has('link')) continue;
+      downloads.set(url.href, item);
+      break;
+    }
+  });
+  const results = await Promise.allSettled([...downloads].map(async ([url, item]) => {
+    const file = await fetchUpstream(fetcher, url, {
+      allowPrivate: true, redirect: 'error', maxBytes: MAX_TORRENT_BYTES,
+      signal: AbortSignal.timeout(Math.max(1, budgetMs(3500)))
+    });
+    assertCompleteResponse(file, 'Torznab torrent');
+    const torrent = parseTorrent(await file.arrayBuffer());
+    return { ...item, hash: torrent.infoHash, size: torrent.size };
+  }));
+  for (const result of results) {
+    if (result.status === 'fulfilled' && items.length < 100) items.push(result.value);
+  }
+  return items;
 }

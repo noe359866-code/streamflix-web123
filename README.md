@@ -447,3 +447,23 @@ Cuando un usuario solicita streams en el addon, el primer resultado (`Magnetar`)
 ### Música de fondo
 
 Todas las páginas incluyen música de fondo con un control para pausar o silenciar. Reproduce `public/audio/toska.mp3` si existe («Toska» de Molchat Doma, aportada por quien despliega) y, mientras no, una demo instrumental generada. Consulta [la guía de música de fondo](docs/background-music.md) para añadir tu archivo y los detalles de derechos de autor.
+
+### Cinco indexadores opcionales mediante Prowlarr
+
+Añade cada indexador en Prowlarr y copia su URL Torznab individual (no la portada ni el índice agregado) a la variable correspondiente del servidor. Configura la clave de Prowlarr en cada variable de clave y reinicia Magnetar.
+
+| Indexador | URL | Clave |
+|---|---|---|
+| DaMagNet | `DAMAGNET_URL` | `DAMAGNET_API_KEY` |
+| MagnetDownload | `MAGNETDOWNLOAD_URL` | `MAGNETDOWNLOAD_API_KEY` |
+| MegaPeer | `MEGAPEER_URL` | `MEGAPEER_API_KEY` |
+| NewStudio (series) | `NEWSTUDIO_URL` | `NEWSTUDIO_API_KEY` |
+| Magnetissimo (requiere instancia propia) | `MAGNETISSIMO_URL` | `MAGNETISSIMO_API_KEY` |
+
+Sin URL quedan inactivos. Se aceptan infohash y magnets válidos. Salvo Magnetissimo, también se intentan hasta tres descargas .torrent por consulta desde el mismo índice Prowlarr (`/N/api` → `/N/download?link=…`), sin seguir redirecciones. NewStudio solo se consulta para series. Evita incluir los mismos índices en una consulta agregada paralela.
+
+### Kickass.to y Bitmagnet
+
+Kickass usa el clon `.to` como respaldo automático si la búsqueda principal queda vacía o fallan los dos primeros espejos. No requiere configuración. `kickass.ws` ya forma parte de los espejos originales.
+
+Para añadir un índice DHT propio, configura `BITMAGNET_URL` con el endpoint Torznab de tu instancia de Bitmagnet y, si requiere clave, `BITMAGNET_API_KEY`. Reinicia el servidor. Sin URL no se realizan solicitudes a Bitmagnet.

@@ -416,9 +416,9 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
     pelispanda: () => spanishItems('pelispanda'),
     pasateatorrent: () => spanishItems('pasateatorrent'),
     cinecalidad: () => spanishItems('cinecalidad'),
-    torznab: async () => fetchTorznab(fetcher, type, imdb, meta, season, episode),
-    prowlarr: async () => fetchTorznab(fetcher, type, imdb, meta, season, episode, process.env, 'prowlarr'),
-    jackett: async () => fetchTorznab(fetcher, type, imdb, meta, season, episode, process.env, 'jackett')
+    ...Object.fromEntries(Object.keys(TORZNAB_PROVIDERS).map(id => [
+      id, () => fetchTorznab(fetcher, type, imdb, meta, season, episode, process.env, id)
+    ]))
   };
   // No consultar índices especializados cuando Cinemeta declara otros géneros.
   // `nyaa` y `nekoBT`, en cambio, son índices generales y siguen disponibles para
@@ -434,6 +434,7 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
     if (provider === 'eztv' || provider === 'showrss') return type === 'series';
     if (provider === 'subsplease') return type === 'series' && !isKnownNonAnimationMeta(meta);
     if (animeOnly.has(provider)) return !isKnownNonAnimationMeta(meta);
+    if (provider === 'newstudio' && type !== 'series') return false;
     if (TORZNAB_PROVIDERS[provider]) {
       const settings = TORZNAB_PROVIDERS[provider];
       return !!validTorznabUrl(process.env[settings.urlEnv]);

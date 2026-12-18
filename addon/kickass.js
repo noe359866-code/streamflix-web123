@@ -46,7 +46,7 @@ function cellText(html) {
   return htmlText(html).replace(/\s+/g, ' ').trim();
 }
 
-export function parseKickassSearchHtml(html) {
+export function parseKickassSearchHtml(html, direct = false) {
   const source = String(html || '');
   const items = [];
   const seen = new Set();
@@ -56,7 +56,7 @@ export function parseKickassSearchHtml(html) {
     if (!link) continue;
     const hrefAttr = link[0].match(/\btitle=["']([^"']+)["']/i)?.[1];
     const name = (hrefAttr ? decodeXml(hrefAttr) : cellText(link[1])).slice(0, 250);
-    const downloadHref = row.match(/<a\b[^>]*\bdata-download\b[^>]*?\bhref=["']([^"']+)["']/i)?.[1]
+    const downloadHref = direct ? row.match(/<a\b[^>]*\shref=["'](magnet:\?xt=[^"']+)["']/i)?.[1] : row.match(/<a\b[^>]*\bdata-download\b[^>]*?\bhref=["']([^"']+)["']/i)?.[1]
       || row.match(/<a\b[^>]*?\bhref=["']([^"']+)["'][^>]*\bdata-download\b/i)?.[1]
       || row.match(/\bhref=["'](https?:\/\/[^"']*mylink\.cloud\/\?url=[^"']+)["']/i)?.[1];
     const rawMagnet = kickassMagnetFromHref(downloadHref);
@@ -69,12 +69,12 @@ export function parseKickassSearchHtml(html) {
     const sizeIndex = cells.findIndex(cell => SIZE_CELL.test(cell));
     const size = sizeIndex >= 0 ? safeBytes(parseSize(cells[sizeIndex])) : 0;
     const count = index => (index >= 0 && index < cells.length ? safeSeeders(parseCount(cells[index])) : undefined);
-    const seeders = count(sizeIndex >= 0 ? sizeIndex + 2 : -1);
+    const seeders = count(sizeIndex >= 0 ? sizeIndex + (direct ? 3 : 2) : -1);
     let trackers = [];
     try { trackers = sanitizeTrackers(new URL(magnet).searchParams.getAll('tr')); } catch { /* magnet sin trackers */ }
     seen.add(hash);
     items.push({
-      source: 'Kickass',
+      source: direct ? 'Kickass.to' : 'Kickass',
       name,
       hash,
       magnet: magnetUri(hash, name, sanitizeTrackers([...trackers, ...PUBLIC_TRACKERS])),
@@ -102,19 +102,28 @@ export async function queryKickass(fetcher, type, query) {
   const headers = { 'User-Agent': USER_AGENT };
   const path = `usearch/${encodeURIComponent(search)}/?field=seeders&sorder=desc`;
   let lastError = null;
-  for (const base of KICKASS_BASES) {
+  let validEmpty = false;
+  // El clon .to usa otra ruta y una columna adicional antes de los seeders.
+  const alternate = 'https://kickass.torrentbay.st';
+  for (const base of [...KICKASS_BASES.slice(0, 2), alternate, ...KICKASS_BASES.slice(2)]) {
+    const direct = base === alternate;
+    if (validEmpty && !direct) continue;
     try {
-      const html = await text(fetcher, `${base}/${path}`, 'text/html, */*;q=0.8', 9000, headers, 2_200_000);
+      const route = direct ? `search/?q=${encodeURIComponent(search)}` : path;
+      const html = await text(fetcher, `${base}/${route}`, 'text/html, */*;q=0.8', 9000, headers, 2_200_000);
       if (/just a moment|checking your browser|cf-chl|ddos-guard/i.test(html.slice(0, 4000))) throw new SyntaxError('Página de Kickass bloqueada');
-      const rows = parseKickassSearchHtml(html);
+      const rows = parseKickassSearchHtml(html, direct);
       // Una página con «results page 1 from …» y sin filas es un vacío válido; cualquier otra cosa es fallo de esquema.
       requireSearchPage(html, rows.length > 0, /results page|No results|Nothing found/i);
       checkCancellation();
-      return rows.filter(row => likelyUseful(row.name, search));
+      const useful = rows.filter(row => likelyUseful(row.name, search));
+      if (useful.length) return useful;
+      validEmpty = true;
     } catch (error) {
       checkCancellation();
       lastError = error;
     }
   }
+  if (validEmpty) return [];
   throw lastError || new SyntaxError('Kickass sin espejos');
 }
