@@ -2,7 +2,7 @@ import { isLiveFetcher } from '../compat.js';
 import { feedItems } from '../feed.js';
 import { episodeMatches } from '../episodes.js';
 import { requireArray, collectResults, isAnimationMeta } from '../provider-support.js';
-import { PUBLIC_TRACKERS, comparableTitle, decodeXml, hashOf, impliesAnotherMovie, magnetUri, matches, normalize, parseSize, safeBytes, safeSeeders, sanitizeTrackers, text, urlWith, xmlLink, xmlText } from '../common.js';
+import { PUBLIC_TRACKERS, comparableTitle, consistentHash, decodeXml, hashOf, impliesAnotherMovie, magnetUri, matches, normalize, parseSize, safeBytes, safeSeeders, sanitizeTrackers, text, urlWith, xmlLink, xmlText } from '../common.js';
 import { LOCAL_AUDIO_LABELS, audioLanguageTags, mergeLanguageTags } from '../language-codes.js';
 import { endpoints, json, magnetTrackerList } from './support.js';
 import { readTorrent, selectVideoFile } from '../torrent-file.js';
@@ -300,7 +300,7 @@ export function parseAnimeToshoJson(list) {
     const numFiles = Number(entry?.num_files);
     if (Number.isInteger(numFiles) && numFiles > 1) continue;
     const rawMagnet = typeof entry?.magnet_uri === 'string' ? entry.magnet_uri : '';
-    const hash = hashOf(entry?.info_hash) || hashOf(rawMagnet);
+    const hash = consistentHash(entry?.info_hash, rawMagnet);
     if (!hash) continue;
     let magnetDn = '';
     let magnetTrackers = [];
@@ -357,7 +357,14 @@ export function parseSubsPleaseJson(data, metaName, season, episode) {
       .replace(/\s*\b\d{1,2}(?:nd|rd|th)\s+Season\b/i, '')
       .trim();
     const normShow = normalize(baseShow);
-    if (!normShow || (!(` ${normShow} `.includes(` ${normTarget} `)) && !(` ${normTarget} `.includes(` ${normShow} `)))) continue;
+    const showContainsTarget = ` ${normShow} `.includes(` ${normTarget} `);
+    const targetContainsShow = ` ${normTarget} `.includes(` ${normShow} `);
+    if (!normShow || (!showContainsTarget && !targetContainsShow)) continue;
+    // Una coincidencia por subcadena no basta si el título largo añade una secuela
+    // («Example 2» no es «Example»). Conservar alias parciales sin aceptar esa ambigüedad.
+    const longerTitle = showContainsTarget ? baseShow : metaName;
+    const shorterTitle = showContainsTarget ? metaName : baseShow;
+    if (impliesAnotherMovie(longerTitle, comparableTitle(shorterTitle))) continue;
     const epCode = `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}`;
     for (const dl of Array.isArray(entry.downloads) ? entry.downloads : []) {
       const rawMagnet = String(dl?.magnet || '').trim();

@@ -1,7 +1,7 @@
 import { feedItems } from '../feed.js';
 import { checkCancellation, requireRss } from '../provider-support.js';
 import {
-  ADULT_RELEASE_TITLE, PUBLIC_TRACKERS, decodeXml, hashOf, htmlText, magnetUri,
+  ADULT_RELEASE_TITLE, PUBLIC_TRACKERS, consistentHash, decodeXml, htmlText, magnetUri,
   parseCount, parseSize, sanitizeTrackers, text, urlWith, xmlLink, xmlText
 } from '../common.js';
 import { endpoints, httpsMirrorUrls, magnetTrackerList, withMirrorFailover } from './support.js';
@@ -25,9 +25,10 @@ export function parseTorrentGalaxyRss(xml) {
     const link = xmlLink(block);
     const rawMagnet = /^magnet:\?/i.test(link) ? link : decodeXml(block.match(/magnet:\?[^\s"'<>]+/i)?.[0] || '');
     const description = htmlText(xmlText(block, 'description'));
-    const hash = hashOf(xmlText(block, 'infoHash') || xmlText(block, 'info_hash') || xmlText(block, 'guid'))
-      || hashOf(rawMagnet)
-      || hashOf(description.match(/\b([a-f\d]{40})\b/i)?.[1]);
+    const hash = consistentHash(
+      xmlText(block, 'infoHash'), xmlText(block, 'info_hash'), xmlText(block, 'guid'),
+      rawMagnet, description.match(/\b([a-f\d]{40})\b/i)?.[1] || ''
+    );
     if (!hash || seen.has(hash)) continue;
     if (/\b(?:xxx|porn|hentai|jav|onlyfans)\b/i.test(description)) continue;
     seen.add(hash);

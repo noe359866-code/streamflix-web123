@@ -2,13 +2,24 @@ import { episodeMatches, seasonNumbers } from './episodes.js';
 import { budgetMs } from './errors.js';
 import { assertCompleteResponse, fetchUpstream } from './request.js';
 import { createHash } from 'node:crypto';
-import { PUBLIC_TRACKERS, magnetUri, sanitizeTrackers } from './common.js';
+import { PUBLIC_TRACKERS, createRequestGate, magnetUri, sanitizeTrackers } from './common.js';
+import { isLiveFetcher } from './compat.js';
 
 export const MAX_TORRENT_BYTES = 4 * 1024 * 1024;
 const MAX_DEPTH = 16;
 const MAX_FILES = 2000;
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 const latin1 = new TextDecoder('latin1');
+
+// Los .torrent son archivos inmutables por URL en los adaptadores. Compartir su
+// lectura entre fuentes evita descargar dos veces el mismo pack y coalesce ráfagas.
+// Los fetchers inyectados (pruebas/integraciones) no usan esta caché global.
+const torrentReadGate = createRequestGate({
+  propagateErrors: true,
+  ttlMs: 6 * 3_600_000,
+  emptyTtlMs: 6 * 3_600_000,
+  maxEntries: 512
+});
 
 function decodeString(bytes) {
   try { return utf8.decode(bytes); } catch { return latin1.decode(bytes); }
@@ -161,7 +172,7 @@ export function selectVideoFile(torrent, { type, season, episode }) {
   return { fileIdx: torrent.isMultiFile ? chosen.index : undefined, size: chosen.length, fileName: chosen.path.split('/').pop() };
 }
 
-export async function readTorrent(fetcher, url, timeoutMs = 4500) {
+async function downloadTorrent(fetcher, url, timeoutMs) {
   const response = await fetchUpstream(fetcher, url, {
     maxBytes: MAX_TORRENT_BYTES,
     priority: 'low',
@@ -173,4 +184,9 @@ export async function readTorrent(fetcher, url, timeoutMs = 4500) {
   const buffer = Buffer.from(await response.arrayBuffer());
   if (buffer.length > MAX_TORRENT_BYTES) throw new Error('Torrent demasiado grande');
   return parseTorrent(buffer);
+}
+
+export async function readTorrent(fetcher, url, timeoutMs = 4500) {
+  const load = () => downloadTorrent(fetcher, url, timeoutMs);
+  return isLiveFetcher(fetcher) ? torrentReadGate(String(url), load) : load();
 }

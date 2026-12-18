@@ -11,7 +11,7 @@ configurador y apoyo) y todo lo demás es backend del addon.
 | --- | --- |
 | `public/index.html` + `css/torrent-search.css` + `js/torrent-search.js` | Portada `/`: buscador de torrents solo por **Nombre**, **ID TMDb** e **ID IMDb** (Película/Serie y S/E en series). Autocompletado vía `GET /api/torrent-search/titles`, elección de ficha ante homónimos, cruce de IDs vía `GET /api/torrent-search`, etiquetas técnicas verificadas (`specs`), filtros locales por texto/calidad/idioma/tamaño sin repetir consultas, navegación rápida de episodios y copia de magnet/hash con fallback |
 | `js/server-status.js` | Bloque inferior de `/`: contador de horas en línea (lee `/api/status` una vez, cuenta en el cliente y pausa el reloj con pestaña oculta), acompañado por la tarjeta de apoyo opcional en Ko-fi y el acceso a la opción cripto |
-| `public/donation.html` + `js/donation.js` | Página `/donation`: Ko-fi, dirección cripto con botón de copiar, comunidad en Discord y nota de transparencia |
+| `public/donation.html` + `js/donation.js` | Página `/donation`: Ko-fi, dirección de USDT BEP-20 en Binance Smart Chain (BSC) con botón de copiar, comunidad en Discord y nota de transparencia |
 | `public/addon.html` + `js/config-*.js` | Configurador `/configure`: plataforma de destino, región para el idioma del sello de comunidad, idiomas de audio (incluido atajo bilingüe Español + Inglés), calidad, orden, límite, estilo, debrid con alternancia de visibilidad, importación local de enlaces existentes, acceso visible a Ko-fi y a la opción cripto, y restablecimiento. Genera el token base64url del enlace de instalación |
 | `js/config-theme.js` | Temas visuales del configurador; **nunca** entra en el token |
 | `js/config-i18n.js` | Textos en español, inglés, portugués y francés |

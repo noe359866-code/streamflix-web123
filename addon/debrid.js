@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { AddonError, classifyError } from './errors.js';
 import { fetchUpstream } from './request.js';
 import { isPublicHttpUrl } from './destinations.js';
-import { hashOf } from './common.js';
+import { consistentHash } from './common.js';
 
 /*
  * Servicios debrid configurados por el usuario (su propia cuenta, su clave
@@ -661,7 +661,7 @@ export const DEBRID_ADAPTERS = {
 export function candidateInfoByHash(candidates) {
   const byHash = new Map();
   for (const item of Array.isArray(candidates) ? candidates : []) {
-    const hash = hashOf(item?.hash) || hashOf(item?.magnet);
+    const hash = consistentHash(item?.hash, item?.magnet);
     if (!hash) continue;
     const name = typeof item.name === 'string' ? item.name : '';
     const size = sizeOf(item.size);

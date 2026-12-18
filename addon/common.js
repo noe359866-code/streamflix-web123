@@ -48,6 +48,17 @@ export function hashOf(value) {
   return hex;
 }
 
+/**
+ * Devuelve el BTIH sólo cuando todas las identificaciones válidas coinciden.
+ * Un valor ausente o malformado no impone nada; dos hashes distintos sí invalidan
+ * la fila en vez de dejar que un parser elija uno y reconstruya un magnet ajeno.
+ */
+export function consistentHash(...values) {
+  const hashes = values.map(value => hashOf(value)).filter(Boolean);
+  if (!hashes.length) return null;
+  return hashes.every(hash => hash === hashes[0]) ? hashes[0] : null;
+}
+
 function isSafeTrackerUrl(tr) {
   if (PUBLIC_TRACKER_SET.has(tr)) return true;
   const cached = VALID_TRACKER_CACHE.get(tr);

@@ -1,9 +1,8 @@
 /* Música de fondo común a todas las páginas.
  *
  * Reproduce /audio/toska.mp3 (o .ogg) y, mientras no exista, la demo
- * /audio/background-demo.wav. El control solo aparece si hay audio
- * disponible; recuerda si lo pausaste o silenciaste y, si el navegador
- * bloquea la reproducción automática, la música arranca con el primer gesto. */
+ * /audio/background-demo.wav. El audio no se descarga hasta una interacción
+ * del usuario; el control permite reproducirlo y recuerda pausas y silencio. */
 (() => {
   'use strict';
   const SOURCES = ['/audio/toska.mp3', '/audio/toska.ogg', '/audio/background-demo.wav'];
@@ -29,7 +28,7 @@
 
   const audio = document.createElement('audio');
   audio.loop = true;
-  audio.preload = 'auto';
+  audio.preload = 'none';
   audio.volume = DEFAULT_VOLUME;
   audio.muted = state.muted;
   audio.setAttribute('aria-hidden', 'true');
@@ -43,11 +42,14 @@
   const dock = document.querySelector('#soundtrack');
   const root = document.createElement('div');
   root.className = 'bg-music';
-  root.hidden = true;
+  // El control no requiere descargar el archivo: permite iniciar la carga
+  // explícitamente y también permite reanudar una pausa guardada.
+  root.hidden = false;
   root.title = 'Música de fondo';
 
   const credit = document.createElement('span');
   credit.className = 'bg-music__credit';
+  credit.textContent = 'Música de fondo';
 
   const toggle = document.createElement('button');
   toggle.type = 'button';
@@ -60,6 +62,7 @@
   root.append(credit, toggle, mute);
 
   let wanted = !state.paused;
+  let playRequested = false;
 
   const render = () => {
     root.classList.toggle('paused', !wanted);
@@ -73,6 +76,7 @@
   };
 
   const play = () => {
+    playRequested = true;
     try {
       const promise = audio.play();
       if (promise && typeof promise.catch === 'function') promise.catch(() => { /* queda el gesto del usuario */ });
@@ -104,20 +108,18 @@
     credit.textContent = label;
     root.title = `Música de fondo: ${label}`;
     root.hidden = false;
-    if (wanted) play();
   });
 
   // El elemento avisa solo cuando ninguna fuente cargó; un <source> caído no lo oculta.
-  audio.addEventListener('error', () => { root.hidden = true; });
+  audio.addEventListener('error', () => { playRequested = false; root.hidden = true; });
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { if (!audio.paused) audio.pause(); }
-    else if (wanted) play();
+    else if (wanted && playRequested) play();
   });
 
   for (const name of GESTURES) window.addEventListener(name, gesture, true);
 
   render();
   (dock || document.body || document.documentElement).append(audio, root);
-  if (wanted) play();
 })();

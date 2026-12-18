@@ -41,15 +41,17 @@ test('el control aparece cuando el audio carga y permite pausar y silenciar', as
   const { window, played } = await boot();
   const root = window.document.querySelector('.bg-music');
   assert.ok(root, 'falta el control');
-  assert.equal(root.hidden, true);
+  assert.equal(root.hidden, false, 'el control está disponible sin descargar audio');
   const audio = window.document.querySelector('audio');
   assert.ok(audio.loop);
-  assert.equal(audio.preload, 'auto');
+  assert.equal(audio.preload, 'none');
   assert.deepEqual([...audio.querySelectorAll('source')].map((s) => s.getAttribute('src')),
     ['/audio/toska.mp3', '/audio/toska.ogg', '/audio/background-demo.wav']);
   audio.dispatchEvent(new window.Event('canplay'));
   assert.equal(root.hidden, false);
-  assert.ok(played.length >= 1, 'intenta reproducir al estar listo');
+  assert.equal(played.length, 0, 'cargar o mostrar el control no reproduce automáticamente');
+  window.dispatchEvent(new window.Event('click'));
+  assert.equal(played.length, 1, 'la primera interacción sí solicita la reproducción');
   const [toggle, mute] = root.querySelectorAll('button');
   assert.match(toggle.getAttribute('aria-label'), /Pausar música de fondo/);
   toggle.click();

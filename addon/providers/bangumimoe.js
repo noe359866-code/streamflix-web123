@@ -1,6 +1,6 @@
 import { checkCancellation, isAnimationMeta, objectRows } from '../provider-support.js';
 import {
-  ADULT_RELEASE_TITLE, PUBLIC_TRACKERS, hashOf, magnetUri, matches,
+  ADULT_RELEASE_TITLE, PUBLIC_TRACKERS, consistentHash, magnetUri, matches,
   parseSize, safeBytes, safeSeeders, sanitizeTrackers
 } from '../common.js';
 import { selectVideoFile } from '../torrent-file.js';
@@ -40,7 +40,7 @@ export function parseBangumiMoeResults(data, { type = 'movie', meta = null, seas
     const rawTitle = String(row.title || '').replace(/\s+/g, ' ').trim();
     if (!rawTitle || ADULT_RELEASE_TITLE.test(rawTitle)) continue;
     const rawMagnet = typeof row.magnet === 'string' ? row.magnet.trim() : '';
-    const hash = hashOf(String(row.infoHash || row.info_hash || '')) || hashOf(rawMagnet);
+    const hash = consistentHash(String(row.infoHash || ''), String(row.info_hash || ''), rawMagnet);
     if (!hash || seen.has(hash)) continue;
 
     const totalSize = typeof row.size === 'number' ? safeBytes(row.size) : parseSize(String(row.size || ''));

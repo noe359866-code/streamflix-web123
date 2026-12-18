@@ -1,6 +1,6 @@
 import { checkCancellation, collectResults, isAnimationMeta, objectRows } from '../provider-support.js';
 import {
-  ADULT_RELEASE_TITLE, PUBLIC_TRACKERS, hashOf, magnetUri, matches,
+  ADULT_RELEASE_TITLE, PUBLIC_TRACKERS, consistentHash, magnetUri, matches,
   normalize, safeBytes, safeSeeders, sanitizeTrackers, urlWith
 } from '../common.js';
 import { seasonNumbers } from '../episodes.js';
@@ -100,9 +100,15 @@ export function parseAnilibriaTorrents(payload, release, { type = 'series', seas
   const seen = new Set();
 
   for (const row of rows) {
-    if (type === 'series' && !anilibriaEpisodeMatches(row.description, episode)) continue;
+    const description = String(row.description || '');
+    if (type === 'series' && !anilibriaEpisodeMatches(description, episode)) continue;
+    const isRange = /(?:^|[^\d.])0*\d{1,4}\s*[-–~]\s*0*\d{1,4}(?![\d.])/.test(description);
+    const fileIdx = Number.isInteger(row.fileIdx) && row.fileIdx >= 0 ? row.fileIdx : undefined;
+    // La descripción «1-28» sólo dice que el episodio está dentro del pack. Sin
+    // fileIdx Stremio abriría el primer archivo y no el episodio solicitado.
+    if (type === 'series' && isRange && fileIdx === undefined) continue;
     const rawMagnet = typeof row.magnet === 'string' ? row.magnet.trim() : '';
-    const hash = hashOf(String(row.hash || '')) || hashOf(rawMagnet);
+    const hash = consistentHash(String(row.hash || ''), rawMagnet);
     if (!hash || seen.has(hash)) continue;
     seen.add(hash);
 
@@ -117,7 +123,6 @@ export function parseAnilibriaTorrents(payload, release, { type = 'series', seas
     const seeders = safeSeeders(row.seeders);
     const magnet = magnetUri(hash, name, sanitizeTrackers([...PUBLIC_TRACKERS, ...magnetTrackerList(rawMagnet)]));
     // Para packs multi-episodio de AniLibria, `size` corresponde al pack completo: se declara en `totalSize`.
-    const isRange = /\d+\s*[-–~]\s*\d+/.test(String(row.description || ''));
     items.push({
       source: 'AniLibria',
       verified: true,
@@ -125,6 +130,7 @@ export function parseAnilibriaTorrents(payload, release, { type = 'series', seas
       hash,
       magnet,
       languages: '[Russian]',
+      ...(fileIdx !== undefined ? { fileIdx } : {}),
       ...(size > 0 ? (isRange && type === 'series' ? { totalSize: size } : { size }) : {}),
       ...(seeders !== undefined ? { seeders } : {})
     });

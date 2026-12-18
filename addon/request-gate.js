@@ -1,10 +1,22 @@
-import { AddonError, classifyError, getRequestSignal, remainingRequestMs, waitForAbort } from './errors.js';
+import {
+  AddonError,
+  classifyError,
+  getRequestContext,
+  getRequestSignal,
+  remainingRequestMs,
+  runWithRequestContext,
+  waitForAbort
+} from './errors.js';
 
 const gateTimeout = () => new AddonError('UPSTREAM_TIMEOUT', 'La fuente tardó demasiado en responder.', 504);
 
 /**
  * Caché/coalescing LRU, cola de ritmo acotada y cortacircuitos exponencial opcional.
  * Nunca cachea errores ni arranca una consulta cuyo presupuesto ya venció.
+ *
+ * La tarea coalescida tiene su propia señal. Cada suscriptor conserva su plazo y,
+ * si el primero se desconecta, los demás pueden seguir usando el mismo resultado.
+ * Cuando el último suscriptor se va, la tarea compartida se cancela.
  */
 export function createRequestGate({
   ttlMs,
@@ -53,7 +65,10 @@ export function createRequestGate({
     }
   };
 
-  const acquire = signal => {
+  // `remainingMs` puede venir del conjunto de suscriptores de una tarea compartida.
+  // Así se conserva el fallo rápido ante un plazo corto sin convertir la señal del
+  // primer cliente en dueña del transporte.
+  const acquire = (signal, remainingMs = remainingRequestMs) => {
     const turn = queue.then(async () => {
       signal?.throwIfAborted();
       const nowBeforeWait = clock();
@@ -62,13 +77,13 @@ export function createRequestGate({
       if (wait > 0) {
         // Si ni siquiera cabe la espera del ritmo del proveedor en lo que queda de
         // petición, fallar ya libera `inflight` y no bloquea la cola hasta el corte.
-        if (wait >= remainingRequestMs()) throw gateTimeout();
+        if (wait >= remainingMs()) throw gateTimeout();
         let timer;
         try { await waitForAbort(new Promise(resolve => { timer = setTimeout(resolve, wait); }), signal); }
         finally { clearTimeout(timer); }
       }
       signal?.throwIfAborted();
-      if (remainingRequestMs() <= 0) throw gateTimeout();
+      if (remainingMs() <= 0) throw gateTimeout();
       const now = clock();
       if (backoffUntil > now) throw circuitError(now);
       if (Number.isFinite(hourlyCap)) {
@@ -116,9 +131,70 @@ export function createRequestGate({
     }
   };
 
+  // El plazo más largo entre los suscriptores determina si todavía merece la pena
+  // esperar el ritmo del proveedor. Un suscriptor sin deadline no lo acorta.
+  const remainingWaitersMs = entry => {
+    if (!entry.waiters.size) return 0;
+    let longest = -Infinity;
+    for (const waiter of entry.waiters.values()) {
+      const remaining = Number.isFinite(waiter.deadlineAt) ? waiter.deadlineAt - Date.now() : Infinity;
+      if (remaining === Infinity) return Infinity;
+      longest = Math.max(longest, remaining);
+    }
+    return longest;
+  };
+
+  const waitForEntry = (entry, signal, deadlineAt) => {
+    if (signal?.aborted) return Promise.reject(signal.reason);
+    if (Number.isFinite(deadlineAt) && deadlineAt <= Date.now()) return Promise.reject(gateTimeout());
+    if (entry.settled) return waitForAbort(entry.promise, signal);
+
+    const token = {};
+    entry.waiters.set(token, { deadlineAt });
+    // withDeadline ya tiene un temporizador y una señal. Si el contexto sólo trae
+    // deadlineAt, o la señal no lo hace cumplir, creamos una señal de suscriptor que
+    // combina ambos sin hacer que el primer cliente sea dueño del transporte.
+    let waitSignal = signal;
+    let subscriberController = null;
+    let parentAbort = null;
+    let deadlineTimer = null;
+    if (Number.isFinite(deadlineAt)) {
+      subscriberController = new AbortController();
+      waitSignal = subscriberController.signal;
+      if (signal) {
+        parentAbort = () => subscriberController.abort(signal.reason);
+        if (signal.aborted) parentAbort();
+        else signal.addEventListener('abort', parentAbort, { once: true });
+      }
+      deadlineTimer = setTimeout(
+        () => subscriberController.abort(gateTimeout()),
+        Math.max(0, deadlineAt - Date.now())
+      );
+    }
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      if (deadlineTimer) clearTimeout(deadlineTimer);
+      if (parentAbort) signal?.removeEventListener('abort', parentAbort);
+      entry.waiters.delete(token);
+      waitSignal?.removeEventListener('abort', release);
+      if (!entry.settled && entry.waiters.size === 0) {
+        const reason = waitSignal?.reason || Object.assign(new Error('La petición se canceló'), { name: 'AbortError' });
+        entry.controller.abort(reason);
+      }
+    };
+    waitSignal?.addEventListener('abort', release, { once: true });
+    return waitForAbort(entry.promise, waitSignal).finally(release);
+  };
+
   const runGate = (key, task) => {
     const signal = getRequestSignal();
+    const context = getRequestContext();
     if (signal?.aborted) return Promise.reject(signal.reason);
+    if (Number.isFinite(context?.deadlineAt) && context.deadlineAt <= Date.now()) {
+      return Promise.reject(gateTimeout());
+    }
     const now = clock();
     const hit = cache.get(key);
     if (hit && hit.expires > now) {
@@ -127,42 +203,65 @@ export function createRequestGate({
       return Promise.resolve(hit.value);
     }
     if (hit) cache.delete(key);
-    if (inflight.has(key)) return waitForAbort(inflight.get(key), signal);
+
+    const existing = inflight.get(key);
+    if (existing && !existing.settled && !existing.controller.signal.aborted) {
+      return waitForEntry(existing, signal, context?.deadlineAt);
+    }
+    // Una entrada cancelada por sus últimos suscriptores no debe contaminar una
+    // nueva consulta con la misma clave. Su finally comprueba la identidad.
+    if (existing) inflight.delete(key);
     if (backoffUntil > now) {
       return propagateErrors ? Promise.reject(circuitError(now)) : Promise.resolve([]);
     }
     if (inflight.size >= maxPending) return propagateErrors ? Promise.reject(limited()) : Promise.resolve([]);
-    const pending = (async () => {
+
+    const entry = {
+      controller: new AbortController(),
+      waiters: new Map(),
+      settled: false,
+      promise: null
+    };
+    // Un microtask permite registrar el primer suscriptor antes de ejecutar la tarea.
+    entry.promise = (async () => {
       try {
-        // Presupuesto agotado o aborto no son un vacío del proveedor; el cupo horario
-        // conserva en modo tolerante su contrato de backpressure silencioso (`[]`).
-        try { await acquire(signal); }
-        catch (error) {
-          if (propagateErrors || signal?.aborted || error?.code === 'UPSTREAM_TIMEOUT') throw error;
-          return [];
-        }
-        signal?.throwIfAborted();
-        try {
-          const value = await waitForAbort(Promise.resolve().then(task), signal);
-          signal?.throwIfAborted();
-          const completedAt = clock();
-          consecutiveFailures = 0;
-          backoffUntil = 0;
-          lastErrorCode = null;
-          pruneAndEnsureCapacity(key, completedAt);
-          const nonEmpty = Array.isArray(value) ? value.length > 0 : value !== null && value !== undefined;
-          cache.set(key, { value, expires: completedAt + (nonEmpty ? ttlMs : emptyTtlMs) });
-          return value;
-        } catch (error) {
-          recordFailure(error, signal);
-          // No cachear fallos como si fueran un vacío válido, ni siquiera en modo tolerante.
-          if (propagateErrors || signal?.aborted || error?.code === 'UPSTREAM_TIMEOUT') throw error;
-          return [];
-        }
-      } finally { inflight.delete(key); }
+        await Promise.resolve();
+        return await runWithRequestContext({ signal: entry.controller.signal }, async () => {
+          try {
+            await acquire(entry.controller.signal, () => remainingWaitersMs(entry));
+          } catch (error) {
+            if (propagateErrors || entry.controller.signal.aborted || error?.code === 'UPSTREAM_TIMEOUT') throw error;
+            return [];
+          }
+          entry.controller.signal.throwIfAborted();
+          try {
+            const value = await waitForAbort(Promise.resolve().then(task), entry.controller.signal);
+            entry.controller.signal.throwIfAborted();
+            const completedAt = clock();
+            consecutiveFailures = 0;
+            backoffUntil = 0;
+            lastErrorCode = null;
+            pruneAndEnsureCapacity(key, completedAt);
+            const nonEmpty = Array.isArray(value) ? value.length > 0 : value !== null && value !== undefined;
+            cache.set(key, { value, expires: completedAt + (nonEmpty ? ttlMs : emptyTtlMs) });
+            return value;
+          } catch (error) {
+            recordFailure(error, entry.controller.signal);
+            // No cachear fallos como si fueran un vacío válido, ni siquiera en modo tolerante.
+            if (propagateErrors || entry.controller.signal.aborted || error?.code === 'UPSTREAM_TIMEOUT') throw error;
+            return [];
+          }
+        });
+      } finally {
+        entry.settled = true;
+        if (inflight.get(key) === entry) inflight.delete(key);
+      }
     })();
-    inflight.set(key, pending);
-    return pending;
+    inflight.set(key, entry);
+    // Si todos los suscriptores se van antes de que la tarea termine, su rechazo
+    // todavía debe consumirse aunque nadie esté esperando el promise interno.
+    entry.promise.catch(() => {});
+    return waitForEntry(entry, signal, context?.deadlineAt);
   };
 
   runGate.stats = () => ({

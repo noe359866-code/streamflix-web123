@@ -2,7 +2,7 @@ import { feedItems } from '../feed.js';
 import { requireRss } from '../provider-support.js';
 import { assertCompleteResponse, fetchUpstream } from '../request.js';
 import { budgetMs } from '../errors.js';
-import { hashOf, safeBytes, safeSeeders, urlWith, xmlAttribute, xmlLink, xmlText } from '../common.js';
+import { consistentHash, safeBytes, safeSeeders, urlWith, xmlAttribute, xmlLink, xmlText } from '../common.js';
 import { audioLanguageLabel, mergeLanguageTags } from '../language-codes.js';
 import { validTorznabUrl } from '../config.js';
 
@@ -30,9 +30,11 @@ export function parseTorznabItems(xml, sourceName = 'Torznab') {
     const link = xmlLink(block);
     const enclosure = block.match(/<enclosure\b([^>]*)\/?\s*>/i);
     const candidates = [link, enclosure && xmlAttribute(enclosure[1], 'url'), ...values('magneturl'), ...values('download')].filter(Boolean);
-    const magnet = candidates.find(value => /^magnet:\?/i.test(value)) || '';
-    const rawHash = values('infohash')[0] || values('hash')[0] || '';
-    const hash = hashOf(rawHash.replace(/^urn:btih:/i, '')) || hashOf(magnet);
+    const magnets = candidates.filter(value => /^magnet:\?/i.test(value));
+    const magnet = magnets[0] || '';
+    const declaredHashes = [...values('infohash'), ...values('hash')]
+      .map(value => value.replace(/^urn:btih:/i, ''));
+    const hash = consistentHash(...declaredHashes, ...magnets);
     const rawSeeders = values('seeders')[0] ?? xmlText(block, 'seeders');
     const seeders = rawSeeders === '' || rawSeeders === undefined ? undefined : safeSeeders(rawSeeders);
     const size = safeBytes(xmlText(block, 'size') || values('size')[0]);

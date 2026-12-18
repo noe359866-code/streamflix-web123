@@ -1,6 +1,6 @@
 import { checkCancellation, collectResults, requireSearchPage, selectDetailRows } from '../provider-support.js';
 import {
-  ADULT_RELEASE_TITLE, PUBLIC_TRACKERS, decodeXml, hashOf, htmlHref, htmlText,
+  ADULT_RELEASE_TITLE, PUBLIC_TRACKERS, consistentHash, decodeXml, htmlHref, htmlText,
   magnetUri, parseSize, safeSeeders, sanitizeTrackers, urlWith
 } from '../common.js';
 import { bracketLanguageTags, mergeLanguageTags } from '../language-codes.js';
@@ -98,12 +98,11 @@ export function parseBigFanGroupDetailHtml(html) {
   const source = String(html || '');
   if (isAntiBotChallenge(source)) throw new SyntaxError('Desafío anti-bot en ficha BigFANGroup');
   const rawMagnet = decodeXml(source.match(/href=["'](magnet:\?[^"']+)["']/i)?.[1] || '');
-  let hash = hashOf(rawMagnet);
-  if (!hash) {
-    const hashMatch = source.match(/(?:Хэш\s+релиза|Info\s*hash|BTIH)[\s\S]{0,260}?([a-f0-9]{40})\b/i)
-      || source.match(/>\s*([a-f0-9]{40})\s*</i);
-    hash = hashOf(hashMatch?.[1] || '');
-  }
+  const declaredHashes = [
+    source.match(/(?:Хэш\s+релиза|Info\s*hash|(?<![:a-z0-9])BTIH)[\s\S]{0,260}?([a-f0-9]{40})\b/i)?.[1] || '',
+    source.match(/>\s*([a-f0-9]{40})\s*</i)?.[1] || ''
+  ];
+  const hash = consistentHash(rawMagnet, ...declaredHashes);
   if (!hash) return null;
   const imdbId = source.match(/imdb\.com\/title\/(tt\d+)/i)?.[1]?.toLowerCase() || '';
   const trackers = rawMagnet ? magnetTrackerList(rawMagnet) : [];

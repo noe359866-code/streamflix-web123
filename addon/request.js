@@ -40,9 +40,11 @@ export function createRequestScheduler({ maxConcurrent = 24, perOrigin = 4, maxQ
   const origins = new Map();
   let active = 0;
   let queuedCount = 0;
+  let fairLowTurn = false;
 
-  function drainLane(lane) {
-    for (let i = 0; i < lane.length && active < maxConcurrent;) {
+  function drainLane(lane, limit = maxConcurrent, maxStarts = Infinity) {
+    let started = 0;
+    for (let i = 0; i < lane.length && active < limit && started < maxStarts;) {
       const entry = lane[i];
       if (entry.cancelled) {
         lane.splice(i, 1);
@@ -64,6 +66,7 @@ export function createRequestScheduler({ maxConcurrent = 24, perOrigin = 4, maxQ
       entry.started = true;
       entry.signal?.removeEventListener('abort', entry.cancel);
       active++;
+      started++;
       origins.set(entry.origin, (origins.get(entry.origin) || 0) + 1);
       Promise.resolve().then(() => {
         entry.signal?.throwIfAborted();
@@ -76,11 +79,32 @@ export function createRequestScheduler({ maxConcurrent = 24, perOrigin = 4, maxQ
         drain();
       });
     }
+    return started;
   }
 
   function drain() {
-    drainLane(highQueue);
-    if (active < maxConcurrent) drainLane(lowQueue);
+    // Con carga normal se conserva la prioridad estricta de las búsquedas. Cuando
+    // la cola high está saturada, se alterna una ranura con las descargas low:
+    // las fichas y .torrent no pueden quedar atrás indefinidamente detrás de una
+    // ráfaga de proveedores. Si un carril está bloqueado por su origen, se usa el
+    // otro sin dejar la ranura inactiva.
+    if (highQueue.length + lowQueue.length <= maxConcurrent) {
+      fairLowTurn = false;
+      drainLane(highQueue);
+      if (active < maxConcurrent) drainLane(lowQueue);
+    } else {
+      while (active < maxConcurrent && (highQueue.length > 0 || lowQueue.length > 0)) {
+        const preferLow = fairLowTurn && lowQueue.length > 0;
+        const first = preferLow ? lowQueue : (highQueue.length > 0 ? highQueue : lowQueue);
+        const second = first === highQueue ? lowQueue : highQueue;
+        let lane = first;
+        if (!drainLane(lane, maxConcurrent, 1)) {
+          lane = second;
+          if (!drainLane(lane, maxConcurrent, 1)) break;
+        }
+        fairLowTurn = lane === highQueue;
+      }
+    }
     if (queuedCount === 0 && (highQueue.length > 0 || lowQueue.length > 0)) {
       highQueue.length = 0;
       lowQueue.length = 0;

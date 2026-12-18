@@ -25,7 +25,12 @@ test('la página de apoyo expone Ko-fi, la dirección cripto y Discord sin scrip
   assert.ok(doc.querySelector('#crypto-donation'), 'la dirección cripto debe tener una sección enlazable');
   assert.ok(doc.querySelector('#copy-crypto-address[type="button"]'), 'debe ofrecer un botón para copiar la dirección');
   assert.ok(doc.querySelector('#crypto-copy-status[role="status"][aria-live="polite"]'));
-  assert.match(doc.querySelector('.wallet-warning')?.textContent || '', /red y la moneda compatibles/i);
+  const crypto = doc.querySelector('#crypto-donation');
+  assert.match(crypto.querySelector('#crypto-title')?.textContent || '', /USDT.*Binance Smart Chain/i);
+  assert.match(crypto.textContent, /USDT con la red BEP-20 \(BSC\)/i);
+  assert.match(crypto.querySelector('.wallet-warning')?.textContent || '', /Solo USDT BEP-20 en Binance Smart Chain \(BSC\)/i);
+  assert.match(crypto.querySelector('.wallet-warning')?.textContent || '', /No lo envíes como ERC-20 ni a otra red/i);
+  assert.equal(wallet.getAttribute('aria-label'), 'Dirección de donación en USDT BEP-20 (BSC)');
   assert.ok(doc.querySelector('script[src="/js/donation.js"]'));
 
   const discord = doc.querySelector('a[href="https://discord.gg/t9CV2jXRVN"]');

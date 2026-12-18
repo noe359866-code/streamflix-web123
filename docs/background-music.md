@@ -12,8 +12,8 @@ Coloca tu archivo de audio como `public/audio/toska.mp3` (también se acepta `to
 
 - Volumen fijo al 30 %; el botón 🔊/🔇 silencia y lo recuerda entre páginas.
 - El botón ▶/⏸ pausa la música y lo recuerda entre páginas (`localStorage`).
-- Si el navegador bloquea la reproducción automática, la música arranca con el primer gesto (clic, toque o tecla), salvo que la hayas pausado antes.
-- El control solo aparece si hay un archivo de audio disponible; si no, se oculta solo.
+- El audio usa `preload="none"`: no se descarga ni reproduce automáticamente. La primera interacción (clic, toque o tecla) o el botón de reproducción carga la pista; si el navegador bloquea la reproducción, se reintenta con el siguiente gesto.
+- El control permanece visible para permitir iniciar o reanudar la música, incluso con una pausa guardada. Si ninguna fuente de audio carga, se oculta.
 - La música se pausa al ocultar la pestaña y se reanuda al volver.
 
 ## Demo generada

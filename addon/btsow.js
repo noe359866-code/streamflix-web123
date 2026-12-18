@@ -111,7 +111,9 @@ export async function queryBtsow(fetcher, type, meta, season, episode, query, en
     const collected = await Promise.allSettled(wanted.map(async row => {
       const body = await text(fetcher, `${base}/magnet/detail/${row.hash}`, 'text/html, */*;q=0.8', 9000, headers, 1_500_000);
       const detail = parseBtsowDetail(body);
-      if (!detail) return null;
+      // La ficha debe confirmar el BTIH de la fila; no fabricar un magnet con el
+      // hash de la lista si el enlace real apunta a otro torrent.
+      if (!detail || detail.hash !== row.hash) return null;
       const size = detail.size || row.size;
       return {
         source: 'BTSOW',

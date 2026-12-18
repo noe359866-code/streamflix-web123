@@ -183,7 +183,7 @@ function stripSubtitleLanguages(value) {
 }
 
 // Detecta etiquetas habituales sin confundir el idioma de subtítulos con el del audio.
-export function languagesOf(name, mediaTitle = '') {
+function detectLanguages(name, mediaTitle = '') {
   if (!name) return ['unknown'];
   const raw = String(name);
   if (!raw.trim()) return ['unknown'];
@@ -286,4 +286,35 @@ export function languagesOf(name, mediaTitle = '') {
   if (tamil) languages.push('tamil');
   if (hindi) languages.push('hindi');
   return languages.length ? languages : ['unknown'];
+}
+
+// El detector es puro, pero se repite para el mismo release al fusionar fuentes o
+// cambiar los filtros del usuario. Una LRU pequeña evita repetir esos RegExp sin
+// crecer indefinidamente con títulos de fuentes externas. Se devuelve siempre un
+// arreglo nuevo: los consumidores pueden modificarlo sin contaminar la caché.
+const LANGUAGE_RESULT_CACHE = new Map();
+const MAX_LANGUAGE_RESULT_CACHE = 512;
+
+export function languagesOf(name, mediaTitle = '') {
+  if (!name) return ['unknown'];
+  const raw = String(name);
+  const media = String(mediaTitle || '');
+  const cacheable = raw.length <= 512 && media.length <= 300;
+  const key = cacheable ? `${raw.length}:${raw}\u0000${media.length}:${media}` : '';
+  if (cacheable) {
+    const cached = LANGUAGE_RESULT_CACHE.get(key);
+    if (cached) {
+      LANGUAGE_RESULT_CACHE.delete(key);
+      LANGUAGE_RESULT_CACHE.set(key, cached);
+      return cached.slice();
+    }
+  }
+  const result = detectLanguages(raw, media);
+  if (cacheable) {
+    if (LANGUAGE_RESULT_CACHE.size >= MAX_LANGUAGE_RESULT_CACHE) {
+      LANGUAGE_RESULT_CACHE.delete(LANGUAGE_RESULT_CACHE.keys().next().value);
+    }
+    LANGUAGE_RESULT_CACHE.set(key, result.slice());
+  }
+  return result;
 }

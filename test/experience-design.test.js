@@ -9,6 +9,7 @@ test('la web principal ofrece el buscador, tiempo en línea y accesos de donaci�
   assert.match(doc.querySelector('title')?.textContent || '', /Tiempo en línea del servidor/);
   assert.equal(doc.querySelector('meta[name="theme-color"]')?.getAttribute('content'), '#090711');
   assert.equal(doc.querySelector('.home-brand img')?.getAttribute('src'), '/images/magnetar-icon.png');
+  assert.equal(doc.querySelectorAll('link[rel="icon"]').length, 1, 'no debe haber favicons duplicados');
   assert.match(doc.querySelector('.home-kicker')?.textContent || '', /PELÍCULAS Y SERIES/);
   assert.match(doc.querySelector('#ts-heading')?.textContent || '', /Encuentra tu próxima historia/);
   assert.match(html, /\/images\/orbit\.jpg/);

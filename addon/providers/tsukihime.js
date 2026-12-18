@@ -225,6 +225,7 @@ function parseTsukihimeCandidate(candidate, detail, meta, type, season, episode)
   }
 
   const hashFromMagnet = hashOf(entry?.magnetUrl || entry?.magnet || detail?.magnetUrl || detail?.magnet);
+  if (hashFromMagnet && hashFromMagnet !== hash) return null;
   const magnetUrl = String(entry?.magnetUrl || entry?.magnet || detail?.magnetUrl || detail?.magnet || '').trim();
   const seeders = safeSeeders(entry?.seeders ?? entry?.seeds ?? detail?.seeders);
   const languages = tsukihimeAudioLanguages(detail.audiolangs.length ? detail.audiolangs : entry?.audiolangs);
