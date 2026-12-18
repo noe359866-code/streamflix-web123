@@ -1,6 +1,6 @@
 import { isLiveFetcher } from '../compat.js';
 import { AddonError, budgetMs } from '../errors.js';
-import { requireArray, collectResults, isAnimationMeta } from '../provider-support.js';
+import { requireArray, collectResults, isKnownNonAnimationMeta } from '../provider-support.js';
 import { assertCompleteResponse, fetchUpstream } from '../request.js';
 import { PUBLIC_TRACKERS, hashOf, magnetUri, safeSeeders, urlWith } from '../common.js';
 import { audioLanguageTags } from '../language-codes.js';
@@ -31,8 +31,6 @@ function tsukihimeTitleMatchesText(title, candidate) {
 function tsukihimeAnimeTitleMatches(title, anime) {
   return [anime?.english_title, anime?.title].some(candidate => tsukihimeTitleMatchesText(title, candidate));
 }
-
-const tsukihimeIsAnimationMeta = isAnimationMeta;
 
 function tsukihimeSeasonNumbers(value) {
   const source = String(value || '');
@@ -80,7 +78,7 @@ function tsukihimeSource(entry) {
 function tsukihimeSearchCandidates(data, meta, type) {
   const results = Array.isArray(data?.results) ? data.results : [];
   const title = String(meta?.name || '').trim();
-  if (!title || !['movie', 'series'].includes(type) || !tsukihimeIsAnimationMeta(meta)) return [];
+  if (!title || !['movie', 'series'].includes(type) || isKnownNonAnimationMeta(meta)) return [];
 
   const candidates = [];
   const seenHashes = new Set();
@@ -261,7 +259,7 @@ export function parseTsukihimeResults(data, meta, type, season, episode, details
 }
 
 export async function queryTsukihime(fetcher, type, meta, season, episode, rssQuery) {
-  if (!tsukihimeIsAnimationMeta(meta)) return [];
+  if (!meta || isKnownNonAnimationMeta(meta)) return [];
   const query = type === 'series' ? rssQuery : `${rssQuery} ${meta.year || ''}`.trim();
   if (!query) return [];
   const params = { q: query.slice(0, 120), limit: '100', offset: '0', is_adult: '0' };

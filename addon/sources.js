@@ -1,5 +1,5 @@
 import { isLiveFetcher } from './compat.js';
-import { isAnimationMeta, objectRows } from './provider-support.js';
+import { isKnownNonAnimationMeta, objectRows } from './provider-support.js';
 import { TORZNAB_PROVIDERS, validTorznabUrl } from './config.js';
 import { classifyError, withDeadline } from './errors.js';
 import { normalize, urlWith } from './common.js';
@@ -420,10 +420,20 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
     prowlarr: async () => fetchTorznab(fetcher, type, imdb, meta, season, episode, process.env, 'prowlarr'),
     jackett: async () => fetchTorznab(fetcher, type, imdb, meta, season, episode, process.env, 'jackett')
   };
+  // No consultar índices especializados cuando Cinemeta declara otros géneros.
+  // `nyaa` y `nekoBT`, en cambio, son índices generales y siguen disponibles para
+  // películas y series no animadas. Si los géneros faltan, se conserva la búsqueda:
+  // descartarlos por falta de metadata también podía perder resultados de anime.
+  const animeOnly = new Set([
+    'animetosho', 'tokyotosho', 'anirena', 'acgrip', 'acgnx', 'frozenlayer',
+    'dmhy', 'animegarden', 'tsukihime', 'mikan', 'bangumimoe', 'anilibria',
+    'anibt', 'shanaproject', 'seadex'
+  ]);
   const isApplicable = provider => {
     if (provider === 'yts' || provider === 'cinecalidad') return type === 'movie';
-    if (['eztv', 'subsplease', 'showrss'].includes(provider)) return type === 'series';
-    if (['tsukihime', 'frozenlayer', 'dmhy', 'mikan', 'bangumimoe', 'anilibria', 'anibt', 'shanaproject', 'seadex'].includes(provider)) return isAnimationMeta(meta);
+    if (provider === 'eztv' || provider === 'showrss') return type === 'series';
+    if (provider === 'subsplease') return type === 'series' && !isKnownNonAnimationMeta(meta);
+    if (animeOnly.has(provider)) return !isKnownNonAnimationMeta(meta);
     if (TORZNAB_PROVIDERS[provider]) {
       const settings = TORZNAB_PROVIDERS[provider];
       return !!validTorznabUrl(process.env[settings.urlEnv]);

@@ -86,9 +86,9 @@ Los filtros y etiquetas de audio emplean la misma detección, excluyen el títul
 
 - **Comprobado en seco**: `node scripts/beamup-check.js` valida las condiciones
   de Beamup (buildpack sin `Dockerfile` en la raíz, `Procfile`, `PORT` y
-  `0.0.0.0`) y, con URL, el manifiesto en vivo, su cacheabilidad en el nginx de
-  2 h, el logo absoluto HTTPS y `stremio-addon-linter`. Es el mismo script que
-  ejecuta el workflow.
+  `0.0.0.0`) y, con URL, el manifiesto en vivo, su cacheabilidad estimada según
+  las cabeceras y el fallback de la plantilla, el logo absoluto HTTPS y
+  `stremio-addon-linter`. Es el mismo script que ejecuta el workflow.
 - **No comprobado**: un despliegue real en `baby-beamup.club` desde esta
   sesión (requiere un token de la cuenta; ver `docs/beamup-actions.md`), ni el
   comportamiento del proxy con `TRUSTED_PROXY_CIDRS`, porque el rango interno
@@ -96,11 +96,14 @@ Los filtros y etiquetas de audio emplean la misma detección, excluyen el títul
 - **Rollback**: Beamup publica siempre `master`. Para volver a un commit
   anterior, `git push --force beamup <commit>:master` (o *Re-run* de un run
   verde del workflow, que reutiliza el mismo comando). El nginx puede seguir
-  sirviendo la respuesta anterior hasta 2 h.
-- **Ventana de caché**: el nginx guarda `200/302` durante 2 h **ignorando
-  `Cache-Control`**. Un manifiesto degradado (sin las listas de Nuvio) cacheado en ese momento
-  se sirve así hasta 2 h; los `503` no se cachean, así que el linter de Beamup
-  puede recuperarse.
+  sirviendo una respuesta previamente cacheable según su TTL; el fallback de la
+  plantilla es 2 h, pero `Cache-Control`/`X-Accel-Expires` pueden acortarlo.
+- **Ventana de caché**: la plantilla declara `200/302` durante 2 h como valor
+  por defecto, pero respeta `Cache-Control` y `X-Accel-Expires`; no se ha
+  consultado el nginx efectivo. Un manifiesto degradado con `no-store` y
+  `X-Accel-Expires: 0` no debe cachearse; los `503` no entran en la regla
+  `200/302`. `proxy_cache_use_stale` puede servir una respuesta anteriormente
+  cacheada durante un fallo del origen.
 
 ## Rate limiting, monitorización y auditoría externa
 

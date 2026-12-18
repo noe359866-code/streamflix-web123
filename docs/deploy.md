@@ -51,56 +51,84 @@ construidas con Herokuish (las de imagen necesitan que el nombre incluya
 - El buildpack de Node lee `package.json` (`engines.node`), instala con el
   lockfile e ignora `devDependencies`; después arranca `Procfile`
   (`web: node server.js`).
+- El generador Swarm de Beamup asigna `command: /start web` a las imágenes
+  Herokuish. Herokuish resuelve ese comando leyendo `Procfile` y ejecuta
+  `web: node server.js`; esto confirma el contrato del template, no un arranque
+  en el servidor vivo.
 - El proceso recibe `PORT` inyectado y escucha en `0.0.0.0` (`HOST`).
 
-### 2. nginx cachea 200/302 durante 2 h ignorando `Cache-Control`
+### 2. nginx: 2 h como valor por defecto, no como regla absoluta
 
-El nginx de Beamup declara `proxy_cache_valid 200 302 2h` **sin** respetar las
-cabeceras del origen. Consecuencias sobre lo que ya hace la app:
+La plantilla pública de Beamup declara `proxy_cache_valid 200 302 2h` y **no
+incluye `proxy_ignore_headers`** en ese bloque. Según la documentación de
+nginx, las cabeceras de respuesta tienen prioridad sobre ese valor:
+`X-Accel-Expires`, `Expires` y `Cache-Control` pueden ajustar o desactivar el
+caché; `Set-Cookie` y `Vary: *` también lo impiden por defecto. No se ha
+consultado la configuración efectiva (`nginx -T`) de la instancia en vivo. Las
+consecuencias sobre la app, si el servidor usa esa plantilla, son:
 
-- `/manifest.json`, `/:token/manifest.json`, catálogos y `/stream/...` se
-  cachean 2 h en el borde aunque la app diga `no-store`. Una instancia fría
-  que responda `503` al linter **no** se cachea (`proxy_cache` sólo guarda
-  200/302), así que el linter de Beamup sí puede recuperarse.
-- Un manifiesto servido tras fallar la consulta al manifiesto externo de Nuvio (`no-store`) podría quedar congelado 2 h.
-  `node scripts/beamup-check.js https://TU-URL` lo detecta antes de publicar.
+- `/manifest.json`, `/:token/manifest.json`, catálogos y `/stream/...` pueden
+  cachearse cuando sus cabeceras lo permiten. Las respuestas de la app con
+  `no-store` llevan `X-Accel-Expires: 0`, por lo que no se guardan por defecto;
+  los `503` no entran en la regla `200/302`. `proxy_cache_use_stale` puede
+  servir una respuesta anteriormente cacheada durante un fallo del origen, pero
+  no convierte una respuesta degradada nueva en una entrada de 2 h.
+- Si falla la consulta al manifiesto externo de Nuvio, la app devuelve `no-store`
+  y `X-Accel-Expires: 0`. `node scripts/beamup-check.js https://TU-URL` permite
+  detectar esa respuesta incompleta antes de publicar.
 - Con debrid configurado, las respuestas de `stream` llevan `no-store` porque
-  contienen URLs firmadas: en Beamup el borde las guardaría 2 h para **esa
-  URL concreta**. Stremio pide la misma URL al reintentar, así que en la
-  práctica es una caché por usuario y no se mezcla entre cuentas; aun así,
-  si usas debrid con datos sensibles, valora usar un host sin caché
-  compartida de por medio.
+  contienen URLs firmadas y también `X-Accel-Expires: 0`; el borde no debe
+  cachearlas por defecto. La caché en memoria tampoco guarda esas respuestas.
+- Los estáticos tienen sus propias cabeceras (`max-age=300` para assets y
+  `no-cache` para HTML), así que no heredan automáticamente los 2 h del valor
+  por defecto.
 - El contador de entrada vive en memoria del proceso: la app corre en **una**
   réplica, así que el límite es consistente, pero los rechazos de nginx no
   cuentan y el límite se reinicia en cada despliegue.
 
 ### 3. IP del cliente y despliegues sin corte
 
-nginx reenvía `X-Forwarded-For` con la IP real y `proxy_set_header Host`
-(por defecto) con el dominio público, así que el logo del manifiesto sale con
-el dominio correcto (descartando puertos internos como `:80` o `:5000` si algún
-salto los añade).
+El template de Beamup no define explícitamente `proxy_set_header Host` ni
+`X-Forwarded-For`: nginx puede enviar el nombre del upstream y el proxy puede
+aportar `X-Forwarded-For`. La app reconstruye los hosts cortos de
+Beamup y descarta puertos internos como `:80` o `:5000` cuando corresponden al
+dominio público, para que el logo del manifiesto use una URL válida.
 
 - **Detección automática en Beamup (`*.baby-beamup.club`):** si no defines
-  `TRUSTED_PROXY_CIDRS` y el socket entrante pertenece a la red privada de
+  `TRUSTED_PROXY_CIDRS`, el socket entrante pertenece a la red privada de
   Docker Swarm/Dokku (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`,
-  loopback o `fc00::/7`), `inboundClientAddress` recorre `X-Forwarded-For` y
-  aísla el límite por la IP real de cada usuario sin necesidad de `beamup secrets`.
+  loopback o `fc00::/7`) y hay una cadena `X-Forwarded-For` válida,
+  `inboundClientAddress` recorre esa cadena y aísla el límite por la IP real de
+  cada usuario sin necesidad de `beamup secrets`. Si falta `X-Forwarded-For`,
+  usa la IP del socket (la del proxy) y el límite puede ser global.
 - **Personalización explícita:** si despliegas tras otro proxy inverso (o
   quieres fijar un rango concreto), define `TRUSTED_PROXY_CIDRS` (por ejemplo
   `10.0.0.0/8,172.16.0.0/12`; `TRUSTED_PROXY_CIDRS=""` desactiva por completo
   la lectura de `X-Forwarded-For`).
+- **Host privado:** en desarrollo puede conservarse el Host local para las
+  pruebas. En producción, si ni `Host` ni `X-Forwarded-Host` aportan un nombre
+  público utilizable, el fallback es `localhost`, no una IP privada; define
+  `PUBLIC_ORIGIN` con el origen público si el proxy no expone ese dominio. El
+  preflight rechaza un logo privado o incompleto en un despliegue remoto.
 - **Keep-alive y `CHECKS`:** `server.js` fija `keepAliveTimeout = 65 s` y
-  `headersTimeout = 66 s` por encima del `keepalive_timeout` de nginx para
-  evitar `502 Bad Gateway` esporádicos, precalienta el manifiesto de Nuvio al
-  arrancar en producción e incluye el archivo `CHECKS` (`/health "ok":true`) en
-  la raíz para que Dokku valide el contenedor nuevo antes de conmutar tráfico.
-- **Cabeceras de borde (`X-Accel-Expires`):** las respuestas JSON emiten
-  `X-Accel-Expires: 0` cuando llevan `no-store` (y el `s-maxage` exacto cuando
-  son cacheables) para proxies nginx que respetan `X-Accel-Expires`.
+  `headersTimeout = 66 s`. Con el `keepalive_timeout` por defecto documentado de
+  60 s de nginx upstream, el proceso cierra después del proxy; el `keepalive 300`
+  del template es el número de conexiones, no el tiempo de espera. El template
+  no fija otro `keepalive_timeout`, así que la versión instalada debe comprobarse
+  si se investigan `502`. La app también precalienta Nuvio y incluye `CHECKS`
+  (`/health "ok":true`) para que Dokku valide el contenedor nuevo antes de
+  conmutar tráfico.
+- **Cabeceras de borde (`X-Accel-Expires`):** `sendJsonPayload` traduce
+  `Cache-Control` a `X-Accel-Expires` (`0` cuando lleva `no-store` y el TTL de
+  `s-maxage`/`max-age` cuando es cacheable); `/health` y `/api/status` lo
+  declaran explícitamente. Las respuestas directas con `res.writeHead` no
+  heredan esa conversión: con la plantilla sin `proxy_ignore_headers`, nginx
+  también procesa `Cache-Control`, pero no debe afirmarse que todas las
+  respuestas llevan `X-Accel-Expires`.
 
-`CLIENT_IP_HEADER` no aplica en Beamup (no hay una cabecera propia como
-`fly-client-ip`). La auditoría sigue sin guardar IPs en claro.
+`CLIENT_IP_HEADER` sólo se activa explícitamente. Si un proxy expone el origen
+en otra cabecera (por ejemplo `CF-Connecting-IP`), hay que configurar su
+nombre. La auditoría sigue sin guardar IPs en claro.
 
 ### Desplegar desde GitHub (sin terminal)
 
@@ -156,8 +184,8 @@ Detalles que conviene saber:
 - `scripts/beamup-deploy.js` necesita Node 20+ (usa `fetch` global); el
   `server.js` de la app sigue funcionando desde Node 18.17.
 - El despliegue automático en `main` ignora cambios de documentación,
-  `test/` y `public/audio/`: el nginx de Beamup cachea 2 h, así que no tiene
-  sentido gastar un despliegue por un `.md`.
+  `test/` y `public/audio/` para evitar despliegues que no cambian el addon;
+  el caché del borde sigue dependiendo de las cabeceras de cada respuesta.
 - `git push --force beamup HEAD:master` es lo que hace también `beamup-cli`:
   Beamup publica siempre `master` y el runner hace checkout desacoplado.
 - Si un job se cancela entre `register` y `revoke`, queda una clave pública
@@ -192,10 +220,10 @@ beamup secrets NOMBRE valor       # configura secretos opcionales de la app
   El mismo linter corre en local con `node scripts/beamup-check.js`.
 - Recursos por app: 1,2 CPU y 1 GB de memoria (límite del swarm), 20 apps por
   cuenta. Sin límite de horas, sin suspensión por inactividad.
-- Beamup cachea también los estáticos; los cambios de `public/` pueden tardar
-  hasta 2 h en verse en el borde. Su nginx cachea `200/302` 2 h ignorando
-  `Cache-Control`: afecta a un manifiesto degradado y a las URLs debrid firmadas
-  de un mismo token (su caducidad la fija el proveedor debrid).
+- Beamup también puede cachear estáticos, pero sus cabeceras mandan: los assets
+  declaran `max-age=300` y el HTML `no-cache`. Un manifiesto degradado con
+  `no-store` y las URLs debrid firmadas con `X-Accel-Expires: 0` no deben
+  cachearse por defecto; la caducidad de esas URLs la fija el proveedor debrid.
 - Antes de crear la clave SSH efímera y empujar, `beamup-deploy.yml` ejecuta
   `npm test` y `node scripts/http-smoke.js` (hermético, sin red real): un push
   con pruebas en rojo no llega a Beamup aunque `test.yml` sea otro workflow.
@@ -213,7 +241,7 @@ memoria.
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` (o `KV_REST_API_*`) | Limitador distribuido |
 | `RATE_LIMIT_*` | Límites por categoría y margen de consulta a Redis |
 | `REQUEST_BUDGET_MS` | Tope de tiempo por petición (1000–120000, defecto 24000) |
-| `PUBLIC_ORIGIN` | Origen público fijo (`https://addon.example`) detrás de proxies que no reenvían el host público; se valida que sea host público |
+| `PUBLIC_ORIGIN` | Origen público fijo (`https://addon.example`) detrás de proxies que no reenvían el host público; en producción se valida que sea host público, mientras en desarrollo se permite un origen local explícito |
 | `EUROPEANA_API_KEY` | Habilita Europeana en películas (solo CC0 / dominio público / CC BY / CC BY-SA) |
 | `TORZNAB_URL`, `TORZNAB_API_KEY` | Indexador Torznab del servidor (permite URL privada del administrador) |
 | `PROWLARR_URL`, `PROWLARR_API_KEY` | Indexador Prowlarr compatible con Torznab; opcional, sin URL no se consulta |

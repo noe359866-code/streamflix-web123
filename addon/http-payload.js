@@ -17,9 +17,12 @@ export function retryAfterSeconds(retryAfterMs, fallbackSeconds = 15) {
 }
 
 /**
- * Traduce `Cache-Control` a `X-Accel-Expires` para proxies nginx/OpenResty
- * (como el frontal de Beamup/Dokku) que ignoran `Cache-Control` con
- * `proxy_cache_valid 200 302 2h` pero respetan `X-Accel-Expires`.
+ * Traduce `Cache-Control` a `X-Accel-Expires` para las respuestas que pasan
+ * por este helper y para proxies nginx/OpenResty (como el frontal de
+ * Beamup/Dokku). `proxy_cache_valid 200 302 2h` es el valor por defecto de la
+ * plantilla: las cabeceras tienen prioridad y no hay que ignorarlas con
+ * `proxy_ignore_headers`. Las llamadas directas a `res.writeHead` no heredan
+ * esta traducción; conservan su `Cache-Control` o declaran la cabecera aparte.
  */
 export function accelExpiresForCacheControl(cacheControl) {
   const raw = String(cacheControl || '').trim();

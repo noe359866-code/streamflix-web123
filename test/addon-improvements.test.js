@@ -209,6 +209,19 @@ test('servidor HTTP soporta ETag/304, compresión gzip negociada y peticiones Ra
 
   const badRangeRes = await fetch(`${origin}/audio/background-demo.wav`, { headers: { Range: 'bytes=999999999-999999999' } });
   assert.equal(badRangeRes.status, 416);
+
+  // Los recursos binarios no deben confundirse con una respuesta de error del API.
+  for (const [asset, mime] of [
+    ['/images/magnetar-icon.png', 'image/png'],
+    ['/images/orbit.jpg', 'image/jpeg'],
+    ['/audio/background-demo.wav', 'audio/wav']
+  ]) {
+    const assetRes = await fetch(origin + asset);
+    assert.equal(assetRes.status, 200, asset);
+    assert.equal(assetRes.headers.get('content-type'), mime, asset);
+    const expected = await readFile(new URL(`../public${asset}`, import.meta.url));
+    assert.deepEqual(Buffer.from(await assetRes.arrayBuffer()), expected, asset);
+  }
 });
 
 test('UI de portada (/): renderiza etiquetas specs, filtra por texto/tamaño ascendente y navega episodios sin peticiones extra al filtrar', async t => {

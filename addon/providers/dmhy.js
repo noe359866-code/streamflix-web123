@@ -1,5 +1,5 @@
 import { feedItems } from '../feed.js';
-import { checkCancellation, isAnimationMeta } from '../provider-support.js';
+import { checkCancellation, isKnownNonAnimationMeta } from '../provider-support.js';
 import {
   PUBLIC_TRACKERS, decodeXml, hashOf, magnetUri, parseSize, safeBytes, sanitizeTrackers,
   text, urlWith, xmlAttribute, xmlText
@@ -82,7 +82,7 @@ export function dmhyBases(env = process.env) {
 }
 
 export async function queryDmhy(fetcher, type, meta, season, episode, query, env = process.env) {
-  if (!isAnimationMeta(meta)) return [];
+  if (!meta || isKnownNonAnimationMeta(meta)) return [];
   const search = String(query || meta?.name || '').replace(/\bS\d{1,2}E\d{1,3}\b/gi, '').replace(/\s+/g, ' ').trim().slice(0, 120);
   if (!search) return [];
   const [base] = dmhyBases(env);

@@ -162,6 +162,77 @@ test('fuentes no aplicables no ocultan la caída de las que sí se consultan', a
   assert.deepEqual(calls, ['api.knaben.org']);
 });
 
+test('los índices exclusivos de anime no se consultan para metadata no animada', async () => {
+  const animeOnly = [
+    'animetosho', 'tokyotosho', 'anirena', 'acgrip', 'acgnx', 'frozenlayer',
+    'dmhy', 'animegarden', 'tsukihime', 'mikan', 'bangumimoe', 'anilibria',
+    'anibt', 'shanaproject', 'seadex'
+  ];
+  const diagnostics = { errors: [] };
+  const calls = [];
+  await getStreams('movie', 'tt0133093', async raw => {
+    const url = new URL(raw);
+    if (url.hostname === 'v3-cinemeta.strem.io') {
+      return Response.json({ meta: {
+        id: 'tt0133093', type: 'movie', name: 'The Matrix', year: '1999',
+        genres: ['Action', 'Sci-Fi']
+      } });
+    }
+    calls.push(url.hostname);
+    return new Response('', { status: 503 });
+  }, { providers: [...animeOnly, 'subsplease', 'eztv', 'showrss', 'knaben'] }, diagnostics);
+
+  assert.deepEqual(calls, ['api.knaben.org']);
+  assert.deepEqual(
+    diagnostics.skipped.sort(),
+    [...animeOnly, 'subsplease', 'eztv', 'showrss'].sort()
+  );
+  assert.deepEqual(diagnostics.errors, [{ source: 'knaben', code: 'UPSTREAM_UNAVAILABLE' }]);
+});
+
+test('la falta de géneros no desactiva los índices de anime', async () => {
+  let called = false;
+  const diagnostics = { errors: [] };
+  await getStreams('series', 'tt123:1:2', async raw => {
+    const url = new URL(raw);
+    if (url.hostname === 'v3-cinemeta.strem.io') {
+      return Response.json({ meta: { name: 'Example Anime', year: 2026 } });
+    }
+    if (url.hostname === 'api.animes.garden') {
+      called = true;
+      return Response.json({ resources: [] });
+    }
+    throw new Error(`URL inesperada: ${url}`);
+  }, { providers: ['animegarden'] }, diagnostics);
+  assert.equal(called, true);
+  assert.deepEqual(diagnostics.skipped, []);
+  assert.equal(diagnostics.successes, 1);
+});
+
+test('los adaptadores de anime no convierten errores 429 en vacíos cuando faltan géneros', async () => {
+  const providers = ['dmhy', 'mikan', 'bangumimoe', 'anilibria', 'anibt', 'shanaproject', 'tsukihime'];
+  const calls = [];
+  const diagnostics = { errors: [] };
+  await getStreams('series', 'tt123:1:2', async raw => {
+    const url = new URL(String(raw));
+    if (url.hostname === 'v3-cinemeta.strem.io') {
+      return Response.json({ meta: { id: 'tt123', type: 'series', name: 'Example Anime', year: 2026 } });
+    }
+    calls.push(url.hostname);
+    return new Response('Rate limit', { status: 429, headers: { 'Retry-After': '42' } });
+  }, { providers }, diagnostics);
+
+  assert.equal(calls.length, providers.length);
+  assert.deepEqual([...new Set(calls)].sort(), [
+    'api.tsukihime.org', 'anibt.net', 'aniliberty.top', 'bangumi.moe',
+    'mikanani.me', 'share.dmhy.org', 'www.shanaproject.com'
+  ].sort());
+  assert.equal(diagnostics.successes, 0);
+  assert.deepEqual(diagnostics.skipped, []);
+  assert.deepEqual(diagnostics.errors.map(error => error.source).sort(), [...providers].sort());
+  assert.ok(diagnostics.errors.every(error => error.code === 'RATE_LIMITED'));
+});
+
 test('los resultados y errores españoles se atribuyen a su web, no a las siete juntas', async () => {
   const diagnostics = { errors: [] };
   await getStreams('movie', 'tt123', async raw => {

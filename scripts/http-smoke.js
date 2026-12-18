@@ -9,6 +9,13 @@ const child = spawn(process.execPath, ['--import', './scripts/http-smoke-upstrea
 let exited = null;
 child.once('exit', (code, signal) => { exited = { code, signal }; });
 const origin = `http://127.0.0.1:${port}`;
+const production = process.env.NODE_ENV === 'production';
+const expectedLogo = production
+  ? 'https://localhost/images/magnetar-icon.png'
+  : `${origin}/images/magnetar-icon.png`;
+const expectedProxiedLogo = production
+  ? expectedLogo
+  : `https://127.0.0.1:${port}/images/magnetar-icon.png`;
 try {
   let ready = false;
   for (let i = 0; i < 50 && !exited; i++) {
@@ -37,7 +44,11 @@ try {
   for (const route of ['/manifest.json', `/${token}/manifest.json`]) {
     const res = await fetch(origin + route);
     assert.equal(res.status, 200); assert.equal(res.headers.get('access-control-allow-origin'), '*');
-    const manifest = await res.json(); assert.equal(manifest.logo, `${origin}/images/magnetar-icon.png`); assert.equal((await fetch(manifest.logo)).headers.get('content-type'), 'image/png'); assert.equal(manifest.name, 'Magnetar'); assert.equal(manifest.version, '0.0.3'); assert.ok(manifest.resources.includes('stream')); assert.ok(manifest.behaviorHints.configurable);
+    const manifest = await res.json(); assert.equal(manifest.logo, expectedLogo);
+    // En producción el fallback es localhost y no hay TLS local: se descarga
+    // el mismo asset por el origen HTTP del smoke, sin ocultar la URL generada.
+    const logoUrl = production ? `${origin}/images/magnetar-icon.png` : manifest.logo;
+    assert.equal((await fetch(logoUrl)).headers.get('content-type'), 'image/png'); assert.equal(manifest.name, 'Magnetar'); assert.equal(manifest.version, '0.0.4'); assert.ok(manifest.resources.includes('stream')); assert.ok(manifest.behaviorHints.configurable);
   }
   const baseManifest = await (await fetch(`${origin}/manifest.json`)).json();
   assert.deepEqual(baseManifest.catalogs.map(catalog => [catalog.type, catalog.id]), [
@@ -67,7 +78,7 @@ try {
   const emptyCatalog = await fetch(`${origin}/catalog/movie/unknown_catalog.json`);
   assert.equal(emptyCatalog.status, 200); assert.deepEqual(await emptyCatalog.json(), { metas: [] });
   const proxiedManifest = await (await fetch(`${origin}/manifest.json`, { headers: { 'x-forwarded-proto': 'https' } })).json();
-  assert.equal(proxiedManifest.logo, `https://127.0.0.1:${port}/images/magnetar-icon.png`);
+  assert.equal(proxiedManifest.logo, expectedProxiedLogo);
   const legacyToken = Buffer.from(JSON.stringify({ providers: ['knaben'], direct: [], formats: [], limit: 10 })).toString('base64url');
   assert.equal((await fetch(`${origin}/${legacyToken}/manifest.json`)).status, 200);
   let res = await fetch(`${origin}/invalid/manifest.json`); assert.equal(res.status, 400);

@@ -88,7 +88,8 @@ async function loadManifest(fetcher) {
   try {
     return await fetchManifestOnce(fetcher);
   } catch (error) {
-    // En arranque en frío en Beamup (cuya caché nginx retiene respuestas 200 dos horas),
+    // En arranque en frío en Beamup, la caché nginx puede retener respuestas
+    // 200 según sus cabeceras (el fallback de la plantilla es dos horas),
     // un tropiezo puntual de red o HTTP 5xx contra Nuvio merece un único reintento rápido.
     const transient = isLiveFetcher(fetcher)
       && !(error instanceof SyntaxError)
