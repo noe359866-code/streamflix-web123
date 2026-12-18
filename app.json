@@ -49,6 +49,22 @@
       "description": "Opcional. Clave del indexador Torznab del servidor.",
       "required": false
     },
+    "PROWLARR_URL": {
+      "description": "Opcional. URL de Prowlarr compatible con Torznab (no se exponen credenciales al cliente).",
+      "required": false
+    },
+    "PROWLARR_API_KEY": {
+      "description": "Opcional. Clave de Prowlarr del servidor.",
+      "required": false
+    },
+    "JACKETT_URL": {
+      "description": "Opcional. URL de Jackett compatible con Torznab (no se exponen credenciales al cliente).",
+      "required": false
+    },
+    "JACKETT_API_KEY": {
+      "description": "Opcional. Clave de Jackett del servidor.",
+      "required": false
+    },
     "YGG_BASE_URL": {
       "description": "Opcional. Espejo HTTPS de Yggtorrent (defecto https://www.yggtorrent.rest con respaldo .my).",
       "required": false

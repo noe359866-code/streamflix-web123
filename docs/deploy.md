@@ -216,6 +216,8 @@ memoria.
 | `PUBLIC_ORIGIN` | Origen público fijo (`https://addon.example`) detrás de proxies que no reenvían el host público; se valida que sea host público |
 | `EUROPEANA_API_KEY` | Habilita Europeana en películas (solo CC0 / dominio público / CC BY / CC BY-SA) |
 | `TORZNAB_URL`, `TORZNAB_API_KEY` | Indexador Torznab del servidor (permite URL privada del administrador) |
+| `PROWLARR_URL`, `PROWLARR_API_KEY` | Indexador Prowlarr compatible con Torznab; opcional, sin URL no se consulta |
+| `JACKETT_URL`, `JACKETT_API_KEY` | Indexador Jackett compatible con Torznab; opcional, sin URL no se consulta |
 | `YGG_BASE_URL` | Espejo HTTPS de Yggtorrent (defecto `https://www.yggtorrent.rest`, respaldo `.my`) |
 | `RUTRACKER_RU_REQUIRE_HTTPS` | Defecto `1` (solo HTTPS estricto); `0` permite probar HTTP solo si el puerto 443 no habla TLS |
 | `DMHY_BASE_URL` | Origen HTTPS de DMHY (defecto `https://share.dmhy.org`) |

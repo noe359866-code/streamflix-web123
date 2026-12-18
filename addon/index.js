@@ -30,7 +30,7 @@ export {
   querySpanishDirect
 } from './spanish.js';
 
-export { manifest, defaults, LEGACY_PROVIDERS, DEFAULT_HLS_PROVIDERS, DEFAULT_LINK_MODE, LINK_MODES, OPEN_MEDIA_PROVIDERS, parseConfig, serverProviders, serverConfig } from './config.js';
+export { manifest, defaults, LEGACY_PROVIDERS, TORZNAB_PROVIDERS, DEFAULT_HLS_PROVIDERS, DEFAULT_LINK_MODE, LINK_MODES, OPEN_MEDIA_PROVIDERS, parseConfig, serverProviders, serverConfig } from './config.js';
 export { FANPELIS_MANIFEST_CONTRACT, FANPELIS_MANIFEST_URL, FANPELIS_ORIGIN, FANPELIS_STREAM_NAME, MAX_FANPELIS_STREAMS, getFanPelisStreams, parseFanPelisStreams } from './fanpelis.js';
 export { DEBRID_SERVICES, DEBRID_ADAPTERS, MAX_DEBRID_SEARCH_STREAMS, debridSearchCandidateLimit, enhanceStreamsWithDebrid, pickDebridFile, isValidDebridCredential, resetDebridUsageLimiter } from './debrid.js';
 export { LANGUAGE_BADGES, languagesOf } from './languages.js';

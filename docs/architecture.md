@@ -39,14 +39,14 @@ las pruebas; los parsers exportados siguen disponibles desde esa ruta.
 | --- | --- |
 | `http.js` | Rutas y validación: manifiesto, `stream`, `catalog`, proxy Cinemeta, `/api/torrent-search[/titles]`, `/api/platforms`, `/api/bot/*`, `/api/metrics`, `/api/status`, `/health`; compresión `gzip` negociada y cabeceras de caché/CORS |
 | `web-torrents.js` | Búsqueda web de la portada: parseo de Nombre (con año opcional), IMDb (`tt…` o URL) y TMDb (numérico, `movie:`/`tv:` o URL); resolución por búsqueda/meta de Cinemeta y `requestTmdb` cuando el servidor tiene credencial; desambiguación de homónimos (`choose`) y cruce de IDs (`409`); ejecuta `getStreams` solo sobre proveedores torrent del servidor (sin fuentes abiertas, debrid ni HLS FanPelis) |
-| `config.js` | Manifiesto, valores predeterminados y validación del token (bloque `debrid` y modo `linkMode`: `both`, `torrents` o `hls`) |
+| `config.js` | Manifiesto, valores predeterminados y validación del token (bloque `debrid` y modo `linkMode`: `both`, `torrents` o `hls`); registra Torznab, Prowlarr y Jackett como fuentes de servidor opcionales |
 | `catalog.js` / `nuvio-catalogs.js` | Listas base de Cinemeta con caché y fallback en paralelo si el host se demora; precarga de primeras páginas al iniciar producción. Nuvio renueva su manifiesto en segundo plano y el endpoint espera como máximo 1,5 s antes de servir las listas base |
 | `sources.js` | Registro de adaptadores, consultas concurrentes con plazos e Intelligent Debrid Search (IDS) en una sola pasada sobre candidatos filtrados; entrega `diagnostics.webItems` al colector opcional de `selectStreams` |
 | `stream-results.js` | Fusión de metadatos por `infoHash` entre fuentes, descarte seguro de spam adulto, filtrado por idioma/calidad, orden con desempate de calidad/no-CAM, `behaviorHints` (`bingeGroup`, `videoSize`) y límite; colector opcional (`collect`) con detalle web (`specs`, magnet saneado con `PUBLIC_TRACKERS`, calidad, tamaños, `seeders` o `null`, idiomas y `Sub …`) |
 | `platforms.js` | Catálogos por plataforma/región y transporte TMDb del servidor (`hasTmdbCredentials` / `requestTmdb`: Bearer `TMDB_READ_ACCESS_TOKEN`/`TMDB_ACCESS_TOKEN` o `TMDB_API_KEY`, nunca devueltos al cliente) |
 | `fanpelis.js` | Fuente HLS FanPelis: contrato verificado (`stream`, `movie`/`series`, prefijos `tt`/`tmdb:`), respuesta `{streams:[{name,title,url,behaviorHints}]}`; valida HLS HTTPS público y conserva solo los hints seguros (`bingeGroup`, `notWebReady`, `videoSize`, cabeceras permitidas) |
 | `common.js` | Normalización de títulos, magnets/trackers, `matches` y utilidades |
-| `languages.js` | Detección de las 31 etiquetas de audio |
+| `languages.js` | Detección de las etiquetas de audio con tablas compartidas de nombres/códigos, separación de subtítulos y caché acotada |
 | `episodes.js` | Coincidencia de temporada/episodio y packs |
 | `torrent-file.js` | Bencode acotado, infoHash SHA-1 y `fileIdx` dentro de packs |
 | `archive.js` / `open-cinema.js` / `discovery-media.js` | MP4 de Internet Archive, Library of Congress y NASA/Europeana |

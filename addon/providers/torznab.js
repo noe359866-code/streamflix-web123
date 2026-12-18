@@ -4,7 +4,7 @@ import { assertCompleteResponse, fetchUpstream } from '../request.js';
 import { budgetMs } from '../errors.js';
 import { consistentHash, safeBytes, safeSeeders, urlWith, xmlAttribute, xmlLink, xmlText } from '../common.js';
 import { audioLanguageLabel, mergeLanguageTags } from '../language-codes.js';
-import { validTorznabUrl } from '../config.js';
+import { TORZNAB_PROVIDERS, validTorznabUrl } from '../config.js';
 
 function torznabLanguageTags(values) {
   const tags = [];
@@ -55,8 +55,9 @@ export function parseTorznabItems(xml, sourceName = 'Torznab') {
   return items;
 }
 
-export async function fetchTorznab(fetcher, type, imdb, meta, season, episode, env = process.env) {
-  const endpoint = validTorznabUrl(env.TORZNAB_URL);
+export async function fetchTorznab(fetcher, type, imdb, meta, season, episode, env = process.env, provider = 'torznab') {
+  const settings = TORZNAB_PROVIDERS[provider] || TORZNAB_PROVIDERS.torznab;
+  const endpoint = validTorznabUrl(env[settings.urlEnv]);
   if (!endpoint) return [];
   const rawImdb = String(imdb || '').trim();
   const imdbId = /^tt\d{1,12}$/i.test(rawImdb) ? rawImdb.toLowerCase() : '';
@@ -78,7 +79,7 @@ export async function fetchTorznab(fetcher, type, imdb, meta, season, episode, e
   } else if (/^(?:19|20)\d{2}$/.test(String(meta?.year || ''))) {
     params.year = String(meta.year);
   }
-  const apiKey = String(env.TORZNAB_API_KEY || '').trim();
+  const apiKey = String(env[settings.keyEnv] || '').trim();
   if (apiKey) params.apikey = apiKey;
   const response = await fetchUpstream(fetcher, urlWith(endpoint.toString(), params), {
     maxBytes: 2_000_000,
@@ -90,5 +91,5 @@ export async function fetchTorznab(fetcher, type, imdb, meta, season, episode, e
   assertCompleteResponse(response, 'Torznab');
   const xml = await response.text();
   if (typeof xml !== 'string' || xml.length > 2_000_000) throw new SyntaxError('Respuesta RSS inválida');
-  return parseTorznabItems(xml);
+  return parseTorznabItems(xml, settings.label);
 }

@@ -1,4 +1,5 @@
 import { normalize } from './common.js';
+import { AUDIO_LANGUAGE_LABELS } from './language-codes.js';
 
 export const LANGUAGE_BADGES = {
   latino: '🇲🇽 Latino',
@@ -36,115 +37,228 @@ export const SPANISH_AUDIO = new Set(['latino', 'castellano', 'espanol']);
 
 const BRACKET_BLOCK_RE = /\[([^\]]+)\]|\(([^)]+)\)|\{([^}]+)\}/g;
 const SUBTITLE_IN_BLOCK_RE = /\b(?:sub|subs|subbed|subtitles?|softsubs?|hardsubs?|subtitulos?|subtitulad[oa])\b/i;
-const AUDIO_IN_BLOCK_RE = /\b(?:audio|dub|dubbed|dublado)\b/i;
+const AUDIO_IN_BLOCK_RE = /\b(?:audio|dub|dubbed|dublado|doblado|doblaje|dublaj)\b/i;
+const AUDIO_CONTEXT_RE = /\b(?:audio|dub|dubbed|dublado|doblado|doblaje|dublaj|idioma|language|langue|lingua|sprak)\b/;
 const SLASH_AMP_RE = /[\/&]/g;
 const TAMIL_SCRIPT_RE = /தமிழ்/gu;
 const HINDI_SCRIPT_RE = /हिन्दी|हिंदी/gu;
 
-const LANGUAGE_TERM = '(?:spanish\\s+(?:latin|latino|latina|latam)|latin\\s+spanish|espanol\\s+(?:latino|latina|latam)|es\\s+(?:la|mx|419|es)|(?:esp|spa)\\s+lat|(?:esp|spa)\\s+es|brazilian\\s+portuguese|portuguese\\s+(?:(?:from\\s+)?brazil|(?:from\\s+)?portugal|european)|portugues\\s+(?:(?:de|do)\\s+)?(?:brasil|brazil|portugal)|portugues\\s+(?:brasileiro|brasileira|europeu|europeia)|pt\\s+(?:br|pt)|por\\s+(?:br|pt)|ptbr|porbr|ptpt|porpt|truefrench|vff|vfq|vfi|vf2|french|francais|frances|portuguese|portugues|brazilian|german|deutsch|aleman|alemao|italian|italiano|italiana|japanese|japones|japonesa|korean|coreano|coreana|russian|ruso|rusa|chinese|chino|china|mandarin|cantonese|spanish|espanol|espanola|latinoamericano|latinoamericana|latino|latina|latam|castellano|castilian|spain|espana|english|ingles|eng|turkish|turco|turkce|arabic|arabe|arab|polish|polski|polaco|hindi|hungarian|magyar|hungaro|thai|tailandes|dutch|nederlands|holandes|swedish|svenska|sueco|danish|dansk|danes|norwegian|norsk|noruego|finnish|suomi|finlandes|greek|ellinika|griego|hebrew|ivrit|hebreo|ukrainian|ukrayinska|ucraniano|romanian|romana|rumano|czech|cestina|checo|tamil|tam|ta|hin|hi|fra|fre|por|deu|ger|ita|jpn|kor|rus|zho|chi|spa|esp|fr|pt|br|de|it|ja|jp|ko|kr|ru|zh|cn|tr|tur|ar|ara|pl|pol|hu|hun|th|tha|nl|nld|dut|sv|swe|da|dan|no|nor|nb|fi|fin|el|ell|gre|he|heb|uk|ukr|ro|ron|rum|cs|ces|cze)';
-const LANGUAGE_LIST = `${LANGUAGE_TERM}(?:\\s+(?:and|y|or|o)\\s+${LANGUAGE_TERM})*`;
 const SUBTITLE_MARKER = '(?:sub|subs|subbed|subtitle|subtitles|softsub|softsubs|hardsub|hardsubs|subtitulos|subtitulo|subtitulado|subtitulada)';
 
 const HAS_SUBTITLE_MARKER_RE = new RegExp(`\\b${SUBTITLE_MARKER}\\b`);
-const STRIP_SUBTITLE_BEFORE_RE = new RegExp(`\\b${LANGUAGE_LIST}\\s+\\b${SUBTITLE_MARKER}\\b`, 'g');
-const STRIP_SUBTITLE_AFTER_RE = new RegExp(`\\b${SUBTITLE_MARKER}\\b(?:\\s+(?:in|en|language))?\\s+${LANGUAGE_LIST}\\b`, 'g');
+const SUBTITLE_MARKER_FIND_RE = new RegExp(`\\b${SUBTITLE_MARKER}\\b`, 'gi');
+let STRIP_SUBTITLE_BEFORE_RE;
+let STRIP_SUBTITLE_AFTER_RE;
 
-const compileAudioCode = codes => new RegExp(`\\b(?:audio|dub|dubbed|dublado|idioma|language)\\s+(?:${codes})\\b`);
-
-// Precompilación única de todos los detectores léxicos para evitar recompilar ~33 RegExp por candidato.
-const DETECTORS = {
-  latinoText: /\b(?:latino|latina|latam|latinoamericano|latinoamericana|spanish\s+latin|spanish\s+latam|latin\s+spanish|espanol\s+latino|espanol\s+latam|(?:es|esp|spa)\s+(?:la|lat|latam|mx|419))\b/,
-  latinoTags: /\b(?:lat|latam|latino|latina|latinoamericano|latinoamericana|es\s+(?:la|mx|419)|(?:esp|spa)\s+lat)\b/,
-  castellanoText: /\b(?:castellano|castilian|spain\s+spanish|spanish\s+spain|espanol\s+(?:de\s+)?espana|espana\s+spanish|(?:es|esp|spa)\s+es)\b/,
-  castellanoTags: /\b(?:cast|castellano|castilian|es\s+es|(?:esp|spa)\s+es)\b/,
-  spanishText: /\b(?:spanish|espanol|espanola|spa|esp)\b/,
-  spanishAudio: compileAudioCode('es|spa|esp'),
-  spanishTags: /\b(?:es|spa|esp)\b/,
-  englishText: /\b(?:english|ingles|eng)\b/,
-  englishAudio: compileAudioCode('en|eng'),
-  englishTags: /\b(?:en|eng)\b/,
-  frenchText: /\b(?:truefrench|vff|vfq|vfi|vf2|french|francais|frances|fra|fre)\b/,
-  frenchAudio: compileAudioCode('fr|fra|fre|vff|vfq|vfi'),
-  frenchTags: /\b(?:fr|fra|fre|truefrench|vff|vfq|vfi|vf2)\b/,
-  ptBrText: /\b(?:brazilian(?:\s+portuguese)?|portuguese\s+(?:(?:from\s+)?brazil)|portugues\s+(?:(?:de|do)\s+)?(?:brasil|brazil)|portugues\s+(?:brasileiro|brasileira)|pt\s+br|por\s+br|ptbr|porbr)\b/,
-  ptBrAudio: compileAudioCode('pt\\s+br|por\\s+br|ptbr|porbr|br|bra'),
-  ptBrTags: /\b(?:pt\s+br|por\s+br|ptbr|porbr|br|bra)\b/,
-  ptPtText: /\b(?:european\s+portuguese|portuguese\s+(?:(?:from\s+)?portugal|european)|portugues\s+(?:(?:de|do)\s+)?portugal|portugues\s+(?:europeu|europeia)|pt\s+pt|por\s+pt|ptpt|porpt)\b/,
-  ptPtAudio: compileAudioCode('pt\\s+pt|por\\s+pt|ptpt|porpt'),
-  ptPtTags: /\b(?:pt\s+pt|por\s+pt|ptpt|porpt)\b/,
-  ptText: /\b(?:portuguese|portugues|por)\b/,
-  ptAudio: compileAudioCode('pt|por'),
-  ptTags: /\b(?:pt|por)\b/,
-  germanText: /\b(?:german|deutsch|aleman|alemao|deu|ger)\b/,
-  germanAudio: compileAudioCode('de|deu|ger'),
-  germanTags: /\b(?:de|deu|ger)\b/,
-  italianText: /\b(?:italian|italiano|italiana|ita)\b/,
-  italianAudio: compileAudioCode('it|ita'),
-  italianTags: /\b(?:it|ita)\b/,
-  japaneseText: /\b(?:japanese|japones|japonesa|jpn)\b/,
-  japaneseAudio: compileAudioCode('ja|jp|jpn'),
-  japaneseTags: /\b(?:ja|jp|jpn)\b/,
-  koreanText: /\b(?:korean|coreano|coreana|kor)\b/,
-  koreanAudio: compileAudioCode('ko|kr|kor'),
-  koreanTags: /\b(?:ko|kr|kor)\b/,
-  russianText: /\b(?:russian|ruso|rusa|rus)\b/,
-  russianAudio: compileAudioCode('ru|rus'),
-  russianTags: /\b(?:ru|rus)\b/,
-  chineseText: /\b(?:chinese|chino|china|mandarin|cantonese|zho|chi)\b/,
-  chineseAudio: compileAudioCode('zh|zho|chi|cn'),
-  chineseTags: /\b(?:zh|zho|chi|cn)\b/,
-  turkishText: /\b(?:turkish|turco|turca|turkce|t(?:ur|r)|yerli)\b/,
-  turkishAudio: compileAudioCode('tr|tur'),
-  turkishTags: /\b(?:tr|tur|yerli)\b/,
-  arabicText: /\b(?:arabic|arabe|ara|arb)\b/,
-  arabicAudio: compileAudioCode('ar|ara'),
-  arabicTags: /\b(?:ar|ara|arb)\b/,
-  polishText: /\b(?:polish|polski|polaco|polska)\b/,
-  polishAudio: compileAudioCode('pl|pol'),
-  polishTags: /\b(?:pl|pol)\b/,
-  hungarianText: /\b(?:hungarian|magyar|hungaro|hungara)\b/,
-  hungarianAudio: compileAudioCode('hu|hun'),
-  hungarianTags: /\b(?:hu|hun)\b/,
-  thaiText: /\b(?:thai|tailandes|tailandesa|phasa thai)\b/,
-  thaiAudio: compileAudioCode('th|tha'),
-  thaiTags: /\b(?:th|tha)\b/,
-  dutchText: /\b(?:dutch|nederlands|holandes|holandesa|flemish)\b/,
-  dutchAudio: compileAudioCode('nl|nld|dut'),
-  dutchTags: /\b(?:nl|nld|dut)\b/,
-  swedishText: /\b(?:swedish|svenska|sueco|sueca)\b/,
-  swedishAudio: compileAudioCode('sv|swe'),
-  swedishTags: /\b(?:sv|swe)\b/,
-  danishText: /\b(?:danish|dansk|danes|danesa)\b/,
-  danishAudio: compileAudioCode('da|dan'),
-  danishTags: /\b(?:da|dan)\b/,
-  norwegianText: /\b(?:norwegian|norsk|noruego|noruega|bokmal)\b/,
-  norwegianAudio: compileAudioCode('no|nor|nb|nob'),
-  norwegianTags: /\b(?:no|nor|nb|nob)\b/,
-  finnishText: /\b(?:finnish|suomi|finlandes|finlandesa)\b/,
-  finnishAudio: compileAudioCode('fi|fin'),
-  finnishTags: /\b(?:fi|fin)\b/,
-  greekText: /\b(?:greek|ellinika|griego|griega)\b/,
-  greekAudio: compileAudioCode('el|ell|gre'),
-  greekTags: /\b(?:el|ell|gre)\b/,
-  hebrewText: /\b(?:hebrew|ivrit|hebreo|hebrea)\b/,
-  hebrewAudio: compileAudioCode('he|heb'),
-  hebrewTags: /\b(?:he|heb|iw)\b/,
-  ukrainianText: /\b(?:ukrainian|ukrayinska|ucraniano|ucraniana|ukrajinska)\b/,
-  ukrainianAudio: compileAudioCode('uk|ukr'),
-  ukrainianTags: /\b(?:uk|ukr)\b/,
-  romanianText: /\b(?:romanian|romana|rumano|rumana)\b/,
-  romanianAudio: compileAudioCode('ro|ron|rum'),
-  romanianTags: /\b(?:ro|ron|rum)\b/,
-  czechText: /\b(?:czech|cestina|checo|checa)\b/,
-  czechAudio: compileAudioCode('cs|ces|cze'),
-  czechTags: /\b(?:cs|ces|cze)\b/,
-  tamilText: /\b(?:tamil|tam)\b/,
-  tamilAudio: compileAudioCode('ta|tam'),
-  tamilTags: /\b(?:ta|tam)\b/,
-  hindiText: /\b(?:hindi|hin)\b/,
-  hindiAudio: compileAudioCode('hi|hin'),
-  hindiTags: /\b(?:hi|hin)\b/
+// Las tablas se normalizan una sola vez. Los nombres completos pueden aparecer
+// en el release; los códigos de dos letras sólo se aceptan en etiquetas o cuando
+// hay una marca explícita de audio, para no confundir palabras ordinarias con audio.
+const LANGUAGE_NAMES = {
+  latino: [
+    'latino', 'latina', 'latam', 'latinoamericano', 'latinoamericana',
+    'spanish latin', 'spanish latam', 'latin spanish', 'latin american spanish',
+    'spanish latin america', 'espanol latino', 'espanol latina', 'espanol latam'
+  ],
+  castellano: [
+    'castellano', 'castilian', 'spanish spain', 'spain spanish',
+    'espanol espana', 'espanol de espana', 'espana spanish'
+  ],
+  espanol: ['spanish', 'espanol', 'espanola'],
+  ingles: ['english', 'ingles'],
+  frances: ['french', 'francais', 'frances', 'truefrench'],
+  portugues: ['portuguese', 'portugues'],
+  'portugues-br': [
+    'brazilian', 'brazilian portuguese', 'portuguese brazil', 'portuguese from brazil',
+    'portugues brasil', 'portugues brazil', 'portugues from brazil',
+    'portugues brasileiro', 'portugues brasileira'
+  ],
+  portuguesPt: [
+    'european portuguese', 'portuguese portugal', 'portuguese from portugal',
+    'portugues portugal', 'portugues from portugal', 'portugues europeu', 'portugues europeia'
+  ],
+  aleman: ['german', 'deutsch', 'aleman', 'alemao'],
+  italiano: ['italian', 'italiano', 'italiana'],
+  japones: ['japanese', 'japones', 'japonesa'],
+  coreano: ['korean', 'coreano', 'coreana'],
+  ruso: ['russian', 'ruso', 'rusa'],
+  chino: ['chinese', 'chino', 'china', 'mandarin', 'cantonese'],
+  turco: ['turkish', 'turco', 'turca', 'turkce', 'yerli'],
+  arabe: ['arabic', 'arabe', 'arab'],
+  polaco: ['polish', 'polski', 'polaco', 'polska'],
+  hungaro: ['hungarian', 'magyar', 'hungaro', 'hungara'],
+  tailandes: ['thai', 'tailandes', 'tailandesa', 'phasa thai'],
+  holandes: ['dutch', 'nederlands', 'holandes', 'holandesa', 'flemish'],
+  sueco: ['swedish', 'svenska', 'sueco', 'sueca'],
+  danes: ['danish', 'dansk', 'danes', 'danesa'],
+  noruego: ['norwegian', 'norsk', 'noruego', 'noruega', 'bokmal'],
+  finlandes: ['finnish', 'suomi', 'finlandes', 'finlandesa'],
+  griego: ['greek', 'ellinika', 'griego', 'griega'],
+  hebreo: ['hebrew', 'ivrit', 'hebreo', 'hebrea'],
+  ucraniano: ['ukrainian', 'ukrayinska', 'ucraniano', 'ucraniana', 'ukrajinska'],
+  rumano: ['romanian', 'romana', 'rumano', 'rumana'],
+  checo: ['czech', 'cestina', 'checo', 'checa'],
+  tamil: ['tamil'],
+  hindi: ['hindi']
 };
+
+// Códigos adicionales que no pertenecen a la tabla ISO del adaptador Torznab.
+const LANGUAGE_CODES = {
+  latino: ['lat', 'latam', 'esla', 'esmx', 'es419'],
+  castellano: ['cast'],
+  espanol: ['sp'],
+  'portugues-br': ['ptbr', 'porbr', 'br', 'bra'],
+  portuguesPt: ['ptpt', 'porpt'],
+  japones: ['jap'],
+  hebreo: ['iw']
+};
+
+// Estas variantes regionales ya se aceptaban fuera de corchetes en releases
+// reales; se conservan como nombres para no perder compatibilidad.
+const REGIONAL_NAME_CODES = {
+  latino: ['es la', 'es mx', 'es 419', 'esp la', 'spa la', 'es lat', 'spa lat', 'esla', 'esmx', 'es419'],
+  castellano: ['es es', 'esp es', 'spa es', 'eses'],
+  'portugues-br': ['pt br', 'por br', 'ptbr', 'porbr'],
+  portuguesPt: ['pt pt', 'por pt', 'ptpt', 'porpt'],
+  frances: ['vff', 'vfq', 'vfi', 'vf2'],
+  turco: ['tr']
+};
+
+const LANGUAGE_IDS = [
+  'latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues',
+  'portugues-br', 'portuguesPt', 'aleman', 'italiano', 'japones', 'coreano',
+  'ruso', 'chino', 'turco', 'arabe', 'polaco', 'hungaro', 'tailandes',
+  'holandes', 'sueco', 'danes', 'noruego', 'finlandes', 'griego', 'hebreo',
+  'ucraniano', 'rumano', 'checo', 'tamil', 'hindi'
+];
+const LANGUAGE_BIT = Object.fromEntries(LANGUAGE_IDS.map((id, index) => [id, 1 << index]));
+const CANONICAL_ID = {
+  Spanish: 'espanol', 'Latin Spanish': 'latino', 'Castilian Spanish': 'castellano',
+  English: 'ingles', French: 'frances', Portuguese: 'portugues',
+  'Brazilian Portuguese': 'portugues-br', German: 'aleman', Italian: 'italiano',
+  Japanese: 'japones', Korean: 'coreano', Russian: 'ruso', Chinese: 'chino',
+  Turkish: 'turco', Arabic: 'arabe', Polish: 'polaco', Hindi: 'hindi', Tamil: 'tamil',
+  Czech: 'checo', Danish: 'danes', Dutch: 'holandes', Finnish: 'finlandes',
+  Greek: 'griego', Hebrew: 'hebreo', Hungarian: 'hungaro', Norwegian: 'noruego',
+  Romanian: 'rumano', Swedish: 'sueco', Thai: 'tailandes', Ukrainian: 'ucraniano'
+};
+
+const NAME_TOKEN_MAP = new Map();
+const NAME_PHRASE_MAP = new Map();
+const CODE_TOKEN_MAP = new Map();
+const CODE_PHRASE_MAP = new Map();
+const addToMap = (map, key, bit) => map.set(key, (map.get(key) || 0) | bit);
+const addName = (alias, id) => {
+  const key = normalize(alias);
+  if (!key) return;
+  addToMap(key.includes(' ') ? NAME_PHRASE_MAP : NAME_TOKEN_MAP, key, LANGUAGE_BIT[id]);
+};
+const addCode = (alias, id) => {
+  const key = normalize(alias);
+  if (!key) return;
+  addToMap(key.includes(' ') ? CODE_PHRASE_MAP : CODE_TOKEN_MAP, key, LANGUAGE_BIT[id]);
+};
+
+for (const [id, aliases] of Object.entries(LANGUAGE_NAMES)) {
+  for (const alias of aliases) addName(alias, id);
+}
+for (const [id, aliases] of Object.entries(LANGUAGE_CODES)) {
+  for (const alias of aliases) addCode(alias, id);
+}
+for (const [id, aliases] of Object.entries(REGIONAL_NAME_CODES)) {
+  for (const alias of aliases) {
+    addName(alias, id);
+    addCode(alias, id);
+  }
+}
+
+// La tabla ISO comparte códigos con Torznab, YTS y otros adaptadores. Los códigos
+// ISO-3 sin ambigüedad también se aceptan sueltos; los de dos letras no.
+for (const [rawCode, label] of Object.entries(AUDIO_LANGUAGE_LABELS)) {
+  let id = CANONICAL_ID[label];
+  if (!id) continue;
+  const code = normalize(rawCode);
+  if (id === 'portugues' && ['pt pt', 'por pt', 'ptpt', 'porpt'].includes(code)) id = 'portuguesPt';
+  addCode(code, id);
+  if (!code.includes(' ') && code.length === 3) addName(code, id);
+}
+// Los nombres canónicos de la API (por ejemplo, Castilian Spanish) también
+// participan en la eliminación de subtítulos, no sólo en la detección de audio.
+for (const label of new Set(Object.values(AUDIO_LANGUAGE_LABELS))) {
+  const id = CANONICAL_ID[label];
+  if (id) addName(label, id);
+}
+
+const phraseStarts = map => new Set([...map.keys()].map(key => key.split(' ')[0]));
+const NAME_PHRASE_STARTS = phraseStarts(NAME_PHRASE_MAP);
+const CODE_PHRASE_STARTS = phraseStarts(CODE_PHRASE_MAP);
+const maxPhraseLength = map => {
+  let max = 1;
+  for (const key of map.keys()) max = Math.max(max, key.split(' ').length);
+  return max;
+};
+const MAX_NAME_PHRASE = maxPhraseLength(NAME_PHRASE_MAP);
+const MAX_CODE_PHRASE = maxPhraseLength(CODE_PHRASE_MAP);
+
+// Una sola tabla para retirar subtítulos. Se ordenan las frases más largas para
+// no dejar «european», «castilian» o «latin america» como audio suelto.
+const subtitleAliases = [...new Set([
+  ...NAME_TOKEN_MAP.keys(), ...NAME_PHRASE_MAP.keys(),
+  ...CODE_TOKEN_MAP.keys(), ...CODE_PHRASE_MAP.keys()
+])].sort((a, b) => b.split(' ').length - a.split(' ').length || b.length - a.length);
+const SUBTITLE_LANGUAGE_TERM = `(?:${subtitleAliases.map(alias => alias.replace(/ /g, '\\s+')).join('|')})`;
+const SUBTITLE_LANGUAGE_LIST = `${SUBTITLE_LANGUAGE_TERM}(?:\\s+(?:(?:and|y|or|o)\\s+)?${SUBTITLE_LANGUAGE_TERM})*`;
+const AUDIO_MARKER = '(?:audio|dub|dubbed|dublado|doblado|doblaje|dublaj|idioma|language|langue|lingua|sprak)';
+STRIP_SUBTITLE_BEFORE_RE = new RegExp(`\\b${SUBTITLE_LANGUAGE_LIST}\\s+\\b${SUBTITLE_MARKER}\\b`, 'g');
+// Si una lista termina en «audio», esa última pista es audio, no subtítulo;
+// el regex puede retroceder y dejar esa pista fuera de la eliminación.
+STRIP_SUBTITLE_AFTER_RE = new RegExp(`\\b${SUBTITLE_MARKER}\\b(?:\\s+(?:in|en|language))?\\s+${SUBTITLE_LANGUAGE_LIST}\\b(?!\\s+${AUDIO_MARKER}\\b)`, 'g');
+
+function scanText(value, { names = false, codes = false } = {}) {
+  if (!value) return 0;
+  const tokens = value.split(' ');
+  let flags = 0;
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (names) {
+      flags |= NAME_TOKEN_MAP.get(token) || 0;
+      if (NAME_PHRASE_STARTS.has(token)) {
+        let phrase = token;
+        for (let j = i + 1; j < tokens.length && j < i + MAX_NAME_PHRASE; j++) {
+          phrase += ` ${tokens[j]}`;
+          flags |= NAME_PHRASE_MAP.get(phrase) || 0;
+        }
+      }
+    }
+    if (codes) {
+      flags |= CODE_TOKEN_MAP.get(token) || 0;
+      if (CODE_PHRASE_STARTS.has(token)) {
+        let phrase = token;
+        for (let j = i + 1; j < tokens.length && j < i + MAX_CODE_PHRASE; j++) {
+          phrase += ` ${tokens[j]}`;
+          flags |= CODE_PHRASE_MAP.get(phrase) || 0;
+        }
+      }
+    }
+  }
+  return flags;
+}
+
+const OTHER_LANGUAGE_IDS = LANGUAGE_IDS.filter(id => !['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'portuguesPt'].includes(id));
+function flagsToLanguages(flags) {
+  const has = id => (flags & LANGUAGE_BIT[id]) !== 0;
+  const out = [];
+  if (has('latino')) out.push('latino');
+  if (has('castellano')) out.push('castellano');
+  if (has('espanol') && !has('latino') && !has('castellano')) out.push('espanol');
+  if (has('ingles')) out.push('ingles');
+  if (has('frances')) out.push('frances');
+  if (has('portuguesPt') || (has('portugues') && !has('portugues-br'))) out.push('portugues');
+  if (has('portugues-br')) out.push('portugues-br');
+  for (const id of OTHER_LANGUAGE_IDS) {
+    if (has(id)) out.push(id);
+  }
+  return out.length ? out : ['unknown'];
+}
 
 const TITLE_REGEX_CACHE = new Map();
 const MAX_TITLE_REGEX_CACHE = 128;
@@ -182,6 +296,50 @@ function stripSubtitleLanguages(value) {
     .trim();
 }
 
+function onlyBracketsAndConnectors(value) {
+  const tokens = value.replace(BRACKET_BLOCK_RE, ' ').split(/[\s,;]+/).filter(Boolean);
+  return tokens.every(token => /^(?:and|y|or|o)$/i.test(token));
+}
+
+// Localiza marcadores fuera de corchetes; los de cada etiqueta se ignoran al
+// recorrer el texto externo.
+function externalSubtitleMarkers(value) {
+  const markers = [];
+  let cursor = 0;
+  const collect = (start, end) => {
+    SUBTITLE_MARKER_FIND_RE.lastIndex = 0;
+    for (const match of value.slice(start, end).matchAll(SUBTITLE_MARKER_FIND_RE)) {
+      const index = start + match.index;
+      markers.push({ index, end: index + match[0].length });
+    }
+  };
+  for (const block of value.matchAll(BRACKET_BLOCK_RE)) {
+    collect(cursor, block.index);
+    cursor = block.index + block[0].length;
+  }
+  collect(cursor, value.length);
+  return markers;
+}
+
+function bracketHasExternalSubtitle(value, match, markers) {
+  const start = match.index;
+  const end = start + match[0].length;
+  for (const marker of markers) {
+    if (marker.index >= end) {
+      // «[EN] [FR] subtitles»: el marker aplica a todo el grupo anterior.
+      if (onlyBracketsAndConnectors(value.slice(end, marker.index))) return true;
+    } else if (marker.end <= start) {
+      const followsIn = /^\s*(?:in|en|language)\b/i.test(value.slice(marker.end));
+      const hasPreviousBracket = /[\[({]/.test(value.slice(0, marker.index));
+      const between = value.slice(marker.end, start).replace(/^\s*(?:in|en|language)\b/i, '');
+      // «subs in [EN]» aplica hacia delante; «[EN] subs [FR]» no debe
+      // convertir también a FR en subtítulo.
+      if ((followsIn || !hasPreviousBracket) && onlyBracketsAndConnectors(between)) return true;
+    }
+  }
+  return false;
+}
+
 // Detecta etiquetas habituales sin confundir el idioma de subtítulos con el del audio.
 function detectLanguages(name, mediaTitle = '') {
   if (!name) return ['unknown'];
@@ -207,85 +365,43 @@ function detectLanguages(name, mediaTitle = '') {
     text = text.replace(titleInfo.pattern, ' ').replace(/\s+/g, ' ').trim();
   }
 
+  const hasBrackets = normalizedRaw.includes('[') || normalizedRaw.includes('(') || normalizedRaw.includes('{');
+  const freeRaw = hasBrackets ? withoutSubtitleBlocks.replace(BRACKET_BLOCK_RE, ' ') : normalizedRaw;
+  let freeText = normalize(freeRaw.replace(SLASH_AMP_RE, ' and '));
+  if (titleInfo) freeText = freeText.replace(titleInfo.pattern, ' ').replace(/\s+/g, ' ').trim();
+  // Un marcador fuera de corchetes también puede aplicar a una etiqueta anterior
+  // o posterior. Si la etiqueta no declara audio, no la convertimos en pista.
+  const externalMarkers = hasBrackets && HAS_SUBTITLE_MARKER_RE.test(freeText)
+    ? externalSubtitleMarkers(normalizedRaw)
+    : [];
+
   let bracketText = '';
-  if (normalizedRaw.includes('[') || normalizedRaw.includes('(') || normalizedRaw.includes('{')) {
+  if (hasBrackets) {
     const bracketParts = [];
     for (const match of normalizedRaw.matchAll(BRACKET_BLOCK_RE)) {
-      const tag = normalize((match[1] ?? match[2] ?? match[3]).replace(SLASH_AMP_RE, ' and '));
-      if (tag && !(titleInfo && titleInfo.paddedTitle.includes(` ${tag} `))) bracketParts.push(tag);
+      const contents = match[1] ?? match[2] ?? match[3];
+      const tag = normalize(contents.replace(SLASH_AMP_RE, ' and '));
+      const hasAudio = AUDIO_IN_BLOCK_RE.test(contents);
+      const subtitleOutside = externalMarkers.length > 0 && !hasAudio
+        && bracketHasExternalSubtitle(normalizedRaw, match, externalMarkers);
+      if (tag && !(titleInfo && titleInfo.paddedTitle.includes(` ${tag} `)) && !subtitleOutside) {
+        bracketParts.push(tag);
+      }
     }
     bracketText = bracketParts.join(' ');
   }
 
   text = stripSubtitleLanguages(text);
-  if (!text && !bracketText) return ['unknown'];
+  freeText = stripSubtitleLanguages(freeText);
+  if (!text && !bracketText && !freeText) return ['unknown'];
   const tags = stripSubtitleLanguages(bracketText);
-  const hasTags = tags.length > 0;
 
-  const latino = DETECTORS.latinoText.test(text) || (hasTags && DETECTORS.latinoTags.test(tags));
-  const castellano = DETECTORS.castellanoText.test(text) || (hasTags && DETECTORS.castellanoTags.test(tags));
-  const spanish = DETECTORS.spanishText.test(text) || DETECTORS.spanishAudio.test(text) || (hasTags && DETECTORS.spanishTags.test(tags));
-  const english = DETECTORS.englishText.test(text) || DETECTORS.englishAudio.test(text) || (hasTags && DETECTORS.englishTags.test(tags));
-  const french = DETECTORS.frenchText.test(text) || DETECTORS.frenchAudio.test(text) || (hasTags && DETECTORS.frenchTags.test(tags));
-  const portugueseBrazil = DETECTORS.ptBrText.test(text) || DETECTORS.ptBrAudio.test(text) || (hasTags && DETECTORS.ptBrTags.test(tags));
-  const portuguesePortugal = DETECTORS.ptPtText.test(text) || DETECTORS.ptPtAudio.test(text) || (hasTags && DETECTORS.ptPtTags.test(tags));
-  const portuguese = DETECTORS.ptText.test(text) || DETECTORS.ptAudio.test(text) || (hasTags && DETECTORS.ptTags.test(tags));
-  const german = DETECTORS.germanText.test(text) || DETECTORS.germanAudio.test(text) || (hasTags && DETECTORS.germanTags.test(tags));
-  const italian = DETECTORS.italianText.test(text) || DETECTORS.italianAudio.test(text) || (hasTags && DETECTORS.italianTags.test(tags));
-  const japanese = DETECTORS.japaneseText.test(text) || DETECTORS.japaneseAudio.test(text) || (hasTags && DETECTORS.japaneseTags.test(tags));
-  const korean = DETECTORS.koreanText.test(text) || DETECTORS.koreanAudio.test(text) || (hasTags && DETECTORS.koreanTags.test(tags));
-  const russian = DETECTORS.russianText.test(text) || DETECTORS.russianAudio.test(text) || (hasTags && DETECTORS.russianTags.test(tags));
-  const chinese = DETECTORS.chineseText.test(text) || DETECTORS.chineseAudio.test(text) || (hasTags && DETECTORS.chineseTags.test(tags));
-  const turkish = DETECTORS.turkishText.test(text) || DETECTORS.turkishAudio.test(text) || (hasTags && DETECTORS.turkishTags.test(tags));
-  const arabic = DETECTORS.arabicText.test(text) || DETECTORS.arabicAudio.test(text) || (hasTags && DETECTORS.arabicTags.test(tags));
-  const polish = DETECTORS.polishText.test(text) || DETECTORS.polishAudio.test(text) || (hasTags && DETECTORS.polishTags.test(tags));
-  const hungarian = DETECTORS.hungarianText.test(text) || DETECTORS.hungarianAudio.test(text) || (hasTags && DETECTORS.hungarianTags.test(tags));
-  const thai = DETECTORS.thaiText.test(text) || DETECTORS.thaiAudio.test(text) || (hasTags && DETECTORS.thaiTags.test(tags));
-  const dutch = DETECTORS.dutchText.test(text) || DETECTORS.dutchAudio.test(text) || (hasTags && DETECTORS.dutchTags.test(tags));
-  const swedish = DETECTORS.swedishText.test(text) || DETECTORS.swedishAudio.test(text) || (hasTags && DETECTORS.swedishTags.test(tags));
-  const danish = DETECTORS.danishText.test(text) || DETECTORS.danishAudio.test(text) || (hasTags && DETECTORS.danishTags.test(tags));
-  const norwegian = DETECTORS.norwegianText.test(text) || DETECTORS.norwegianAudio.test(text) || (hasTags && DETECTORS.norwegianTags.test(tags));
-  const finnish = DETECTORS.finnishText.test(text) || DETECTORS.finnishAudio.test(text) || (hasTags && DETECTORS.finnishTags.test(tags));
-  const greek = DETECTORS.greekText.test(text) || DETECTORS.greekAudio.test(text) || (hasTags && DETECTORS.greekTags.test(tags));
-  const hebrew = DETECTORS.hebrewText.test(text) || DETECTORS.hebrewAudio.test(text) || (hasTags && DETECTORS.hebrewTags.test(tags));
-  const ukrainian = DETECTORS.ukrainianText.test(text) || DETECTORS.ukrainianAudio.test(text) || (hasTags && DETECTORS.ukrainianTags.test(tags));
-  const romanian = DETECTORS.romanianText.test(text) || DETECTORS.romanianAudio.test(text) || (hasTags && DETECTORS.romanianTags.test(tags));
-  const czech = DETECTORS.czechText.test(text) || DETECTORS.czechAudio.test(text) || (hasTags && DETECTORS.czechTags.test(tags));
-  const tamil = DETECTORS.tamilText.test(text) || DETECTORS.tamilAudio.test(text) || (hasTags && DETECTORS.tamilTags.test(tags));
-  const hindi = DETECTORS.hindiText.test(text) || DETECTORS.hindiAudio.test(text) || (hasTags && DETECTORS.hindiTags.test(tags));
-
-  const languages = [];
-  if (latino) languages.push('latino');
-  if (castellano) languages.push('castellano');
-  if (spanish && !latino && !castellano) languages.push('espanol');
-  if (english) languages.push('ingles');
-  if (french) languages.push('frances');
-  if (portuguesePortugal || (portuguese && !portugueseBrazil)) languages.push('portugues');
-  if (portugueseBrazil) languages.push('portugues-br');
-  if (german) languages.push('aleman');
-  if (italian) languages.push('italiano');
-  if (japanese) languages.push('japones');
-  if (korean) languages.push('coreano');
-  if (russian) languages.push('ruso');
-  if (chinese) languages.push('chino');
-  if (turkish) languages.push('turco');
-  if (arabic) languages.push('arabe');
-  if (polish) languages.push('polaco');
-  if (hungarian) languages.push('hungaro');
-  if (thai) languages.push('tailandes');
-  if (dutch) languages.push('holandes');
-  if (swedish) languages.push('sueco');
-  if (danish) languages.push('danes');
-  if (norwegian) languages.push('noruego');
-  if (finnish) languages.push('finlandes');
-  if (greek) languages.push('griego');
-  if (hebrew) languages.push('hebreo');
-  if (ukrainian) languages.push('ucraniano');
-  if (romanian) languages.push('rumano');
-  if (czech) languages.push('checo');
-  if (tamil) languages.push('tamil');
-  if (hindi) languages.push('hindi');
-  return languages.length ? languages : ['unknown'];
+  // Los nombres completos se leen del release completo; los códigos ambiguos
+  // sólo del texto fuera de etiquetas o de las etiquetas propiamente dichas.
+  let flags = scanText(text, { names: true });
+  flags |= scanText(freeText, { codes: AUDIO_CONTEXT_RE.test(freeText) });
+  flags |= scanText(tags, { names: true, codes: true });
+  return flagsToLanguages(flags);
 }
 
 // El detector es puro, pero se repite para el mismo release al fusionar fuentes o
