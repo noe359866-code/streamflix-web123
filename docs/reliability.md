@@ -1,6 +1,13 @@
 # Comprobaciones antes de publicar
 
-## Estado verificado — 18 de diciembre de 2026
+## Estado verificado — 19 de diciembre de 2026
+
+- `npm test`: **1012/1012 pruebas aprobadas** (941 tests de nivel superior; el resto son subtests anidados). La serie 0.0.5 añade `test/release-005.test.js`, que fija HSTS solo con TLS ya terminado y `NODE_ENV=production`, `Vary: Accept-Encoding` en las respuestas JSON comprimidas y claras, `Allow: GET, HEAD, OPTIONS` y `nosniff` en `/health`, y la ausencia de HSTS en el servidor de desarrollo.
+- `node scripts/http-smoke.js`: correcto con upstreams simulados; cubre rutas HTTP, buscador web por Nombre/TMDb/IMDb, configurador sin selector de proveedores, manifiesto `0.0.5`, validación y CORS.
+- `node scripts/beamup-check.js --offline`: correcto; versión sincronizada en `addon/config.js`, `package.json` y `package-lock.json`, healthcheck de arranque en `app.json` y `stremio-addon-linter` válido para el manifiesto local `0.0.5`. No se desplegó nada.
+- Registro sin cambios: **68 adaptadores torrent + cuatro fuentes abiertas = 72 fuentes directas**. Esta sesión **no consultó sitios torrent en vivo**: el entorno de trabajo solo alcanza GitHub, npm y PyPI, así que no hay verificación nueva de dominios, contratos HTML ni disponibilidad sostenida.
+
+## Historial — 18 de diciembre de 2026
 
 - `npm test`: **1008/1008 pruebas aprobadas** el 18 de diciembre de 2026 (937 tests de nivel superior; 1008 contando los anidados). Incluyen los adaptadores 1337x, TPB.run, TPB y CPASBIEN opcionales, Torrent Indexer Torznab, sus parsers, validación de título/año/episodio, BTIH, trackers saneados, categorías ajenas, redirecciones y activación condicional. Las regresiones de proveedores españoles cubren homónimos numerados, audio no declarado/VOSE y alternativas Torrent tras fallos de descarga.
 - `node scripts/http-smoke.js`: correcto con upstreams simulados; la respuesta web incluye los fixtures de 1337x y TPB.run y comprueba rutas HTTP, configuración, manifiesto, validación y CORS. La sondeo Node real de TPB.run quedó limitado por `ECONNRESET`; no se afirma disponibilidad en vivo.

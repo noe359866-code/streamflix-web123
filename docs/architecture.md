@@ -78,7 +78,10 @@ evitar dependencias circulares.
 
 `server.js` sirve `public/`, ejecuta `addon/http.js` y aplica cabeceras de
 seguridad (CSP sin scripts inline, `X-Frame-Options` fuera del modo vista
-previa). Beamup
+previa, `Referrer-Policy: no-referrer`, `Permissions-Policy` restrictiva y
+`Strict-Transport-Security` de un año solo con TLS ya terminado y
+`NODE_ENV=production`). Las respuestas JSON declaran `Vary: Accept-Encoding`
+porque conviven la variante comprimida y la clara bajo la misma URL. Beamup
 construye con el buildpack de Node y pone un nginx con caché cuyo fallback de
 la plantilla es de 2 h, sujeto a las cabeceras de cada respuesta:
 [deploy.md](deploy.md) y, para el despliegue automático desde GitHub,

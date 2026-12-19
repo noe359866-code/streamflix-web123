@@ -19,6 +19,9 @@ const FRAME_ANCESTORS = EMBED_PREVIEW
   ? "'self' https://*.e2b.app https://arena.ai https://*.arena.ai"
   : "'none'";
 
+const HSTS_HEADER = 'Strict-Transport-Security';
+const HSTS_VALUE = 'max-age=31536000';
+
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
@@ -26,6 +29,29 @@ const SECURITY_HEADERS = {
   ...(EMBED_PREVIEW ? {} : { 'X-Frame-Options': 'DENY' }),
   'Content-Security-Policy': `default-src 'self'; script-src 'self' https://storage.ko-fi.com/cdn/scripts/overlay-widget.js; style-src 'self' 'unsafe-inline' https://storage.ko-fi.com; img-src 'self' https: data:; media-src 'self' https:; frame-src https:; connect-src 'self' https://v3-cinemeta.strem.io https://cinemeta.strem.io; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors ${FRAME_ANCESTORS}`
 };
+
+/**
+ * ¿La petición llegó cifrada? Detrás del proxy de Beamup el TLS termina en
+ * nginx, así que `x-forwarded-proto` es la única pista fiable; el socket
+ * cifrado cubre un despliegue directo con HTTPS.
+ */
+function isSecureRequest(req) {
+  if (req?.socket?.encrypted === true) return true;
+  const proto = String(req?.headers?.['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  return proto === 'https';
+}
+
+/**
+ * Cabeceras de seguridad por petición. HSTS se envía solo cuando el cliente ya
+ * habló HTTPS y el despliegue es de producción: el visor de vista previa
+ * comparte dominio público y no debe fijar una política de un año en el
+ * navegador de quien revisa los cambios.
+ */
+export function securityHeadersFor(req, env = process.env) {
+  const headers = { ...SECURITY_HEADERS };
+  if (env.NODE_ENV === 'production' && isSecureRequest(req)) headers[HSTS_HEADER] = HSTS_VALUE;
+  return headers;
+}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -166,7 +192,7 @@ function sendStaticAsset(req, res, filePath, ext, data, stats) {
 
 export async function handleRequest(req, res) {
   try {
-    for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader?.(name, value);
+    for (const [name, value] of Object.entries(securityHeadersFor(req))) res.setHeader?.(name, value);
     const requestId = inboundRequestId(req);
     res.setHeader?.('X-Request-Id', requestId);
     // Sin `fetch` explícito: `handleApiRequest` usa el transporte pinneado (undici)

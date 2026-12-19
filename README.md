@@ -223,7 +223,7 @@ Magnetar no aloja, sube ni distribuye contenido. Es un índice de enlaces de ter
 
 ## Magnetar para Stremio
 
-Magnetar (`app.magnetar.stremio`, manifiesto `0.0.4`) ofrece como modo predeterminado **torrents + enlaces directos HLS de FanPelis**, las listas base de Cinemeta y los catálogos de Nuvio por proxy; el modo combinado conserva además los MP4 abiertos disponibles (Internet Archive, LOC, NASA y Europeana). Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Beamup, abre `https://7e2a912be9c9-magnetar.baby-beamup.club/configure` después de desplegar.
+Magnetar (`app.magnetar.stremio`, manifiesto `0.0.5`) ofrece como modo predeterminado **torrents + enlaces directos HLS de FanPelis**, las listas base de Cinemeta y los catálogos de Nuvio por proxy; el modo combinado conserva además los MP4 abiertos disponibles (Internet Archive, LOC, NASA y Europeana). Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Beamup, abre `https://7e2a912be9c9-magnetar.baby-beamup.club/configure` después de desplegar.
 
 ### Tipos de resultados, sin selector individual de proveedores
 
@@ -377,6 +377,14 @@ Los filtros de idioma y calidad afectan a los torrents; el audio y la calidad de
 `npm test` ejecuta las pruebas unitarias y de extremo a extremo con respuestas simuladas (incluidos bencode/`fileIdx`, AKA de IMDb, MejorTorrent, DivxTotal, validación SSRF, Nyaa, TokyoTosho, Tsukihime, Torznab, Internet Archive, rate limiting/monitorización/auditoría, servicios debrid y la UI `/configure` con jsdom). `node scripts/http-smoke.js` comprueba las rutas HTTP, el manifiesto y que `/configure` no expone proveedores de torrents (los servicios debrid de la cuenta del usuario sí se muestran, con su clave solo dentro del enlace generado). GitHub Actions ejecuta las pruebas unitarias y la comprobación HTTP en Node 18, 20 y 22 (`test.yml`), y el despliegue en Beamup (`beamup-deploy.yml`, sólo con el secreto `BEAMUP_GH_TOKEN`). `node scripts/beamup-check.js` reproduce en local las condiciones que exige Beamup antes y después de desplegar.
 
 Los torrents pueden exponer tu dirección IP a otros participantes del enjambre. Si una fuente falla, las demás siguen resolviéndose de forma independiente.
+
+## Novedades de la 0.0.5
+
+- **Versión del manifiesto `0.0.5`** sincronizada entre `addon/config.js`, `package.json` y `package-lock.json`; se expone en `/health` y `/api/status`. Stremio refresca el manifiesto instalado sin cambiar el enlace.
+- **HSTS en producción:** cuando la petición llega por HTTPS (TLS terminado en el proxy, `x-forwarded-proto: https`) y `NODE_ENV=production`, todas las respuestas —páginas y API— añaden `Strict-Transport-Security: max-age=31536000`. No se envía `includeSubDomains` porque el host público puede compartirse, y la vista previa de desarrollo no fija la política en el navegador de quien revisa cambios.
+- **Caché correcta con y sin `gzip`:** toda respuesta JSON con cuerpo declara `Vary: Accept-Encoding`, también la variante sin comprimir. Antes solo lo hacía la comprimida, así que una caché intermedia podía reutilizar una respuesta clara donde el cliente esperaba bytes comprimidos. Un `Vary` previo se conserva y se amplía en lugar de sobrescribirse.
+- **`/health` cumple RFC 9110:** el `405` incluye `Allow: GET, HEAD, OPTIONS` y un cuerpo JSON de error, y todas sus respuestas llevan `X-Content-Type-Options: nosniff`.
+- **Pruebas:** `test/release-005.test.js` fija los tres comportamientos nuevos (HSTS condicionado a TLS y producción, `Vary` en cuerpo comprimido y sin comprimir, contrato de `/health`) y el servidor real se comprueba sin HSTS en desarrollo.
 
 ## Novedades de la 0.0.4
 

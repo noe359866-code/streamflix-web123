@@ -865,16 +865,18 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
     const headers = {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
-      'X-Accel-Expires': '0'
+      'X-Accel-Expires': '0',
+      'X-Content-Type-Options': 'nosniff'
     };
     if (method === 'OPTIONS') {
       res.writeHead(204, { ...headers, 'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS' });
       res.end();
       return true;
     }
+    // El 405 declara los métodos que sí existen, como exige RFC 9110 §15.5.6.
     if (!['GET', 'HEAD'].includes(method)) {
-      res.writeHead(405, headers);
-      res.end();
+      res.writeHead(405, { ...headers, Allow: 'GET, HEAD, OPTIONS' });
+      res.end(method === 'HEAD' ? undefined : JSON.stringify({ error: 'Método no permitido' }));
       return true;
     }
     res.writeHead(200, headers);
