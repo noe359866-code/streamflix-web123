@@ -14,7 +14,7 @@ test('la página de apoyo expone Ko-fi, la dirección cripto y Discord sin scrip
   const doc = new JSDOM(html).window.document;
   assert.equal(doc.querySelector('header .back')?.getAttribute('href'), '/configure');
 
-  const kofi = doc.querySelector('a[href="https://ko-fi.com/torrentpro"]');
+  const kofi = doc.querySelector('a[href="https://ko-fi.com/magnetar1"]');
   assert.ok(kofi, 'debe enlazar visiblemente a Ko-fi');
   assert.equal(kofi.getAttribute('target'), '_blank');
   assert.match(kofi.getAttribute('rel') || '', /\bnoopener\b/);

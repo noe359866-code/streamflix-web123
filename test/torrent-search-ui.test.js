@@ -93,7 +93,7 @@ test('la portada ofrece el buscador solo con Nombre, ID TMDb e ID IMDb y conserv
   for (const id of ['server-uptime', 'server-uptime-label', 'server-uptime-value', 'donation-card']) {
     assert.ok(doc.getElementById(id), id);
   }
-  assert.ok(doc.querySelector('.home-topbar a[href="https://ko-fi.com/torrentpro"]'));
+  assert.ok(doc.querySelector('.home-topbar a[href="https://ko-fi.com/magnetar1"]'));
   assert.doesNotMatch(html, /\bVPS\b/i);
   assert.ok(doc.querySelector('script[src="/js/server-status.js"]'));
   assert.doesNotMatch(html, /<script\s*>/i);

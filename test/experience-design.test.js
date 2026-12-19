@@ -25,9 +25,9 @@ test('la web principal ofrece el buscador, tiempo en línea y accesos de donaci�
   assert.equal(doc.querySelector('#server-uptime-label')?.textContent, 'Tiempo en línea del servidor');
   assert.ok(doc.querySelector('script[src="/js/server-status.js"]'));
 
-  assert.ok(doc.querySelector('.home-topbar a[href="https://ko-fi.com/torrentpro"]'));
+  assert.ok(doc.querySelector('.home-topbar a[href="https://ko-fi.com/magnetar1"]'));
   assert.ok(doc.querySelector('#donation-card'));
-  assert.ok(doc.querySelector('#donation-card a[href="https://ko-fi.com/torrentpro"]'));
+  assert.ok(doc.querySelector('#donation-card a[href="https://ko-fi.com/magnetar1"]'));
   assert.ok(doc.querySelector('#donation-card a[href="/donation#crypto-donation"]'));
   assert.doesNotMatch(html, /\bVPS\b/i);
   assert.doesNotMatch(html, /<script\s*>/i);

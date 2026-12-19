@@ -150,7 +150,7 @@ test('GET /api/torrent-search por IMDb devuelve torrents estructurados, magnet s
   assert.ok(data.stats.degraded);
   assert.ok(data.stats.failed > 0);
   assert.ok(data.stats.failures.every(f => /^[A-Z_]+$/.test(f.code)));
-  assert.doesNotMatch(res.body, /leak|ko-fi\.com\/torrentpro/);
+  assert.doesNotMatch(res.body, /leak|ko-fi\.com\/magnetar1/);
 });
 
 test('búsqueda limpia sin degradación fija caché pública; vacío real dura 60 s; fallo total da 503/504 + Retry-After', async () => {

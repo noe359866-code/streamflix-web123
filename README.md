@@ -12,7 +12,7 @@ Addon para **Stremio** con buscador de torrents en varios idiomas, fuente HLS de
 - **Intelligent Debrid Search (IDS)** con 12 servicios opcionales: cuando un servicio puede consultar su caché, busca hasta 100 torrents elegibles, promueve los hits aunque estén fuera del límite visible y resuelve los mejores. Los servicios sin sonda solo intentan hasta tres resultados visibles para no añadir magnets extra a la cuenta. Detalle en [docs/debrid.md](docs/debrid.md).
 - **Configurador** en `/configure` (y `/:token/configure`) que genera el enlace de instalación con la configuración codificada en la ruta; no expone la lista de proveedores.
 - **Buscador web en `/` solo con Nombre, ID TMDb e ID IMDb** (Película o Serie con temporada/episodio), sin cuenta ni debrid: autocompletado de títulos, elección de ficha si varias obras comparten nombre exacto, cruce entre IDs (`409` si contradicen obras distintas) y tarjetas con calidad, tamaño, seeders reales o «sin dato», audio, `Sub …`, fuente y magnet saneado para abrir o copiar. Usa los proveedores torrent del servidor (sin fuentes de MP4 abiertos); sin credencial TMDb en el servidor, un ID TMDb solo se resuelve cuando va acompañado del nombre o del ID de IMDb y Cinemeta declara `moviedb_id`.
-- **Apoyo en la web y comunidad en Discord**: el enlace opcional de Ko-fi (`https://ko-fi.com/torrentpro`) se muestra en la web; la dirección de donación en **USDT BEP-20 (Binance Smart Chain/BSC)** está en `/donation` y se puede copiar desde la página. El botón copia solo la dirección: verifica que envíes USDT BEP-20 por BSC y no como ERC-20 ni a otra red. Cuando un usuario solicita contenido en el addon, el sello de Magnetar enlaza a la comunidad oficial en Discord (`https://discord.gg/t9CV2jXRVN`).
+- **Apoyo en la web y comunidad en Discord**: el enlace opcional de Ko-fi (`https://ko-fi.com/magnetar1`) se muestra en la web; la dirección de donación en **USDT BEP-20 (Binance Smart Chain/BSC)** está en `/donation` y se puede copiar desde la página. El botón copia solo la dirección: verifica que envíes USDT BEP-20 por BSC y no como ERC-20 ni a otra red. Cuando un usuario solicita contenido en el addon, el sello de Magnetar enlaza a la comunidad oficial en Discord (`https://discord.gg/t9CV2jXRVN`).
 - **Rate limiting de entrada** por IP y categoría, en memoria o distribuido con Upstash/KV ([docs/operations.md](docs/operations.md)).
 - **Sin build**: nada que compilar en el frontend; el backend usa `undici` e `ipaddr.js` como únicas dependencias de producción.
 
@@ -48,7 +48,7 @@ Consulta la [arquitectura](docs/architecture.md), la [lista de comprobación ant
 
 ## Apoyo opcional y comunidad
 
-Magnetar es gratuito, sin anuncios ni planes de pago. El botón opcional de Ko-fi (`https://ko-fi.com/torrentpro`) aparece en la web; `/donation` también ofrece una dirección de donación en **USDT BEP-20 (Binance Smart Chain/BSC)** con botón para copiar. Envíala únicamente como USDT BEP-20 por BSC, no como ERC-20 ni a otra red; las transacciones pueden ser irreversibles. No hay sueldos ni venta de contenido, no se promete disponibilidad y las funciones del proyecto son idénticas para todas las personas. En el addon, el sello de Magnetar invita únicamente al servidor oficial de Discord (`https://discord.gg/t9CV2jXRVN`).
+Magnetar es gratuito, sin anuncios ni planes de pago. El botón opcional de Ko-fi (`https://ko-fi.com/magnetar1`) aparece en la web; `/donation` también ofrece una dirección de donación en **USDT BEP-20 (Binance Smart Chain/BSC)** con botón para copiar. Envíala únicamente como USDT BEP-20 por BSC, no como ERC-20 ni a otra red; las transacciones pueden ser irreversibles. No hay sueldos ni venta de contenido, no se promete disponibilidad y las funciones del proyecto son idénticas para todas las personas. En el addon, el sello de Magnetar invita únicamente al servidor oficial de Discord (`https://discord.gg/t9CV2jXRVN`).
 
 ## Ejecutar
 
@@ -472,7 +472,7 @@ Pruebas específicas: `node --test test/torrent-requests.test.js test/upstream-t
 
 ### Sello de comunidad y apoyo en la web
 
-Cuando un usuario solicita streams en el addon, el primer resultado (`Magnetar`) actúa como sello informativo y enlaza con el servidor oficial de Discord (`https://discord.gg/t9CV2jXRVN`), adaptando su idioma según la región seleccionada. Ko-fi (`https://ko-fi.com/torrentpro`) y la dirección de donación en USDT BEP-20 (Binance Smart Chain/BSC) se ofrecen únicamente en las páginas web; la dirección y el botón para copiar están en `/donation`.
+Cuando un usuario solicita streams en el addon, el primer resultado (`Magnetar`) actúa como sello informativo y enlaza con el servidor oficial de Discord (`https://discord.gg/t9CV2jXRVN`), adaptando su idioma según la región seleccionada. Ko-fi (`https://ko-fi.com/magnetar1`) y la dirección de donación en USDT BEP-20 (Binance Smart Chain/BSC) se ofrecen únicamente en las páginas web; la dirección y el botón para copiar están en `/donation`.
 
 ### Música de fondo
 
