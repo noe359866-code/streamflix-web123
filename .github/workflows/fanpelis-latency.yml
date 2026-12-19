@@ -1,0 +1,40 @@
+name: Medir respuesta de FanPelis HLS
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/fanpelis-latency.yml'
+permissions:
+  contents: read
+jobs:
+  latency:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Medir tres consultas HLS
+        shell: bash
+        run: |
+          url='https://7e2a912be9c9-fanpelis-stremio.baby-beamup.club/stream/movie/tt0133093.json'
+          body="$(mktemp)"
+          trap 'rm -f "$body"' EXIT
+          failed=0
+          for attempt in 1 2 3; do
+            echo "Consulta $attempt: película tt0133093"
+            if metrics=$(curl --silent --show-error --location --max-time 20 \
+              --header 'Accept: application/json' --output "$body" \
+              --write-out 'HTTP=%{http_code} DNS=%{time_namelookup}s conexion=%{time_connect}s TLS=%{time_appconnect}s primer_byte=%{time_starttransfer}s total=%{time_total}s' "$url"); then
+              echo "$metrics"
+              if [[ "$metrics" != HTTP=200* ]] || ! jq -e '.streams | type == "array"' "$body" >/dev/null; then
+                echo 'Respuesta HTTP o JSON inválida.'
+                failed=1
+              else
+                count=$(jq '[.streams[] | select(.url? | strings | test("\\.m3u8(\\?|$)"; "i"))] | length' "$body")
+                echo "URLs HLS en la respuesta (sin validar): $count"
+              fi
+            else
+              echo "$metrics"
+              echo 'La consulta falló o superó 20 segundos.'
+              failed=1
+            fi
+          done
+          exit "$failed"
