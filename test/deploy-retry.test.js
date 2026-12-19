@@ -100,6 +100,8 @@ test('el reintento automático sólo relanza cuando la instancia está atrasada'
   assert.match(retry, /MAX_INTENTOS_HORA: '4'/);
   assert.match(retry, /steps\.budget\.outputs\.intentos < env\.MAX_INTENTOS_HORA/);
   assert.match(retry, /fromdateiso8601/);
+  // Un despliegue correcto no gasta presupuesto: sólo cuentan los que fallaron.
+  assert.match(retry, /select\(\.conclusion != \\"success\\"\)/);
   assert.match(retry, /gh workflow run beamup-deploy\.yml --ref main/);
   // Usa la misma comprobación que el despliegue, sobre las dependencias reales.
   assert.match(retry, /node scripts\/beamup-live-version\.js/);

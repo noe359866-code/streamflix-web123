@@ -79,11 +79,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # Sólo cuentan los intentos que NO salieron bien: un despliegue
+          # correcto significa que ya está al día y no debe gastar presupuesto.
           desde=$(( $(date +%s) - 3600 ))
-          intentos=$(gh run list --workflow=beamup-deploy.yml --limit 40 --json createdAt \
-            --jq "[.[] | select((.createdAt | fromdateiso8601) > $desde)] | length")
+          intentos=$(gh run list --workflow=beamup-deploy.yml --limit 50 --json createdAt,conclusion,status \
+            --jq "[.[] | select((.createdAt | fromdateiso8601) > $desde) | select(.conclusion != \"success\")] | length")
           echo "intentos=$intentos" >> "$GITHUB_OUTPUT"
-          echo "Despliegues en la última hora: $intentos (máximo ${MAX_INTENTOS_HORA})"
+          echo "Despliegues fallidos o en curso en la última hora: $intentos (máximo ${MAX_INTENTOS_HORA})"
 
       - name: ¿La instancia sirve la versión de main?
         id: live
