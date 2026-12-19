@@ -99,19 +99,28 @@ Dokku y no en GitHub. Los catálogos de Nuvio no requieren credenciales.
 
 ## Reintento automático
 
-`.github/workflows/beamup-retry.yml` corre cada 30 minutos (y a mano con
-**Run workflow**). Lee `/health` del addon desplegado y, si la versión no es la
-de `main`, relanza `beamup-deploy.yml`. No lanza nada si:
+`.github/workflows/beamup-retry.yml` lee `/health` del addon desplegado y, si
+la versión no es la de `main`, relanza `beamup-deploy.yml`. Se dispara:
+
+- **al terminar un despliegue fallido** (`workflow_run` + `conclusion == failure`):
+  es la reacción que de verdad importa, porque no depende de horarios;
+- **cada 30 minutos** (`schedule`), como red de seguridad: GitHub retrasa los
+  `schedule` con carga e incluso puede saltarse la primera pasada de un
+  workflow recién añadido (comprobado el 19-12-2026: 0 ejecuciones en 30 min);
+- **a mano**, con **Run workflow**.
+
+No lanza nada si:
 
 - la instancia responde con la versión de `main` (nada pendiente);
 - no se pudo leer `/health` (host caído): con un estado desconocido no se
-  empuja a ciegas y se reintenta en la siguiente pasada;
+  empuja a ciegas y se espera a la siguiente pasada;
 - ya hay un despliegue en curso o en cola (dos pushes simultáneos se pisan en
-  Dokku).
+  Dokku);
+- ya se lanzaron **4 despliegues en la última hora** (el original incluido):
+  sin ese tope, un Beamup caído encadenaría builds de ~4 minutos sin fin.
 
 Para desactivarlo: **Settings → Secrets and variables → Actions → Variables**
-→ `BEAMUP_AUTO_RETRY` = `0`. GitHub puede retrasar los `schedule` cuando hay
-mucha carga en Actions; en ese caso usa **Run workflow**.
+→ `BEAMUP_AUTO_RETRY` = `0`.
 
 ## Cuánto tarda
 

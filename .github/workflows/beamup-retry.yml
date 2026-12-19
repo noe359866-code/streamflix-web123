@@ -6,13 +6,23 @@ name: Reintentar despliegue pendiente
 # reintentos, el addon se queda viejo hasta que alguien relanza a mano.
 #
 # Este workflow compara la versión que sirve `/health` con la del repositorio y,
-# si están desfasadas, relanza el despliegue. Va cada 30 minutos (GitHub puede
-# retrasar los `schedule` en horas de carga) y también a mano.
+# si están desfasadas, relanza el despliegue. Se dispara:
+#
+#   - al terminar «Desplegar en Beamup» con fallo (reacción inmediata);
+#   - cada 30 minutos, como red de seguridad (GitHub puede retrasar los
+#     `schedule` bastante cuando hay carga, así que no se depende sólo de él);
+#   - a mano, con Run workflow.
+#
+# Límite: como máximo 4 intentos de despliegue por hora (contando el original),
+# para no gastar minutos de Actions ni martillear un Beamup caído.
 #
 # Desactivarlo: Variables del repositorio → BEAMUP_AUTO_RETRY = 0.
 on:
   schedule:
     - cron: '*/30 * * * *'
+  workflow_run:
+    workflows: ['Desplegar en Beamup']
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -23,11 +33,18 @@ concurrency:
   group: beamup-auto-retry
   cancel-in-progress: true
 
+env:
+  MAX_INTENTOS_HORA: '4'
+
 jobs:
   retry:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    if: vars.BEAMUP_AUTO_RETRY != '0'
+    timeout-minutes: 15
+    # Si lo que falló fue el despliegue, se reintenta; un despliegue correcto no
+    # necesita nada de este workflow.
+    if: |
+      vars.BEAMUP_AUTO_RETRY != '0' &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure')
     steps:
       - uses: actions/checkout@v5
 
@@ -41,8 +58,26 @@ jobs:
       - name: Instalar dependencias de producción
         run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
+      # Tras un push fallido, Beamup sigue revocando la clave del run anterior
+      # unos segundos. Se espera un poco para no encadenar dos builds a la vez.
+      - name: Esperar a que Beamup cierre el intento anterior
+        if: github.event_name == 'workflow_run'
+        run: sleep 90
+
+      - name: ¿Quedan intentos en la última hora?
+        id: budget
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          desde=$(( $(date +%s) - 3600 ))
+          intentos=$(gh run list --workflow=beamup-deploy.yml --limit 40 --json createdAt \
+            --jq "[.[] | select((.createdAt | fromdateiso8601) > $desde)] | length")
+          echo "intentos=$intentos" >> "$GITHUB_OUTPUT"
+          echo "Despliegues en la última hora: $intentos (máximo ${MAX_INTENTOS_HORA})"
+
       - name: ¿La instancia sirve la versión de main?
         id: live
+        if: steps.budget.outputs.intentos < env.MAX_INTENTOS_HORA
         env:
           BEAMUP_URL: ${{ vars.BEAMUP_URL }}
           BEAMUP_GITHUB_USER: ${{ vars.BEAMUP_GITHUB_USER || github.repository_owner }}
@@ -97,6 +132,7 @@ jobs:
             echo
             echo "| Comprobación | Resultado |"
             echo "| --- | --- |"
-            echo "| Versión en vivo | \`${{ steps.live.outputs.behind || 'sin dato' }}\` |"
+            echo "| Intentos en la última hora | \`${{ steps.budget.outputs.intentos || 'sin dato' }}\` / ${MAX_INTENTOS_HORA} |"
+            echo "| Versión en vivo | \`${{ steps.live.outputs.behind || 'no comprobada' }}\` |"
             echo "| Despliegues en curso | \`${{ steps.busy.outputs.activos || '0' }}\` |"
           } >> "$GITHUB_STEP_SUMMARY"

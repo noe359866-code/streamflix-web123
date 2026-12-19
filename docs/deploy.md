@@ -159,10 +159,11 @@ no coinciden. Si el rechazo llega después del build, no se repite el intento
 (cada uno son otros ~4 minutos de build para el mismo resultado): se corta, se
 explica el motivo y la salida del push queda como artefacto del run.
 
-`.github/workflows/beamup-retry.yml` completa el circuito: cada 30 minutos lee
-`/health` y, si la instancia está atrasada respecto a `main`, relanza el
-despliegue. No lanza nada si ya hay uno en curso o si no pudo leer el estado.
-Se desactiva con la variable `BEAMUP_AUTO_RETRY=0`.
+`.github/workflows/beamup-retry.yml` completa el circuito: se dispara cuando un
+despliegue termina con fallo y, además, cada 30 minutos como red de seguridad;
+lee `/health` y, si la instancia está atrasada respecto a `main`, relanza el
+despliegue. No lanza nada si ya hay uno en curso, si no pudo leer el estado o si
+ya hubo 4 intentos en la última hora. Se desactiva con `BEAMUP_AUTO_RETRY=0`.
 
 Registrar la clave en GitHub **no basta**: Beamup no consulta
 `github.com/<usuario>.keys` en cada conexión, sólo acepta las claves que ya
