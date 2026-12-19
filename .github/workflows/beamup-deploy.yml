@@ -152,16 +152,27 @@ jobs:
           # Toda la salida del push (la de Dokku llega como "remote: ...") se
           # guarda para publicarla en el resumen del run: el linter de Beamup
           # no explica por qué rechaza un addon y el motivo se perdía en el log.
+          inicio=$(date +%s)
+          ultimo=/tmp/beamup-push-1.log
           for intento in 1 2 3; do
-            git push --force --progress beamup "HEAD:master" 2>&1 | tee "/tmp/beamup-push-$intento.log"
+            ultimo="/tmp/beamup-push-$intento.log"
+            git push --force --progress beamup "HEAD:master" 2>&1 | tee "$ultimo"
             estado=${PIPESTATUS[0]}
             if [ "$estado" -eq 0 ]; then
               echo "pushed=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            if grep -q "Permission denied (publickey)" "/tmp/beamup-push-$intento.log"; then
+            if grep -q "Permission denied (publickey)" "$ultimo"; then
               echo "::warning::Beamup aún no autoriza la clave: se vuelve a pedir sync-github-keys antes de reintentar."
               node scripts/beamup-sync-keys.js || true
+            fi
+            # Rechazo del pre-receive hook después de construir la imagen
+            # (registry, sincronización del swarm, disco lleno): el build ya se
+            # hizo y repetirlo cuesta otros ~4 min para el mismo resultado. Se
+            # corta aquí para no alargar el run y se explica el motivo abajo.
+            if grep -Eq "pre-receive hook declined|ENOSPC|no space left on device|beamup-sync-swarm" "$ultimo"; then
+              echo "::warning::Beamup declinó el push tras construir la imagen (~$(( $(date +%s) - inicio )) s): no se reintenta, el resultado sería el mismo."
+              break
             fi
             if [ "$intento" -lt 3 ]; then
               echo "::warning::El push a Beamup falló (intento $intento/3, salida $estado). Reintentando en 30 s…"
@@ -172,38 +183,65 @@ jobs:
             echo "## Salida de \`git push\` a Beamup (último intento)"
             echo
             echo '```'
-            tail -n 80 /tmp/beamup-push-3.log
+            tail -n 80 "$ultimo"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          if grep -Eq "ENOSPC|no space left on device" /tmp/beamup-push-3.log; then
-            echo "::error::El servidor de Beamup se quedó sin disco (ENOSPC) al sincronizar la imagen: no depende de este repositorio (véase Stremio/stremio-beamup#132). La versión anterior sigue en línea; reintenta más tarde o avisa al administrador de a.baby-beamup.club."
-          elif grep -Eq "beamup-sync-swarm|docker push|registry" /tmp/beamup-push-3.log && grep -q "pre-receive hook declined" /tmp/beamup-push-3.log; then
-            echo "::error::La imagen se construyó y el addon pasó el linter, pero el paso final de Beamup (registry / sincronización del swarm) falló: es infraestructura de Beamup, no este repositorio. Reintenta más tarde."
-          elif grep -q "not a valid Stremio addon" /tmp/beamup-push-3.log; then
+          if grep -Eq "ENOSPC|no space left on device" "$ultimo"; then
+            echo "::error::El servidor de Beamup se quedó sin disco (ENOSPC) al sincronizar la imagen: no depende de este repositorio (véase Stremio/stremio-beamup#132). La versión anterior sigue en línea; el reintento automático de cada 30 min la actualizará cuando el host se recupere."
+          elif grep -Eq "beamup-sync-swarm|docker push|registry" "$ultimo" && grep -q "pre-receive hook declined" "$ultimo"; then
+            echo "::error::La imagen se construyó y el addon pasó el linter, pero el paso final de Beamup (registry / sincronización del swarm) falló: es infraestructura de Beamup, no este repositorio. La instancia sigue con la versión anterior; no se reintenta dentro del run y el workflow «Reintentar despliegue pendiente» volverá a probar cada 30 min."
+          elif grep -q "not a valid Stremio addon" "$ultimo"; then
             echo "::error::El linter de Beamup rechazó el addon: su contenedor no devolvió /manifest.json con HTTP 200 y JSON válido en 5 intentos de 10 s. Mira las líneas 'remote:' anteriores (arranque del proceso web) y prueba WARM_NUVIO_ON_BOOT=0 en beamup secrets."
-          elif grep -q "Permission denied (publickey)" /tmp/beamup-push-3.log; then
+          elif grep -q "Permission denied (publickey)" "$ultimo"; then
             echo "::error::Beamup no aceptó la clave SSH efímera aunque sync-github-keys respondió OK. Relanza el workflow; si persiste, revisa BEAMUP_GITHUB_USER."
-          elif grep -q "shallow update not allowed" /tmp/beamup-push-3.log; then
+          elif grep -q "shallow update not allowed" "$ultimo"; then
             echo "::error::Dokku rechazó un push shallow: el checkout del workflow debe tener fetch-depth: 0."
           else
             echo "::error::Beamup rechazó el push tras 3 intentos. El motivo está en el stderr de git push (líneas remote:) y en el resumen del run."
           fi
           exit 1
 
-      - name: Comprobar el addon desplegado
+      - name: Guardar la salida del push a Beamup
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: beamup-push-${{ github.run_id }}
+          path: /tmp/beamup-push-*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Comprobar que la instancia sirve ESTE commit
         id: verify
+        env:
+          ADDON_URL: ${{ steps.key.outputs.url }}
         run: |
-          URL="${{ steps.key.outputs.url }}"
-          for intento in $(seq 1 20); do
-            if curl -fsS -o /dev/null "$URL/health?_=$(date +%s)" && code=$(curl -fsS -o /tmp/manifest.json -w '%{http_code}' "$URL/manifest.json"); then
-              echo "Salud y manifiesto OK (HTTP $code)"
+          # Un push aceptado no garantiza que el addon ya sea el nuevo: Dokku
+          # conmuta el contenedor al terminar y el borde puede seguir sirviendo
+          # el manifiesto anterior (s-maxage de 5 min). Se espera a que /health
+          # (sin caché) informe de la versión de este commit.
+          servido=no
+          for intento in $(seq 1 30); do
+            set +e
+            node scripts/beamup-live-version.js "$ADDON_URL"
+            estado=$?
+            set -e
+            if [ "$estado" -eq 0 ]; then
+              servido=sí
+              echo "ok   la instancia sirve la versión de este commit (intento $intento)"
               break
             fi
-            echo "Intento $intento: el addon aún no responde en $URL"
+            if [ "$estado" -eq 20 ]; then
+              echo "Intento $intento/30: el addon aún no responde en $ADDON_URL"
+            else
+              echo "Intento $intento/30: la instancia sigue con la versión anterior"
+            fi
             sleep 10
           done
-          # --strict: después del push la app ya debe existir y responder.
-          node scripts/beamup-check.js --strict "$URL"
+          if [ "$servido" != "sí" ]; then
+            echo "::error::El push terminó, pero la instancia no sirve la versión de este commit tras 5 minutos: el contenedor no conmutó (revisa el resumen del run) o el borde conserva una copia anterior."
+          fi
+          # --strict: después del push la app ya debe existir, responder y ser la nueva.
+          node scripts/beamup-check.js --strict "$ADDON_URL"
 
       - name: Revocar la clave SSH efímera
         if: always()

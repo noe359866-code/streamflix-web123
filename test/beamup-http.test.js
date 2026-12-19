@@ -572,7 +572,7 @@ test('Beamup sirve el tiempo en línea del proceso Node sin depender del proveed
   assert.equal(res.headers['x-accel-expires'], '0');
   const status = res.json();
   assert.equal(status.ok, true);
-  assert.equal(status.version, '0.0.5');
+  assert.equal(status.version, '0.0.6');
   assert.ok(status.startedAtMs > 0 && status.startedAtMs <= status.nowMs);
   assert.equal(status.uptimeSeconds, Math.floor((status.nowMs - status.startedAtMs) / 1000));
 
@@ -581,7 +581,7 @@ test('Beamup sirve el tiempo en línea del proceso Node sin depender del proveed
   assert.equal(healthRes.status, 200);
   assert.equal(healthRes.headers['cache-control'], 'no-store');
   assert.equal(healthRes.headers['x-accel-expires'], '0');
-  assert.equal(healthRes.json().version, '0.0.5');
+  assert.equal(healthRes.json().version, '0.0.6');
 });
 
 test('Beamup extrae la IP real tras el proxy de Swarm sin configuración manual y bloquea suplantaciones externas', async () => {

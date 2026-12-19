@@ -1,0 +1,102 @@
+name: Reintentar despliegue pendiente
+
+# Un `git push` a Beamup puede fallar en su último paso (registry /
+# sincronización del swarm) después de construir la imagen: la instancia sigue
+# con la versión anterior y no hay nada que arreglar en el repositorio. Sin
+# reintentos, el addon se queda viejo hasta que alguien relanza a mano.
+#
+# Este workflow compara la versión que sirve `/health` con la del repositorio y,
+# si están desfasadas, relanza el despliegue. Va cada 30 minutos (GitHub puede
+# retrasar los `schedule` en horas de carga) y también a mano.
+#
+# Desactivarlo: Variables del repositorio → BEAMUP_AUTO_RETRY = 0.
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: beamup-auto-retry
+  cancel-in-progress: true
+
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: vars.BEAMUP_AUTO_RETRY != '0'
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: '.nvmrc'
+          cache: npm
+
+      # El script importa el manifiesto del repositorio; instalar las
+      # dependencias de producción evita depender de lo que traiga el runner.
+      - name: Instalar dependencias de producción
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+      - name: ¿La instancia sirve la versión de main?
+        id: live
+        env:
+          BEAMUP_URL: ${{ vars.BEAMUP_URL }}
+          BEAMUP_GITHUB_USER: ${{ vars.BEAMUP_GITHUB_USER || github.repository_owner }}
+          BEAMUP_PROJECT: ${{ vars.BEAMUP_PROJECT }}
+          BEAMUP_PUBLIC_HOST: ${{ vars.BEAMUP_PUBLIC_HOST || 'a.baby-beamup.club' }}
+        run: |
+          set +e
+          salida=$(node scripts/beamup-live-version.js)
+          estado=$?
+          set -e
+          echo "$salida"
+          case "$estado" in
+            0)  echo "behind=no"      >> "$GITHUB_OUTPUT" ;;
+            10) echo "behind=yes"     >> "$GITHUB_OUTPUT" ;;
+            *)  echo "behind=unknown" >> "$GITHUB_OUTPUT" ;;
+          esac
+          {
+            echo "## Versión en vivo"
+            echo
+            echo '```'
+            echo "$salida"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: ¿Hay ya un despliegue en curso?
+        id: busy
+        if: steps.live.outputs.behind == 'yes'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          activos=$(gh run list --workflow=beamup-deploy.yml --limit 10 --json status \
+            --jq '[.[] | select(.status == "in_progress" or .status == "queued")] | length')
+          echo "activos=$activos" >> "$GITHUB_OUTPUT"
+          echo "Despliegues en curso: $activos"
+
+      - name: Relanzar el despliegue
+        if: steps.live.outputs.behind == 'yes' && steps.busy.outputs.activos == '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run beamup-deploy.yml --ref main
+          echo "ok   despliegue relanzado: la instancia estaba en una versión anterior a la de main"
+          {
+            echo
+            echo "Despliegue relanzado con \`gh workflow run beamup-deploy.yml --ref main\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Resumen
+        if: always()
+        run: |
+          {
+            echo
+            echo "| Comprobación | Resultado |"
+            echo "| --- | --- |"
+            echo "| Versión en vivo | \`${{ steps.live.outputs.behind || 'sin dato' }}\` |"
+            echo "| Despliegues en curso | \`${{ steps.busy.outputs.activos || '0' }}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"

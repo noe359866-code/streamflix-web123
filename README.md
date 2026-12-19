@@ -207,9 +207,12 @@ addon/
 beamup.json           Proyecto fijado para Beamup (host de referencia del backend)
 .github/workflows/beamup-deploy.yml
                       Despliegue en Beamup desde GitHub con un token (clave SSH efímera)
+.github/workflows/beamup-retry.yml
+                      Relanza el despliegue cada 30 min si la instancia quedó atrás
 Procfile, app.json    Arranque y comprobaciones de salud en Beamup
 scripts/
-  beamup-check.js     Verificación previa/posterior al despliegue (buildpack, manifiesto, linter)
+  beamup-check.js     Verificación previa/posterior al despliegue (buildpack, manifiesto, linter, versión servida)
+  beamup-live-version.js  Compara la versión de `/health` con la del repositorio (al día / atrasada / sin dato)
   beamup-deploy.js    Registro y revocación de la clave SSH efímera del workflow
 server.js             Servidor HTTP sin framework (páginas estáticas, addon Stremio y proxy Cinemeta)
 ```
@@ -223,7 +226,7 @@ Magnetar no aloja, sube ni distribuye contenido. Es un índice de enlaces de ter
 
 ## Magnetar para Stremio
 
-Magnetar (`app.magnetar.stremio`, manifiesto `0.0.5`) ofrece como modo predeterminado **torrents + enlaces directos HLS de FanPelis**, las listas base de Cinemeta y los catálogos de Nuvio por proxy; el modo combinado conserva además los MP4 abiertos disponibles (Internet Archive, LOC, NASA y Europeana). Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Beamup, abre `https://7e2a912be9c9-magnetar.baby-beamup.club/configure` después de desplegar.
+Magnetar (`app.magnetar.stremio`, manifiesto `0.0.6`) ofrece como modo predeterminado **torrents + enlaces directos HLS de FanPelis**, las listas base de Cinemeta y los catálogos de Nuvio por proxy; el modo combinado conserva además los MP4 abiertos disponibles (Internet Archive, LOC, NASA y Europeana). Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Beamup, abre `https://7e2a912be9c9-magnetar.baby-beamup.club/configure` después de desplegar.
 
 ### Tipos de resultados, sin selector individual de proveedores
 
@@ -374,9 +377,17 @@ Indexan películas, series y anime doblados en castellano y latino (incluidos re
 
 Los filtros de idioma y calidad afectan a los torrents; el audio y la calidad de los MP4 de Internet Archive no se analizan. El idioma se infiere de etiquetas del release: español latino (Latino/LATAM/ES-LA), castellano (Castellano/ES-ES), español genérico, inglés (English/ENG), francés (FR/FRA), portugués de Portugal o genérico (PT/PT-PT), portugués brasileño (PT-BR/Brazilian), alemán (DE/GER), italiano (IT/ITA), japonés (JP/JPN), coreano (KO/KOR), ruso (RU/RUS) y chino (ZH/ZHO/Mandarin). Desde la 1.7.0 el config cubre además **31 idiomas de audio**: a los anteriores se suman turco (TR), árabe (AR), polaco (PL), húngaro (HU), tailandés (TH), neerlandés (NL), sueco (SV), danés (DA), noruego (NO/NB), finlandés (FI), griego (EL), hebreo (HE), ucraniano (UK), rumano (RO), checo (CS) y tamil (TA/TAM) e hindi (HI/HIN), cada uno con su casilla en `/configure`, su insignia en los resultados y su validación en el servidor. Se reconoce por nombre completo o por código entre corchetes (p. ej. `[Turco]`, `Arabic audio`, `[PL]`, `Tamil audio`, `[TA]`, `Hindi audio` o `[HI]`) y, como en el resto, una mención de subtítulos (`Turco subtitles`, `subs in Hebrew`, `Tamil subtitles`, `Hindi subtitles`) **no** cuenta como idioma de audio. Reinstala el addon en Stremio tras cambiar ajustes.
 
-`npm test` ejecuta las pruebas unitarias y de extremo a extremo con respuestas simuladas (incluidos bencode/`fileIdx`, AKA de IMDb, MejorTorrent, DivxTotal, validación SSRF, Nyaa, TokyoTosho, Tsukihime, Torznab, Internet Archive, rate limiting/monitorización/auditoría, servicios debrid y la UI `/configure` con jsdom). `node scripts/http-smoke.js` comprueba las rutas HTTP, el manifiesto y que `/configure` no expone proveedores de torrents (los servicios debrid de la cuenta del usuario sí se muestran, con su clave solo dentro del enlace generado). GitHub Actions ejecuta las pruebas unitarias y la comprobación HTTP en Node 18, 20 y 22 (`test.yml`), y el despliegue en Beamup (`beamup-deploy.yml`, sólo con el secreto `BEAMUP_GH_TOKEN`). `node scripts/beamup-check.js` reproduce en local las condiciones que exige Beamup antes y después de desplegar.
+`npm test` ejecuta las pruebas unitarias y de extremo a extremo con respuestas simuladas (incluidos bencode/`fileIdx`, AKA de IMDb, MejorTorrent, DivxTotal, validación SSRF, Nyaa, TokyoTosho, Tsukihime, Torznab, Internet Archive, rate limiting/monitorización/auditoría, servicios debrid y la UI `/configure` con jsdom). `node scripts/http-smoke.js` comprueba las rutas HTTP, el manifiesto y que `/configure` no expone proveedores de torrents (los servicios debrid de la cuenta del usuario sí se muestran, con su clave solo dentro del enlace generado). GitHub Actions ejecuta las pruebas unitarias y la comprobación HTTP en Node 18, 20 y 22 (`test.yml`), y el despliegue en Beamup (`beamup-deploy.yml`, sólo con el secreto `BEAMUP_GH_TOKEN`) y su reintento automático cada 30 minutos (`beamup-retry.yml`) cuando la instancia no sirve la versión de `main`. `node scripts/beamup-check.js` reproduce en local las condiciones que exige Beamup antes y después de desplegar.
 
 Los torrents pueden exponer tu dirección IP a otros participantes del enjambre. Si una fuente falla, las demás siguen resolviéndose de forma independiente.
+
+## Novedades de la 0.0.6
+
+- **Versión del manifiesto `0.0.6`** sincronizada entre `addon/config.js`, `package.json` y `package-lock.json`.
+- **El despliegue comprueba que la instancia sirve el commit desplegado.** Antes bastaba con que el addon respondiera: si Beamup rechazaba el push al final (registry / sincronización del swarm), la instancia anterior seguía en línea, todo «parecía» correcto y la versión no cambiaba. Ahora `scripts/beamup-live-version.js` compara `/health` (sin caché) con la versión del repositorio y `beamup-check.js --strict` falla si no coinciden; el workflow espera hasta 5 minutos (el borde puede servir el manifiesto anterior por `s-maxage=300`) antes de dar el despliegue por bueno.
+- **Reintento automático cada 30 minutos.** `.github/workflows/beamup-retry.yml` lee la versión en vivo y, si está atrasada respecto a `main`, relanza el despliegue (sin lanzar nada si ya hay uno en curso o si no se pudo leer el estado). Así una caída temporal de Beamup deja de exigir que alguien vuelva a pulsar *Run workflow*. Se desactiva con la variable `BEAMUP_AUTO_RETRY=0`.
+- **Menos tiempo perdido en un fallo de infraestructura:** cuando el rechazo llega **después** de construir la imagen (`pre-receive hook declined`, `ENOSPC`, `beamup-sync-swarm`), el workflow ya no repite dos builds completos de ~4 minutos con el mismo resultado; corta el run, lo explica en la anotación y deja la salida del push como artefacto descargable del run durante 7 días.
+- **Pruebas:** `test/deploy-retry.test.js` cubre el script de versión (coincide / atrasada / inaccesible) y el contrato de ambos workflows.
 
 ## Novedades de la 0.0.5
 
