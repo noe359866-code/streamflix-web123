@@ -30,7 +30,15 @@ on:
       - 'docs/**'
       - 'public/audio/**'
       - 'test/**'
-      - '.github/**'
+      # Los demás workflows no afectan al despliegue; cambiar éste sí despliega.
+      - '.github/workflows/archive-smoke.yml'
+      - '.github/workflows/candidate-smoke.yml'
+      - '.github/workflows/catalog-smoke.yml'
+      - '.github/workflows/providers-live-audit.yml'
+      - '.github/workflows/rutracker-feed-smoke.yml'
+      - '.github/workflows/test.yml'
+      - '.github/workflows/trackers-smoke.yml'
+      - '.github/workflows/web-candidates.yml'
 permissions:
   contents: read
 
@@ -97,12 +105,26 @@ jobs:
         if: env.GH_TOKEN != ''
         run: |
           npm install -g beamup-cli --no-audit --no-fund --silent
-          for intento in 1 2 3; do
-            if node scripts/beamup-sync-keys.js; then exit 0; fi
-            echo "Reintentando la sincronización con Beamup ($intento/3)…"
+          ssh-keyscan -T 10 -p 22 "$PUBLIC_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          # La clave efímera se acaba de crear en GitHub y `sync-github-keys` lee
+          # https://github.com/<usuario>.keys en ese instante: si GitHub aún no la
+          # publica, Beamup escribe un authorized_keys sin ella y el push falla al
+          # segundo con "Permission denied (publickey)". Por eso, tras cada
+          # sincronización, se comprueba que la clave del push YA autentica y, si
+          # no, se vuelve a sincronizar.
+          for intento in 1 2 3 4 5 6; do
+            if node scripts/beamup-sync-keys.js; then
+              saludo=$(ssh -T -i ~/.ssh/beamup_ci -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 "dokku@$PUBLIC_HOST" 2>&1 || true)
+              if printf '%s' "$saludo" | grep -qi "successfully authenticated"; then
+                echo "ok   la clave efímera autentica en Beamup (intento $intento)"
+                exit 0
+              fi
+              echo "La clave efímera todavía no autentica en Beamup: $(printf '%s' "$saludo" | tail -n 1)"
+            fi
+            echo "Reintentando la sincronización con Beamup ($intento/6)…"
             sleep 10
           done
-          echo "::error::Beamup no aceptó sync-github-keys. Revisa que a.baby-beamup.club esté accesible y que tu cuenta tenga alguna clave pública en GitHub."
+          echo "::error::Beamup no autorizó la clave efímera tras sync-github-keys. Revisa que a.baby-beamup.club esté accesible y que https://github.com/$BEAMUP_GITHUB_USER.keys publique la clave."
           exit 1
 
       - name: Añadir el remoto de Beamup
@@ -127,17 +149,45 @@ jobs:
           # sin refrescar tras sync-github-keys, build Herokuish interrumpido):
           # el mismo commit suele entrar al segundo intento, así que reintentamos
           # antes de dar el despliegue por perdido.
+          # Toda la salida del push (la de Dokku llega como "remote: ...") se
+          # guarda para publicarla en el resumen del run: el linter de Beamup
+          # no explica por qué rechaza un addon y el motivo se perdía en el log.
           for intento in 1 2 3; do
-            if git push --force beamup "HEAD:master"; then
+            git push --force --progress beamup "HEAD:master" 2>&1 | tee "/tmp/beamup-push-$intento.log"
+            estado=${PIPESTATUS[0]}
+            if [ "$estado" -eq 0 ]; then
               echo "pushed=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
+            if grep -q "Permission denied (publickey)" "/tmp/beamup-push-$intento.log"; then
+              echo "::warning::Beamup aún no autoriza la clave: se vuelve a pedir sync-github-keys antes de reintentar."
+              node scripts/beamup-sync-keys.js || true
+            fi
             if [ "$intento" -lt 3 ]; then
-              echo "::warning::El push a Beamup falló (intento $intento/3). Reintentando en 30 s…"
+              echo "::warning::El push a Beamup falló (intento $intento/3, salida $estado). Reintentando en 30 s…"
               sleep 30
             fi
           done
-          echo "::error::Beamup rechazó el push tras 3 intentos. Lee el stderr de git push inmediatamente anterior: puede ser autorización SSH, un hook/build del servidor o 'shallow update not allowed' (el checkout del workflow debe tener fetch-depth: 0)."
+          {
+            echo "## Salida de \`git push\` a Beamup (último intento)"
+            echo
+            echo '```'
+            tail -n 80 /tmp/beamup-push-3.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if grep -Eq "ENOSPC|no space left on device" /tmp/beamup-push-3.log; then
+            echo "::error::El servidor de Beamup se quedó sin disco (ENOSPC) al sincronizar la imagen: no depende de este repositorio (véase Stremio/stremio-beamup#132). La versión anterior sigue en línea; reintenta más tarde o avisa al administrador de a.baby-beamup.club."
+          elif grep -Eq "beamup-sync-swarm|docker push|registry" /tmp/beamup-push-3.log && grep -q "pre-receive hook declined" /tmp/beamup-push-3.log; then
+            echo "::error::La imagen se construyó y el addon pasó el linter, pero el paso final de Beamup (registry / sincronización del swarm) falló: es infraestructura de Beamup, no este repositorio. Reintenta más tarde."
+          elif grep -q "not a valid Stremio addon" /tmp/beamup-push-3.log; then
+            echo "::error::El linter de Beamup rechazó el addon: su contenedor no devolvió /manifest.json con HTTP 200 y JSON válido en 5 intentos de 10 s. Mira las líneas 'remote:' anteriores (arranque del proceso web) y prueba WARM_NUVIO_ON_BOOT=0 en beamup secrets."
+          elif grep -q "Permission denied (publickey)" /tmp/beamup-push-3.log; then
+            echo "::error::Beamup no aceptó la clave SSH efímera aunque sync-github-keys respondió OK. Relanza el workflow; si persiste, revisa BEAMUP_GITHUB_USER."
+          elif grep -q "shallow update not allowed" /tmp/beamup-push-3.log; then
+            echo "::error::Dokku rechazó un push shallow: el checkout del workflow debe tener fetch-depth: 0."
+          else
+            echo "::error::Beamup rechazó el push tras 3 intentos. El motivo está en el stderr de git push (líneas remote:) y en el resumen del run."
+          fi
           exit 1
 
       - name: Comprobar el addon desplegado

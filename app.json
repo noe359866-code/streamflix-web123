@@ -118,9 +118,13 @@
       {
         "type": "startup",
         "name": "web health",
-        "description": "Comprueba que el servicio web está disponible.",
+        "description": "Dokku ≥0.31 lee este bloque (el archivo CHECKS ya no). El proceso responde en milisegundos; el margen cubre un host lento o cargado.",
         "path": "/health",
-        "attempts": 3
+        "content": "\"ok\":true",
+        "attempts": 12,
+        "wait": 3,
+        "timeout": 10,
+        "initialDelay": 2
       }
     ]
   },

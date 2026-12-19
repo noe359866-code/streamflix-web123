@@ -2,7 +2,7 @@
  * Comprobaciones antes y después de publicar en Beamup (baby-beamup.club).
  *
  * Beamup construye con el buildpack de Node de Dokku cuando la raíz del repo
- * NO tiene un `Dockerfile`, comprueba `/health` con `CHECKS` antes de conmutar
+ * NO tiene un `Dockerfile`, comprueba `/health` con `app.json` → healthchecks antes de conmutar
  * tráfico y después valida el addon desplegado con `stremio-addon-linter`.
  * Este script reproduce en local (y contra el despliegue en vivo) las causas
  * de rechazo que no se ven en las pruebas ordinarias:
@@ -76,12 +76,25 @@ const procfile = (await read('Procfile')).trim();
 if (procfile === 'web: node server.js') ok('Procfile web: node server.js (Herokuish /start web lo ejecuta)');
 else fail(`Procfile inesperado: "${procfile}"`);
 
-if (await exists('CHECKS')) {
-  const checks = await read('CHECKS');
-  if (/^\/health\b/m.test(checks)) ok('CHECKS declara /health para despliegues sin corte en Dokku/Beamup');
-  else fail('CHECKS debe incluir una comprobación sobre /health');
-} else {
-  warn('falta CHECKS en la raíz: Dokku conmutará tráfico sin verificar /health');
+// Dokku ≥0.31 (Beamup usa 0.34) sólo lee los healthchecks de app.json; el
+// archivo CHECKS se conserva por compatibilidad pero el servidor lo ignora.
+{
+  let appJson = null;
+  try { appJson = JSON.parse(await read('app.json')); } catch { /* se informa abajo */ }
+  const webChecks = Array.isArray(appJson?.healthchecks?.web) ? appJson.healthchecks.web : [];
+  const startup = webChecks.find(check => check?.type === 'startup' && check?.path === '/health');
+  if (!appJson) fail('app.json ausente o inválido: Dokku no tendría healthcheck de arranque');
+  else if (!startup) fail('app.json debe declarar healthchecks.web con un check "startup" sobre /health');
+  else {
+    const attempts = Number(startup.attempts) || 3;
+    const wait = Number(startup.wait) || 5;
+    const timeout = Number(startup.timeout) || 5;
+    const windowS = attempts * (wait + timeout);
+    if (windowS < 60) warn(`healthcheck de arranque muy ajustado (${windowS} s): un host lento rechazaría el push aunque la app esté bien`);
+    else ok(`app.json healthchecks.web: /health con ${attempts} intentos (ventana ≈ ${windowS} s) para despliegues sin corte`);
+    if (startup.content && !/"ok":true/.test(startup.content)) warn('healthcheck.content no coincide con la respuesta de /health ("ok":true)');
+  }
+  if (await exists('CHECKS')) ok('CHECKS presente (sólo lo leían Dokku < 0.31; en Beamup manda app.json)');
 }
 
 // Beamup inyecta PORT y el proceso debe escuchar en 0.0.0.0.
