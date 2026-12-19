@@ -188,6 +188,17 @@ if (offlineOnly) {
       if (liveHealthVersion && manifest?.version && manifest.version !== liveHealthVersion) {
         warn(`/manifest.json devuelve ${manifest.version} mientras /health ya corre ${liveHealthVersion} (posible respuesta cacheada por el borde)`);
       }
+      // Un push rechazado por Beamup deja la instancia anterior en línea y el
+      // addon "parece" sano: responde /health y sirve un manifiesto válido, sólo
+      // que de la versión vieja. Comparar con la del repositorio es lo único que
+      // distingue "desplegado" de "no se actualizó nada".
+      const liveVersion = liveHealthVersion || String(manifest?.version || '');
+      if (liveVersion && liveVersion !== localBaseManifest.version) {
+        const message = `la instancia en vivo sigue en ${liveVersion} y este commit publica ${localBaseManifest.version}: el despliegue no conmutó (Beamup rechazó el push o el borde sirve una copia anterior)`;
+        if (process.argv.includes('--strict')) fail(message); else warn(message);
+      } else if (liveVersion) {
+        ok(`versión en vivo ${liveVersion} coincide con la del repositorio`);
+      }
       const cachePolicy = beamupEdgeCachePolicy(res.headers, res.status);
       if (cachePolicy.cacheable) ok(`según la plantilla, el manifiesto puede cachearse en Beamup (${cachePolicy.reason}; TTL ${cachePolicy.ttlSeconds} s; Cache-Control: ${cacheControl || 'sin cabecera'})`);
       else if (localOrigin) warn(`en local el manifiesto llega sin caché (${cachePolicy.reason}; Cache-Control: ${cacheControl || 'sin cabecera'}); Nuvio no respondió o devolvió un formato inválido, o la respuesta tiene otra política no cacheable`);

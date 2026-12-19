@@ -29,8 +29,9 @@ test('el workflow de Beamup se dispara a mano y no despliega con un token vacío
   assert.match(workflow, /stderr de git push/);
   assert.match(workflow, /shallow update not allowed/);
   // Se valida el addon desplegado con el mismo script que en local, y en modo
-  // estricto: después del push la app debe existir (antes del primero no).
-  assert.match(workflow, /node scripts\/beamup-check\.js --strict "\$URL"/);
+  // estricto: después del push la app debe existir (antes del primero no) y
+  // servir la versión de este commit, no la anterior.
+  assert.match(workflow, /node scripts\/beamup-check\.js --strict "\$ADDON_URL"/);
 });
 
 test('el workflow sincroniza las claves en Beamup antes de empujar', async () => {
@@ -144,5 +145,5 @@ test('Beamup instala y comprueba los imports antes de crear credenciales o despl
     encoding: 'utf8'
   });
   assert.equal(offlineCheck.status, 0, offlineCheck.stdout + offlineCheck.stderr);
-  assert.match(offlineCheck.stdout, /stremio-addon-linter \(offline\): manifiesto local 0\.0\.5 válido/);
+  assert.match(offlineCheck.stdout, /stremio-addon-linter \(offline\): manifiesto local 0\.0\.6 válido/);
 });

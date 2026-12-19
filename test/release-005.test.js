@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import test from 'node:test';
 import { handleApiRequest } from '../addon/http.js';
+import { manifest } from '../addon/config.js';
 import { sendJsonPayload } from '../addon/http-payload.js';
 import { handleRequest, securityHeadersFor } from '../server.js';
 
@@ -96,7 +97,7 @@ test('/health declara Allow y nosniff, y sirve GET/HEAD', async () => {
   await handleApiRequest({ method: 'GET', url: '/health', headers: { host: 'magnetar.example' } }, ok, undefined, { audit: () => {} });
   assert.equal(ok.status, 200);
   assert.equal(ok.headers['x-content-type-options'], 'nosniff');
-  assert.equal(JSON.parse(ok.body).version, '0.0.5');
+  assert.equal(JSON.parse(ok.body).version, manifest.version);
 });
 
 test('el servidor real no envía HSTS en desarrollo ni sobre HTTP', async t => {

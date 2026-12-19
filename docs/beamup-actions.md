@@ -26,10 +26,12 @@ leyendo `https://github.com/<tu-usuario>.keys`. Por eso el workflow:
    exista en GitHub.
 3. Empuja el commit al remoto de Beamup
    (`git push --force beamup HEAD:master` → `dokku@a.baby-beamup.club:<hash>/magnetar`).
-4. Comprueba el addon desplegado con
-   `node scripts/beamup-check.js --strict <URL>` (manifiesto, caché del borde y
-   el mismo linter que usa Beamup; `--strict` hace fallar el run si el addon no
-   responde tras el push).
+4. Comprueba que la instancia **sirve este commit**: espera hasta 5 minutos a
+   que `/health` (sin caché) informe de la versión del repositorio
+   (`node scripts/beamup-live-version.js`) y después ejecuta
+   `node scripts/beamup-check.js --strict <URL>` (manifiesto, caché del borde,
+   versión y el mismo linter que usa Beamup; `--strict` hace fallar el run si el
+   addon no responde tras el push o sigue en una versión anterior).
 5. **Borra la clave** de tu cuenta pase lo que pase (`if: always()`).
 
 La clave privada nunca sale del runner efímero de GitHub. La **clave de control
@@ -95,6 +97,35 @@ Variables de la app (Upstash, Ko-fi…) **no** se ponen aquí: van con
 `beamup secrets NOMBRE valor` desde el CLI, porque Beamup las guarda en su
 Dokku y no en GitHub. Los catálogos de Nuvio no requieren credenciales.
 
+## Reintento automático
+
+`.github/workflows/beamup-retry.yml` corre cada 30 minutos (y a mano con
+**Run workflow**). Lee `/health` del addon desplegado y, si la versión no es la
+de `main`, relanza `beamup-deploy.yml`. No lanza nada si:
+
+- la instancia responde con la versión de `main` (nada pendiente);
+- no se pudo leer `/health` (host caído): con un estado desconocido no se
+  empuja a ciegas y se reintenta en la siguiente pasada;
+- ya hay un despliegue en curso o en cola (dos pushes simultáneos se pisan en
+  Dokku).
+
+Para desactivarlo: **Settings → Secrets and variables → Actions → Variables**
+→ `BEAMUP_AUTO_RETRY` = `0`. GitHub puede retrasar los `schedule` cuando hay
+mucha carga en Actions; en ese caso usa **Run workflow**.
+
+## Cuánto tarda
+
+Un despliegue normal tarda **unos 3 minutos**, y casi todo se va en el build de
+Beamup dentro del `git push`: comprobar dependencias, pruebas y smoke HTTP suma
+unos 30 s, y el push (buildpack Herokuish + linter + registro) entre 2 y 4 min.
+Antes de eso, la sincronización de la clave SSH añade 10-30 s.
+
+Si el push supera los 5 minutos, lo habitual es que Beamup haya construido y
+haya fallado al final. En ese caso el workflow **no repite el intento**: cada
+reintento cuesta otro build completo y acaba igual. Corta, explica el motivo en
+la anotación del run y deja la salida del push como artefacto descargable
+(`beamup-push-<run_id>.log`, 7 días).
+
 ## Si algo falla
 
 | Síntoma | Causa y arreglo |
@@ -110,8 +141,8 @@ Dokku y no en GitHub. Los catálogos de Nuvio no requieren credenciales.
 | El preflight informa que `/manifest.json` llega con `no-store` | El manifiesto se generó, pero falló la descarga o validación del manifiesto de Nuvio (`https://catalog.nuvio.tv/manifest.json`), o la respuesta tiene otra cabecera que desactiva el caché. Comprueba que Nuvio responda y publique catálogos `movie`/`series`. Con `no-store` y `X-Accel-Expires: 0`, nginx no debe cachear la respuesta por defecto; las URLs debrid firmadas también llevan esa protección y caducan según el proveedor. |
 | Falla `Ejecutar pruebas y smoke HTTP antes de desplegar` | Es intencionado: el push a `main` corre un job independiente de `test.yml`. Antes de crear la clave SSH o empujar a Beamup se exigen `npm test` y `node scripts/http-smoke.js` en verde; corrige el fallo y vuelve a empujar o lanza **Run workflow** sobre el commit ya corregido. |
 | `addon is not a valid Stremio addon` | El addon arrancó mal en Beamup: `beamup logs` o el log del run. El linter es el mismo que `node scripts/beamup-check.js`. |
-| `ENOSPC: no space left on device` en `beamup-sync-swarm`, o `pre-receive hook declined` **después** de `beamup-lint: … is a valid Stremio addon` | El build y el linter pasaron; falló el paso final del servidor de Beamup (registry o sincronización del swarm). Es infraestructura de la instancia, no el repositorio: la versión anterior sigue en línea y relanzar no ayuda hasta que el administrador libere espacio (véase Stremio/stremio-beamup#132). El workflow guarda la salida del push en el resumen del run para distinguirlo. |
-| El push falla a los ~70 s en todos los intentos y nada del código cambió | Mismo caso anterior: compara `uptime` en `https://<hash>-magnetar.baby-beamup.club/health`; si supera la fecha del push, el despliegue nunca entró. |
+| `ENOSPC: no space left on device` en `beamup-sync-swarm`, o `pre-receive hook declined` **después** de `beamup-lint: … is a valid Stremio addon` | El build y el linter pasaron; falló el paso final del servidor de Beamup (registry o sincronización del swarm). Es infraestructura de la instancia, no el repositorio: la versión anterior sigue en línea. El run corta sin repetir el build (cada intento son otros ~4 min para el mismo resultado), guarda la salida del push en el resumen y como artefacto, y el reintento automático de cada 30 min lo vuelve a probar hasta que el host se recupere (véase Stremio/stremio-beamup#132). |
+| El push falla a los ~70 s en todos los intentos y nada del código cambió | Mismo caso anterior. Compruébalo con `node scripts/beamup-live-version.js https://<hash>-magnetar.baby-beamup.club`: si dice `behind=sí`, el despliegue nunca entró (el `startedAt` de `/api/status` es anterior al push) y el reintento automático se encargará cuando Beamup responda. |
 | `app name is invalid` | El nombre (`hash-proyecto`) debe ser sólo minúsculas, dígitos y guiones. Revisa `BEAMUP_PROJECT` y `beamup.json`. |
 | Job cancelado a mitad | Puede quedar una clave pública `beamup-ci …` inerte: bórrala. La privada vivió sólo en ese runner. |
 

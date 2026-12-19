@@ -144,9 +144,25 @@ workflow_dispatch (o push a main) → checkout
   → scripts/beamup-deploy.js register    (ssh-keygen + POST /user/keys)
   → scripts/beamup-sync-keys.js          (ssh + clave de control → sync-github-keys)
   → git push --force beamup HEAD:master  (buildpack + linter de Beamup)
+  → scripts/beamup-live-version.js <URL> (¿/health sirve este commit? hasta 5 min)
   → scripts/beamup-check.js --strict <URL>
   → scripts/beamup-deploy.js revoke      (siempre: DELETE /user/keys/<id>)
 ```
+
+Un push aceptado no significa que el addon ya sea el nuevo. Beamup construye la
+imagen y después sincroniza el registro y el swarm; si ese último paso falla, el
+push termina con `pre-receive hook declined` **después** de pasar el linter y la
+instancia anterior sigue en línea: el addon responde, el manifiesto es válido y
+la versión no cambia. Por eso el workflow compara `/health` (que va con
+`no-store`) con la versión del repositorio y `beamup-check.js --strict` falla si
+no coinciden. Si el rechazo llega después del build, no se repite el intento
+(cada uno son otros ~4 minutos de build para el mismo resultado): se corta, se
+explica el motivo y la salida del push queda como artefacto del run.
+
+`.github/workflows/beamup-retry.yml` completa el circuito: cada 30 minutos lee
+`/health` y, si la instancia está atrasada respecto a `main`, relanza el
+despliegue. No lanza nada si ya hay uno en curso o si no pudo leer el estado.
+Se desactiva con la variable `BEAMUP_AUTO_RETRY=0`.
 
 Registrar la clave en GitHub **no basta**: Beamup no consulta
 `github.com/<usuario>.keys` en cada conexión, sólo acepta las claves que ya
@@ -303,5 +319,10 @@ disponible). Para comprobar el arranque usa `GET /health`.
   instancias hace falta Redis para el límite y no hay caché distribuida.
 - **Cuotas**: Beamup admite 20 apps y 1 GB por app sin
   cuota de peticiones. El servicio es compartido y no ofrece acuerdo de nivel de servicio (SLA).
+- **El despliegue puede quedarse atrás sin avisar en el addon**: un rechazo del
+  `pre-receive hook` tras el build deja la versión anterior sirviendo. Se detecta
+  con `node scripts/beamup-live-version.js <URL>` (`behind=sí`) o mirando
+  `startedAt` en `/api/status`, que es cuándo arrancó el contenedor en línea. El
+  reintento automático lo vuelve a intentar cada 30 minutos.
 - **Tráfico volumétrico**: ningún limitador dentro del proceso sustituye al
   WAF/límites del borde de la plataforma.

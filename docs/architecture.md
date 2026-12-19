@@ -94,6 +94,7 @@ npm ci --ignore-scripts
 npm test
 node scripts/http-smoke.js
 node scripts/beamup-check.js
+node scripts/beamup-live-version.js https://<hash>-magnetar.baby-beamup.club
 ```
 
 Las pruebas cubren parsers con fixtures, validación SSRF, rate limiting,

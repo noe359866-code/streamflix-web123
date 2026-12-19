@@ -2,10 +2,11 @@
 
 ## Estado verificado — 19 de diciembre de 2026
 
-- `npm test`: **1012/1012 pruebas aprobadas** (941 tests de nivel superior; el resto son subtests anidados). La serie 0.0.5 añade `test/release-005.test.js`, que fija HSTS solo con TLS ya terminado y `NODE_ENV=production`, `Vary: Accept-Encoding` en las respuestas JSON comprimidas y claras, `Allow: GET, HEAD, OPTIONS` y `nosniff` en `/health`, y la ausencia de HSTS en el servidor de desarrollo.
+- `npm test`: **1016/1016 pruebas aprobadas** (944 tests de nivel superior; el resto son subtests anidados). La serie 0.0.6 añade `test/deploy-retry.test.js`: el script de versión en vivo distingue al día (0), atrasada (10) y sin dato (20) contra un servidor real, y los dos workflows de despliegue mantienen su contrato (verificación de la versión servida, corte sin reintentar tras un rechazo del hook, artefacto con la salida del push y reintento automático que no lanza nada si hay un despliegue en curso). La serie 0.0.5 aportó `test/release-005.test.js` (HSTS solo con TLS y producción, `Vary: Accept-Encoding`, contrato de `/health`).
 - `node scripts/http-smoke.js`: correcto con upstreams simulados; cubre rutas HTTP, buscador web por Nombre/TMDb/IMDb, configurador sin selector de proveedores, manifiesto `0.0.5`, validación y CORS.
 - `node scripts/beamup-check.js --offline`: correcto; versión sincronizada en `addon/config.js`, `package.json` y `package-lock.json`, healthcheck de arranque en `app.json` y `stremio-addon-linter` válido para el manifiesto local `0.0.5`. No se desplegó nada.
 - Registro sin cambios: **68 adaptadores torrent + cuatro fuentes abiertas = 72 fuentes directas**. Esta sesión **no consultó sitios torrent en vivo**: el entorno de trabajo solo alcanza GitHub, npm y PyPI, así que no hay verificación nueva de dominios, contratos HTML ni disponibilidad sostenida.
+- **Despliegue detenido desde el 18-12-2026 05:25 UTC.** El contenedor en línea arrancó entonces (`startedAt` de `/api/status`) y desde ese momento cinco pushes a Beamup fallaron en su paso final (registry / sincronización del swarm) tras construir la imagen: 18-12 03:38, 19-12 00:55, 02:47, 03:36 y 03:46 UTC. La instancia sigue en `0.0.4` mientras `main` publica `0.0.6`. Comprobado en vivo: `node scripts/beamup-live-version.js` informa `behind=sí`. El fallo es de la infraestructura de Beamup, no del repositorio (véase Stremio/stremio-beamup#132); desde la 0.0.6 el reintento es automático cada 30 minutos.
 
 ## Historial — 18 de diciembre de 2026
 
