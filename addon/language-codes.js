@@ -55,7 +55,9 @@ const LANGUAGE_NAME_ALIASES = Object.freeze({
   mandarin: 'Chinese', cantonese: 'Chinese', inglés: 'English', ingles: 'English',
   francés: 'French', frances: 'French', alemán: 'German', aleman: 'German',
   italiano: 'Italian', japonés: 'Japanese', japones: 'Japanese', coreano: 'Korean',
-  ruso: 'Russian', chino: 'Chinese', turco: 'Turkish', polaco: 'Polish', árabe: 'Arabic', arabe: 'Arabic'
+  ruso: 'Russian', 'русский': 'Russian', chino: 'Chinese', '中文': 'Chinese', '汉语': 'Chinese', '漢語': 'Chinese',
+  '日本語': 'Japanese', '한국어': 'Korean',
+  turco: 'Turkish', polaco: 'Polish', árabe: 'Arabic', arabe: 'Arabic', 'العربية': 'Arabic'
 });
 const CANONICAL_BY_NAME = new Map([...new Set(Object.values(AUDIO_LANGUAGE_LABELS))].map(label => [label.toLowerCase(), label]));
 

@@ -29,6 +29,7 @@ for (const [provider, urlEnv, keyEnv, label] of [
   ['megapeer', 'MEGAPEER_URL', 'MEGAPEER_API_KEY', 'MegaPeer'],
   ['newstudio', 'NEWSTUDIO_URL', 'NEWSTUDIO_API_KEY', 'NewStudio'],
   ['magnetissimo', 'MAGNETISSIMO_URL', 'MAGNETISSIMO_API_KEY', 'Magnetissimo'],
+  ['torrentindexer', 'TORRENT_INDEXER_URL', 'TORRENT_INDEXER_API_KEY', 'Torrent Indexer'],
   ['bitmagnet', 'BITMAGNET_URL', 'BITMAGNET_API_KEY', 'Bitmagnet']
 ]) {
   test(`${provider} consulta Torznab con su propia configuración y filtro de idioma`, async t => {

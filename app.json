@@ -1,6 +1,6 @@
 {
   "name": "magnetar",
-  "description": "Addon de Stremio (Node, sin build): 70 fuentes torrent y archivo abierto, catálogos Cinemeta/Nuvio y configurador web.",
+  "description": "Addon de Stremio (Node, sin build): 68 adaptadores torrent, cuatro fuentes de archivo abierto y proveedores opcionales TPB, CPASBIEN y Torrent Indexer; catálogos Cinemeta/Nuvio y configurador web.",
   "repository": "https://github.com/noe359866-code/streamflix-web123",
   "logo": "https://raw.githubusercontent.com/noe359866-code/streamflix-web123/main/public/images/magnetar-icon.png",
   "keywords": ["stremio", "addon", "node"],
@@ -63,6 +63,30 @@
     },
     "JACKETT_API_KEY": {
       "description": "Opcional. Clave de Jackett del servidor.",
+      "required": false
+    },
+    "X1337X_BASE_URL": {
+      "description": "Opcional. Origen HTTPS de 1337x (defecto https://1337x.to); no se usan cloudscraper ni evasión de bloqueos.",
+      "required": false
+    },
+    "TPB_API_URL": {
+      "description": "Opcional. URL HTTPS completa de un servidor compatible con tpb-api/api (/torrents). Sin esta variable el proveedor tpb no se activa.",
+      "required": false
+    },
+    "CPASBIEN_BASE_URL": {
+      "description": "Opcional. Origen HTTPS público de una instancia compatible con CPASBIEN; sin ella no se activa el proveedor ni se consulta ningún dominio.",
+      "required": false
+    },
+    "TORRENT_INDEXER_URL": {
+      "description": "Opcional. URL Torznab de una instancia Torrent Indexer/BluDV autoalojada; sin ella no se activa el proveedor.",
+      "required": false
+    },
+    "TORRENT_INDEXER_API_KEY": {
+      "description": "Opcional. Clave del indexador Torrent Indexer del servidor.",
+      "required": false
+    },
+    "TPBRUN_BASE_URL": {
+      "description": "Opcional. Origen HTTPS de TPB.run (defecto https://tpb.run); se usa para la búsqueda HTML directa.",
       "required": false
     },
     "YGG_BASE_URL": {

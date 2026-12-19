@@ -528,3 +528,84 @@ test('EliteTorrent y Pelispanda resuelven películas y episodios con etiqueta de
   assert.equal(movieItems[0].hash, pandaMovieHash);
   assert.deepEqual(languagesOf(movieItems[0].name, 'Deadpool & Wolverine'), ['latino', 'ingles']);
 });
+
+test('el emparejamiento español no confunde una secuela ni inventa audio castellano', async () => {
+  const good = makeTorrent({ name: 'Example (2024) 1080p', length: 2 * 1024 ** 3 });
+  const sequel = makeTorrent({ name: 'Example 2 (2024) 1080p [Latino]', length: 3 * 1024 ** 3 });
+  const vose = makeTorrent({ name: 'Example (2024) VOSE Latino English 1080p', length: 2.5 * 1024 ** 3 });
+  const requested = [];
+  const fetcher = async raw => {
+    const value = String(raw);
+    requested.push(value);
+    if (value.includes('/busqueda/')) return htmlResponse(`<div>
+      <a href="/pelicula/1/example">Example <span>(BluRay-1080p)</span></a>
+      <a href="/pelicula/2/example-2">Example 2 <span>(BluRay-1080p)</span></a>
+      <a href="/pelicula/3/example-vose">Example VOSE Latino English <span>(BluRay-1080p)</span></a>
+      <a href="/pelicula/4/example-1999">Example (1999) <span>(BluRay-1080p)</span></a>
+      <a href="/pelicula/5/example-season">Example Temporada 2 <span>(BluRay-1080p)</span></a>
+      <a href="/pelicula/6/example-s02">Example S02 <span>(BluRay-1080p)</span></a>
+    </div>`);
+    if (value.endsWith('/pelicula/1/example')) {
+      return htmlResponse('<a href="/peliculas/year/2024">2024</a><a href="/torrents/peliculas/example.torrent">Descargar</a>');
+    }
+    if (value.endsWith('/pelicula/2/example-2')) {
+      return htmlResponse('<a href="/peliculas/year/2024">2024</a><a href="/torrents/peliculas/example-2.torrent">Descargar</a>');
+    }
+    if (value.endsWith('/pelicula/3/example-vose')) {
+      return htmlResponse('<a href="/peliculas/year/2024">2024</a><a href="/torrents/peliculas/example-vose.torrent">Descargar</a>');
+    }
+    if (/\/pelicula\/[456]\//.test(value)) {
+      return htmlResponse('<a href="/peliculas/year/2024">2024</a><a href="/torrents/peliculas/example.torrent">Descargar</a>');
+    }
+    if (value.endsWith('example.torrent')) return binaryResponse(good);
+    if (value.endsWith('example-2.torrent')) return binaryResponse(sequel);
+    if (value.endsWith('example-vose.torrent')) return binaryResponse(vose);
+    throw new Error(`URL inesperada: ${value}`);
+  };
+  const items = await querySpanishDirect(fetcher, {
+    type: 'movie', meta: { name: 'Example', year: 2024 }, providers: ['mejortorrent']
+  });
+  assert.deepEqual(new Set(items.map(item => item.hash)), new Set([
+    parseTorrent(good).infoHash, parseTorrent(vose).infoHash
+  ]));
+  const unlabeled = items.find(item => item.hash === parseTorrent(good).infoHash);
+  const subtitled = items.find(item => item.hash === parseTorrent(vose).infoHash);
+  assert.deepEqual(languagesOf(unlabeled.name, 'Example'), ['unknown'], 'sin declaración de audio no se inventa Castellano');
+  assert.deepEqual(languagesOf(subtitled.name, 'Example'), ['unknown'], 'VOSE Latino English describe subtítulos, no audio');
+  assert.equal(requested.some(value => value.includes('/pelicula/2/')), false, 'la secuela no se abre como ficha de la obra');
+  assert.equal(requested.some(value => /\/pelicula\/[456]\//.test(value)), false, 'año, temporada y episodio ajenos no se abren como la película');
+});
+
+test('las Torrent fallidas no bloquean las alternativas válidas de la misma ficha', async () => {
+  const goodA = makeTorrent({ name: 'Example (2024) 1080p [Latino] A', length: 2 * 1024 ** 3 });
+  const goodB = makeTorrent({ name: 'Example (2024) 1080p [Latino] B', length: 3 * 1024 ** 3 });
+  const torrentRequests = [];
+  const fetcher = async raw => {
+    const url = new URL(String(raw));
+    if (url.pathname.startsWith('/busqueda/')) {
+      return htmlResponse(`<div>${[1, 2, 3].map(id =>
+        `<a href="/pelicula/${id}/example-${id}">Example <span>(BluRay-1080p)</span></a>`
+      ).join('')}</div>`);
+    }
+    const detailId = url.pathname.match(/^\/pelicula\/(\d+)\//)?.[1];
+    if (detailId) {
+      return htmlResponse(`<a href="/peliculas/year/2024">2024</a>
+        <a href="/torrents/peliculas/example-${detailId}-a.torrent">A</a>
+        <a href="/torrents/peliculas/example-${detailId}-b.torrent">B</a>`);
+    }
+    if (url.pathname.endsWith('.torrent')) {
+      torrentRequests.push(url.pathname);
+      if (!url.pathname.includes('example-3-')) return new Response('down', { status: 503 });
+      return binaryResponse(url.pathname.includes('example-3-a') ? goodA : goodB);
+    }
+    throw new Error(`URL inesperada: ${url}`);
+  };
+  const items = await querySpanishDirect(fetcher, {
+    type: 'movie', meta: { name: 'Example', year: 2024 }, providers: ['mejortorrent']
+  });
+  assert.deepEqual(new Set(items.map(item => item.hash)), new Set([
+    parseTorrent(goodA).infoHash, parseTorrent(goodB).infoHash
+  ]));
+  assert.equal(torrentRequests.length, 6, 'se prueba la segunda tanda sólo cuando la primera no produce resultados');
+  assert.equal(new Set(torrentRequests).size, 6, 'ninguna Torrent se solicita dos veces');
+});

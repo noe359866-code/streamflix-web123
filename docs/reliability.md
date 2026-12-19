@@ -1,6 +1,13 @@
 # Comprobaciones antes de publicar
 
-## Estado verificado — 10 de diciembre de 2026
+## Estado verificado — 18 de diciembre de 2026
+
+- `npm test`: **1008/1008 pruebas aprobadas** el 18 de diciembre de 2026 (937 tests de nivel superior; 1008 contando los anidados). Incluyen los adaptadores 1337x, TPB.run, TPB y CPASBIEN opcionales, Torrent Indexer Torznab, sus parsers, validación de título/año/episodio, BTIH, trackers saneados, categorías ajenas, redirecciones y activación condicional. Las regresiones de proveedores españoles cubren homónimos numerados, audio no declarado/VOSE y alternativas Torrent tras fallos de descarga.
+- `node scripts/http-smoke.js`: correcto con upstreams simulados; la respuesta web incluye los fixtures de 1337x y TPB.run y comprueba rutas HTTP, configuración, manifiesto, validación y CORS. La sondeo Node real de TPB.run quedó limitado por `ECONNRESET`; no se afirma disponibilidad en vivo.
+- `node scripts/beamup-check.js --offline`: correcto; no se desplegó ni se comprobó un backend TPB real en vivo.
+- Registro actual: **68 adaptadores torrent + cuatro fuentes abiertas = 72 fuentes directas**. 1337x y TPB.run están predeterminados; TPB API, CPASBIEN y Torrent Indexer sólo se activan con sus variables HTTPS/Torznab válidas. Las pruebas no demuestran disponibilidad sostenida de los sitios ni reproducción de terceros.
+
+## Historial — 10 de diciembre de 2026
 
 - `npm test`: **682/682 pruebas aprobadas** tras integrar los adaptadores 1337x y BTDig; el total incluye pruebas anidadas de los contratos de las 46 fuentes torrent.
 - `node scripts/http-smoke.js`: correcto; comprueba rutas HTTP, configuración sin selector de proveedores, manifiesto, validación y CORS.

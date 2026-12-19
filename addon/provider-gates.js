@@ -72,6 +72,14 @@ export const troveGate = registerGate('trove', { ttlMs: 20 * 60_000, emptyTtlMs:
 // Kickass, Torrent Kitty y Mikan entregan el magnet en la propia página de resultados (una petición
 // por consulta); BTSOW necesita una ficha por resultado, así que se trata como torrent9/torlock.
 export const kickassGate = registerGate('kickass', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 180 });
+// 1337x necesita hasta 12 fichas por búsqueda; TPB es una API JSON de una petición.
+export const x1337xGate = registerGate('1337x', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
+export const tpbGate = registerGate('tpb', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
+// TPB.run entrega el magnet en la tabla HTML de una sola petición.
+export const tpbrunGate = registerGate('tpbrun', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
+// CPASBIEN limita las peticiones consecutivas con HTTP 429: ritmo conservador
+// y cooldown adaptativo, sin convertir el límite en un vacío cacheable.
+export const cpasbienGate = registerGate('cpasbien', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });
 export const torrentkittyGate = registerGate('torrentkitty', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 150 });
 export const mikanGate = registerGate('mikan', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
 export const btsowGate = registerGate('btsow', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });

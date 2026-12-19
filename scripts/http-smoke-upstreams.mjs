@@ -6,6 +6,24 @@
 import { setRuntimeFetch } from '../addon/compat.js';
 
 const MATRIX_HASH = '0123456789abcdef0123456789abcdef01234567';
+const X1337X_HASH = '9'.repeat(40);
+const X1337X_SEARCH = `<html><body><table><tr>
+  <td class="coll-1"><a href="/torrent/123/the-matrix-1999-1080p/">The Matrix 1999 1080p</a></td>
+  <td class="coll-2">19</td><td class="coll-3">2</td><td class="coll-4">1.5 GB</td>
+</tr></table></body></html>`;
+const X1337X_DETAIL = `<html><body><div class="box-info-heading clearfix">The Matrix 1999 1080p</div>
+  <div class="torrent-category clearfix"><span>Movies</span></div>
+  <div class="infohash-box"><span>${X1337X_HASH.toUpperCase()}</span></div>
+  <a href="magnet:?xt=urn:btih:${X1337X_HASH}&amp;dn=The.Matrix&amp;tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce">Magnet</a>
+</body></html>`;
+const TPBRUN_HASH = '8'.repeat(40);
+const TPBRUN_NAME = 'The Matrix 1999 1080p';
+const TPBRUN_SEARCH = `<html><body><h1>Results for: The Matrix</h1><table>
+  <tr><th>Category</th><th>Name</th><th>Uploaded</th><th>Download</th><th>Size</th><th>SE</th><th>LE</th><th>ULed by</th></tr>
+  <tr><td><a href="/search.html?q=category:200">Video</a> &gt; <a href="/search.html?q=category:201">Movies</a></td><td></td><td>2024-01-01</td>
+    <td><a href="magnet:?xt=urn:btih:${TPBRUN_HASH}&amp;dn=${encodeURIComponent(TPBRUN_NAME)}&amp;tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce"><img src="/images/icon-magnet.gif"></a></td>
+    <td>1.50&nbsp;GiB</td><td>23</td><td>2</td><td>fixture</td></tr>
+</table></body></html>`;
 
 setRuntimeFetch(async input => {
   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
@@ -49,6 +67,15 @@ setRuntimeFetch(async input => {
         seeders: 25
       }]
     });
+  }
+  if (url.hostname === 'tpb.run' && url.pathname === '/search') {
+    return new Response(TPBRUN_SEARCH, { headers: { 'Content-Type': 'text/html' } });
+  }
+  if (url.hostname === '1337x.to' && url.pathname.startsWith('/search/')) {
+    return new Response(X1337X_SEARCH, { headers: { 'Content-Type': 'text/html' } });
+  }
+  if (url.hostname === '1337x.to' && url.pathname === '/torrent/123/the-matrix-1999-1080p/') {
+    return new Response(X1337X_DETAIL, { headers: { 'Content-Type': 'text/html' } });
   }
   return new Response('upstream no simulado en http-smoke', { status: 503 });
 });

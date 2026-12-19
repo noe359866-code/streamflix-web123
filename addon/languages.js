@@ -36,7 +36,7 @@ export const LANGUAGE_BADGES = {
 export const SPANISH_AUDIO = new Set(['latino', 'castellano', 'espanol']);
 
 const BRACKET_BLOCK_RE = /\[([^\]]+)\]|\(([^)]+)\)|\{([^}]+)\}/g;
-const SUBTITLE_IN_BLOCK_RE = /\b(?:sub|subs|subbed|subtitles?|softsubs?|hardsubs?|subtitulos?|subtitulad[oa])\b/i;
+const SUBTITLE_IN_BLOCK_RE = /\b(?:sub|subs|subbed|subtitles?|softsubs?|hardsubs?|subtitulos?|subtitulad[oa]|chs|cht)\b/i;
 const AUDIO_IN_BLOCK_RE = /\b(?:audio|dub|dubbed|dublado|doblado|doblaje|dublaj)\b/i;
 const AUDIO_CONTEXT_RE = /\b(?:audio|dub|dubbed|dublado|doblado|doblaje|dublaj|idioma|language|langue|lingua|sprak)\b/;
 const SLASH_AMP_RE = /[\/&]/g;
@@ -44,9 +44,27 @@ const TAMIL_SCRIPT_RE = /தமிழ்/gu;
 const HINDI_SCRIPT_RE = /हिन्दी|हिंदी/gu;
 
 const SUBTITLE_MARKER = '(?:sub|subs|subbed|subtitle|subtitles|softsub|softsubs|hardsub|hardsubs|subtitulos|subtitulo|subtitulado|subtitulada)';
+// VOSE también describe subtítulos. Se trata por separado para que una marca
+// explícita de audio (`audio latino`, `doblado`, etc.) pueda conservarse.
+const VOSE_MARKER = '(?:vose|v[\\s._-]+o[\\s._-]+s[\\s._-]+e)';
+const EXTERNAL_SUBTITLE_MARKER = `(?:${SUBTITLE_MARKER}|${VOSE_MARKER})`;
 
-const HAS_SUBTITLE_MARKER_RE = new RegExp(`\\b${SUBTITLE_MARKER}\\b`);
-const SUBTITLE_MARKER_FIND_RE = new RegExp(`\\b${SUBTITLE_MARKER}\\b`, 'gi');
+const MULTI_AUDIO_RE = /\b(?:multi[\s._-]*(?:audios?|doblajes?)|multiple[\s._-]*audios?|dual[\s._-]*audios?)\b/iu;
+const MULTI_SUBTITLE_RE = /\b(?:multi[\s._-]*(?:sub(?:title)?s?|subt[ií]tul\w*)|subs?[\s._-]*multi)\b/iu;
+const MULTI_LANGUAGE_RE = /\b(?:multi[\s._-]*(?:lang(?:uage|uages)?|idiomas?|lingua|lenguas?)|multiple[\s._-]*languages?)\b/iu;
+
+/** Marcas genéricas de pistas; no afirman qué idiomas contiene el release. */
+export function languageTrackFeatures(name) {
+  const raw = String(name || '');
+  return {
+    multiAudio: MULTI_AUDIO_RE.test(raw),
+    multiSubtitles: MULTI_SUBTITLE_RE.test(raw),
+    multiLanguage: MULTI_LANGUAGE_RE.test(raw)
+  };
+}
+
+const HAS_SUBTITLE_MARKER_RE = new RegExp(`\\b${EXTERNAL_SUBTITLE_MARKER}\\b`);
+const SUBTITLE_MARKER_FIND_RE = new RegExp(`\\b${EXTERNAL_SUBTITLE_MARKER}\\b`, 'gi');
 let STRIP_SUBTITLE_BEFORE_RE;
 let STRIP_SUBTITLE_AFTER_RE;
 
@@ -78,23 +96,23 @@ const LANGUAGE_NAMES = {
   ],
   aleman: ['german', 'deutsch', 'aleman', 'alemao'],
   italiano: ['italian', 'italiano', 'italiana'],
-  japones: ['japanese', 'japones', 'japonesa'],
-  coreano: ['korean', 'coreano', 'coreana'],
-  ruso: ['russian', 'ruso', 'rusa'],
-  chino: ['chinese', 'chino', 'china', 'mandarin', 'cantonese'],
+  japones: ['japanese', 'japones', 'japonesa', '日本語', 'にほんご', 'にっぽんご', 'ニホンゴ', 'ニッポンゴ'],
+  coreano: ['korean', 'coreano', 'coreana', '한국어', '조선말'],
+  ruso: ['russian', 'ruso', 'rusa', 'русский', 'ру́сский'],
+  chino: ['chinese', 'chino', 'china', 'mandarin', 'cantonese', '中文', '汉语', '漢語', '普通话', '國語'],
   turco: ['turkish', 'turco', 'turca', 'turkce', 'yerli'],
-  arabe: ['arabic', 'arabe', 'arab'],
+  arabe: ['arabic', 'arabe', 'arab', 'العربية', 'عربي'],
   polaco: ['polish', 'polski', 'polaco', 'polska'],
   hungaro: ['hungarian', 'magyar', 'hungaro', 'hungara'],
-  tailandes: ['thai', 'tailandes', 'tailandesa', 'phasa thai'],
+  tailandes: ['thai', 'tailandes', 'tailandesa', 'phasa thai', 'ไทย'],
   holandes: ['dutch', 'nederlands', 'holandes', 'holandesa', 'flemish'],
   sueco: ['swedish', 'svenska', 'sueco', 'sueca'],
   danes: ['danish', 'dansk', 'danes', 'danesa'],
   noruego: ['norwegian', 'norsk', 'noruego', 'noruega', 'bokmal'],
   finlandes: ['finnish', 'suomi', 'finlandes', 'finlandesa'],
-  griego: ['greek', 'ellinika', 'griego', 'griega'],
-  hebreo: ['hebrew', 'ivrit', 'hebreo', 'hebrea'],
-  ucraniano: ['ukrainian', 'ukrayinska', 'ucraniano', 'ucraniana', 'ukrajinska'],
+  griego: ['greek', 'ellinika', 'griego', 'griega', 'ελληνικά'],
+  hebreo: ['hebrew', 'ivrit', 'hebreo', 'hebrea', 'עברית'],
+  ucraniano: ['ukrainian', 'ukrayinska', 'ucraniano', 'ucraniana', 'ukrajinska', 'українська', 'украинский'],
   rumano: ['romanian', 'romana', 'rumano', 'rumana'],
   checo: ['czech', 'cestina', 'checo', 'checa'],
   tamil: ['tamil'],
@@ -109,6 +127,7 @@ const LANGUAGE_CODES = {
   'portugues-br': ['ptbr', 'porbr', 'br', 'bra'],
   portuguesPt: ['ptpt', 'porpt'],
   japones: ['jap'],
+  chino: ['chs', 'cht'],
   hebreo: ['iw']
 };
 
@@ -207,11 +226,16 @@ const subtitleAliases = [...new Set([
 ])].sort((a, b) => b.split(' ').length - a.split(' ').length || b.length - a.length);
 const SUBTITLE_LANGUAGE_TERM = `(?:${subtitleAliases.map(alias => alias.replace(/ /g, '\\s+')).join('|')})`;
 const SUBTITLE_LANGUAGE_LIST = `${SUBTITLE_LANGUAGE_TERM}(?:\\s+(?:(?:and|y|or|o)\\s+)?${SUBTITLE_LANGUAGE_TERM})*`;
+const VOSE_SUBTITLE_GAP_RE = new RegExp(`^${SUBTITLE_LANGUAGE_LIST}$`, 'iu');
 const AUDIO_MARKER = '(?:audio|dub|dubbed|dublado|doblado|doblaje|dublaj|idioma|language|langue|lingua|sprak)';
-STRIP_SUBTITLE_BEFORE_RE = new RegExp(`\\b${SUBTITLE_LANGUAGE_LIST}\\s+\\b${SUBTITLE_MARKER}\\b`, 'g');
+// `\\b` sólo considera ASCII como palabra. Estos bordes Unicode evitan que
+// «Русский subtitles», «中文 subtitles» o «日本語 subtitles» se clasifiquen como audio.
+const UNICODE_WORD_START = '(?<![\\p{L}\\p{N}_])';
+const UNICODE_WORD_END = '(?![\\p{L}\\p{N}_])';
+STRIP_SUBTITLE_BEFORE_RE = new RegExp(`${UNICODE_WORD_START}${SUBTITLE_LANGUAGE_LIST}\\s+\\b${SUBTITLE_MARKER}\\b`, 'gu');
 // Si una lista termina en «audio», esa última pista es audio, no subtítulo;
 // el regex puede retroceder y dejar esa pista fuera de la eliminación.
-STRIP_SUBTITLE_AFTER_RE = new RegExp(`\\b${SUBTITLE_MARKER}\\b(?:\\s+(?:in|en|language))?\\s+${SUBTITLE_LANGUAGE_LIST}\\b(?!\\s+${AUDIO_MARKER}\\b)`, 'g');
+STRIP_SUBTITLE_AFTER_RE = new RegExp(`\\b${SUBTITLE_MARKER}\\b(?:\\s+(?:in|en|language))?\\s+${SUBTITLE_LANGUAGE_LIST}${UNICODE_WORD_END}(?!\\s+${AUDIO_MARKER}\\b)`, 'gu');
 
 function scanText(value, { names = false, codes = false } = {}) {
   if (!value) return 0;
@@ -277,7 +301,7 @@ function getTitlePattern(mediaTitle) {
     ? {
         normalizedTitle,
         paddedTitle: ` ${normalizedTitle} `,
-        pattern: new RegExp(`\\b${normalizedTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')}\\b`, 'g')
+        pattern: new RegExp(`${UNICODE_WORD_START}${normalizedTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')}${UNICODE_WORD_END}`, 'gu')
       }
     : null;
   if (TITLE_REGEX_CACHE.size >= MAX_TITLE_REGEX_CACHE) {
@@ -294,6 +318,29 @@ function stripSubtitleLanguages(value) {
     .replace(STRIP_SUBTITLE_AFTER_RE, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+const VOSE_TEST_RE = new RegExp(`\\b${VOSE_MARKER}\\b`, 'i');
+const VOSE_BEFORE_RE = new RegExp(`${UNICODE_WORD_START}(${SUBTITLE_LANGUAGE_LIST})\\s+(${VOSE_MARKER})\\b`, 'giu');
+const VOSE_AFTER_RE = new RegExp(`\\b(${VOSE_MARKER})\\s+(${SUBTITLE_LANGUAGE_LIST})${UNICODE_WORD_END}(?!\\s+${AUDIO_MARKER}\\b)`, 'giu');
+const AUDIO_BEFORE_RE = new RegExp(`\\b${AUDIO_MARKER}\\s+$`, 'i');
+const AUDIO_AFTER_RE = new RegExp(`^\\s+${AUDIO_MARKER}\\b`, 'i');
+
+// Retira únicamente el idioma adyacente a VOSE. A diferencia de una lista de
+// subtítulos, no absorbe idiomas posteriores que puedan declarar otro audio.
+function stripVoseSubtitleLanguages(value) {
+  if (!value || !VOSE_TEST_RE.test(value)) return value;
+  return value
+    .replace(VOSE_BEFORE_RE, (match, language, marker, offset, whole) => {
+      const before = whole.slice(0, offset);
+      const after = whole.slice(offset + match.length);
+      return AUDIO_BEFORE_RE.test(before) || AUDIO_AFTER_RE.test(after) ? match : ` ${marker}`;
+    })
+    .replace(VOSE_AFTER_RE, (match, marker, language, offset, whole) => {
+      const before = whole.slice(0, offset);
+      const after = whole.slice(offset + match.length);
+      return AUDIO_BEFORE_RE.test(before) || AUDIO_AFTER_RE.test(after) ? match : marker;
+    });
 }
 
 function onlyBracketsAndConnectors(value) {
@@ -332,6 +379,12 @@ function bracketHasExternalSubtitle(value, match, markers) {
       const followsIn = /^\s*(?:in|en|language)\b/i.test(value.slice(marker.end));
       const hasPreviousBracket = /[\[({]/.test(value.slice(0, marker.index));
       const between = value.slice(marker.end, start).replace(/^\s*(?:in|en|language)\b/i, '');
+      // VOSE puede preceder a varios idiomas, también cuando unos van entre
+      // corchetes: «VOSE Latino [English]». Una marca de audio explícita tiene
+      // prioridad y conserva esa pista como audio.
+      const isVose = VOSE_TEST_RE.test(value.slice(marker.index, marker.end));
+      const adjacentAudio = AUDIO_BEFORE_RE.test(value.slice(0, start)) || AUDIO_AFTER_RE.test(value.slice(end));
+      if (isVose && !adjacentAudio && VOSE_SUBTITLE_GAP_RE.test(normalize(between))) return true;
       // «subs in [EN]» aplica hacia delante; «[EN] subs [FR]» no debe
       // convertir también a FR en subtítulo.
       if ((followsIn || !hasPreviousBracket) && onlyBracketsAndConnectors(between)) return true;
@@ -391,6 +444,9 @@ function detectLanguages(name, mediaTitle = '') {
     bracketText = bracketParts.join(' ');
   }
 
+  text = stripVoseSubtitleLanguages(text);
+  freeText = stripVoseSubtitleLanguages(freeText);
+  bracketText = stripVoseSubtitleLanguages(bracketText);
   text = stripSubtitleLanguages(text);
   freeText = stripSubtitleLanguages(freeText);
   if (!text && !bracketText && !freeText) return ['unknown'];

@@ -204,6 +204,17 @@ const torrentelaTable = `<html><body><table>
 </table></body></html>`;
 const torrentelaDetail = `<html><body><h1>Example 2020 1080p</h1><p>${'c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1'.toUpperCase()}</p></body></html>`;
 
+const x1337xHash = 'a9'.repeat(20);
+const x1337xSearch = `<html><body><table><tr>
+  <td class="coll-1"><a href="/torrent/123/example-2020-1080p/">Example 2020 1080p</a></td>
+  <td class="coll-2">17</td><td class="coll-3">2</td><td class="coll-4">1.5 GB</td>
+</tr></table></body></html>`;
+const x1337xDetail = `<html><body><div class="box-info-heading clearfix">Example 2020 1080p</div>
+  <div class="torrent-category clearfix"><span>Movies</span></div>
+  <div class="infohash-box"><span>${x1337xHash.toUpperCase()}</span></div>
+  <a href="magnet:?xt=urn:btih:${x1337xHash}&amp;dn=Example&amp;tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce">Magnet</a>
+</body></html>`;
+
 setRuntimeFetch(async (url, options) => {
   const value = String(url);
   if (/^https:\/\/v3-cinemeta\.strem\.io\/catalog\/(movie|series)\/[^/]+\/search=/.test(value)) {
@@ -365,6 +376,20 @@ setRuntimeFetch(async (url, options) => {
   if (value.startsWith('https://www.shanaproject.com/search/')) {
     return new Response('<html><body><div class="release_block release_head"></div><div class="follows_empty">No releases</div></body></html>', { headers: { 'Content-Type': 'text/html' } });
   }
+  if (value.startsWith('https://tpb.run/search')) {
+    // El smoke específico de TPB.run tiene una fila completa; aquí el fixture
+    // vacío mantiene las pruebas de configuración sin añadir resultados ajenos.
+    return new Response('<html><h1>No results found</h1></html>', { headers: { 'Content-Type': 'text/html' } });
+  }
+  if (value.startsWith('https://1337x.to/search/')) {
+    // Las series se consultan por SxxEyy; su fixture vacío evita entregar la
+    // película de este mock al comprobar la validación de episodio.
+    if (/S\d{1,2}E\d{1,3}/i.test(value)) {
+      return new Response('<html><body><table><tr><td>No results were returned</td></tr></table></body></html>', { headers: { 'Content-Type': 'text/html' } });
+    }
+    return new Response(x1337xSearch, { headers: { 'Content-Type': 'text/html' } });
+  }
+  if (value === 'https://1337x.to/torrent/123/example-2020-1080p/') return new Response(x1337xDetail, { headers: { 'Content-Type': 'text/html' } });
   if (value.startsWith('https://torznab.mock/')) return new Response(`<rss><channel><item><title>Example 2020 1080p Latino</title><link>magnet:?xt=urn:btih:ffffffffffffffffffffffffffffffffffffffff</link><torznab:attr name="seeders" value="4"/></item></channel></rss>`, { headers: { 'Content-Type': 'application/xml' } });
   if (!value.startsWith('http://127.0.0.1:')) return new Response('mock upstream unavailable', { status: 503 });
   return realFetch(url, options);

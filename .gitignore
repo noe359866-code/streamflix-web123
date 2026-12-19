@@ -1,9 +1,18 @@
 # Dependencias
 node_modules/
 
-# Builds
+# Builds y salidas de pruebas
 build/
 dist/
+coverage/
+.nyc_output/
+
+# Logs y temporales locales
+*.log
+*.tmp
+*.bak
+*.orig
+*.rej
 
 # Entorno y secretos
 .env
