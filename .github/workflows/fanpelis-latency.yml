@@ -25,15 +25,15 @@ jobs:
               --write-out 'HTTP=%{http_code} DNS=%{time_namelookup}s conexion=%{time_connect}s TLS=%{time_appconnect}s primer_byte=%{time_starttransfer}s total=%{time_total}s' "$url"); then
               echo "$metrics"
               if [[ "$metrics" != HTTP=200* ]] || ! jq -e '.streams | type == "array"' "$body" >/dev/null; then
-                echo 'Respuesta HTTP o JSON inválida.'
+                echo "::notice title=Consulta $attempt::$metrics; respuesta HTTP o JSON inválida"
                 failed=1
               else
                 count=$(jq '[.streams[] | select(.url? | strings | test("\\.m3u8(\\?|$)"; "i"))] | length' "$body")
-                echo "URLs HLS en la respuesta (sin validar): $count"
+                echo "::notice title=Consulta $attempt::$metrics; URLs HLS sin validar=$count"
               fi
             else
               echo "$metrics"
-              echo 'La consulta falló o superó 20 segundos.'
+              echo "::notice title=Consulta $attempt::$metrics; fallo de conexión o timeout de 20 segundos"
               failed=1
             fi
           done
