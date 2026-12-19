@@ -118,8 +118,9 @@ No lanza nada si:
   empuja a ciegas y se espera a la siguiente pasada;
 - ya hay un despliegue en curso o en cola (dos pushes simultáneos se pisan en
   Dokku);
-- ya se lanzaron **4 despliegues en la última hora** (el original incluido):
-  sin ese tope, un Beamup caído encadenaría builds de ~4 minutos sin fin.
+- ya hubo **4 despliegues fallidos o en curso en la última hora** (el original
+  incluido; los correctos no cuentan): sin ese tope, un Beamup caído encadenaría
+  builds de ~4 minutos sin fin.
 
 Para desactivarlo: **Settings → Secrets and variables → Actions → Variables**
 → `BEAMUP_AUTO_RETRY` = `0`.
