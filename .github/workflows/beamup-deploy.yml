@@ -122,11 +122,23 @@ jobs:
           # El primer push crea la app; los siguientes actualizan.
           # -f porque Beamup espera `HEAD:master` y el runner hace checkout
           # desacoplado (y porque el registro remoto es de despliegue, no de historial).
-          if ! git push --force beamup "HEAD:master"; then
-            echo "::error::Beamup rechazó el push. Lee el stderr de git push inmediatamente anterior: puede ser autorización SSH, un hook/build del servidor o 'shallow update not allowed' (el checkout del workflow debe tener fetch-depth: 0)."
-            exit 1
-          fi
-          echo "pushed=true" >> "$GITHUB_OUTPUT"
+          #
+          # Beamup falla de forma intermitente (corte SSH, authorized_keys aún
+          # sin refrescar tras sync-github-keys, build Herokuish interrumpido):
+          # el mismo commit suele entrar al segundo intento, así que reintentamos
+          # antes de dar el despliegue por perdido.
+          for intento in 1 2 3; do
+            if git push --force beamup "HEAD:master"; then
+              echo "pushed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$intento" -lt 3 ]; then
+              echo "::warning::El push a Beamup falló (intento $intento/3). Reintentando en 30 s…"
+              sleep 30
+            fi
+          done
+          echo "::error::Beamup rechazó el push tras 3 intentos. Lee el stderr de git push inmediatamente anterior: puede ser autorización SSH, un hook/build del servidor o 'shallow update not allowed' (el checkout del workflow debe tener fetch-depth: 0)."
+          exit 1
 
       - name: Comprobar el addon desplegado
         id: verify
