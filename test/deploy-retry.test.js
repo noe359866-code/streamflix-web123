@@ -63,6 +63,12 @@ test('el despliegue comprueba la versión servida y guarda la salida del push', 
   assert.match(workflow, /pre-receive hook declined\|ENOSPC\|no space left on device\|beamup-sync-swarm/);
   assert.match(workflow, /no se reintenta, el resultado sería el mismo/);
 
+  // El propio despliegue pide el reintento si falla: no depende de que GitHub
+  // entregue el evento `workflow_run` (que se saltó el primer intento real).
+  assert.match(workflow, /actions: write/);
+  assert.match(workflow, /- name: Pedir el reintento automático\s*\n\s*if: failure\(\)/);
+  assert.match(workflow, /gh workflow run beamup-retry\.yml --ref main/);
+
   // La salida del push queda como artefacto del run para poder diagnosticar.
   assert.match(workflow, /uses: actions\/upload-artifact@v4/);
   assert.match(workflow, /beamup-push-\$\{\{ github\.run_id \}\}/);
@@ -76,7 +82,9 @@ test('el reintento automático sólo relanza cuando la instancia está atrasada'
   assert.match(retry, /workflow_run:\s*\n\s*workflows: \['Desplegar en Beamup'\]/);
   assert.match(retry, /cron: '\*\/30 \* \* \* \*'/);
   assert.match(retry, /workflow_dispatch/);
-  // Un despliegue correcto no dispara nada; uno fallido sí.
+  // Un despliegue correcto no dispara nada; uno fallido sí. La condición no
+  // puede ser un bloque `|`: GitHub la evaluó como falsa y el job salió skipped.
+  assert.doesNotMatch(retry, /if: \|\s*\n\s*vars\.BEAMUP_AUTO_RETRY/);
   assert.match(retry, /github\.event_name != 'workflow_run' \|\| github\.event\.workflow_run\.conclusion == 'failure'/);
   // Se puede desactivar sin borrar el archivo.
   assert.match(retry, /vars\.BEAMUP_AUTO_RETRY != '0'/);

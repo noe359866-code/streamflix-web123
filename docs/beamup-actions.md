@@ -102,8 +102,11 @@ Dokku y no en GitHub. Los catálogos de Nuvio no requieren credenciales.
 `.github/workflows/beamup-retry.yml` lee `/health` del addon desplegado y, si
 la versión no es la de `main`, relanza `beamup-deploy.yml`. Se dispara:
 
-- **al terminar un despliegue fallido** (`workflow_run` + `conclusion == failure`):
-  es la reacción que de verdad importa, porque no depende de horarios;
+- **cuando el despliegue falla**: el propio `beamup-deploy.yml` ejecuta
+  `gh workflow run beamup-retry.yml --ref main` en un paso con `if: failure()`.
+  Es la vía determinista; el disparador `workflow_run` (también declarado)
+  resultó frágil —una condición multilínea se evaluaba como falsa y el job
+  salía `skipped`—;
 - **cada 30 minutos** (`schedule`), como red de seguridad: GitHub retrasa los
   `schedule` con carga e incluso puede saltarse la primera pasada de un
   workflow recién añadido (comprobado el 19-12-2026: 0 ejecuciones en 30 min);
