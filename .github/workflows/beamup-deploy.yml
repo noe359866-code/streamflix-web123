@@ -41,6 +41,9 @@ on:
       - '.github/workflows/web-candidates.yml'
 permissions:
   contents: read
+  # Necesario para pedir el reintento automático con `gh workflow run` cuando
+  # el push falla (workflow «Reintentar despliegue pendiente»).
+  actions: write
 
 concurrency:
   group: beamup-deploy
@@ -248,6 +251,18 @@ jobs:
         env:
           BEAMUP_KEY_ID: ${{ steps.key.outputs.key_id }}
         run: node scripts/beamup-deploy.js revoke
+
+      # Determinista: no depende de que el `workflow_run` de GitHub se dispare.
+      - name: Pedir el reintento automático
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh workflow run beamup-retry.yml --ref main; then
+            echo "ok   reintento automático solicitado (workflow «Reintentar despliegue pendiente»)"
+          else
+            echo "::warning::no se pudo lanzar el reintento automático; usa Run workflow en «Reintentar despliegue pendiente»"
+          fi
 
       - name: Resumen
         if: always()
