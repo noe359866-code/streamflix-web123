@@ -42,6 +42,19 @@ function withEdgeCacheHeaders(headers = {}) {
   return accel !== null ? { ...headers, 'X-Accel-Expires': accel } : headers;
 }
 
+/**
+ * `Vary: Accept-Encoding` en toda respuesta JSON con cuerpo. La variante sin
+ * comprimir y la comprimida viven en la misma URL, así que una caché
+ * compartida (el nginx de Beamup, por ejemplo) necesita saber que el cuerpo
+ * depende de esa cabecera. Se respeta un `Vary` previo en lugar de pisarlo.
+ */
+function withEncodingVariance(headers = {}) {
+  const current = headers.Vary ?? headers.vary;
+  if (!current) return { ...headers, Vary: 'Accept-Encoding' };
+  if (/\baccept-encoding\b/i.test(String(current))) return headers;
+  return { ...headers, Vary: `${current}, Accept-Encoding` };
+}
+
 export async function sendJsonPayload(req, res, status, headers, body, method = req?.method || 'GET') {
   if (res.headersSent || res.writableEnded) return;
   const effectiveHeaders = withEdgeCacheHeaders(headers);
@@ -50,18 +63,18 @@ export async function sendJsonPayload(req, res, status, headers, body, method = 
     res.end();
     return;
   }
+  const variedHeaders = withEncodingVariance(effectiveHeaders);
   if (typeof body === 'string' && Buffer.byteLength(body) >= GZIP_MIN_BYTES && acceptsGzip(req)) {
     const compressed = await gzipAsync(body, { level: zlibConstants.Z_BEST_SPEED });
     if (res.headersSent || res.writableEnded) return;
     res.writeHead(status, {
-      ...effectiveHeaders,
+      ...variedHeaders,
       'Content-Encoding': 'gzip',
-      Vary: effectiveHeaders.Vary ? `${effectiveHeaders.Vary}, Accept-Encoding` : 'Accept-Encoding',
       'Content-Length': String(compressed.byteLength)
     });
     res.end(compressed);
     return;
   }
-  res.writeHead(status, effectiveHeaders);
+  res.writeHead(status, variedHeaders);
   res.end(body);
 }
