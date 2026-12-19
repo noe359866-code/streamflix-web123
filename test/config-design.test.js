@@ -262,7 +262,7 @@ test('apoyo opcional abre Ko-fi de forma segura y se traduce sin modificar confi
     const { document, Event } = dom.window;
     await new Promise(resolve => dom.window.addEventListener('load', resolve, { once: true }));
     const link = document.querySelector('.coffee-button');
-    assert.equal(link.href, 'https://ko-fi.com/torrentpro');
+    assert.equal(link.href, 'https://ko-fi.com/magnetar1');
     assert.equal(link.target, '_blank');
     assert.match(link.rel, /noopener/);
     assert.match(link.rel, /noreferrer/);

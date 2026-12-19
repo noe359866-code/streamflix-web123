@@ -265,6 +265,7 @@ memoria.
 | `EUROPEANA_API_KEY` | Habilita Europeana en películas (solo CC0 / dominio público / CC BY / CC BY-SA) |
 | `TORZNAB_URL`, `TORZNAB_API_KEY` | Indexador Torznab del servidor (permite URL privada del administrador) |
 | `TPB_API_URL` | URL HTTPS completa compatible con `tpb-api/api`; opcional, sin URL no se activa `tpb` |
+| `TUNGTUBE_URL`, `TUNGTUBE_API_KEY` | Fuente HLS TungTube contra un endpoint propio con el contrato `/api/streams` (sólo HTTPS público `.m3u8`/`.mp4`); sin URL no se consulta y no se rastrea el sitio público |
 | `X1337X_BASE_URL` | Origen HTTPS de 1337x; opcional, conserva `https://1337x.to` si no se define |
 | `TPBRUN_BASE_URL` | Origen HTTPS de TPB.run; opcional, conserva `https://tpb.run` si no se define |
 | `PROWLARR_URL`, `PROWLARR_API_KEY` | Indexador Prowlarr compatible con Torznab; opcional, sin URL no se consulta |

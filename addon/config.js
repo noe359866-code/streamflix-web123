@@ -1,6 +1,7 @@
 import { isValidStreamStyle } from './presentation.js';
 import { cinemetaCatalogs } from './catalog.js';
 import { DEBRID_SERVICE_IDS, MAX_DEBRID_SERVICES, isValidDebridCredential } from './debrid.js';
+import { TUNGTUBE_PROVIDER, isTungTubeConfigured } from './tungtube.js';
 
 // Explicitly scoped exception: no other Stremio addon may be nested as a provider.
 export const DEFAULT_HLS_PROVIDERS = Object.freeze(['fanpelis']);
@@ -29,7 +30,7 @@ export const TPB_PROVIDER = Object.freeze({ id: 'tpb', urlEnv: 'TPB_API_URL', la
 export const CPASBIEN_PROVIDER = Object.freeze({ id: 'cpasbien', urlEnv: 'CPASBIEN_BASE_URL', label: 'Cpasbien' });
 
 export const manifest = {
-  id: 'app.magnetar.stremio', version: '0.0.6', name: 'Magnetar',
+  id: 'app.magnetar.stremio', version: '0.0.7', name: 'Magnetar',
   description: 'Catálogos de Cinemeta y Nuvio, FanPelis HLS, torrents en varios idiomas y MP4 de Internet Archive.',
   behaviorHints: { configurable: true, p2p: true },
   // El servidor añade los catálogos descubiertos en Nuvio a estas listas base de Cinemeta.
@@ -99,11 +100,20 @@ export function serverProviders(env = process.env) {
   if (validCpasbienBaseUrl(env[CPASBIEN_PROVIDER.urlEnv])) optional.push(CPASBIEN_PROVIDER.id);
   return [...defaults.providers, ...optional];
 }
+/**
+ * Fuentes HLS disponibles en este proceso. FanPelis es la única fija; TungTube
+ * sólo se suma cuando el operador define `TUNGTUBE_URL` (HTTPS) y, por tanto,
+ * queda apagado por defecto igual que el resto de proveedores opcionales.
+ */
+export function serverHlsProviders(env = process.env) {
+  return isTungTubeConfigured(env) ? [...DEFAULT_HLS_PROVIDERS, TUNGTUBE_PROVIDER.id] : [...DEFAULT_HLS_PROVIDERS];
+}
+
 export function serverConfig(env = process.env) {
   return {
     ...defaults,
     providers: serverProviders(env),
-    hlsProviders: [...DEFAULT_HLS_PROVIDERS],
+    hlsProviders: serverHlsProviders(env),
     linkMode: DEFAULT_LINK_MODE
   };
 }
@@ -137,7 +147,7 @@ export function parseConfig(token, env = process.env) {
       }
     }
     return {
-      providers: serverProviders(env), hlsProviders: [...DEFAULT_HLS_PROVIDERS], linkMode,
+      providers: serverProviders(env), hlsProviders: serverHlsProviders(env), linkMode,
       qualities, languages, sort, limit: c.limit, region, debrid,
       ...(c.streamStyle ? { streamStyle: c.streamStyle } : {})
     };

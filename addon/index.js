@@ -5,6 +5,7 @@ export { isLiveFetcher };
 import { AddonError, classifyError, parseRetryAfterMs, withDeadline, validStreamId } from './errors.js';
 import { DEFAULT_LINK_MODE, LINK_MODES, OPEN_MEDIA_PROVIDERS, defaults, serverProviders, serverConfig } from './config.js';
 import { getFanPelisStreams, MAX_FANPELIS_STREAMS } from './fanpelis.js';
+import { MAX_TUNGTUBE_STREAMS, getTungTubeStreams } from './tungtube.js';
 import { cinemetaMetaGate, providerGateStats, resetProviderGates } from './provider-gates.js';
 import { json } from './providers/support.js';
 import { sources } from './sources.js';
@@ -32,6 +33,7 @@ export {
 
 export { manifest, defaults, LEGACY_PROVIDERS, TORZNAB_PROVIDERS, TPB_PROVIDER, CPASBIEN_PROVIDER, DEFAULT_HLS_PROVIDERS, DEFAULT_LINK_MODE, LINK_MODES, OPEN_MEDIA_PROVIDERS, parseConfig, serverProviders, serverConfig, validTorznabUrl, validTpbApiUrl, validCpasbienBaseUrl } from './config.js';
 export { FANPELIS_MANIFEST_CONTRACT, FANPELIS_MANIFEST_URL, FANPELIS_ORIGIN, FANPELIS_STREAM_NAME, MAX_FANPELIS_STREAMS, getFanPelisStreams, parseFanPelisStreams } from './fanpelis.js';
+export { TUNGTUBE_CONTRACT, TUNGTUBE_PROVIDER, TUNGTUBE_STREAM_NAME, MAX_TUNGTUBE_STREAMS, getTungTubeStreams, parseTungTubeStreams, validTungTubeBaseUrl } from './tungtube.js';
 export { DEBRID_SERVICES, DEBRID_ADAPTERS, MAX_DEBRID_SEARCH_STREAMS, debridSearchCandidateLimit, enhanceStreamsWithDebrid, pickDebridFile, isValidDebridCredential, resetDebridUsageLimiter } from './debrid.js';
 export { LANGUAGE_BADGES, languagesOf } from './languages.js';
 export { parseNyaaRss, parseNyaaHtml } from './providers/nyaa.js';
@@ -141,10 +143,21 @@ export async function getStreams(type, id, fetcher = runtimeFetch, config, diagn
         return [];
       })
     : Promise.resolve([]);
+  // TungTube es opcional y sólo existe si el operador definió TUNGTUBE_URL.
+  // Sin configuración, `getTungTubeStreams` devuelve [] sin tocar la red.
+  const tungTubeTask = wantsHls && activeConfig.hlsProviders.includes('tungtube') && match[1].startsWith('tt')
+    ? withDeadline(() => getTungTubeStreams(type, match[1], season, episode, fetcher), 7000).then(streams => {
+        if (streams.length && diagnostics && typeof diagnostics === 'object') diagnostics.successes = (diagnostics.successes ?? 0) + 1;
+        return streams;
+      }).catch(error => {
+        report('tungtube_hls', error);
+        return [];
+      })
+    : Promise.resolve([]);
   if (match[1].startsWith('tmdb:')) {
     // FanPelis declara tmdb: en su manifiesto; las fuentes torrent de Magnetar requieren IMDb.
     if (!wantsHls) return [];
-    const tmdbHlsStreams = dedupeFinalStreams(await fanPelisTask);
+    const tmdbHlsStreams = dedupeFinalStreams(await fanPelisTask); // TungTube requiere IMDb
     return tmdbHlsStreams.slice(0, Math.min(MAX_FANPELIS_STREAMS, activeConfig.limit));
   }
   const catalog = (async () => {
@@ -176,8 +189,8 @@ export async function getStreams(type, id, fetcher = runtimeFetch, config, diagn
       return { torrents: torrents.status === 'fulfilled' ? torrents.value : [], archive: archive.status === 'fulfilled' ? archive.value : [], loc: loc.status === 'fulfilled' ? loc.value : [], discovery: discovery.status === 'fulfilled' ? discovery.value : [] };
     } catch (error) { report('metadata', error); return { torrents: [], archive: [], loc: [], discovery: [] }; }
   })();
-  const [{ torrents, archive, loc, discovery }, rawFanPelis] = await Promise.all([catalog, fanPelisTask]);
-  const hlsStreams = dedupeFinalStreams(rawFanPelis).slice(0, MAX_FANPELIS_STREAMS);
+  const [{ torrents, archive, loc, discovery }, rawFanPelis, rawTungTube] = await Promise.all([catalog, fanPelisTask, tungTubeTask]);
+  const hlsStreams = dedupeFinalStreams([...rawFanPelis, ...rawTungTube]).slice(0, MAX_FANPELIS_STREAMS + MAX_TUNGTUBE_STREAMS);
   const torrentStreams = dedupeFinalStreams(torrents);
   const dedupedOpen = dedupeFinalStreams([...archive, ...loc, ...discovery]);
   // Keep FanPelis visible before the other sources, but still respect the user's total stream limit.

@@ -36,7 +36,7 @@ try {
     assert.match(html, /Solo HLS de FanPelis/);
     assert.match(html, /name="linkMode"/);
     assert.match(html, /Magnetar/);
-    assert.match(html, /https:\/\/ko-fi\.com\/torrentpro/);
+    assert.match(html, /https:\/\/ko-fi\.com\/magnetar1/);
     assert.match(html, /Português brasileiro/);
     assert.match(html, /Todas las fuentes activas se consultan automáticamente/);
     assert.doesNotMatch(html, forbidden, 'La página de configuración no debe mostrar ni permitir elegir proveedores');
@@ -48,7 +48,7 @@ try {
     // En producción el fallback es localhost y no hay TLS local: se descarga
     // el mismo asset por el origen HTTP del smoke, sin ocultar la URL generada.
     const logoUrl = production ? `${origin}/images/magnetar-icon.png` : manifest.logo;
-    assert.equal((await fetch(logoUrl)).headers.get('content-type'), 'image/png'); assert.equal(manifest.name, 'Magnetar'); assert.equal(manifest.version, '0.0.6'); assert.ok(manifest.resources.includes('stream')); assert.ok(manifest.behaviorHints.configurable);
+    assert.equal((await fetch(logoUrl)).headers.get('content-type'), 'image/png'); assert.equal(manifest.name, 'Magnetar'); assert.equal(manifest.version, '0.0.7'); assert.ok(manifest.resources.includes('stream')); assert.ok(manifest.behaviorHints.configurable);
   }
   const baseManifest = await (await fetch(`${origin}/manifest.json`)).json();
   assert.deepEqual(baseManifest.catalogs.map(catalog => [catalog.type, catalog.id]), [
@@ -96,13 +96,13 @@ try {
   assert.doesNotMatch(homeRes.headers.get('content-security-policy').match(/script-src [^;]+/)[0], /'unsafe-inline'/);
   const homeHtml = await homeRes.text();
   for (const id of ['id="ts-form"', 'id="ts-name"', 'id="ts-tmdb"', 'id="ts-imdb"', 'id="server-uptime"', 'id="donation-card"']) assert.ok(homeHtml.includes(id), id);
-  assert.match(homeHtml, /https:\/\/ko-fi\.com\/torrentpro/);
+  assert.match(homeHtml, /https:\/\/ko-fi\.com\/magnetar1/);
   assert.doesNotMatch(homeHtml, /\bVPS\b/i);
 
   const donationRes = await fetch(origin + '/donation');
   assert.equal(donationRes.status, 200);
   const donationHtml = await donationRes.text();
-  assert.match(donationHtml, /https:\/\/ko-fi\.com\/torrentpro/);
+  assert.match(donationHtml, /https:\/\/ko-fi\.com\/magnetar1/);
   assert.doesNotMatch(donationHtml, /\bVPS\b/i);
 
   const streamRes = await fetch(`${origin}/stream/movie/tt0133093.json`);

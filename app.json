@@ -3,7 +3,11 @@
   "description": "Addon de Stremio (Node, sin build): 68 adaptadores torrent, cuatro fuentes de archivo abierto y proveedores opcionales TPB, CPASBIEN y Torrent Indexer; catálogos Cinemeta/Nuvio y configurador web.",
   "repository": "https://github.com/noe359866-code/streamflix-web123",
   "logo": "https://raw.githubusercontent.com/noe359866-code/streamflix-web123/main/public/images/magnetar-icon.png",
-  "keywords": ["stremio", "addon", "node"],
+  "keywords": [
+    "stremio",
+    "addon",
+    "node"
+  ],
   "env": {
     "NODE_ENV": {
       "description": "Fijado a production.",
@@ -39,6 +43,14 @@
     },
     "EUROPEANA_API_KEY": {
       "description": "Opcional. Clave de Europeana para habilitar su archivo audiovisual abierto.",
+      "required": false
+    },
+    "TUNGTUBE_URL": {
+      "description": "Opcional. Base HTTPS del servicio TungTube propio (contrato /api/streams). Sin ella la fuente HLS TungTube no se activa ni se hace ninguna petición.",
+      "required": false
+    },
+    "TUNGTUBE_API_KEY": {
+      "description": "Opcional. Clave del servicio TungTube; se envía como Bearer.",
       "required": false
     },
     "TORZNAB_URL": {
@@ -129,5 +141,9 @@
     ]
   },
   "stack": "heroku-22",
-  "buildpacks": [{ "url": "heroku/nodejs" }]
+  "buildpacks": [
+    {
+      "url": "heroku/nodejs"
+    }
+  ]
 }

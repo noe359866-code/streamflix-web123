@@ -21,24 +21,24 @@ test('Ko-fi y la opción cripto están visibles en los puntos de apoyo sin menci
 
   const topbarKofi = addonDoc.querySelector('.topbar-kofi');
   assert.ok(topbarKofi, 'falta el botón visible de Ko-fi en la cabecera de /configure');
-  assert.equal(topbarKofi.getAttribute('href'), 'https://ko-fi.com/torrentpro');
+  assert.equal(topbarKofi.getAttribute('href'), 'https://ko-fi.com/magnetar1');
 
   const link = notice.querySelector('a');
-  assert.equal(link.getAttribute('href'), 'https://ko-fi.com/torrentpro');
+  assert.equal(link.getAttribute('href'), 'https://ko-fi.com/magnetar1');
   assert.equal(link.getAttribute('target'), '_blank');
   const rel = new Set((link.getAttribute('rel') || '').split(/\s+/));
   assert.ok(rel.has('noopener') && rel.has('noreferrer'), 'el enlace externo debe proteger la pestaña de origen');
   assert.equal(notice.querySelector('a[href="/donation#crypto-donation"]')?.textContent.trim(), 'Donar con cripto');
 
   const indexDoc = new JSDOM(indexHtml).window.document;
-  const homeTopKofi = indexDoc.querySelector('.home-topbar a[href="https://ko-fi.com/torrentpro"]');
-  const homeCardKofi = indexDoc.querySelector('#donation-card a[href="https://ko-fi.com/torrentpro"]');
+  const homeTopKofi = indexDoc.querySelector('.home-topbar a[href="https://ko-fi.com/magnetar1"]');
+  const homeCardKofi = indexDoc.querySelector('#donation-card a[href="https://ko-fi.com/magnetar1"]');
   assert.ok(homeTopKofi, 'falta el enlace visible de Ko-fi en la barra superior de /');
   assert.ok(homeCardKofi, 'falta el botón de Ko-fi en la tarjeta de apoyo de /');
   assert.ok(indexDoc.querySelector('#donation-card a[href="/donation#crypto-donation"]'), 'falta el acceso cripto en la tarjeta de /');
 
   const donationDoc = new JSDOM(donationHtml).window.document;
-  assert.ok(donationDoc.querySelector('a[href="https://ko-fi.com/torrentpro"]'), 'falta Ko-fi en /donation');
+  assert.ok(donationDoc.querySelector('a[href="https://ko-fi.com/magnetar1"]'), 'falta Ko-fi en /donation');
   assert.equal(donationDoc.querySelector('#crypto-wallet-address')?.textContent.trim(), '0xd320c740529da8ef9799486a1f1584defeb5f9bc');
 
   for (const [name, html] of [['addon.html', addonHtml], ['index.html', indexHtml], ['donation.html', donationHtml]]) {
