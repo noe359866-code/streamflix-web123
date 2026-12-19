@@ -71,16 +71,25 @@ test('el despliegue comprueba la versión servida y guarda la salida del push', 
 
 test('el reintento automático sólo relanza cuando la instancia está atrasada', async () => {
   const retry = await read('.github/workflows/beamup-retry.yml');
+  // Tres disparadores: reacción al fallo del despliegue, red de seguridad por
+  // tiempo (los `schedule` de GitHub se retrasan con carga) y manual.
+  assert.match(retry, /workflow_run:\s*\n\s*workflows: \['Desplegar en Beamup'\]/);
   assert.match(retry, /cron: '\*\/30 \* \* \* \*'/);
   assert.match(retry, /workflow_dispatch/);
+  // Un despliegue correcto no dispara nada; uno fallido sí.
+  assert.match(retry, /github\.event_name != 'workflow_run' \|\| github\.event\.workflow_run\.conclusion == 'failure'/);
   // Se puede desactivar sin borrar el archivo.
-  assert.match(retry, /if: vars\.BEAMUP_AUTO_RETRY != '0'/);
+  assert.match(retry, /vars\.BEAMUP_AUTO_RETRY != '0'/);
   // No lanza nada si no pudo leer la versión en vivo.
   assert.match(retry, /behind=unknown/);
   assert.match(retry, /steps\.live\.outputs\.behind == 'yes'/);
   // Ni si ya hay un despliegue en curso (dos pushes simultáneos se pisan).
   assert.match(retry, /gh run list --workflow=beamup-deploy\.yml/);
   assert.match(retry, /steps\.busy\.outputs\.activos == '0'/);
+  // Ni si ya se gastaron los intentos de la hora: 4 despliegues como máximo.
+  assert.match(retry, /MAX_INTENTOS_HORA: '4'/);
+  assert.match(retry, /steps\.budget\.outputs\.intentos < env\.MAX_INTENTOS_HORA/);
+  assert.match(retry, /fromdateiso8601/);
   assert.match(retry, /gh workflow run beamup-deploy\.yml --ref main/);
   // Usa la misma comprobación que el despliegue, sobre las dependencias reales.
   assert.match(retry, /node scripts\/beamup-live-version\.js/);
