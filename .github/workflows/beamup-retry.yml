@@ -41,9 +41,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Si lo que falló fue el despliegue, se reintenta; un despliegue correcto no
-    # necesita nada de este workflow. La condición va en UNA línea a propósito:
-    # con un bloque `|` GitHub la evaluaba como falsa y el job salía "skipped".
-    if: ${{ vars.BEAMUP_AUTO_RETRY != '0' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure') }}
+    # necesita nada de este workflow. Condición en UNA línea a propósito.
+    #
+    # `vars.BEAMUP_AUTO_RETRY || '1'`: con la variable SIN definir, comparar
+    # `vars.BEAMUP_AUTO_RETRY != '0'` da false —GitHub convierte el valor vacío
+    # a 0 y `'0'` a 0, así que `0 != 0` es falso— y el job salía «skipped»
+    # siempre (comprobado en los runs 50445364048 y 50445372994). El `|| '1'`
+    # fija el valor por defecto en «activado».
+    if: ${{ (vars.BEAMUP_AUTO_RETRY || '1') != '0' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure') }}
     steps:
       - uses: actions/checkout@v5
 

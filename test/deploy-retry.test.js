@@ -87,7 +87,9 @@ test('el reintento automático sólo relanza cuando la instancia está atrasada'
   assert.doesNotMatch(retry, /if: \|\s*\n\s*vars\.BEAMUP_AUTO_RETRY/);
   assert.match(retry, /github\.event_name != 'workflow_run' \|\| github\.event\.workflow_run\.conclusion == 'failure'/);
   // Se puede desactivar sin borrar el archivo.
-  assert.match(retry, /vars\.BEAMUP_AUTO_RETRY != '0'/);
+  // Con la variable sin definir, `vars.X != '0'` se evalúa como `0 != 0`
+  // (falso) y el job salía «skipped»: hace falta el valor por defecto explícito.
+  assert.match(retry, /\(vars\.BEAMUP_AUTO_RETRY \|\| '1'\) != '0'/);
   // No lanza nada si no pudo leer la versión en vivo.
   assert.match(retry, /behind=unknown/);
   assert.match(retry, /steps\.live\.outputs\.behind == 'yes'/);

@@ -105,8 +105,7 @@ la versión no es la de `main`, relanza `beamup-deploy.yml`. Se dispara:
 - **cuando el despliegue falla**: el propio `beamup-deploy.yml` ejecuta
   `gh workflow run beamup-retry.yml --ref main` en un paso con `if: failure()`.
   Es la vía determinista; el disparador `workflow_run` (también declarado)
-  resultó frágil —una condición multilínea se evaluaba como falsa y el job
-  salía `skipped`—;
+  depende del payload del evento;
 - **cada 30 minutos** (`schedule`), como red de seguridad: GitHub retrasa los
   `schedule` con carga e incluso puede saltarse la primera pasada de un
   workflow recién añadido (comprobado el 19-12-2026: 0 ejecuciones en 30 min);
@@ -124,6 +123,14 @@ No lanza nada si:
 
 Para desactivarlo: **Settings → Secrets and variables → Actions → Variables**
 → `BEAMUP_AUTO_RETRY` = `0`.
+
+> Ojo con el interruptor: con la variable **sin definir**, la condición
+> `vars.BEAMUP_AUTO_RETRY != '0'` es **falsa** —GitHub convierte el valor vacío
+> a `0` y `'0'` a `0`, así que compara `0 != 0`— y el job sale `skipped` sin
+> llegar a correr. Por eso el workflow usa `(vars.BEAMUP_AUTO_RETRY || '1') != '0'`,
+> que deja el reintento activado por defecto. Pasó de verdad: los runs
+> `50445364048` y `50445372994` quedaron en `skipped` con 0 pasos antes del
+> arreglo.
 
 ## Cuánto tarda
 
