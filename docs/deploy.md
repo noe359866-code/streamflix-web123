@@ -115,9 +115,11 @@ dominio público, para que el logo del manifiesto use una URL válida.
   60 s de nginx upstream, el proceso cierra después del proxy; el `keepalive 300`
   del template es el número de conexiones, no el tiempo de espera. El template
   no fija otro `keepalive_timeout`, así que la versión instalada debe comprobarse
-  si se investigan `502`. La app también precalienta Nuvio y incluye `CHECKS`
-  (`/health "ok":true`) para que Dokku valide el contenedor nuevo antes de
-  conmutar tráfico.
+  si se investigan `502`. La app también precalienta Nuvio y declara en
+  `app.json` → `healthchecks.web` un check de arranque sobre `/health`
+  (contenido `"ok":true`, 12 intentos, ventana ≈ 156 s) para que Dokku valide el
+  contenedor nuevo antes de conmutar tráfico. El archivo `CHECKS` se conserva,
+  pero Dokku ≥ 0.31 (Beamup usa 0.34) ya no lo lee.
 - **Cabeceras de borde (`X-Accel-Expires`):** `sendJsonPayload` traduce
   `Cache-Control` a `X-Accel-Expires` (`0` cuando lleva `no-store` y el TTL de
   `s-maxage`/`max-age` cuando es cacheable); `/health` y `/api/status` lo

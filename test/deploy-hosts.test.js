@@ -90,6 +90,10 @@ test('el repositorio sirve para el buildpack de Beamup (Dokku/Herokuish)', async
 
   const checks = await read('CHECKS');
   assert.match(checks, /^\/health\s+"ok":true$/m);
+  // Dokku ≥0.31 sólo aplica app.json: la ventana debe tolerar un host lento.
+  const startup = app.healthchecks.web.find(check => check.type === 'startup' && check.path === '/health');
+  assert.equal(startup.content, '"ok":true');
+  assert.ok(startup.attempts * (startup.wait + startup.timeout) >= 60, 'ventana del healthcheck de arranque < 60 s');
 
   const check = await read('scripts/beamup-check.js');
   assert.match(check, /stremio-addon-linter/);

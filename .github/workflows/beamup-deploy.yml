@@ -30,7 +30,15 @@ on:
       - 'docs/**'
       - 'public/audio/**'
       - 'test/**'
-      - '.github/**'
+      # Los demás workflows no afectan al despliegue; cambiar éste sí despliega.
+      - '.github/workflows/archive-smoke.yml'
+      - '.github/workflows/candidate-smoke.yml'
+      - '.github/workflows/catalog-smoke.yml'
+      - '.github/workflows/providers-live-audit.yml'
+      - '.github/workflows/rutracker-feed-smoke.yml'
+      - '.github/workflows/test.yml'
+      - '.github/workflows/trackers-smoke.yml'
+      - '.github/workflows/web-candidates.yml'
 permissions:
   contents: read
 
