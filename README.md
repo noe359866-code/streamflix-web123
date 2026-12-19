@@ -6,7 +6,7 @@ Addon para **Stremio** con buscador de torrents en varios idiomas, fuente HLS de
 
 ## Características
 
-- **Addon de Stremio** (`/manifest.json`, `/:token/manifest.json`, `/stream/...`, `/catalog/...`) con 68 adaptadores torrent directos, cuatro fuentes abiertas y Torznab opcional (Torznab, Prowlarr y Jackett configurables); TPB API y CPASBIEN quedan opcionales mediante `TPB_API_URL` y `CPASBIEN_BASE_URL`; Torrent Indexer/BluDV se añade como Torznab propio mediante `TORRENT_INDEXER_URL`. Integra además **FanPelis como fuente HLS** desde su endpoint de streams. Las búsquedas no anidan otros addons torrent; FanPelis es la única excepción autorizada de addon externo. Incluye seis listas base de Cinemeta, proxy de catálogos anunciados por Nuvio y sello de comunidad en Discord (`https://discord.gg/t9CV2jXRVN`) al entregar streams.
+- **Addon de Stremio** (`/manifest.json`, `/:token/manifest.json`, `/stream/...`, `/catalog/...`) con 68 adaptadores torrent directos, cuatro fuentes abiertas y Torznab opcional (Torznab, Prowlarr y Jackett configurables); TPB API y CPASBIEN quedan opcionales mediante `TPB_API_URL` y `CPASBIEN_BASE_URL`; Torrent Indexer/BluDV se añade como Torznab propio mediante `TORRENT_INDEXER_URL`. Integra además **FanPelis como fuente HLS** desde su endpoint de streams y, opcionalmente, **TungTube** contra el endpoint que configure el operador (`TUNGTUBE_URL`). Las búsquedas no anidan otros addons torrent; FanPelis es la única excepción autorizada de addon externo. Incluye seis listas base de Cinemeta, proxy de catálogos anunciados por Nuvio y sello de comunidad en Discord (`https://discord.gg/t9CV2jXRVN`) al entregar streams.
 - **Filtros de audio y calidad**: 31 idiomas de audio y 2160p/1080p/720p/otros, con orden por seeders o calidad y límite de resultados.
 - **MP4 de Internet Archive** y colecciones abiertas (Library of Congress, NASA, Europeana) cuando hay coincidencia verificada.
 - **Intelligent Debrid Search (IDS)** con 12 servicios opcionales: cuando un servicio puede consultar su caché, busca hasta 100 torrents elegibles, promueve los hits aunque estén fuera del límite visible y resuelve los mejores. Los servicios sin sonda solo intentan hasta tres resultados visibles para no añadir magnets extra a la cuenta. Detalle en [docs/debrid.md](docs/debrid.md).
@@ -132,12 +132,57 @@ Configúralas en el entorno de la aplicación, nunca en archivos públicos ni en
    - `TPB_API_URL`: URL HTTPS completa de un servidor compatible con `tpb-api/api`; sin ella, el proveedor `tpb` no se activa. `CPASBIEN_BASE_URL` habilita el adaptador CPASBIEN sólo con un origen HTTPS público de instancia compatible. `TORRENT_INDEXER_URL` / `TORRENT_INDEXER_API_KEY` habilitan Torrent Indexer/BluDV como Torznab propio. `X1337X_BASE_URL` permite cambiar el origen HTTPS de 1337x y `TPBRUN_BASE_URL` el de TPB.run.
    - `PROWLARR_URL` / `PROWLARR_API_KEY` y `JACKETT_URL` / `JACKETT_API_KEY`: suman indexadores Prowlarr o Jackett compatibles con Torznab. Son opcionales: si no defines la URL, no se activa ninguna petición adicional.
    - `EUROPEANA_API_KEY`: habilita vídeos abiertos de Europeana (solo CC0, dominio público, CC BY o CC BY-SA; se excluyen NC y ND).
+   - `TUNGTUBE_URL` y `TUNGTUBE_API_KEY`: activan la fuente HLS **TungTube** contra un endpoint propio que cumpla el contrato `/api/streams` (ver [más abajo](#tungtube-fuente-hls-opcional)). Sin `TUNGTUBE_URL` HTTPS válida no se hace ninguna petición. No se rastrea `media.tung.download`: su `robots.txt` prohíbe el rastreo.
    - `PUBLIC_ORIGIN`: origen público fijo (`https://addon.example`) si tu proxy no expone el dominio en `Host`/`X-Forwarded-Host`. Los hosts con IP privada o sufijos `.localhost`/`.local`/`.internal` se rechazan como candidatos y, en producción, también como origen configurado; en desarrollo se permite un origen local explícito. Si en producción no queda ningún host público utilizable, el fallback es `localhost` y conviene fijar `PUBLIC_ORIGIN`.
    - `REQUEST_BUDGET_MS`: presupuesto total por petición (1000–120000 ms; defecto 24000).
    - `YGG_BASE_URL`: espejo HTTPS de Yggtorrent (defecto `https://www.yggtorrent.rest`, con respaldo `.my`). `RUTRACKER_RU_REQUIRE_HTTPS` vale `1` por defecto (solo HTTPS estricto); `0` permite probar HTTP únicamente si el puerto 443 no negocia TLS, nunca ante un certificado inválido.
    - `DMHY_BASE_URL` (defecto `https://share.dmhy.org`), `TORRENTSOME_BASE_URL` (defecto `https://torrentsome276.com`, cuyo número de dominio rota) y `BT52_BASE_URL` / `BT52_BASE_URLS` (uno o hasta tres espejos HTTPS separados por comas de 52BT, cuyo subdominio `*.529075.xyz` / `*.529076.xyz` rota; defecto `https://7e1o9rbz.529075.xyz` con respaldo `is290ll2.529075.xyz`): dominios HTTPS de fuentes que cambian de dirección.
    - `NYAA_BASE_URL`, `THERARBG_BASE_URL`, `TORRENTGALAXY_BASE_URL`, `EXTRATORRENT_BASE_URL`, `HDRTORRENT_BASE_URL`, `TAMILMV_BASE_URL`, `TORRENTTIP_BASE_URL`, `BANGUMIMOE_BASE_URL`, `ANILIBRIA_BASE_URL`, `ANIBT_BASE_URL`, `SHANAPROJECT_BASE_URL`, `PEERFLIX_BASE_URL`, `STREMTHRU_TORZ_BASE_URL`, `PIPE_BASE_URL`, `COMET_BASE_URL`, `YTS_API_URL`, `TORRENTELA_BASE_URL`, `RUTOR_BASE_URL`, `MEJORTORRENT_BASE_URL`, `DONTORRENT_BASE_URL`, `DIVXTOTAL_BASE_URL`, `ELITETORRENT_BASE_URL`, `HACKTORRENT_BASE_URL`, `PELISPANDA_BASE_URL`, `PASATEATORRENT_BASE_URL`, `CINECALIDAD_BASE_URL`: dominios HTTPS alternativos opcionales. Un `http://` explícito en estos overrides desactiva ese origen: nunca degrada TLS.
    - `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN` (o `KV_REST_API_URL` y `KV_REST_API_TOKEN`): activan el rate limiting distribuido entre instancias; sin ellas el límite es por proceso. `METRICS_TOKEN` habilita `/api/metrics` para la monitorización externa y `AUDIT_IP_SALT` protege el hash de IPs de los logs de auditoría. Ver [docs/operations.md](docs/operations.md).
+
+### TungTube: fuente HLS opcional
+
+El addon **no rastrea `media.tung.download`**: ese sitio publica `Disallow: /` en
+su `robots.txt` para todos los agentes y su catálogo son estrenos comerciales.
+Lo que sí existe es la integración de **tu propio endpoint**, activada por
+variables de entorno (igual que `TPB_API_URL` o `CPASBIEN_BASE_URL`). Apagada
+por defecto: sin `TUNGTUBE_URL` no se consulta nada.
+
+| Variable | Efecto |
+| --- | --- |
+| `TUNGTUBE_URL` | Base **HTTPS** pública del servicio (p. ej. `https://media.ejemplo.tld`). Un `http://`, credenciales en la URL, consulta/fragmento o un host interno desactivan el proveedor. |
+| `TUNGTUBE_API_KEY` | Opcional. Si se define, se envía como `Authorization: Bearer …`. |
+
+Contrato que debe cumplir ese servidor:
+
+```
+GET {TUNGTUBE_URL}/api/streams?type=movie&imdb=tt0111161
+GET {TUNGTUBE_URL}/api/streams?type=series&imdb=tt0944947&season=1&episode=2
+Accept: application/json
+
+200 { "streams": [ {
+      "url": "https://cdn.ejemplo.tld/pelicula/1080.m3u8",
+      "name": "1080p",                        // opcional (alias: "label")
+      "title": "Latino · 1080p",              // opcional
+      "behaviorHints": {                      // opcional
+        "notWebReady": true,
+        "videoSize": 2147483648,
+        "proxyHeaders": { "request": { "Referer": "https://media.ejemplo.tld" } }
+      }
+    } ] }
+```
+
+El addon sólo acepta URLs **HTTPS públicas** con extensión `.m3u8` o `.mp4`
+(descarta `http://`, hosts internos, credenciales en la URL y otras
+extensiones), limpia títulos y `behaviorHints` (sólo `bingeGroup`,
+`notWebReady`, `videoSize` y cabeceras de proxy de una lista blanca), deduplica
+y devuelve como máximo **5** resultados, etiquetados `TungTube · HLS`. En series
+el id que se envía es siempre el IMDb base; temporada y episodio van en la
+consulta. Con IDs de TMDb no se consulta (el servicio indexa por IMDb).
+
+El idioma, la calidad anunciada y la reproducción **no se verifican**: el addon
+devuelve lo que declare el endpoint configurado. Usa solo contenido que tengas
+derecho a servir.
 
 ### Catálogos de Nuvio
 
@@ -171,6 +216,7 @@ addon/
   episodes.js         Coincidencia y selección de episodios
   errors.js           Errores tipados, plazos y señales de cancelación
   fanpelis.js         FanPelis HLS: adapta el contrato movie/series e IMDb/TMDb y filtra URLs `.m3u8`/cabeceras
+  tungtube.js         TungTube HLS opcional (`TUNGTUBE_URL`): contrato `/api/streams`, sólo HTTPS público `.m3u8`/`.mp4`
   feed.js             Extracción acotada de feeds RSS/XML
   http.js             Router HTTP compartido (buscador web, addon Stremio, proxy Cinemeta, `/health` y `/api/metrics`)
   index.js            Fachada pública compatible y coordinación de streams
@@ -226,7 +272,7 @@ Magnetar no aloja, sube ni distribuye contenido. Es un índice de enlaces de ter
 
 ## Magnetar para Stremio
 
-Magnetar (`app.magnetar.stremio`, manifiesto `0.0.6`) ofrece como modo predeterminado **torrents + enlaces directos HLS de FanPelis**, las listas base de Cinemeta y los catálogos de Nuvio por proxy; el modo combinado conserva además los MP4 abiertos disponibles (Internet Archive, LOC, NASA y Europeana). Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Beamup, abre `https://7e2a912be9c9-magnetar.baby-beamup.club/configure` después de desplegar.
+Magnetar (`app.magnetar.stremio`, manifiesto `0.0.7`) ofrece como modo predeterminado **torrents + enlaces directos HLS de FanPelis**, las listas base de Cinemeta y los catálogos de Nuvio por proxy; el modo combinado conserva además los MP4 abiertos disponibles (Internet Archive, LOC, NASA y Europeana). Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Beamup, abre `https://7e2a912be9c9-magnetar.baby-beamup.club/configure` después de desplegar.
 
 ### Tipos de resultados, sin selector individual de proveedores
 
@@ -236,7 +282,7 @@ Magnetar (`app.magnetar.stremio`, manifiesto `0.0.6`) ofrece como modo predeterm
 - **Catálogo siempre disponible, sin claves:** el addon presenta seis listas propias construidas con el catálogo público de Cinemeta (el mismo que resuelve las fichas IMDb de los streams): **Películas populares**, **Series populares**, **Películas recientes**, **Series recientes**, **Películas destacadas** y **Series destacadas**. Cada una pagina con `skip` y acepta filtro por `genre` —o por año en las listas de recientes—; las rutas admiten tanto extras en la ruta de Stremio (`/genre=Drama&skip=100.json`) como parámetros en la consulta. Se sirven desde `GET /catalog/movie|series/<id>.json`, con caché de 10 minutos; si Cinemeta falla, el servidor devuelve un error sin cachear, no una lista vacía. Al elegir una película o episodio, además de las fuentes directas se consulta FanPelis para añadir sus enlaces HLS disponibles.
 - **Catálogos de Nuvio:** el manifiesto externo `https://catalog.nuvio.tv/manifest.json` declara las listas movie/series que el addon integra con IDs locales prefijados; las peticiones de catálogo se reenvían a Nuvio con sus extras/paginación. Se conservan las seis listas base de Cinemeta. No se necesita clave de TMDb. La conexión y los esquemas actuales de Nuvio deben verificarse en vivo; las pruebas locales usan un manifiesto simulado.
 - **FanPelis HLS:** el manifiesto real consultado el 16 de diciembre de 2026 (`com.fanpelis.stremio`, v`0.14.2`) declara el recurso `stream`, tipos `movie`/`series` y prefijos `tt` y `tmdb:`. Sus rutas `/stream/{type}/{id}.json` devuelven `{ streams: [...] }` con `name`, `title`, URL de reproducción y `behaviorHints`; las consultas verificadas incluyeron `tt0133093`, `tmdb:603`, `tt0944947:1:1` y `tmdb:1399:1:1`. En Magnetar, ambos prefijos se aceptan: IDs IMDb usan las demás fuentes compatibles, mientras que un ID `tmdb:` devuelve FanPelis HLS únicamente porque los adaptadores torrent requieren IMDb/Cinemeta. Solo se entregan URLs públicas HTTPS `.m3u8`; se descartan MP4/DASH y otros formatos, se conservan `bingeGroup`, `notWebReady` y `videoSize` validados, y `proxyHeaders.request` pasa por una lista permitida que excluye cookies y credenciales. FanPelis se consulta desde el servidor y el cliente Stremio reproduce la URL HLS resultante. Sus enlaces no se cachean porque pueden ser temporales; los filtros de idioma/calidad del configurador siguen aplicándose a torrents, no a HLS.
-- **Fuentes activadas por el servidor:** si defines `TORZNAB_URL` (con `TORZNAB_API_KEY` opcional) se suma tu endpoint **Torznab**. También puedes configurar **Prowlarr** con `PROWLARR_URL`/`PROWLARR_API_KEY` o **Jackett** con `JACKETT_URL`/`JACKETT_API_KEY`; ambos usan el mismo adaptador Torznab, caché y límites. `TPB_API_URL` habilita el proveedor JSON opcional **The Pirate Bay API** con una URL HTTPS compatible; `CPASBIEN_BASE_URL` habilita **CPASBIEN** y `TORRENT_INDEXER_URL` habilita **Torrent Indexer/BluDV** mediante Torznab. Sin URL no se consulta nada de estos servicios opcionales. Las claves y URLs privadas permanecen en el servidor y nunca se codifican en el enlace de Stremio.
+- **Fuentes activadas por el servidor:** si defines `TUNGTUBE_URL` (con `TUNGTUBE_API_KEY` opcional) se suma la fuente HLS **TungTube** contra tu endpoint `/api/streams`; el sitio público `media.tung.download` no se rastrea (su `robots.txt` es `Disallow: /`). Si defines `TORZNAB_URL` (con `TORZNAB_API_KEY` opcional) se suma tu endpoint **Torznab**. También puedes configurar **Prowlarr** con `PROWLARR_URL`/`PROWLARR_API_KEY` o **Jackett** con `JACKETT_URL`/`JACKETT_API_KEY`; ambos usan el mismo adaptador Torznab, caché y límites. `TPB_API_URL` habilita el proveedor JSON opcional **The Pirate Bay API** con una URL HTTPS compatible; `CPASBIEN_BASE_URL` habilita **CPASBIEN** y `TORRENT_INDEXER_URL` habilita **Torrent Indexer/BluDV** mediante Torznab. Sin URL no se consulta nada de estos servicios opcionales. Las claves y URLs privadas permanecen en el servidor y nunca se codifican en el enlace de Stremio.
 - **Compatibilidad con enlaces antiguos:** los tokens anteriores que incluyan campos de selección de proveedores o reproducción siguen siendo aceptados; esos campos se ignoran y se usan las fuentes actuales del servidor.
 - **Intelligent Debrid Search (tu cuenta):** en `/configure` puedes activar hasta 3 de 12 servicios (Real-Debrid, AllDebrid, Premiumize, TorBox, Debrid-Link, OffCloud, EasyDebrid, Debrider, Torrin, Put.io, Seedr y PikPak). Los servicios con sonda revisan hasta 100 torrents elegibles y promueven los que ya están en caché `[XX+]`; los demás solo intentan hasta 3 del límite normal y pueden añadir esos magnets a tu nube. Los mejores enlaces directos se anteponen a los torrents. La clave viaja solo dentro de tu enlace de instalación: trátalo como una contraseña. Detalle, credenciales y límites en [docs/debrid.md](docs/debrid.md).
 
@@ -380,6 +426,13 @@ Los filtros de idioma y calidad afectan a los torrents; el audio y la calidad de
 `npm test` ejecuta las pruebas unitarias y de extremo a extremo con respuestas simuladas (incluidos bencode/`fileIdx`, AKA de IMDb, MejorTorrent, DivxTotal, validación SSRF, Nyaa, TokyoTosho, Tsukihime, Torznab, Internet Archive, rate limiting/monitorización/auditoría, servicios debrid y la UI `/configure` con jsdom). `node scripts/http-smoke.js` comprueba las rutas HTTP, el manifiesto y que `/configure` no expone proveedores de torrents (los servicios debrid de la cuenta del usuario sí se muestran, con su clave solo dentro del enlace generado). GitHub Actions ejecuta las pruebas unitarias y la comprobación HTTP en Node 18, 20 y 22 (`test.yml`), y el despliegue en Beamup (`beamup-deploy.yml`, sólo con el secreto `BEAMUP_GH_TOKEN`) y su reintento automático cada 30 minutos (`beamup-retry.yml`) cuando la instancia no sirve la versión de `main`. `node scripts/beamup-check.js` reproduce en local las condiciones que exige Beamup antes y después de desplegar.
 
 Los torrents pueden exponer tu dirección IP a otros participantes del enjambre. Si una fuente falla, las demás siguen resolviéndose de forma independiente.
+
+## Novedades de la 0.0.7
+
+- **Versión del manifiesto `0.0.7`** sincronizada entre `addon/config.js`, `package.json` y `package-lock.json`.
+- **Ko-fi actualizado** a `https://ko-fi.com/magnetar1` en la portada, el configurador, `/donation`, el README y las pruebas que fijaban la URL anterior.
+- **Fuente HLS opcional TungTube** (`addon/tungtube.js`, `TUNGTUBE_URL` + `TUNGTUBE_API_KEY`): consulta `GET {base}/api/streams?type=&imdb=[&season=&episode=]`, con `Authorization: Bearer` si hay clave. Sólo acepta URLs HTTPS públicas `.m3u8`/`.mp4`, sanea títulos y `behaviorHints`, deduplica y devuelve hasta 5 resultados como `TungTube · HLS`. **No se rastrea `media.tung.download`**: su `robots.txt` es `Disallow: /`; sin `TUNGTUBE_URL` el proveedor no hace ninguna petición. Detalle y contrato en [el README](#tungtube-fuente-hls-opcional).
+- **Pruebas:** `test/tungtube.test.js` cubre validación de la base HTTPS, el contrato de la petición, el saneado de la respuesta, el modo apagado y la integración completa con `getStreams`.
 
 ## Novedades de la 0.0.6
 

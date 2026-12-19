@@ -45,6 +45,7 @@ las pruebas; los parsers exportados siguen disponibles desde esa ruta.
 | `stream-results.js` | Fusión de metadatos por `infoHash` entre fuentes, descarte seguro de spam adulto, filtrado por idioma/calidad, orden con desempate de calidad/no-CAM, `behaviorHints` (`bingeGroup`, `videoSize`) y límite; colector opcional (`collect`) con detalle web (`specs`, magnet saneado con `PUBLIC_TRACKERS`, calidad, tamaños, `seeders` o `null`, idiomas y `Sub …`) |
 | `platforms.js` | Catálogos por plataforma/región y transporte TMDb del servidor (`hasTmdbCredentials` / `requestTmdb`: Bearer `TMDB_READ_ACCESS_TOKEN`/`TMDB_ACCESS_TOKEN` o `TMDB_API_KEY`, nunca devueltos al cliente) |
 | `fanpelis.js` | Fuente HLS FanPelis: contrato verificado (`stream`, `movie`/`series`, prefijos `tt`/`tmdb:`), respuesta `{streams:[{name,title,url,behaviorHints}]}`; valida HLS HTTPS público y conserva solo los hints seguros (`bingeGroup`, `notWebReady`, `videoSize`, cabeceras permitidas) |
+| `tungtube.js` | Fuente HLS opcional por variables (`TUNGTUBE_URL`, `TUNGTUBE_API_KEY`): `GET {base}/api/streams?type=&imdb=&season=&episode=`, Bearer si hay clave, sólo URLs HTTPS públicas `.m3u8`/`.mp4` y máximo 5 resultados; sin URL no hay petición ni se rastrea el sitio público |
 | `common.js` | Normalización de títulos, magnets/trackers, `matches` y utilidades |
 | `languages.js` | Detección de las etiquetas de audio con tablas compartidas de nombres/códigos, separación de subtítulos y caché acotada |
 | `episodes.js` | Coincidencia de temporada/episodio y packs |
