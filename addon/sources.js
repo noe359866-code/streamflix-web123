@@ -1,6 +1,6 @@
 import { isLiveFetcher } from './compat.js';
 import { isKnownNonAnimationMeta, objectRows } from './provider-support.js';
-import { TORZNAB_PROVIDERS, validTorznabUrl } from './config.js';
+import { TORZNAB_PROVIDERS, TPB_PROVIDER, CPASBIEN_PROVIDER, validTorznabUrl, validTpbApiUrl, validCpasbienBaseUrl } from './config.js';
 import { classifyError, withDeadline } from './errors.js';
 import { normalize, urlWith } from './common.js';
 import { querySpanish } from './spanish.js';
@@ -13,7 +13,7 @@ import {
   tokyoToshoGate, torlockGate, torrent9Gate, torrentDownloadGate,
   torrentDownloadsGate, torrentFunkGate, torrentelaGate, tsukihimeGate,
   uindexGate, youplexGate, yourBittorrentGate, troveGate, ytsGate,
-  kickassGate, btsowGate, torrentkittyGate, mikanGate,
+  kickassGate, x1337xGate, tpbGate, tpbrunGate, cpasbienGate, btsowGate, torrentkittyGate, mikanGate,
   torrentGalaxyGate, extraTorrentGate, hdrTorrentGate, torrenttipGate,
   bangumiMoeGate, anilibriaGate, anibtGate, shanaProjectGate, seadexGate,
   zamundaLifeGate, fileMoodGate, skTorrentGate, btDirectoryGate,
@@ -37,6 +37,10 @@ import { queryBt4g, queryTorrentDownload, queryTorrentDownloads, queryLimeTorren
 import { queryTorrentelaStreams, queryRutor } from './providers/web-search.js';
 import { queryTrove } from './trove.js';
 import { queryKickass } from './kickass.js';
+import { queryX1337x } from './providers/1337x.js';
+import { queryTpb } from './providers/tpb.js';
+import { queryTpbRun } from './providers/tpbrun.js';
+import { queryCpasbien } from './providers/cpasbien.js';
 import { queryBtsow } from './btsow.js';
 import { queryTorrentkitty } from './torrentkitty.js';
 import { queryMikan } from './providers/mikan.js';
@@ -59,6 +63,13 @@ import { queryBt1Lou } from './providers/bt1lou.js';
 import { queryNnmClub } from './providers/nnmclub.js';
 import { fetchTorznab } from './providers/torznab.js';
 import { debridSearchCandidateLimit, enhanceStreamsWithDebrid } from './debrid.js';
+
+const ANIME_ONLY_PROVIDERS = new Set([
+  'animetosho', 'tokyotosho', 'anirena', 'acgrip', 'acgnx', 'frozenlayer',
+  'dmhy', 'animegarden', 'tsukihime', 'mikan', 'bangumimoe', 'anilibria',
+  'anibt', 'shanaproject', 'seadex'
+]);
+const TORZNAB_PROVIDER_IDS = Object.freeze(Object.keys(TORZNAB_PROVIDERS));
 
 export async function sources(fetcher, type, imdb, meta, season, episode, config, report = () => {}, diagnostics = null) {
   const query = type === 'series' ? `${meta.name} S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}` : meta.name;
@@ -137,6 +148,32 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
       const task = () => queryKickass(fetcher, type, searchQ);
       return live ? kickassGate(`${type}:${searchQ}`, task) : task();
+    },
+    '1337x': () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const task = () => queryX1337x(fetcher, type, searchQ, detailContext);
+      return live ? x1337xGate(`${type}:${searchQ}`, task) : task();
+    },
+    tpb: () => {
+      const live = isLiveFetcher(fetcher);
+      // TPB busca por título y categoría; el episodio se valida después con matches.
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : (cleanName || meta.name);
+      const task = () => queryTpb(fetcher, type, searchQ);
+      return live ? tpbGate(`${type}:${searchQ}`, task) : task();
+    },
+    tpbrun: () => {
+      const live = isLiveFetcher(fetcher);
+      // Se busca por título y el episodio se valida localmente al seleccionar.
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : (cleanName || meta.name);
+      const task = () => queryTpbRun(fetcher, type, searchQ);
+      return live ? tpbrunGate(`${type}:${searchQ}`, task) : task();
+    },
+    cpasbien: () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : (cleanName || meta.name);
+      const task = () => queryCpasbien(fetcher, type, searchQ, detailContext);
+      return live ? cpasbienGate(`${type}:${searchQ}`, task) : task();
     },
     btsow: () => {
       const live = isLiveFetcher(fetcher);
@@ -416,7 +453,7 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
     pelispanda: () => spanishItems('pelispanda'),
     pasateatorrent: () => spanishItems('pasateatorrent'),
     cinecalidad: () => spanishItems('cinecalidad'),
-    ...Object.fromEntries(Object.keys(TORZNAB_PROVIDERS).map(id => [
+    ...Object.fromEntries(TORZNAB_PROVIDER_IDS.map(id => [
       id, () => fetchTorznab(fetcher, type, imdb, meta, season, episode, process.env, id)
     ]))
   };
@@ -424,17 +461,19 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
   // `nyaa` y `nekoBT`, en cambio, son índices generales y siguen disponibles para
   // películas y series no animadas. Si los géneros faltan, se conserva la búsqueda:
   // descartarlos por falta de metadata también podía perder resultados de anime.
-  const animeOnly = new Set([
-    'animetosho', 'tokyotosho', 'anirena', 'acgrip', 'acgnx', 'frozenlayer',
-    'dmhy', 'animegarden', 'tsukihime', 'mikan', 'bangumimoe', 'anilibria',
-    'anibt', 'shanaproject', 'seadex'
-  ]);
+  let nonAnimation;
+  const isNonAnimation = () => {
+    if (nonAnimation === undefined) nonAnimation = isKnownNonAnimationMeta(meta);
+    return nonAnimation;
+  };
   const isApplicable = provider => {
     if (provider === 'yts' || provider === 'cinecalidad') return type === 'movie';
     if (provider === 'eztv' || provider === 'showrss') return type === 'series';
-    if (provider === 'subsplease') return type === 'series' && !isKnownNonAnimationMeta(meta);
-    if (animeOnly.has(provider)) return !isKnownNonAnimationMeta(meta);
+    if (provider === 'subsplease') return type === 'series' && !isNonAnimation();
+    if (ANIME_ONLY_PROVIDERS.has(provider)) return !isNonAnimation();
     if (provider === 'newstudio' && type !== 'series') return false;
+    if (provider === TPB_PROVIDER.id) return !!validTpbApiUrl(process.env[TPB_PROVIDER.urlEnv]);
+    if (provider === CPASBIEN_PROVIDER.id) return !!validCpasbienBaseUrl(process.env[CPASBIEN_PROVIDER.urlEnv]);
     if (TORZNAB_PROVIDERS[provider]) {
       const settings = TORZNAB_PROVIDERS[provider];
       return !!validTorznabUrl(process.env[settings.urlEnv]);
@@ -442,8 +481,13 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
     return true;
   };
   const requested = [...new Set(activeProviders)].filter(p => providers[p]);
-  if (diagnostics && typeof diagnostics === 'object') diagnostics.skipped = requested.filter(p => !isApplicable(p));
-  const results = await Promise.allSettled(requested.filter(isApplicable).map(async p => {
+  // Evaluar una sola vez evita repetir la validación de URLs y metadatos cuando
+  // se construyen tanto `skipped` como la lista de peticiones.
+  const applicability = new Map(requested.map(provider => [provider, isApplicable(provider)]));
+  if (diagnostics && typeof diagnostics === 'object') {
+    diagnostics.skipped = requested.filter(provider => !applicability.get(provider));
+  }
+  const results = await Promise.allSettled(requested.filter(provider => applicability.get(provider)).map(async p => {
     try {
       const task = providers[p];
       const gate = isLiveFetcher(fetcher) && basicProviderGates[p];

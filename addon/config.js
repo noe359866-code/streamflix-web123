@@ -19,8 +19,14 @@ export const TORZNAB_PROVIDERS = Object.freeze({
   megapeer: Object.freeze({ urlEnv: 'MEGAPEER_URL', keyEnv: 'MEGAPEER_API_KEY', label: 'MegaPeer' }),
   newstudio: Object.freeze({ urlEnv: 'NEWSTUDIO_URL', keyEnv: 'NEWSTUDIO_API_KEY', label: 'NewStudio' }),
   magnetissimo: Object.freeze({ urlEnv: 'MAGNETISSIMO_URL', keyEnv: 'MAGNETISSIMO_API_KEY', label: 'Magnetissimo' }),
+  torrentindexer: Object.freeze({ urlEnv: 'TORRENT_INDEXER_URL', keyEnv: 'TORRENT_INDEXER_API_KEY', label: 'Torrent Indexer' }),
   bitmagnet: Object.freeze({ urlEnv: 'BITMAGNET_URL', keyEnv: 'BITMAGNET_API_KEY', label: 'Bitmagnet' })
 });
+
+// tpb-api/api documenta un servidor HTTP propio, no un servicio público permanente.
+// Se registra como opcional para no activar el endpoint rhcloud antiguo sin konfigurarlo.
+export const TPB_PROVIDER = Object.freeze({ id: 'tpb', urlEnv: 'TPB_API_URL', label: 'The Pirate Bay API' });
+export const CPASBIEN_PROVIDER = Object.freeze({ id: 'cpasbien', urlEnv: 'CPASBIEN_BASE_URL', label: 'Cpasbien' });
 
 export const manifest = {
   id: 'app.magnetar.stremio', version: '0.0.4', name: 'Magnetar',
@@ -37,7 +43,7 @@ export const defaults = {
     'yourbittorrent', 'torrentfunk', 'torrentela', 'rutor',
     'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip', 'acgnx', 'dmhy', 'animegarden', 'tsukihime', 'youplex',
     'frozenlayer', 'torrent9', 'uindex', 'torrentsome', 'torlock', 'rargb', 'showrss', 'trove',
-    'kickass', 'btsow', 'torrentkitty', 'mikan',
+    'kickass', 'btsow', 'torrentkitty', 'mikan', '1337x', 'tpbrun',
     'torrentgalaxy', 'extratorrent', 'hdrtorrent', 'torrenttip',
     'bangumimoe', 'anilibria', 'anibt', 'shanaproject', 'seadex',
     'zamundalife', 'filemood', 'sktorrent', 'btdirectory',
@@ -52,8 +58,8 @@ export const defaults = {
   sort: 'seeders',
   limit: 50
 };
-export const LEGACY_PROVIDERS = ['1337x', 'btdig', 'bt52', 'dontorrent', 'tamilmv', 'rutrackerru', 'torrentby', 'torrentsdb', 'peerflix', 'torz', 'pipe', 'comet'];
-const KNOWN_PROVIDERS = [...defaults.providers, ...LEGACY_PROVIDERS, ...Object.keys(TORZNAB_PROVIDERS)];
+export const LEGACY_PROVIDERS = ['btdig', 'bt52', 'dontorrent', 'tamilmv', 'rutrackerru', 'torrentby', 'torrentsdb', 'peerflix', 'torz', 'pipe', 'comet'];
+const KNOWN_PROVIDERS = [...defaults.providers, ...LEGACY_PROVIDERS, ...Object.keys(TORZNAB_PROVIDERS), TPB_PROVIDER.id, CPASBIEN_PROVIDER.id];
 
 export function validTorznabUrl(raw) {
   if (!raw) return null;
@@ -64,12 +70,33 @@ export function validTorznabUrl(raw) {
   } catch { return null; }
 }
 
+export function validTpbApiUrl(raw) {
+  if (!raw) return null;
+  try {
+    const endpoint = new URL(String(raw).trim());
+    if (endpoint.protocol !== 'https:' || !endpoint.hostname || endpoint.username || endpoint.password) return null;
+    return endpoint;
+  } catch { return null; }
+}
+
+export function validCpasbienBaseUrl(raw) {
+  if (!raw) return null;
+  try {
+    const endpoint = new URL(String(raw).trim());
+    if (endpoint.protocol !== 'https:' || !endpoint.hostname || endpoint.username || endpoint.password
+      || (endpoint.pathname !== '/' && endpoint.pathname !== '') || endpoint.search || endpoint.hash) return null;
+    return endpoint;
+  } catch { return null; }
+}
+
 // Todas las fuentes públicas-integradas están activas; los indexadores Torznab
 // de servidor se suman sólo cuando su operador configura una URL válida.
 export function serverProviders(env = process.env) {
   const optional = Object.entries(TORZNAB_PROVIDERS)
     .filter(([, settings]) => validTorznabUrl(env[settings.urlEnv]))
     .map(([id]) => id);
+  if (validTpbApiUrl(env[TPB_PROVIDER.urlEnv])) optional.push(TPB_PROVIDER.id);
+  if (validCpasbienBaseUrl(env[CPASBIEN_PROVIDER.urlEnv])) optional.push(CPASBIEN_PROVIDER.id);
   return [...defaults.providers, ...optional];
 }
 export function serverConfig(env = process.env) {

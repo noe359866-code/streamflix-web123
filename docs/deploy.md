@@ -244,6 +244,9 @@ memoria.
 | `PUBLIC_ORIGIN` | Origen público fijo (`https://addon.example`) detrás de proxies que no reenvían el host público; en producción se valida que sea host público, mientras en desarrollo se permite un origen local explícito |
 | `EUROPEANA_API_KEY` | Habilita Europeana en películas (solo CC0 / dominio público / CC BY / CC BY-SA) |
 | `TORZNAB_URL`, `TORZNAB_API_KEY` | Indexador Torznab del servidor (permite URL privada del administrador) |
+| `TPB_API_URL` | URL HTTPS completa compatible con `tpb-api/api`; opcional, sin URL no se activa `tpb` |
+| `X1337X_BASE_URL` | Origen HTTPS de 1337x; opcional, conserva `https://1337x.to` si no se define |
+| `TPBRUN_BASE_URL` | Origen HTTPS de TPB.run; opcional, conserva `https://tpb.run` si no se define |
 | `PROWLARR_URL`, `PROWLARR_API_KEY` | Indexador Prowlarr compatible con Torznab; opcional, sin URL no se consulta |
 | `JACKETT_URL`, `JACKETT_API_KEY` | Indexador Jackett compatible con Torznab; opcional, sin URL no se consulta |
 | `YGG_BASE_URL` | Espejo HTTPS de Yggtorrent (defecto `https://www.yggtorrent.rest`, respaldo `.my`) |

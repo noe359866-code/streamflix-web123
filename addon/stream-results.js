@@ -12,7 +12,7 @@ import {
   sanitizeTrackers
 } from './common.js';
 import { magnetTrackerList } from './providers/support.js';
-import { LANGUAGE_BADGES, SPANISH_AUDIO, languagesOf } from './languages.js';
+import { LANGUAGE_BADGES, SPANISH_AUDIO, languageTrackFeatures, languagesOf } from './languages.js';
 import { defaults } from './config.js';
 
 const QUALITY_2160_RE = /\b(2160[pi]?|4k|uhd)\b/i;
@@ -27,9 +27,9 @@ const COMPOUND_SUBTITLE_MARKERS = [
   [/\b(?:espsub|subesp)\b/i, 'espanol'],
   [/\b(?:engsub|subeng)\b/i, 'ingles'],
   [/\bjapsub\b/i, 'japones'],
-  [/\b(?:chssub|chtsub)\b/i, 'chino']
+  [/\b(?:chssub|chtsub)\b/i, 'chino'],
+  [/\b(?:chs|cht)\b/i, 'chino']
 ];
-const MULTI_SUB_RE = /\bmultisubs?\b/i;
 const RESOLUTION_RANK = { '2160p': 3, '1080p': 2, '720p': 1, other: 0 };
 const EMPTY_LIST = Object.freeze([]);
 
@@ -59,6 +59,14 @@ function itemLanguages(item, mediaTitle, cache = null) {
   // arreglo y no pueden mutarlo desde fuera.
   cache?.set(key, result);
   return result;
+}
+
+function itemTrackFeatures(item) {
+  const rawLanguages = typeof item.languages === 'string' ? item.languages : '';
+  // La fusión de varias fuentes no prueba que una misma Torrent tenga varios
+  // audios. Los flags ya muestran los idiomas detectados en cada release; sólo
+  // una marca explícita «multi audio» añade este metadato genérico.
+  return languageTrackFeatures(`${item.name || ''} ${rawLanguages}`);
 }
 
 function mergeLanguages(first, second) {
@@ -155,17 +163,23 @@ function mergedSwarmSpecs(names) {
 export { safeSeeders };
 
 function buildStream(entry, style) {
-  const { infoHash, item, fileIdx, detected, resolution, effectiveSeeders, effectiveSize, effectiveTotalSize, magnets, sourceNames } = entry;
+  const { infoHash, item, fileIdx, detected, resolution, effectiveSeeders, effectiveSize, effectiveTotalSize, magnets, sourceNames, multiAudio, multiLanguage } = entry;
   const size = effectiveSize;
   const totalSize = effectiveTotalSize;
   const seeders = effectiveSeeders;
   const fusedSource = formatFusedSource(sourceNames) || cleanSourceLabel(item.source);
   const badges = detected.filter(l => LANGUAGE_BADGES[l]).map(l => LANGUAGE_BADGES[l]);
+  const trackBadges = [
+    multiAudio ? '🎵 Multi audio' : '',
+    multiLanguage ? '🌐 Multi idioma' : ''
+  ].filter(Boolean);
+  const presentationBadges = [...badges, ...trackBadges];
   const sizeLabel = size > 0
     ? `💾 ${(size / 1073741824).toFixed(2)} GB${totalSize > size * 1.05 ? ` (pack ${(totalSize / 1073741824).toFixed(2)} GB)` : ''}`
     : '';
   const metaLine = [
     badges.length ? `🔊 ${badges.join(' · ')}` : '',
+    trackBadges.length ? trackBadges.join(' · ') : '',
     fusedSource ? `⚡ ${fusedSource}` : '',
     seeders !== undefined ? `👤 ${seeders}` : '',
     sizeLabel
@@ -189,7 +203,7 @@ function buildStream(entry, style) {
       }
     : item;
   const formatted = style && style !== 'classic' && isValidStreamStyle(style)
-    ? formatStreamPresentation(presentationInput, { style, resolution, audio: badges })
+    ? formatStreamPresentation(presentationInput, { style, resolution, audio: presentationBadges })
     : { name: 'Magnetar', title: details };
   const primaryLang = detected[0] || 'unknown';
   return {
@@ -241,7 +255,7 @@ function subtitleBadges(raw) {
     seen.add(id);
     out.push({ id: `sub-${id}`, label: `Sub ${LANGUAGE_BADGES[id]}` });
   }
-  if (MULTI_SUB_RE.test(raw) && !seen.has('multi')) {
+  if (languageTrackFeatures(raw).multiSubtitles && !seen.has('multi')) {
     seen.add('multi');
     out.push({ id: 'sub-other', label: 'Sub Multi' });
   }
@@ -255,7 +269,7 @@ function subtitleBadges(raw) {
  * Nunca se adjunta al objeto stream de Stremio.
  */
 function webTorrentDetail(entry, builtStream) {
-  const { infoHash, item, detected, resolution, effectiveSeeders, effectiveSize, effectiveTotalSize, rawLanguages, allNames, sourceNames } = entry;
+  const { infoHash, item, detected, resolution, effectiveSeeders, effectiveSize, effectiveTotalSize, rawLanguages, allNames, sourceNames, multiAudio, multiLanguage } = entry;
   const name = String(item.name || '').slice(0, 300);
   const size = effectiveSize;
   const totalSize = effectiveTotalSize;
@@ -265,6 +279,9 @@ function webTorrentDetail(entry, builtStream) {
     : [];
   const fusedSource = formatFusedSource(sourceNames) || cleanSourceLabel(item.source);
   const subtitleContext = `${rawLanguages.join('\n').slice(0, 1024)}\n${allNames.join('\n').slice(0, 1024)}`;
+  const languageBadges = detected.map(id => ({ id, label: LANGUAGE_BADGES[id] || 'Idioma sin etiqueta' }));
+  if (multiAudio) languageBadges.push({ id: 'multi-audio', label: '🎵 Multi audio' });
+  if (multiLanguage) languageBadges.push({ id: 'multi-language', label: '🌐 Multi idioma' });
   return {
     infoHash,
     name,
@@ -274,7 +291,7 @@ function webTorrentDetail(entry, builtStream) {
     sizeBytes: size > 0 ? size : null,
     totalSizeBytes: totalSize > 0 ? totalSize : null,
     seeders: seeders ?? null,
-    languages: detected.map(id => ({ id, label: LANGUAGE_BADGES[id] || 'Idioma sin etiqueta' })),
+    languages: languageBadges,
     subtitles: subtitleBadges(subtitleContext),
     source: fusedSource ? fusedSource.slice(0, 80) : null,
     sources: sourceNames.length ? [...sourceNames] : (fusedSource ? [fusedSource] : []),
@@ -337,6 +354,7 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
     if (!(item.verified || matchesWithPreparedTitle(compMediaTitle, paddedMediaTitle, item.name, type, season, episode, yearStr))) continue;
 
     const detected = itemLanguages(item, mediaTitle, languageCache);
+    const tracks = itemTrackFeatures(item);
     let metrics = releaseCache.get(item.name);
     if (!metrics) {
       const lowSource = LOW_SOURCE_RE.test(item.name) ? 1 : 0;
@@ -365,6 +383,9 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
         richness,
         resolution,
         detected,
+        multiAudio: tracks.multiAudio,
+        multiSubtitles: tracks.multiSubtitles,
+        multiLanguage: tracks.multiLanguage,
         effectiveSeeders: seeders,
         sortSeeders: seeders ?? 0,
         effectiveSize: size,
@@ -392,6 +413,9 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
     }
 
     existing.detected = mergeLanguages(existing.detected, detected);
+    existing.multiAudio ||= tracks.multiAudio;
+    existing.multiSubtitles ||= tracks.multiSubtitles;
+    existing.multiLanguage ||= tracks.multiLanguage;
     if (RESOLUTION_RANK[resolution] > RESOLUTION_RANK[existing.resolution]) {
       existing.resolution = resolution;
     }

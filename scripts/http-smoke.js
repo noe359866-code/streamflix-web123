@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 const port = Number(process.env.HTTP_SMOKE_PORT || 18983);
 const env = { ...process.env, PORT: String(port), HOST: '127.0.0.1' };
-for (const key of ['TMDB_API_KEY', 'TMDB_READ_ACCESS_TOKEN', 'TMDB_ACCESS_TOKEN', 'PUBLIC_ORIGIN', 'REQUEST_BUDGET_MS', 'TORZNAB_URL', 'TORZNAB_API_KEY', 'PROWLARR_URL', 'PROWLARR_API_KEY', 'JACKETT_URL', 'JACKETT_API_KEY', 'EUROPEANA_API_KEY']) delete env[key];
+for (const key of ['TMDB_API_KEY', 'TMDB_READ_ACCESS_TOKEN', 'TMDB_ACCESS_TOKEN', 'PUBLIC_ORIGIN', 'REQUEST_BUDGET_MS', 'TORZNAB_URL', 'TORZNAB_API_KEY', 'TPB_API_URL', 'CPASBIEN_BASE_URL', 'TORRENT_INDEXER_URL', 'TORRENT_INDEXER_API_KEY', 'X1337X_BASE_URL', 'TPBRUN_BASE_URL', 'PROWLARR_URL', 'PROWLARR_API_KEY', 'JACKETT_URL', 'JACKETT_API_KEY', 'EUROPEANA_API_KEY']) delete env[key];
 const child = spawn(process.execPath, ['--import', './scripts/http-smoke-upstreams.mjs', 'server.js'], { env, stdio: 'inherit' });
 let exited = null;
 child.once('exit', (code, signal) => { exited = { code, signal }; });
@@ -25,7 +25,7 @@ try {
   assert.ok(ready, `El servidor no arrancó en ${origin}${exited ? ` (salió con código ${exited.code ?? exited.signal}; ¿puerto ocupado?)` : ''}`);
   const config = { qualities: ['1080p'], languages: ['latino'], sort: 'seeders', limit: 10, languageVersion: 2 };
   const token = Buffer.from(JSON.stringify(config)).toString('base64url');
-  const forbidden = /knaben|black hole|torrents-csv|apibay|yts|solidtorrents|eztv|therarbg|1337x|torrentgalaxy|extratorrent|hdrtorrent|hdrtorrents|tamilmv|1tamilmv|torrenttip|bangumimoe|bangumi\.moe|anilibria|aniliberty|anibt|shanaproject|seadex|seadex\.moe|releases\.moe|torrentsdb|zamundalife|zamunda\.life|filemood|sktorrent|btdirectory|btmulu|bigfangroup|freebfg|comando1|bt1lou|1lou\.me|nnmclub|bt4g|btdig|trovesearch|trove|kickass|btsow|torrentkitty|mikan|torrentdownload|limetorrents|yourbittorrent|torrentfunk|torrentela|rutor|nyaa|nekobt|animetosho|subsplease|tokyotosho|anirena|acgrip|acgnx|animegarden|tsukihime|youplex|frozenlayer|torrentby|torrent9|uindex|rutrackerru|torlock|rargb|showrss|showrss\.info|dontorrent|dontorrent\.(?:bargains|meme|gs)|torznab|mejortorrent|divxtotal|elitetorrent|hacktorrent|pelispanda|pasateatorrent|cinecalidad|name="providers"|name="direct"|name="formats"/i;
+  const forbidden = /knaben|black hole|torrents-csv|apibay|yts|solidtorrents|eztv|therarbg|1337x|tpbrun|tpb\.run|torrentgalaxy|extratorrent|hdrtorrent|hdrtorrents|tamilmv|1tamilmv|torrenttip|bangumimoe|bangumi\.moe|anilibria|aniliberty|anibt|shanaproject|seadex|seadex\.moe|releases\.moe|torrentsdb|zamundalife|zamunda\.life|filemood|sktorrent|btdirectory|btmulu|bigfangroup|freebfg|comando1|bt1lou|1lou\.me|nnmclub|bt4g|btdig|trovesearch|trove|kickass|btsow|torrentkitty|mikan|torrentdownload|limetorrents|yourbittorrent|torrentfunk|torrentela|rutor|nyaa|nekobt|animetosho|subsplease|tokyotosho|anirena|acgrip|acgnx|animegarden|tsukihime|youplex|frozenlayer|torrentby|torrent9|uindex|rutrackerru|torlock|rargb|showrss|showrss\.info|dontorrent|dontorrent\.(?:bargains|meme|gs)|torznab|mejortorrent|divxtotal|elitetorrent|hacktorrent|pelispanda|pasateatorrent|cinecalidad|name="providers"|name="direct"|name="formats"/i;
   for (const route of ['/configure', `/${token}/configure`]) {
     const res = await fetch(origin + route);
     assert.equal(res.status, 200); assert.match(res.headers.get('content-type'), /text\/html/);
@@ -134,6 +134,10 @@ try {
   assert.equal(webBody.stats.degraded, true);
   const hit = webBody.torrents.find(t => t.infoHash === '0123456789abcdef0123456789abcdef01234567');
   assert.ok(hit && hit.seeders === 25);
+  const xHit = webBody.torrents.find(t => t.infoHash === '9'.repeat(40));
+  assert.ok(xHit && xHit.seeders === 19, 'el fixture de 1337x debe llegar hasta la respuesta web');
+  const tHit = webBody.torrents.find(t => t.infoHash === '8'.repeat(40));
+  assert.ok(tHit && tHit.seeders === 23, 'el fixture de TPB.run debe llegar hasta la respuesta web');
   const hitTrackers = new URL(hit.magnet).searchParams.getAll('tr');
   assert.ok(hitTrackers.includes('udp://tracker.opentrackr.org:1337/announce'));
   assert.ok(hitTrackers.every(tr => !/127\.0\.0\.1|secret/.test(tr)));

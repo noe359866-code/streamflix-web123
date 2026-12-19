@@ -36,6 +36,8 @@ export const endpoints = {
   tsukihimeTorrents: 'https://api.tsukihime.org/v1/torrents',
   torrentsome: 'https://torrentsome276.com',
   kickass: 'https://kkat.net',
+  x1337x: 'https://1337x.to',
+  tpbrun: 'https://tpb.run',
   btsow: 'https://btsow.yachts',
   mikan: 'https://mikanani.me',
   torrentgalaxy: ['https://torrentgalaxy.online', 'https://torrentgalaxy.info'],

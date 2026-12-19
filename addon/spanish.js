@@ -3,13 +3,14 @@ import { requireArray, collectResults, sourceUnavailable, checkCancellation, req
 import { getRequestSignal, waitForAbort } from './errors.js';
 import { createDecipheriv, createHash } from 'node:crypto';
 import {
-  PUBLIC_TRACKERS, decodeXml, hashOf, htmlHref, htmlText, magnetUri,
-  normalize, parseSize, sanitizeTrackers, text, urlWith
+  PUBLIC_TRACKERS, comparableTitle, decodeXml, hashOf, htmlHref, htmlText, impliesAnotherMovie,
+  magnetUri, normalize, parseSize, sanitizeTrackers, text, urlWith
 } from './common.js';
 import { registerGate } from './provider-gates.js';
 import { withMirrorFailover } from './providers/support.js';
 import { readTorrent, selectVideoFile } from './torrent-file.js';
 import { queryCineCalidad } from './cinecalidad.js';
+import { languagesOf } from './languages.js';
 
 const MEJORTORRENT_BASES = [
   'https://www48.mejortorrent.eu',
@@ -211,13 +212,39 @@ function stripEditionTags(title) {
     .trim();
 }
 
-function candidateMatches(rowTitle, acceptedTitles) {
+function yearsIn(value) {
+  return [...String(value || '').matchAll(/\b(?:19|20)\d{2}\b/g)].map(match => Number(match[0]));
+}
+
+function seriesMatchTitle(title) {
+  return baseSeriesTitle(title)
+    .replace(/\s*[-–]?\s*\(?\bS\d{1,2}[\s._-]*E\d{1,3}\b.*$/i, ' ')
+    .replace(/\s*[-–]?\s*\(?\b\d{1,2}x\d{1,3}\b.*$/i, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function candidateMatches(rowTitle, acceptedTitles, { type = 'movie', year } = {}) {
   const stripped = stripEditionTags(rowTitle);
-  const normStripped = ` ${normalize(stripped)} `;
-  if (!normStripped.trim()) return false;
+  // En series se compara el título base, pero el episodio/temporada se valida
+  // después contra la solicitud. Así «Example 2» no suplanta a «Example».
+  const comparisonRelease = type === 'series' ? seriesMatchTitle(stripped) : stripped;
+  const comparableRelease = comparableTitle(comparisonRelease);
+  const normStripped = ` ${comparableRelease} `;
+  if (!comparableRelease) return false;
+  const requestedYear = Number(year);
   return acceptedTitles.some(title => {
-    const norm = normalize(title);
-    return !!norm && normStripped.includes(` ${norm} `);
+    const norm = comparableTitle(title);
+    if (!norm || !normStripped.includes(` ${norm} `)) return false;
+    if (type === 'movie') {
+      if (/\bS\d{1,2}(?:[\s._-]*E\d{1,3})?(?!\d)|\b\d{1,2}x\d{1,3}(?!\d)|\b(?:temporada|season)\s*\d{1,2}\b|\b\d{1,2}[ªº]?\s+temporada\b/i.test(stripped)) return false;
+      if (Number.isInteger(requestedYear) && requestedYear >= 1900 && requestedYear <= 2100) {
+        const years = yearsIn(stripped);
+        if (years.length && !years.some(value => Math.abs(value - requestedYear) <= 1)) return false;
+      }
+    }
+    if (impliesAnotherMovie(comparisonRelease, norm, comparableRelease)) return false;
+    return true;
   });
 }
 
@@ -246,24 +273,39 @@ function qualityLabel(rowTitle, rowQuality = '') {
   return '';
 }
 
-function spanishLanguageTag(rowTitle, detailHint = '', torrentName = '', { assumeCastellano = true } = {}) {
-  const norm = normalize(`${rowTitle} ${detailHint} ${torrentName}`);
-  const hasDubWord = /\b(?:castellano|latino|latina|latam|dual|trial|espanol|doblado|doblaje)\b/.test(norm);
-  if (/\b(?:vose|v o s e|subtitulado|subtitulada|v o)\b/.test(norm) && !hasDubWord) return '';
-  if (/\btrial\b/.test(norm)) return '[Castellano] [Latino] [English]';
+function spanishLanguageTag(rowTitle, detailHint = '', torrentName = '') {
+  const raw = `${rowTitle} ${detailHint} ${torrentName}`;
+  const norm = normalize(raw);
   const latino = /\b(?:latino|latina|latam)\b/.test(norm);
-  const cast = /\b(?:castellano|es es|espanol|spanish|es png|es)\b/.test(norm);
+  const cast = /\b(?:castellano|es es|espanol|spanish|es png)\b/.test(norm)
+    || /\[\s*(?:es|spa|esp)\s*\]/i.test(raw)
+    || /\b(?:audio|idioma)\s+(?:es|spa|esp)\b/.test(norm)
+    || /\b(?:es|spa|esp)\s+(?:audio|idioma)\b/.test(norm);
   const english = /\b(?:ingles|english|eng|en png)\b/.test(norm);
   const japanese = /\b(?:japones|japanese|jpn|ja)\b/.test(norm);
   const dual = /\bdual\b/.test(norm);
+  const explicitDub = /\b(?:dual|trial|doblado|doblaje)\b/.test(norm);
+  const subtitleOnly = /\b(?:vose|v o s e|subtitulado|subtitulada|v o)\b/.test(norm);
+  if (/\btrial\b/.test(norm)) return '[Castellano] [Latino] [English]';
+  // VOSE y «subtitulado» describem pistas, no doblaje. Una etiqueta de español
+  // junto a ellos puede ser el subtítulo; sólo conserva audio inglés explícito.
+  if (subtitleOnly && !explicitDub) {
+    const detected = languagesOf(`${rowTitle} ${detailHint} ${torrentName}`);
+    return detected.includes('ingles') ? '[English]' : '';
+  }
   if (latino && japanese && !cast) return '[Latino] [Japanese]';
   if (latino && (dual || english) && !cast) return '[Latino] [English]';
   if (cast && (dual || english) && !latino) return '[Castellano] [English]';
   if (dual) return '[Castellano] [English]';
   if (latino && cast) return '[Castellano] [Latino]';
-  if (latino && !cast) return '[Latino]';
-  // DonTorrent mezcla VOSE e inglés: sin marcador en el título no se anuncia castellano.
-  return assumeCastellano ? '[Castellano]' : '';
+  if (latino) return '[Latino]';
+  if (cast) return '[Castellano]';
+  if (english && japanese) return '[English] [Japanese]';
+  if (english) return '[English]';
+  if (japanese) return '[Japanese]';
+  // La web está en español, pero eso no prueba el idioma del audio. Sin una
+  // declaración explícita se deja `unknown` en lugar de inventar `[Castellano]`.
+  return '';
 }
 
 function anchorTags(html) {
@@ -527,7 +569,8 @@ function hackTorrentEntryMatches(entry, requestedType, meta, acceptedTitles) {
   }
   const entryYear = Number(entry.year || String(entry.years || '').match(/\b(19\d{2}|20\d{2})\b/)?.[1]) || undefined;
   if (requestedType === 'movie' && !yearAcceptable(meta?.year, entryYear)) return false;
-  return candidateMatches(entry.title, acceptedTitles) || candidateMatches(entry.original_title, acceptedTitles);
+  return candidateMatches(entry.title, acceptedTitles, { type: requestedType, year: meta?.year })
+    || candidateMatches(entry.original_title, acceptedTitles, { type: requestedType, year: meta?.year });
 }
 
 async function queryWpReactSite({
@@ -767,7 +810,7 @@ async function queryEliteTorrent({ fetcher, live, configured, cooldowns, type, s
       requireSearchPage(html, rows.length > 0);
       for (const row of rows) {
         if (row.category !== type || seenUrls.has(row.url)) continue;
-        if (!candidateMatches(row.cleanTitle || row.title, acceptedTitles)) continue;
+        if (!candidateMatches(row.cleanTitle || row.title, acceptedTitles, { type, year: meta?.year })) continue;
         if (type === 'series') {
           if (row.pairs.length > 0) {
             if (row.isRange) continue; // Sin fileIdx en magnet, evitar rangos multi-episodio salvo .torrent.
@@ -788,7 +831,7 @@ async function queryEliteTorrent({ fetcher, live, configured, cooldowns, type, s
       const html = await text(fetcher, row.url, 'text/html, */*;q=0.8', 5000, { 'User-Agent': BROWSER_UA, Referer: `${base}/` });
       if (isAntiBot(html)) throw new SyntaxError('Desafío de acceso');
       const detail = parseEliteTorrentDetail(html, base);
-      if (type === 'movie' && !yearAcceptable(meta.year, detail.year)) return null;
+      if (type === 'movie' && !yearAcceptable(meta.year, detail.year, ...yearsIn(row.title))) return null;
       const langHint = row.languageHint === 'VOSE' ? 'VOSE' : (row.languageHint || detail.languageHint);
       const enriched = detail.magnet ? enrichMagnet(detail.magnet, row.cleanTitle || meta.name) : null;
       if (enriched && (type === 'movie' || row.pairs.length === 1)) {
@@ -929,7 +972,7 @@ async function queryPasateaTorrent({ fetcher, live, configured, cooldowns, type,
         const cleanTitle = type === 'series' ? baseSeriesTitle(title) : stripEditionTags(title);
         const contentDetail = parsePasateaTorrentDetail(post?.content?.rendered || '', base);
         const origMatches = contentDetail.originalTitle && acceptedTitles.some(t => normalize(t) === normalize(contentDetail.originalTitle));
-        if (!candidateMatches(cleanTitle, acceptedTitles) && !origMatches) continue;
+        if (!candidateMatches(cleanTitle, acceptedTitles, { type, year: meta?.year }) && !origMatches) continue;
         if (type === 'series') {
           const rowSeason = seasonOfRow(title);
           if (rowSeason !== null && rowSeason !== season) continue;
@@ -967,8 +1010,7 @@ async function queryPasateaTorrent({ fetcher, live, configured, cooldowns, type,
         download
       }));
     }));
-    const jobs = details.flat().slice(0, MAX_TORRENTS_PER_SITE);
-    const torrents = await collectResults(jobs.map(async ({ row, detail, download }) => {
+    const torrents = await collectTorrentResults(details.flat(), async ({ row, detail, download }) => {
       const torrent = await loadTorrent(fetcher, download.torrentUrl, live);
       if (!torrent) return null;
       const selection = selectVideoFile(torrent, { type, season, episode });
@@ -986,7 +1028,7 @@ async function queryPasateaTorrent({ fetcher, live, configured, cooldowns, type,
         meta,
         acceptedTitles
       });
-    }));
+    });
     const seenHashes = new Set();
     return torrents.filter(item => {
       if (!item) return false;
@@ -1011,6 +1053,29 @@ async function loadTorrent(fetcher, url, live) {
   return live ? torrentCache(url, 6 * 3_600_000, 10 * 60_000, task) : task();
 }
 
+/**
+ * Intenta las Torrent en tandas acotadas. Una descarga rota o un archivo sin el
+ * episodio no consume el cupo de las alternativas válidas que vienen después.
+ * Se detiene en la primera tanda con resultados; si todas fallan se conserva el
+ * primer error para que el failover del sitio y los diagnósticos no lo oculten.
+ */
+async function collectTorrentResults(jobs, loadJob) {
+  let firstError = null;
+  const attempts = jobs.slice(0, MAX_TORRENTS_PER_SITE * 2);
+  for (let offset = 0; offset < attempts.length; offset += MAX_TORRENTS_PER_SITE) {
+    const batch = attempts.slice(offset, offset + MAX_TORRENTS_PER_SITE);
+    try {
+      const loaded = await collectResults(batch.map(loadJob));
+      const valid = loaded.filter(Boolean);
+      if (valid.length) return valid;
+    } catch (error) {
+      firstError ||= error;
+    }
+  }
+  if (firstError) throw firstError;
+  return [];
+}
+
 function yearAcceptable(metaYear, ...candidates) {
   if (!metaYear) return true;
   const years = candidates.filter(y => Number.isInteger(y) && y >= 1900 && y <= 2100);
@@ -1033,15 +1098,16 @@ function downloadMatchesEpisode(download, season, episode) {
 
 function buildItem({ providerName, providerKey, row, detail, torrent, selection, type, season, episode, meta, acceptedTitles }) {
   const tYear = type === 'movie' ? torrentYear(torrent) : undefined;
-  if (type === 'movie' && !yearAcceptable(meta.year, detail.year, tYear)) return null;
+  const rowYears = type === 'movie' ? yearsIn(row.title) : [];
+  if (type === 'movie' && !yearAcceptable(meta.year, detail.year, tYear, ...rowYears)) return null;
   const cleanRow = type === 'series' ? baseSeriesTitle(row.title) : stripEditionTags(row.title);
   const originalOnPage = detail.originalTitle && acceptedTitles.some(t => normalize(t) === normalize(detail.originalTitle));
-  const titleOk = candidateMatches(cleanRow, acceptedTitles) || candidateMatches(torrent.name, acceptedTitles) || originalOnPage;
+  const titleOk = candidateMatches(cleanRow, acceptedTitles, { type, year: meta?.year })
+    || candidateMatches(torrent.name, acceptedTitles, { type, year: meta?.year }) || originalOnPage;
   if (!titleOk) return null;
   const inferredHd = row.subcat === 'peliculas-hd' || row.subcat === 'peliculas-3-d' ? '1080p' : '';
   const q = qualityLabel(`${row.title} ${detail.quality || ''}`, row.quality || '') || inferredHd;
-  const lang = spanishLanguageTag(`${row.title} ${detail.languageHint || ''}`, '', `${torrent.name} ${selection.fileName}`,
-    { assumeCastellano: true });
+  const lang = spanishLanguageTag(`${row.title} ${detail.languageHint || ''}`, '', `${torrent.name} ${selection.fileName}`);
   const epPart = type === 'series' ? `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}` : String(detail.year || tYear || meta.year || '').trim();
   const name = [cleanRow, epPart, q, lang].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
   return {
@@ -1080,7 +1146,7 @@ async function querySite({ fetcher, live, configured, fallbacks, cooldowns, prov
       requireSearchPage(html, rows.length > 0, /<table\b|w-11\/12|sin resultados|no se (?:han )?encontra|no results|Has buscado por|Se han encontrado/i);
       for (const row of rows) {
         if (row.category !== type || seenUrls.has(row.url)) continue;
-        if (!candidateMatches(type === 'series' ? baseSeriesTitle(row.title) : row.title, acceptedTitles)) continue;
+        if (!candidateMatches(type === 'series' ? baseSeriesTitle(row.title) : row.title, acceptedTitles, { type, year: meta?.year })) continue;
         if (type === 'series') {
           const rowSeason = seasonOfRow(row.title);
           if (rowSeason !== null && rowSeason !== season) continue;
@@ -1102,14 +1168,13 @@ async function querySite({ fetcher, live, configured, fallbacks, cooldowns, prov
         : detail.downloads;
       return wanted.slice(0, 2).map(download => ({ row, detail, download }));
     }));
-    const jobs = details.flat().slice(0, MAX_TORRENTS_PER_SITE);
-    const torrents = await collectResults(jobs.map(async ({ row, detail, download }) => {
+    const torrents = await collectTorrentResults(details.flat(), async ({ row, detail, download }) => {
       const torrent = await loadTorrent(fetcher, download.torrentUrl, live);
       if (!torrent) return null;
       const selection = selectVideoFile(torrent, { type, season, episode });
       if (!selection) return null;
       return buildItem({ providerName, providerKey, row, detail, torrent, selection, type, season, episode, meta, acceptedTitles });
-    }));
+    });
     const seenHashes = new Set();
     return torrents.filter(item => {
       if (!item) return false;

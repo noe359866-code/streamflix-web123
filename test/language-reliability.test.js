@@ -14,7 +14,19 @@ test('separación de subtítulos, variantes y listas sin inventar doblajes', () 
     ['Example [Spanish subtitles] [Audio: JA]', ['japones']],
     ['Example [ES-419] [ES-ES] [PT-BR]', ['latino', 'castellano', 'portugues-br']],
     ['Example Dual Audio 1080p', ['unknown']],
-    ['Example subbed in Spanish, English audio', ['ingles']]
+    ['Example subbed in Spanish, English audio', ['ingles']],
+    ['Example VOSE Latino 1080p', ['unknown']],
+    ['Example VOSE Latino English', ['unknown']],
+    ['Example VOSE Latino [English]', ['unknown']],
+    ['Example VOSE Latino [English audio]', ['ingles']],
+    ['Example VOSE Latino [English] audio', ['ingles']],
+    ['Example VOSE Latino [French]', ['unknown']],
+    ['Example [VOSE] [Latino]', ['unknown']],
+    ['Example [VOSE] [Latino] [English]', ['unknown']],
+    ['Example [V.O.S.E.] [Latino]', ['unknown']],
+    ['Example audio latino VOSE', ['latino']],
+    ['Example latino VOSE audio', ['latino']],
+    ['Example VOSE latino English audio', ['ingles']]
   ];
   for (const [name, expected] of cases) assert.deepEqual(languagesOf(name, 'Example'), expected, name);
   assert.deepEqual(languagesOf('[The Spanish Prisoner] 1080p', 'The Spanish Prisoner'), ['unknown']);

@@ -33,10 +33,13 @@ function encodeWin1251(text) {
   return Uint8Array.from(bytes);
 }
 
-test('configuración: 70 fuentes directas más la excepción HLS explícita de FanPelis', () => {
-  assert.equal(defaults.providers.length, 70);
+test('configuración: 72 fuentes directas más la excepción HLS explícita de FanPelis', () => {
+  assert.equal(defaults.providers.length, 72);
   const torrents = defaults.providers.filter(id => !['archive', 'loc', 'nasa', 'europeana'].includes(id));
-  assert.equal(torrents.length, 66);
+  assert.equal(torrents.length, 68);
+  assert.ok(defaults.providers.includes('1337x'));
+  assert.ok(defaults.providers.includes('tpbrun'));
+  assert.equal(defaults.providers.includes('tpb'), false, 'TPB requiere una URL compatible configurada');
   assert.deepEqual(DEFAULT_HLS_PROVIDERS, ['fanpelis']);
   assert.equal(FANPELIS_MANIFEST_URL, 'https://7e2a912be9c9-fanpelis-stremio.baby-beamup.club/manifest.json');
   for (const retired of LEGACY_PROVIDERS) {

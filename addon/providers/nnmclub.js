@@ -1,6 +1,6 @@
 import { checkCancellation, collectResults, requireSearchPage } from '../provider-support.js';
 import {
-  ADULT_RELEASE_TITLE, decodeXml, htmlHref, htmlText, matches, normalize, parseSize, safeSeeders
+  ADULT_RELEASE_TITLE, decodeXml, htmlHref, htmlText, normalize, parseSize, safeSeeders
 } from '../common.js';
 import { bracketLanguageTags, mergeLanguageTags } from '../language-codes.js';
 import { readTorrent, selectVideoFile } from '../torrent-file.js';
