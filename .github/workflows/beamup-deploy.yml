@@ -167,7 +167,11 @@ jobs:
             tail -n 80 /tmp/beamup-push-3.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          if grep -q "not a valid Stremio addon" /tmp/beamup-push-3.log; then
+          if grep -Eq "ENOSPC|no space left on device" /tmp/beamup-push-3.log; then
+            echo "::error::El servidor de Beamup se quedó sin disco (ENOSPC) al sincronizar la imagen: no depende de este repositorio (véase Stremio/stremio-beamup#132). La versión anterior sigue en línea; reintenta más tarde o avisa al administrador de a.baby-beamup.club."
+          elif grep -Eq "beamup-sync-swarm|docker push|registry" /tmp/beamup-push-3.log && grep -q "pre-receive hook declined" /tmp/beamup-push-3.log; then
+            echo "::error::La imagen se construyó y el addon pasó el linter, pero el paso final de Beamup (registry / sincronización del swarm) falló: es infraestructura de Beamup, no este repositorio. Reintenta más tarde."
+          elif grep -q "not a valid Stremio addon" /tmp/beamup-push-3.log; then
             echo "::error::El linter de Beamup rechazó el addon: su contenedor no devolvió /manifest.json con HTTP 200 y JSON válido en 5 intentos de 10 s. Mira las líneas 'remote:' anteriores (arranque del proceso web) y prueba WARM_NUVIO_ON_BOOT=0 en beamup secrets."
           elif grep -q "Permission denied (publickey)" /tmp/beamup-push-3.log; then
             echo "::error::Beamup no aceptó la clave SSH efímera aunque sync-github-keys respondió OK. Relanza el workflow; si persiste, revisa BEAMUP_GITHUB_USER."
