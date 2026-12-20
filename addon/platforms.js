@@ -169,6 +169,9 @@ async function mapCatalogItem(item, type, tmdbType, fetcher, env) {
     : `https://images.metahub.space/background/medium/${external.imdb_id}/img`;
   return {
     id: external.imdb_id,
+    // Conserva el identificador numérico para backdrops TMDb sin cambiar el
+    // ID IMDb que Stremio utiliza para abrir la ficha y localizar streams.
+    tmdbId,
     type,
     name: String(title).slice(0, 300),
     poster,

@@ -1,16 +1,20 @@
 // Motor de puntuaciones multiplataforma estilo WuPlay para Magnetar.
 // Combina, según disponibilidad y preferencias del usuario:
-//   1. MDBList (clave gratuita opcional del usuario: IMDb, RT, Popcornmeter, Metacritic, Letterboxd, Trakt, TMDb, Ebert, MAL, MDBList)
-//   2. Índice estático sin clave (RATINGS_INDEX_URL: generado por scripts/build-ratings-index.js + GitHub Actions, con notas por episodio)
-//   3. Cinemeta (IMDb sin clave) y TMDb (nota del título, episodio y mapa de temporada cuando hay credenciales TMDb)
-//   4. Búsqueda pública sin clave opcional (Wikidata CC0 + páginas públicas de RT, Metacritic, Letterboxd y FilmAffinity, con caché agresiva)
+//   0. Modo local sin APIs (ratings.offline): JSON incrustado o RATINGS_LOCAL_FILE; no realiza peticiones externas
+//   1. Fuentes primarias: MDBList opcional, índice estático, Cinemeta y TMDb con credenciales
+//   2. Agregador público opcional (ratings.publicAggregator): Rating Aggregator de ElfHosted,
+//      sin clave del usuario; el servicio alojado utiliza sus propias claves compartidas
+//   3. Búsqueda pública opcional (Wikidata CC0 + páginas públicas de RT, Metacritic,
+//      Letterboxd y FilmAffinity). La resolución automática la ejecuta en paralelo como respaldo
 
+import { readFile, stat } from 'node:fs/promises';
+import path from 'node:path';
 import { isLiveFetcher, runtimeFetch } from './compat.js';
 import { isPublicHttpUrl } from './destinations.js';
 import { fetchUpstream } from './request.js';
 import { budgetMs } from './errors.js';
 import { hasTmdbCredentials, requestTmdb } from './platforms.js';
-import { betterPosterUrlForMeta, effectiveTmdbEnv, isValidMdblistKey, isValidRpdbKey } from './catalog-options.js';
+import { applyPosterProvider, effectiveTmdbEnv, isValidMdblistKey } from './catalog-options.js';
 
 export const RATING_SOURCE_IDS = Object.freeze([
   'imdb', 'tomatoes', 'popcorn', 'metacritic', 'metacriticuser',
@@ -18,6 +22,13 @@ export const RATING_SOURCE_IDS = Object.freeze([
 ]);
 
 export const DEFAULT_RATING_SOURCES = RATING_SOURCE_IDS;
+
+// Los datos incrustados viajan en el token de configuración; se mantienen pequeños
+// para no generar URLs gigantes. El operador puede usar un archivo local mayor.
+export const MAX_EMBEDDED_LOCAL_RATINGS = 24;
+export const MAX_EMBEDDED_LOCAL_RATINGS_BYTES = 4000;
+const MAX_LOCAL_FILE_RATINGS = 10_000;
+const MAX_LOCAL_FILE_BYTES = 8 * 1024 * 1024;
 
 export const RATING_SOURCE_META = Object.freeze({
   imdb: Object.freeze({ label: 'IMDb', short: 'IMDb', scale: 10 }),
@@ -36,6 +47,7 @@ export const RATING_SOURCE_META = Object.freeze({
 
 const CINEMETA_ORIGIN = 'https://v3-cinemeta.strem.io';
 const MDBLIST_ORIGIN = 'https://api.mdblist.com';
+export const PUBLIC_AGGREGATOR_ORIGIN = 'https://rating-aggregator.elfhosted.com';
 const WIKIDATA_ENDPOINT = 'https://query.wikidata.org/sparql';
 const RT_ORIGIN = 'https://www.rottentomatoes.com';
 const MC_ORIGIN = 'https://www.metacritic.com';
@@ -44,14 +56,21 @@ const FA_ORIGIN = 'https://www.filmaffinity.com';
 const PUBLIC_UA = 'Mozilla/5.0 (compatible; MagnetarRatings/1.0; +https://github.com/noe359866-code/streamflix-web123)';
 
 const MDBLIST_CACHE_TTL_MS = 6 * 60 * 60_000;
+const PUBLIC_AGGREGATOR_CACHE_TTL_MS = 6 * 60 * 60_000;
 const PUBLIC_CACHE_TTL_MS = 24 * 60 * 60_000;
 const STATIC_CACHE_TTL_MS = 60 * 60_000;
 const EPISODE_CACHE_TTL_MS = 6 * 60 * 60_000;
 const MAX_CACHE_ENTRIES = 512;
 const MAX_SEASON_MAP_EPISODES = 24;
+const PUBLIC_AGGREGATOR_TIMEOUT_MS = 2200;
+const AUTOMATIC_PUBLIC_STAGE_TIMEOUT_MS = 1500;
+const PUBLIC_LOOKUP_SOURCES = Object.freeze(['tomatoes', 'popcorn', 'metacritic', 'letterboxd', 'filmaffinity']);
+const MAX_PUBLIC_AGGREGATOR_BYTES = 64 * 1024;
+const MAX_PUBLIC_AGGREGATOR_DESCRIPTION = 8192;
 
 const ratingsCache = new Map();
 const inflightRequests = new Map();
+let localFileCache = null;
 
 const ALLOWED_LINK_HOSTS = new Set([
   'www.imdb.com', 'imdb.com',
@@ -85,6 +104,7 @@ const MDBLIST_SOURCE_ALIASES = {
 export function clearRatingsCache() {
   ratingsCache.clear();
   inflightRequests.clear();
+  localFileCache = null;
 }
 
 function pruneCache(now = Date.now()) {
@@ -124,11 +144,11 @@ async function cachedLookup(cacheKey, ttlMs, live, producer) {
 
 export function normalizeRatingsConfig(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const allowedKeys = new Set(['enabled', 'includeMeta', 'episodes', 'publicLookup', 'sources']);
+  const allowedKeys = new Set(['enabled', 'includeMeta', 'episodes', 'publicLookup', 'publicAggregator', 'offline', 'sources', 'local']);
   for (const key of Object.keys(raw)) {
     if (!allowedKeys.has(key)) return null;
   }
-  for (const boolKey of ['enabled', 'includeMeta', 'episodes', 'publicLookup']) {
+  for (const boolKey of ['enabled', 'includeMeta', 'episodes', 'publicLookup', 'publicAggregator', 'offline']) {
     if (raw[boolKey] !== undefined && typeof raw[boolKey] !== 'boolean') return null;
   }
   let sources = [...DEFAULT_RATING_SOURCES];
@@ -142,11 +162,18 @@ export function normalizeRatingsConfig(raw) {
       sources.push(id);
     }
   }
+  const local = raw.local === undefined
+    ? []
+    : normalizeLocalRatings(raw.local, MAX_EMBEDDED_LOCAL_RATINGS, MAX_EMBEDDED_LOCAL_RATINGS_BYTES);
+  if (local === null) return null;
   return {
     enabled: raw.enabled === true,
     includeMeta: raw.includeMeta === true,
     episodes: raw.episodes === true,
     publicLookup: raw.publicLookup === true,
+    ...(raw.publicAggregator !== undefined ? { publicAggregator: raw.publicAggregator } : {}),
+    ...(raw.offline !== undefined ? { offline: raw.offline } : {}),
+    ...(local.length ? { local } : {}),
     sources
   };
 }
@@ -183,7 +210,7 @@ function safeHttpsUrl(candidate) {
   if (typeof candidate !== 'string' || !candidate) return null;
   try {
     const parsed = new URL(candidate);
-    if (parsed.protocol !== 'https:') return null;
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return null;
     if (!ALLOWED_LINK_HOSTS.has(parsed.hostname.toLowerCase())) return null;
     return parsed.href;
   } catch {
@@ -201,6 +228,146 @@ function finitePositive(raw, max) {
   const num = Number(raw);
   if (!Number.isFinite(num) || num <= 0 || num > max) return null;
   return num;
+}
+
+const LOCAL_ENTRY_KEYS = new Set([
+  'id', 'type', 'name', 'description', 'certification', 'urls', 'seasons',
+  ...RATING_SOURCE_IDS
+]);
+const LOCAL_EPISODE_KEYS = new Set(['e', 'episode', 'r', 'rating', 'value', 'v', 'votes', 'source']);
+
+function localScoreNumber(raw, max) {
+  if (!['number', 'string'].includes(typeof raw)) return null;
+  if (typeof raw === 'string' && !raw.trim()) return null;
+  const value = Number(raw);
+  return Number.isFinite(value) && value > 0 && value <= max ? value : null;
+}
+
+function roundedLocalScore(source, value) {
+  const meta = RATING_SOURCE_META[source];
+  if (meta?.percent || source === 'metacritic') return Math.round(value);
+  return Number(value.toFixed(source === 'letterboxd' ? 2 : 1));
+}
+
+function normalizeLocalSeasons(raw) {
+  if (raw === undefined) return undefined;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const seasonEntries = Object.entries(raw);
+  if (seasonEntries.length > 100) return null;
+  const seasons = {};
+  const seenEpisodes = new Set();
+  let totalEpisodes = 0;
+  for (const [seasonKey, rows] of seasonEntries) {
+    if (!/^\d{1,4}$/.test(seasonKey) || !Array.isArray(rows) || rows.length > 1000) return null;
+    const season = Number(seasonKey);
+    const normalizedRows = [];
+    for (const row of rows) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
+      for (const key of Object.keys(row)) if (!LOCAL_EPISODE_KEYS.has(key)) return null;
+      const episode = localScoreNumber(row.e ?? row.episode, 99_999);
+      const value = localScoreNumber(row.r ?? row.rating ?? row.value, 10);
+      if (episode == null || !Number.isInteger(episode) || value == null) return null;
+      const episodeKey = `${season}:${episode}`;
+      if (seenEpisodes.has(episodeKey)) return null;
+      seenEpisodes.add(episodeKey);
+      totalEpisodes++;
+      if (totalEpisodes > 5000) return null;
+      const source = row.source === undefined ? 'imdb' : row.source;
+      if (!['imdb', 'tmdb'].includes(source)) return null;
+      const rawVotes = row.v ?? row.votes;
+      let votes = null;
+      if (rawVotes != null) {
+        if (!['number', 'string'].includes(typeof rawVotes) || (typeof rawVotes === 'string' && !rawVotes.trim())) return null;
+        votes = Number(rawVotes);
+        if (!Number.isInteger(votes) || votes < 0 || votes > 1_000_000_000_000) return null;
+      }
+      normalizedRows.push({
+        e: episode,
+        r: Number(value.toFixed(1)),
+        ...(votes != null ? { v: votes } : {}),
+        ...(source === 'tmdb' ? { source } : {})
+      });
+    }
+    normalizedRows.sort((a, b) => a.e - b.e);
+    seasons[String(season)] = normalizedRows;
+  }
+  return seasons;
+}
+
+/**
+ * Valida y compacta las entradas locales. El mismo formato sirve para el array
+ * `ratings.local` del token y para `RATINGS_LOCAL_FILE` (array o `{titles: []}`).
+ */
+export function normalizeLocalRatings(
+  raw,
+  maxEntries = MAX_EMBEDDED_LOCAL_RATINGS,
+  maxBytes = MAX_EMBEDDED_LOCAL_RATINGS_BYTES
+) {
+  if (!Array.isArray(raw) || raw.length > maxEntries) return null;
+  const output = [];
+  const seenTitles = new Set();
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+    for (const key of Object.keys(entry)) if (!LOCAL_ENTRY_KEYS.has(key)) return null;
+    if (typeof entry.id !== 'string') return null;
+    const rawId = entry.id.trim();
+    let id = null;
+    if (/^tt\d{5,12}$/i.test(rawId)) id = rawId.toLowerCase();
+    else {
+      const tmdb = rawId.match(/^tmdb:([1-9]\d{0,11})$/i);
+      if (tmdb) id = `tmdb:${Number(tmdb[1])}`;
+    }
+    if (!id) return null;
+    if (entry.type !== undefined && !['movie', 'series'].includes(entry.type)) return null;
+    // Los IDs TMDb de películas y series pueden coincidir; exigen tipo explícito.
+    if (id.startsWith('tmdb:') && !entry.type) return null;
+    const titleKey = id.startsWith('tmdb:') ? `${entry.type}:${id}` : id;
+    if (seenTitles.has(titleKey)) return null;
+    seenTitles.add(titleKey);
+
+    const normalized = { id, ...(entry.type ? { type: entry.type } : {}) };
+    if (entry.name !== undefined) {
+      if (typeof entry.name !== 'string' || !entry.name.trim() || entry.name.trim().length > 200) return null;
+      normalized.name = entry.name.trim();
+    }
+    if (entry.description !== undefined) {
+      if (typeof entry.description !== 'string' || entry.description.trim().length > 2000) return null;
+      if (entry.description.trim()) normalized.description = entry.description.trim();
+    }
+    if (entry.certification !== undefined) {
+      if (typeof entry.certification !== 'string' || !entry.certification.trim() || entry.certification.trim().length > 16) return null;
+      normalized.certification = entry.certification.trim();
+    }
+
+    let hasScores = false;
+    for (const source of RATING_SOURCE_IDS) {
+      if (entry[source] === undefined) continue;
+      const value = localScoreNumber(entry[source], RATING_SOURCE_META[source].scale);
+      if (value == null) return null;
+      normalized[source] = roundedLocalScore(source, value);
+      hasScores = true;
+    }
+
+    if (entry.urls !== undefined) {
+      if (!entry.urls || typeof entry.urls !== 'object' || Array.isArray(entry.urls)) return null;
+      const urls = {};
+      for (const [source, candidate] of Object.entries(entry.urls)) {
+        if (!RATING_SOURCE_IDS.includes(source)) return null;
+        const url = safeHttpsUrl(candidate);
+        if (!url) return null;
+        urls[source] = url;
+      }
+      if (Object.keys(urls).length) normalized.urls = urls;
+    }
+
+    const seasons = normalizeLocalSeasons(entry.seasons);
+    if (seasons === null) return null;
+    if (seasons !== undefined) normalized.seasons = seasons;
+    const hasEpisodes = seasons && Object.values(seasons).some(rows => rows.length > 0);
+    if (!hasScores && !hasEpisodes && !normalized.name && !normalized.certification) return null;
+    output.push(normalized);
+  }
+  return Buffer.byteLength(JSON.stringify(output), 'utf8') <= maxBytes ? output : null;
 }
 
 export function parseMdblistPayload(data, type, imdbId) {
@@ -402,6 +569,75 @@ export function parseStaticIndexPayload(data, imdbId) {
   return Object.keys(scores).length ? { scores } : null;
 }
 
+// Rating Aggregator expone una tarjeta Stremio, no un JSON de notas estructurado.
+// Se reconocen sólo líneas con una etiqueta y una escala conocidas; el resto se ignora.
+function publicAggregatorLinePattern(labels) {
+  return new RegExp(
+    `(?:^|\\s)(?:${labels.join('|')})(?:\\s*\\([^)]*\\))?(?:\\s*[:=-]\\s*|\\s+)` +
+    '(\\d+(?:[.,]\\d+)?)(?:\\s*\\/\\s*(100|10|5|4)|\\s*(%))?\\s*$',
+    'i'
+  );
+}
+
+const PUBLIC_AGGREGATOR_PATTERNS = Object.freeze([
+  ['metacriticuser', publicAggregatorLinePattern(['MC Users?', 'Metacritic User'])],
+  ['popcorn', publicAggregatorLinePattern(['RT Users?', 'Popcornmeter', 'Popcorn'])],
+  ['tomatoes', publicAggregatorLinePattern(['RT', 'Rotten Tomatoes'])],
+  ['metacritic', publicAggregatorLinePattern(['MC', 'Metacritic'])],
+  ['imdb', publicAggregatorLinePattern(['IMDb'])],
+  ['tmdb', publicAggregatorLinePattern(['TMDb'])],
+  ['letterboxd', publicAggregatorLinePattern(['LB', 'Letterboxd'])],
+  ['trakt', publicAggregatorLinePattern(['Trakt'])],
+  ['filmaffinity', publicAggregatorLinePattern(['FA', 'FilmAffinity'])],
+  ['rogerebert', publicAggregatorLinePattern(['Ebert', 'Roger Ebert'])],
+  ['mal', publicAggregatorLinePattern(['MAL', 'MyAnimeList'])],
+  ['mdblist', publicAggregatorLinePattern(['MDB', 'MDBList'])]
+]);
+
+export function parsePublicAggregatorPayload(data, imdbId) {
+  if (!data || typeof data !== 'object' || !Array.isArray(data.streams) || data.streams.length > 16) return null;
+  if (typeof imdbId !== 'string' || !/^tt\d{5,12}$/i.test(imdbId)) return null;
+  const normalizedImdbId = imdbId.toLowerCase();
+  const scores = {};
+  for (const stream of data.streams.slice(0, 8)) {
+    if (!stream || typeof stream !== 'object') continue;
+    const description = typeof stream.description === 'string' && stream.description.trim()
+      ? stream.description
+      : typeof stream.title === 'string' ? stream.title : '';
+    if (!description || description.length > MAX_PUBLIC_AGGREGATOR_DESCRIPTION) continue;
+    const rows = description.split(/\n|\s\|\s/).slice(0, 64);
+    for (const row of rows) {
+      const line = row.trim();
+      if (!line) continue;
+      for (const [source, pattern] of PUBLIC_AGGREGATOR_PATTERNS) {
+        const match = line.match(pattern);
+        if (!match || scores[source]) continue;
+        const meta = RATING_SOURCE_META[source];
+        let value = Number(match[1].replace(',', '.'));
+        const denominator = match[3] ? 100 : match[2] ? Number(match[2]) : null;
+        if (denominator && denominator !== meta.scale) value = value / denominator * meta.scale;
+        // Algunas tarjetas publican TMDb en 0–100 y otras en 0–10 sin sufijo.
+        if (!denominator && source === 'tmdb' && value > 10 && value <= 100) value /= 10;
+        if (!Number.isFinite(value) || value <= 0 || value > meta.scale) break;
+        const rounded = meta.percent || source === 'metacritic'
+          ? Math.round(value)
+          : Number(value.toFixed(source === 'letterboxd' ? 2 : 1));
+        if (rounded <= 0 || rounded > meta.scale) break;
+        scores[source] = {
+          source,
+          value: rounded,
+          scale: meta.scale,
+          votes: null,
+          // La tarjeta pública no incluye URLs por fuente; no se finge una URL profunda.
+          url: `https://www.imdb.com/title/${normalizedImdbId}/`
+        };
+        break;
+      }
+    }
+  }
+  return Object.keys(scores).length ? { scores } : null;
+}
+
 async function fetchJsonSafe(url, fetcher, timeoutMs = 2500, headers = {}) {
   const response = await fetchUpstream(fetcher, url, {
     headers: { Accept: 'application/json', 'User-Agent': PUBLIC_UA, ...headers },
@@ -434,6 +670,23 @@ async function fetchMdblistRatings(type, imdbId, apiKey, fetcher, live) {
     const url = `${MDBLIST_ORIGIN}/imdb/${kind}/${encodeURIComponent(imdbId)}?apikey=${encodeURIComponent(apiKey.trim())}`;
     const data = await fetchJsonSafe(url, fetcher, 2800);
     return parseMdblistPayload(data, type, imdbId);
+  });
+}
+
+async function fetchPublicAggregatorRatings(type, imdbId, fetcher, live) {
+  if (!['movie', 'series'].includes(type) || !/^tt\d{5,12}$/i.test(imdbId || '')) return null;
+  const normalizedImdbId = imdbId.toLowerCase();
+  return cachedLookup(`public-aggregator:${type}:${normalizedImdbId}`, PUBLIC_AGGREGATOR_CACHE_TTL_MS, live, async () => {
+    const url = `${PUBLIC_AGGREGATOR_ORIGIN}/stream/${type}/${encodeURIComponent(normalizedImdbId)}.json`;
+    const response = await fetchUpstream(fetcher, url, {
+      headers: { Accept: 'application/json', 'User-Agent': PUBLIC_UA },
+      signal: AbortSignal.timeout(Math.max(1, budgetMs(PUBLIC_AGGREGATOR_TIMEOUT_MS))),
+      maxBytes: MAX_PUBLIC_AGGREGATOR_BYTES
+    });
+    if (!response.ok || response.status === 202) return null;
+    let data;
+    try { data = await response.json(); } catch { return null; }
+    return parsePublicAggregatorPayload(data, normalizedImdbId);
   });
 }
 
@@ -470,25 +723,29 @@ async function fetchStaticIndex(indexBaseUrl, type, imdbId, season, episode, fet
   };
 }
 
-async function fetchPublicKeylessRatings(type, imdbId, selectedSources, fetcher, live) {
+async function fetchPublicKeylessRatings(type, imdbId, selectedSources, fetcher, live, stageTimeoutMs = 2200) {
   if (!imdbId) return null;
-  return cachedLookup(`public:${type}:${imdbId}`, PUBLIC_CACHE_TTL_MS, live, async () => {
-    const wantRt = selectedSources.includes('tomatoes') || selectedSources.includes('popcorn');
-    const wantMc = selectedSources.includes('metacritic');
-    const wantLb = selectedSources.includes('letterboxd');
-    const wantFa = selectedSources.includes('filmaffinity');
+  const lookupSources = [...new Set(selectedSources)].filter(source => PUBLIC_LOOKUP_SOURCES.includes(source));
+  // IMDb/TMDb/Trakt/etc. no se resuelven con Wikidata + estas páginas: no hacer una consulta inútil.
+  if (!lookupSources.length) return null;
+  const cacheSources = lookupSources.sort().join(',');
+  return cachedLookup(`public:${type}:${imdbId}:${cacheSources}`, PUBLIC_CACHE_TTL_MS, live, async () => {
+    const wantRt = lookupSources.includes('tomatoes') || lookupSources.includes('popcorn');
+    const wantMc = lookupSources.includes('metacritic');
+    const wantLb = lookupSources.includes('letterboxd');
+    const wantFa = lookupSources.includes('filmaffinity');
     if (!wantRt && !wantMc && !wantLb && !wantFa) return null;
 
     const sparql = `SELECT ?rt ?mc ?lb ?fa WHERE { ?item wdt:P345 "${imdbId}". OPTIONAL { ?item wdt:P1258 ?rt. } OPTIONAL { ?item wdt:P1712 ?mc. } OPTIONAL { ?item wdt:P6127 ?lb. } OPTIONAL { ?item wdt:P480 ?fa. } } LIMIT 1`;
     const wdUrl = `${WIKIDATA_ENDPOINT}?format=json&query=${encodeURIComponent(sparql)}`;
-    const wdData = await fetchJsonSafe(wdUrl, fetcher, 2200, { Accept: 'application/sparql-results+json' });
+    const wdData = await fetchJsonSafe(wdUrl, fetcher, stageTimeoutMs, { Accept: 'application/sparql-results+json' });
     const ids = parseWikidataIds(wdData);
     const scores = {};
     const tasks = [];
 
     if (wantRt && ids.rt) {
       const rtUrl = `${RT_ORIGIN}/${ids.rt.replace(/^\/+/, '')}`;
-      tasks.push(fetchTextSafe(rtUrl, fetcher, 2200).then(html => {
+      tasks.push(fetchTextSafe(rtUrl, fetcher, stageTimeoutMs).then(html => {
         const parsed = parseRottenTomatoesScoresHtml(html);
         if (!parsed) return;
         const safeUrl = safeHttpsUrl(rtUrl);
@@ -499,21 +756,21 @@ async function fetchPublicKeylessRatings(type, imdbId, selectedSources, fetcher,
     if (wantMc && ids.mc) {
       const mcPath = ids.mc.startsWith('movie/') || ids.mc.startsWith('tv/') ? ids.mc : `${type === 'series' ? 'tv' : 'movie'}/${ids.mc}`;
       const mcUrl = `${MC_ORIGIN}/${mcPath}`;
-      tasks.push(fetchTextSafe(mcUrl, fetcher, 2200).then(html => {
+      tasks.push(fetchTextSafe(mcUrl, fetcher, stageTimeoutMs).then(html => {
         const score = parseMetacriticScoreHtml(html);
         if (score != null) scores.metacritic = { source: 'metacritic', value: score, scale: 100, votes: null, url: safeHttpsUrl(mcUrl) };
       }).catch(() => {}));
     }
     if (wantLb && ids.lb) {
       const lbUrl = `${LB_ORIGIN}/film/${ids.lb}/`;
-      tasks.push(fetchTextSafe(lbUrl, fetcher, 2200).then(html => {
+      tasks.push(fetchTextSafe(lbUrl, fetcher, stageTimeoutMs).then(html => {
         const score = parseLetterboxdScoreHtml(html);
         if (score != null) scores.letterboxd = { source: 'letterboxd', value: score, scale: 5, votes: null, url: safeHttpsUrl(lbUrl) };
       }).catch(() => {}));
     }
     if (wantFa && ids.fa) {
       const faUrl = `${FA_ORIGIN}/es/film${ids.fa}.html`;
-      tasks.push(fetchTextSafe(faUrl, fetcher, 2200).then(html => {
+      tasks.push(fetchTextSafe(faUrl, fetcher, stageTimeoutMs).then(html => {
         const score = parseFilmAffinityScoreHtml(html);
         if (score != null) scores.filmaffinity = { source: 'filmaffinity', value: score, scale: 10, votes: null, url: safeHttpsUrl(faUrl) };
       }).catch(() => {}));
@@ -567,15 +824,139 @@ async function fetchTmdbRatings({ type, imdbId, tmdbId, season, episode, wantEpi
   });
 }
 
+async function loadLocalFileRatings(env) {
+  const configuredPath = env?.RATINGS_LOCAL_FILE;
+  if (typeof configuredPath !== 'string' || !configuredPath.trim()) return [];
+  const filePath = path.resolve(configuredPath.trim());
+  try {
+    const stats = await stat(filePath);
+    if (!stats.isFile() || stats.size > MAX_LOCAL_FILE_BYTES) return [];
+    if (localFileCache?.filePath === filePath
+      && localFileCache.mtimeMs === stats.mtimeMs
+      && localFileCache.size === stats.size) return localFileCache.entries;
+    const cacheBase = { filePath, mtimeMs: stats.mtimeMs, size: stats.size };
+    const text = await readFile(filePath, 'utf8');
+    if (Buffer.byteLength(text, 'utf8') > MAX_LOCAL_FILE_BYTES) {
+      localFileCache = { ...cacheBase, entries: [] };
+      return [];
+    }
+    let payload;
+    try { payload = JSON.parse(text); } catch {
+      localFileCache = { ...cacheBase, entries: [] };
+      return [];
+    }
+    const rawEntries = Array.isArray(payload) ? payload : payload?.titles;
+    const entries = normalizeLocalRatings(rawEntries, MAX_LOCAL_FILE_RATINGS, MAX_LOCAL_FILE_BYTES) || [];
+    localFileCache = { ...cacheBase, entries };
+    return entries;
+  } catch {
+    return [];
+  }
+}
+
+function findLocalRatingEntry(entries, type, ref) {
+  return entries.find(entry => {
+    if (entry.type && entry.type !== type) return false;
+    if (ref.imdbId) return entry.id === ref.imdbId;
+    return ref.tmdbId != null && entry.id === `tmdb:${ref.tmdbId}`;
+  }) || null;
+}
+
+function localScoreUrl(entry, source, imdbId, tmdbId, type) {
+  const explicit = safeHttpsUrl(entry.urls?.[source]);
+  if (explicit) return explicit;
+  if (source === 'tmdb' && tmdbId != null) {
+    return safeHttpsUrl(`https://www.themoviedb.org/${type === 'series' ? 'tv' : 'movie'}/${tmdbId}`);
+  }
+  // Al igual que el índice estático, los enlaces secundarios pueden caer en IMDb.
+  return imdbId ? `https://www.imdb.com/title/${imdbId}/` : null;
+}
+
+async function getLocalTitleRatings({ type, ref, config, env }) {
+  const ratingsCfg = config?.ratings;
+  const embedded = normalizeLocalRatings(
+    ratingsCfg?.local || [],
+    MAX_EMBEDDED_LOCAL_RATINGS,
+    MAX_EMBEDDED_LOCAL_RATINGS_BYTES
+  );
+  // Un JSON incrustado inválido no debe caer silenciosamente en otra fuente.
+  if (embedded === null) return null;
+  let entry = findLocalRatingEntry(embedded, type, ref);
+  // Los datos del enlace tienen prioridad; el archivo del servidor es el respaldo.
+  if (!entry) entry = findLocalRatingEntry(await loadLocalFileRatings(env), type, ref);
+  if (!entry) return null;
+
+  const imdbId = ref.imdbId || (entry.id.startsWith('tt') ? entry.id : null);
+  const tmdbId = ref.tmdbId ?? (entry.id.startsWith('tmdb:') ? Number(entry.id.slice(5)) : null);
+  const scores = {};
+  for (const source of RATING_SOURCE_IDS) {
+    if (entry[source] == null) continue;
+    const meta = RATING_SOURCE_META[source];
+    scores[source] = {
+      source,
+      value: roundedLocalScore(source, entry[source]),
+      scale: meta.scale,
+      votes: null,
+      url: localScoreUrl(entry, source, imdbId, tmdbId, type)
+    };
+  }
+
+  let episodeData = null;
+  if (ratingsCfg?.episodes === true && type === 'series' && ref.season != null) {
+    const rows = entry.seasons?.[String(ref.season)];
+    if (Array.isArray(rows) && rows.length) {
+      const episodes = rows.map(row => ({
+        episode: row.e,
+        value: row.r,
+        votes: row.v ?? null,
+        source: row.source === 'tmdb' ? 'tmdb' : 'imdb'
+      }));
+      episodeData = {
+        current: ref.episode != null ? episodes.find(item => item.episode === ref.episode) || null : null,
+        episodes
+      };
+    }
+  }
+
+  const localMeta = entry.name ? {
+    id: entry.id,
+    type: entry.type || type,
+    name: entry.name,
+    ...(entry.description ? { description: entry.description } : {})
+  } : null;
+  const certification = entry.certification || null;
+  if (!Object.keys(scores).length && !episodeData && !localMeta && !certification) return null;
+  return {
+    imdbId,
+    tmdbId,
+    season: ref.season,
+    episode: ref.episode,
+    scores,
+    certification,
+    episodeData,
+    cinemetaMeta: null,
+    localMeta,
+    local: true
+  };
+}
+
 export async function getTitleRatings({ type, id, config, fetcher = runtimeFetch, env = process.env }) {
   const ref = parseEpisodeRef(type, id);
   if (!ref.imdbId && !ref.tmdbId) return null;
   const ratingsCfg = config?.ratings;
+  // Modo sin APIs: retornar aquí impide crear cualquier consulta externa,
+  // aunque el token heredado también contenga claves, publicLookup o publicAggregator activos.
+  if (ratingsCfg?.offline === true) {
+    return getLocalTitleRatings({ type, ref, config, env });
+  }
   const selectedSources = Array.isArray(ratingsCfg?.sources) && ratingsCfg.sources.length
     ? ratingsCfg.sources
     : [...DEFAULT_RATING_SOURCES];
-  const wantEpisodes = ratingsCfg?.episodes === true;
-  const wantPublic = ratingsCfg?.publicLookup === true;
+  // En modo póster sólo necesitamos la metadata base; la información JSON está apagada.
+  const posterOnly = config?.displayMode === 'poster';
+  const wantEpisodes = !posterOnly && ratingsCfg?.episodes === true;
+  const wantAggregator = !posterOnly && ratingsCfg?.publicAggregator === true;
+  const wantPublic = !posterOnly && (ratingsCfg?.publicLookup === true || wantAggregator);
   const live = isLiveFetcher(fetcher);
   const tmdbEnv = effectiveTmdbEnv(config, env);
 
@@ -583,6 +964,8 @@ export async function getTitleRatings({ type, id, config, fetcher = runtimeFetch
   let certification = null;
   let episodeData = null;
   let cinemetaMeta = null;
+  let aggregatorRatings = null;
+  let automaticPublicRatings = null;
 
   const tasks = [];
 
@@ -603,7 +986,20 @@ export async function getTitleRatings({ type, id, config, fetcher = runtimeFetch
     }).catch(() => {}));
   }
 
-  if (ref.imdbId && env?.RATINGS_INDEX_URL) {
+  if (wantAggregator && ref.imdbId) {
+    // Se consulta en paralelo con las fuentes primarias para caber en el plazo de streams.
+    tasks.push(fetchPublicAggregatorRatings(type, ref.imdbId, fetcher, live).then(res => {
+      aggregatorRatings = res;
+    }).catch(() => {}));
+    // Respaldo público para Metacritic/LB/FA y para cualquier nota que falte en el agregador.
+    tasks.push(fetchPublicKeylessRatings(
+      type, ref.imdbId, selectedSources, fetcher, live, AUTOMATIC_PUBLIC_STAGE_TIMEOUT_MS
+    ).then(res => {
+      automaticPublicRatings = res;
+    }).catch(() => {}));
+  }
+
+  if (!posterOnly && ref.imdbId && env?.RATINGS_INDEX_URL) {
     tasks.push(fetchStaticIndex(env.RATINGS_INDEX_URL, type, ref.imdbId, ref.season, ref.episode, fetcher, live).then(res => {
       if (!res) return;
       if (res.title?.scores) {
@@ -615,7 +1011,7 @@ export async function getTitleRatings({ type, id, config, fetcher = runtimeFetch
     }).catch(() => {}));
   }
 
-  if (hasTmdbCredentials(tmdbEnv)) {
+  if (!posterOnly && hasTmdbCredentials(tmdbEnv)) {
     tasks.push(fetchTmdbRatings({
       type, imdbId: ref.imdbId, tmdbId: ref.tmdbId,
       season: ref.season, episode: ref.episode,
@@ -627,7 +1023,7 @@ export async function getTitleRatings({ type, id, config, fetcher = runtimeFetch
     }).catch(() => {}));
   }
 
-  if (ref.imdbId && config?.mdblistKey) {
+  if (!posterOnly && ref.imdbId && config?.mdblistKey) {
     tasks.push(fetchMdblistRatings(type, ref.imdbId, config.mdblistKey, fetcher, live).then(res => {
       if (!res) return;
       if (res.certification) certification = res.certification;
@@ -641,15 +1037,25 @@ export async function getTitleRatings({ type, id, config, fetcher = runtimeFetch
 
   await Promise.allSettled(tasks);
 
-  // Solo consulta páginas públicas si el usuario activó `publicLookup` y aún faltan fuentes pedidas.
+  // Las fuentes primarias tienen prioridad; el agregador sólo rellena huecos.
+  if (aggregatorRatings?.scores) {
+    for (const [source, entry] of Object.entries(aggregatorRatings.scores)) {
+      if (selectedSources.includes(source) && !mergedScores[source]) mergedScores[source] = entry;
+    }
+  }
+
   if (wantPublic && ref.imdbId) {
-    const missing = selectedSources.filter(src => !mergedScores[src] && ['tomatoes', 'popcorn', 'metacritic', 'letterboxd', 'filmaffinity'].includes(src));
-    if (missing.length) {
-      const pub = await fetchPublicKeylessRatings(type, ref.imdbId, missing, fetcher, live).catch(() => null);
-      if (pub?.scores) {
-        for (const [k, v] of Object.entries(pub.scores)) {
-          if (!mergedScores[k]) mergedScores[k] = v;
-        }
+    let publicRatings = automaticPublicRatings;
+    if (!wantAggregator) {
+      // Compatibilidad con publicLookup: sin el nuevo modo, consulta sólo si faltan fuentes.
+      const missing = selectedSources.filter(src => !mergedScores[src] && PUBLIC_LOOKUP_SOURCES.includes(src));
+      if (missing.length) {
+        publicRatings = await fetchPublicKeylessRatings(type, ref.imdbId, missing, fetcher, live).catch(() => null);
+      }
+    }
+    if (publicRatings?.scores) {
+      for (const [source, entry] of Object.entries(publicRatings.scores)) {
+        if (selectedSources.includes(source) && !mergedScores[source]) mergedScores[source] = entry;
       }
     }
   }
@@ -763,25 +1169,34 @@ export function enrichMetaWithRatings(baseMeta, ratings, config) {
   if (!baseMeta || typeof baseMeta !== 'object') return null;
   const selectedSources = config?.ratings?.sources || DEFAULT_RATING_SOURCES;
   const imdbId = ratings?.imdbId || (typeof baseMeta.id === 'string' && /^tt\d{5,12}$/i.test(baseMeta.id) ? baseMeta.id.toLowerCase() : null);
-  const out = { ...baseMeta };
-  if (ratings?.scores?.imdb?.value != null) {
+  const out = {
+    ...baseMeta,
+    ...(ratings?.tmdbId != null && baseMeta.tmdbId == null && baseMeta.moviedb_id == null
+      ? { tmdbId: ratings.tmdbId }
+      : {})
+  };
+  const showInformation = config?.displayMode !== 'poster';
+  if (!showInformation) {
+    delete out.imdbRating;
+    if (Array.isArray(out.links)) {
+      const links = out.links.filter(link => link?.category !== 'Ratings');
+      if (links.length) out.links = links;
+      else delete out.links;
+    }
+  }
+  if (showInformation && ratings?.scores?.imdb?.value != null) {
     out.imdbRating = ratings.scores.imdb.value.toFixed(1);
   }
-  const ratingLine = formatRatingsLine(ratings, selectedSources);
+  const ratingLine = showInformation ? formatRatingsLine(ratings, selectedSources) : '';
   if (ratingLine) {
     const baseDesc = typeof out.description === 'string' ? out.description.trim() : '';
     out.description = baseDesc ? `${ratingLine}\n\n${baseDesc}` : ratingLine;
   }
-  const chips = buildRatingsMetaLinks(ratings, selectedSources, imdbId);
+  const chips = showInformation ? buildRatingsMetaLinks(ratings, selectedSources, imdbId) : [];
   if (chips.length) {
     const existing = Array.isArray(out.links) ? out.links : [];
     out.links = [...chips, ...existing];
   }
-  if (config?.posterProvider === 'betterposters') {
-    const poster = betterPosterUrlForMeta(out, config.posterRatingSource || 'avg');
-    if (poster) { out.poster = poster; out.posterShape = out.posterShape || 'poster'; }
-  } else if (config?.posterProvider !== 'none' && config?.rpdbKey && isValidRpdbKey(config.rpdbKey) && imdbId) {
-    out.poster = `https://api.ratingposterdb.com/${encodeURIComponent(config.rpdbKey.trim())}/imdb/poster-default/${imdbId}.jpg`;
-  }
-  return out;
+  // Catálogos y fichas comparten exactamente el mismo proveedor y sus fallbacks.
+  return applyPosterProvider([out], config)[0];
 }

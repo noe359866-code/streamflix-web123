@@ -154,6 +154,7 @@
   <link rel="stylesheet" href="/css/support.css">
   <link rel="stylesheet" href="/css/background-music.css">
   <link rel="stylesheet" href="/css/config-experience.css">
+  <link rel="stylesheet" href="/css/config-poster-studio.css">
   <!-- Sin analíticas en esta página: la URL /:token/configure puede contener claves debrid
        del usuario y no debe enviarse a ningún tercero. -->
 </head>
@@ -263,6 +264,7 @@
     <nav class="config-navigation" aria-label="Secciones de configuración">
       <a href="#region-section"><svg aria-hidden="true" class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18"/></svg> Región</a>
       <a href="#catalog-section"><svg aria-hidden="true" class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v16"/></svg> Catálogos</a>
+      <a href="#poster-section"><svg aria-hidden="true" class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h5M8 17h8"/></svg> Póster y ficha</a>
       <a href="#ratings-section"><svg aria-hidden="true" class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z"/></svg> Puntuaciones</a>
       <a href="#source-mode-section"><svg aria-hidden="true" class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><path d="M4 5h16M4 12h16M4 19h16M8 3v4m8 3v4m-5 3v4"/></svg> Resultados</a>
       <a href="#language-section"><svg aria-hidden="true" class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><path d="M3 14v-3a9 9 0 0 1 18 0v3M3 14h4v7H5a2 2 0 0 1-2-2zM21 14h-4v7h2a2 2 0 0 0 2-2z"/></svg> Idiomas</a>
@@ -290,8 +292,8 @@
           <div class="section-heading">
             <span class="step" aria-hidden="true">02</span>
             <div class="heading-copy">
-              <h2 id="catalog-title">Catálogos y pósters</h2>
-              <p class="section-help">Elige qué filas aparecerán en la pantalla de inicio y qué servicio usar para los pósters con nota.</p>
+              <h2 id="catalog-title" data-studio-i18n="Catálogos y metadatos">Catálogos y metadatos</h2>
+              <p class="section-help" data-studio-i18n="Elige qué filas aparecerán en la pantalla de inicio y configura la clave opcional de TMDb.">Elige qué filas aparecerán en la pantalla de inicio y configura la clave opcional de TMDb.</p>
             </div>
           </div>
           <div class="divider-label">Fuentes de catálogo</div>
@@ -320,7 +322,7 @@
             </label>
           </fieldset>
 
-          <div class="divider-label">Claves opcionales de metadatos y pósters</div>
+          <div class="divider-label" data-studio-i18n="Clave opcional de metadatos">Clave opcional de metadatos</div>
           <div class="metadata-keys-grid">
             <div class="metadata-card" id="tmdb-key-card">
               <div class="metadata-card__head">
@@ -349,28 +351,71 @@
               </div>
             </div>
 
-            <div class="metadata-card" id="rpdb-key-card">
-              <div class="metadata-card__head">
-                <div>
-                  <h3>Pósters con puntuación</h3>
-                  <p>Superpone notas de IMDb, Rotten Tomatoes, Metacritic y más en los pósters usando BetterPosters (sin clave) o RPDB (con clave).</p>
+          </div>
+
+          <div class="notice"><span class="notice-icon" aria-hidden="true">✦</span><span data-studio-i18n="Puedes desactivar todas las fuentes si prefieres usar Magnetar solo para buscar enlaces. La clave de TMDb viaja únicamente en tu enlace personal: no lo compartas. El diseño de pósters está en el estudio siguiente.">Puedes desactivar todas las fuentes si prefieres usar Magnetar solo para buscar enlaces. La clave de TMDb viaja únicamente en tu enlace personal: no lo compartas. El diseño de pósters está en el estudio siguiente.</span></div>
+        </section>
+
+        <section class="panel panel--wide poster-studio" id="poster-section" aria-labelledby="poster-title">
+          <div class="section-heading">
+            <span class="step" aria-hidden="true">03</span>
+            <div class="heading-copy">
+              <h2 id="poster-title" data-studio-i18n="Estudio de póster y ficha">Estudio de póster y ficha</h2>
+              <p class="section-help" data-studio-i18n="Combina la información con un póster diseñado por ti. Cada cambio se refleja al instante en la vista previa.">Combina la información con un póster diseñado por ti. Cada cambio se refleja al instante en la vista previa.</p>
+            </div>
+            <span class="status-pill status-pill--ready" id="poster-mode-badge">Información</span>
+          </div>
+
+          <div class="studio-mode-grid" role="group" aria-label="Qué quieres mostrar" data-studio-aria="Qué quieres mostrar">
+            <label class="studio-mode-card studio-mode-card--info">
+              <input type="checkbox" id="display-info" name="displayInfo" checked>
+              <span class="studio-mode-icon" aria-hidden="true">i</span>
+              <span class="studio-mode-copy">
+                <strong data-studio-i18n="Información">Información</strong>
+                <small data-studio-i18n="Notas en la ficha y la tarjeta · conservas la carátula original">Notas en la ficha y la tarjeta · conservas la carátula original</small>
+              </span>
+              <span class="studio-mode-check" aria-hidden="true">✓</span>
+            </label>
+            <label class="studio-mode-card studio-mode-card--poster">
+              <input type="checkbox" id="display-poster" name="displayPoster">
+              <span class="studio-mode-icon" aria-hidden="true">✦</span>
+              <span class="studio-mode-copy">
+                <strong data-studio-i18n="Póster">Póster</strong>
+                <small data-studio-i18n="Badges sobre la imagen · controles independientes">Badges sobre la imagen · controles independientes</small>
+              </span>
+              <span class="studio-mode-check" aria-hidden="true">✓</span>
+            </label>
+          </div>
+          <p class="studio-mode-help" id="display-mode-help">Información activa: notas en ficha y tarjeta; carátula original.</p>
+
+          <div class="studio-workspace">
+            <div class="studio-controls">
+              <section class="studio-control-section" id="poster-provider-panel" aria-labelledby="poster-provider-title" hidden>
+                <div class="studio-control-heading">
+                  <div><span class="studio-kicker">01</span><h3 id="poster-provider-title" data-studio-i18n="Imagen del póster">Imagen del póster</h3></div>
+                  <span class="status-pill" id="catalog-rpdb-badge">Opcional</span>
                 </div>
-                <span class="status-pill" id="catalog-rpdb-badge">Opcional</span>
-              </div>
-              <div class="poster-provider-controls">
-                <label class="debrid-key-label" for="poster-provider">Proveedor de pósters
+                <label class="debrid-key-label" for="poster-provider" data-studio-i18n="Proveedor de pósters">Proveedor de pósters
                   <div class="select-wrap">
                     <select id="poster-provider" name="posterProvider">
-                      <option value="none">Estándar (MetaHub / Cinemeta)</option>
-                      <option value="betterposters">BetterPosters · sin clave</option>
-                      <option value="rpdb">RPDB · con clave API</option>
+                      <option value="openposterdb" selected data-studio-i18n="OpenPosterDB · clave pública gratuita">OpenPosterDB · clave pública gratuita</option>
+                      <option value="none" data-studio-i18n="Estándar · imagen original">Estándar · imagen original</option>
+                      <option value="betterposters" data-studio-i18n="BetterPosters · sin clave">BetterPosters · sin clave</option>
+                      <option value="rpdb" data-studio-i18n="RPDB · con clave API">RPDB · con clave API</option>
                     </select>
                   </div>
                 </label>
-                <label class="debrid-key-label" id="poster-rating-source-wrap" for="poster-rating-source" hidden>Nota en BetterPosters
+
+                <div class="studio-provider-note" id="openposterdb-notice">
+                  <div class="studio-provider-note__top"><strong>OpenPosterDB alojado</strong><code>t0-free-rpdb</code></div>
+                  <p data-studio-i18n="Servicio externo opcional con internet. La clave es pública; no necesitas ni debes añadir una clave privada. Disponibilidad, notas y backdrops no están garantizados para todos los títulos.">Servicio externo opcional con internet. La clave es pública; no necesitas ni debes añadir una clave privada. Disponibilidad, notas y backdrops no están garantizados para todos los títulos.</p>
+                  <p class="studio-provider-note__warning" data-studio-i18n="En sondas anteriores de integración, póster y backdrop respondieron HTTP 500 incluso sin badges; no se repitieron en esta revisión documental. La integración opt-in está implementada, pero el render real sigue sin validar; si falla, el cliente puede mostrar un error en lugar de la carátula.">En sondas anteriores de integración, póster y backdrop respondieron HTTP 500 incluso sin badges; no se repitieron en esta revisión documental. La integración opt-in está implementada, pero el render real sigue sin validar; si falla, el cliente puede mostrar un error en lugar de la carátula.</p>
+                </div>
+
+                <label class="debrid-key-label" id="poster-rating-source-wrap" for="poster-rating-source" hidden data-studio-i18n="Nota en BetterPosters">Nota en BetterPosters
                   <div class="select-wrap">
                     <select id="poster-rating-source" name="posterRatingSource">
-                      <option value="avg">Promedio general</option>
+                      <option value="avg" data-studio-i18n="Promedio general">Promedio general</option>
                       <option value="IM">IMDb (/10)</option>
                       <option value="TM">TMDb (/10)</option>
                       <option value="RT">Rotten Tomatoes (%)</option>
@@ -381,42 +426,87 @@
                     </select>
                   </div>
                 </label>
-              </div>
-              <small class="metadata-hint" id="betterposters-hint" hidden>BetterPosters (btttr.cc) es un servicio externo gratuito de terceros sin clave API; funciona con IDs IMDb y TMDb.</small>
-              <label class="debrid-key-label" id="rpdb-key-wrap" for="rpdb-key">Clave API de RPDB
-                <div class="debrid-key-row">
-                  <input type="password" id="rpdb-key" name="rpdbKey" autocomplete="off" spellcheck="false" maxlength="200" placeholder="Ej. t0-free-rpdb o tu clave personal" aria-label="Clave API de RPDB">
-                  <button type="button" class="debrid-visibility-toggle metadata-visibility-toggle" data-toggle-target="rpdb-key" aria-pressed="false">Mostrar</button>
-                </div>
-              </label>
-              <small class="metadata-hint">Solo sustituye la URL de póster en catálogos con ID IMDb. De 4 a 128 caracteres, sin espacios.</small>
-              <div class="rpdb-preview" aria-hidden="true">
-                <div class="rpdb-poster rpdb-poster--plain">
-                  <div class="rpdb-poster__art"></div>
-                  <span>Estándar</span>
-                </div>
-                <span class="rpdb-preview__arrow">→</span>
-                <div class="rpdb-poster rpdb-poster--rated">
-                  <div class="rpdb-poster__art">
-                    <div class="rpdb-badges">
-                      <svg class="rpdb-badge-svg" viewBox="0 0 24 24"><use href="#logo-imdb"/></svg>
-                      <svg class="rpdb-badge-svg" viewBox="0 0 24 24"><use href="#logo-tomatoes"/></svg>
-                      <svg class="rpdb-badge-svg" viewBox="0 0 24 24"><use href="#logo-metacritic"/></svg>
+                <small class="metadata-hint" id="betterposters-hint" hidden data-studio-i18n="BetterPosters (btttr.cc) es un servicio externo gratuito de terceros sin clave API; funciona con IDs IMDb y TMDb.">BetterPosters (btttr.cc) es un servicio externo gratuito de terceros sin clave API; funciona con IDs IMDb y TMDb.</small>
+
+                <div class="studio-rpdb-card" id="rpdb-key-card">
+                  <label class="debrid-key-label" id="rpdb-key-wrap" for="rpdb-key" hidden data-studio-i18n="Clave API de RPDB">Clave API de RPDB
+                    <div class="debrid-key-row">
+                      <input type="password" id="rpdb-key" name="rpdbKey" autocomplete="off" spellcheck="false" maxlength="200" placeholder="Tu clave personal de RPDB" aria-label="Clave API de RPDB">
+                      <button type="button" class="debrid-visibility-toggle metadata-visibility-toggle" data-toggle-target="rpdb-key" aria-pressed="false">Mostrar</button>
                     </div>
-                  </div>
-                  <span id="poster-preview-label">Con RPDB</span>
+                  </label>
+                  <small class="metadata-hint" id="rpdb-key-hint" hidden data-studio-i18n="RPDB usa sus propios parámetros. La clave viaja en tu enlace personal: no lo compartas.">RPDB usa sus propios parámetros. La clave viaja en tu enlace personal: no lo compartas.</small>
                 </div>
-                <small class="rpdb-preview__caption">Vista previa ilustrativa · No realiza consultas externas.</small>
+                <p class="studio-standard-note" id="standard-poster-note" hidden data-studio-i18n="La opción estándar conserva la carátula y el backdrop originales; no aplica badges.">La opción estándar conserva la carátula y el backdrop originales; no aplica badges.</p>
+              </section>
+
+              <fieldset class="studio-control-section studio-design-panel" id="openposterdb-design" hidden>
+                <legend><span class="studio-kicker">02</span><span data-studio-i18n="Diseño de los badges">Diseño de los badges</span></legend>
+                <div class="studio-field">
+                  <span class="studio-field-label" id="position-label" data-studio-i18n="Badge position · 8 posiciones">Badge position · 8 posiciones</span>
+                  <div class="studio-position-grid" role="radiogroup" aria-labelledby="position-label">
+                    <label class="studio-position" data-position="tl"><input type="radio" name="openPosterPosition" value="tl"><span class="studio-position__pad" aria-hidden="true"><i></i></span><span class="sr-only" data-studio-i18n="Arriba a la izquierda">Arriba a la izquierda</span></label>
+                    <label class="studio-position" data-position="tc"><input type="radio" name="openPosterPosition" value="tc"><span class="studio-position__pad" aria-hidden="true"><i></i></span><span class="sr-only" data-studio-i18n="Arriba al centro">Arriba al centro</span></label>
+                    <label class="studio-position" data-position="tr"><input type="radio" name="openPosterPosition" value="tr"><span class="studio-position__pad" aria-hidden="true"><i></i></span><span class="sr-only" data-studio-i18n="Arriba a la derecha">Arriba a la derecha</span></label>
+                    <label class="studio-position" data-position="l"><input type="radio" name="openPosterPosition" value="l"><span class="studio-position__pad" aria-hidden="true"><i></i></span><span class="sr-only" data-studio-i18n="Centro a la izquierda">Centro a la izquierda</span></label>
+                    <span class="studio-position__center" aria-hidden="true">✦</span>
+                    <label class="studio-position" data-position="r"><input type="radio" name="openPosterPosition" value="r"><span class="studio-position__pad" aria-hidden="true"><i></i></span><span class="sr-only" data-studio-i18n="Centro a la derecha">Centro a la derecha</span></label>
+                    <label class="studio-position" data-position="bl"><input type="radio" name="openPosterPosition" value="bl"><span class="studio-position__pad" aria-hidden="true"><i></i></span><span class="sr-only" data-studio-i18n="Abajo a la izquierda">Abajo a la izquierda</span></label>
+                    <label class="studio-position" data-position="bc"><input type="radio" name="openPosterPosition" value="bc" checked><span class="studio-position__pad" aria-hidden="true"><i></i></span><span class="sr-only" data-studio-i18n="Abajo al centro">Abajo al centro</span></label>
+                    <label class="studio-position" data-position="br"><input type="radio" name="openPosterPosition" value="br"><span class="studio-position__pad" aria-hidden="true"><i></i></span><span class="sr-only" data-studio-i18n="Abajo a la derecha">Abajo a la derecha</span></label>
+                  </div>
+                </div>
+
+                <div class="studio-select-grid">
+                  <label class="studio-field" for="openposterdb-badge-style"><span class="studio-field-label" data-studio-i18n="Badge style">Badge style</span><span class="select-wrap"><select id="openposterdb-badge-style"><option value="h" data-studio-i18n="Horizontal">Horizontal</option><option value="v" data-studio-i18n="Vertical">Vertical</option><option value="d" data-studio-i18n="Predeterminado del proveedor">Predeterminado del proveedor</option></select></span></label>
+                  <label class="studio-field" for="openposterdb-label-style"><span class="studio-field-label" data-studio-i18n="Label style">Label style</span><span class="select-wrap"><select id="openposterdb-label-style"><option value="t" data-studio-i18n="Texto">Texto</option><option value="i" data-studio-i18n="Icono">Icono</option><option value="o" selected data-studio-i18n="Logos oficiales">Logos oficiales</option></select></span></label>
+                  <label class="studio-field" for="openposterdb-badge-size"><span class="studio-field-label" data-studio-i18n="Badge size">Badge size</span><span class="select-wrap"><select id="openposterdb-badge-size"><option value="xs">XS</option><option value="s">S</option><option value="m" selected>M</option><option value="l">L</option><option value="xl">XL</option></select></span></label>
+                  <label class="studio-field" for="openposterdb-badge-shape"><span class="studio-field-label" data-studio-i18n="Forma">Forma</span><span class="select-wrap"><select id="openposterdb-badge-shape"><option value="r" selected data-studio-i18n="Redondeada">Redondeada</option><option value="p" data-studio-i18n="Píldora">Píldora</option></select></span></label>
+                  <label class="studio-field" for="openposterdb-badge-background"><span class="studio-field-label" data-studio-i18n="Fondo del badge">Fondo del badge</span><span class="select-wrap"><select id="openposterdb-badge-background"><option value="d" selected data-studio-i18n="Color de fuente + valor oscuro">Color de fuente + valor oscuro</option><option value="k" data-studio-i18n="Oscuro uniforme">Oscuro uniforme</option><option value="t" data-studio-i18n="Transparente">Transparente</option><option value="n" data-studio-i18n="Sin fondo">Sin fondo</option></select></span></label>
+                  <label class="studio-field" for="openposterdb-ratings-limit"><span class="studio-field-label" data-studio-i18n="Límite de notas (0–10)">Límite de notas (0–10)</span><span class="studio-limit-row"><input type="number" id="openposterdb-ratings-limit" min="0" max="10" step="1" value="4" inputmode="numeric"><output id="openposterdb-ratings-limit-output" for="openposterdb-ratings-limit">4</output></span></label>
+                </div>
+
+                <label class="studio-backdrop-toggle"><input type="checkbox" id="openposterdb-backdrops"><span><strong data-studio-i18n="Backdrops con badges">Backdrops con badges</strong><small data-studio-i18n="Sustituye background sólo cuando existe un ID IMDb/TMDb compatible; si no, conserva el original.">Sustituye background sólo cuando existe un ID IMDb/TMDb compatible; si no, conserva el original.</small></span></label>
+                <p class="studio-source-warning" id="openposterdb-source-warning" role="status"></p>
+              </fieldset>
+            </div>
+
+            <div class="studio-preview" aria-labelledby="studio-preview-title">
+              <div class="studio-preview__head"><div><span class="studio-kicker">LIVE</span><h3 id="studio-preview-title" data-studio-i18n="Tu resultado, en grande">Tu resultado, en grande</h3></div><span class="studio-simulation-badge" id="studio-preview-status" role="status" aria-live="polite">Simulación local</span></div>
+              <div class="studio-view-tabs" role="group" aria-label="Vista de la preview" data-studio-aria="Vista de la preview">
+                <button type="button" data-studio-view="poster" aria-pressed="true" data-studio-i18n="Póster">Póster</button>
+                <button type="button" data-studio-view="backdrop" aria-pressed="false" data-studio-i18n="Backdrop">Backdrop</button>
+                <button type="button" data-studio-view="info" aria-pressed="false" data-studio-i18n="Ficha">Ficha</button>
               </div>
+              <div class="studio-stage" id="studio-stage" data-view="poster">
+                <figure class="studio-frame studio-frame--poster" data-studio-frame="poster">
+                  <img id="studio-poster-image" src="/images/studio-poster.jpg" alt="Portada local de la película ficticia Horizonte Violeta" width="640" height="960">
+                  <div class="studio-badge-layer position-bc style-h label-o size-m shape-r background-d" id="studio-poster-badges" aria-hidden="true"></div>
+                  <figcaption data-studio-i18n="PÓSTER · 2:3">PÓSTER · 2:3</figcaption>
+                </figure>
+                <figure class="studio-frame studio-frame--backdrop" data-studio-frame="backdrop" hidden>
+                  <img id="studio-backdrop-image" src="/images/studio-backdrop.jpg" alt="Backdrop local de la película ficticia Horizonte Violeta" width="1536" height="864">
+                  <div class="studio-badge-layer position-bc style-h label-o size-m shape-r background-d" id="studio-backdrop-badges" aria-hidden="true"></div>
+                  <figcaption data-studio-i18n="BACKDROP · 16:9">BACKDROP · 16:9</figcaption>
+                </figure>
+                <article class="studio-info-card" id="studio-info-preview" data-studio-frame="info" hidden>
+                  <img src="/images/studio-poster.jpg" alt="" width="640" height="960">
+                  <div class="studio-info-card__copy"><span class="studio-info-card__eyebrow">MAGNETAR · DEMO</span><h4>Horizonte Violeta</h4><p class="studio-info-card__meta">2026 · Ciencia ficción · 2 h 18 min</p><div class="studio-info-ratings" id="studio-info-ratings"></div><p class="studio-info-card__description">Una exploradora contempla un mundo que nunca debió existir. La ficha conserva esta carátula y muestra las puntuaciones como texto y enlaces.</p></div>
+                </article>
+              </div>
+              <p class="studio-preview-caption" id="studio-preview-caption">Película ficticia y arte local · la simulación no consulta proveedores.</p>
+              <div class="studio-real-controls">
+                <button class="button button--secondary" type="button" id="studio-real-button" disabled>Cargar imagen real</button>
+                <span id="studio-real-hint">No se envía ninguna petición al mover los controles.</span>
+              </div>
+              <p class="studio-real-error" id="studio-real-error" role="status" hidden></p>
             </div>
           </div>
-
-          <div class="notice"><span class="notice-icon" aria-hidden="true">✦</span><span>Puedes desactivar todas las fuentes si prefieres usar Magnetar solo para buscar enlaces dentro de Stremio. Las claves de TMDb y RPDB viajan únicamente en tu enlace personal: no lo compartas.</span></div>
         </section>
 
         <section class="panel panel--wide" id="ratings-section" aria-labelledby="ratings-title">
           <div class="section-heading">
-            <span class="step" aria-hidden="true">03</span>
+            <span class="step" aria-hidden="true">04</span>
             <div class="heading-copy">
               <h2 id="ratings-title">Puntuaciones por plataforma</h2>
               <p class="section-help">Configura la tarjeta multiplataforma estilo WuPlay, el mapa por episodio y qué plataformas mostrar al inicio de tus streams.</p>
@@ -491,16 +581,31 @@
           </svg>
 
           <div class="ratings-panel-body" id="ratings-card">
+            <p class="notice" id="ratings-presentation-note" hidden data-studio-i18n="La tarjeta y el recurso meta los controla «Información» en el estudio.">La tarjeta y el recurso meta los controla «Información» en el estudio.</p>
             <div class="divider-label">Cómo y de dónde obtener las notas</div>
             <div class="ratings-toggles-grid">
               <label class="choice">
-                <input type="checkbox" id="ratings-enabled" name="ratingsEnabled">
+                <input type="checkbox" id="ratings-offline" name="ratingsOffline">
+                <span class="choice-copy">
+                  <strong>Modo local · sin APIs</strong>
+                  <small>Usa solo tu JSON; no realiza peticiones externas para obtener puntuaciones.</small>
+                </span>
+              </label>
+              <label class="choice">
+                <input type="checkbox" id="ratings-public-aggregator" name="ratingsPublicAggregator">
+                <span class="choice-copy">
+                  <strong>Resolución automática · sin claves</strong>
+                  <small>Combina agregador público, Cinemeta y páginas públicas. Requiere internet; el servicio usa claves compartidas.</small>
+                </span>
+              </label>
+            <label class="choice" id="ratings-enabled-choice">
+              <input type="checkbox" id="ratings-enabled" name="ratingsEnabled">
                 <span class="choice-copy">
                   <strong>Tarjeta en streams</strong>
                   <small>Añade la ficha «Puntuaciones» al inicio de la lista.</small>
                 </span>
               </label>
-              <label class="choice">
+              <label class="choice" id="ratings-include-meta-choice">
                 <input type="checkbox" id="ratings-include-meta" name="ratingsIncludeMeta">
                 <span class="choice-copy">
                   <strong>Chips en ficha (meta)</strong>
@@ -522,7 +627,22 @@
                 </span>
               </label>
             </div>
-            <div class="ratings-key-row">
+            <small class="metadata-hint" id="ratings-aggregator-hint" hidden>Rating Aggregator (ElfHosted) es un servicio externo con claves compartidas; no garantiza todas las fuentes. RPDB solo cambia pósters, no aporta una nota a esta ficha.</small>
+            <div class="ratings-local" id="ratings-local-wrap" hidden>
+              <div class="ratings-local__heading">
+                <label class="debrid-key-label" for="ratings-local-data">Datos locales (JSON)</label>
+                <span class="status-pill" id="ratings-local-status" role="status">JSON local</span>
+              </div>
+              <p class="ratings-local__help" id="ratings-local-help">Pega un array de títulos con id IMDb/TMDb y notas como imdb, tomatoes, popcorn, metacritic, letterboxd, trakt, tmdb, filmaffinity o mal. name permite crear la ficha meta sin Cinemeta. Activa también «Tarjeta en streams» o «Chips en ficha (meta)» para verlas.</p>
+              <textarea id="ratings-local-data" name="ratingsLocalData" rows="7" spellcheck="false" autocomplete="off" aria-describedby="ratings-local-help ratings-local-limits" placeholder='[{"id":"tt1234567","type":"movie","name":"Mi película","imdb":8.0,"tomatoes":85}]'></textarea>
+              <div class="ratings-local__actions">
+                <label class="audio-shortcut ratings-local__file" for="ratings-local-file">Importar archivo JSON</label>
+                <input type="file" id="ratings-local-file" accept=".json,application/json" hidden>
+                <button type="button" class="audio-shortcut" id="ratings-local-clear">Limpiar datos</button>
+              </div>
+              <small class="ratings-local__limits" id="ratings-local-limits">Máximo 24 títulos / 4 KB dentro del enlace. Si lo dejas vacío, se usa RATINGS_LOCAL_FILE en el servidor. Para episodios: "seasons":{"1":[{"e":1,"r":8.5}]}. Los valores son solo ilustrativos; aporta tus datos reales.</small>
+            </div>
+            <div class="ratings-key-row" id="mdblist-key-row">
               <label class="debrid-key-label" for="mdblist-key">Clave API gratuita de MDBList (opcional, recomendada)
                 <div class="debrid-key-row">
                   <input type="password" id="mdblist-key" name="mdblistKey" autocomplete="off" spellcheck="false" maxlength="200" placeholder="Opcional · 1 clave cubre IMDb, RT, Popcorn, MC, LB, Trakt y más" aria-label="Clave API de MDBList">
@@ -566,12 +686,12 @@
               <small class="rpdb-preview__caption">Vista previa ilustrativa · En Stremio, Nuvio y WuPlay el texto de los streams no admite imágenes; los logos se muestran en pósters (BetterPosters / RPDB).</small>
             </div>
           </div>
-          <div class="notice"><span class="notice-icon" aria-hidden="true">✦</span><span>Solo se muestran las fuentes que devuelvan una nota verificada. La clave de MDBList viaja únicamente en tu enlace personal: no lo compartas.</span></div>
+          <div class="notice"><span class="notice-icon" aria-hidden="true">✦</span><span>En modo en línea solo se muestran notas verificadas. En modo local se muestran exactamente tus datos: Magnetar no los verifica ni inventa los que falten. La clave de MDBList viaja únicamente en tu enlace personal: no lo compartas.</span></div>
         </section>
 
         <section class="panel panel--wide" id="source-mode-section" aria-labelledby="source-mode-title">
           <div class="section-heading">
-            <span class="step" aria-hidden="true">04</span>
+            <span class="step" aria-hidden="true">05</span>
             <div class="heading-copy">
               <h2 id="source-mode-title">Tipo de resultados</h2>
               <p class="section-help">Elige torrents, enlaces directos o ambos. Las fuentes directas opcionales requieren configuración del servidor.</p>
@@ -596,7 +716,7 @@
 
         <section class="panel" id="quality-section" aria-labelledby="quality-title">
           <div class="section-heading">
-            <span class="step" aria-hidden="true">05</span>
+            <span class="step" aria-hidden="true">06</span>
             <div class="heading-copy">
               <h2 id="quality-title">Calidad</h2>
               <p class="section-help">Se detecta a partir de las etiquetas del nombre del torrent.</p>
@@ -613,7 +733,7 @@
 
         <section class="panel" id="results-section" aria-labelledby="results-title">
           <div class="section-heading">
-            <span class="step" aria-hidden="true">06</span>
+            <span class="step" aria-hidden="true">07</span>
             <div class="heading-copy">
               <h2 id="results-title">Orden y cantidad</h2>
               <p class="section-help">Se aplica tras filtrar por calidad e idioma. Con pocos filtros pasarán menos releases.</p>
@@ -632,7 +752,7 @@
 
         <section class="panel panel--wide" id="language-section" aria-labelledby="language-title">
           <div class="section-heading">
-            <span class="step" aria-hidden="true">07</span>
+            <span class="step" aria-hidden="true">08</span>
             <div class="heading-copy">
               <h2 id="language-title">Idioma del audio</h2>
               <p class="section-help">Selecciona solo los idiomas que quieres ver. Un resultado con varios idiomas coincide si incluye al menos uno seleccionado.</p>
@@ -735,7 +855,7 @@
         </section>
 
         <section class="panel panel--wide" id="style-section" aria-labelledby="stream-design-title">
-          <div class="section-heading"><span class="step" aria-hidden="true">08</span><div class="heading-copy">
+          <div class="section-heading"><span class="step" aria-hidden="true">09</span><div class="heading-copy">
             <h2 id="stream-design-title">El sello de Magnetar</h2>
             <p class="section-help">Elige cómo se presentan los resultados, incluidos 15 diseños inspirados en proyectos reales de GitHub. Es independiente del tema de esta página.</p>
           </div></div>
@@ -819,7 +939,7 @@
 
         <section class="panel panel--wide" id="debrid-section" aria-labelledby="debrid-title">
           <div class="section-heading">
-            <span class="step" aria-hidden="true">09</span>
+            <span class="step" aria-hidden="true">10</span>
             <div class="heading-copy">
               <h2 id="debrid-title">Tu servicio debrid (opcional)</h2>
               <p class="section-help">Con servicios compatibles, Intelligent Debrid Search (IDS) comprueba hasta 100 torrents elegibles y prioriza los que tu servicio confirma en caché, respetando los filtros de idioma y calidad. Máximo 3 servicios.</p>
@@ -849,7 +969,7 @@
 
         <section class="panel panel--wide install-panel" id="install-section" aria-labelledby="install-title">
           <div class="section-heading">
-            <span class="step" aria-hidden="true">10</span>
+            <span class="step" aria-hidden="true">11</span>
             <div class="heading-copy">
               <h2 id="install-title">Instalar en Stremio</h2>
               <p class="section-help">Genera el enlace y ábrelo en Stremio. Si cambias estos ajustes más tarde, vuelve a instalar el addon.</p>
@@ -888,6 +1008,7 @@
 
   <script src="/js/config-theme.js"></script>
   <script src="/js/config-i18n.js"></script>
+  <script src="/js/config-poster-studio.js"></script>
   <script src="/js/config-main.js"></script>
   <script src="/js/config-platform.js"></script>
   <script src="/js/config-navigation.js"></script>

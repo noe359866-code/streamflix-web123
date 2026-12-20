@@ -792,7 +792,8 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
         () => getTitleRatings({ type, id: decodedId, config, fetcher }),
         budgetMs(4500)
       ).catch(() => null);
-      const baseMeta = ratings?.cinemetaMeta || null;
+      // En modo local no se consulta Cinemeta: la ficha mínima sale del JSON.
+      const baseMeta = ratings?.cinemetaMeta || ratings?.localMeta || null;
       if (!baseMeta) {
         await sendJsonPayload(req, res, 200, { ...headers, 'Cache-Control': 'no-store' }, JSON.stringify({ meta: null }), method);
         return true;
@@ -875,7 +876,13 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
         ...nuvioCatalogs.map(({ sourceId, ...catalog }) => catalog)
       ];
       const resources = combinedCatalogs.length ? [...manifest.resources] : ['stream'];
-      if (config?.ratings?.includeMeta === true && !resources.includes('meta')) resources.push('meta');
+      const displayMode = config?.displayMode;
+      const wantsInfoMeta = displayMode
+        ? displayMode !== 'poster'
+        : config?.ratings?.includeMeta === true;
+      const wantsPosterMeta = (displayMode === 'poster' || displayMode === 'both')
+        && Boolean(config?.posterProvider && config.posterProvider !== 'none');
+      if ((wantsInfoMeta || wantsPosterMeta) && !resources.includes('meta')) resources.push('meta');
       const body = {
         ...manifest,
         resources,
@@ -899,7 +906,10 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       : `${token || 'default'}\n${type}\n${id}`;
     const createStreamResponse = async () => {
       const diagnostics = { errors: [] };
-      const ratingsPromise = config?.ratings?.enabled === true
+      const ratingsInfoEnabled = config?.displayMode
+        ? config.displayMode !== 'poster'
+        : config?.ratings?.enabled === true;
+      const ratingsPromise = ratingsInfoEnabled
         ? withDeadline(
           () => getTitleRatings({ type, id, config, fetcher }),
           budgetMs(3500)
@@ -927,8 +937,8 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
             imdbId: ratings.imdbId,
             season: ratings.season,
             episode: ratings.episode,
-            selectedSources: config.ratings.sources,
-            showEpisodes: config.ratings.episodes === true
+            selectedSources: config.ratings?.sources,
+            showEpisodes: config.ratings?.episodes === true
           });
         }
       }

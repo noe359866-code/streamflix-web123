@@ -618,7 +618,7 @@ html[data-theme="paper"] .status-pill--warn {
 .ratings-card { gap: 14px; }
 .ratings-toggles-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 .ratings-toggles-grid .choice { min-height: 58px; padding: 10px 11px; gap: 9px; }
@@ -629,6 +629,39 @@ html[data-theme="paper"] .status-pill--warn {
   gap: 10px;
 }
 .ratings-key-row .status-pill { margin-bottom: 10px; }
+.ratings-local {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--theme-input) 72%, transparent);
+}
+.ratings-local[hidden] { display: none; }
+.ratings-local__heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.ratings-local__heading .debrid-key-label { margin: 0; }
+.ratings-local__help, .ratings-local__limits { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.55; }
+.ratings-local__limits { color: var(--subtle); font-size: 10.5px; }
+.ratings-local code { color: var(--text); font-size: .95em; overflow-wrap: anywhere; }
+.ratings-local textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 150px;
+  resize: vertical;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  outline: none;
+  background: var(--theme-surface);
+  color: var(--text);
+  font: 11px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
+  tab-size: 2;
+}
+.ratings-local textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.ratings-local[data-invalid] textarea { border-color: var(--danger, #ef4444); }
+.ratings-local__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ratings-local__file { display: inline-flex; align-items: center; justify-content: center; text-align: center; }
+.ratings-toggles-grid .choice:has(input:disabled) { opacity: .55; }
 .ratings-sources-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px; }
 .ratings-sources-head strong { font-size: 12px; color: var(--text); }
 .ratings-sources-grid {

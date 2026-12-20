@@ -7,6 +7,7 @@ import {
   isValidTmdbKey,
   isValidTmdbProviderId,
   normalizeCatalogSources,
+  normalizeOpenPosterDbOptions,
   normalizePosterProvider,
   normalizePosterRatingSource
 } from './catalog-options.js';
@@ -188,10 +189,21 @@ export function parseConfig(token, env = process.env) {
         rpdbKey = trimmed;
       }
     }
+    let displayMode;
+    if (c.displayMode !== undefined) {
+      if (!['info', 'poster', 'both'].includes(c.displayMode)) return null;
+      displayMode = c.displayMode;
+    }
     let posterProvider;
     if (c.posterProvider !== undefined) {
       posterProvider = normalizePosterProvider(c.posterProvider);
       if (!posterProvider) return null;
+    }
+    let posterOptions;
+    if (posterProvider === 'openposterdb' || c.posterOptions !== undefined) {
+      if (posterProvider !== 'openposterdb') return null;
+      posterOptions = normalizeOpenPosterDbOptions(c.posterOptions || {});
+      if (!posterOptions) return null;
     }
     let posterRatingSource;
     if (c.posterRatingSource !== undefined) {
@@ -228,10 +240,12 @@ export function parseConfig(token, env = process.env) {
       qualities, languages, sort, limit: c.limit, region, debrid,
       ...(c.streamStyle ? { streamStyle: c.streamStyle } : {}),
       ...(catalogSources ? { catalogSources } : {}),
+      ...(displayMode ? { displayMode } : {}),
       ...(tmdbKey ? { tmdbKey } : {}),
       ...(tmdbProviders ? { tmdbProviders } : {}),
       ...(rpdbKey ? { rpdbKey } : {}),
       ...(posterProvider ? { posterProvider } : {}),
+      ...(posterOptions ? { posterOptions } : {}),
       ...(posterRatingSource && posterRatingSource !== 'avg' ? { posterRatingSource } : {}),
       ...(mdblistKey ? { mdblistKey } : {}),
       ...(ratings ? { ratings } : {})

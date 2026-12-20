@@ -8,7 +8,7 @@ import { parseTorrent } from '../addon/torrent-file.js';
 import { makeTorrent } from '../scripts/torrent-fixture.mjs';
 
 async function withLocalScripts(html) {
-  for (const file of ['config-theme.js', 'config-i18n.js', 'config-main.js', 'config-platform.js']) {
+  for (const file of ['config-theme.js', 'config-i18n.js', 'config-poster-studio.js', 'config-main.js', 'config-platform.js']) {
     const source = await readFile(new URL(`../public/js/${file}`, import.meta.url), 'utf8');
     html = html.replace(`<script src="/js/${file}"></script>`, () => `<script>${source}</script>`);
   }
@@ -263,7 +263,13 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
 
     // Copia sin Clipboard API: usa execCommand cuando existe y, si tampoco hay, deja el enlace seleccionado.
     let copied = '';
-    document.execCommand = command => { if (command !== 'copy') return false; copied = document.querySelector('textarea')?.value || ''; return true; };
+    document.execCommand = command => {
+      if (command !== 'copy') return false;
+      // legacyCopy añade su textarea temporal al final; el editor JSON local es permanente.
+      const fields = [...document.querySelectorAll('textarea')];
+      copied = fields[fields.length - 1]?.value || '';
+      return true;
+    };
     document.querySelector('#copy').dispatchEvent(new Event('click', { bubbles: true }));
     await delay(5);
     assert.equal(copied, document.querySelector('#url').textContent);

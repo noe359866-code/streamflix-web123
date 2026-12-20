@@ -4,6 +4,7 @@
     const install = document.querySelector('#install');
     const copy = document.querySelector('#copy');
     let loadError = '';
+    let localImportError = '';
     const regionSelect = document.querySelector('#region');
     const regionCodes = `AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW`.split(/\s+/);
     function translateRegions() {
@@ -40,6 +41,7 @@
       'imdb', 'tomatoes', 'popcorn', 'metacritic', 'metacriticuser',
       'letterboxd', 'trakt', 'tmdb', 'filmaffinity', 'rogerebert', 'mal', 'mdblist'
     ];
+    const OPEN_POSTERDB_SOURCE_IDS = ['imdb', 'tomatoes', 'popcorn', 'metacritic', 'letterboxd', 'trakt', 'tmdb', 'rogerebert', 'mal', 'mdblist'];
     const RATING_SAMPLE_SCORES = {
       imdb: { label: 'IMDb 8.4', score: '8.4' },
       tomatoes: { label: 'RT 92%', score: '92%' },
@@ -54,6 +56,22 @@
       mal: { label: 'MAL 8.7', score: '8.7' },
       mdblist: { label: 'MDB 85%', score: '85%' }
     };
+    const MAX_LOCAL_RATINGS = 24;
+    const MAX_LOCAL_RATINGS_BYTES = 4000;
+    const MAX_CONFIG_TOKEN_LENGTH = 8192;
+    const LOCAL_RATING_SCALES = {
+      imdb: 10, tomatoes: 100, popcorn: 100, metacritic: 100, metacriticuser: 10,
+      letterboxd: 5, trakt: 100, tmdb: 10, filmaffinity: 10, rogerebert: 4, mal: 10, mdblist: 100
+    };
+    const LOCAL_ENTRY_KEYS = new Set(['id', 'type', 'name', 'description', 'certification', 'urls', 'seasons', ...DEFAULT_RATING_SOURCES]);
+    const LOCAL_EPISODE_KEYS = new Set(['e', 'episode', 'r', 'rating', 'value', 'v', 'votes', 'source']);
+    const LOCAL_LINK_HOSTS = new Set([
+      'www.imdb.com', 'imdb.com', 'www.rottentomatoes.com', 'rottentomatoes.com',
+      'www.metacritic.com', 'metacritic.com', 'letterboxd.com', 'www.letterboxd.com',
+      'trakt.tv', 'www.trakt.tv', 'www.themoviedb.org', 'themoviedb.org',
+      'www.filmaffinity.com', 'filmaffinity.com', 'www.rogerebert.com', 'rogerebert.com',
+      'myanimelist.net', 'www.myanimelist.net', 'mdblist.com', 'www.mdblist.com'
+    ]);
     const SVG_NS = 'http://www.w3.org/2000/svg';
     const tmdbKeyInput = document.querySelector('#tmdb-key');
     const rpdbKeyInput = document.querySelector('#rpdb-key');
@@ -64,10 +82,19 @@
     const betterPostersHint = document.querySelector('#betterposters-hint');
     const rpdbKeyWrap = document.querySelector('#rpdb-key-wrap');
     const posterPreviewLabel = document.querySelector('#poster-preview-label');
+    const ratingsOfflineInput = document.querySelector('#ratings-offline');
     const ratingsEnabledInput = document.querySelector('#ratings-enabled');
     const ratingsIncludeMetaInput = document.querySelector('#ratings-include-meta');
     const ratingsEpisodesInput = document.querySelector('#ratings-episodes');
     const ratingsPublicLookupInput = document.querySelector('#ratings-public-lookup');
+    const ratingsPublicAggregatorInput = document.querySelector('#ratings-public-aggregator');
+    const ratingsAggregatorHint = document.querySelector('#ratings-aggregator-hint');
+    const ratingsLocalWrap = document.querySelector('#ratings-local-wrap');
+    const ratingsLocalDataInput = document.querySelector('#ratings-local-data');
+    const ratingsLocalFileInput = document.querySelector('#ratings-local-file');
+    const ratingsLocalClearBtn = document.querySelector('#ratings-local-clear');
+    const ratingsLocalStatus = document.querySelector('#ratings-local-status');
+    const mdblistKeyRow = document.querySelector('#mdblist-key-row');
     const ratingsCard = document.querySelector('#ratings-card');
     const ratingsBadge = document.querySelector('#ratings-badge');
     const mdblistBadge = document.querySelector('#mdblist-badge');
@@ -100,7 +127,16 @@
       const telegram = document.querySelector('#direct-source-telegram');
       const youplex = document.querySelector('#direct-source-youplex');
       const tmdbServer = document.querySelector('#tmdb-server-status');
-      const tr = text => window.configI18n?.t ? window.configI18n.t(text) : text;
+      const tr = text => { const translated = window.configI18n?.t ? window.configI18n.t(text) : text; return translated === text ? (window.magnetarPosterStudio?.t(text) || translated) : translated; };
+      const ratingsOffline = Boolean(ratingsOfflineInput?.checked);
+      if (ratingsLocalWrap) ratingsLocalWrap.hidden = !ratingsOffline;
+      if (ratingsPublicLookupInput) ratingsPublicLookupInput.disabled = ratingsOffline;
+      if (ratingsPublicAggregatorInput) ratingsPublicAggregatorInput.disabled = ratingsOffline;
+      if (ratingsAggregatorHint) ratingsAggregatorHint.hidden = ratingsOffline || !ratingsPublicAggregatorInput?.checked;
+      if (mdblistKeyInput) mdblistKeyInput.disabled = ratingsOffline;
+      if (mdblistKeyRow) mdblistKeyRow.hidden = ratingsOffline;
+      const mdblistToggle = document.querySelector('[data-toggle-target="mdblist-key"]');
+      if (mdblistToggle) mdblistToggle.disabled = ratingsOffline;
       const unavailable = 'No se pudo consultar la configuración';
       const absent = 'No configurada en el servidor';
       const ready = 'Configurada · reproducción sin comprobar';
@@ -131,7 +167,8 @@
       if (typeof renderCatalogBadges === 'function') renderCatalogBadges();
     }
     function renderCatalogBadges() {
-      const tr = text => window.configI18n?.t ? window.configI18n.t(text) : text;
+      const tr = text => { const translated = window.configI18n?.t ? window.configI18n.t(text) : text; return translated === text ? (window.magnetarPosterStudio?.t(text) || translated) : translated; };
+      const ratingsOffline = Boolean(ratingsOfflineInput?.checked);
       const imdbBadge = document.querySelector('#catalog-imdb-badge');
       const nuvioBadge = document.querySelector('#catalog-nuvio-badge');
       const tmdbBadge = document.querySelector('#catalog-tmdb-badge');
@@ -160,12 +197,16 @@
       }
       if (rpdbBadge && rpdbKeyInput) {
         const posterProvider = posterProviderSelect?.value || 'none';
+        const posterActive = document.querySelector('#display-poster')?.checked ?? true;
         const key = rpdbKeyInput.value.trim();
         const validRpdb = Boolean(key) && RPDB_KEY_RE.test(key);
-        if (posterProvider === 'betterposters') {
+        if (posterActive && posterProvider === 'betterposters') {
           rpdbBadge.textContent = tr('Sin clave');
           rpdbBadge.className = 'status-pill status-pill--ready';
-        } else if (validRpdb) {
+        } else if (posterActive && posterProvider === 'openposterdb') {
+          rpdbBadge.textContent = tr('Clave pública');
+          rpdbBadge.className = 'status-pill status-pill--ready';
+        } else if (posterActive && validRpdb) {
           rpdbBadge.textContent = tr('Activo');
           rpdbBadge.className = 'status-pill status-pill--ready';
         } else {
@@ -180,11 +221,21 @@
       if (mdblistBadge && mdblistKeyInput) {
         const key = mdblistKeyInput.value.trim();
         const valid = Boolean(key) && MDBLIST_KEY_RE.test(key);
-        mdblistBadge.textContent = tr(valid ? 'Usando tu clave' : 'Opcional');
-        mdblistBadge.className = valid ? 'status-pill status-pill--ready' : 'status-pill';
+        mdblistBadge.textContent = tr(ratingsOffline ? 'No se usa en modo local' : valid ? 'Usando tu clave' : 'Opcional');
+        mdblistBadge.className = !ratingsOffline && valid ? 'status-pill status-pill--ready' : 'status-pill';
       }
       if (ratingsBadge) {
-        const active = Boolean(ratingsEnabledInput?.checked || ratingsIncludeMetaInput?.checked);
+        const presentation = window.magnetarPosterStudio?.getConfig();
+        const active = presentation?.managed
+          ? presentation.infoEnabled
+          : Boolean(
+            ratingsOfflineInput?.checked
+            || ratingsEnabledInput?.checked
+            || ratingsIncludeMetaInput?.checked
+            || ratingsEpisodesInput?.checked
+            || ratingsPublicLookupInput?.checked
+            || ratingsPublicAggregatorInput?.checked
+          );
         ratingsBadge.textContent = tr(active ? 'Activo' : 'Opcional');
         ratingsBadge.className = active ? 'status-pill status-pill--ready' : 'status-pill';
       }
@@ -277,7 +328,10 @@
       apiKey: 'Clave API', oauthToken: 'Token OAuth',
       emailPassword: 'Correo: contraseña', usernamePassword: 'Usuario: contraseña'
     };
-    const t = text => window.configI18n?.t ? window.configI18n.t(text) : text;
+    const t = text => {
+      const translated = window.configI18n?.t ? window.configI18n.t(text) : text;
+      return translated === text ? (window.magnetarPosterStudio?.t(text) || translated) : translated;
+    };
 
     // Base64URL sobre UTF-8: para ASCII produce exactamente los mismos bytes que
     // btoa(JSON.stringify(config)), y con claves con acentos o «€» no lanza
@@ -302,6 +356,97 @@
         ? new TextDecoder('utf-8').decode(bytes)
         : decodeURIComponent(escape(binary));
       return JSON.parse(json);
+    }
+    function localJsonBytes(value) {
+      const json = JSON.stringify(value);
+      return typeof TextEncoder === 'function'
+        ? new TextEncoder().encode(json).length
+        : unescape(encodeURIComponent(json)).length;
+    }
+    function validLocalUrl(raw) {
+      if (typeof raw !== 'string') return false;
+      try {
+        const url = new URL(raw);
+        return url.protocol === 'https:' && !url.username && !url.password && LOCAL_LINK_HOSTS.has(url.hostname.toLowerCase());
+      } catch { return false; }
+    }
+    function parseLocalRatingsForConfig(raw) {
+      if (localImportError) return { entries: [], error: localImportError };
+      const text = String(raw || '').trim();
+      if (!text) return { entries: [], error: '' };
+      const invalid = () => ({ entries: [], error: 'Revisa el JSON local: IDs, escalas, enlaces o episodios no válidos.' });
+      let parsed;
+      try { parsed = JSON.parse(text); } catch {
+        return { entries: [], error: 'El JSON local no tiene una sintaxis válida.' };
+      }
+      const entries = Array.isArray(parsed) ? parsed : parsed?.titles;
+      if (!Array.isArray(entries)) return { entries: [], error: 'El JSON local debe ser un array de títulos o un objeto con «titles».' };
+      if (entries.length > MAX_LOCAL_RATINGS || localJsonBytes(entries) > MAX_LOCAL_RATINGS_BYTES) {
+        return { entries: [], error: 'El JSON local admite como máximo 24 títulos y 4 KB dentro del enlace.' };
+      }
+      const numeric = value => ['number', 'string'].includes(typeof value) && String(value).trim() ? Number(value) : NaN;
+      const seenTitles = new Set();
+      for (const entry of entries) {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return invalid();
+        for (const key of Object.keys(entry)) if (!LOCAL_ENTRY_KEYS.has(key)) return invalid();
+        if (typeof entry.id !== 'string') return invalid();
+        const id = entry.id.trim().toLowerCase();
+        const isImdb = /^tt\d{5,12}$/.test(id);
+        const isTmdb = /^tmdb:[1-9]\d{0,11}$/.test(id);
+        if (!isImdb && !isTmdb) return invalid();
+        if (entry.type !== undefined && !['movie', 'series'].includes(entry.type)) return invalid();
+        if (isTmdb && !entry.type) return invalid();
+        const titleKey = isTmdb ? `${entry.type}:${Number(id.slice(5))}` : id;
+        if (seenTitles.has(titleKey)) return invalid();
+        seenTitles.add(titleKey);
+        if (entry.name !== undefined && (typeof entry.name !== 'string' || !entry.name.trim() || entry.name.trim().length > 200)) return invalid();
+        if (entry.description !== undefined && (typeof entry.description !== 'string' || entry.description.trim().length > 2000)) return invalid();
+        if (entry.certification !== undefined && (typeof entry.certification !== 'string' || !entry.certification.trim() || entry.certification.trim().length > 16)) return invalid();
+        let hasContent = Boolean(entry.name?.trim() || entry.certification?.trim());
+        for (const source of DEFAULT_RATING_SOURCES) {
+          if (entry[source] === undefined) continue;
+          const value = numeric(entry[source]);
+          if (!Number.isFinite(value) || value <= 0 || value > LOCAL_RATING_SCALES[source]) return invalid();
+          hasContent = true;
+        }
+        if (entry.urls !== undefined) {
+          if (!entry.urls || typeof entry.urls !== 'object' || Array.isArray(entry.urls)) return invalid();
+          for (const [source, url] of Object.entries(entry.urls)) {
+            if (!DEFAULT_RATING_SOURCES.includes(source) || !validLocalUrl(url)) return invalid();
+          }
+        }
+        if (entry.seasons !== undefined) {
+          if (!entry.seasons || typeof entry.seasons !== 'object' || Array.isArray(entry.seasons)) return invalid();
+          const seasonEntries = Object.entries(entry.seasons);
+          if (seasonEntries.length > 100) return invalid();
+          const seenEpisodes = new Set();
+          let totalEpisodes = 0;
+          for (const [season, rows] of seasonEntries) {
+            if (!/^\d{1,4}$/.test(season) || !Array.isArray(rows) || rows.length > 1000) return invalid();
+            if (rows.length) hasContent = true;
+            for (const row of rows) {
+              if (!row || typeof row !== 'object' || Array.isArray(row)) return invalid();
+              for (const key of Object.keys(row)) if (!LOCAL_EPISODE_KEYS.has(key)) return invalid();
+              const episode = numeric(row.e ?? row.episode);
+              const rating = numeric(row.r ?? row.rating ?? row.value);
+              const source = row.source === undefined ? 'imdb' : row.source;
+              const votes = row.v ?? row.votes;
+              const episodeKey = `${Number(season)}:${episode}`;
+              if (!Number.isInteger(episode) || episode < 1 || episode > 99999
+                || !Number.isFinite(rating) || rating <= 0 || rating > 10
+                || !['imdb', 'tmdb'].includes(source) || seenEpisodes.has(episodeKey)) return invalid();
+              const numericVotes = votes == null ? null : numeric(votes);
+              if (numericVotes != null && (!Number.isFinite(numericVotes) || !Number.isInteger(numericVotes) || numericVotes < 0 || numericVotes > 1000000000000)) return invalid();
+              if (votes != null && numericVotes == null) return invalid();
+              seenEpisodes.add(episodeKey);
+              totalEpisodes++;
+              if (totalEpisodes > 5000) return invalid();
+            }
+          }
+        }
+        if (!hasContent) return invalid();
+      }
+      return { entries, error: '' };
     }
     // Misma regla que isValidDebridCredential en addon/debrid.js: mejor avisar aquí
     // que generar un enlace cuyo manifiesto el servidor rechazará con 400.
@@ -432,7 +577,7 @@
         rpdbKeyInput.type = 'password';
       }
       if (posterProviderSelect) {
-        const allowedPoster = ['none', 'betterposters', 'rpdb'];
+        const allowedPoster = ['none', 'betterposters', 'rpdb', 'openposterdb'];
         posterProviderSelect.value = allowedPoster.includes(config.posterProvider)
           ? config.posterProvider
           : (typeof config.rpdbKey === 'string' && config.rpdbKey.trim() ? 'rpdb' : 'none');
@@ -445,10 +590,23 @@
         mdblistKeyInput.value = typeof config.mdblistKey === 'string' ? config.mdblistKey : '';
         mdblistKeyInput.type = 'password';
       }
+      if (ratingsOfflineInput) ratingsOfflineInput.checked = config.ratings?.offline === true;
       if (ratingsEnabledInput) ratingsEnabledInput.checked = config.ratings?.enabled === true;
       if (ratingsIncludeMetaInput) ratingsIncludeMetaInput.checked = config.ratings?.includeMeta === true;
       if (ratingsEpisodesInput) ratingsEpisodesInput.checked = config.ratings?.episodes === true;
       if (ratingsPublicLookupInput) ratingsPublicLookupInput.checked = config.ratings?.publicLookup === true;
+      if (ratingsPublicAggregatorInput) {
+        ratingsPublicAggregatorInput.checked = config.ratings?.publicAggregator === true;
+        // La resolución automática está pensada para la ficha; la tarjeta de streams sigue siendo opcional.
+        if (ratingsPublicAggregatorInput.checked && ratingsIncludeMetaInput) ratingsIncludeMetaInput.checked = true;
+      }
+      if (ratingsLocalDataInput) {
+        ratingsLocalDataInput.value = Array.isArray(config.ratings?.local)
+          ? JSON.stringify(config.ratings.local, null, 2)
+          : '';
+      }
+      if (ratingsLocalFileInput) ratingsLocalFileInput.value = '';
+      localImportError = '';
       const savedRatingSources = Array.isArray(config.ratings?.sources) ? config.ratings.sources : DEFAULT_RATING_SOURCES;
       form.querySelectorAll('[name="ratingSources"]').forEach(el => {
         el.checked = savedRatingSources.includes(el.value);
@@ -468,12 +626,13 @@
         if (![...limit.options].some(option => Number(option.value) === config.limit)) limit.add(new Option(String(config.limit), String(config.limit)));
         limit.value = String(config.limit);
       }
+      window.magnetarPosterStudio?.applyConfig(config);
     }
 
     function extractTokenFromInput(raw) {
       const value = String(raw || '').trim();
       if (!value) return '';
-      if (/^[A-Za-z0-9_-]{8,4096}$/.test(value)) return value;
+      if (/^[A-Za-z0-9_-]{8,8192}$/.test(value)) return value;
       const normalized = value.replace(/^stremio:\/\//i, 'https://');
       try {
         const parsed = new URL(normalized);
@@ -526,6 +685,9 @@
         sort: document.querySelector('#sort').value,
         limit: Number(document.querySelector('#limit').value)
       };
+      const studioState = window.magnetarPosterStudio?.getConfig() || null;
+      const displayMode = studioState?.displayMode;
+      if (displayMode) config.displayMode = displayMode;
       const catalogState = {
         imdb: catalogImdbInput ? catalogImdbInput.checked : true,
         nuvio: catalogNuvioInput ? catalogNuvioInput.checked : true,
@@ -538,43 +700,93 @@
       tmdbKeyCard?.toggleAttribute('data-credential-invalid', !tmdbKeyValid);
       if (tmdbKey && tmdbKeyValid) config.tmdbKey = tmdbKey;
       const rpdbKey = (rpdbKeyInput?.value || '').trim();
-      const rpdbKeyValid = !rpdbKey || RPDB_KEY_RE.test(rpdbKey);
       const posterProvider = posterProviderSelect?.value || 'none';
       const posterRatingSource = posterRatingSourceSelect?.value || 'avg';
-      const isBetterPosters = posterProvider === 'betterposters';
+      const posterEnabled = studioState ? studioState.posterEnabled : Boolean(document.querySelector('#display-poster')?.checked);
+      const managedPresentation = Boolean(studioState?.managed);
+      const isBetterPosters = posterEnabled && posterProvider === 'betterposters';
+      const isOpenPosterDb = posterEnabled && posterProvider === 'openposterdb';
+      const isRpdb = posterEnabled && posterProvider === 'rpdb';
+      let rpdbKeyValid;
+      if (isBetterPosters || isOpenPosterDb) rpdbKeyValid = true;
+      else if (managedPresentation) rpdbKeyValid = !isRpdb || Boolean(rpdbKey && RPDB_KEY_RE.test(rpdbKey));
+      else rpdbKeyValid = !isRpdb || !rpdbKey || RPDB_KEY_RE.test(rpdbKey);
       if (posterRatingSourceWrap) posterRatingSourceWrap.hidden = !isBetterPosters;
       if (betterPostersHint) betterPostersHint.hidden = !isBetterPosters;
-      if (rpdbKeyWrap) rpdbKeyWrap.hidden = isBetterPosters;
-      rpdbKeyCard?.toggleAttribute('data-credential-invalid', !isBetterPosters && !rpdbKeyValid);
+      if (rpdbKeyWrap) rpdbKeyWrap.hidden = !isRpdb;
+      rpdbKeyCard?.toggleAttribute('data-credential-invalid', isRpdb && !rpdbKeyValid);
       if (isBetterPosters) {
         config.posterProvider = 'betterposters';
         if (posterRatingSource !== 'avg') config.posterRatingSource = posterRatingSource;
-      } else if (rpdbKey && rpdbKeyValid) {
+      } else if (isOpenPosterDb) {
+        config.posterProvider = 'openposterdb';
+        const posterOptions = studioState?.posterOptions || {};
+        if (Object.keys(posterOptions).length) config.posterOptions = posterOptions;
+      } else if (isRpdb) {
+        if (managedPresentation) config.posterProvider = 'rpdb';
+        if (rpdbKey && rpdbKeyValid) config.rpdbKey = rpdbKey;
+      } else if (!managedPresentation && rpdbKey && rpdbKeyValid) {
         config.rpdbKey = rpdbKey;
       }
-      const mdblistKey = (mdblistKeyInput?.value || '').trim();
+      const ratingsOffline = Boolean(ratingsOfflineInput?.checked);
+      const mdblistKey = ratingsOffline ? '' : (mdblistKeyInput?.value || '').trim();
       const mdblistKeyValid = !mdblistKey || MDBLIST_KEY_RE.test(mdblistKey);
-      ratingsCard?.toggleAttribute('data-credential-invalid', !mdblistKeyValid);
+      const localResult = ratingsOffline
+        ? parseLocalRatingsForConfig(ratingsLocalDataInput?.value || '')
+        : { entries: [], error: '' };
+      const localRatingsValid = !localResult.error;
+      ratingsCard?.toggleAttribute('data-credential-invalid', !mdblistKeyValid || (ratingsOffline && !localRatingsValid));
+      ratingsLocalWrap?.toggleAttribute('data-invalid', ratingsOffline && !localRatingsValid);
+      if (ratingsLocalStatus) {
+        ratingsLocalStatus.textContent = !ratingsOffline
+          ? t('JSON local')
+          : localResult.error
+            ? t('JSON no válido')
+            : localResult.entries.length
+              ? localResult.entries.length === 1
+                ? t('1 título local')
+                : t('{n} títulos locales').replace('{n}', localResult.entries.length)
+              : t('Archivo del servidor');
+        ratingsLocalStatus.title = localResult.error ? t(localResult.error) : '';
+        ratingsLocalStatus.className = localResult.error ? 'status-pill status-pill--warn' : 'status-pill';
+      }
       if (mdblistKey && mdblistKeyValid) config.mdblistKey = mdblistKey;
       const chosenRatingSources = selected('ratingSources');
       const ratingsActive = Boolean(
-        ratingsEnabledInput?.checked
-        || ratingsIncludeMetaInput?.checked
+        ratingsOffline
+        || (!managedPresentation && (ratingsEnabledInput?.checked || ratingsIncludeMetaInput?.checked))
         || ratingsEpisodesInput?.checked
         || ratingsPublicLookupInput?.checked
+        || ratingsPublicAggregatorInput?.checked
       );
-      if (ratingsActive) {
-        const allDefaultSources = chosenRatingSources.length === DEFAULT_RATING_SOURCES.length
-          && DEFAULT_RATING_SOURCES.every(src => chosenRatingSources.includes(src));
+      const informationActive = studioState
+        ? (displayMode ? displayMode !== 'poster' : ratingsActive)
+        : ratingsActive;
+      const allDefaultSources = chosenRatingSources.length === DEFAULT_RATING_SOURCES.length
+        && DEFAULT_RATING_SOURCES.every(src => chosenRatingSources.includes(src));
+      const ratingsHaveOptions = ratingsActive
+        || Boolean(ratingsEnabledInput?.checked || ratingsIncludeMetaInput?.checked)
+        || (managedPresentation && informationActive && !allDefaultSources)
+        // En sólo póster no hay tarjeta JSON, pero los badges sí deben conservar
+        // el orden y las exclusiones elegidos en vez de volver a los defaults.
+        || (isOpenPosterDb && chosenRatingSources.length > 0 && !allDefaultSources);
+      if (ratingsHaveOptions) {
         config.ratings = {
           enabled: Boolean(ratingsEnabledInput?.checked),
           includeMeta: Boolean(ratingsIncludeMetaInput?.checked),
           episodes: Boolean(ratingsEpisodesInput?.checked),
-          publicLookup: Boolean(ratingsPublicLookupInput?.checked),
+          publicLookup: Boolean(!ratingsOffline && ratingsPublicLookupInput?.checked),
+          publicAggregator: Boolean(!ratingsOffline && ratingsPublicAggregatorInput?.checked),
+          ...(ratingsOffline ? { offline: true } : {}),
+          ...(ratingsOffline && localResult.entries.length ? { local: localResult.entries } : {}),
           ...(chosenRatingSources.length && !allDefaultSources ? { sources: chosenRatingSources } : {})
         };
       }
-      const ratingSourcesValid = !ratingsActive || chosenRatingSources.length > 0;
+      const openPosterLimit = studioState?.posterOptions?.ratingsLimit ?? 4;
+      const openPosterSourcesValid = !isOpenPosterDb || openPosterLimit === 0
+        || chosenRatingSources.some(source => OPEN_POSTERDB_SOURCE_IDS.includes(source));
+      const ratingSourcesValid = (!(managedPresentation ? informationActive : ratingsActive) || chosenRatingSources.length > 0)
+        && openPosterSourcesValid;
       const tmdbProvidersValid = selectedTmdbProviders.length <= MAX_TMDB_PROVIDERS;
       if (catalogState.tmdb && selectedTmdbProviders.length && tmdbProvidersValid) {
         config.tmdbProviders = selectedTmdbProviders.slice(0, MAX_TMDB_PROVIDERS);
@@ -586,6 +798,7 @@
         tmdbProvidersStatusKey = 'Región cambiada · Pulsa «Cargar plataformas» para actualizar.';
         tmdbProvidersStatusCount = 0;
       }
+      window.magnetarPosterStudio?.render({ sources: chosenRatingSources, offline: ratingsOffline });
       renderDirectSourceState();
       const style = document.querySelector('#stream-style').value;
       if (style !== 'classic' && validStreamStyles.includes(style)) config.streamStyle = style;
@@ -604,22 +817,22 @@
           ? 'Sintel (2010) 1080p\n🔊 🇲🇽 Latino\n💾 2.40 GiB  ·  🌱 125 seeders\n↳ Demo · P2P'
           : 'Sintel (2010) 1080p\n🔊 🇲🇽 Latino  |  ⚡ Demo  |  👤 125  |  💾 2.40 GB';
       }
-      const valid = config.qualities.length && config.languages.length && debridValid && tmdbKeyValid && (isBetterPosters || rpdbKeyValid) && mdblistKeyValid && ratingSourcesValid && tmdbProvidersValid;
-      status.textContent = !tmdbKeyValid
-        ? t('Revisa la clave de TMDb: entre 16 y 512 caracteres (letras, números, «.», «_» o «-»), sin espacios.')
-        : (!isBetterPosters && !rpdbKeyValid)
-          ? t('Revisa la clave de RPDB: entre 4 y 128 caracteres (letras, números, «_» o «-»), sin espacios.')
-          : !mdblistKeyValid
-            ? t('Revisa la clave de MDBList: entre 8 y 128 caracteres (letras, números, «_» o «-»), sin espacios.')
-            : !ratingSourcesValid
-              ? t('Elige al menos una plataforma para la tarjeta de puntuaciones.')
-              : !tmdbProvidersValid
-                ? t('Elige como máximo 12 plataformas de TMDb.')
-                : !debridWithinLimit
-                  ? t('Elige como máximo 3 servicios debrid.')
-                  : !debridFormatValid
-                    ? t('Revisa la credencial debrid: máximo 512 caracteres, sin espacios; en Seedr y PikPak usa usuario:contraseña.')
-                    : t(valid ? loadError : 'Elige al menos una calidad y un idioma.');
+      const studioOptionsValid = studioState?.optionsValid !== false;
+      const valid = config.qualities.length && config.languages.length && debridValid && tmdbKeyValid && rpdbKeyValid && studioOptionsValid && mdblistKeyValid && localRatingsValid && ratingSourcesValid && tmdbProvidersValid;
+      let validationMessage = valid ? loadError : 'Elige al menos una calidad y un idioma.';
+      if (!tmdbKeyValid) validationMessage = 'Revisa la clave de TMDb: entre 16 y 512 caracteres (letras, números, «.», «_» o «-»), sin espacios.';
+      else if (!rpdbKeyValid) validationMessage = managedPresentation && isRpdb && !rpdbKey
+        ? 'Añade una clave API de RPDB para usar este proveedor.'
+        : 'Revisa la clave de RPDB: entre 4 y 128 caracteres (letras, números, «_» o «-»), sin espacios.';
+      else if (!studioOptionsValid) validationMessage = 'Revisa el límite de notas: debe ser un entero entre 0 y 10.';
+      else if (!mdblistKeyValid) validationMessage = 'Revisa la clave de MDBList: entre 8 y 128 caracteres (letras, números, «_» o «-»), sin espacios.';
+      else if (!localRatingsValid) validationMessage = localResult.error;
+      else if (!openPosterSourcesValid) validationMessage = 'Para OpenPosterDB elige al menos una fuente compatible, o pon el límite de notas en 0.';
+      else if (!ratingSourcesValid) validationMessage = 'Elige al menos una plataforma para la tarjeta de puntuaciones.';
+      else if (!tmdbProvidersValid) validationMessage = 'Elige como máximo 12 plataformas de TMDb.';
+      else if (!debridWithinLimit) validationMessage = 'Elige como máximo 3 servicios debrid.';
+      else if (!debridFormatValid) validationMessage = 'Revisa la credencial debrid: máximo 512 caracteres, sin espacios; en Seedr y PikPak usa usuario:contraseña.';
+      status.textContent = t(validationMessage);
       copy.disabled = !valid;
       install.setAttribute('aria-disabled', String(!valid));
       updatePresetState(config.languages);
@@ -647,14 +860,20 @@
       }
       const summaryRatings = document.querySelector('#summary-ratings');
       if (summaryRatings) {
-        if (!ratingsActive) {
+        if (managedPresentation && !informationActive) {
+          summaryRatings.textContent = `${chosenRatingSources.length} ${t('plat.')} · ${t('Información desactivada')}`;
+        } else if (!ratingsActive && !informationActive) {
           summaryRatings.textContent = `${chosenRatingSources.length} ${t('plat.')} · ${t('Opcional')}`;
         } else {
           const flags = [];
-          if (ratingsEnabledInput?.checked) flags.push(t('tarjeta'));
-          if (ratingsIncludeMetaInput?.checked) flags.push('meta');
+          if (managedPresentation ? informationActive : ratingsEnabledInput?.checked) flags.push(t('tarjeta'));
+          if (managedPresentation ? informationActive : ratingsIncludeMetaInput?.checked) flags.push('meta');
           if (ratingsEpisodesInput?.checked) flags.push(t('mapa'));
-          if (ratingsPublicLookupInput?.checked) flags.push(t('pública'));
+          if (ratingsOffline) flags.push(t('local'));
+          else {
+            if (ratingsPublicAggregatorInput?.checked) flags.push(t('agregador'));
+            if (ratingsPublicLookupInput?.checked) flags.push(t('pública'));
+          }
           summaryRatings.textContent = `${chosenRatingSources.length} ${t('plat.')}${flags.length ? ` · ${flags.join(' · ')}` : ''}`;
         }
       }
@@ -672,9 +891,15 @@
       if (summaryPosters) {
         summaryPosters.textContent = isBetterPosters
           ? t('BetterPosters (sin clave)')
-          : (rpdbKey && rpdbKeyValid)
-            ? t('RPDB (con calificaciones)')
-            : t(catalogState.tmdb ? 'TMDb / MetaHub' : 'MetaHub / Cinemeta');
+          : isOpenPosterDb
+            ? t('OpenPosterDB (clave pública)')
+            : (isRpdb && rpdbKey && rpdbKeyValid)
+              ? t('RPDB (con calificaciones)')
+              : posterEnabled && posterProvider === 'none'
+                ? t('Póster original')
+                : !posterEnabled && displayMode && studioState?.infoEnabled
+                  ? t('Información · póster original')
+                  : t(catalogState.tmdb ? 'TMDb / MetaHub' : 'MetaHub / Cinemeta');
       }
       document.querySelector('#summary-region').textContent = regionSelect.selectedOptions[0]?.textContent || config.region;
       document.querySelector('#summary-quality').textContent = config.qualities.map(q => q === 'other' ? window.configI18n.t('Otra') : q === '2160p' ? '4K' : q).join(' · ') || window.configI18n.t('Sin seleccionar');
@@ -690,15 +915,68 @@
         return;
       }
       const token = encodeConfigToken(config);
+      if (token.length > MAX_CONFIG_TOKEN_LENGTH) {
+        display.textContent = '';
+        install.removeAttribute('href');
+        install.setAttribute('aria-disabled', 'true');
+        copy.disabled = true;
+        status.textContent = t('El enlace supera 8192 caracteres: reduce el JSON local, los idiomas o los servicios debrid.');
+        return;
+      }
       const url = new URL(`/${token}/manifest.json`, location.origin).href;
       display.textContent = url;
       install.href = url.replace(/^https?:/, 'stremio:');
     }
+    ratingsPublicAggregatorInput?.addEventListener('change', () => {
+      // Al resolver automáticamente queremos mostrar el resultado en la información.
+      if (ratingsPublicAggregatorInput.checked && ratingsIncludeMetaInput) ratingsIncludeMetaInput.checked = true;
+    });
     form.addEventListener('change', () => { loadError = ''; update(); });
     debridContainer.addEventListener('input', () => { loadError = ''; update(); });
     tmdbKeyInput?.addEventListener('input', () => { loadError = ''; update(); });
     rpdbKeyInput?.addEventListener('input', () => { loadError = ''; update(); });
+    document.querySelector('#openposterdb-ratings-limit')?.addEventListener('input', () => { loadError = ''; update(); });
     mdblistKeyInput?.addEventListener('input', () => { loadError = ''; update(); });
+    ratingsLocalDataInput?.addEventListener('input', () => {
+      localImportError = '';
+      loadError = '';
+      update();
+    });
+    ratingsLocalFileInput?.addEventListener('change', async event => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      localImportError = '';
+      if (file.size > 1_000_000) {
+        localImportError = 'El archivo JSON supera 1 MB; usa RATINGS_LOCAL_FILE en el servidor.';
+        if (ratingsLocalDataInput) ratingsLocalDataInput.value = '';
+      } else {
+        try {
+          const text = typeof file.text === 'function'
+            ? await file.text()
+            : await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.addEventListener('load', () => resolve(String(reader.result || '')));
+              reader.addEventListener('error', () => reject(new Error('read')));
+              reader.readAsText(file);
+            });
+          if (ratingsLocalDataInput) ratingsLocalDataInput.value = text;
+        } catch {
+          localImportError = 'No se pudo leer el archivo JSON.';
+        }
+      }
+      if (ratingsOfflineInput) ratingsOfflineInput.checked = true;
+      loadError = '';
+      update();
+      event.target.value = '';
+    });
+    ratingsLocalClearBtn?.addEventListener('click', () => {
+      if (ratingsLocalDataInput) ratingsLocalDataInput.value = '';
+      if (ratingsLocalFileInput) ratingsLocalFileInput.value = '';
+      localImportError = '';
+      loadError = '';
+      update();
+      ratingsLocalDataInput?.focus();
+    });
     document.querySelectorAll('.metadata-visibility-toggle').forEach(btn => {
       btn.addEventListener('click', () => {
         const input = document.getElementById(btn.dataset.toggleTarget);
@@ -897,10 +1175,16 @@
       if (mdblistKeyInput) { mdblistKeyInput.value = ''; mdblistKeyInput.type = 'password'; }
       if (posterProviderSelect) posterProviderSelect.value = 'none';
       if (posterRatingSourceSelect) posterRatingSourceSelect.value = 'avg';
+      window.magnetarPosterStudio?.reset();
+      if (ratingsOfflineInput) ratingsOfflineInput.checked = false;
       if (ratingsEnabledInput) ratingsEnabledInput.checked = false;
       if (ratingsIncludeMetaInput) ratingsIncludeMetaInput.checked = false;
       if (ratingsEpisodesInput) ratingsEpisodesInput.checked = false;
       if (ratingsPublicLookupInput) ratingsPublicLookupInput.checked = false;
+      if (ratingsPublicAggregatorInput) ratingsPublicAggregatorInput.checked = false;
+      if (ratingsLocalDataInput) ratingsLocalDataInput.value = '';
+      if (ratingsLocalFileInput) ratingsLocalFileInput.value = '';
+      localImportError = '';
       form.querySelectorAll('[name="ratingSources"]').forEach(el => {
         el.checked = DEFAULT_RATING_SOURCES.includes(el.value);
       });

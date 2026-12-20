@@ -371,7 +371,7 @@ test('HTTP sirve BetterPosters sin clave, tarjeta en streams, recurso meta opcio
 
 test('UI /configure soporta BetterPosters, tarjeta WuPlay, MDBList, strip de URL y 4 idiomas', async () => {
   const scripts = {};
-  for (const file of ['config-theme.js', 'config-i18n.js', 'config-main.js', 'config-platform.js', 'config-navigation.js']) {
+  for (const file of ['config-theme.js', 'config-i18n.js', 'config-poster-studio.js', 'config-main.js', 'config-platform.js', 'config-navigation.js']) {
     scripts[file] = await readFile(new URL(`../public/js/${file}`, import.meta.url), 'utf8');
   }
   let html = await readFile(new URL('../public/addon.html', import.meta.url), 'utf8');
@@ -478,7 +478,9 @@ test('UI /configure soporta BetterPosters, tarjeta WuPlay, MDBList, strip de URL
 
     // Reset limpia los interruptores y mantiene las 12 plataformas marcadas por defecto.
     document.querySelector('#reset-config').click();
-    assert.equal(document.querySelector('#poster-provider').value, 'none');
+    assert.equal(document.querySelector('#poster-provider').value, 'openposterdb');
+    assert.equal(document.querySelector('#display-info').checked, true);
+    assert.equal(document.querySelector('#display-poster').checked, false);
     assert.equal(document.querySelector('#mdblist-key').value, '');
     assert.equal(document.querySelector('#ratings-enabled').checked, false);
     assert.equal(document.querySelectorAll('.rating-source-chip input:checked').length, 12);

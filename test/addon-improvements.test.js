@@ -313,7 +313,7 @@ test('UI de portada (/): renderiza etiquetas specs, filtra por texto/tamaño asc
 
 test('UI de configuración (/configure): atajo Español + Inglés, mostrar/ocultar clave debrid, importar enlace y restablecer', async () => {
   let html = await readFile(new URL('../public/addon.html', import.meta.url), 'utf8');
-  for (const file of ['config-theme.js', 'config-i18n.js', 'config-main.js', 'config-platform.js', 'config-navigation.js']) {
+  for (const file of ['config-theme.js', 'config-i18n.js', 'config-poster-studio.js', 'config-main.js', 'config-platform.js', 'config-navigation.js']) {
     const code = await readFile(new URL(`../public/js/${file}`, import.meta.url), 'utf8');
     html = html.replace(`<script src="/js/${file}"></script>`, () => `<script>${code}</script>`);
   }
