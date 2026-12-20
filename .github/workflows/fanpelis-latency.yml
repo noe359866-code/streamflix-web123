@@ -1,0 +1,94 @@
+name: Medir respuesta de FanPelis HLS
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/fanpelis-latency.yml'
+permissions:
+  contents: read
+jobs:
+  latency:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Medir tres consultas HLS
+        shell: bash
+        run: |
+          url='https://7e2a912be9c9-fanpelis-stremio.baby-beamup.club/stream/movie/tt0133093.json'
+          body="$(mktemp)"
+          trap 'rm -f "$body"' EXIT
+          failed=0
+          echo "::notice title=Inicio de la prueba::$(date -u +%FT%TZ)"
+          for attempt in 1 2 3; do
+            echo "Consulta $attempt: película tt0133093"
+            if metrics=$(curl --silent --show-error --location --max-time 20 \
+              --header 'Accept: application/json' --output "$body" \
+              --write-out 'HTTP=%{http_code} DNS=%{time_namelookup}s conexion=%{time_connect}s TLS=%{time_appconnect}s primer_byte=%{time_starttransfer}s total=%{time_total}s' "$url"); then
+              echo "$metrics"
+              if [[ "$metrics" != HTTP=200* ]] || ! jq -e '.streams | type == "array"' "$body" >/dev/null; then
+                echo "::notice title=Consulta $attempt::$metrics; respuesta HTTP o JSON inválida"
+                failed=1
+              else
+                count=$(jq '[.streams[] | select(.url? | strings | test("\\.m3u8(\\?|$)"; "i"))] | length' "$body")
+                echo "::notice title=Consulta $attempt::$metrics; URLs HLS sin validar=$count"
+              fi
+            else
+              echo "$metrics"
+              echo "::notice title=Consulta $attempt::$metrics; fallo de conexión o timeout de 20 segundos"
+              failed=1
+            fi
+          done
+          exit "$failed"
+  magnetar-diagnostics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Comprobar servicio y búsqueda de torrents
+        shell: bash
+        run: |
+          base='https://7e2a912be9c9-magnetar.baby-beamup.club'
+          body="$(mktemp)"
+          trap 'rm -f "$body"' EXIT
+          for path in '/health' '/manifest.json' '/api/torrent-search?imdb=tt0133093&type=movie'; do
+            if metrics=$(curl --silent --show-error --location --max-time 45 \
+              --header 'Accept: application/json' --output "$body" \
+              --write-out 'HTTP=%{http_code} total=%{time_total}s' "$base$path"); then
+              detail=$(jq -c '{ok,code,status,stats,torrents:(if (.torrents | type) == "array" then (.torrents | length) else null end),manifest_id:.id}' "$body" 2>/dev/null || true)
+              echo "::notice title=Magnetar $path::$metrics; JSON=${detail:-no válido}"
+            else
+              echo "::notice title=Magnetar $path::$metrics; fallo de conexión o timeout de 45 segundos"
+            fi
+          done
+  stremio-research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Diagnosticar instalación y búsqueda con datos de prueba
+        shell: bash
+        run: |
+          base='https://7e2a912be9c9-magnetar.baby-beamup.club'
+          token=$(printf '%s' '{"linkMode":"hls","limit":5,"qualities":["1080p"],"languages":["unknown"],"languageVersion":2,"sort":"seeders","region":"NI"}' | base64 -w 0 | tr '+/' '-_' | tr -d '=')
+          body=$(mktemp)
+          trap 'rm -f "$body"' EXIT
+          probe() {
+            label=$1
+            path=$2
+            if metrics=$(curl --silent --show-error --location --max-time 35 --output "$body" \
+              --write-out 'HTTP=%{http_code} total=%{time_total}s tipo=%{content_type}' "$base$path"); then
+              bytes=$(wc -c < "$body" | tr -d ' ')
+              info=$(jq -c '{id,configurable:.behaviorHints.configurable,configurationRequired:.behaviorHints.configurationRequired,catalogos:(.catalogs | if type == "array" then length else null end),status,code,torrents:(.torrents | if type == "array" then length else null end),streams:(.streams | if type == "array" then length else null end),hls:(.streams | if type == "array" then [ .[] | select(.name == "FanPelis · HLS") ] | length else null end),stats:(.stats | if type == "object" then {succeeded,failed,skipped,degraded} else null end)}' "$body" 2>/dev/null || true)
+              page=''
+              if grep -q 'id="install"' "$body"; then page='configurador';
+              elif grep -q 'id="ts-form"' "$body"; then page='portada'; fi
+              echo "::notice title=$label::$metrics bytes=$bytes pagina=${page:-ninguna} datos=${info:-no-json}"
+            else
+              echo "::notice title=$label::$metrics; fallo de conexión o timeout"
+            fi
+          }
+          probe 'Manifiesto base' '/manifest.json'
+          probe 'Manifiesto configuración sintética' "/$token/manifest.json"
+          probe 'Configurador normal' "/$token/configure"
+          probe 'Configurador desde ruta de manifiesto' "/$token/manifest.json/configure"
+          probe 'Configurador base desde manifiesto' '/manifest.json/configure'
+          probe 'Stream HLS sintético' "/$token/stream/movie/tt0133093.json"
+          probe 'Búsqueda Sintel' '/api/torrent-search?imdb=tt1727587&type=movie'

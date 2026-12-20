@@ -10,11 +10,14 @@ import { getAuditLogger } from './audit.js';
 import { AddonError, REQUEST_BUDGET_MS, budgetMs, classifyError, getRequestSignal, runWithRequestContext, validStreamId, waitForAbort, withDeadline } from './errors.js';
 import { manifest, getStreams, parseConfig, providerGateStats } from './index.js';
 import { acceptsGzip, retryAfterSeconds, sendJsonPayload } from './http-payload.js';
-import { DEFAULT_REGION, getPlatformCatalog, platformCatalogs, isValidRegion } from './platforms.js';
+import { DEFAULT_REGION, getPlatformCatalog, platformCatalogs, isValidRegion, hasTmdbCredentials } from './platforms.js';
 import { cinemetaCatalogs, getCinemetaCatalog, isCinemetaCatalog } from './catalog.js';
 import { getNuvioCatalog, getNuvioCatalogs } from './nuvio-catalogs.js';
 import { getBotCatalog, getBotDetail, resolveBotStreams, searchBot } from './spinflix-bot.js';
 import { FANPELIS_STREAM_NAME } from './fanpelis.js';
+import { TUNGTUBE_STREAM_NAME } from './tungtube.js';
+import { PENCARIMOVIE_STREAM_NAME, isPencariMovieConfigured } from './pencarimovie.js';
+import { YOUPLEX_STREAM_NAME, isYouplexConfigured } from './youplex-direct.js';
 import { handleWebTorrentSearch } from './web-torrents.js';
 
 export { acceptsGzip, sendJsonPayload };
@@ -530,6 +533,19 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
     }
   }
 
+  // Muestra configuración, no disponibilidad ni URLs de las fuentes.
+  if (url.pathname === '/api/direct-sources') {
+    const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', Allow: 'GET, HEAD, OPTIONS' };
+    if (method === 'OPTIONS') { res.writeHead(204, headers); res.end(); return true; }
+    if (!['GET', 'HEAD'].includes(method)) { res.writeHead(405, headers); res.end(); return true; }
+    res.writeHead(200, headers);
+    res.end(method === 'HEAD' ? undefined : JSON.stringify({
+      telegram: { configured: isPencariMovieConfigured() },
+      youplex: { configured: isYouplexConfigured(), imdbLookupConfigured: hasTmdbCredentials() }
+    }));
+    return true;
+  }
+
   // Buscador de la portada: solo nombre + ID TMDb + ID IMDb; ya pasó por `global` + `stream`/`catalog`.
   if (url.pathname === '/api/torrent-search' || url.pathname === '/api/torrent-search/titles') {
     return await handleWebTorrentSearch(req, res, url, {
@@ -804,7 +820,9 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
         };
       }
       const degraded = diagnostics.errors.length > 0;
-      const hasEphemeralHls = streams.some(stream => stream?.name === FANPELIS_STREAM_NAME);
+      const hasEphemeralHls = streams.some(stream => [FANPELIS_STREAM_NAME, TUNGTUBE_STREAM_NAME, PENCARIMOVIE_STREAM_NAME, YOUPLEX_STREAM_NAME].includes(stream?.name));
+      // Incluso un vacío de Pencari puede cambiar enseguida; no fijarlo en el CDN.
+      const hasPencariEnabled = (isPencariMovieConfigured() || isYouplexConfigured()) && (!config || config.linkMode !== 'torrents');
       // Un vacío parcial sigue siendo compatible con clientes que no manejan errores,
       // pero no se cachea: una fuente caída puede recuperarse en el siguiente intento.
       const successful = diagnostics.successes ?? 0;
@@ -824,13 +842,13 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
           : streams
       });
       const hasResults = streams.length > 0;
-      if (!hasResults) return degraded || hasDebrid
+      if (!hasResults) return degraded || hasDebrid || hasPencariEnabled
         ? { body, ttlMs: 0, cacheControl: 'no-store' }
         : { body, ttlMs: EMPTY_STREAM_CACHE_TTL_MS, cacheControl: EMPTY_STREAM_CACHE_CONTROL };
       return {
         body,
-        ttlMs: degraded || hasDebrid || hasEphemeralHls ? 0 : STREAM_CACHE_TTL_MS,
-        cacheControl: degraded || hasDebrid || hasEphemeralHls ? 'no-store' : STREAM_CACHE_CONTROL
+        ttlMs: degraded || hasDebrid || hasEphemeralHls || hasPencariEnabled ? 0 : STREAM_CACHE_TTL_MS,
+        cacheControl: degraded || hasDebrid || hasEphemeralHls || hasPencariEnabled ? 'no-store' : STREAM_CACHE_CONTROL
       };
     };
 

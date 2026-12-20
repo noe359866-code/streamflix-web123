@@ -1,6 +1,12 @@
 /* UI locale is independent from the release audio filters. No external translation service. */
 (() => {
   const rows = [
+    ['Fuentes directas adicionales','Additional direct sources','Fontes diretas adicionais','Sources directes supplémentaires'],
+    ['Se incluyen automáticamente en los modos combinados o directos cuando están configuradas. «Inglés» es una etiqueta; el audio no está verificado.','Included automatically in combined or direct modes when configured. “English” is a label; audio is not verified.','Incluídas automaticamente nos modos combinado ou direto quando configuradas. “Inglês” é uma etiqueta; o áudio não foi verificado.','Incluses automatiquement en modes combiné ou direct lorsqu’elles sont configurées. « Anglais » est une étiquette ; la langue audio n’est pas vérifiée.'],
+    ['Configurada · reproducción sin comprobar','Configured · playback unverified','Configurada · reprodução não verificada','Configurée · lecture non vérifiée'],
+    ['No configurada en el servidor','Not configured on the server','Não configurada no servidor','Non configurée sur le serveur'],
+    ['Configurada para TMDb · falta TMDb para buscar con IMDb','Configured for TMDb · TMDb credentials needed for IMDb','Configurada para TMDb · faltam credenciais TMDb para IMDb','Configurée pour TMDb · identifiants TMDb requis pour IMDb'],
+    ['No se pudo consultar la configuración','Could not check configuration','Não foi possível verificar a configuração','Impossible de vérifier la configuration'],
     ['Plataforma','Platform','Plataforma','Plateforme'],
     ['Ajustes','Settings','Ajustes','Réglages'],
     ['Instalación','Installation','Instalação','Installation'],
@@ -85,11 +91,11 @@
     ['Tipo de resultados','Result types','Tipos de resultados','Types de résultats'],
     ['Torrents + HLS de FanPelis','Torrents + FanPelis HLS','Torrents + HLS do FanPelis','Torrents + HLS de FanPelis'],
     ['Solo torrents','Torrents only','Somente torrents','Torrents uniquement'],
-    ['Solo HLS de FanPelis','FanPelis HLS only','Somente HLS do FanPelis','HLS de FanPelis uniquement'],
-    ['Elige si quieres torrents, enlaces directos HLS de FanPelis o ambos.','Choose torrents, direct FanPelis HLS links, or both.','Escolha torrents, links HLS diretos do FanPelis ou ambos.','Choisissez les torrents, les liens HLS directs de FanPelis ou les deux.'],
-    ['Todas las fuentes torrent y enlaces HLS; se conservan los vídeos abiertos disponibles.','All torrent sources and HLS links; available open-media results are retained.','Todas as fontes torrent e links HLS; resultados de mídia aberta disponíveis são mantidos.','Toutes les sources torrent et les liens HLS ; les médias ouverts disponibles sont conservés.'],
+    ['Solo enlaces directos','Direct links only','Somente links diretos','Liens directs uniquement'],
+    ['Elige torrents, enlaces directos o ambos. Las fuentes directas opcionales requieren configuración del servidor.','Choose torrents, direct links, or both. Optional direct sources require server configuration.','Escolha torrents, links diretos ou ambos. Fontes diretas opcionais exigem configuração no servidor.','Choisissez les torrents, les liens directs ou les deux. Les sources directes facultatives nécessitent une configuration du serveur.'],
+    ['Torrents, enlaces directos configurados y vídeos abiertos disponibles.','Torrents, configured direct links, and available open videos.','Torrents, links diretos configurados e vídeos abertos disponíveis.','Torrents, liens directs configurés et vidéos ouvertes disponibles.'],
     ['Omite HLS de FanPelis y otros enlaces de vídeo directo.','Excludes FanPelis HLS and other direct video links.','Exclui HLS do FanPelis e outros links diretos de vídeo.','Exclut le HLS de FanPelis et les autres liens vidéo directs.'],
-    ['No consulta fuentes torrent ni vídeos directos de otras fuentes.','Does not search torrent sources or direct videos from other sources.','Não consulta fontes torrent nem vídeos diretos de outras fontes.','Ne recherche ni sources torrent ni vidéos directes d’autres sources.'],
+    ['FanPelis y fuentes directas opcionales configuradas; sin torrents ni archivos abiertos.','FanPelis and configured optional direct sources; no torrents or open archives.','FanPelis e fontes diretas opcionais configuradas; sem torrents ou arquivos abertos.','FanPelis et sources directes facultatives configurées ; sans torrents ni archives ouvertes.'],
     ['Si el modo incluye torrents, sus fuentes se consultan automáticamente en conjunto; no eliges proveedores individuales.','When the selected mode includes torrents, all torrent sources are searched automatically; you do not choose individual providers.','Se o modo selecionado incluir torrents, todas as fontes serão consultadas automaticamente; você não escolhe provedores individuais.','Si le mode sélectionné inclut des torrents, toutes les sources sont interrogées automatiquement ; vous ne choisissez pas les fournisseurs individuellement.'],
     ['Todas las fuentes activas se consultan automáticamente. Tú solo eliges qué resultados recibir.','All active sources are searched automatically. You only choose which results to receive.','Todas as fontes ativas são consultadas automaticamente. Você só escolhe quais resultados receber.','Toutes les sources actives sont interrogées automatiquement. Choisissez simplement les résultats à recevoir.'],
     ['Idioma del audio','Audio language','Idioma do áudio','Langue audio'],
@@ -161,7 +167,7 @@
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     let node;
     while ((node = walker.nextNode())) {
-      if (node.parentElement.closest('script, style, #region, #summary-region, #summary-quality, #summary-language, #summary-results, #summary-debrid, #language-count, #status, #platform-instructions, #platform-continue-label, #current-platform, #stream-preview-name, #stream-preview-description, #platform-stream-stage, #preview-platform-badge, #stream-style-repo, #stream-style-description, [data-preview-target="selected"], .debrid-visibility-toggle')) continue;
+      if (node.parentElement.closest('script, style, #region, #summary-region, #summary-quality, #summary-language, #summary-results, #summary-debrid, #language-count, #status, #direct-source-telegram, #direct-source-youplex, #platform-instructions, #platform-continue-label, #current-platform, #stream-preview-name, #stream-preview-description, #platform-stream-stage, #preview-platform-badge, #stream-style-repo, #stream-style-description, [data-preview-target="selected"], .debrid-visibility-toggle')) continue;
       if (!originals.has(node)) originals.set(node, node.textContent);
       const original = originals.get(node);
       node.textContent = original.replace(original.trim(), t(original.trim()));

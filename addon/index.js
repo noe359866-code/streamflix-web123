@@ -6,6 +6,8 @@ import { AddonError, classifyError, parseRetryAfterMs, withDeadline, validStream
 import { DEFAULT_LINK_MODE, LINK_MODES, OPEN_MEDIA_PROVIDERS, defaults, serverProviders, serverConfig } from './config.js';
 import { getFanPelisStreams, MAX_FANPELIS_STREAMS } from './fanpelis.js';
 import { MAX_TUNGTUBE_STREAMS, getTungTubeStreams } from './tungtube.js';
+import { MAX_PENCARIMOVIE_STREAMS, getPencariMovieStreams } from './pencarimovie.js';
+import { MAX_YOUPLEX_STREAMS, getYouplexStreams } from './youplex-direct.js';
 import { cinemetaMetaGate, providerGateStats, resetProviderGates } from './provider-gates.js';
 import { json } from './providers/support.js';
 import { sources } from './sources.js';
@@ -34,6 +36,7 @@ export {
 export { manifest, defaults, LEGACY_PROVIDERS, TORZNAB_PROVIDERS, TPB_PROVIDER, CPASBIEN_PROVIDER, DEFAULT_HLS_PROVIDERS, DEFAULT_LINK_MODE, LINK_MODES, OPEN_MEDIA_PROVIDERS, parseConfig, serverProviders, serverConfig, validTorznabUrl, validTpbApiUrl, validCpasbienBaseUrl } from './config.js';
 export { FANPELIS_MANIFEST_CONTRACT, FANPELIS_MANIFEST_URL, FANPELIS_ORIGIN, FANPELIS_STREAM_NAME, MAX_FANPELIS_STREAMS, getFanPelisStreams, parseFanPelisStreams } from './fanpelis.js';
 export { TUNGTUBE_CONTRACT, TUNGTUBE_PROVIDER, TUNGTUBE_STREAM_NAME, MAX_TUNGTUBE_STREAMS, getTungTubeStreams, parseTungTubeStreams, validTungTubeBaseUrl } from './tungtube.js';
+export { PENCARIMOVIE_PROVIDER, PENCARIMOVIE_STREAM_NAME, MAX_PENCARIMOVIE_STREAMS, getPencariMovieStreams, parsePencariMovieStreams, validPencariMovieBaseUrl } from './pencarimovie.js';
 export { DEBRID_SERVICES, DEBRID_ADAPTERS, MAX_DEBRID_SEARCH_STREAMS, debridSearchCandidateLimit, enhanceStreamsWithDebrid, pickDebridFile, isValidDebridCredential, resetDebridUsageLimiter } from './debrid.js';
 export { LANGUAGE_BADGES, languagesOf } from './languages.js';
 export { parseNyaaRss, parseNyaaHtml } from './providers/nyaa.js';
@@ -102,6 +105,11 @@ export function dedupeFinalStreams(streams) {
   return out;
 }
 
+function mergeDirectStreams(fanPelis, tungTube, pencari, youplex) {
+  // Reserva visibilidad para la fuente opcional sin desplazar el primer FanPelis.
+  return dedupeFinalStreams([...fanPelis.slice(0, 1), ...pencari.slice(0, 1), ...youplex.slice(0, 1), ...fanPelis.slice(1), ...tungTube, ...pencari.slice(1), ...youplex.slice(1)]);
+}
+
 export async function getStreams(type, id, fetcher = runtimeFetch, config, diagnostics) {
   const report = (source, error) => {
     if (!Array.isArray(diagnostics?.errors)) return;
@@ -154,11 +162,26 @@ export async function getStreams(type, id, fetcher = runtimeFetch, config, diagn
         return [];
       })
     : Promise.resolve([]);
+  const pencariTask = wantsHls && activeConfig.hlsProviders.includes('pencarimovie')
+    ? withDeadline(() => getPencariMovieStreams(type, id, fetcher), 7000).then(streams => {
+        if (diagnostics && typeof diagnostics === 'object') diagnostics.successes = (diagnostics.successes ?? 0) + 1;
+        return streams;
+      }).catch(error => {
+        report('pencarimovie', error);
+        return [];
+      })
+    : Promise.resolve([]);
+  const youplexTask = wantsHls && activeConfig.hlsProviders.includes('youplex_direct')
+    ? withDeadline(() => getYouplexStreams(type, id, fetcher), 7000).then(streams => {
+        if (diagnostics && typeof diagnostics === 'object') diagnostics.successes = (diagnostics.successes ?? 0) + 1;
+        return streams;
+      }).catch(error => { report('youplex_direct', error); return []; })
+    : Promise.resolve([]);
   if (match[1].startsWith('tmdb:')) {
-    // FanPelis declara tmdb: en su manifiesto; las fuentes torrent de Magnetar requieren IMDb.
+    // Las fuentes torrent de Magnetar requieren IMDb; TungTube también.
     if (!wantsHls) return [];
-    const tmdbHlsStreams = dedupeFinalStreams(await fanPelisTask); // TungTube requiere IMDb
-    return tmdbHlsStreams.slice(0, Math.min(MAX_FANPELIS_STREAMS, activeConfig.limit));
+    const [fanPelis, pencari, youplex] = await Promise.all([fanPelisTask, pencariTask, youplexTask]);
+    return mergeDirectStreams(fanPelis, [], pencari, youplex).slice(0, Math.min(MAX_FANPELIS_STREAMS + MAX_PENCARIMOVIE_STREAMS + MAX_YOUPLEX_STREAMS, activeConfig.limit));
   }
   const catalog = (async () => {
     if (!wantsTorrents || !catalogProviders.length) return { torrents: [], archive: [], loc: [], discovery: [] };
@@ -189,8 +212,8 @@ export async function getStreams(type, id, fetcher = runtimeFetch, config, diagn
       return { torrents: torrents.status === 'fulfilled' ? torrents.value : [], archive: archive.status === 'fulfilled' ? archive.value : [], loc: loc.status === 'fulfilled' ? loc.value : [], discovery: discovery.status === 'fulfilled' ? discovery.value : [] };
     } catch (error) { report('metadata', error); return { torrents: [], archive: [], loc: [], discovery: [] }; }
   })();
-  const [{ torrents, archive, loc, discovery }, rawFanPelis, rawTungTube] = await Promise.all([catalog, fanPelisTask, tungTubeTask]);
-  const hlsStreams = dedupeFinalStreams([...rawFanPelis, ...rawTungTube]).slice(0, MAX_FANPELIS_STREAMS + MAX_TUNGTUBE_STREAMS);
+  const [{ torrents, archive, loc, discovery }, rawFanPelis, rawTungTube, rawPencari, rawYouplex] = await Promise.all([catalog, fanPelisTask, tungTubeTask, pencariTask, youplexTask]);
+  const hlsStreams = mergeDirectStreams(rawFanPelis, rawTungTube, rawPencari, rawYouplex).slice(0, MAX_FANPELIS_STREAMS + MAX_TUNGTUBE_STREAMS + MAX_PENCARIMOVIE_STREAMS + MAX_YOUPLEX_STREAMS);
   const torrentStreams = dedupeFinalStreams(torrents);
   const dedupedOpen = dedupeFinalStreams([...archive, ...loc, ...discovery]);
   // Keep FanPelis visible before the other sources, but still respect the user's total stream limit.

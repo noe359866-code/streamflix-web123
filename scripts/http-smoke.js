@@ -25,7 +25,7 @@ try {
   assert.ok(ready, `El servidor no arrancó en ${origin}${exited ? ` (salió con código ${exited.code ?? exited.signal}; ¿puerto ocupado?)` : ''}`);
   const config = { qualities: ['1080p'], languages: ['latino'], sort: 'seeders', limit: 10, languageVersion: 2 };
   const token = Buffer.from(JSON.stringify(config)).toString('base64url');
-  const forbidden = /knaben|black hole|torrents-csv|apibay|yts|solidtorrents|eztv|therarbg|1337x|tpbrun|tpb\.run|torrentgalaxy|extratorrent|hdrtorrent|hdrtorrents|tamilmv|1tamilmv|torrenttip|bangumimoe|bangumi\.moe|anilibria|aniliberty|anibt|shanaproject|seadex|seadex\.moe|releases\.moe|torrentsdb|zamundalife|zamunda\.life|filemood|sktorrent|btdirectory|btmulu|bigfangroup|freebfg|comando1|bt1lou|1lou\.me|nnmclub|bt4g|btdig|trovesearch|trove|kickass|btsow|torrentkitty|mikan|torrentdownload|limetorrents|yourbittorrent|torrentfunk|torrentela|rutor|nyaa|nekobt|animetosho|subsplease|tokyotosho|anirena|acgrip|acgnx|animegarden|tsukihime|youplex|frozenlayer|torrentby|torrent9|uindex|rutrackerru|torlock|rargb|showrss|showrss\.info|dontorrent|dontorrent\.(?:bargains|meme|gs)|torznab|mejortorrent|divxtotal|elitetorrent|hacktorrent|pelispanda|pasateatorrent|cinecalidad|name="providers"|name="direct"|name="formats"/i;
+  const forbidden = /knaben|black hole|torrents-csv|apibay|yts|solidtorrents|eztv|therarbg|1337x|tpbrun|tpb\.run|torrentgalaxy|extratorrent|hdrtorrent|hdrtorrents|tamilmv|1tamilmv|torrenttip|bangumimoe|bangumi\.moe|anilibria|aniliberty|anibt|shanaproject|seadex|seadex\.moe|releases\.moe|torrentsdb|zamundalife|zamunda\.life|filemood|sktorrent|btdirectory|btmulu|bigfangroup|freebfg|comando1|bt1lou|1lou\.me|nnmclub|bt4g|btdig|trovesearch|trove|kickass|btsow|torrentkitty|mikan|torrentdownload|limetorrents|yourbittorrent|torrentfunk|torrentela|rutor|nyaa|nekobt|animetosho|subsplease|tokyotosho|anirena|acgrip|acgnx|animegarden|tsukihime|frozenlayer|torrentby|torrent9|uindex|rutrackerru|torlock|rargb|showrss|showrss\.info|dontorrent|dontorrent\.(?:bargains|meme|gs)|torznab|mejortorrent|divxtotal|elitetorrent|hacktorrent|pelispanda|pasateatorrent|cinecalidad|name="providers"|name="direct"|name="formats"/i;
   for (const route of ['/configure', `/${token}/configure`]) {
     const res = await fetch(origin + route);
     assert.equal(res.status, 200); assert.match(res.headers.get('content-type'), /text\/html/);
@@ -33,7 +33,7 @@ try {
     assert.doesNotMatch(html, /Formatos de vídeo directo|name="formats"|\bVPS\b/i);
     assert.match(html, /Torrents \+ HLS de FanPelis/);
     assert.match(html, /Solo torrents/);
-    assert.match(html, /Solo HLS de FanPelis/);
+    assert.match(html, /Solo enlaces directos/);
     assert.match(html, /name="linkMode"/);
     assert.match(html, /Magnetar/);
     assert.match(html, /https:\/\/ko-fi\.com\/magnetar1/);

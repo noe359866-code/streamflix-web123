@@ -6,7 +6,7 @@ Addon para **Stremio** con buscador de torrents en varios idiomas, fuente HLS de
 
 ## Características
 
-- **Addon de Stremio** (`/manifest.json`, `/:token/manifest.json`, `/stream/...`, `/catalog/...`) con 68 adaptadores torrent directos, cuatro fuentes abiertas y Torznab opcional (Torznab, Prowlarr y Jackett configurables); TPB API y CPASBIEN quedan opcionales mediante `TPB_API_URL` y `CPASBIEN_BASE_URL`; Torrent Indexer/BluDV se añade como Torznab propio mediante `TORRENT_INDEXER_URL`. Integra además **FanPelis como fuente HLS** desde su endpoint de streams y, opcionalmente, **TungTube** contra el endpoint que configure el operador (`TUNGTUBE_URL`). Las búsquedas no anidan otros addons torrent; FanPelis es la única excepción autorizada de addon externo. Incluye seis listas base de Cinemeta, proxy de catálogos anunciados por Nuvio y sello de comunidad en Discord (`https://discord.gg/t9CV2jXRVN`) al entregar streams.
+- **Addon de Stremio** (`/manifest.json`, `/:token/manifest.json`, `/stream/...`, `/catalog/...`) con 68 adaptadores torrent directos, cuatro fuentes abiertas y Torznab opcional (Torznab, Prowlarr y Jackett configurables); TPB API y CPASBIEN quedan opcionales mediante `TPB_API_URL` y `CPASBIEN_BASE_URL`; Torrent Indexer/BluDV se añade como Torznab propio mediante `TORRENT_INDEXER_URL`. Integra además **FanPelis como fuente HLS** desde su endpoint de streams y, opcionalmente, **TungTube** contra el endpoint que configure el operador (`TUNGTUBE_URL`). Las búsquedas torrent no anidan otros addons; FanPelis está activo por defecto y una instancia pública PencariMovie puede añadirse opcionalmente mediante `PENCARIMOVIE_URL`. Incluye seis listas base de Cinemeta, proxy de catálogos anunciados por Nuvio y sello de comunidad en Discord (`https://discord.gg/t9CV2jXRVN`) al entregar streams.
 - **Filtros de audio y calidad**: 31 idiomas de audio y 2160p/1080p/720p/otros, con orden por seeders o calidad y límite de resultados.
 - **MP4 de Internet Archive** y colecciones abiertas (Library of Congress, NASA, Europeana) cuando hay coincidencia verificada.
 - **Intelligent Debrid Search (IDS)** con 12 servicios opcionales: cuando un servicio puede consultar su caché, busca hasta 100 torrents elegibles, promueve los hits aunque estén fuera del límite visible y resuelve los mejores. Los servicios sin sonda solo intentan hasta tres resultados visibles para no añadir magnets extra a la cuenta. Detalle en [docs/debrid.md](docs/debrid.md).
@@ -133,6 +133,7 @@ Configúralas en el entorno de la aplicación, nunca en archivos públicos ni en
    - `PROWLARR_URL` / `PROWLARR_API_KEY` y `JACKETT_URL` / `JACKETT_API_KEY`: suman indexadores Prowlarr o Jackett compatibles con Torznab. Son opcionales: si no defines la URL, no se activa ninguna petición adicional.
    - `EUROPEANA_API_KEY`: habilita vídeos abiertos de Europeana (solo CC0, dominio público, CC BY o CC BY-SA; se excluyen NC y ND).
    - `TUNGTUBE_URL` y `TUNGTUBE_API_KEY`: activan la fuente HLS **TungTube** contra un endpoint propio que cumpla el contrato `/api/streams` (ver [más abajo](#tungtube-fuente-hls-opcional)). Sin `TUNGTUBE_URL` HTTPS válida no se hace ninguna petición. No se rastrea `media.tung.download`: su `robots.txt` prohíbe el rastreo.
+   - `PENCARIMOVIE_URL`: origen HTTPS público de una instancia PencariMovie autorizada en modo público, sin rutas ni credenciales; ver [PencariMovie](#pencarimovie-fuente-directa-opcional). Sin la variable no se consulta nada.
    - `PUBLIC_ORIGIN`: origen público fijo (`https://addon.example`) si tu proxy no expone el dominio en `Host`/`X-Forwarded-Host`. Los hosts con IP privada o sufijos `.localhost`/`.local`/`.internal` se rechazan como candidatos y, en producción, también como origen configurado; en desarrollo se permite un origen local explícito. Si en producción no queda ningún host público utilizable, el fallback es `localhost` y conviene fijar `PUBLIC_ORIGIN`.
    - `REQUEST_BUDGET_MS`: presupuesto total por petición (1000–120000 ms; defecto 24000).
    - `YGG_BASE_URL`: espejo HTTPS de Yggtorrent (defecto `https://www.yggtorrent.rest`, con respaldo `.my`). `RUTRACKER_RU_REQUIRE_HTTPS` vale `1` por defecto (solo HTTPS estricto); `0` permite probar HTTP únicamente si el puerto 443 no negocia TLS, nunca ante un certificado inválido.
@@ -184,6 +185,56 @@ El idioma, la calidad anunciada y la reproducción **no se verifican**: el addon
 devuelve lo que declare el endpoint configurado. Usa solo contenido que tengas
 derecho a servir.
 
+### PencariMovie: fuente directa opcional
+
+En Stremio los resultados se muestran como **Telegram · Directo**; PencariMovie
+es el servidor que proporciona esos enlaces, no una integración oficial de Telegram.
+
+Configura `PENCARIMOVIE_URL` con el **origen HTTPS público** de una instancia
+PencariMovie que controles o cuyo uso esté autorizado, por ejemplo
+`https://pencari.ejemplo.tld`. Debe estar configurada para servir su addon y
+sus descargas sin token de administrador (por ejemplo `PM_PUBLIC=1` en una
+versión compatible). Esta opción hace público el acceso a la reproducción de la
+instancia: revisa su seguridad y límites antes de habilitarla. No pegues un
+token de administrador en Magnetar; las URLs con rutas, credenciales, consulta,
+fragmento o destinos internos se rechazan. **Sin esta variable no se hacen
+peticiones a PencariMovie.**
+
+Magnetar consulta `/stream/{movie|series}/{id}.json` para IMDb y TMDb, filtra
+las tarjetas externas y solo entrega hasta cinco URLs HTTPS del **mismo origen**
+con ruta pública `/api/download/<payload>/<archivo>`, sin token ni consulta.
+Las URLs de los streams son visibles a los clientes: no son privadas. Los nodos
+alternativos, rutas protegidas y enlaces de otros addons se descartan; no se
+consultan desde el buscador web de torrents. Los modos `both` y `hls` incluyen
+esta fuente; `torrents` no. Las respuestas se marcan `no-store` mientras esté
+activa. No se ha verificado reproducción contra una instancia real; el
+administrador debe probar su propia instalación y usar contenido autorizado.
+
+### Youplex: fuente directa opcional de prueba
+
+Configura `YOUPLEX_URL` únicamente con el origen HTTPS público de una instancia
+Youplex propia o cuyo acceso a la API esté autorizado, sin ruta ni credenciales.
+Sin la variable no se hacen peticiones. El código público de Youplex indica
+`Disallow: /api/` para robots: no se asume autorización para consultar la instancia
+pública del proyecto. La fuente **no es otro addon** y no ejecuta sus scrapers.
+
+La integración consulta `/api/scrape` con un ID de TMDb; para IDs IMDb necesita
+`TMDB_API_KEY` o `TMDB_READ_ACCESS_TOKEN` en el servidor para convertir el ID.
+Acepta solo HTTPS público HLS/MP4 y el proxy HLS del origen autorizado. Los
+resultados pueden contener URLs temporales o cabeceras visibles para el cliente;
+las respuestas se marcan `no-store`. Si la fuente falla, las demás continúan.
+
+La página de configuración indica si ambas fuentes están configuradas (sin
+revelar URLs ni claves), no si están disponibles. Una fuente configurada se
+incluye automáticamente en el modo combinado predeterminado y en el modo de
+solo enlaces directos; el modo solo torrents la excluye.
+
+Los resultados de **Youplex** y **Telegram · Directo** muestran «Inglés · audio
+sin verificar» como etiqueta solicitada, no como garantía ni filtro de idioma.
+Youplex depende de proveedores externos: autorización, disponibilidad, duración
+de los enlaces y compatibilidad real con Stremio deben comprobarse para cada
+instancia. No se ha probado ninguna instancia real ni se ha desplegado la fuente.
+
 ### Catálogos de Nuvio
 
 El manifiesto del addon mantiene seis listas base de Cinemeta —se consultan en `https://cinemeta-catalogs.strem.io`, con `v3-cinemeta.strem.io` como respaldo— y añade los catálogos `movie` y `series` anunciados por `https://catalog.nuvio.tv/manifest.json`. El backend reenvía las solicitudes de esas listas al endpoint correspondiente de Nuvio; las credenciales del cliente no son necesarias. Solo se aceptan metadatos con ID IMDb `tt…`, compatibles con las rutas de streams de Magnetar. Las páginas Cinemeta se cachean 10 minutos por proceso y sus primeras páginas se precalientan al arrancar en producción; si el host primario tarda más de 300 ms, se prueba el respaldo en paralelo. La consulta fría del manifiesto Nuvio solo puede retrasar `/manifest.json` hasta 1,5 s: si excede ese plazo se devuelven enseguida las listas base, mientras la consulta dinámica continúa en segundo plano. Los manifiestos Nuvio anteriores se sirven mientras se renuevan.
@@ -217,6 +268,8 @@ addon/
   errors.js           Errores tipados, plazos y señales de cancelación
   fanpelis.js         FanPelis HLS: adapta el contrato movie/series e IMDb/TMDb y filtra URLs `.m3u8`/cabeceras
   tungtube.js         TungTube HLS opcional (`TUNGTUBE_URL`): contrato `/api/streams`, sólo HTTPS público `.m3u8`/`.mp4`
+  youplex-direct.js   Youplex opcional (YOUPLEX_URL), enlaces directos
+  pencarimovie.js     PencariMovie opcional (`PENCARIMOVIE_URL`): streams públicos de Telegram por HTTPS
   feed.js             Extracción acotada de feeds RSS/XML
   http.js             Router HTTP compartido (buscador web, addon Stremio, proxy Cinemeta, `/health` y `/api/metrics`)
   index.js            Fachada pública compatible y coordinación de streams
@@ -276,9 +329,9 @@ Magnetar (`app.magnetar.stremio`, manifiesto `0.0.7`) ofrece como modo predeterm
 
 ### Tipos de resultados, sin selector individual de proveedores
 
-- **En `/configure` se elige el modo de resultados:** `both` (torrents + FanPelis HLS, predeterminado), `torrents` (solo torrents) o `hls` (solo HLS de FanPelis). Los modos exclusivos omiten los vídeos directos de fuentes abiertas; el modo combinado los conserva junto a torrents y HLS. Los tokens anteriores sin `linkMode` se leen como `both`.
+- **En `/configure` se elige el modo de resultados:** `both` (torrents + FanPelis HLS, predeterminado), `torrents` (solo torrents) o `hls` (enlaces directos de FanPelis y proveedores opcionales habilitados). Los modos exclusivos omiten los vídeos directos de fuentes abiertas; el modo combinado los conserva junto a torrents y HLS. Los tokens anteriores sin `linkMode` se leen como `both`.
 - **El usuario nunca elige proveedores de torrents y estos no se muestran en `/configure`.** Todos los proveedores torrent siguen consultándose automáticamente; el resto de los controles ajusta calidad, orden, límite e idiomas de audio (con filtros rápidos como latino, castellano o español en general). La única elección de servicios visible es la cuenta debrid propia (abajo), porque la clave la aporta el usuario.
-- **Fuentes automáticas según el modo:** 68 proveedores de torrents directos (cuando se incluyen torrents), cuatro fuentes abiertas (Internet Archive, LOC, NASA y Europeana, en modo combinado) y la única excepción HLS **FanPelis** (en modo combinado o HLS). `TPB_API_URL` puede añadir el proveedor opcional **The Pirate Bay API**; `CPASBIEN_BASE_URL` activa **CPASBIEN** y `TORRENT_INDEXER_URL` activa **Torrent Indexer/BluDV** como Torznab propio. Entre los adaptadores directos están Knaben, Black Hole Bay, Torrents-CSV, ApiBay, **YTS**, **SolidTorrents**, **Bitsearch**, **Yggtorrent** (`.rest`/`.my`), EZTV, TheRARBG, **TorrentGalaxy** (RSS), **ExtraTorrent**, **BT4G**, **TorrentDownload**, **TorrentDownloads**, **LimeTorrents**, **YourBittorrent**, **TorrentFunk**, **Torrentela**, **RuTor**, Nyaa, nekoBT, **AnimeTosho**, **SubsPlease**, TokyoTosho, **AniRena**, **ACG.RIP**, **AcgnX**, **DMHY**, **AnimeGarden**, **Tsukihime**, **Youplex**, **Frozen-Layer**, **Torrent9**, **UIndex**, **Torrentsome**, **Torrenttip**, **Trove Search**, **Kickass** (clon público), **BTSOW** (índice DHT), **Torrent Kitty** (índice DHT), **Mikan**, **1337x**, **TPB.run**, **Bangumi.moe**, **AniLibria**, **AniBT**, **ShanaProject**, **SeaDex**, **Zamunda.life**, **FileMood**, **SkTorrent**, **BT Directory**, **BigFANGroup**, **Comando Torrents**, **BT之家 1LOU**, **NNM-Club**, **HDRTorrent**, **Torlock**, **RARBG**, **showRSS**, **MejorTorrent**, **DivxTotal**, **EliteTorrent**, **HackTorrent**, **Pelispanda**, **PasateaTorrent** y **CineCalidad**. FanPelis es la única integración externa de addon; el resto de las fuentes torrent siguen consultándose directamente. Si una fuente falla, las demás siguen entregando resultados.
+- **Fuentes automáticas según el modo:** 68 proveedores de torrents directos (cuando se incluyen torrents), cuatro fuentes abiertas (Internet Archive, LOC, NASA y Europeana, en modo combinado) y **FanPelis** HLS por defecto (en modo combinado o directo), además de TungTube y PencariMovie si el operador los configura. `TPB_API_URL` puede añadir el proveedor opcional **The Pirate Bay API**; `CPASBIEN_BASE_URL` activa **CPASBIEN** y `TORRENT_INDEXER_URL` activa **Torrent Indexer/BluDV** como Torznab propio. Entre los adaptadores directos están Knaben, Black Hole Bay, Torrents-CSV, ApiBay, **YTS**, **SolidTorrents**, **Bitsearch**, **Yggtorrent** (`.rest`/`.my`), EZTV, TheRARBG, **TorrentGalaxy** (RSS), **ExtraTorrent**, **BT4G**, **TorrentDownload**, **TorrentDownloads**, **LimeTorrents**, **YourBittorrent**, **TorrentFunk**, **Torrentela**, **RuTor**, Nyaa, nekoBT, **AnimeTosho**, **SubsPlease**, TokyoTosho, **AniRena**, **ACG.RIP**, **AcgnX**, **DMHY**, **AnimeGarden**, **Tsukihime**, **Youplex**, **Frozen-Layer**, **Torrent9**, **UIndex**, **Torrentsome**, **Torrenttip**, **Trove Search**, **Kickass** (clon público), **BTSOW** (índice DHT), **Torrent Kitty** (índice DHT), **Mikan**, **1337x**, **TPB.run**, **Bangumi.moe**, **AniLibria**, **AniBT**, **ShanaProject**, **SeaDex**, **Zamunda.life**, **FileMood**, **SkTorrent**, **BT Directory**, **BigFANGroup**, **Comando Torrents**, **BT之家 1LOU**, **NNM-Club**, **HDRTorrent**, **Torlock**, **RARBG**, **showRSS**, **MejorTorrent**, **DivxTotal**, **EliteTorrent**, **HackTorrent**, **Pelispanda**, **PasateaTorrent** y **CineCalidad**. FanPelis está activo por defecto; PencariMovie es una integración de addon adicional solo si el operador la configura. Las fuentes torrent siguen consultándose directamente. Si una fuente falla, las demás siguen entregando resultados.
 - **Catálogo siempre disponible, sin claves:** el addon presenta seis listas propias construidas con el catálogo público de Cinemeta (el mismo que resuelve las fichas IMDb de los streams): **Películas populares**, **Series populares**, **Películas recientes**, **Series recientes**, **Películas destacadas** y **Series destacadas**. Cada una pagina con `skip` y acepta filtro por `genre` —o por año en las listas de recientes—; las rutas admiten tanto extras en la ruta de Stremio (`/genre=Drama&skip=100.json`) como parámetros en la consulta. Se sirven desde `GET /catalog/movie|series/<id>.json`, con caché de 10 minutos; si Cinemeta falla, el servidor devuelve un error sin cachear, no una lista vacía. Al elegir una película o episodio, además de las fuentes directas se consulta FanPelis para añadir sus enlaces HLS disponibles.
 - **Catálogos de Nuvio:** el manifiesto externo `https://catalog.nuvio.tv/manifest.json` declara las listas movie/series que el addon integra con IDs locales prefijados; las peticiones de catálogo se reenvían a Nuvio con sus extras/paginación. Se conservan las seis listas base de Cinemeta. No se necesita clave de TMDb. La conexión y los esquemas actuales de Nuvio deben verificarse en vivo; las pruebas locales usan un manifiesto simulado.
 - **FanPelis HLS:** el manifiesto real consultado el 16 de diciembre de 2026 (`com.fanpelis.stremio`, v`0.14.2`) declara el recurso `stream`, tipos `movie`/`series` y prefijos `tt` y `tmdb:`. Sus rutas `/stream/{type}/{id}.json` devuelven `{ streams: [...] }` con `name`, `title`, URL de reproducción y `behaviorHints`; las consultas verificadas incluyeron `tt0133093`, `tmdb:603`, `tt0944947:1:1` y `tmdb:1399:1:1`. En Magnetar, ambos prefijos se aceptan: IDs IMDb usan las demás fuentes compatibles, mientras que un ID `tmdb:` devuelve FanPelis HLS únicamente porque los adaptadores torrent requieren IMDb/Cinemeta. Solo se entregan URLs públicas HTTPS `.m3u8`; se descartan MP4/DASH y otros formatos, se conservan `bingeGroup`, `notWebReady` y `videoSize` validados, y `proxyHeaders.request` pasa por una lista permitida que excluye cookies y credenciales. FanPelis se consulta desde el servidor y el cliente Stremio reproduce la URL HLS resultante. Sus enlaces no se cachean porque pueden ser temporales; los filtros de idioma/calidad del configurador siguen aplicándose a torrents, no a HLS.

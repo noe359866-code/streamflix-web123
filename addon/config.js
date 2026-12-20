@@ -2,8 +2,10 @@ import { isValidStreamStyle } from './presentation.js';
 import { cinemetaCatalogs } from './catalog.js';
 import { DEBRID_SERVICE_IDS, MAX_DEBRID_SERVICES, isValidDebridCredential } from './debrid.js';
 import { TUNGTUBE_PROVIDER, isTungTubeConfigured } from './tungtube.js';
+import { PENCARIMOVIE_PROVIDER, isPencariMovieConfigured } from './pencarimovie.js';
+import { YOUPLEX_PROVIDER, isYouplexConfigured } from './youplex-direct.js';
 
-// Explicitly scoped exception: no other Stremio addon may be nested as a provider.
+// FanPelis es la única fuente externa activada por defecto; PencariMovie es opt-in del operador.
 export const DEFAULT_HLS_PROVIDERS = Object.freeze(['fanpelis']);
 export const OPEN_MEDIA_PROVIDERS = Object.freeze(['archive', 'loc', 'nasa', 'europeana']);
 export const LINK_MODES = Object.freeze(['both', 'torrents', 'hls']);
@@ -101,12 +103,15 @@ export function serverProviders(env = process.env) {
   return [...defaults.providers, ...optional];
 }
 /**
- * Fuentes HLS disponibles en este proceso. FanPelis es la única fija; TungTube
- * sólo se suma cuando el operador define `TUNGTUBE_URL` (HTTPS) y, por tanto,
- * queda apagado por defecto igual que el resto de proveedores opcionales.
+ * Fuentes directas disponibles en este proceso. FanPelis es la única fija;
+ * TungTube y PencariMovie solo se suman con su URL HTTPS configurada.
  */
 export function serverHlsProviders(env = process.env) {
-  return isTungTubeConfigured(env) ? [...DEFAULT_HLS_PROVIDERS, TUNGTUBE_PROVIDER.id] : [...DEFAULT_HLS_PROVIDERS];
+  const providers = [...DEFAULT_HLS_PROVIDERS];
+  if (isTungTubeConfigured(env)) providers.push(TUNGTUBE_PROVIDER.id);
+  if (isPencariMovieConfigured(env)) providers.push(PENCARIMOVIE_PROVIDER.id);
+  if (isYouplexConfigured(env)) providers.push(YOUPLEX_PROVIDER.id);
+  return providers;
 }
 
 export function serverConfig(env = process.env) {

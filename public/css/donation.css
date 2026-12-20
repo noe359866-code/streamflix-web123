@@ -6,6 +6,7 @@ a:focus-visible { outline: 3px solid #f7c389; outline-offset: 4px; }
 .header { border-bottom: 1px solid #ffffff10; }
 .header-inner { max-width: 1120px; margin: auto; min-height: 72px; padding: 0 28px; display: flex; align-items: center; justify-content: space-between; }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 17px; letter-spacing: -.06em; text-decoration: none; }
+.brand-logo { width: 34px; height: 34px; display: block; border-radius: 9px; }
 .brand-icon { display: grid; place-items: center; width: 29px; height: 29px; color: #19120d; background: #e7b47a; border-radius: 8px; font-size: 11px; }
 .back { color: #aaa29a; font-size: 13px; text-decoration: none; }
 .back:hover { color: #fff; }

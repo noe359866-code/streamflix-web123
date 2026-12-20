@@ -29,6 +29,7 @@ html[data-theme="outline"] body {
 .line-icon { width: 19px; height: 19px; flex: none; }
 .topbar, .dock, .tools summary, .wordmark, .journey li, .reminder { display: flex; align-items: center; }
 .topbar, .dock { position: relative; flex-wrap: nowrap; gap: 18px; margin: 0; padding: 0; min-height: 82px; border-color: color-mix(in srgb,var(--border) 65%,transparent); }
+.wordmark-logo { width: 44px; height: 44px; display: block; border-radius: 11px; }
 .wordmark { gap: 8px; font-size: 24px; letter-spacing: -.055em; font-weight: 720; color: var(--text); text-decoration: none; }
 .topbar .locale-control { position: relative; margin-left: auto; gap: 0; color: var(--text); }
 .locale-control .line-icon { position: absolute; pointer-events: none; }
@@ -221,7 +222,7 @@ select, .language-search { font-size: 14px; min-height: 46px; }
 @media(max-width:740px) {
   .topbar,.dock { gap: 10px; min-height: 68px; }
   .wordmark { font-size: 20px; gap: 5px; }
-  .wordmark svg { width: 35px; }
+  .wordmark-logo { width: 35px; height: 35px; }
   .topbar .top-link, .donate span { display: none; }
   .donate summary { padding: 0; }
   #page-language { font-size: 12px; }

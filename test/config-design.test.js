@@ -118,7 +118,7 @@ test('el modo de resultados persiste y los tokens anteriores se restauran como c
 
     restored = setup(hlsUrl.replace('/manifest.json', '/configure'));
     assert.equal(restored.window.document.querySelector('[name="linkMode"][value="hls"]').checked, true);
-    assert.equal(restored.window.document.querySelector('#summary-link-mode').textContent, 'Solo HLS de FanPelis');
+    assert.equal(restored.window.document.querySelector('#summary-link-mode').textContent, 'Solo enlaces directos');
     assert.equal(restored.window.document.querySelector('#url').textContent, hlsUrl);
 
     const oldToken = Buffer.from(JSON.stringify({ qualities: ['1080p'], languages: ['latino'], languageVersion: 2, sort: 'seeders', limit: 10 })).toString('base64url');
@@ -339,5 +339,28 @@ test('el indicador sigue la plataforma, los ajustes y la instalación; Escape ci
     assert.deepEqual(current(), ['1']);
     document.querySelector('#platform-continue').click();
     assert.deepEqual(current(), ['2']);
+  } finally { dom.window.close(); }
+});
+
+test('la web muestra configuración de fuentes sin afirmar que la reproducción funciona', async () => {
+  const dom = new JSDOM(html, {
+    url: 'https://example.com/configure', runScripts: 'dangerously',
+    beforeParse(window) {
+      window.fetch = async (url) => {
+        assert.equal(url, '/api/direct-sources');
+        return { ok: true, json: async () => ({ telegram: { configured: true }, youplex: { configured: true, imdbLookupConfigured: false } }) };
+      };
+    }
+  });
+  try {
+    await new Promise(resolve => dom.window.setTimeout(resolve, 20));
+    const { document, Event } = dom.window;
+    assert.match(document.querySelector('#direct-source-telegram').textContent, /Configurada · reproducción sin comprobar/);
+    assert.match(document.querySelector('#direct-source-youplex').textContent, /falta TMDb para buscar con IMDb/);
+    assert.equal(document.querySelector('[name="linkMode"][value="both"]').checked, true);
+    document.querySelector('#page-language').value = 'en';
+    document.querySelector('#page-language').dispatchEvent(new Event('change', { bubbles: true }));
+    assert.match(document.querySelector('#direct-source-telegram').textContent, /Configured · playback unverified/);
+    assert.match(document.querySelector('#direct-source-youplex').textContent, /TMDb credentials needed for IMDb/);
   } finally { dom.window.close(); }
 });

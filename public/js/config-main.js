@@ -30,8 +30,32 @@
     const linkModeLabels = {
       both: 'Torrents + HLS de FanPelis',
       torrents: 'Solo torrents',
-      hls: 'Solo HLS de FanPelis'
+      hls: 'Solo enlaces directos'
     };
+    // Solo indica si hay configuración del operador, no si el proveedor funciona.
+    let directSourceState = null;
+    function renderDirectSourceState() {
+      const telegram = document.querySelector('#direct-source-telegram');
+      const youplex = document.querySelector('#direct-source-youplex');
+      if (!telegram || !youplex) return;
+      const tr = text => window.configI18n?.t ? window.configI18n.t(text) : text;
+      const unavailable = 'No se pudo consultar la configuración';
+      const absent = 'No configurada en el servidor';
+      const ready = 'Configurada · reproducción sin comprobar';
+      telegram.textContent = `Telegram · ${tr(directSourceState ? (directSourceState.telegram?.configured === true ? ready : absent) : unavailable)}`;
+      const status = !directSourceState ? unavailable : directSourceState.youplex?.configured !== true ? absent
+        : directSourceState.youplex?.imdbLookupConfigured === true ? ready : 'Configurada para TMDb · falta TMDb para buscar con IMDb';
+      youplex.textContent = `Youplex · ${tr(status)}`;
+    }
+    window.addEventListener('config-locale-change', renderDirectSourceState);
+    if (typeof fetch === 'function') {
+      fetch('/api/direct-sources', { headers: { Accept: 'application/json' }, cache: 'no-store' })
+        .then(response => { if (!response.ok) throw new Error('status'); return response.json(); })
+        .then(data => { if (typeof data?.telegram?.configured === 'boolean' && typeof data?.youplex?.configured === 'boolean' && typeof data?.youplex?.imdbLookupConfigured === 'boolean') directSourceState = data; })
+        .catch(() => {})
+        .finally(renderDirectSourceState);
+    } else renderDirectSourceState();
+
     const debridServices = [
       { id: 'realdebrid', name: 'Real-Debrid', credential: 'apiKey', probe: false },
       { id: 'alldebrid', name: 'AllDebrid', credential: 'apiKey', probe: false },

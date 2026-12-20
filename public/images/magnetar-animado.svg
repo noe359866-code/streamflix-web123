@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="logo-title logo-desc">
+  <title id="logo-title">Magnetar</title>
+  <desc id="logo-desc">Logotipo violeta de Magnetar con un imán, una estrella y una órbita animada.</desc>
+  <defs>
+    <linearGradient id="magnet" x1="24%" y1="14%" x2="81%" y2="90%">
+      <stop offset="0" stop-color="#e0baff"/>
+      <stop offset=".38" stop-color="#a669ed"/>
+      <stop offset=".73" stop-color="#7b3ccc"/>
+      <stop offset="1" stop-color="#c990fa"/>
+    </linearGradient>
+    <radialGradient id="background" cx="50%" cy="96%" r="95%">
+      <stop offset="0" stop-color="#291042"/>
+      <stop offset=".58" stop-color="#0c071a"/>
+      <stop offset="1" stop-color="#070512"/>
+    </radialGradient>
+    <radialGradient id="aura">
+      <stop offset="0" stop-color="#ad68fd" stop-opacity=".30"/>
+      <stop offset="1" stop-color="#ad68fd" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="orbit" x1="0" x2="1" y1="0" y2="1">
+      <stop stop-color="#e9cfff" stop-opacity=".04"/>
+      <stop offset=".55" stop-color="#c18bff" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#e9cfff" stop-opacity=".06"/>
+    </linearGradient>
+  </defs>
+  <style>
+    .aura { transform-origin: 128px 140px; animation: glow 5s ease-in-out infinite; }
+    .magnet { transform-origin: 128px 140px; animation: breathe 5s ease-in-out infinite; }
+    .orbit { transform-origin: 128px 140px; animation: revolve 18s linear infinite; }
+    .star { transform-origin: 194px 68px; animation: shine 4.8s ease-in-out infinite; }
+    @keyframes glow { 0%,100% { opacity:.5; transform:scale(.94); } 50% { opacity:.9; transform:scale(1.05); } }
+    @keyframes breathe { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-2px); } }
+    @keyframes revolve { to { transform:rotate(360deg); } }
+    @keyframes shine { 0%,100% { opacity:.75; transform:scale(.9); } 50% { opacity:1; transform:scale(1.08); } }
+    @media (prefers-reduced-motion: reduce) { .aura, .magnet, .orbit, .star { animation:none; } }
+  </style>
+  <rect x="1" y="1" width="254" height="254" rx="42" fill="url(#background)" stroke="#d8b8ff" stroke-opacity=".18"/>
+  <circle class="aura" cx="128" cy="140" r="110" fill="url(#aura)"/>
+  <g class="orbit" fill="none">
+    <circle cx="128" cy="140" r="91" stroke="url(#orbit)" stroke-width="1.6" stroke-dasharray="92 479" stroke-linecap="round"/>
+    <circle cx="128" cy="49" r="3" fill="#e8cbff"/>
+  </g>
+  <g class="magnet" fill="url(#magnet)">
+    <path d="M76 83h24c2 0 3 2 3 4l-4 17H72l2-18c0-2 1-3 2-3zm69 0h24c2 0 3 1 3 3l3 18h-27l-5-17c0-2 1-4 2-4z"/>
+    <path d="M71 110h27l-5 29c-3 20 12 39 32 39s35-19 32-39l-6-29h26l7 31c7 34-19 65-59 65s-66-31-59-65z"/>
+  </g>
+  <path class="star" fill="#e5c2ff" d="M194 38c3 19 7 23 26 27-19 4-23 8-26 27-4-19-8-23-27-27 19-4 23-8 27-27z"/>
+</svg>
