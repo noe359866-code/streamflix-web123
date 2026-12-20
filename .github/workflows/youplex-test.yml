@@ -6,6 +6,9 @@ on:
       - 'addon/pencarimovie.js'
       - 'test/youplex-direct.test.js'
       - 'test/pencarimovie.test.js'
+      - 'test/config-design.test.js'
+      - 'addon/http.js'
+      - 'public/**'
       - '.github/workflows/youplex-test.yml'
   workflow_dispatch:
 permissions:
@@ -24,7 +27,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          node --test test/youplex-direct.test.js test/pencarimovie.test.js > direct-tests.log 2>&1
+          node --test test/youplex-direct.test.js test/pencarimovie.test.js test/config-design.test.js > direct-tests.log 2>&1
           result=$?
           cat direct-tests.log
           summary=$(grep -E '^# (tests|pass|fail) ' direct-tests.log | tr '\n' '; ')
@@ -32,6 +35,18 @@ jobs:
             echo "::notice title=Fuentes directas::Pruebas simuladas: $summary"
           else
             echo "::error title=Fuentes directas::Pruebas simuladas fallidas: $summary"
-            grep -E '^not ok|^  error:|^  expected:|^  actual:|^  location:' direct-tests.log | while IFS= read -r line; do echo "::notice::$line"; done
+            awk '/not ok/{n=30} n>0{ print "::notice::" $0; n-- }' direct-tests.log
+          fi
+          exit "$result"
+      - name: Revisar smoke HTTP
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          node scripts/http-smoke.js > smoke.log 2>&1
+          result=$?
+          cat smoke.log
+          if [ "$result" -ne 0 ]; then
+            while IFS= read -r line; do echo "::notice::$line"; done < smoke.log
           fi
           exit "$result"
