@@ -30,7 +30,7 @@
     const linkModeLabels = {
       both: 'Torrents + HLS de FanPelis',
       torrents: 'Solo torrents',
-      hls: 'Solo HLS de FanPelis'
+      hls: 'Solo enlaces directos'
     };
     const debridServices = [
       { id: 'realdebrid', name: 'Real-Debrid', credential: 'apiKey', probe: false },

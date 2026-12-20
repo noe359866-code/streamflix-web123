@@ -45,6 +45,14 @@
       "description": "Opcional. Clave de Europeana para habilitar su archivo audiovisual abierto.",
       "required": false
     },
+    "YOUPLEX_URL": {
+      "description": "Opcional. Origen HTTPS de una instancia Youplex propia o autorizada; sin ruta ni credenciales. Requiere credenciales TMDb para convertir IMDb.",
+      "required": false
+    },
+    "PENCARIMOVIE_URL": {
+      "description": "Opcional. Origen HTTPS público de una instancia PencariMovie autorizada, con PM_PUBLIC=1; sin ruta ni token. Las URLs de reproducción son visibles para los clientes.",
+      "required": false
+    },
     "TUNGTUBE_URL": {
       "description": "Opcional. Base HTTPS del servicio TungTube propio (contrato /api/streams). Sin ella la fuente HLS TungTube no se activa ni se hace ninguna petición.",
       "required": false

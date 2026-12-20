@@ -118,7 +118,7 @@ test('el modo de resultados persiste y los tokens anteriores se restauran como c
 
     restored = setup(hlsUrl.replace('/manifest.json', '/configure'));
     assert.equal(restored.window.document.querySelector('[name="linkMode"][value="hls"]').checked, true);
-    assert.equal(restored.window.document.querySelector('#summary-link-mode').textContent, 'Solo HLS de FanPelis');
+    assert.equal(restored.window.document.querySelector('#summary-link-mode').textContent, 'Solo enlaces directos');
     assert.equal(restored.window.document.querySelector('#url').textContent, hlsUrl);
 
     const oldToken = Buffer.from(JSON.stringify({ qualities: ['1080p'], languages: ['latino'], languageVersion: 2, sort: 'seeders', limit: 10 })).toString('base64url');

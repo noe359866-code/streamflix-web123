@@ -33,7 +33,7 @@ try {
     assert.doesNotMatch(html, /Formatos de vídeo directo|name="formats"|\bVPS\b/i);
     assert.match(html, /Torrents \+ HLS de FanPelis/);
     assert.match(html, /Solo torrents/);
-    assert.match(html, /Solo HLS de FanPelis/);
+    assert.match(html, /Solo enlaces directos/);
     assert.match(html, /name="linkMode"/);
     assert.match(html, /Magnetar/);
     assert.match(html, /https:\/\/ko-fi\.com\/magnetar1/);

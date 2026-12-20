@@ -1,0 +1,37 @@
+name: Prueba de fuentes directas
+on:
+  push:
+    paths:
+      - 'addon/youplex-direct.js'
+      - 'addon/pencarimovie.js'
+      - 'test/youplex-direct.test.js'
+      - 'test/pencarimovie.test.js'
+      - '.github/workflows/youplex-test.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mock-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Probar fuentes con respuestas simuladas
+        shell: bash
+        run: |
+          set +e
+          node --test test/youplex-direct.test.js test/pencarimovie.test.js > direct-tests.log 2>&1
+          result=$?
+          cat direct-tests.log
+          summary=$(grep -E '^# (tests|pass|fail) ' direct-tests.log | tr '\n' '; ')
+          if [ "$result" -eq 0 ]; then
+            echo "::notice title=Fuentes directas::Pruebas simuladas: $summary"
+          else
+            echo "::error title=Fuentes directas::Pruebas simuladas fallidas: $summary"
+            grep -E '^not ok|^  error:|^  expected:|^  actual:|^  location:' direct-tests.log | while IFS= read -r line; do echo "::notice::$line"; done
+          fi
+          exit "$result"
