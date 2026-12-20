@@ -39,3 +39,23 @@ jobs:
             fi
           done
           exit "$failed"
+  magnetar-diagnostics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Comprobar servicio y búsqueda de torrents
+        shell: bash
+        run: |
+          base='https://7e2a912be9c9-magnetar.baby-beamup.club'
+          body="$(mktemp)"
+          trap 'rm -f "$body"' EXIT
+          for path in '/health' '/manifest.json' '/api/torrent-search?imdb=tt0133093&type=movie'; do
+            if metrics=$(curl --silent --show-error --location --max-time 45 \
+              --header 'Accept: application/json' --output "$body" \
+              --write-out 'HTTP=%{http_code} total=%{time_total}s' "$base$path"); then
+              detail=$(jq -c '{ok,code,status,stats,torrents:(if (.torrents | type) == "array" then (.torrents | length) else null end),manifest_id:.id}' "$body" 2>/dev/null || true)
+              echo "::notice title=Magnetar $path::$metrics; JSON=${detail:-no válido}"
+            else
+              echo "::notice title=Magnetar $path::$metrics; fallo de conexión o timeout de 45 segundos"
+            fi
+          done
