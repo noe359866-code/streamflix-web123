@@ -224,6 +224,11 @@ Acepta solo HTTPS público HLS/MP4 y el proxy HLS del origen autorizado. Los
 resultados pueden contener URLs temporales o cabeceras visibles para el cliente;
 las respuestas se marcan `no-store`. Si la fuente falla, las demás continúan.
 
+La página de configuración indica si ambas fuentes están configuradas (sin
+revelar URLs ni claves), no si están disponibles. Una fuente configurada se
+incluye automáticamente en el modo combinado predeterminado y en el modo de
+solo enlaces directos; el modo solo torrents la excluye.
+
 Los resultados de **Youplex** y **Telegram · Directo** muestran «Inglés · audio
 sin verificar» como etiqueta solicitada, no como garantía ni filtro de idioma.
 Youplex depende de proveedores externos: autorización, disponibilidad, duración

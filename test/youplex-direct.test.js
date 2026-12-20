@@ -92,3 +92,26 @@ test('Youplex no cachea resultados ni vacíos', async () => {
     }
   });
 });
+
+test('estado público solo revela configuración, nunca URLs ni credenciales', async () => {
+  const keys = ['YOUPLEX_URL', 'PENCARIMOVIE_URL', 'TMDB_API_KEY', 'TMDB_READ_ACCESS_TOKEN', 'TMDB_ACCESS_TOKEN'];
+  const saved = Object.fromEntries(keys.map(k => [k, process.env[k]]));
+  try {
+    for (const k of keys) delete process.env[k];
+    for (const configured of [false, true]) {
+      if (configured) {
+        process.env.YOUPLEX_URL = base;
+        process.env.PENCARIMOVIE_URL = 'https://telegram.example.com';
+        process.env.TMDB_API_KEY = 'dont-leak-this-key';
+      }
+      const res = { headers: {}, writeHead(status, headers) { this.status = status; this.headers = headers; }, end(body) { this.body = body?.toString() || ''; } };
+      await handleApiRequest({ method: 'GET', url: '/api/direct-sources', headers: { host: 'example.test' } }, res);
+      assert.equal(res.status, 200);
+      assert.equal(res.headers['Cache-Control'], 'no-store');
+      assert.deepEqual(JSON.parse(res.body), { telegram: { configured }, youplex: { configured, imdbLookupConfigured: configured } });
+      assert.doesNotMatch(res.body, /example\.com|dont-leak/);
+    }
+  } finally {
+    for (const k of keys) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+  }
+});

@@ -1,6 +1,12 @@
 /* UI locale is independent from the release audio filters. No external translation service. */
 (() => {
   const rows = [
+    ['Fuentes directas adicionales','Additional direct sources','Fontes diretas adicionais','Sources directes supplémentaires'],
+    ['Se incluyen automáticamente en los modos combinados o directos cuando están configuradas. «Inglés» es una etiqueta; el audio no está verificado.','Included automatically in combined or direct modes when configured. “English” is a label; audio is not verified.','Incluídas automaticamente nos modos combinado ou direto quando configuradas. “Inglês” é uma etiqueta; o áudio não foi verificado.','Incluses automatiquement en modes combiné ou direct lorsqu’elles sont configurées. « Anglais » est une étiquette ; la langue audio n’est pas vérifiée.'],
+    ['Configurada · reproducción sin comprobar','Configured · playback unverified','Configurada · reprodução não verificada','Configurée · lecture non vérifiée'],
+    ['No configurada en el servidor','Not configured on the server','Não configurada no servidor','Non configurée sur le serveur'],
+    ['Configurada para TMDb · falta TMDb para buscar con IMDb','Configured for TMDb · TMDb credentials needed for IMDb','Configurada para TMDb · faltam credenciais TMDb para IMDb','Configurée pour TMDb · identifiants TMDb requis pour IMDb'],
+    ['No se pudo consultar la configuración','Could not check configuration','Não foi possível verificar a configuração','Impossible de vérifier la configuration'],
     ['Plataforma','Platform','Plataforma','Plateforme'],
     ['Ajustes','Settings','Ajustes','Réglages'],
     ['Instalación','Installation','Instalação','Installation'],
@@ -161,7 +167,7 @@
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     let node;
     while ((node = walker.nextNode())) {
-      if (node.parentElement.closest('script, style, #region, #summary-region, #summary-quality, #summary-language, #summary-results, #summary-debrid, #language-count, #status, #platform-instructions, #platform-continue-label, #current-platform, #stream-preview-name, #stream-preview-description, #platform-stream-stage, #preview-platform-badge, #stream-style-repo, #stream-style-description, [data-preview-target="selected"], .debrid-visibility-toggle')) continue;
+      if (node.parentElement.closest('script, style, #region, #summary-region, #summary-quality, #summary-language, #summary-results, #summary-debrid, #language-count, #status, #direct-source-telegram, #direct-source-youplex, #platform-instructions, #platform-continue-label, #current-platform, #stream-preview-name, #stream-preview-description, #platform-stream-stage, #preview-platform-badge, #stream-style-repo, #stream-style-description, [data-preview-target="selected"], .debrid-visibility-toggle')) continue;
       if (!originals.has(node)) originals.set(node, node.textContent);
       const original = originals.get(node);
       node.textContent = original.replace(original.trim(), t(original.trim()));

@@ -10,7 +10,7 @@ import { getAuditLogger } from './audit.js';
 import { AddonError, REQUEST_BUDGET_MS, budgetMs, classifyError, getRequestSignal, runWithRequestContext, validStreamId, waitForAbort, withDeadline } from './errors.js';
 import { manifest, getStreams, parseConfig, providerGateStats } from './index.js';
 import { acceptsGzip, retryAfterSeconds, sendJsonPayload } from './http-payload.js';
-import { DEFAULT_REGION, getPlatformCatalog, platformCatalogs, isValidRegion } from './platforms.js';
+import { DEFAULT_REGION, getPlatformCatalog, platformCatalogs, isValidRegion, hasTmdbCredentials } from './platforms.js';
 import { cinemetaCatalogs, getCinemetaCatalog, isCinemetaCatalog } from './catalog.js';
 import { getNuvioCatalog, getNuvioCatalogs } from './nuvio-catalogs.js';
 import { getBotCatalog, getBotDetail, resolveBotStreams, searchBot } from './spinflix-bot.js';
@@ -531,6 +531,19 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
     if (decision && !decision.exempt) {
       for (const [name, value] of Object.entries(rateLimitHeaders(decision))) res.setHeader?.(name, value);
     }
+  }
+
+  // Muestra configuración, no disponibilidad ni URLs de las fuentes.
+  if (url.pathname === '/api/direct-sources') {
+    const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', Allow: 'GET, HEAD, OPTIONS' };
+    if (method === 'OPTIONS') { res.writeHead(204, headers); res.end(); return true; }
+    if (!['GET', 'HEAD'].includes(method)) { res.writeHead(405, headers); res.end(); return true; }
+    res.writeHead(200, headers);
+    res.end(method === 'HEAD' ? undefined : JSON.stringify({
+      telegram: { configured: isPencariMovieConfigured() },
+      youplex: { configured: isYouplexConfigured(), imdbLookupConfigured: hasTmdbCredentials() }
+    }));
+    return true;
   }
 
   // Buscador de la portada: solo nombre + ID TMDb + ID IMDb; ya pasó por `global` + `stream`/`catalog`.

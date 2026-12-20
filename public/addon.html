@@ -317,6 +317,12 @@
             <label class="choice"><input type="radio" name="linkMode" value="torrents"><span class="choice-copy"><strong>Solo torrents</strong><small>Omite HLS de FanPelis y otros enlaces de vídeo directo.</small></span></label>
             <label class="choice"><input type="radio" name="linkMode" value="hls"><span class="choice-copy"><strong>Solo enlaces directos</strong><small>FanPelis y fuentes directas opcionales configuradas; sin torrents ni archivos abiertos.</small></span></label>
           </fieldset>
+          <div class="direct-source-status" aria-live="polite">
+            <strong>Fuentes directas adicionales</strong>
+            <p id="direct-source-telegram">Telegram · Comprobando configuración…</p>
+            <p id="direct-source-youplex">Youplex · Comprobando configuración…</p>
+            <small>Se incluyen automáticamente en los modos combinados o directos cuando están configuradas. «Inglés» es una etiqueta; el audio no está verificado.</small>
+          </div>
           <p class="section-help">Si el modo incluye torrents, sus fuentes se consultan automáticamente en conjunto; no eliges proveedores individuales.</p>
         </section>
 
