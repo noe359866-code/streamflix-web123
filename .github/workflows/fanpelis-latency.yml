@@ -59,3 +59,36 @@ jobs:
               echo "::notice title=Magnetar $path::$metrics; fallo de conexión o timeout de 45 segundos"
             fi
           done
+  stremio-research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Diagnosticar instalación y búsqueda con datos de prueba
+        shell: bash
+        run: |
+          base='https://7e2a912be9c9-magnetar.baby-beamup.club'
+          token=$(printf '%s' '{"linkMode":"hls","limit":5,"qualities":["1080p"],"languages":["unknown"],"languageVersion":2,"sort":"seeders","region":"NI"}' | base64 -w 0 | tr '+/' '-_' | tr -d '=')
+          body=$(mktemp)
+          trap 'rm -f "$body"' EXIT
+          probe() {
+            label=$1
+            path=$2
+            if metrics=$(curl --silent --show-error --location --max-time 35 --output "$body" \
+              --write-out 'HTTP=%{http_code} total=%{time_total}s tipo=%{content_type}' "$base$path"); then
+              bytes=$(wc -c < "$body" | tr -d ' ')
+              info=$(jq -c '{id,configurable:.behaviorHints.configurable,configurationRequired:.behaviorHints.configurationRequired,catalogos:(.catalogs | if type == "array" then length else null end),status,code,torrents:(.torrents | if type == "array" then length else null end),streams:(.streams | if type == "array" then length else null end),hls:(.streams | if type == "array" then [ .[] | select(.name == "FanPelis · HLS") ] | length else null end),stats:(.stats | if type == "object" then {succeeded,failed,skipped,degraded} else null end)}' "$body" 2>/dev/null || true)
+              page=''
+              if grep -q 'id="install"' "$body"; then page='configurador';
+              elif grep -q 'id="ts-form"' "$body"; then page='portada'; fi
+              echo "::notice title=$label::$metrics bytes=$bytes pagina=${page:-ninguna} datos=${info:-no-json}"
+            else
+              echo "::notice title=$label::$metrics; fallo de conexión o timeout"
+            fi
+          }
+          probe 'Manifiesto base' '/manifest.json'
+          probe 'Manifiesto configuración sintética' "/$token/manifest.json"
+          probe 'Configurador normal' "/$token/configure"
+          probe 'Configurador desde ruta de manifiesto' "/$token/manifest.json/configure"
+          probe 'Configurador base desde manifiesto' '/manifest.json/configure'
+          probe 'Stream HLS sintético' "/$token/stream/movie/tt0133093.json"
+          probe 'Búsqueda Sintel' '/api/torrent-search?imdb=tt1727587&type=movie'
