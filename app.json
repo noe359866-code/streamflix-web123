@@ -25,6 +25,10 @@
       "description": "Opcional. Habilita la pestaña de plataformas de streaming.",
       "required": false
     },
+    "RATINGS_LOCAL_FILE": {
+      "description": "Opcional. Ruta a un JSON local de puntuaciones para el modo sin APIs. Formato y límites en docs/ratings-local.md.",
+      "required": false
+    },
     "PUBLIC_ORIGIN": {
       "description": "Opcional. Origen público fijo (https://addon.example) si el proxy no expone el dominio en Host/X-Forwarded-Host.",
       "required": false

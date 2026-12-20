@@ -12,7 +12,8 @@ configurador y apoyo) y todo lo demás es backend del addon.
 | `public/index.html` + `css/torrent-search.css` + `js/torrent-search.js` | Portada `/`: buscador de torrents solo por **Nombre**, **ID TMDb** e **ID IMDb** (Película/Serie y S/E en series). Autocompletado vía `GET /api/torrent-search/titles`, elección de ficha ante homónimos, cruce de IDs vía `GET /api/torrent-search`, etiquetas técnicas verificadas (`specs`), filtros locales por texto/calidad/idioma/tamaño sin repetir consultas, navegación rápida de episodios y copia de magnet/hash con fallback |
 | `js/server-status.js` | Bloque inferior de `/`: contador de horas en línea (lee `/api/status` una vez, cuenta en el cliente y pausa el reloj con pestaña oculta), acompañado por la tarjeta de apoyo opcional en Ko-fi y el acceso a la opción cripto |
 | `public/donation.html` + `js/donation.js` | Página `/donation`: Ko-fi, dirección de USDT BEP-20 en Binance Smart Chain (BSC) con botón de copiar, comunidad en Discord y nota de transparencia |
-| `public/addon.html` + `js/config-*.js` | Configurador `/configure`: plataforma de destino, región para el idioma del sello de comunidad, idiomas de audio (incluido atajo bilingüe Español + Inglés), calidad, orden, límite, estilo, debrid con alternancia de visibilidad, importación local de enlaces existentes, acceso visible a Ko-fi y a la opción cripto, y restablecimiento. Genera el token base64url del enlace de instalación |
+| `public/addon.html` + `js/config-*.js` | Configurador `/configure`: plataforma de destino, región, idiomas, calidad, orden, límite, estilo, debrid, importación de enlaces y restablecimiento. Genera el token base64url del enlace de instalación, incluido el JSON local opcional de puntuaciones |
+| `js/config-poster-studio.js` + `css/config-poster-studio.css` | Estudio Información/Póster con ocho posiciones y opciones de badges, backdrops y preview Póster/Backdrop/Ficha. La simulación usa arte local y no hace red; sólo el botón expreso carga una imagen real. Esquema y estado del proveedor en [openposterdb.md](openposterdb.md) |
 | `js/config-theme.js` | Temas visuales del configurador; **nunca** entra en el token |
 | `js/config-i18n.js` | Textos en español, inglés, portugués y francés |
 | `js/config-platform.js` | Instrucciones de instalación por app (Stremio, AIOStreams, Nuvio, SkyStream, WuPlay) y vista previa de la ficha del addon |
@@ -39,13 +40,13 @@ las pruebas; los parsers exportados siguen disponibles desde esa ruta.
 | --- | --- |
 | `http.js` | Rutas y validación: manifiesto, `stream`, `catalog`, proxy Cinemeta, `/api/torrent-search[/titles]`, `/api/platforms`, `/api/bot/*`, `/api/metrics`, `/api/status`, `/health`; compresión `gzip` negociada y cabeceras de caché/CORS |
 | `web-torrents.js` | Búsqueda web de la portada: parseo de Nombre (con año opcional), IMDb (`tt…` o URL) y TMDb (numérico, `movie:`/`tv:` o URL); resolución por búsqueda/meta de Cinemeta y `requestTmdb` cuando el servidor tiene credencial; desambiguación de homónimos (`choose`) y cruce de IDs (`409`); ejecuta `getStreams` solo sobre proveedores torrent del servidor (sin fuentes abiertas, debrid ni HLS FanPelis) |
-| `config.js` | Manifiesto, valores predeterminados y validación del token (bloque `debrid` y modo `linkMode`: `both`, `torrents` o `hls`); registra Torznab, Prowlarr y Jackett como fuentes de servidor opcionales |
+| `config.js` | Manifiesto, valores predeterminados y validación allowlistada del token (`debrid`, `linkMode`, `displayMode: info|poster|both` y `posterOptions`); registra Torznab, Prowlarr y Jackett como fuentes de servidor opcionales |
 | `catalog.js` / `nuvio-catalogs.js` | Listas base de Cinemeta con caché y fallback en paralelo si el host se demora; precarga de primeras páginas al iniciar producción. Nuvio renueva su manifiesto en segundo plano y el endpoint espera como máximo 1,5 s antes de servir las listas base |
-| `catalog-options.js` | Validación y aplicación de opciones opcionales de catálogo del usuario (`imdb`, `nuvio`, `tmdb`, selección de plataformas regionales, clave TMDb v3/v4 y pósters con calificación RPDB o BetterPosters sin clave) sin exponer credenciales |
-| `ratings.js` | Puntuaciones multiplataforma estilo WuPlay (IMDb, Rotten Tomatoes, Popcornmeter, Metacritic crítica/usuario, Letterboxd, Trakt, TMDb, FilmAffinity, Roger Ebert, MyAnimeList, MDBList), mapa de episodios/temporada (TMDb o índice estático `RATINGS_INDEX_URL`), chips opcionales en recurso `meta` y búsqueda pública sin clave opcional vía Wikidata + páginas públicas; `scripts/build-ratings-index.js` y `.github/workflows/update-ratings.yml` generan el índice estático sin clave |
+| `catalog-options.js` | Validación y aplicación de catálogos (`imdb`, `nuvio`, `tmdb`), plataformas y proveedores de póster RPDB/BetterPosters/OpenPosterDB. Comparte URLs entre catálogo y ficha, conserva original en `info`, IDs incompatibles y `ratings.offline`; OpenPosterDB usa sólo su clave pública documentada |
+| `ratings.js` | Puntuaciones multiplataforma estilo WuPlay (IMDb, Rotten Tomatoes, Popcornmeter, Metacritic crítica/usuario, Letterboxd, Trakt, TMDb, FilmAffinity, Roger Ebert, MyAnimeList, MDBList), mapa de episodios/temporada, chips opcionales en recurso `meta` y búsqueda pública opcional. `ratings.publicAggregator` añade resolución opt-in mediante Rating Aggregator de ElfHosted más respaldo público, sin claves del usuario y con fallback ([ratings-aggregator.md](ratings-aggregator.md)). `ratings.offline` usa exclusivamente JSON incrustado o `RATINGS_LOCAL_FILE` y retorna antes de crear consultas externas; el modo en línea conserva Cinemeta, TMDb, MDBList, `RATINGS_INDEX_URL` y Wikidata. Formato local en [ratings-local.md](ratings-local.md) |
 | `sources.js` | Registro de adaptadores, consultas concurrentes con plazos e Intelligent Debrid Search (IDS) en una sola pasada sobre candidatos filtrados; entrega `diagnostics.webItems` al colector opcional de `selectStreams` |
 | `stream-results.js` | Fusión de metadatos por `infoHash` entre fuentes, descarte seguro de spam adulto, filtrado por idioma/calidad, orden con desempate de calidad/no-CAM, `behaviorHints` (`bingeGroup`, `videoSize`) y límite; colector opcional (`collect`) con detalle web (`specs`, magnet saneado con `PUBLIC_TRACKERS`, calidad, tamaños, `seeders` o `null`, idiomas y `Sub …`) |
-| `platforms.js` | Catálogos por plataforma/región y transporte TMDb del servidor (`hasTmdbCredentials` / `requestTmdb`: Bearer `TMDB_READ_ACCESS_TOKEN`/`TMDB_ACCESS_TOKEN` o `TMDB_API_KEY`, nunca devueltos al cliente) |
+| `platforms.js` | Catálogos por plataforma/región y transporte TMDb del servidor (`hasTmdbCredentials` / `requestTmdb`: Bearer `TMDB_READ_ACCESS_TOKEN`/`TMDB_ACCESS_TOKEN` o `TMDB_API_KEY`, nunca devueltos al cliente). Conserva `tmdbId` además del ID IMDb para construir backdrops sin confundir identificadores |
 | `fanpelis.js` | Fuente HLS FanPelis: contrato verificado (`stream`, `movie`/`series`, prefijos `tt`/`tmdb:`), respuesta `{streams:[{name,title,url,behaviorHints}]}`; valida HLS HTTPS público y conserva solo los hints seguros (`bingeGroup`, `notWebReady`, `videoSize`, cabeceras permitidas) |
 | `tungtube.js` | Fuente HLS opcional por variables (`TUNGTUBE_URL`, `TUNGTUBE_API_KEY`): `GET {base}/api/streams?type=&imdb=&season=&episode=`, Bearer si hay clave, sólo URLs HTTPS públicas `.m3u8`/`.mp4` y máximo 5 resultados; sin URL no hay petición ni se rastrea el sitio público |
 | `common.js` | Normalización de títulos, magnets/trackers, `matches` y utilidades |
@@ -70,6 +71,14 @@ vídeos directos; `hls` consulta únicamente FanPelis y no necesita metadatos de
 Cinemeta. La selección no controla proveedores torrent individuales: todas las
 fuentes de esa clase siguen activas automáticamente cuando el modo las incluye.
 FanPelis continúa siendo la única excepción autorizada de addon externo.
+
+`displayMode` separa la información de la imagen sin reinterpretar los tokens
+antiguos: `info` conserva el arte original, `poster` suprime la salida JSON de
+ratings y `both` combina ambas. La ausencia del campo mantiene el comportamiento
+legacy. OpenPosterDB no sustituye el agregador JSON; su estado de disponibilidad
+y las sondas HTTP 500 pendientes están documentados en
+[openposterdb.md](openposterdb.md). El modo `ratings.offline` bloquea también
+todos los proveedores externos de imágenes.
 
 Las cachés y las pausas por fuente son **por proceso**: no son un límite global
 ni una caché distribuida. El rate limiting de entrada puede ser distribuido con

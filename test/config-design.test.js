@@ -4,9 +4,9 @@ import { readFile } from 'node:fs/promises';
 import { JSDOM } from 'jsdom';
 
 const scripts = {};
-for (const file of ['config-theme.js', 'config-i18n.js', 'config-main.js', 'config-platform.js', 'config-navigation.js']) scripts[file] = await readFile(new URL(`../public/js/${file}`, import.meta.url), 'utf8');
+for (const file of ['config-theme.js', 'config-i18n.js', 'config-poster-studio.js', 'config-main.js', 'config-platform.js', 'config-navigation.js']) scripts[file] = await readFile(new URL(`../public/js/${file}`, import.meta.url), 'utf8');
 let html = await readFile(new URL('../public/addon.html', import.meta.url), 'utf8');
-for (const file of ['config-theme.js', 'config-i18n.js', 'config-main.js', 'config-platform.js', 'config-navigation.js']) {
+for (const file of ['config-theme.js', 'config-i18n.js', 'config-poster-studio.js', 'config-main.js', 'config-platform.js', 'config-navigation.js']) {
   html = html.replace(`<script src="/js/${file}"></script>`, () => `<script>${scripts[file]}</script>`);
 }
 function setup(url = 'https://example.com/configure') {

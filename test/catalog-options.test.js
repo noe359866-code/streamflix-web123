@@ -206,7 +206,7 @@ test('HTTP aplica fuentes de catálogo, TMDb del usuario, RPDB y cabeceras no-st
 
 test('UI de /configure ordena 7 secciones, valida TMDb/RPDB, oculta claves en URL y traduce todo', async () => {
   const scripts = {};
-  for (const file of ['config-theme.js', 'config-i18n.js', 'config-main.js', 'config-platform.js', 'config-navigation.js']) {
+  for (const file of ['config-theme.js', 'config-i18n.js', 'config-poster-studio.js', 'config-main.js', 'config-platform.js', 'config-navigation.js']) {
     scripts[file] = await readFile(new URL(`../public/js/${file}`, import.meta.url), 'utf8');
   }
   let html = await readFile(new URL('../public/addon.html', import.meta.url), 'utf8');
@@ -238,12 +238,12 @@ test('UI de /configure ordena 7 secciones, valida TMDb/RPDB, oculta claves en UR
     await new Promise(resolve => dom.window.setTimeout(resolve, 25));
     const { document, Event } = dom.window;
 
-    assert.equal(document.querySelectorAll('.config-navigation a').length, 8);
+    assert.equal(document.querySelectorAll('.config-navigation a').length, 9);
     assert.equal(document.querySelectorAll('.summary-panel .summary-list > div').length, 9);
     assert.equal(document.querySelector('#tmdb-providers-wrap').hidden, true);
     assert.match(document.querySelector('#tmdb-server-status').textContent, /Configurada en el servidor/);
     assert.equal(document.querySelector('#summary-catalogs').textContent, 'IMDb · Nuvio');
-    assert.equal(document.querySelector('#summary-posters').textContent, 'MetaHub / Cinemeta');
+    assert.equal(document.querySelector('#summary-posters').textContent, 'Información · póster original');
 
     // Por defecto no añade campos nuevos al token.
     const defaultToken = new URL(document.querySelector('#url').textContent).pathname.split('/')[1];
@@ -251,6 +251,9 @@ test('UI de /configure ordena 7 secciones, valida TMDb/RPDB, oculta claves en UR
     assert.equal('catalogs' in defaultCfg, false);
     assert.equal('tmdbKey' in defaultCfg, false);
     assert.equal('rpdbKey' in defaultCfg, false);
+    assert.equal(defaultCfg.displayMode, 'info');
+    assert.equal('posterProvider' in defaultCfg, false);
+    assert.equal('posterOptions' in defaultCfg, false);
 
     // Activar TMDb muestra selector de plataformas y carga las de la región.
     const tmdbCb = document.querySelector('#catalog-tmdb');

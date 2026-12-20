@@ -72,8 +72,11 @@ function safeMeta(raw, type) {
   const genres = Array.isArray(raw.genres)
     ? raw.genres.filter(value => typeof value === 'string').slice(0, 6)
     : Array.isArray(raw.genre) ? raw.genre.filter(value => typeof value === 'string').slice(0, 6) : [];
+  const rawTmdbId = Number(raw.moviedb_id ?? raw.tmdb_id ?? raw.tmdbId);
+  const tmdbId = Number.isSafeInteger(rawTmdbId) && rawTmdbId > 0 ? rawTmdbId : null;
   return {
     id,
+    ...(tmdbId ? { tmdbId } : {}),
     type,
     name: name.slice(0, 300),
     poster: sharpImage(raw.poster, id, 'poster'),

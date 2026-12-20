@@ -62,6 +62,7 @@ test('platform catalogs map IMDb IDs and keep skip pages continuous for See all'
   assert.equal(requested.filter(url => url.includes('/discover/movie?')).length, 1);
   const cachedFirstPage = await getPlatformCatalog('movie', '8', 'MX', 0, fetcher, env);
   assert.equal(cachedFirstPage[0].id, 'tt0000001');
+  assert.equal(cachedFirstPage[0].tmdbId, 1);
   assert.equal(cachedFirstPage[0].poster, 'https://image.tmdb.org/t/p/w500/poster.jpg');
   assert.equal(cachedFirstPage[0].background, 'https://image.tmdb.org/t/p/w780/backdrop.jpg');
   assert.equal(cachedFirstPage[0].releaseInfo, '2024');
