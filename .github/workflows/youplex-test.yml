@@ -27,7 +27,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          node --test test/youplex-direct.test.js test/pencarimovie.test.js test/config-design.test.js > direct-tests.log 2>&1
+          node --test test/youplex-direct.test.js test/pencarimovie.test.js test/config-design.test.js test/config-ui.test.js > direct-tests.log 2>&1
           result=$?
           cat direct-tests.log
           summary=$(grep -E '^# (tests|pass|fail) ' direct-tests.log | tr '\n' '; ')
