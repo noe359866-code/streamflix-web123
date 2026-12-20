@@ -1,5 +1,16 @@
 import { isValidStreamStyle } from './presentation.js';
 import { cinemetaCatalogs } from './catalog.js';
+import {
+  MAX_TMDB_PROVIDERS,
+  isValidMdblistKey,
+  isValidRpdbKey,
+  isValidTmdbKey,
+  isValidTmdbProviderId,
+  normalizeCatalogSources,
+  normalizePosterProvider,
+  normalizePosterRatingSource
+} from './catalog-options.js';
+import { normalizeRatingsConfig } from './ratings.js';
 import { DEBRID_SERVICE_IDS, MAX_DEBRID_SERVICES, isValidDebridCredential } from './debrid.js';
 import { TUNGTUBE_PROVIDER, isTungTubeConfigured } from './tungtube.js';
 import { PENCARIMOVIE_PROVIDER, isPencariMovieConfigured } from './pencarimovie.js';
@@ -32,7 +43,7 @@ export const TPB_PROVIDER = Object.freeze({ id: 'tpb', urlEnv: 'TPB_API_URL', la
 export const CPASBIEN_PROVIDER = Object.freeze({ id: 'cpasbien', urlEnv: 'CPASBIEN_BASE_URL', label: 'Cpasbien' });
 
 export const manifest = {
-  id: 'app.magnetar.stremio', version: '0.0.7', name: 'Magnetar',
+  id: 'app.magnetar.stremio', version: '0.0.8', name: 'Magnetar',
   description: 'Catálogos de Cinemeta y Nuvio, FanPelis HLS, torrents en varios idiomas y MP4 de Internet Archive.',
   behaviorHints: { configurable: true, p2p: true },
   // El servidor añade los catálogos descubiertos en Nuvio a estas listas base de Cinemeta.
@@ -140,6 +151,67 @@ export function parseConfig(token, env = process.env) {
     if (!LINK_MODES.includes(linkMode)) return null;
     if (!validList(qualities, defaults.qualities) || !validList(languages, defaults.languages) || !['seeders', 'quality'].includes(sort) || !/^[A-Z]{2}$/.test(region) || !Number.isInteger(c.limit) || c.limit < 1 || c.limit > 100) return null;
     if (c.streamStyle !== undefined && !isValidStreamStyle(c.streamStyle)) return null;
+    let catalogSources;
+    if (c.catalogs !== undefined) {
+      catalogSources = normalizeCatalogSources(c.catalogs);
+      if (!catalogSources) return null;
+    }
+    let tmdbKey = '';
+    if (c.tmdbKey !== undefined) {
+      if (typeof c.tmdbKey !== 'string') return null;
+      const trimmed = c.tmdbKey.trim();
+      if (trimmed) {
+        if (!isValidTmdbKey(trimmed)) return null;
+        tmdbKey = trimmed;
+      }
+    }
+    let tmdbProviders;
+    if (c.tmdbProviders !== undefined) {
+      if (!Array.isArray(c.tmdbProviders) || c.tmdbProviders.length > MAX_TMDB_PROVIDERS) return null;
+      const unique = [];
+      const seenProviders = new Set();
+      for (const rawId of c.tmdbProviders) {
+        if (!isValidTmdbProviderId(rawId)) return null;
+        const id = Number(rawId);
+        if (seenProviders.has(id)) return null;
+        seenProviders.add(id);
+        unique.push(id);
+      }
+      if (unique.length) tmdbProviders = unique;
+    }
+    let rpdbKey = '';
+    if (c.rpdbKey !== undefined) {
+      if (typeof c.rpdbKey !== 'string') return null;
+      const trimmed = c.rpdbKey.trim();
+      if (trimmed) {
+        if (!isValidRpdbKey(trimmed)) return null;
+        rpdbKey = trimmed;
+      }
+    }
+    let posterProvider;
+    if (c.posterProvider !== undefined) {
+      posterProvider = normalizePosterProvider(c.posterProvider);
+      if (!posterProvider) return null;
+    }
+    let posterRatingSource;
+    if (c.posterRatingSource !== undefined) {
+      posterRatingSource = normalizePosterRatingSource(c.posterRatingSource);
+      if (!posterRatingSource) return null;
+    }
+    let mdblistKey = '';
+    if (c.mdblistKey !== undefined) {
+      if (typeof c.mdblistKey !== 'string') return null;
+      const trimmed = c.mdblistKey.trim();
+      if (trimmed) {
+        if (!isValidMdblistKey(trimmed)) return null;
+        mdblistKey = trimmed;
+      }
+    }
+    let ratings;
+    if (c.ratings !== undefined) {
+      ratings = normalizeRatingsConfig(c.ratings);
+      if (!ratings) return null;
+    }
     let debrid = [];
     if (c.debrid !== undefined) {
       if (!Array.isArray(c.debrid) || c.debrid.length > MAX_DEBRID_SERVICES) return null;
@@ -154,7 +226,15 @@ export function parseConfig(token, env = process.env) {
     return {
       providers: serverProviders(env), hlsProviders: serverHlsProviders(env), linkMode,
       qualities, languages, sort, limit: c.limit, region, debrid,
-      ...(c.streamStyle ? { streamStyle: c.streamStyle } : {})
+      ...(c.streamStyle ? { streamStyle: c.streamStyle } : {}),
+      ...(catalogSources ? { catalogSources } : {}),
+      ...(tmdbKey ? { tmdbKey } : {}),
+      ...(tmdbProviders ? { tmdbProviders } : {}),
+      ...(rpdbKey ? { rpdbKey } : {}),
+      ...(posterProvider ? { posterProvider } : {}),
+      ...(posterRatingSource && posterRatingSource !== 'avg' ? { posterRatingSource } : {}),
+      ...(mdblistKey ? { mdblistKey } : {}),
+      ...(ratings ? { ratings } : {})
     };
   } catch { return null; }
 }

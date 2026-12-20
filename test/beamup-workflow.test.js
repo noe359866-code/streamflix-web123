@@ -145,5 +145,5 @@ test('Beamup instala y comprueba los imports antes de crear credenciales o despl
     encoding: 'utf8'
   });
   assert.equal(offlineCheck.status, 0, offlineCheck.stdout + offlineCheck.stderr);
-  assert.match(offlineCheck.stdout, /stremio-addon-linter \(offline\): manifiesto local 0\.0\.7 válido/);
+  assert.match(offlineCheck.stdout, /stremio-addon-linter \(offline\): manifiesto local 0\.0\.8 válido/);
 });

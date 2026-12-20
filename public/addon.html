@@ -261,21 +261,23 @@
       <div class="platform-current"><span id="current-platform"></span><button type="button" class="top-link" id="change-platform">Cambiar plataforma</button></div>
     </header>
     <nav class="config-navigation" aria-label="Secciones de configuración">
-      <a href="#region-section"><svg aria-hidden="true" class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><path d="M3 7h3m4 0h11M3 17h11m4 0h3M6 5h4v4H6zM14 15h4v4h-4z"/></svg> Preferencias</a>
+      <a href="#region-section"><svg aria-hidden="true" class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18"/></svg> Región</a>
+      <a href="#catalog-section"><svg aria-hidden="true" class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v16"/></svg> Catálogos</a>
+      <a href="#ratings-section"><svg aria-hidden="true" class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z"/></svg> Puntuaciones</a>
       <a href="#source-mode-section"><svg aria-hidden="true" class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><path d="M4 5h16M4 12h16M4 19h16M8 3v4m8 3v4m-5 3v4"/></svg> Resultados</a>
-      <a href="#language-section"><svg aria-hidden="true" class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><path d="M3 14v-3a9 9 0 0 1 18 0v3M3 14h4v7H5a2 2 0 0 1-2-2zM21 14h-4v7h2a2 2 0 0 0 2-2z"/></svg> Audio</a>
+      <a href="#language-section"><svg aria-hidden="true" class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><path d="M3 14v-3a9 9 0 0 1 18 0v3M3 14h4v7H5a2 2 0 0 1-2-2zM21 14h-4v7h2a2 2 0 0 0 2-2z"/></svg> Idiomas</a>
       <a href="#style-section"><svg aria-hidden="true" class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg> Estilo</a>
       <a href="#debrid-section"><svg aria-hidden="true" class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><path d="M6 19a5 5 0 0 1 0-10 7 7 0 0 1 14 2 4.2 4.2 0 0 1-1 8Z"/></svg> Debrid</a>
       <a href="#install-section"><svg aria-hidden="true" class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><path d="M12 2v13m-5-5 5 5 5-5M3 15v6h18v-6"/></svg> Instalar</a>
     </nav>
     <form id="config" novalidate>
       <div class="layout">
-        <section class="panel" id="region-section" aria-labelledby="region-title">
+        <section class="panel panel--wide" id="region-section" aria-labelledby="region-title">
           <div class="section-heading">
             <span class="step" aria-hidden="true">01</span>
             <div class="heading-copy">
               <h2 id="region-title">Tu región</h2>
-              <p class="section-help">La región adapta el idioma habitual del sello de comunidad; los catálogos se obtienen de Nuvio.</p>
+              <p class="section-help">Adapta el idioma del sello de comunidad y define las plataformas regionales si activas los catálogos de TMDb.</p>
             </div>
           </div>
           <div class="field-block">
@@ -283,25 +285,293 @@
             <div class="select-wrap"><select id="region" aria-label="Región para el idioma del sello de comunidad"><option value="NI">Nicaragua (NI)</option></select></div>
           </div>
         </section>
-        <section class="panel" aria-labelledby="quality-title">
+
+        <section class="panel panel--wide" id="catalog-section" aria-labelledby="catalog-title">
           <div class="section-heading">
             <span class="step" aria-hidden="true">02</span>
             <div class="heading-copy">
-              <h2 id="quality-title">Calidad</h2>
-              <p class="section-help">Se detecta a partir de las etiquetas del nombre del torrent.</p>
+              <h2 id="catalog-title">Catálogos y pósters</h2>
+              <p class="section-help">Elige qué filas aparecerán en la pantalla de inicio y qué servicio usar para los pósters con nota.</p>
             </div>
           </div>
-          <fieldset class="choice-grid">
-            <legend class="sr-only">Calidades aceptadas</legend>
-            <label class="choice"><input type="checkbox" name="qualities" value="2160p" checked><span class="choice-copy"><strong>4K · 2160p</strong><small>Ultra HD</small></span></label>
-            <label class="choice"><input type="checkbox" name="qualities" value="1080p" checked><span class="choice-copy"><strong>1080p</strong><small>Full HD</small></span></label>
-            <label class="choice"><input type="checkbox" name="qualities" value="720p" checked><span class="choice-copy"><strong>720p</strong><small>HD</small></span></label>
-            <label class="choice"><input type="checkbox" name="qualities" value="other" checked><span class="choice-copy"><strong>Otra / desconocida</strong><small>Sin etiqueta de resolución</small></span></label>
+          <div class="divider-label">Fuentes de catálogo</div>
+          <fieldset class="choice-grid catalog-sources-grid">
+            <legend class="sr-only">Fuentes de catálogo</legend>
+            <label class="choice catalog-choice">
+              <input type="checkbox" name="catalogSource" id="catalog-imdb" value="imdb" checked>
+              <span class="choice-copy">
+                <span class="catalog-choice__top"><strong>IMDb / Cinemeta</strong><span class="status-pill status-pill--ready" id="catalog-imdb-badge">Sin clave</span></span>
+                <small>Populares, recientes y destacadas por calificación IMDb.</small>
+              </span>
+            </label>
+            <label class="choice catalog-choice">
+              <input type="checkbox" name="catalogSource" id="catalog-nuvio" value="nuvio" checked>
+              <span class="choice-copy">
+                <span class="catalog-choice__top"><strong>Nuvio</strong><span class="status-pill status-pill--ready" id="catalog-nuvio-badge">Sin clave</span></span>
+                <small>Catálogos dinámicos externos sincronizados al instante.</small>
+              </span>
+            </label>
+            <label class="choice catalog-choice">
+              <input type="checkbox" name="catalogSource" id="catalog-tmdb" value="tmdb">
+              <span class="choice-copy">
+                <span class="catalog-choice__top"><strong>TMDb · Plataformas</strong><span class="status-pill" id="catalog-tmdb-badge">Opcional</span></span>
+                <small>Filas de Netflix, Disney+, Max, Prime Video y más según tu región.</small>
+              </span>
+            </label>
           </fieldset>
+
+          <div class="divider-label">Claves opcionales de metadatos y pósters</div>
+          <div class="metadata-keys-grid">
+            <div class="metadata-card" id="tmdb-key-card">
+              <div class="metadata-card__head">
+                <div>
+                  <h3>TMDb</h3>
+                  <p>Opcional: usa la clave del servidor si está configurada, o añade tu propia API Key v3 / Token v4.</p>
+                </div>
+                <span class="status-pill" id="tmdb-server-status">Comprobando…</span>
+              </div>
+              <label class="debrid-key-label" for="tmdb-key">Clave API o Token v4 de TMDb
+                <div class="debrid-key-row">
+                  <input type="password" id="tmdb-key" name="tmdbKey" autocomplete="off" spellcheck="false" maxlength="600" placeholder="Opcional si el servidor ya tiene TMDb" aria-label="Clave API o Token v4 de TMDb">
+                  <button type="button" class="debrid-visibility-toggle metadata-visibility-toggle" data-toggle-target="tmdb-key" aria-pressed="false">Mostrar</button>
+                </div>
+              </label>
+              <small class="metadata-hint">Sin TMDb en el servidor ni clave propia, IMDb / Cinemeta y Nuvio siguen funcionando con normalidad.</small>
+              <div class="tmdb-providers-wrap" id="tmdb-providers-wrap" hidden>
+                <div class="tmdb-providers-head">
+                  <div>
+                    <strong>Plataformas regionales</strong>
+                    <span id="tmdb-providers-status" class="toolbar-hint">Si no eliges ninguna, se mostrarán las 5 principales de tu región.</span>
+                  </div>
+                  <button type="button" class="audio-shortcut tmdb-load-btn" id="tmdb-load-providers">Cargar plataformas</button>
+                </div>
+                <div class="tmdb-providers-list" id="tmdb-providers-list" role="group" aria-label="Plataformas de streaming"></div>
+              </div>
+            </div>
+
+            <div class="metadata-card" id="rpdb-key-card">
+              <div class="metadata-card__head">
+                <div>
+                  <h3>Pósters con puntuación</h3>
+                  <p>Superpone notas de IMDb, Rotten Tomatoes, Metacritic y más en los pósters usando BetterPosters (sin clave) o RPDB (con clave).</p>
+                </div>
+                <span class="status-pill" id="catalog-rpdb-badge">Opcional</span>
+              </div>
+              <div class="poster-provider-controls">
+                <label class="debrid-key-label" for="poster-provider">Proveedor de pósters
+                  <div class="select-wrap">
+                    <select id="poster-provider" name="posterProvider">
+                      <option value="none">Estándar (MetaHub / Cinemeta)</option>
+                      <option value="betterposters">BetterPosters · sin clave</option>
+                      <option value="rpdb">RPDB · con clave API</option>
+                    </select>
+                  </div>
+                </label>
+                <label class="debrid-key-label" id="poster-rating-source-wrap" for="poster-rating-source" hidden>Nota en BetterPosters
+                  <div class="select-wrap">
+                    <select id="poster-rating-source" name="posterRatingSource">
+                      <option value="avg">Promedio general</option>
+                      <option value="IM">IMDb (/10)</option>
+                      <option value="TM">TMDb (/10)</option>
+                      <option value="RT">Rotten Tomatoes (%)</option>
+                      <option value="MC">Metacritic (/100)</option>
+                      <option value="TR">Trakt (/10)</option>
+                      <option value="LB">Letterboxd (/5)</option>
+                      <option value="RE">Roger Ebert (/4)</option>
+                    </select>
+                  </div>
+                </label>
+              </div>
+              <small class="metadata-hint" id="betterposters-hint" hidden>BetterPosters (btttr.cc) es un servicio externo gratuito de terceros sin clave API; funciona con IDs IMDb y TMDb.</small>
+              <label class="debrid-key-label" id="rpdb-key-wrap" for="rpdb-key">Clave API de RPDB
+                <div class="debrid-key-row">
+                  <input type="password" id="rpdb-key" name="rpdbKey" autocomplete="off" spellcheck="false" maxlength="200" placeholder="Ej. t0-free-rpdb o tu clave personal" aria-label="Clave API de RPDB">
+                  <button type="button" class="debrid-visibility-toggle metadata-visibility-toggle" data-toggle-target="rpdb-key" aria-pressed="false">Mostrar</button>
+                </div>
+              </label>
+              <small class="metadata-hint">Solo sustituye la URL de póster en catálogos con ID IMDb. De 4 a 128 caracteres, sin espacios.</small>
+              <div class="rpdb-preview" aria-hidden="true">
+                <div class="rpdb-poster rpdb-poster--plain">
+                  <div class="rpdb-poster__art"></div>
+                  <span>Estándar</span>
+                </div>
+                <span class="rpdb-preview__arrow">→</span>
+                <div class="rpdb-poster rpdb-poster--rated">
+                  <div class="rpdb-poster__art">
+                    <div class="rpdb-badges">
+                      <svg class="rpdb-badge-svg" viewBox="0 0 24 24"><use href="#logo-imdb"/></svg>
+                      <svg class="rpdb-badge-svg" viewBox="0 0 24 24"><use href="#logo-tomatoes"/></svg>
+                      <svg class="rpdb-badge-svg" viewBox="0 0 24 24"><use href="#logo-metacritic"/></svg>
+                    </div>
+                  </div>
+                  <span id="poster-preview-label">Con RPDB</span>
+                </div>
+                <small class="rpdb-preview__caption">Vista previa ilustrativa · No realiza consultas externas.</small>
+              </div>
+            </div>
+          </div>
+
+          <div class="notice"><span class="notice-icon" aria-hidden="true">✦</span><span>Puedes desactivar todas las fuentes si prefieres usar Magnetar solo para buscar enlaces dentro de Stremio. Las claves de TMDb y RPDB viajan únicamente en tu enlace personal: no lo compartas.</span></div>
         </section>
-        <section class="panel" id="source-mode-section" aria-labelledby="source-mode-title">
+
+        <section class="panel panel--wide" id="ratings-section" aria-labelledby="ratings-title">
           <div class="section-heading">
             <span class="step" aria-hidden="true">03</span>
+            <div class="heading-copy">
+              <h2 id="ratings-title">Puntuaciones por plataforma</h2>
+              <p class="section-help">Configura la tarjeta multiplataforma estilo WuPlay, el mapa por episodio y qué plataformas mostrar al inicio de tus streams.</p>
+            </div>
+            <span class="status-pill" id="ratings-badge">Opcional</span>
+          </div>
+
+          <svg class="rating-logo-sprite" aria-hidden="true" focusable="false">
+            <defs>
+              <symbol id="logo-imdb" viewBox="0 0 24 24">
+                <rect x="0.5" y="4" width="23" height="16" rx="3.2" fill="#f5c518"/>
+                <text x="12" y="15.1" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="8.4" font-weight="900" letter-spacing="-0.4" fill="#111111">IMDb</text>
+              </symbol>
+              <symbol id="logo-tomatoes" viewBox="0 0 24 24">
+                <circle cx="12" cy="13.2" r="8.4" fill="#e11d48"/>
+                <ellipse cx="9.2" cy="10.4" rx="2.4" ry="1.4" transform="rotate(-24 9.2 10.4)" fill="#ffffff38"/>
+                <path d="M12 5.4c-.4-1.6-1.4-2.7-2.6-3.1 1.6.1 2.5.7 3 1.7.7-1.1 1.8-1.6 3.3-1.4-1.4.6-2.3 1.4-2.7 2.8 1.5-.3 2.8.1 3.7 1.1-1.5-.1-2.8.2-3.9 1-1.1-.8-2.4-1.1-3.9-1 .9-1 2.1-1.4 3.1-1.1Z" fill="#22c55e"/>
+              </symbol>
+              <symbol id="logo-popcorn" viewBox="0 0 24 24">
+                <circle cx="8.8" cy="8.2" r="2.7" fill="#fef08a"/>
+                <circle cx="12.2" cy="6.4" r="3" fill="#fde047"/>
+                <circle cx="15.5" cy="8.2" r="2.6" fill="#fef08a"/>
+                <path d="M6.4 9.4h11.2l-1.5 11.4a1.2 1.2 0 0 1-1.2 1H9.1a1.2 1.2 0 0 1-1.2-1L6.4 9.4Z" fill="#ffffff"/>
+                <path d="M8.6 9.4h2.1l.4 12.4H9.6L8.6 9.4Zm4.7 0h2.1l-1 12.4h-1.5l.4-12.4Z" fill="#dc2626"/>
+                <path d="M6.4 9.4h11.2l-1.5 11.4a1.2 1.2 0 0 1-1.2 1H9.1a1.2 1.2 0 0 1-1.2-1L6.4 9.4Z" fill="none" stroke="#b91c1c" stroke-width="0.6"/>
+              </symbol>
+              <symbol id="logo-metacritic" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="10.5" fill="#171717" stroke="#f5c518" stroke-width="2.2"/>
+                <text x="12" y="16.2" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="13.5" font-weight="900" fill="#ffffff">m</text>
+              </symbol>
+              <symbol id="logo-metacriticuser" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="10.5" fill="#171717" stroke="#38bdf8" stroke-width="2.2"/>
+                <circle cx="12" cy="9.4" r="2.8" fill="#ffffff"/>
+                <path d="M6.9 17.5c.8-2.6 2.7-4 5.1-4s4.3 1.4 5.1 4" fill="#ffffff"/>
+              </symbol>
+              <symbol id="logo-letterboxd" viewBox="0 0 24 24">
+                <rect x="0.8" y="3" width="22.4" height="18" rx="4" fill="#14181c" stroke="#2c3440" stroke-width="0.8"/>
+                <circle cx="7.4" cy="12" r="3.1" fill="#ff8000"/>
+                <circle cx="12" cy="12" r="3.1" fill="#00e054"/>
+                <circle cx="16.6" cy="12" r="3.1" fill="#40bcf4"/>
+              </symbol>
+              <symbol id="logo-trakt" viewBox="0 0 24 24">
+                <rect x="1.2" y="1.2" width="21.6" height="21.6" rx="5.2" fill="#ed1c24"/>
+                <path d="M6.2 8.2h11.6v2.1h-4.6v7.4h-2.4v-7.4H6.2V8.2Z" fill="#ffffff"/>
+                <path d="m14.8 16.2 1.7 1.7 3.3-3.5" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              </symbol>
+              <symbol id="logo-tmdb" viewBox="0 0 24 24">
+                <rect x="0.8" y="2.2" width="22.4" height="19.6" rx="4" fill="#0d253f"/>
+                <rect x="3.5" y="7.2" width="9.8" height="3.2" rx="1.6" fill="#90cea1"/>
+                <rect x="14.6" y="7.2" width="5.8" height="3.2" rx="1.6" fill="#01b4e4"/>
+                <rect x="3.5" y="12.6" width="16.9" height="3.6" rx="1.8" fill="#01b4e4"/>
+              </symbol>
+              <symbol id="logo-filmaffinity" viewBox="0 0 24 24">
+                <rect x="1.2" y="1.2" width="21.6" height="21.6" rx="4.5" fill="#1c57a5"/>
+                <path d="M12 4.6 13.7 8h3.7l-3 2.2 1.1 3.5L12 11.6 8.5 13.7l1.1-3.5-3-2.2h3.7L12 4.6Z" fill="#facc15"/>
+                <text x="12" y="20" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="6.4" font-weight="900" fill="#ffffff">FA</text>
+              </symbol>
+              <symbol id="logo-rogerebert" viewBox="0 0 24 24">
+                <rect x="1.2" y="1.2" width="21.6" height="21.6" rx="4.5" fill="#1f2937" stroke="#64748b" stroke-width="0.9"/>
+                <text x="12" y="15.4" text-anchor="middle" font-family="Georgia,serif" font-size="10.2" font-weight="700" fill="#f8fafc">RE</text>
+              </symbol>
+              <symbol id="logo-mal" viewBox="0 0 24 24">
+                <rect x="1.2" y="2.2" width="21.6" height="19.6" rx="4" fill="#2e51a2"/>
+                <text x="12" y="15.1" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="8" font-weight="900" letter-spacing="-0.2" fill="#ffffff">MAL</text>
+              </symbol>
+              <symbol id="logo-mdblist" viewBox="0 0 24 24">
+                <rect x="1.2" y="1.2" width="21.6" height="21.6" rx="4.8" fill="#1e293b" stroke="#818cf8" stroke-width="1"/>
+                <path d="M5.5 16.2V7.8h2.2l2.3 4.2 2.3-4.2h2.2v8.4h-2V11.2l-2.5 4.1-2.5-4.1v5H5.5Z" fill="#e0e7ff"/>
+                <circle cx="17.8" cy="14.6" r="1.7" fill="#818cf8"/>
+              </symbol>
+            </defs>
+          </svg>
+
+          <div class="ratings-panel-body" id="ratings-card">
+            <div class="divider-label">Cómo y de dónde obtener las notas</div>
+            <div class="ratings-toggles-grid">
+              <label class="choice">
+                <input type="checkbox" id="ratings-enabled" name="ratingsEnabled">
+                <span class="choice-copy">
+                  <strong>Tarjeta en streams</strong>
+                  <small>Añade la ficha «Puntuaciones» al inicio de la lista.</small>
+                </span>
+              </label>
+              <label class="choice">
+                <input type="checkbox" id="ratings-include-meta" name="ratingsIncludeMeta">
+                <span class="choice-copy">
+                  <strong>Chips en ficha (meta)</strong>
+                  <small>Activa el recurso meta con enlaces clicables (colocar sobre Cinemeta).</small>
+                </span>
+              </label>
+              <label class="choice">
+                <input type="checkbox" id="ratings-episodes" name="ratingsEpisodes">
+                <span class="choice-copy">
+                  <strong>Nota por episodio y mapa</strong>
+                  <small>Muestra la nota del episodio y mapa de temporada vía TMDb o índice estático.</small>
+                </span>
+              </label>
+              <label class="choice">
+                <input type="checkbox" id="ratings-public-lookup" name="ratingsPublicLookup">
+                <span class="choice-copy">
+                  <strong>Búsqueda pública sin clave</strong>
+                  <small>Mejor esfuerzo vía Wikidata + páginas públicas (RT, Popcorn, MC, LB, FA).</small>
+                </span>
+              </label>
+            </div>
+            <div class="ratings-key-row">
+              <label class="debrid-key-label" for="mdblist-key">Clave API gratuita de MDBList (opcional, recomendada)
+                <div class="debrid-key-row">
+                  <input type="password" id="mdblist-key" name="mdblistKey" autocomplete="off" spellcheck="false" maxlength="200" placeholder="Opcional · 1 clave cubre IMDb, RT, Popcorn, MC, LB, Trakt y más" aria-label="Clave API de MDBList">
+                  <button type="button" class="debrid-visibility-toggle metadata-visibility-toggle" data-toggle-target="mdblist-key" aria-pressed="false">Mostrar</button>
+                </div>
+              </label>
+              <span class="status-pill" id="mdblist-badge">Opcional</span>
+            </div>
+
+            <div class="divider-label">Plataformas a mostrar</div>
+            <div class="ratings-toolbar">
+              <div class="audio-shortcuts ratings-shortcuts" role="group" aria-label="Selección rápida de plataformas de puntuación">
+                <button type="button" class="audio-shortcut" data-rating-preset="all">Todas (12)</button>
+                <button type="button" class="audio-shortcut" data-rating-preset="core">Esenciales (6)</button>
+                <button type="button" class="audio-shortcut" data-rating-preset="keyless">Sin clave (2)</button>
+                <button type="button" class="audio-shortcut" data-rating-preset="anime">Anime</button>
+                <button type="button" class="audio-shortcut" data-rating-preset="none">Ninguna</button>
+              </div>
+              <span id="ratings-count" role="status" class="count-pill">12 seleccionadas</span>
+            </div>
+            <fieldset class="choice-grid ratings-sources-grid">
+              <legend class="sr-only">Plataformas de puntuación</legend>
+              <label class="choice rating-source-chip"><input type="checkbox" name="ratingSources" value="imdb" checked><svg class="rating-logo" viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-imdb"/></svg><span class="choice-copy"><strong>IMDb</strong><small>Sin clave</small></span></label>
+              <label class="choice rating-source-chip"><input type="checkbox" name="ratingSources" value="tomatoes" checked><svg class="rating-logo" viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-tomatoes"/></svg><span class="choice-copy"><strong>Rotten Tomatoes</strong><small>Tomatometer %</small></span></label>
+              <label class="choice rating-source-chip"><input type="checkbox" name="ratingSources" value="popcorn" checked><svg class="rating-logo" viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-popcorn"/></svg><span class="choice-copy"><strong>Popcornmeter</strong><small>Audiencia RT %</small></span></label>
+              <label class="choice rating-source-chip"><input type="checkbox" name="ratingSources" value="metacritic" checked><svg class="rating-logo" viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-metacritic"/></svg><span class="choice-copy"><strong>Metacritic</strong><small>Metascore /100</small></span></label>
+              <label class="choice rating-source-chip"><input type="checkbox" name="ratingSources" value="metacriticuser" checked><svg class="rating-logo" viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-metacriticuser"/></svg><span class="choice-copy"><strong>Metacritic User</strong><small>Usuarios /10</small></span></label>
+              <label class="choice rating-source-chip"><input type="checkbox" name="ratingSources" value="letterboxd" checked><svg class="rating-logo" viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-letterboxd"/></svg><span class="choice-copy"><strong>Letterboxd</strong><small>Cinéfilos /5</small></span></label>
+              <label class="choice rating-source-chip"><input type="checkbox" name="ratingSources" value="trakt" checked><svg class="rating-logo" viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-trakt"/></svg><span class="choice-copy"><strong>Trakt</strong><small>Comunidad %</small></span></label>
+              <label class="choice rating-source-chip"><input type="checkbox" name="ratingSources" value="tmdb" checked><svg class="rating-logo" viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-tmdb"/></svg><span class="choice-copy"><strong>TMDb</strong><small>Público /10</small></span></label>
+              <label class="choice rating-source-chip"><input type="checkbox" name="ratingSources" value="filmaffinity" checked><svg class="rating-logo" viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-filmaffinity"/></svg><span class="choice-copy"><strong>FilmAffinity</strong><small>Español /10</small></span></label>
+              <label class="choice rating-source-chip"><input type="checkbox" name="ratingSources" value="rogerebert" checked><svg class="rating-logo" viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-rogerebert"/></svg><span class="choice-copy"><strong>Roger Ebert</strong><small>Crítica /4</small></span></label>
+              <label class="choice rating-source-chip"><input type="checkbox" name="ratingSources" value="mal" checked><svg class="rating-logo" viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-mal"/></svg><span class="choice-copy"><strong>MyAnimeList</strong><small>Anime /10</small></span></label>
+              <label class="choice rating-source-chip"><input type="checkbox" name="ratingSources" value="mdblist" checked><svg class="rating-logo" viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-mdblist"/></svg><span class="choice-copy"><strong>MDBList</strong><small>Promedio %</small></span></label>
+            </fieldset>
+            <div class="ratings-preview" id="ratings-preview-card" aria-hidden="true">
+              <div class="ratings-preview__head">Puntuaciones</div>
+              <div class="ratings-preview__chips" id="ratings-preview-chips"></div>
+              <div class="ratings-preview__line sr-only" id="ratings-preview-line"></div>
+              <div class="ratings-preview__map" id="ratings-preview-map"></div>
+              <small class="rpdb-preview__caption">Vista previa ilustrativa · En Stremio, Nuvio y WuPlay el texto de los streams no admite imágenes; los logos se muestran en pósters (BetterPosters / RPDB).</small>
+            </div>
+          </div>
+          <div class="notice"><span class="notice-icon" aria-hidden="true">✦</span><span>Solo se muestran las fuentes que devuelvan una nota verificada. La clave de MDBList viaja únicamente en tu enlace personal: no lo compartas.</span></div>
+        </section>
+
+        <section class="panel panel--wide" id="source-mode-section" aria-labelledby="source-mode-title">
+          <div class="section-heading">
+            <span class="step" aria-hidden="true">04</span>
             <div class="heading-copy">
               <h2 id="source-mode-title">Tipo de resultados</h2>
               <p class="section-help">Elige torrents, enlaces directos o ambos. Las fuentes directas opcionales requieren configuración del servidor.</p>
@@ -315,19 +585,38 @@
           </fieldset>
           <div class="direct-source-status" aria-live="polite">
             <strong>Fuentes directas adicionales</strong>
-            <p id="direct-source-telegram">Telegram · Comprobando configuración…</p>
-            <p id="direct-source-youplex">Youplex · Comprobando configuración…</p>
+            <div class="direct-source-status__rows">
+              <p id="direct-source-telegram">Telegram · Comprobando configuración…</p>
+              <p id="direct-source-youplex">Youplex · Comprobando configuración…</p>
+            </div>
             <small>Se incluyen automáticamente en los modos combinados o directos cuando están configuradas. «Inglés» es una etiqueta; el audio no está verificado.</small>
           </div>
           <p class="section-help">Si el modo incluye torrents, sus fuentes se consultan automáticamente en conjunto; no eliges proveedores individuales.</p>
         </section>
 
-        <section class="panel" aria-labelledby="results-title">
+        <section class="panel" id="quality-section" aria-labelledby="quality-title">
           <div class="section-heading">
-            <span class="step" aria-hidden="true">04</span>
+            <span class="step" aria-hidden="true">05</span>
+            <div class="heading-copy">
+              <h2 id="quality-title">Calidad</h2>
+              <p class="section-help">Se detecta a partir de las etiquetas del nombre del torrent.</p>
+            </div>
+          </div>
+          <fieldset class="choice-grid">
+            <legend class="sr-only">Calidades aceptadas</legend>
+            <label class="choice"><input type="checkbox" name="qualities" value="2160p" checked><span class="choice-copy"><strong>4K · 2160p</strong><small>Ultra HD</small></span></label>
+            <label class="choice"><input type="checkbox" name="qualities" value="1080p" checked><span class="choice-copy"><strong>1080p</strong><small>Full HD</small></span></label>
+            <label class="choice"><input type="checkbox" name="qualities" value="720p" checked><span class="choice-copy"><strong>720p</strong><small>HD</small></span></label>
+            <label class="choice"><input type="checkbox" name="qualities" value="other" checked><span class="choice-copy"><strong>Otra / desconocida</strong><small>Sin etiqueta de resolución</small></span></label>
+          </fieldset>
+        </section>
+
+        <section class="panel" id="results-section" aria-labelledby="results-title">
+          <div class="section-heading">
+            <span class="step" aria-hidden="true">06</span>
             <div class="heading-copy">
               <h2 id="results-title">Orden y cantidad</h2>
-              <p class="section-help">El límite es el número máximo de resultados que verás en Stremio. Se aplica después de filtrar por calidad e idioma: si eliges pocos idiomas o una sola calidad, habrá menos releases que puedan pasar el filtro.</p>
+              <p class="section-help">Se aplica tras filtrar por calidad e idioma. Con pocos filtros pasarán menos releases.</p>
             </div>
           </div>
           <div class="field-block">
@@ -341,15 +630,14 @@
           </div>
         </section>
 
-
-
         <section class="panel panel--wide" id="language-section" aria-labelledby="language-title">
           <div class="section-heading">
-            <span class="step" aria-hidden="true">05</span>
+            <span class="step" aria-hidden="true">07</span>
             <div class="heading-copy">
               <h2 id="language-title">Idioma del audio</h2>
               <p class="section-help">Selecciona solo los idiomas que quieres ver. Un resultado con varios idiomas coincide si incluye al menos uno seleccionado.</p>
             </div>
+            <span id="language-count" role="status" class="count-pill"></span>
           </div>
           <div class="audio-shortcuts" role="group" aria-label="Selección rápida de audio">
             <button type="button" class="audio-shortcut" data-audio-preset="spanish">Español · todos</button>
@@ -358,9 +646,10 @@
             <button type="button" class="audio-shortcut" data-audio-preset="ingles">Inglés</button>
             <button type="button" class="audio-shortcut" data-audio-preset="all">Todos los idiomas</button>
           </div>
-          <div class="language-toolbar">
-            <label class="toolbar-label" for="language-preset">Filtro rápido</label>
-            <div class="select-wrap quick-select-wrap">
+          <div class="language-controls-bar">
+            <div class="language-toolbar">
+              <label class="toolbar-label" for="language-preset">Filtro rápido</label>
+              <div class="select-wrap quick-select-wrap">
               <select id="language-preset" aria-label="Aplicar un filtro rápido de idioma">
                 <option value="all">Todos los idiomas</option>
                 <option value="spanish">Español · todos</option>
@@ -399,11 +688,10 @@
                 <option value="custom">Selección manual</option>
               </select>
             </div>
-            <span class="toolbar-hint">También puedes marcar varios idiomas abajo.</span>
           </div>
           <div class="language-search-row">
             <label class="language-search"><span aria-hidden="true">⌕</span><input type="search" id="language-search" placeholder="Buscar idioma…" aria-label="Buscar idioma"></label>
-            <span id="language-count" role="status" class="toolbar-hint"></span>
+          </div>
           </div>
           <p id="language-empty" class="section-help" hidden>No hay idiomas que coincidan. Prueba con otro nombre.</p>
           <details class="manual-languages" id="manual-languages">
@@ -447,7 +735,7 @@
         </section>
 
         <section class="panel panel--wide" id="style-section" aria-labelledby="stream-design-title">
-          <div class="section-heading"><span class="step" aria-hidden="true">✦</span><div class="heading-copy">
+          <div class="section-heading"><span class="step" aria-hidden="true">08</span><div class="heading-copy">
             <h2 id="stream-design-title">El sello de Magnetar</h2>
             <p class="section-help">Elige cómo se presentan los resultados, incluidos 15 diseños inspirados en proyectos reales de GitHub. Es independiente del tema de esta página.</p>
           </div></div>
@@ -531,7 +819,7 @@
 
         <section class="panel panel--wide" id="debrid-section" aria-labelledby="debrid-title">
           <div class="section-heading">
-            <span class="step" aria-hidden="true">☁</span>
+            <span class="step" aria-hidden="true">09</span>
             <div class="heading-copy">
               <h2 id="debrid-title">Tu servicio debrid (opcional)</h2>
               <p class="section-help">Con servicios compatibles, Intelligent Debrid Search (IDS) comprueba hasta 100 torrents elegibles y prioriza los que tu servicio confirma en caché, respetando los filtros de idioma y calidad. Máximo 3 servicios.</p>
@@ -547,10 +835,13 @@
           <p class="section-help">El enlace se actualiza al cambiar tus preferencias.</p>
           <dl class="summary-list">
             <div><dt>Región</dt><dd id="summary-region"></dd></div>
-            <div><dt>Calidades</dt><dd id="summary-quality"></dd></div>
-            <div><dt>Audio</dt><dd id="summary-language"></dd></div>
+            <div><dt>Catálogos</dt><dd id="summary-catalogs"></dd></div>
+            <div><dt>Pósters</dt><dd id="summary-posters"></dd></div>
+            <div><dt>Puntuaciones</dt><dd id="summary-ratings"></dd></div>
             <div><dt>Tipo de resultados</dt><dd id="summary-link-mode"></dd></div>
+            <div><dt>Calidades</dt><dd id="summary-quality"></dd></div>
             <div><dt>Resultados</dt><dd id="summary-results"></dd></div>
+            <div><dt>Audio</dt><dd id="summary-language"></dd></div>
             <div><dt>Debrid</dt><dd id="summary-debrid"></dd></div>
           </dl>
           <div class="notice"><span class="notice-icon" aria-hidden="true">↗</span><span>Todas las fuentes activas se consultan automáticamente. Tú solo eliges qué resultados recibir.</span></div>
@@ -558,7 +849,7 @@
 
         <section class="panel panel--wide install-panel" id="install-section" aria-labelledby="install-title">
           <div class="section-heading">
-            <span class="step" aria-hidden="true">06</span>
+            <span class="step" aria-hidden="true">10</span>
             <div class="heading-copy">
               <h2 id="install-title">Instalar en Stremio</h2>
               <p class="section-help">Genera el enlace y ábrelo en Stremio. Si cambias estos ajustes más tarde, vuelve a instalar el addon.</p>
