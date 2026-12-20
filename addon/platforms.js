@@ -98,6 +98,7 @@ async function cached(key, task) {
 
 export async function getWatchProviders(type, region = DEFAULT_REGION, fetcher = runtimeFetch, env = process.env) {
   if (!['movie', 'series'].includes(type) || !isValidRegion(region)) return [];
+  if (!hasTmdbCredentials(env)) throw new Error('Falta la credencial de TMDb en el servidor');
   const tmdbType = type === 'series' ? 'tv' : 'movie';
   return cached(`providers:${tmdbType}:${region}`, async () => {
     const data = await tmdb(`/watch/providers/${tmdbType}?watch_region=${region}&language=es`, fetcher, env);

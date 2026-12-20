@@ -325,7 +325,7 @@ Magnetar no aloja, sube ni distribuye contenido. Es un índice de enlaces de ter
 
 ## Magnetar para Stremio
 
-Magnetar (`app.magnetar.stremio`, manifiesto `0.0.7`) ofrece como modo predeterminado **torrents + enlaces directos HLS de FanPelis**, las listas base de Cinemeta y los catálogos de Nuvio por proxy; el modo combinado conserva además los MP4 abiertos disponibles (Internet Archive, LOC, NASA y Europeana). Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Beamup, abre `https://7e2a912be9c9-magnetar.baby-beamup.club/configure` después de desplegar.
+Magnetar (`app.magnetar.stremio`, manifiesto `0.0.8`) ofrece como modo predeterminado **torrents + enlaces directos HLS de FanPelis**, las listas base de Cinemeta y los catálogos de Nuvio por proxy; el modo combinado conserva además los MP4 abiertos disponibles (Internet Archive, LOC, NASA y Europeana). Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Beamup, abre `https://7e2a912be9c9-magnetar.baby-beamup.club/configure` después de desplegar.
 
 ### Tipos de resultados, sin selector individual de proveedores
 
@@ -479,6 +479,13 @@ Los filtros de idioma y calidad afectan a los torrents; el audio y la calidad de
 `npm test` ejecuta las pruebas unitarias y de extremo a extremo con respuestas simuladas (incluidos bencode/`fileIdx`, AKA de IMDb, MejorTorrent, DivxTotal, validación SSRF, Nyaa, TokyoTosho, Tsukihime, Torznab, Internet Archive, rate limiting/monitorización/auditoría, servicios debrid y la UI `/configure` con jsdom). `node scripts/http-smoke.js` comprueba las rutas HTTP, el manifiesto y que `/configure` no expone proveedores de torrents (los servicios debrid de la cuenta del usuario sí se muestran, con su clave solo dentro del enlace generado). GitHub Actions ejecuta las pruebas unitarias y la comprobación HTTP en Node 18, 20 y 22 (`test.yml`), y el despliegue en Beamup (`beamup-deploy.yml`, sólo con el secreto `BEAMUP_GH_TOKEN`) y su reintento automático cada 30 minutos (`beamup-retry.yml`) cuando la instancia no sirve la versión de `main`. `node scripts/beamup-check.js` reproduce en local las condiciones que exige Beamup antes y después de desplegar.
 
 Los torrents pueden exponer tu dirección IP a otros participantes del enjambre. Si una fuente falla, las demás siguen resolviéndose de forma independiente.
+
+## Novedades de la 0.0.8
+
+- **Versión del manifiesto `0.0.8`** sincronizada entre `addon/config.js`, `package.json` y `package-lock.json`.
+- **Configuración de catálogos, TMDb, pósters y claves opcionales** (`addon/catalog-options.js`): elección independiente de IMDb/Cinemeta, Nuvio y TMDb (con clave propia y hasta 12 plataformas por región), más pósters con nota vía **BetterPosters** (sin clave) o **RPDB** (con clave).
+- **Motor de puntuaciones multiplataforma estilo WuPlay** (`addon/ratings.js`, `scripts/build-ratings-index.js`, `.github/workflows/update-ratings.yml`): combina IMDb, Rotten Tomatoes, Popcornmeter, Metacritic, Metacritic User, Letterboxd, Trakt, TMDb, FilmAffinity, Roger Ebert, MyAnimeList y MDBList con tarjeta opcional en streams, recurso `meta` opcional, mapa de episodios, búsqueda pública sin clave y clave opcional de MDBList. Las 12 plataformas vienen activas por defecto y la salida de texto en Stremio/Nuvio/WuPlay es neutra sin emojis.
+- **Rediseño de `/configure`** con 8 secciones en navegación (`01`–`10`), sección independiente **`03 · Puntuaciones por plataforma`** con logos SVG y atajos rápidos (`Todas`, `Esenciales`, `Sin clave`, `Anime`, `Ninguna`), barra de idiomas reorganizada, cuadrícula Debrid de 3 columnas, resumen en directo `3×3` con `Puntuaciones` y traducciones en `es`/`en`/`pt`/`fr`.
 
 ## Novedades de la 0.0.7
 

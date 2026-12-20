@@ -12,6 +12,17 @@ import { manifest, getStreams, parseConfig, providerGateStats } from './index.js
 import { acceptsGzip, retryAfterSeconds, sendJsonPayload } from './http-payload.js';
 import { DEFAULT_REGION, getPlatformCatalog, platformCatalogs, isValidRegion, hasTmdbCredentials } from './platforms.js';
 import { cinemetaCatalogs, getCinemetaCatalog, isCinemetaCatalog } from './catalog.js';
+import {
+  applyPosterProvider,
+  effectiveCatalogSources,
+  effectiveTmdbEnv,
+  selectPlatformCatalogs
+} from './catalog-options.js';
+import {
+  buildRatingsStreamCard,
+  enrichMetaWithRatings,
+  getTitleRatings
+} from './ratings.js';
 import { getNuvioCatalog, getNuvioCatalogs } from './nuvio-catalogs.js';
 import { getBotCatalog, getBotDetail, resolveBotStreams, searchBot } from './spinflix-bot.js';
 import { FANPELIS_STREAM_NAME } from './fanpelis.js';
@@ -717,15 +728,19 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
     }
     const skip = Number(rawSkip);
     const match = catalogId.match(/^watch_(movie|series)_(\d+)$/);
+    const catalogSources = effectiveCatalogSources(config);
+    const allowPlatformCatalog = config?.catalogSources ? catalogSources.tmdb : true;
+    const hasPrivateCatalogKey = Boolean(config?.rpdbKey || config?.tmdbKey || config?.mdblistKey);
+    const catalogCacheControl = hasPrivateCatalogKey ? 'no-store' : CATALOG_CACHE_CONTROL;
     let metas = [];
     try {
       // Las listas propias (CinemaMeta) no necesitan credenciales y responden siempre.
       metas = isCinemetaCatalog(type, catalogId)
-        ? await withDeadline(() => getCinemetaCatalog(type, catalogId, skip, fetcher, genre))
+        ? (catalogSources.imdb ? await withDeadline(() => getCinemetaCatalog(type, catalogId, skip, fetcher, genre)) : [])
         : catalogId.startsWith('nuvio_')
-          ? (await withDeadline(() => getNuvioCatalog(type, catalogId, pathExtras, url.searchParams, fetcher)) || [])
-          : match && match[1] === type
-            ? await withDeadline(() => getPlatformCatalog(type, match[2], config?.region ?? DEFAULT_REGION, skip, fetcher, process.env, 100))
+          ? (catalogSources.nuvio ? (await withDeadline(() => getNuvioCatalog(type, catalogId, pathExtras, url.searchParams, fetcher)) || []) : [])
+          : match && match[1] === type && allowPlatformCatalog
+            ? await withDeadline(() => getPlatformCatalog(type, match[2], config?.region ?? DEFAULT_REGION, skip, fetcher, effectiveTmdbEnv(config), 100))
             : [];
     } catch (error) {
       const safe = classifyError(error);
@@ -735,7 +750,58 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       }
       return true;
     }
-    await sendJsonPayload(req, res, 200, headers, JSON.stringify({ metas }), method);
+    metas = applyPosterProvider(metas, config);
+    await sendJsonPayload(req, res, 200, { ...headers, 'Cache-Control': catalogCacheControl }, JSON.stringify({ metas }), method);
+    return true;
+  }
+
+  // Recurso opcional `meta` (solo anunciado cuando el usuario activa ratings.includeMeta):
+  // devuelve la ficha de Cinemeta enriquecida con chips multiplataforma, descripción y póster.
+  const metaRoute = url.pathname.match(/^\/(?:([A-Za-z0-9_-]+)\/)?meta\/(movie|series)\/([^/]+)\.json$/);
+  if (metaRoute) {
+    const [, token, type, rawId] = metaRoute;
+    const config = token ? parseConfig(token) : undefined;
+    const hasPrivateMetaKey = Boolean(config?.rpdbKey || config?.tmdbKey || config?.mdblistKey || (Array.isArray(config?.debrid) && config.debrid.length));
+    const headers = {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+      'Cache-Control': hasPrivateMetaKey ? 'no-store' : CINEMETA_PROXY_CACHE_CONTROL
+    };
+    if (method === 'OPTIONS') { res.writeHead(204, { ...headers, 'Cache-Control': 'no-store' }); res.end(); return true; }
+    if (!['GET', 'HEAD'].includes(method)) { res.writeHead(405, { ...headers, 'Cache-Control': 'no-store' }); res.end(); return true; }
+    if (token && !config) {
+      res.writeHead(400, { ...headers, 'Cache-Control': 'no-store' });
+      res.end(method === 'HEAD' ? undefined : JSON.stringify({ error: 'Configuración inválida' }));
+      return true;
+    }
+    let decodedId;
+    try { decodedId = decodeURIComponent(rawId); } catch { decodedId = ''; }
+    if (!/^(?:tt\d{5,12}|tmdb:\d{1,12})$/i.test(decodedId)) {
+      res.writeHead(400, { ...headers, 'Cache-Control': 'no-store' });
+      res.end(method === 'HEAD' ? undefined : JSON.stringify({ meta: null, error: 'Identificador inválido', code: 'INVALID_ID' }));
+      return true;
+    }
+    if (method === 'HEAD') {
+      res.writeHead(200, { ...headers, 'Cache-Control': 'no-store' });
+      res.end();
+      return true;
+    }
+    try {
+      const ratings = await withDeadline(
+        () => getTitleRatings({ type, id: decodedId, config, fetcher }),
+        budgetMs(4500)
+      ).catch(() => null);
+      const baseMeta = ratings?.cinemetaMeta || null;
+      if (!baseMeta) {
+        await sendJsonPayload(req, res, 200, { ...headers, 'Cache-Control': 'no-store' }, JSON.stringify({ meta: null }), method);
+        return true;
+      }
+      const enriched = enrichMetaWithRatings(baseMeta, ratings, config);
+      await sendJsonPayload(req, res, 200, headers, JSON.stringify({ meta: enriched }), method);
+    } catch {
+      await sendJsonPayload(req, res, 200, { ...headers, 'Cache-Control': 'no-store' }, JSON.stringify({ meta: null }), method);
+    }
     return true;
   }
 
@@ -773,40 +839,72 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
     }
     if (resource === 'manifest.json') {
       const logo = `${url.protocol}//${url.host}/images/magnetar-icon.png`;
+      const catalogSources = effectiveCatalogSources(config);
+      const hasPrivateCatalogKey = Boolean(config?.rpdbKey || config?.tmdbKey || config?.mdblistKey);
       let nuvioCatalogs = [];
       let nuvioError = false;
       // Nuvio es complementario: no dejamos que un manifiesto lento retrase todas
       // las listas base. La consulta sigue en segundo plano y se cachea al completarse.
-      const requestedWaitMs = Number(options.nuvioManifestWaitMs);
-      const nuvioWaitMs = Number.isFinite(requestedWaitMs)
-        ? Math.max(1, Math.min(NUVIO_MANIFEST_WAIT_MS, Math.floor(requestedWaitMs)))
-        : NUVIO_MANIFEST_WAIT_MS;
-      try {
-        const nuvioRefresh = runWithRequestContext(null, () => getNuvioCatalogs(fetcher));
-        nuvioRefresh.catch(() => {}); // El refresh puede acabar después de responder al cliente.
-        nuvioCatalogs = await withDeadline(() => nuvioRefresh, nuvioWaitMs);
-      } catch { nuvioError = true; }
+      if (catalogSources.nuvio) {
+        const requestedWaitMs = Number(options.nuvioManifestWaitMs);
+        const nuvioWaitMs = Number.isFinite(requestedWaitMs)
+          ? Math.max(1, Math.min(NUVIO_MANIFEST_WAIT_MS, Math.floor(requestedWaitMs)))
+          : NUVIO_MANIFEST_WAIT_MS;
+        try {
+          const nuvioRefresh = runWithRequestContext(null, () => getNuvioCatalogs(fetcher));
+          nuvioRefresh.catch(() => {}); // El refresh puede acabar después de responder al cliente.
+          nuvioCatalogs = await withDeadline(() => nuvioRefresh, nuvioWaitMs);
+        } catch { nuvioError = true; }
+      }
+      let tmdbCatalogs = [];
+      let tmdbError = false;
+      if (catalogSources.tmdb) {
+        const tmdbEnv = effectiveTmdbEnv(config);
+        if (hasTmdbCredentials(tmdbEnv)) {
+          try {
+            const allPlatforms = await withDeadline(() => platformCatalogs(config?.region ?? DEFAULT_REGION, fetcher, tmdbEnv), budgetMs(6000));
+            tmdbCatalogs = selectPlatformCatalogs(allPlatforms, config?.tmdbProviders);
+          } catch { tmdbError = true; }
+        } else {
+          tmdbError = true;
+        }
+      }
+      const combinedCatalogs = [
+        ...(catalogSources.imdb ? cinemetaCatalogs() : []),
+        ...tmdbCatalogs,
+        ...nuvioCatalogs.map(({ sourceId, ...catalog }) => catalog)
+      ];
+      const resources = combinedCatalogs.length ? [...manifest.resources] : ['stream'];
+      if (config?.ratings?.includeMeta === true && !resources.includes('meta')) resources.push('meta');
       const body = {
         ...manifest,
+        resources,
         logo,
-        catalogs: [...cinemetaCatalogs(), ...nuvioCatalogs.map(({ sourceId, ...catalog }) => catalog)],
+        catalogs: combinedCatalogs,
         ...(token ? { behaviorHints: { ...manifest.behaviorHints, configurationRequired: false } } : {})
       };
-      await sendJsonPayload(req, res, 200, { ...headers, 'Cache-Control': nuvioError ? 'no-store' : MANIFEST_CACHE_CONTROL }, JSON.stringify(body), method);
+      const cacheControl = (nuvioError || tmdbError || hasPrivateCatalogKey) ? 'no-store' : MANIFEST_CACHE_CONTROL;
+      await sendJsonPayload(req, res, 200, { ...headers, 'Cache-Control': cacheControl }, JSON.stringify(body), method);
       return true;
     }
 
     let id;
     try { id = decodeURIComponent(rawId); } catch { id = ''; }
-    // Con debrid, el token contiene claves de la cuenta: la clave de caché en memoria es un
-    // hash (nunca el token en claro) y la respuesta no se cachea ni en memoria ni en el CDN,
-    // porque puede contener URLs firmadas de corta vida ligadas a esa cuenta.
+    // Con claves privadas (debrid, MDBList, TMDb o RPDB), la clave de caché en memoria es un
+    // hash (nunca el token en claro) y la respuesta no se cachea ni en memoria ni en el CDN.
     const hasDebrid = Array.isArray(config?.debrid) && config.debrid.length > 0;
-    const cacheKey = hasDebrid && token
-      ? `debrid:${createHash('sha256').update(token).digest('hex')}\n${type}\n${id}`
+    const hasPrivateKey = hasDebrid || Boolean(config?.mdblistKey || config?.tmdbKey || config?.rpdbKey);
+    const cacheKey = hasPrivateKey && token
+      ? `priv:${createHash('sha256').update(token).digest('hex')}\n${type}\n${id}`
       : `${token || 'default'}\n${type}\n${id}`;
     const createStreamResponse = async () => {
       const diagnostics = { errors: [] };
+      const ratingsPromise = config?.ratings?.enabled === true
+        ? withDeadline(
+          () => getTitleRatings({ type, id, config, fetcher }),
+          budgetMs(3500)
+        ).catch(() => null)
+        : null;
       let streams;
       try { streams = await getStreams(type, id, fetcher, config, diagnostics); }
       catch (error) {
@@ -818,6 +916,21 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
           cacheControl: 'no-store',
           retryAfterMs: safe.retryAfterMs
         };
+      }
+      let resolvedRatingsCard = null;
+      if (ratingsPromise && streams.length) {
+        const ratings = await ratingsPromise;
+        if (ratings) {
+          resolvedRatingsCard = buildRatingsStreamCard({
+            ratings,
+            type,
+            imdbId: ratings.imdbId,
+            season: ratings.season,
+            episode: ratings.episode,
+            selectedSources: config.ratings.sources,
+            showEpisodes: config.ratings.episodes === true
+          });
+        }
       }
       const degraded = diagnostics.errors.length > 0;
       const hasEphemeralHls = streams.some(stream => [FANPELIS_STREAM_NAME, TUNGTUBE_STREAM_NAME, PENCARIMOVIE_STREAM_NAME, YOUPLEX_STREAM_NAME].includes(stream?.name));
@@ -838,17 +951,21 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       }
       const body = JSON.stringify({
         streams: streams.length
-          ? [{ name: 'Magnetar', title: supportTitle(config?.region ?? 'NI'), externalUrl: DISCORD_INVITE_URL }, ...streams]
+          ? [
+            { name: 'Magnetar', title: supportTitle(config?.region ?? 'NI'), externalUrl: DISCORD_INVITE_URL },
+            ...(resolvedRatingsCard ? [resolvedRatingsCard] : []),
+            ...streams
+          ]
           : streams
       });
       const hasResults = streams.length > 0;
-      if (!hasResults) return degraded || hasDebrid || hasPencariEnabled
+      if (!hasResults) return degraded || hasPrivateKey || hasPencariEnabled
         ? { body, ttlMs: 0, cacheControl: 'no-store' }
         : { body, ttlMs: EMPTY_STREAM_CACHE_TTL_MS, cacheControl: EMPTY_STREAM_CACHE_CONTROL };
       return {
         body,
-        ttlMs: degraded || hasDebrid || hasEphemeralHls || hasPencariEnabled ? 0 : STREAM_CACHE_TTL_MS,
-        cacheControl: degraded || hasDebrid || hasEphemeralHls || hasPencariEnabled ? 'no-store' : STREAM_CACHE_CONTROL
+        ttlMs: degraded || hasPrivateKey || hasEphemeralHls || hasPencariEnabled ? 0 : STREAM_CACHE_TTL_MS,
+        cacheControl: degraded || hasPrivateKey || hasEphemeralHls || hasPencariEnabled ? 'no-store' : STREAM_CACHE_CONTROL
       };
     };
 
