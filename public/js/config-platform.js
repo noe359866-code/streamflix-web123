@@ -539,6 +539,14 @@
     });
   });
 
+  function informationNeedsPriority() {
+    const studio = window.magnetarPosterStudio?.getConfig();
+    if (!studio?.managed || studio.displayMode !== 'both') return false;
+    const offline = document.querySelector('#ratings-offline')?.checked === true;
+    const legacyIncludeMeta = document.querySelector('#ratings-include-meta')?.checked === true;
+    return !offline && (studio.infoEnabled === true || legacyIncludeMeta);
+  }
+
   function render() {
     renderStreamPreview(document.querySelector('#stream-style')?.value || 'classic');
     const name = names[platform];
@@ -560,7 +568,12 @@
         'Click “Add to Stremio” and confirm installation to apply your changes. If two copies remain, remove the older one in My Addons. You can also copy the HTTPS link.',
         'Clique em “Adicionar ao Stremio” e confirme a instalação para aplicar as alterações. Se houver duas cópias, remova a anterior em Meus addons. Você também pode copiar o link HTTPS.',
         'Cliquez sur « Ajouter à Stremio » et confirmez l’installation pour appliquer les modifications. Si deux copies restent, supprimez l’ancienne dans Mes extensions. Vous pouvez aussi copier le lien HTTPS.'
-      ]);
+      ]) + (informationNeedsPriority() ? ` ${message([
+        'Para ver las puntuaciones de la ficha, coloca Magnetar por encima de Cinemeta en Mis addons y reinicia Stremio; el orden y los chips dependen del cliente.',
+        'To see ratings on the details page, place Magnetar above Cinemeta in My Addons and restart Stremio; ordering and chips depend on the client.',
+        'Para ver as pontuações na ficha, coloque o Magnetar acima do Cinemeta em Meus addons e reinicie o Stremio; a ordem e os chips dependem do cliente.',
+        'Pour voir les notes sur la fiche, placez Magnetar au-dessus de Cinemeta dans Mes extensions et redémarrez Stremio ; l’ordre et les badges dépendent du client.'
+      ])}` : '');
     } else if (platform === 'aiostreams') {
       instructions.textContent = message([
         'En AIOStreams, añade un addon personalizado usando el enlace HTTPS del manifiesto. Los packs gráficos y el formatter se configuran aparte; este enlace no los instala.',
@@ -632,4 +645,6 @@
   }
   window.addEventListener('config-locale-change', render);
   window.addEventListener('config-locale-change', refreshContinueLabel);
+  document.querySelector('#config')?.addEventListener('change', render);
+  document.querySelector('#config')?.addEventListener('input', render);
 })();

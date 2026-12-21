@@ -113,6 +113,50 @@ try {
   assert.ok(streamJson.streams.some(stream => stream?.name === 'FanPelis · HLS'), 'el modo por defecto combina torrents y FanPelis HLS');
   assert.doesNotMatch(JSON.stringify(streamJson), /ko-fi\.com|\bVPS\b/i);
 
+  // Modo both: la nota verificada de Cinemeta debe llegar al catálogo, la ficha y
+  // la tarjeta, mientras el póster conserva los parámetros de badges. Todo se
+  // sirve por HTTP local con upstreams simulados; no se descarga la imagen real.
+  const bothToken = Buffer.from(JSON.stringify({
+    ...config,
+    region: 'NI',
+    linkMode: 'hls',
+    catalogs: { imdb: true, nuvio: false, tmdb: false },
+    displayMode: 'both',
+    posterProvider: 'openposterdb',
+    ratings: { enabled: true, includeMeta: true, sources: ['imdb'] }
+  })).toString('base64url');
+  const bothRequest = async path => {
+    const response = await fetch(`${origin}/${bothToken}${path}`);
+    assert.equal(response.status, 200, path);
+    return response.json();
+  };
+  const bothManifest = await bothRequest('/manifest.json');
+  assert.ok(bothManifest.resources.includes('meta'));
+  const bothCatalog = await bothRequest('/catalog/movie/cm_top.json');
+  assert.equal(bothCatalog.metas[0].imdbRating, '8.7');
+  const bothPoster = new URL(bothCatalog.metas[0].poster);
+  assert.equal(bothPoster.hostname, 'openposterdb.com');
+  assert.equal(bothPoster.searchParams.get('ratings_order'), 'imdb');
+  assert.equal(bothPoster.searchParams.get('ratings_limit'), '4');
+  const bothMeta = await bothRequest('/meta/movie/tt0133093.json');
+  assert.equal(bothMeta.meta.imdbRating, '8.7');
+  assert.match(bothMeta.meta.description, /IMDb 8\.7/);
+  assert.ok(bothMeta.meta.links.some(link => link.category === 'Ratings' && /IMDb 8\.7/.test(link.name)));
+  const bothStreams = await bothRequest('/stream/movie/tt0133093.json');
+  assert.ok(bothStreams.streams.some(stream => stream.name === 'Puntuaciones' && /IMDb 8\.7/.test(stream.title)));
+  const emptyStreamsPath = '/stream/movie/tt0133094.json';
+  const emptyStreamsResponse = await fetch(`${origin}/${bothToken}${emptyStreamsPath}`);
+  assert.equal(emptyStreamsResponse.status, 200, emptyStreamsPath);
+  assert.match(emptyStreamsResponse.headers.get('cache-control') || '', /s-maxage=60/);
+  const emptyStreams = await emptyStreamsResponse.json();
+  assert.deepEqual(emptyStreams.streams.map(stream => stream.name), ['Puntuaciones']);
+  assert.match(emptyStreams.streams[0].title, /IMDb 8\.7/);
+
+  // La segunda respuesta debe salir de la caché con la misma tarjeta, no con el
+  // vacío que producía la implementación anterior ni con una tarjeta perdida.
+  const emptyStreamsCached = await bothRequest(emptyStreamsPath);
+  assert.deepEqual(emptyStreamsCached, emptyStreams);
+
   for (const [asset, mime] of [['/css/torrent-search.css', /text\/css/], ['/js/torrent-search.js', /javascript/]]) {
     const assetRes = await fetch(origin + asset);
     assert.equal(assetRes.status, 200);

@@ -13,12 +13,12 @@ import { acceptsGzip, retryAfterSeconds, sendJsonPayload } from './http-payload.
 import { DEFAULT_REGION, getPlatformCatalog, platformCatalogs, isValidRegion, hasTmdbCredentials } from './platforms.js';
 import { cinemetaCatalogs, getCinemetaCatalog, isCinemetaCatalog } from './catalog.js';
 import {
-  applyPosterProvider,
   effectiveCatalogSources,
   effectiveTmdbEnv,
   selectPlatformCatalogs
 } from './catalog-options.js';
 import {
+  applyCatalogPresentation,
   buildRatingsStreamCard,
   enrichMetaWithRatings,
   getTitleRatings
@@ -813,7 +813,7 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       }
       return true;
     }
-    metas = applyPosterProvider(metas, config);
+    metas = applyCatalogPresentation(metas, config);
     await sendJsonPayload(req, res, 200, { ...headers, 'Cache-Control': catalogCacheControl }, JSON.stringify({ metas }), method);
     return true;
   }
@@ -1003,7 +1003,9 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
         };
       }
       let resolvedRatingsCard = null;
-      if (ratingsPromise && streams.length) {
+      // La tarjeta informativa no depende de que exista un enlace reproducible.
+      // Los errores de fuentes siguen devolviendo su respuesta de error anterior.
+      if (ratingsPromise) {
         const ratings = await ratingsPromise;
         if (ratings) {
           resolvedRatingsCard = buildRatingsStreamCard({
@@ -1035,13 +1037,12 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
         };
       }
       const body = JSON.stringify({
-        streams: streams.length
-          ? [
-            { name: 'Magnetar', title: supportTitle(config?.region ?? 'NI'), externalUrl: DISCORD_INVITE_URL },
-            ...(resolvedRatingsCard ? [resolvedRatingsCard] : []),
-            ...streams
-          ]
-          : streams
+        streams: [
+          // El sello de apoyo sólo aparece cuando hay resultados reales.
+          ...(streams.length ? [{ name: 'Magnetar', title: supportTitle(config?.region ?? 'NI'), externalUrl: DISCORD_INVITE_URL }] : []),
+          ...(resolvedRatingsCard ? [resolvedRatingsCard] : []),
+          ...streams
+        ]
       });
       const hasResults = streams.length > 0;
       if (!hasResults) return degraded || hasPrivateKey || hasPencariEnabled
