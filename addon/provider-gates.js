@@ -116,6 +116,8 @@ export const tsukihimeApiGate = registerGate('tsukihime-api', { ttlMs: 1, emptyT
 
 // srrDB pide usar su API sin scraping: una consulta por IMDb, caché larga, ritmo moderado y cupo horario.
 export const srrdbGate = registerGate('srrdb', { ttlMs: 6 * 60 * 60_000, emptyTtlMs: 30 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
+// xREL: búsqueda por título de releases ya publicados (inmutables en la práctica); misma moderación.
+export const xrelGate = registerGate('xrel', { ttlMs: 6 * 60 * 60_000, emptyTtlMs: 30 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
 
 // Estas APIs también comparten consultas idénticas y moderan su ritmo de búsqueda.
 export const basicProviderGates = Object.fromEntries(['knaben', 'blackhole', 'torrentscsv', 'apibay', ...Object.keys(TORZNAB_PROVIDERS)]

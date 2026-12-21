@@ -58,7 +58,8 @@ export const endpoints = {
   comando: ['https://comando1.com', 'https://comando.la'],
   bt1lou: 'https://www.1lou.me',
   nnmclub: 'https://nnmclub.to',
-  srrdb: 'https://api.srrdb.com/v1'
+  srrdb: 'https://api.srrdb.com/v1',
+  xrel: 'https://api.xrel.to/v2'
 };
 
 export async function json(fetcher, url, options = {}) {
