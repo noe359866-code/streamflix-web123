@@ -106,12 +106,15 @@ jobs:
           probe 'Configurador base desde manifiesto' '/manifest.json/configure'
           probe 'Stream HLS sintético' "/$token/stream/movie/tt0133093.json"
           probe 'Búsqueda Sintel' '/api/torrent-search?imdb=tt1727587&type=movie'
+          static_results=''
           for path in '/images/magnetar-icon.png' '/images/magnetar-animado.svg' '/images/studio-poster.jpg'; do
             if metrics=$(curl --silent --show-error --location --max-time 35 --output "$body" \
               --write-out 'HTTP=%{http_code} total=%{time_total}s tipo=%{content_type}' "$base$path"); then
               bytes=$(wc -c < "$body" | tr -d ' ')
-              echo "::notice title=Estático $path::$metrics bytes=$bytes"
+              static_results+="$path: $metrics bytes=$bytes; "
             else
-              echo "::notice title=Estático $path::$metrics; fallo de conexión o timeout"
+              static_results+="$path: $metrics; fallo de conexión o timeout; "
             fi
           done
+          # Una sola anotación evita que el límite de diez por check oculte el JPG.
+          echo "::notice title=Estáticos::$static_results"
