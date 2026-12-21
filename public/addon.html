@@ -12,14 +12,14 @@
   <meta property="og:site_name" content="Magnetar" />
   <meta property="og:locale" content="es_ES" />
   <meta property="og:title" content="Configurar Magnetar" />
-  <meta property="og:description" content="Elige torrents, enlaces HLS de FanPelis o ambos; configura idiomas, calidad y diseño de Magnetar." />
+  <meta property="og:description" content="Configura el tipo de resultados, los idiomas, la calidad y el diseño de Magnetar." />
   <meta property="og:url" content="https://7e2a912be9c9-magnetar.baby-beamup.club/configure" />
   <meta property="og:image" content="https://7e2a912be9c9-magnetar.baby-beamup.club/images/magnetar-og.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Configurar Magnetar" />
-  <meta name="twitter:description" content="Elige torrents, enlaces HLS de FanPelis o ambos; configura idiomas, calidad y diseño de Magnetar." />
+  <meta name="twitter:description" content="Configura el tipo de resultados, los idiomas, la calidad y el diseño de Magnetar." />
   <meta name="twitter:image" content="https://7e2a912be9c9-magnetar.baby-beamup.club/images/magnetar-og.png" />
   <link rel="icon" type="image/png" href="/images/magnetar-favicon.png">
   <link rel="apple-touch-icon" href="/images/magnetar-apple-touch-icon.png">
@@ -328,17 +328,16 @@
               <div class="metadata-card__head">
                 <div>
                   <h3>TMDb</h3>
-                  <p>Opcional: usa la clave del servidor si está configurada, o añade tu propia API Key v3 / Token v4.</p>
+                  <p>Opcional: añade tu propia API Key v3 o Token v4 para personalizar las funciones de TMDb.</p>
                 </div>
-                <span class="status-pill" id="tmdb-server-status">Comprobando…</span>
               </div>
               <label class="debrid-key-label" for="tmdb-key">Clave API o Token v4 de TMDb
                 <div class="debrid-key-row">
-                  <input type="password" id="tmdb-key" name="tmdbKey" autocomplete="off" spellcheck="false" maxlength="600" placeholder="Opcional si el servidor ya tiene TMDb" aria-label="Clave API o Token v4 de TMDb">
+                  <input type="password" id="tmdb-key" name="tmdbKey" autocomplete="off" spellcheck="false" maxlength="600" placeholder="Clave API v3 o Token v4 (opcional)" aria-label="Clave API o Token v4 de TMDb">
                   <button type="button" class="debrid-visibility-toggle metadata-visibility-toggle" data-toggle-target="tmdb-key" aria-pressed="false">Mostrar</button>
                 </div>
               </label>
-              <small class="metadata-hint">Sin TMDb en el servidor ni clave propia, IMDb / Cinemeta y Nuvio siguen funcionando con normalidad.</small>
+              <small class="metadata-hint">TMDb es opcional. IMDb / Cinemeta y Nuvio siguen disponibles sin una clave personal.</small>
               <div class="tmdb-providers-wrap" id="tmdb-providers-wrap" hidden>
                 <div class="tmdb-providers-head">
                   <div>
@@ -640,7 +639,7 @@
                 <input type="file" id="ratings-local-file" accept=".json,application/json" hidden>
                 <button type="button" class="audio-shortcut" id="ratings-local-clear">Limpiar datos</button>
               </div>
-              <small class="ratings-local__limits" id="ratings-local-limits">Máximo 24 títulos / 4 KB dentro del enlace. Si lo dejas vacío, se usa RATINGS_LOCAL_FILE en el servidor. Para episodios: "seasons":{"1":[{"e":1,"r":8.5}]}. Los valores son solo ilustrativos; aporta tus datos reales.</small>
+              <small class="ratings-local__limits" id="ratings-local-limits">Máximo 24 títulos / 4 KB dentro del enlace. Si lo dejas vacío, se usan los datos locales disponibles. Para episodios: "seasons":{"1":[{"e":1,"r":8.5}]}. Los valores son solo ilustrativos; aporta tus datos reales.</small>
             </div>
             <div class="ratings-key-row" id="mdblist-key-row">
               <label class="debrid-key-label" for="mdblist-key">Clave API gratuita de MDBList (opcional, recomendada)
@@ -694,24 +693,16 @@
             <span class="step" aria-hidden="true">05</span>
             <div class="heading-copy">
               <h2 id="source-mode-title">Tipo de resultados</h2>
-              <p class="section-help">Elige torrents, enlaces directos o ambos. Las fuentes directas opcionales requieren configuración del servidor.</p>
+              <p class="section-help">Elige torrents, enlaces directos o ambos. Las fuentes disponibles se agregan automáticamente.</p>
             </div>
           </div>
           <fieldset class="choice-grid source-mode-grid">
             <legend class="sr-only">Tipo de resultados</legend>
-            <label class="choice"><input type="radio" name="linkMode" value="both" checked><span class="choice-copy"><strong>Torrents + HLS de FanPelis</strong><small>Torrents, enlaces directos configurados y vídeos abiertos disponibles.</small></span></label>
-            <label class="choice"><input type="radio" name="linkMode" value="torrents"><span class="choice-copy"><strong>Solo torrents</strong><small>Omite HLS de FanPelis y otros enlaces de vídeo directo.</small></span></label>
-            <label class="choice"><input type="radio" name="linkMode" value="hls"><span class="choice-copy"><strong>Solo enlaces directos</strong><small>FanPelis y fuentes directas opcionales configuradas; sin torrents ni archivos abiertos.</small></span></label>
+            <label class="choice"><input type="radio" name="linkMode" value="both" checked><span class="choice-copy"><strong>Torrents + enlaces directos</strong><small>Torrents, vídeos directos y archivos abiertos disponibles.</small></span></label>
+            <label class="choice"><input type="radio" name="linkMode" value="torrents"><span class="choice-copy"><strong>Solo torrents</strong><small>Muestra torrents, sin vídeos directos ni archivos abiertos.</small></span></label>
+            <label class="choice"><input type="radio" name="linkMode" value="hls"><span class="choice-copy"><strong>Solo enlaces directos</strong><small>Muestra vídeos directos, sin torrents ni archivos abiertos.</small></span></label>
           </fieldset>
-          <div class="direct-source-status" aria-live="polite">
-            <strong>Fuentes directas adicionales</strong>
-            <div class="direct-source-status__rows">
-              <p id="direct-source-telegram">Telegram · Comprobando configuración…</p>
-              <p id="direct-source-youplex">Youplex · Comprobando configuración…</p>
-            </div>
-            <small>Se incluyen automáticamente en los modos combinados o directos cuando están configuradas. «Inglés» es una etiqueta; el audio no está verificado.</small>
-          </div>
-          <p class="section-help">Si el modo incluye torrents, sus fuentes se consultan automáticamente en conjunto; no eliges proveedores individuales.</p>
+          <p class="section-help">No necesitas elegir proveedores. La disponibilidad puede variar y las etiquetas de idioma no verifican el audio.</p>
         </section>
 
         <section class="panel" id="quality-section" aria-labelledby="quality-title">

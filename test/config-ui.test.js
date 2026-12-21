@@ -48,7 +48,8 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     assert.equal(document.querySelectorAll('[name="providers"], [name="direct"], [name="formats"]').length, 0);
     assert.doesNotMatch(html, /knaben|black hole|torrents-csv|apibay|yts|solidtorrents|eztv|therarbg|1337x|tpbrun|tpb\.run|torrentgalaxy|extratorrent|hdrtorrent|hdrtorrents|tamilmv|1tamilmv|torrenttip|bangumimoe|bangumi\.moe|anilibria|aniliberty|anibt|shanaproject|seadex|seadex\.moe|releases\.moe|torrentsdb|zamundalife|zamunda\.life|filemood|sktorrent|btdirectory|btmulu|bigfangroup|freebfg|comando1|bt1lou|1lou\.me|nnmclub|bt4g|btdig|trovesearch|trove|kickass|btsow|torrentkitty|mikan|torrentdownload|limetorrents|yourbittorrent|torrentfunk|torrentela|rutor|nyaa|nekobt|animetosho|subsplease|tokyotosho|anirena|acgrip|acgnx|animegarden|tsukihime|frozenlayer|torrentby|torrent9|uindex|rutrackerru|torlock|rargb|torznab|mejortorrent|divxtotal|elitetorrent|hacktorrent|pelispanda|pasateatorrent|cinecalidad/i);
     assert.doesNotMatch(html, /name="formats"|Formatos de vídeo directo/i);
-    assert.match(html, /Torrents \+ HLS de FanPelis/);
+    assert.match(html, /Torrents \+ enlaces directos/);
+    assert.doesNotMatch(html, /Telegram|Youplex|PencariMovie|RATINGS_LOCAL_FILE|TMDB_API_KEY|TORZNAB_URL|server-secret|torznab\.mock/i);
     assert.equal(document.querySelectorAll('[name="linkMode"]').length, 3);
     assert.equal(document.querySelector('[name="linkMode"][value="both"]').checked, true);
     assert.equal(document.querySelector('#copy').disabled, false);
@@ -63,7 +64,7 @@ test('configuración sin proveedores visibles: todas las fuentes activas, filtro
     assert.equal('formats' in initialConfig, false);
     assert.equal('debrid' in initialConfig, false);
     assert.equal(initialConfig.linkMode, 'both');
-    assert.equal(document.querySelector('#summary-link-mode').textContent, 'Torrents + HLS de FanPelis');
+    assert.equal(document.querySelector('#summary-link-mode').textContent, 'Torrents + enlaces directos');
     for (const mode of ['torrents', 'hls', 'both']) {
       change(`[name="linkMode"][value="${mode}"]`, 'checked', true);
       const modeToken = new URL(document.querySelector('#url').textContent).pathname.split('/')[1];

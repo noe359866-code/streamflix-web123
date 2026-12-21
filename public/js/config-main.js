@@ -29,7 +29,7 @@
     const validStreamStyles = [...document.querySelector('#stream-style').options].map(option => option.value);
     const validLinkModes = ['both', 'torrents', 'hls'];
     const linkModeLabels = {
-      both: 'Torrents + HLS de FanPelis',
+      both: 'Torrents + enlaces directos',
       torrents: 'Solo torrents',
       hls: 'Solo enlaces directos'
     };
@@ -115,18 +115,8 @@
     let tmdbProvidersStatusKey = 'Si no eliges ninguna, se mostrarán las 5 principales de tu región.';
     let tmdbProvidersStatusCount = 0;
 
-    // Solo indica si hay configuración del operador, no si el proveedor funciona.
-    let directSourceState = null;
-    function serverHasTmdb() {
-      if (!directSourceState) return null;
-      if (typeof directSourceState.tmdb?.configured === 'boolean') return directSourceState.tmdb.configured;
-      if (typeof directSourceState.youplex?.imdbLookupConfigured === 'boolean') return directSourceState.youplex.imdbLookupConfigured;
-      return null;
-    }
-    function renderDirectSourceState() {
-      const telegram = document.querySelector('#direct-source-telegram');
-      const youplex = document.querySelector('#direct-source-youplex');
-      const tmdbServer = document.querySelector('#tmdb-server-status');
+    // Refleja solo las elecciones locales; nunca consulta ni muestra ajustes internos del servidor.
+    function renderConfigurationState() {
       const tr = text => { const translated = window.configI18n?.t ? window.configI18n.t(text) : text; return translated === text ? (window.magnetarPosterStudio?.t(text) || translated) : translated; };
       const ratingsOffline = Boolean(ratingsOfflineInput?.checked);
       if (ratingsLocalWrap) ratingsLocalWrap.hidden = !ratingsOffline;
@@ -137,33 +127,6 @@
       if (mdblistKeyRow) mdblistKeyRow.hidden = ratingsOffline;
       const mdblistToggle = document.querySelector('[data-toggle-target="mdblist-key"]');
       if (mdblistToggle) mdblistToggle.disabled = ratingsOffline;
-      const unavailable = 'No se pudo consultar la configuración';
-      const absent = 'No configurada en el servidor';
-      const ready = 'Configurada · reproducción sin comprobar';
-      if (telegram) telegram.textContent = `Telegram · ${tr(directSourceState ? (directSourceState.telegram?.configured === true ? ready : absent) : unavailable)}`;
-      if (youplex) {
-        const statusText = !directSourceState ? unavailable : directSourceState.youplex?.configured !== true ? absent
-          : directSourceState.youplex?.imdbLookupConfigured === true ? ready : 'Configurada para TMDb · falta TMDb para buscar con IMDb';
-        youplex.textContent = `Youplex · ${tr(statusText)}`;
-      }
-      if (tmdbServer) {
-        const hasTmdb = serverHasTmdb();
-        const ownKey = (tmdbKeyInput?.value || '').trim();
-        const ownValid = Boolean(ownKey) && TMDB_KEY_RE.test(ownKey);
-        if (ownValid) {
-          tmdbServer.textContent = tr('Usando tu clave');
-          tmdbServer.className = 'status-pill status-pill--ready';
-        } else if (hasTmdb === true) {
-          tmdbServer.textContent = tr('Configurada en el servidor');
-          tmdbServer.className = 'status-pill status-pill--ready';
-        } else if (hasTmdb === false) {
-          tmdbServer.textContent = tr('Sin TMDb en el servidor');
-          tmdbServer.className = 'status-pill status-pill--warn';
-        } else {
-          tmdbServer.textContent = tr('Comprobando…');
-          tmdbServer.className = 'status-pill';
-        }
-      }
       if (typeof renderCatalogBadges === 'function') renderCatalogBadges();
     }
     function renderCatalogBadges() {
@@ -183,16 +146,16 @@
       }
       if (tmdbBadge && catalogTmdbInput) {
         const ownKey = (tmdbKeyInput?.value || '').trim();
-        const hasCreds = (Boolean(ownKey) && TMDB_KEY_RE.test(ownKey)) || serverHasTmdb() === true;
+        const hasOwnKey = Boolean(ownKey) && TMDB_KEY_RE.test(ownKey);
         if (!catalogTmdbInput.checked) {
           tmdbBadge.textContent = tr('Opcional');
           tmdbBadge.className = 'status-pill';
-        } else if (hasCreds) {
-          tmdbBadge.textContent = tr(ownKey && TMDB_KEY_RE.test(ownKey) ? 'Usando tu clave' : 'Activo');
+        } else if (hasOwnKey) {
+          tmdbBadge.textContent = tr('Usando tu clave');
           tmdbBadge.className = 'status-pill status-pill--ready';
         } else {
-          tmdbBadge.textContent = tr('Requiere clave');
-          tmdbBadge.className = 'status-pill status-pill--warn';
+          tmdbBadge.textContent = tr('Seleccionado');
+          tmdbBadge.className = 'status-pill';
         }
       }
       if (rpdbBadge && rpdbKeyInput) {
@@ -301,15 +264,6 @@
         btn.textContent = tr(revealed ? 'Ocultar' : 'Mostrar');
       });
     }
-    window.addEventListener('config-locale-change', renderDirectSourceState);
-    if (typeof fetch === 'function') {
-      fetch('/api/direct-sources', { headers: { Accept: 'application/json' }, cache: 'no-store' })
-        .then(response => { if (!response.ok) throw new Error('status'); return response.json(); })
-        .then(data => { if (typeof data?.telegram?.configured === 'boolean' && typeof data?.youplex?.configured === 'boolean' && typeof data?.youplex?.imdbLookupConfigured === 'boolean') directSourceState = data; })
-        .catch(() => {})
-        .finally(renderDirectSourceState);
-    } else renderDirectSourceState();
-
     const debridServices = [
       { id: 'realdebrid', name: 'Real-Debrid', credential: 'apiKey', probe: false },
       { id: 'alldebrid', name: 'AllDebrid', credential: 'apiKey', probe: false },
@@ -746,7 +700,7 @@
               ? localResult.entries.length === 1
                 ? t('1 título local')
                 : t('{n} títulos locales').replace('{n}', localResult.entries.length)
-              : t('Archivo del servidor');
+              : t('Sin datos en el enlace');
         ratingsLocalStatus.title = localResult.error ? t(localResult.error) : '';
         ratingsLocalStatus.className = localResult.error ? 'status-pill status-pill--warn' : 'status-pill';
       }
@@ -799,7 +753,7 @@
         tmdbProvidersStatusCount = 0;
       }
       window.magnetarPosterStudio?.render({ sources: chosenRatingSources, offline: ratingsOffline });
-      renderDirectSourceState();
+      renderConfigurationState();
       const style = document.querySelector('#stream-style').value;
       if (style !== 'classic' && validStreamStyles.includes(style)) config.streamStyle = style;
       const debrid = selectedDebrid();
@@ -947,7 +901,7 @@
       if (!file) return;
       localImportError = '';
       if (file.size > 1_000_000) {
-        localImportError = 'El archivo JSON supera 1 MB; usa RATINGS_LOCAL_FILE en el servidor.';
+        localImportError = 'El archivo JSON supera 1 MB; reduce su tamaño para importarlo aquí.';
         if (ratingsLocalDataInput) ratingsLocalDataInput.value = '';
       } else {
         try {
@@ -989,12 +943,6 @@
     });
     tmdbLoadProvidersBtn?.addEventListener('click', async () => {
       if (!tmdbProvidersList || !tmdbProvidersStatus || typeof fetch !== 'function') return;
-      if (serverHasTmdb() === false) {
-        tmdbProvidersStatusKey = 'No hay TMDb en el servidor; añade tu clave o deja la selección automática.';
-        tmdbProvidersStatusCount = 0;
-        renderCatalogBadges();
-        return;
-      }
       const region = regionSelect.value;
       tmdbLoadProvidersBtn.disabled = true;
       tmdbProvidersStatusKey = 'Cargando plataformas…';
@@ -1045,9 +993,7 @@
         tmdbProvidersStatusCount = nodes.length;
         renderCatalogBadges();
       } catch {
-        tmdbProvidersStatusKey = serverHasTmdb() === false
-          ? 'No hay TMDb en el servidor; añade tu clave o deja la selección automática.'
-          : 'No se pudieron cargar las plataformas de esta región.';
+        tmdbProvidersStatusKey = 'No se pudieron cargar las plataformas de esta región.';
         tmdbProvidersStatusCount = 0;
         renderCatalogBadges();
       } finally {

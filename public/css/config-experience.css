@@ -372,8 +372,6 @@ html[data-theme="studio"] .import-url-controls input {
 @media (min-width: 701px) {
   .layout { gap: 20px; }
   .source-mode-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-  .direct-source-status__rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 8px 0; }
-  .direct-source-status__rows p { margin: 0; }
   .summary-panel .summary-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 }
 @media (max-width: 700px) {
@@ -604,7 +602,6 @@ html[data-theme="paper"] .status-pill--warn {
 .rpdb-preview__caption { color: var(--subtle); font-size: 10.5px; line-height: 1.45; }
 
 /* Refined debrid & section polish */
-.direct-source-status { margin: 16px 0 14px; padding: 14px 16px; border-radius: 12px; }
 .debrid-service { transition: border-color .16s ease, background .16s ease; }
 .debrid-service .debrid-key-label input { background: var(--theme-surface); border-color: var(--border); color: var(--text); }
 .summary-panel .summary-list > div { min-width: 0; }
