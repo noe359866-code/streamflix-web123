@@ -16,7 +16,7 @@
     badgeSize: ['xs', 's', 'm', 'l', 'xl'], badgeShape: ['r', 'p'],
     badgeBackground: ['d', 'k', 't', 'n']
   });
-  const PROVIDERS = ['none', 'betterposters', 'rpdb', 'openposterdb'];
+  const PROVIDERS = ['none', 'betterposters', 'rpdb', 'openposterdb', 'keyless'];
   const SOURCE_KEYS = ['imdb', 'rt', 'rta', 'mc', 'lb', 'trakt', 'tmdb', 'ebert', 'mal', 'mdblist'];
   const SOURCES = Object.freeze({
     imdb: { key: 'imdb', text: 'IMDb', icon: 'IM', official: 'IMDb', value: '8.7' },
@@ -48,6 +48,7 @@
     'Estándar · imagen original': ['Standard · original image', 'Padrão · imagem original', 'Standard · image originale'],
     'BetterPosters · sin clave': ['BetterPosters · no key', 'BetterPosters · sem chave', 'BetterPosters · sans clé'],
     'RPDB · con clave API': ['RPDB · with API key', 'RPDB · com chave API', 'RPDB · avec clé API'],
+    'Sin clave · TVmaze + Wikipedia': ['Keyless · TVmaze + Wikipedia', 'Sem chave · TVmaze + Wikipedia', 'Sans clé · TVmaze + Wikipedia'],
     'Servicio externo opcional con internet. La clave es pública; no necesitas ni debes añadir una clave privada. Disponibilidad, notas y backdrops no están garantizados para todos los títulos.': ['Optional external service requiring internet. The key is public; you do not need and should not add a private key. Availability, ratings and backdrops are not guaranteed for every title.', 'Serviço externo opcional com internet. A chave é pública; você não precisa nem deve adicionar uma chave privada. Disponibilidade, notas e backdrops não são garantidos para todos os títulos.', 'Service externe facultatif nécessitant Internet. La clé est publique ; vous ne devez pas ajouter de clé privée. Disponibilité, notes et backdrops non garantis pour tous les titres.'],
     'En sondas anteriores de integración, póster y backdrop respondieron HTTP 500 incluso sin badges; no se repitieron en esta revisión documental. La integración opt-in está implementada, pero el render real sigue sin validar; si falla, el cliente puede mostrar un error en lugar de la carátula.': ['In earlier integration probes, poster and backdrop returned HTTP 500 even without badges; images were not retried during this documentation review. The opt-in integration is implemented, but real rendering remains unverified; if it fails, the client may show an error instead of the artwork.', 'Em sondas anteriores de integração, pôster e backdrop responderam HTTP 500 mesmo sem badges; as imagens não foram repetidas nesta revisão documental. A integração opt-in está implementada, mas a renderização real permanece sem validação; se falhar, o cliente pode mostrar um erro em vez da capa.', 'Lors des sondes d’intégration précédentes, l’affiche et le backdrop ont renvoyé HTTP 500 même sans badges ; les images n’ont pas été relancées lors de cette revue documentaire. L’intégration opt-in est implémentée, mais le rendu réel reste non validé ; en cas d’échec, le client peut afficher une erreur au lieu de la jaquette.'],
     'Nota en BetterPosters': ['Rating on BetterPosters', 'Nota no BetterPosters', 'Note sur BetterPosters'],

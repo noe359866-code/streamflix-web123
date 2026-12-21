@@ -17,7 +17,7 @@ import {
   torrentGalaxyGate, extraTorrentGate, hdrTorrentGate, torrenttipGate,
   bangumiMoeGate, anilibriaGate, anibtGate, shanaProjectGate, seadexGate,
   zamundaLifeGate, fileMoodGate, skTorrentGate, btDirectoryGate,
-  bigFanGroupGate, comandoGate, bt1LouGate, nnmClubGate
+  bigFanGroupGate, comandoGate, bt1LouGate, nnmClubGate, srrdbGate, xrelGate
 } from './provider-gates.js';
 import { queryYgg } from './ygg.js';
 import { queryTorrent9 } from './torrent9.js';
@@ -61,6 +61,8 @@ import { queryBigFanGroup } from './providers/bigfangroup.js';
 import { queryComando } from './providers/comando.js';
 import { queryBt1Lou } from './providers/bt1lou.js';
 import { queryNnmClub } from './providers/nnmclub.js';
+import { markSrrdbVerified, querySrrdbReleases, srrdbImdbDigits } from './providers/srrdb.js';
+import { queryXrelReleases } from './providers/xrel.js';
 import { fetchTorznab } from './providers/torznab.js';
 import { debridSearchCandidateLimit, enhanceStreamsWithDebrid } from './debrid.js';
 
@@ -500,6 +502,30 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
     diagnostics.successes = (diagnostics.successes ?? 0) + results.filter(result => result.status === 'fulfilled').length;
   }
   const candidates = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
+  // Validación de releases opcional (desactivable con `srrdb: false` en el token): sólo
+  // se consulta si ya hay candidatos que validar. srrDB indexa la escena por IMDb; xREL
+  // busca por título y se filtra por el IMDb de cada release (scene y P2P). Ambos van
+  // con gate propio y plazo breve; cualquier fallo se ignora y nada se descarta por no coincidir.
+  if (candidates.length && config.srrdb !== false) {
+    const srrdbDigits = srrdbImdbDigits(imdb);
+    if (srrdbDigits) {
+      const validate = async (key, gate, task) => {
+        try {
+          return await withDeadline(() => isLiveFetcher(fetcher) ? gate(key, task) : task(), 5000);
+        } catch { return []; }
+      };
+      const [srrdbResult, xrelResult] = await Promise.all([
+        validate(srrdbDigits, srrdbGate, () => querySrrdbReleases(fetcher, imdb)),
+        validate(`${srrdbDigits}:${normalize(meta.name)}`, xrelGate, () => queryXrelReleases(fetcher, { name: meta.name, year: meta.year, imdb }))
+      ]);
+      const matched = srrdbResult.length ? markSrrdbVerified(candidates, srrdbResult) : 0;
+      const xrelMatched = xrelResult.length ? markSrrdbVerified(candidates, xrelResult) : 0;
+      if (diagnostics && typeof diagnostics === 'object') {
+        diagnostics.srrdb = { releases: srrdbResult.length, matched };
+        diagnostics.xrel = { releases: xrelResult.length, matched: xrelMatched };
+      }
+    }
+  }
   const collect = Array.isArray(diagnostics?.webItems) ? diagnostics.webItems : null;
   const hasDebrid = Array.isArray(config.debrid) && config.debrid.length > 0;
   const extraOut = hasDebrid ? [] : null;

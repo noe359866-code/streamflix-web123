@@ -179,7 +179,7 @@
       }
       if (posterPreviewLabel) {
         const posterProvider = posterProviderSelect?.value || 'none';
-        posterPreviewLabel.textContent = tr(posterProvider === 'betterposters' ? 'BetterPosters' : 'Con RPDB');
+        posterPreviewLabel.textContent = tr(posterProvider === 'betterposters' ? 'BetterPosters' : posterProvider === 'keyless' ? 'Sin clave · TVmaze/Wikipedia' : 'Con RPDB');
       }
       if (mdblistBadge && mdblistKeyInput) {
         const key = mdblistKeyInput.value.trim();
@@ -487,6 +487,8 @@
       document.querySelector('#stream-style').value = validStreamStyles.includes(config.streamStyle) ? config.streamStyle : 'classic';
       const linkMode = validLinkModes.includes(config.linkMode) ? config.linkMode : 'both';
       form.querySelectorAll('[name="linkMode"]').forEach(input => input.checked = input.value === linkMode);
+      const srrdbInput = document.querySelector('#srrdb');
+      if (srrdbInput) srrdbInput.checked = config.srrdb !== false;
       if (regionCodes.includes(config.region)) regionSelect.value = config.region;
       const savedLanguages = config.languages;
       const restoredLanguages = config.languageVersion === undefined && Array.isArray(savedLanguages) && savedLanguages.includes('portugues') && !savedLanguages.includes('portugues-br')
@@ -531,7 +533,7 @@
         rpdbKeyInput.type = 'password';
       }
       if (posterProviderSelect) {
-        const allowedPoster = ['none', 'betterposters', 'rpdb', 'openposterdb'];
+        const allowedPoster = ['none', 'betterposters', 'rpdb', 'openposterdb', 'keyless'];
         posterProviderSelect.value = allowedPoster.includes(config.posterProvider)
           ? config.posterProvider
           : (typeof config.rpdbKey === 'string' && config.rpdbKey.trim() ? 'rpdb' : 'none');
@@ -661,8 +663,9 @@
       const isBetterPosters = posterEnabled && posterProvider === 'betterposters';
       const isOpenPosterDb = posterEnabled && posterProvider === 'openposterdb';
       const isRpdb = posterEnabled && posterProvider === 'rpdb';
+      const isKeyless = posterEnabled && posterProvider === 'keyless';
       let rpdbKeyValid;
-      if (isBetterPosters || isOpenPosterDb) rpdbKeyValid = true;
+      if (isBetterPosters || isOpenPosterDb || isKeyless) rpdbKeyValid = true;
       else if (managedPresentation) rpdbKeyValid = !isRpdb || Boolean(rpdbKey && RPDB_KEY_RE.test(rpdbKey));
       else rpdbKeyValid = !isRpdb || !rpdbKey || RPDB_KEY_RE.test(rpdbKey);
       if (posterRatingSourceWrap) posterRatingSourceWrap.hidden = !isBetterPosters;
@@ -676,6 +679,8 @@
         config.posterProvider = 'openposterdb';
         const posterOptions = studioState?.posterOptions || {};
         if (Object.keys(posterOptions).length) config.posterOptions = posterOptions;
+      } else if (isKeyless) {
+        config.posterProvider = 'keyless';
       } else if (isRpdb) {
         if (managedPresentation) config.posterProvider = 'rpdb';
         if (rpdbKey && rpdbKeyValid) config.rpdbKey = rpdbKey;
@@ -761,6 +766,8 @@
       const debridFormatValid = !debrid.some(entry => entry.invalid);
       const debridValid = debridWithinLimit && debridFormatValid;
       if (debrid.length) config.debrid = debrid.map(entry => ({ s: entry.service, k: entry.apiKey }));
+      const srrdbToggle = document.querySelector('#srrdb');
+      if (srrdbToggle && !srrdbToggle.checked) config.srrdb = false;
       for (const card of document.querySelectorAll('[data-style-pick]')) {
         card.setAttribute('aria-pressed', String(card.dataset.stylePick === style));
       }
@@ -847,7 +854,9 @@
           ? t('BetterPosters (sin clave)')
           : isOpenPosterDb
             ? t('OpenPosterDB (clave pública)')
-            : (isRpdb && rpdbKey && rpdbKeyValid)
+            : isKeyless
+              ? t('Sin clave · TVmaze/Wikipedia')
+              : (isRpdb && rpdbKey && rpdbKeyValid)
               ? t('RPDB (con calificaciones)')
               : posterEnabled && posterProvider === 'none'
                 ? t('Póster original')

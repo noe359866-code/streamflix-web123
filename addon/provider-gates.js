@@ -114,6 +114,15 @@ export const tsukihimeGate = registerGate('tsukihime', { ttlMs: 20 * 60_000, emp
 export const tsukihimeTorrentGate = registerGate('tsukihime-torrent', { ttlMs: 30 * 60_000, emptyTtlMs: 5 * 60_000, maxEntries: 200 });
 export const tsukihimeApiGate = registerGate('tsukihime-api', { ttlMs: 1, emptyTtlMs: 1, maxEntries: 1000, minIntervalMs: 350 });
 
+// srrDB pide usar su API sin scraping: una consulta por IMDb, caché larga, ritmo moderado y cupo horario.
+export const srrdbGate = registerGate('srrdb', { ttlMs: 6 * 60 * 60_000, emptyTtlMs: 30 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
+// xREL: búsqueda por título de releases ya publicados (inmutables en la práctica); misma moderación.
+export const xrelGate = registerGate('xrel', { ttlMs: 6 * 60 * 60_000, emptyTtlMs: 30 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
+// Pósters sin clave: TVmaze (series por IMDb) y Wikipedia (respaldo por título). APIs públicas
+// con imágenes inmutables: caché larga, ritmo moderado y cupo amplio por hora.
+export const tvmazeGate = registerGate('tvmaze', { ttlMs: 24 * 60 * 60_000, emptyTtlMs: 6 * 60 * 60_000, minIntervalMs: 600, hourlyCap: 1800 });
+export const wikipediaGate = registerGate('wikipedia', { ttlMs: 24 * 60 * 60_000, emptyTtlMs: 6 * 60 * 60_000, minIntervalMs: 350, hourlyCap: 1800 });
+
 // Estas APIs también comparten consultas idénticas y moderan su ritmo de búsqueda.
 export const basicProviderGates = Object.fromEntries(['knaben', 'blackhole', 'torrentscsv', 'apibay', ...Object.keys(TORZNAB_PROVIDERS)]
   .map(provider => [provider, registerGate(provider, { ttlMs: 15 * 60_000, emptyTtlMs: 60_000, minIntervalMs: 800 })]));

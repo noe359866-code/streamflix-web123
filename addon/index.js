@@ -132,6 +132,7 @@ export async function getStreams(type, id, fetcher = runtimeFetch, config, diagn
         sort: config.sort ?? defaults.sort,
         limit: config.limit ?? defaults.limit,
         streamStyle: config.streamStyle,
+        srrdb: config.srrdb !== false,
         debrid: Array.isArray(config.debrid) ? config.debrid : []
       }
     : { ...serverConfig(), debrid: [] };

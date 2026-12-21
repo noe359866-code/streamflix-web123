@@ -24,6 +24,7 @@ import {
   getTitleRatings
 } from './ratings.js';
 import { getNuvioCatalog, getNuvioCatalogs } from './nuvio-catalogs.js';
+import { applyKeylessPosters } from './keyless-posters.js';
 import { getBotCatalog, getBotDetail, resolveBotStreams, searchBot } from './spinflix-bot.js';
 import { FANPELIS_STREAM_NAME } from './fanpelis.js';
 import { TUNGTUBE_STREAM_NAME } from './tungtube.js';
@@ -814,6 +815,10 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       return true;
     }
     metas = applyCatalogPresentation(metas, config);
+    // Pósters sin clave (TVmaze/Wikipedia): capa async acotada; si agota el plazo se sirve lo ya presentado.
+    if (config?.posterProvider === 'keyless' && metas.length) {
+      metas = await withDeadline(() => applyKeylessPosters(metas, config, fetcher), 6000).catch(() => metas);
+    }
     await sendJsonPayload(req, res, 200, { ...headers, 'Cache-Control': catalogCacheControl }, JSON.stringify({ metas }), method);
     return true;
   }
@@ -861,7 +866,10 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
         await sendJsonPayload(req, res, 200, { ...headers, 'Cache-Control': 'no-store' }, JSON.stringify({ meta: null }), method);
         return true;
       }
-      const enriched = enrichMetaWithRatings(baseMeta, ratings, config);
+      let enriched = enrichMetaWithRatings(baseMeta, ratings, config);
+      if (config?.posterProvider === 'keyless') {
+        enriched = (await withDeadline(() => applyKeylessPosters([enriched], config, fetcher), 4000).catch(() => [enriched]))[0];
+      }
       await sendJsonPayload(req, res, 200, headers, JSON.stringify({ meta: enriched }), method);
     } catch {
       await sendJsonPayload(req, res, 200, { ...headers, 'Cache-Control': 'no-store' }, JSON.stringify({ meta: null }), method);
