@@ -221,7 +221,7 @@ jobs:
           # Un push aceptado no garantiza que el addon ya sea el nuevo: Dokku
           # conmuta el contenedor al terminar y el borde puede seguir sirviendo
           # el manifiesto anterior (s-maxage de 5 min). Se espera a que /health
-          # (sin caché) informe de la versión de este commit.
+          # y el manifiesto canónico pasen la comprobación estricta completa.
           servido=no
           for intento in $(seq 1 30); do
             set +e
@@ -229,11 +229,15 @@ jobs:
             estado=$?
             set -e
             if [ "$estado" -eq 0 ]; then
-              servido=sí
-              echo "ok   la instancia sirve la versión de este commit (intento $intento)"
-              break
-            fi
-            if [ "$estado" -eq 20 ]; then
+              # No basta con health: proxy_cache_use_stale puede mantener el
+              # manifiesto viejo aunque el contenedor nuevo ya esté activo.
+              if node scripts/beamup-check.js --strict "$ADDON_URL"; then
+                servido=sí
+                echo "ok   health y manifiesto canonico sirven este commit (intento $intento)"
+                break
+              fi
+              echo "Intento $intento/30: health ya es nuevo, pero el manifiesto canonico o su política de caché aún no pasan; reintentando"
+            elif [ "$estado" -eq 20 ]; then
               echo "Intento $intento/30: el addon aún no responde en $ADDON_URL"
             else
               echo "Intento $intento/30: la instancia sigue con la versión anterior"
@@ -241,10 +245,9 @@ jobs:
             sleep 10
           done
           if [ "$servido" != "sí" ]; then
-            echo "::error::El push terminó, pero la instancia no sirve la versión de este commit tras 5 minutos: el contenedor no conmutó (revisa el resumen del run) o el borde conserva una copia anterior."
+            echo "::error::El push terminó, pero la instancia no sirve la versión de este commit tras 5 minutos en health o en el manifiesto canónico: el contenedor no conmutó (revisa el resumen del run) o el borde conserva una copia anterior."
+            exit 1
           fi
-          # --strict: después del push la app ya debe existir, responder y ser la nueva.
-          node scripts/beamup-check.js --strict "$ADDON_URL"
 
       - name: Revocar la clave SSH efímera
         if: always()

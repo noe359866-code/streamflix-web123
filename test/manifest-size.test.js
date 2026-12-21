@@ -47,7 +47,7 @@ async function requestManifest(fetcher) {
 
 test('el límite cuenta bytes UTF-8, acepta el borde exacto y nunca muta la entrada', () => {
   const input = {
-    id: 'app.magnetar.stremio', version: '0.0.10', name: 'Magnetar 🎬',
+    id: 'app.magnetar.stremio', version: '0.0.11', name: 'Magnetar 🎬',
     description: 'Películas y series', resources: ['stream', 'catalog'],
     types: ['movie', 'series'], catalogs: [{
       type: 'movie', id: 'catalogo', name: 'Catálogo',
@@ -83,7 +83,7 @@ test('si ni siquiera la base cabe, informa fits false sin mutar ni inventar cat�
 
 test('si ninguna lista cabe, elimina el recurso catalog y conserva los demás recursos', () => {
   const input = {
-    id: 'app.magnetar.stremio', version: '0.0.10', name: 'Magnetar', description: 'x',
+    id: 'app.magnetar.stremio', version: '0.0.11', name: 'Magnetar', description: 'x',
     resources: ['stream', 'catalog', { name: 'meta' }], types: ['movie'],
     logo: 'https://example.test/' + 'l'.repeat(5000), background: 'https://example.test/' + 'b'.repeat(5000),
     catalogs: [{ type: 'movie', id: 'required', name: 'x'.repeat(500), extra: [{ name: 'genre', isRequired: true, options: ['x'.repeat(500)] }] }]
@@ -132,6 +132,7 @@ test('el manifiesto grande se ajusta al límite de Stremio sin mutar Nuvio ni pe
   assert.ok(body.catalogs.some(catalog => catalog.id === 'cm_top'), 'conserva las listas Cinemeta');
   assert.ok(body.catalogs.length > 6, 'conserva catálogos dinámicos cuando caben');
   assert.equal(headers['cache-control'], 'no-store', 'no congela una versión compactada en el borde');
+  assert.equal(headers['x-magnetar-manifest-compacted'], '1', 'el preflight distingue la compactación de una caída de Nuvio');
   assert.equal(sourceCatalogs[0].extra[1].options, originalOptions, 'no muta la respuesta/cache de Nuvio');
   assert.equal(sourceCatalogs[0].extra[1].options.length, 40);
   const requiredYear = body.catalogs.find(catalog => catalog.id === 'cm_year');
@@ -154,4 +155,5 @@ test('un manifiesto que ya cabe conserva sus catálogos y opciones sin degradarl
   assert.deepEqual(nuvio.extra.find(extra => extra.name === 'genre').options, ['Action', 'Drama']);
   assert.equal(nuvio.extra.find(extra => extra.name === 'genre').optionsLimit, 1);
   assert.notEqual(headers['cache-control'], 'no-store');
+  assert.equal(headers['x-magnetar-manifest-compacted'], undefined);
 });

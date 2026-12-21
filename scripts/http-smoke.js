@@ -48,7 +48,7 @@ try {
     // En producción el fallback es localhost y no hay TLS local: se descarga
     // el mismo asset por el origen HTTP del smoke, sin ocultar la URL generada.
     const logoUrl = production ? `${origin}/images/magnetar-icon.png` : manifest.logo;
-    assert.equal((await fetch(logoUrl)).headers.get('content-type'), 'image/png'); assert.equal(manifest.name, 'Magnetar'); assert.equal(manifest.version, '0.0.10'); assert.ok(manifest.resources.includes('stream')); assert.ok(manifest.behaviorHints.configurable);
+    assert.equal((await fetch(logoUrl)).headers.get('content-type'), 'image/png'); assert.equal(manifest.name, 'Magnetar'); assert.equal(manifest.version, '0.0.11'); assert.ok(manifest.resources.includes('stream')); assert.ok(manifest.behaviorHints.configurable);
   }
   const baseManifest = await (await fetch(`${origin}/manifest.json`)).json();
   assert.deepEqual(baseManifest.catalogs.map(catalog => [catalog.type, catalog.id]), [

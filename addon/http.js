@@ -966,7 +966,12 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       // nunca publicamos un JSON que Stremio rechazaría por tamaño.
       if (!fitted.fits) throw new AddonError('INVALID_RESPONSE', 'No se pudo generar un manifiesto compatible con Stremio', 500);
       const cacheControl = (nuvioError || tmdbError || hasPrivateCatalogKey || fitted.changed) ? 'no-store' : MANIFEST_CACHE_CONTROL;
-      await sendJsonPayload(req, res, 200, { ...headers, 'Cache-Control': cacheControl }, JSON.stringify(fitted.manifest), method);
+      // Distinguir una compactación intencional de un manifiesto incompleto:
+      // el preflight puede aceptar este no-store sin relajar el gate de Nuvio/TMDb.
+      const compactedHeader = fitted.changed && !nuvioError && !tmdbError && !hasPrivateCatalogKey
+        ? { 'X-Magnetar-Manifest-Compacted': '1' }
+        : {};
+      await sendJsonPayload(req, res, 200, { ...headers, 'Cache-Control': cacheControl, ...compactedHeader }, JSON.stringify(fitted.manifest), method);
       return true;
     }
 

@@ -326,7 +326,7 @@ Magnetar no aloja, sube ni distribuye contenido. Es un índice de enlaces de ter
 
 ## Magnetar para Stremio
 
-Magnetar (`app.magnetar.stremio`, manifiesto `0.0.10`) ofrece como modo predeterminado **torrents + enlaces directos HLS de FanPelis**, las listas base de Cinemeta y los catálogos de Nuvio por proxy; el modo combinado conserva además los MP4 abiertos disponibles (Internet Archive, LOC, NASA y Europeana). Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Beamup, abre `https://7e2a912be9c9-magnetar.baby-beamup.club/configure` después de desplegar.
+Magnetar (`app.magnetar.stremio`, manifiesto `0.0.11`) ofrece como modo predeterminado **torrents + enlaces directos HLS de FanPelis**, las listas base de Cinemeta y los catálogos de Nuvio por proxy; el modo combinado conserva además los MP4 abiertos disponibles (Internet Archive, LOC, NASA y Europeana). Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Beamup, abre `https://7e2a912be9c9-magnetar.baby-beamup.club/configure` después de desplegar.
 
 ### Tipos de resultados, sin selector individual de proveedores
 
@@ -480,6 +480,11 @@ Los filtros de idioma y calidad afectan a los torrents; el audio y la calidad de
 `npm test` ejecuta las pruebas unitarias y de extremo a extremo con respuestas simuladas (incluidos bencode/`fileIdx`, AKA de IMDb, MejorTorrent, DivxTotal, validación SSRF, Nyaa, TokyoTosho, Tsukihime, Torznab, Internet Archive, rate limiting/monitorización/auditoría, servicios debrid y la UI `/configure` con jsdom). `node scripts/http-smoke.js` comprueba las rutas HTTP, el manifiesto y que `/configure` no expone proveedores de torrents (los servicios debrid de la cuenta del usuario sí se muestran, con su clave solo dentro del enlace generado). GitHub Actions ejecuta las pruebas unitarias y la comprobación HTTP en Node 18, 20 y 22 (`test.yml`), y el despliegue en Beamup (`beamup-deploy.yml`, sólo con el secreto `BEAMUP_GH_TOKEN`) y su reintento automático cada 30 minutos (`beamup-retry.yml`) cuando la instancia no sirve la versión de `main`. `node scripts/beamup-check.js` reproduce en local las condiciones que exige Beamup antes y después de desplegar.
 
 Los torrents pueden exponer tu dirección IP a otros participantes del enjambre. Si una fuente falla, las demás siguen resolviéndose de forma independiente.
+
+## Novedades de la 0.0.11
+
+- **La instalación no depende de una copia antigua del borde:** el manifiesto compactado identifica su `no-store` intencionado con `X-Magnetar-Manifest-Compacted: 1`. El preflight acepta esa señal sin aceptar caídas de Nuvio/TMDb, y `--strict` compara tanto `/health` como `/manifest.json` con la versión del commit.
+- **Despliegue con espera real:** el workflow de Beamup repite la comprobación estricta completa durante los cinco minutos previstos, en lugar de dar por bueno sólo `/health` mientras el borde todavía sirve el manifiesto anterior. La regresión funcional cubre un health nuevo con manifiesto antiguo y un `no-store` compactado válido.
 
 ## Novedades de la 0.0.10
 

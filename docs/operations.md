@@ -244,7 +244,7 @@ Con 60 ms simulados por fuente, la mediana del manifiesto fue 125,8 ms en `eb9f5
 y 65,4 ms en esta revisión; el stream con ratings pasó de dos descargas de
 Cinemeta a una. Son medidas herméticas de los mecanismos, no TTFB de producción.
 
-## Límite de manifiesto para instalar en Stremio (0.0.10)
+## Límite de manifiesto para instalar en Stremio (0.0.11)
 
 Stremio no sólo comprueba que `/manifest.json` sea JSON válido: su API de
 `addonCollection` también rechaza manifiestos de más de **8192 bytes**. Las
@@ -259,8 +259,11 @@ cabe. Los extras obligatorios conservan sus opciones, la entrada original y
 las cachés de los proveedores no se mutan, y si no quedan catálogos también se
 retira el recurso `catalog`. Un manifiesto que ya cabe se entrega sin cambios.
 Cuando hay compactación, la respuesta usa `no-store` para no fijar esa versión
-degradada en nginx. Si ni siquiera la base puede caber, se devuelve HTTP 500
-con `no-store` en lugar de publicar un manifiesto que Stremio rechazaría.
+degradada en nginx. Si no hay errores de Nuvio/TMDb ni claves privadas, añade
+`X-Magnetar-Manifest-Compacted: 1`: el preflight acepta ese `no-store`
+intencionado, pero sigue rechazando un manifiesto incompleto por caída de un
+proveedor. Si ni siquiera la base puede caber, se devuelve HTTP 500 con
+`no-store` en lugar de publicar un manifiesto que Stremio rechazaría.
 
 El preflight comprueba el tamaño además del linter:
 
@@ -268,6 +271,11 @@ El preflight comprueba el tamaño además del linter:
 node scripts/beamup-check.js --offline
 node scripts/beamup-check.js --strict https://7e2a912be9c9-magnetar.baby-beamup.club
 ```
+
+En modo `--strict`, las versiones de `/health` y `/manifest.json` deben
+coincidir con el commit; así se detecta una copia antigua del borde aunque el
+contenedor nuevo ya esté activo. El workflow de Beamup repite esa comprobación
+completa durante los cinco minutos de espera previstos.
 
 `test/manifest-size.test.js` fija los casos límite y dos variantes HTTP: uno
 grande que antes generaba 120650 bytes y ahora mide 8118, y otro pequeño que

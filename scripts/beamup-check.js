@@ -199,7 +199,13 @@ if (offlineOnly) {
       // addon "parece" sano: responde /health y sirve un manifiesto válido, sólo
       // que de la versión vieja. Comparar con la del repositorio es lo único que
       // distingue "desplegado" de "no se actualizó nada".
-      const liveVersion = liveHealthVersion || String(manifest?.version || '');
+      // No basta con que /health sea nuevo: el borde puede seguir sirviendo
+      // el manifiesto anterior. En strict, cualquiera de las dos versiones
+      // distinta del commit debe bloquear el despliegue.
+      const manifestVersion = String(manifest?.version || '');
+      const reportedLiveVersion = liveHealthVersion || manifestVersion;
+      const liveVersion = [liveHealthVersion, manifestVersion]
+        .find(version => version && version !== localBaseManifest.version) || reportedLiveVersion;
       if (liveVersion && liveVersion !== localBaseManifest.version) {
         const message = `la instancia en vivo sigue en ${liveVersion} y este commit publica ${localBaseManifest.version}: el despliegue no conmutó (Beamup rechazó el push o el borde sirve una copia anterior)`;
         if (process.argv.includes('--strict')) fail(message); else warn(message);
@@ -207,7 +213,9 @@ if (offlineOnly) {
         ok(`versión en vivo ${liveVersion} coincide con la del repositorio`);
       }
       const cachePolicy = beamupEdgeCachePolicy(res.headers, res.status);
+      const intentionallyCompacted = res.headers.get('x-magnetar-manifest-compacted') === '1';
       if (cachePolicy.cacheable) ok(`según la plantilla, el manifiesto puede cachearse en Beamup (${cachePolicy.reason}; TTL ${cachePolicy.ttlSeconds} s; Cache-Control: ${cacheControl || 'sin cabecera'})`);
+      else if (intentionallyCompacted) ok(`manifiesto compacto con no-store intencionado (${cachePolicy.reason}); no se congela la variante degradada en el borde`);
       else if (localOrigin) warn(`en local el manifiesto llega sin caché (${cachePolicy.reason}; Cache-Control: ${cacheControl || 'sin cabecera'}); Nuvio no respondió o devolvió un formato inválido, o la respuesta tiene otra política no cacheable`);
       else fail(`el manifiesto no se cacheará en Beamup por defecto (${cachePolicy.reason}): falló la consulta al manifiesto de Nuvio (error HTTP/red o respuesta inválida) o la respuesta incluye una cabecera que desactiva el caché. Comprueba https://catalog.nuvio.tv/manifest.json antes de fijar la URL`);
       const logo = String(manifest?.logo || '');

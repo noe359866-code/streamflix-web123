@@ -6,13 +6,14 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { handleRequest } from '../server.js';
+import { manifest as baseManifest } from '../addon/config.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = file => readFile(path.join(ROOT, file), 'utf8');
 // `spawn` async, no `spawnSync`: el servidor de prueba vive en este proceso y
 // un spawn bloqueante dejaría al hijo sin respuesta (espera circular).
-const runScript = (args, env = {}) => new Promise(resolve => {
-  const child = spawn(process.execPath, ['scripts/beamup-live-version.js', ...args], {
+const runNodeScript = (script, args, env = {}) => new Promise(resolve => {
+  const child = spawn(process.execPath, [script, ...args], {
     cwd: ROOT,
     env: { ...process.env, ...env }
   });
@@ -21,6 +22,7 @@ const runScript = (args, env = {}) => new Promise(resolve => {
   child.stderr.on('data', chunk => { output += chunk; });
   child.on('close', status => resolve({ status, stdout: output }));
 });
+const runScript = (args, env = {}) => runNodeScript('scripts/beamup-live-version.js', args, env);
 
 test('beamup-live-version distingue "al día", "atrasada" y "sin dato"', async t => {
   const server = http.createServer(handleRequest);
@@ -114,4 +116,51 @@ test('beamup-check --strict falla si la instancia quedó en otra versión', asyn
   assert.match(check, /la instancia en vivo sigue en \$\{liveVersion\} y este commit publica \$\{localBaseManifest\.version\}/);
   assert.match(check, /if \(process\.argv\.includes\('--strict'\)\) fail\(message\); else warn\(message\);/);
   assert.match(check, /versión en vivo \$\{liveVersion\} coincide con la del repositorio/);
+});
+
+test('beamup-check acepta no-store compactado y rechaza un manifiesto canónico antiguo', async t => {
+  let manifestVersion = baseManifest.version;
+  let origin = '';
+  const server = http.createServer((req, res) => {
+    const pathname = new URL(req.url || '/', 'http://localhost').pathname;
+    if (pathname === '/health') {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ ok: true, version: baseManifest.version }));
+      return;
+    }
+    if (pathname === '/manifest.json') {
+      const body = { ...baseManifest, version: manifestVersion, logo: `${origin}/images/magnetar-icon.png` };
+      res.writeHead(200, {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-store',
+        'X-Accel-Expires': '0',
+        'X-Magnetar-Manifest-Compacted': '1'
+      });
+      res.end(JSON.stringify(body));
+      return;
+    }
+    if (pathname === '/images/magnetar-icon.png') {
+      res.writeHead(200, { 'Content-Type': 'image/png' });
+      res.end(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+      return;
+    }
+    if (pathname === '/configure') {
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.end('<!doctype html><title>Magnetar</title>');
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  origin = `http://127.0.0.1:${server.address().port}`;
+
+  const current = await runNodeScript('scripts/beamup-check.js', ['--strict', origin]);
+  assert.equal(current.status, 0, current.stdout);
+  assert.match(current.stdout, /manifiesto compacto con no-store intencionado/);
+
+  manifestVersion = '0.0.1';
+  const stale = await runNodeScript('scripts/beamup-check.js', ['--strict', origin]);
+  assert.equal(stale.status, 1, stale.stdout);
+  assert.match(stale.stdout, /la instancia en vivo sigue en 0\.0\.1/);
 });

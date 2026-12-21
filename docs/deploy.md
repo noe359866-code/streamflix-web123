@@ -75,7 +75,9 @@ consecuencias sobre la app, si el servidor usa esa plantilla, son:
   no convierte una respuesta degradada nueva en una entrada de 2 h.
 - Si falla la consulta al manifiesto externo de Nuvio, la app devuelve `no-store`
   y `X-Accel-Expires: 0`. `node scripts/beamup-check.js https://TU-URL` permite
-  detectar esa respuesta incompleta antes de publicar.
+  detectar esa respuesta incompleta antes de publicar. Una compactación por
+  tamaño también usa `no-store`, pero se identifica con
+  `X-Magnetar-Manifest-Compacted: 1` y no debe confundirse con esa caída.
 - Con debrid configurado, las respuestas de `stream` llevan `no-store` porque
   contienen URLs firmadas y también `X-Accel-Expires: 0`; el borde no debe
   cachearlas por defecto. La caché en memoria tampoco guarda esas respuestas.
@@ -144,8 +146,7 @@ workflow_dispatch (o push a main) → checkout
   → scripts/beamup-deploy.js register    (ssh-keygen + POST /user/keys)
   → scripts/beamup-sync-keys.js          (ssh + clave de control → sync-github-keys)
   → git push --force beamup HEAD:master  (buildpack + linter de Beamup)
-  → scripts/beamup-live-version.js <URL> (¿/health sirve este commit? hasta 5 min)
-  → scripts/beamup-check.js --strict <URL>
+  → health + manifiesto canónico (comprobación estricta repetida hasta 5 min)
   → scripts/beamup-deploy.js revoke      (siempre: DELETE /user/keys/<id>)
 ```
 
@@ -154,8 +155,10 @@ imagen y después sincroniza el registro y el swarm; si ese último paso falla, 
 push termina con `pre-receive hook declined` **después** de pasar el linter y la
 instancia anterior sigue en línea: el addon responde, el manifiesto es válido y
 la versión no cambia. Por eso el workflow compara `/health` (que va con
-`no-store`) con la versión del repositorio y `beamup-check.js --strict` falla si
-no coinciden. Si el rechazo llega después del build, no se repite el intento
+`no-store`) y `/manifest.json` con la versión del repositorio; `beamup-check.js
+--strict` falla si cualquiera de los dos no coincide y el deploy reintenta la
+comprobación completa mientras el borde puede conservar una copia anterior. Si
+el rechazo llega después del build, no se repite el intento
 (cada uno son otros ~4 minutos de build para el mismo resultado): se corta, se
 explica el motivo y la salida del push queda como artefacto del run.
 
