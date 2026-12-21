@@ -326,7 +326,7 @@ Magnetar no aloja, sube ni distribuye contenido. Es un índice de enlaces de ter
 
 ## Magnetar para Stremio
 
-Magnetar (`app.magnetar.stremio`, manifiesto `0.0.9`) ofrece como modo predeterminado **torrents + enlaces directos HLS de FanPelis**, las listas base de Cinemeta y los catálogos de Nuvio por proxy; el modo combinado conserva además los MP4 abiertos disponibles (Internet Archive, LOC, NASA y Europeana). Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Beamup, abre `https://7e2a912be9c9-magnetar.baby-beamup.club/configure` después de desplegar.
+Magnetar (`app.magnetar.stremio`, manifiesto `0.0.10`) ofrece como modo predeterminado **torrents + enlaces directos HLS de FanPelis**, las listas base de Cinemeta y los catálogos de Nuvio por proxy; el modo combinado conserva además los MP4 abiertos disponibles (Internet Archive, LOC, NASA y Europeana). Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Beamup, abre `https://7e2a912be9c9-magnetar.baby-beamup.club/configure` después de desplegar.
 
 ### Tipos de resultados, sin selector individual de proveedores
 
@@ -480,6 +480,12 @@ Los filtros de idioma y calidad afectan a los torrents; el audio y la calidad de
 `npm test` ejecuta las pruebas unitarias y de extremo a extremo con respuestas simuladas (incluidos bencode/`fileIdx`, AKA de IMDb, MejorTorrent, DivxTotal, validación SSRF, Nyaa, TokyoTosho, Tsukihime, Torznab, Internet Archive, rate limiting/monitorización/auditoría, servicios debrid y la UI `/configure` con jsdom). `node scripts/http-smoke.js` comprueba las rutas HTTP, el manifiesto y que `/configure` no expone proveedores de torrents (los servicios debrid de la cuenta del usuario sí se muestran, con su clave solo dentro del enlace generado). GitHub Actions ejecuta las pruebas unitarias y la comprobación HTTP en Node 18, 20 y 22 (`test.yml`), y el despliegue en Beamup (`beamup-deploy.yml`, sólo con el secreto `BEAMUP_GH_TOKEN`) y su reintento automático cada 30 minutos (`beamup-retry.yml`) cuando la instancia no sirve la versión de `main`. `node scripts/beamup-check.js` reproduce en local las condiciones que exige Beamup antes y después de desplegar.
 
 Los torrents pueden exponer tu dirección IP a otros participantes del enjambre. Si una fuente falla, las demás siguen resolviéndose de forma independiente.
+
+## Novedades de la 0.0.10
+
+- **Instalación en Stremio con manifiestos dinámicos:** `addon/manifest.js` mide el JSON en bytes y lo mantiene dentro del límite de **8192 bytes** del `addonCollection` de Stremio. Si Nuvio/TMDb devuelven demasiadas listas u opciones, primero se retiran las opciones opcionales de los filtros y después se omiten catálogos excedentarios; los filtros obligatorios conservan sus opciones y las listas base tienen prioridad. Los manifiestos que ya caben no cambian.
+- **Sin caché de una versión degradada:** cuando se compacta el manifiesto se responde con `no-store`. `scripts/beamup-check.js` comprueba el tamaño tanto en local como en vivo, además del linter, para detectar este fallo antes de publicar.
+- **Regresión:** `test/manifest-size.test.js` cubre bytes UTF-8, el límite exacto, compactación, último recurso y dos variantes HTTP. El caso grande generaba **120650 bytes** sobre el commit anterior y ahora mide **8118 bytes** sin mutar la caché de Nuvio; el pequeño conserva sus opciones. Tras desplegar, genera un enlace nuevo desde `/configure` y vuelve a añadirlo en Stremio.
 
 ## Novedades de la 0.0.9
 

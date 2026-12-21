@@ -30,6 +30,7 @@ import { TUNGTUBE_STREAM_NAME } from './tungtube.js';
 import { PENCARIMOVIE_STREAM_NAME, isPencariMovieConfigured } from './pencarimovie.js';
 import { YOUPLEX_STREAM_NAME, isYouplexConfigured } from './youplex-direct.js';
 import { handleWebTorrentSearch } from './web-torrents.js';
+import { fitManifestToStremio } from './manifest.js';
 
 export { acceptsGzip, sendJsonPayload };
 
@@ -960,8 +961,12 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
         catalogs: combinedCatalogs,
         ...(token ? { behaviorHints: { ...manifest.behaviorHints, configurationRequired: false } } : {})
       };
-      const cacheControl = (nuvioError || tmdbError || hasPrivateCatalogKey) ? 'no-store' : MANIFEST_CACHE_CONTROL;
-      await sendJsonPayload(req, res, 200, { ...headers, 'Cache-Control': cacheControl }, JSON.stringify(body), method);
+      const fitted = fitManifestToStremio(body);
+      // Si ni siquiera la base cabe, el catch general responde 500 no-store;
+      // nunca publicamos un JSON que Stremio rechazaría por tamaño.
+      if (!fitted.fits) throw new AddonError('INVALID_RESPONSE', 'No se pudo generar un manifiesto compatible con Stremio', 500);
+      const cacheControl = (nuvioError || tmdbError || hasPrivateCatalogKey || fitted.changed) ? 'no-store' : MANIFEST_CACHE_CONTROL;
+      await sendJsonPayload(req, res, 200, { ...headers, 'Cache-Control': cacheControl }, JSON.stringify(fitted.manifest), method);
       return true;
     }
 

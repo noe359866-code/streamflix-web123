@@ -244,6 +244,41 @@ Con 60 ms simulados por fuente, la mediana del manifiesto fue 125,8 ms en `eb9f5
 y 65,4 ms en esta revisión; el stream con ratings pasó de dos descargas de
 Cinemeta a una. Son medidas herméticas de los mecanismos, no TTFB de producción.
 
+## Límite de manifiesto para instalar en Stremio (0.0.10)
+
+Stremio no sólo comprueba que `/manifest.json` sea JSON válido: su API de
+`addonCollection` también rechaza manifiestos de más de **8192 bytes**. Las
+listas dinámicas de Nuvio/TMDb y sus opciones de género pueden superar ese
+límite aunque `stremio-addon-linter` acepte el documento; el cliente puede
+mostrar entonces un error genérico al añadir el addon.
+
+`addon/manifest.js` mide `JSON.stringify(manifest)` con `Buffer.byteLength`.
+Si el documento supera el límite, retira primero `options`/`optionsLimit` de
+los extras **opcionales** y después omite catálogos desde el final hasta que
+cabe. Los extras obligatorios conservan sus opciones, la entrada original y
+las cachés de los proveedores no se mutan, y si no quedan catálogos también se
+retira el recurso `catalog`. Un manifiesto que ya cabe se entrega sin cambios.
+Cuando hay compactación, la respuesta usa `no-store` para no fijar esa versión
+degradada en nginx. Si ni siquiera la base puede caber, se devuelve HTTP 500
+con `no-store` en lugar de publicar un manifiesto que Stremio rechazaría.
+
+El preflight comprueba el tamaño además del linter:
+
+```bash
+node scripts/beamup-check.js --offline
+node scripts/beamup-check.js --strict https://7e2a912be9c9-magnetar.baby-beamup.club
+```
+
+`test/manifest-size.test.js` fija los casos límite y dos variantes HTTP: uno
+grande que antes generaba 120650 bytes y ahora mide 8118, y otro pequeño que
+conserva sus opciones. El workflow `fanpelis-latency.yml` también sonda en vivo
+el manifiesto con Nuvio activado/desactivado y los estáticos, informando los
+bytes JSON y si superan 8192. Si Stremio sigue
+mostrando error después de actualizar, abrir el enlace HTTPS directamente y
+comprobar que termina en `/manifest.json`, que devuelve la versión nueva y que
+su tamaño no supera 8192 bytes; para una configuración personal, no compartir
+el token porque puede contener claves.
+
 ## Variables de entorno nuevas
 
 | Variable | Efecto |
