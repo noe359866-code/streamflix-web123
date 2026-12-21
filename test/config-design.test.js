@@ -83,10 +83,10 @@ test('idiomas de página traducen interfaz sin modificar filtros y permiten volv
     const originalUrl = document.querySelector('#url').textContent;
     const select = document.querySelector('#page-language');
     for (const [locale, heading, modeHeading, modeSummary] of [
-      ['en', 'Your region', 'Result types', 'Torrents + FanPelis HLS'],
-      ['pt', 'Sua região', 'Tipos de resultados', 'Torrents + HLS do FanPelis'],
-      ['fr', 'Votre région', 'Types de résultats', 'Torrents + HLS de FanPelis'],
-      ['es', 'Tu región', 'Tipo de resultados', 'Torrents + HLS de FanPelis']
+      ['en', 'Your region', 'Result types', 'Torrents + direct links'],
+      ['pt', 'Sua região', 'Tipos de resultados', 'Torrents + links diretos'],
+      ['fr', 'Votre région', 'Types de résultats', 'Torrents + liens directs'],
+      ['es', 'Tu región', 'Tipo de resultados', 'Torrents + enlaces directos']
     ]) {
       select.value = locale;
       select.dispatchEvent(new Event('change', { bubbles: true }));
@@ -366,25 +366,30 @@ test('el indicador sigue la plataforma, los ajustes y la instalación; Escape ci
   } finally { dom.window.close(); }
 });
 
-test('la web muestra configuración de fuentes sin afirmar que la reproducción funciona', async () => {
+test('el configurador no consulta ni muestra la configuración interna del servidor', async () => {
+  const requests = [];
   const dom = new JSDOM(html, {
     url: 'https://example.com/configure', runScripts: 'dangerously',
     beforeParse(window) {
-      window.fetch = async (url) => {
-        assert.equal(url, '/api/direct-sources');
-        return { ok: true, json: async () => ({ telegram: { configured: true }, youplex: { configured: true, imdbLookupConfigured: false } }) };
+      window.fetch = async url => {
+        requests.push(String(url));
+        return { ok: false, json: async () => ({}) };
       };
     }
   });
   try {
     await new Promise(resolve => dom.window.setTimeout(resolve, 20));
     const { document, Event } = dom.window;
-    assert.match(document.querySelector('#direct-source-telegram').textContent, /Configurada · reproducción sin comprobar/);
-    assert.match(document.querySelector('#direct-source-youplex').textContent, /falta TMDb para buscar con IMDb/);
+    const sourceSection = document.querySelector('#source-mode-section');
+    assert.equal(requests.includes('/api/direct-sources'), false);
+    assert.equal(document.querySelector('#direct-source-telegram'), null);
+    assert.equal(document.querySelector('#direct-source-youplex'), null);
+    assert.equal(document.querySelector('#tmdb-server-status'), null);
+    assert.doesNotMatch(sourceSection.textContent, /Telegram|Youplex|PencariMovie|servidor/i);
+    assert.match(sourceSection.textContent, /Las fuentes disponibles se agregan automáticamente/);
     assert.equal(document.querySelector('[name="linkMode"][value="both"]').checked, true);
     document.querySelector('#page-language').value = 'en';
     document.querySelector('#page-language').dispatchEvent(new Event('change', { bubbles: true }));
-    assert.match(document.querySelector('#direct-source-telegram').textContent, /Configured · playback unverified/);
-    assert.match(document.querySelector('#direct-source-youplex').textContent, /TMDb credentials needed for IMDb/);
+    assert.match(sourceSection.textContent, /Available sources are added automatically/);
   } finally { dom.window.close(); }
 });

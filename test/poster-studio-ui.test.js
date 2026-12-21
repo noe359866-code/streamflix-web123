@@ -30,9 +30,6 @@ async function setup(url = 'https://example.com/configure') {
     beforeParse(window) {
       window.fetch = async input => {
         requests.push(String(input));
-        if (String(input) === '/api/direct-sources') {
-          return { ok: true, json: async () => ({ telegram: { configured: false }, youplex: { configured: false, imdbLookupConfigured: false } }) };
-        }
         throw new Error(`Unexpected fetch: ${input}`);
       };
     }

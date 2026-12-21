@@ -119,8 +119,10 @@ test('HTTP aplica fuentes de catálogo, TMDb del usuario, RPDB y cabeceras no-st
   clearPlatformCache();
   const oldKey = process.env.TMDB_API_KEY;
   const oldToken = process.env.TMDB_READ_ACCESS_TOKEN;
+  const oldAccessToken = process.env.TMDB_ACCESS_TOKEN;
   delete process.env.TMDB_API_KEY;
   delete process.env.TMDB_READ_ACCESS_TOKEN;
+  delete process.env.TMDB_ACCESS_TOKEN;
 
   const calls = [];
   const v4Token = 'eyJhbGciOiJIUzI1NiJ9.user_payload_value.user_signature_val';
@@ -150,9 +152,10 @@ test('HTTP aplica fuentes de catálogo, TMDb del usuario, RPDB y cabeceras no-st
     return res;
   };
   try {
-    // /api/direct-sources conserva su contrato exacto e informa TMDb vía youplex.imdbLookupConfigured.
+    // Conserva el contrato del endpoint de estado, limitado a indicadores booleanos.
     const statusRes = await request('/api/direct-sources');
     assert.equal(statusRes.status, 200);
+    assert.equal(statusRes.headers['cache-control'], 'no-store');
     assert.deepEqual(statusRes.json(), { telegram: { configured: false }, youplex: { configured: false, imdbLookupConfigured: false } });
 
     // Token con TMDb propio (v4), Nuvio desactivado y RPDB.
@@ -198,6 +201,7 @@ test('HTTP aplica fuentes de catálogo, TMDb del usuario, RPDB y cabeceras no-st
   } finally {
     if (oldKey !== undefined) process.env.TMDB_API_KEY = oldKey;
     if (oldToken !== undefined) process.env.TMDB_READ_ACCESS_TOKEN = oldToken;
+    if (oldAccessToken !== undefined) process.env.TMDB_ACCESS_TOKEN = oldAccessToken;
     clearCatalogCache();
     clearNuvioCatalogCache();
     clearPlatformCache();
@@ -219,9 +223,6 @@ test('UI de /configure ordena 7 secciones, valida TMDb/RPDB, oculta claves en UR
     runScripts: 'dangerously',
     beforeParse(window) {
       window.fetch = async url => {
-        if (url === '/api/direct-sources') {
-          return { ok: true, json: async () => ({ telegram: { configured: false }, youplex: { configured: false, imdbLookupConfigured: true }, tmdb: { configured: true } }) };
-        }
         if (String(url).startsWith('/api/platforms?region=')) {
           return { ok: true, json: async () => ({ catalogs: [
             { type: 'movie', id: 'watch_movie_8', name: 'Netflix · Películas' },
@@ -241,7 +242,8 @@ test('UI de /configure ordena 7 secciones, valida TMDb/RPDB, oculta claves en UR
     assert.equal(document.querySelectorAll('.config-navigation a').length, 9);
     assert.equal(document.querySelectorAll('.summary-panel .summary-list > div').length, 9);
     assert.equal(document.querySelector('#tmdb-providers-wrap').hidden, true);
-    assert.match(document.querySelector('#tmdb-server-status').textContent, /Configurada en el servidor/);
+    assert.equal(document.querySelector('#tmdb-server-status'), null);
+    assert.equal(document.querySelector('#catalog-tmdb-badge').textContent, 'Opcional');
     assert.equal(document.querySelector('#summary-catalogs').textContent, 'IMDb · Nuvio');
     assert.equal(document.querySelector('#summary-posters').textContent, 'Información · póster original');
 
@@ -260,6 +262,7 @@ test('UI de /configure ordena 7 secciones, valida TMDb/RPDB, oculta claves en UR
     tmdbCb.checked = true;
     tmdbCb.dispatchEvent(new Event('change', { bubbles: true }));
     assert.equal(document.querySelector('#tmdb-providers-wrap').hidden, false);
+    assert.equal(document.querySelector('#catalog-tmdb-badge').textContent, 'Seleccionado');
     document.querySelector('#tmdb-load-providers').click();
     await new Promise(resolve => dom.window.setTimeout(resolve, 25));
     const providerChecks = [...document.querySelectorAll('#tmdb-providers-list input[type="checkbox"]')];

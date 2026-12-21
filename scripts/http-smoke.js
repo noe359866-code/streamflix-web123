@@ -31,7 +31,8 @@ try {
     assert.equal(res.status, 200); assert.match(res.headers.get('content-type'), /text\/html/);
     const html = await res.text();
     assert.doesNotMatch(html, /Formatos de vídeo directo|name="formats"|\bVPS\b/i);
-    assert.match(html, /Torrents \+ HLS de FanPelis/);
+    assert.match(html, /Torrents \+ enlaces directos/);
+    assert.doesNotMatch(html, /Telegram|Youplex|PencariMovie|RATINGS_LOCAL_FILE|TMDB_API_KEY|TORZNAB_URL/i);
     assert.match(html, /Solo torrents/);
     assert.match(html, /Solo enlaces directos/);
     assert.match(html, /name="linkMode"/);

@@ -345,7 +345,7 @@ test('UI importa, valida, genera y restaura puntuaciones locales sin APIs', asyn
     assert.equal(localData.value, '');
     assert.equal(offline.checked, true, 'vaciar el editor permite usar el archivo del servidor');
     assert.equal(document.querySelector('#copy').disabled, false);
-    assert.equal(document.querySelector('#ratings-local-status').textContent, 'Archivo del servidor');
+    assert.equal(document.querySelector('#ratings-local-status').textContent, 'Sin datos en el enlace');
 
     document.querySelector('#reset-config').click();
     assert.equal(offline.checked, false);
