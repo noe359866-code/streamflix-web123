@@ -1,5 +1,8 @@
 import { TORZNAB_PROVIDERS } from './config.js';
 import { createRequestGate } from './common.js';
+import { cinemetaMetaGate } from './cinemeta-meta.js';
+
+export { cinemetaMetaGate } from './cinemeta-meta.js';
 
 // Un único conjunto de cachés, colas de ritmo y cortacircuitos adaptativos por proceso.
 const REGISTERED_GATES = new Map();
@@ -29,7 +32,7 @@ export function resetProviderGates() {
   for (const gate of REGISTERED_GATES.values()) gate.clear();
 }
 
-export const cinemetaMetaGate = registerGate('cinemeta', { ttlMs: 30 * 60_000, emptyTtlMs: 60_000, maxEntries: 1000, failureThreshold: 6 });
+REGISTERED_GATES.set('cinemeta', cinemetaMetaGate);
 export const tokyoToshoGate = registerGate('tokyotosho', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 30 });
 export const nyaaGate = registerGate('nyaa', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000 });
 export const nekoBtGate = registerGate('nekobt', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1000 });

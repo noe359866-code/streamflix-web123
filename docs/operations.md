@@ -208,6 +208,42 @@ degradan a los streams torrent sin tocar. No hay variables de entorno de
 debrid: la credencial la aporta cada usuario en su token de instalación,
 así que no se configura en el servidor (a diferencia de `TORZNAB_URL`).
 
+## Presupuesto absoluto y diagnóstico de respuestas vacías (0.0.9)
+
+`handleApiRequest` envuelve toda la ruta en `waitForAbort`, no sólo en los transportes
+que cooperan con la señal. Al agotarse `REQUEST_BUDGET_MS`, si el cliente sigue
+conectado, el envoltorio escribe `504` con `code: "UPSTREAM_TIMEOUT"`, `no-store`,
+`X-Accel-Expires: 0` y `Retry-After: 15`; en streams incluye `streams: []`, en
+catálogos `metas: []` y en fichas `meta: null`. Si ya había cabeceras, cierra la
+respuesta en vez de cambiar un status que ya se envió. Una desconexión real no
+intenta escribir un error sin destinatario.
+
+Cada timeout emite `api.request_timeout` con `requestId`, `status`, `method` y
+`routeType` (`stream`, `catalog`, `meta` u `other`). Estos campos pasan por la
+lista cerrada de `audit.js`: no se registran el token de la ruta, queries ni URLs.
+Para investigar un 520, correlacionar ese evento con la hora y el `X-Request-Id`
+aporta evidencia del origen; un 520 del borde sin este evento puede ser anterior a
+la app y necesita los logs del proxy.
+
+La cancelación escucha `aborted` en la petición y `close` prematuro en la
+respuesta. No usa el `close` normal de `IncomingMessage`, que puede emitirlo una
+petición ya leída por completo. `test/request-optimizations.test.js` reproduce el
+antiguo cuelgue con HTTP real y comprueba que ahora siempre hay status y cuerpo.
+
+Como optimizaciones independientes, el manifiesto inicia Nuvio y TMDb a la vez y
+`cinemeta-meta.js` comparte la ficha entre streams/ratings/buscador. El benchmark
+local reproducible es:
+
+```bash
+node scripts/benchmark-request-latency.mjs
+# Comparar con un archive de la base, sin red real:
+node scripts/benchmark-request-latency.mjs /ruta/a/la/base
+```
+
+Con 60 ms simulados por fuente, la mediana del manifiesto fue 125,8 ms en `eb9f562`
+y 65,4 ms en esta revisión; el stream con ratings pasó de dos descargas de
+Cinemeta a una. Son medidas herméticas de los mecanismos, no TTFB de producción.
+
 ## Variables de entorno nuevas
 
 | Variable | Efecto |

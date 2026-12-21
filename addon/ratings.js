@@ -12,7 +12,8 @@ import path from 'node:path';
 import { isLiveFetcher, runtimeFetch } from './compat.js';
 import { isPublicHttpUrl } from './destinations.js';
 import { fetchUpstream } from './request.js';
-import { budgetMs } from './errors.js';
+import { budgetMs, withDeadline } from './errors.js';
+import { getCinemetaMetadata } from './cinemeta-meta.js';
 import { hasTmdbCredentials, requestTmdb } from './platforms.js';
 import { applyPosterProvider, effectiveTmdbEnv, isValidMdblistKey } from './catalog-options.js';
 
@@ -45,7 +46,6 @@ export const RATING_SOURCE_META = Object.freeze({
   mdblist: Object.freeze({ label: 'MDBList', short: 'MDB', scale: 100, percent: true })
 });
 
-const CINEMETA_ORIGIN = 'https://v3-cinemeta.strem.io';
 const MDBLIST_ORIGIN = 'https://api.mdblist.com';
 export const PUBLIC_AGGREGATOR_ORIGIN = 'https://rating-aggregator.elfhosted.com';
 const WIKIDATA_ENDPOINT = 'https://query.wikidata.org/sparql';
@@ -656,11 +656,11 @@ async function fetchTextSafe(url, fetcher, timeoutMs = 2200, headers = {}) {
   try { return await response.text(); } catch { return null; }
 }
 
-async function fetchCinemeta(type, imdbId, fetcher, live) {
-  return cachedLookup(`cinemeta:${type}:${imdbId}`, STATIC_CACHE_TTL_MS, live, async () => {
-    const data = await fetchJsonSafe(`${CINEMETA_ORIGIN}/meta/${type}/${encodeURIComponent(imdbId)}.json`, fetcher, 2200);
-    return parseCinemetaMeta(data);
-  });
+async function fetchCinemeta(type, imdbId, fetcher) {
+  // El suscriptor de ratings conserva su plazo corto; el gate compartido deja que
+  // streams siga esperando la misma descarga si todavía la necesita.
+  const metadata = await withDeadline(() => getCinemetaMetadata(type, imdbId, fetcher), 2200);
+  return parseCinemetaMeta({ meta: metadata[0] });
 }
 
 async function fetchMdblistRatings(type, imdbId, apiKey, fetcher, live) {
@@ -970,7 +970,7 @@ export async function getTitleRatings({ type, id, config, fetcher = runtimeFetch
   const tasks = [];
 
   if (ref.imdbId) {
-    tasks.push(fetchCinemeta(type, ref.imdbId, fetcher, live).then(res => {
+    tasks.push(fetchCinemeta(type, ref.imdbId, fetcher).then(res => {
       if (!res) return;
       cinemetaMeta = res.meta;
       if (res.certification && !certification) certification = res.certification;

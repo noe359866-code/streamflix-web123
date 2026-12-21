@@ -326,7 +326,7 @@ Magnetar no aloja, sube ni distribuye contenido. Es un índice de enlaces de ter
 
 ## Magnetar para Stremio
 
-Magnetar (`app.magnetar.stremio`, manifiesto `0.0.8`) ofrece como modo predeterminado **torrents + enlaces directos HLS de FanPelis**, las listas base de Cinemeta y los catálogos de Nuvio por proxy; el modo combinado conserva además los MP4 abiertos disponibles (Internet Archive, LOC, NASA y Europeana). Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Beamup, abre `https://7e2a912be9c9-magnetar.baby-beamup.club/configure` después de desplegar.
+Magnetar (`app.magnetar.stremio`, manifiesto `0.0.9`) ofrece como modo predeterminado **torrents + enlaces directos HLS de FanPelis**, las listas base de Cinemeta y los catálogos de Nuvio por proxy; el modo combinado conserva además los MP4 abiertos disponibles (Internet Archive, LOC, NASA y Europeana). Requiere Node.js 18.17+. Ejecuta `npm ci --ignore-scripts` y `npm start` y abre `/configure`. En Beamup, abre `https://7e2a912be9c9-magnetar.baby-beamup.club/configure` después de desplegar.
 
 ### Tipos de resultados, sin selector individual de proveedores
 
@@ -480,6 +480,14 @@ Los filtros de idioma y calidad afectan a los torrents; el audio y la calidad de
 `npm test` ejecuta las pruebas unitarias y de extremo a extremo con respuestas simuladas (incluidos bencode/`fileIdx`, AKA de IMDb, MejorTorrent, DivxTotal, validación SSRF, Nyaa, TokyoTosho, Tsukihime, Torznab, Internet Archive, rate limiting/monitorización/auditoría, servicios debrid y la UI `/configure` con jsdom). `node scripts/http-smoke.js` comprueba las rutas HTTP, el manifiesto y que `/configure` no expone proveedores de torrents (los servicios debrid de la cuenta del usuario sí se muestran, con su clave solo dentro del enlace generado). GitHub Actions ejecuta las pruebas unitarias y la comprobación HTTP en Node 18, 20 y 22 (`test.yml`), y el despliegue en Beamup (`beamup-deploy.yml`, sólo con el secreto `BEAMUP_GH_TOKEN`) y su reintento automático cada 30 minutos (`beamup-retry.yml`) cuando la instancia no sirve la versión de `main`. `node scripts/beamup-check.js` reproduce en local las condiciones que exige Beamup antes y después de desplegar.
 
 Los torrents pueden exponer tu dirección IP a otros participantes del enjambre. Si una fuente falla, las demás siguen resolviéndose de forma independiente.
+
+## Novedades de la 0.0.9
+
+- **Versión del manifiesto `0.0.9`** sincronizada entre `addon/config.js`, `package.json` y `package-lock.json`.
+- **Timeouts que ya no dejan respuestas vacías:** el presupuesto absoluto envuelve toda la ruta y, si el cliente sigue conectado, termina con `504`, JSON `UPSTREAM_TIMEOUT`, `no-store` y `Retry-After`. El evento de auditoría `api.request_timeout` incluye `requestId` y `routeType`, sin tokens ni URLs. La desconexión se detecta por el cierre prematuro de la respuesta, no por el `close` normal de `IncomingMessage`. La regresión usa un servidor HTTP real; antes cuatro de cuatro comprobaciones fallaban y ahora responden de forma consistente.
+- **Manifiesto más rápido:** Nuvio y TMDb se consultan en paralelo en vez de sumar sus esperas. En el benchmark hermético de `scripts/benchmark-request-latency.mjs`, con 60 ms simulados por fuente, la mediana bajó de **125,8 ms a 65,4 ms** (aprox. 48 %). Es una comparación local controlada, no una medición de latencia de Beamup.
+- **Menos tráfico duplicado:** `addon/cinemeta-meta.js` comparte caché y coalescing entre streams, puntuaciones y buscador web. Con la tarjeta de puntuaciones activa, la prueba pasa de **2 a 1 descarga de Cinemeta** por stream y conserva la tarjeta IMDb y los resultados HLS. OpenPosterDB sigue siendo opt-in y no cambia su contrato.
+- **Regresiones:** `test/request-optimizations.test.js` cubre timeout HTTP real, paralelismo del manifiesto, metadatos compartidos y cierre normal de la petición. La suite completa pasó **1079/1079**. Estas pruebas demuestran el mecanismo local de respuesta vacía, no que se haya identificado la causa única de todo 520 público ni disponibilidad sostenida de proveedores externos.
 
 ## Novedades de la 0.0.8
 

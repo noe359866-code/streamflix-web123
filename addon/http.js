@@ -299,10 +299,54 @@ function clientAbortController(req, res) {
     if (!res?.writableEnded) controller.abort();
   };
   req?.once?.('aborted', abort);
-  req?.once?.('close', () => {
-    if (!res?.writableEnded && !res?.headersSent) abort();
+  // IncomingMessage `close` también puede emitirlo una petición ya leída por
+  // completo. El cierre prematuro de la respuesta sí identifica al cliente.
+  res?.once?.('close', () => {
+    if (!res?.writableEnded) abort();
   });
   return controller;
+}
+
+function responseChannelOpen(req, res) {
+  return !res?.writableEnded && !res?.destroyed && !req?.aborted && !req?.socket?.destroyed;
+}
+
+async function sendRequestBudgetTimeout(req, res, { requestId, audit }) {
+  if (!responseChannelOpen(req, res)) return;
+  const method = req.method || 'GET';
+  const pathname = resolveRequestUrl(req).pathname;
+  const route = /^\/(?:[A-Za-z0-9_-]+\/)?stream\//.test(pathname)
+    ? 'stream'
+    : /^\/(?:[A-Za-z0-9_-]+\/)?catalog\//.test(pathname)
+      ? 'catalog'
+      : /^\/(?:[A-Za-z0-9_-]+\/)?meta\//.test(pathname) ? 'meta' : 'other';
+  const error = 'La petición agotó su tiempo disponible. Inténtalo de nuevo en unos segundos.';
+  const payload = {
+    error,
+    code: 'UPSTREAM_TIMEOUT',
+    ...(route === 'stream' ? { streams: [] } : route === 'catalog' ? { metas: [] } : route === 'meta' ? { meta: null } : { requestId })
+  };
+  const stremioRoute = ['stream', 'catalog', 'meta'].includes(route) || /^\/(?:[A-Za-z0-9_-]+\/)?manifest\.json$/.test(pathname);
+  (audit || getAuditLogger())('api.request_timeout', { requestId, status: 504, method, routeType: route });
+  try {
+    // Si una ruta ya envió cabeceras no se puede cambiar el status; cerrar la
+    // respuesta evita igualmente que el proxy reciba una conexión colgada.
+    if (res.headersSent) {
+      res.end();
+      return;
+    }
+    await sendJsonPayload(req, res, 504, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Accel-Expires': '0',
+      'Retry-After': '15',
+      'X-Request-Id': requestId,
+      ...(stremioRoute ? { 'Access-Control-Allow-Origin': '*' } : {})
+    }, JSON.stringify(payload), method);
+  } catch {
+    // El cliente puede cerrarse entre la comprobación y el envío; no hay otro
+    // destinatario para ese error y no debe convertirse en un rejection global.
+  }
 }
 
 /**
@@ -460,9 +504,27 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
     const onClientAbort = () => controller.abort(client.signal.reason);
     if (client.signal.aborted) onClientAbort();
     else client.signal.addEventListener('abort', onClientAbort, { once: true });
-    const timer = setTimeout(() => controller.abort(new AddonError('UPSTREAM_TIMEOUT', 'La petición agotó su tiempo disponible.', 504)), totalMs);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort(new AddonError('UPSTREAM_TIMEOUT', 'La petición agotó su tiempo disponible.', 504));
+    }, totalMs);
     try {
-      return await runWithRequestContext({ signal: controller.signal, deadlineAt }, () => handleApiRequest(req, res, fetcher, { ...options, requestId }));
+      return await runWithRequestContext({ signal: controller.signal, deadlineAt }, () => {
+        // La carrera externa hace real el presupuesto absoluto incluso si una ruta
+        // olvida propagar la cancelación. Se registra antes de arrancar la ruta para
+        // que el 504 del envoltorio gane la carrera con sus manejadores internos.
+        const pending = Promise.resolve().then(() => handleApiRequest(req, res, fetcher, { ...options, requestId }));
+        return waitForAbort(pending, controller.signal);
+      });
+    } catch (error) {
+      if (timedOut) {
+        await sendRequestBudgetTimeout(req, res, { requestId, audit: options.audit });
+        return true;
+      }
+      // Una desconexión real no tiene destinatario para un JSON de error.
+      if (client.signal.aborted) return true;
+      throw error;
     } finally {
       clearTimeout(timer);
       client.signal.removeEventListener('abort', onClientAbort);
@@ -842,34 +904,42 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       const logo = `${url.protocol}//${url.host}/images/magnetar-icon.png`;
       const catalogSources = effectiveCatalogSources(config);
       const hasPrivateCatalogKey = Boolean(config?.rpdbKey || config?.tmdbKey || config?.mdblistKey);
-      let nuvioCatalogs = [];
-      let nuvioError = false;
-      // Nuvio es complementario: no dejamos que un manifiesto lento retrase todas
-      // las listas base. La consulta sigue en segundo plano y se cachea al completarse.
-      if (catalogSources.nuvio) {
+      // Son fuentes independientes: consultarlas en paralelo evita sumar sus esperas.
+      // Nuvio sigue siendo complementario y su refresh puede terminar en segundo plano.
+      const nuvioTask = (async () => {
+        if (!catalogSources.nuvio) return { catalogs: [], error: false };
         const requestedWaitMs = Number(options.nuvioManifestWaitMs);
         const nuvioWaitMs = Number.isFinite(requestedWaitMs)
           ? Math.max(1, Math.min(NUVIO_MANIFEST_WAIT_MS, Math.floor(requestedWaitMs)))
           : NUVIO_MANIFEST_WAIT_MS;
         try {
           const nuvioRefresh = runWithRequestContext(null, () => getNuvioCatalogs(fetcher));
-          nuvioRefresh.catch(() => {}); // El refresh puede acabar después de responder al cliente.
-          nuvioCatalogs = await withDeadline(() => nuvioRefresh, nuvioWaitMs);
-        } catch { nuvioError = true; }
-      }
-      let tmdbCatalogs = [];
-      let tmdbError = false;
-      if (catalogSources.tmdb) {
-        const tmdbEnv = effectiveTmdbEnv(config);
-        if (hasTmdbCredentials(tmdbEnv)) {
-          try {
-            const allPlatforms = await withDeadline(() => platformCatalogs(config?.region ?? DEFAULT_REGION, fetcher, tmdbEnv), budgetMs(6000));
-            tmdbCatalogs = selectPlatformCatalogs(allPlatforms, config?.tmdbProviders);
-          } catch { tmdbError = true; }
-        } else {
-          tmdbError = true;
+          nuvioRefresh.catch(() => {});
+          const catalogs = await withDeadline(() => nuvioRefresh, nuvioWaitMs);
+          return { catalogs, error: false };
+        } catch {
+          return { catalogs: [], error: true };
         }
-      }
+      })();
+      const tmdbTask = (async () => {
+        if (!catalogSources.tmdb) return { catalogs: [], error: false };
+        const tmdbEnv = effectiveTmdbEnv(config);
+        if (!hasTmdbCredentials(tmdbEnv)) return { catalogs: [], error: true };
+        try {
+          const allPlatforms = await withDeadline(
+            () => platformCatalogs(config?.region ?? DEFAULT_REGION, fetcher, tmdbEnv),
+            budgetMs(6000)
+          );
+          return { catalogs: selectPlatformCatalogs(allPlatforms, config?.tmdbProviders), error: false };
+        } catch {
+          return { catalogs: [], error: true };
+        }
+      })();
+      const [nuvioResult, tmdbResult] = await Promise.all([nuvioTask, tmdbTask]);
+      const nuvioCatalogs = nuvioResult.catalogs;
+      const nuvioError = nuvioResult.error;
+      const tmdbCatalogs = tmdbResult.catalogs;
+      const tmdbError = tmdbResult.error;
       const combinedCatalogs = [
         ...(catalogSources.imdb ? cinemetaCatalogs() : []),
         ...tmdbCatalogs,
