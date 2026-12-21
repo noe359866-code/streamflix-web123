@@ -1,6 +1,13 @@
 # Comprobaciones antes de publicar
 
-## Estado verificado — 20 de diciembre de 2026
+## Estado verificado localmente — 0.0.10 (pendiente de despliegue)
+
+- `npm test`: **1084/1084 pruebas aprobadas**. `node scripts/http-smoke.js` y `node scripts/beamup-check.js --offline` también pasan; el manifiesto base local mide **2578/8192 bytes** y pasa `stremio-addon-linter`.
+- La regresión de `test/manifest-size.test.js` comprueba bytes UTF-8, el límite exacto, inmutabilidad, conservación de extras obligatorios, compactación y retiro de último recurso. En el archive del commit anterior, el caso HTTP grande generaba **120650 bytes** y fallaba; con el ajuste mide **8118 bytes** y pasa. El caso pequeño conserva sus opciones y no recibe `no-store` por compactación.
+- El constructor oficial de `stremio-addon-sdk` rechaza manifiestos de más de **8192 bytes** (`manifest size exceeds 8kb, which is incompatible with addonCollection API`). El runner midió la producción 0.0.9 antes del despliegue: manifiesto base **10418 bytes/35 catálogos**, token sintético con Nuvio activado **10448 bytes/35 catálogos** y Nuvio desactivado **2607 bytes/6 catálogos**. Esto confirma que la variante pública habitual supera el límite del SDK, pero **no demuestra todavía que sea la causa del error concreto del cliente**.
+- **No verificado:** despliegue de 0.0.10, importación real en Stremio y URL/mensaje/versión del cliente afectado. En el runner, PNG respondió **200 image/png (74374 bytes)**, SVG **200 image/svg+xml (2887 bytes)** y JPG **200 image/jpeg (264360 bytes)**; la sonda `fetch_page` del sandbox dio 500 para esos recursos, por lo que no se trata como una medición HTTP fiable. El workflow agrupa los tres estáticos en una anotación para conservar todos los resultados. No se debe dar el fallo por resuelto hasta repetir la instalación real.
+
+## Estado verificado — 20 de diciembre de 2026 (0.0.9)
 
 - `npm test`: **1079/1079 pruebas aprobadas** tras la revisión de latencia y timeouts de la 0.0.9. Las cuatro regresiones nuevas de `test/request-optimizations.test.js` fallan sobre el archive `eb9f562` (0/4) y pasan sobre el cambio (4/4): timeout con servidor HTTP real, Nuvio/TMDb concurrentes, una sola descarga de Cinemeta y `close` normal de la petición.
 - Reproducción antes/después con fuentes que no responden: en la base, 8 de 12 streams agotados terminaron sin cabeceras ni cuerpo y el cliente agotó su propia espera; con el envoltorio absoluto, 12 de 12 devolvieron `504 UPSTREAM_TIMEOUT` con JSON. Esto demuestra un mecanismo capaz de producir una respuesta vacía en el origen, no que explique todos los 520 del borde.

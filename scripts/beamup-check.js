@@ -29,6 +29,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { manifest as localBaseManifest } from '../addon/config.js';
+import { STREMIO_MANIFEST_MAX_BYTES, manifestByteLength } from '../addon/manifest.js';
 import { beamupEdgeCachePolicy } from './beamup-cache-policy.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -124,6 +125,9 @@ if (lintManifest) {
   const { valid, errors = [] } = lintManifest(sampleManifest);
   if (valid) ok(`stremio-addon-linter (offline): manifiesto local ${localBaseManifest.version} válido`);
   else fail(`stremio-addon-linter (offline) rechaza el manifiesto local: ${errors.map(e => e.message).join('; ')}`);
+  const localBytes = manifestByteLength(sampleManifest);
+  if (localBytes > STREMIO_MANIFEST_MAX_BYTES) fail(`manifiesto local de ${localBytes} bytes: supera el límite de ${STREMIO_MANIFEST_MAX_BYTES} de Stremio`);
+  else ok(`tamaño del manifiesto local: ${localBytes}/${STREMIO_MANIFEST_MAX_BYTES} bytes`);
 }
 
 // La plantilla de Beamup declara `proxy_cache_valid 200 302 2h`, pero no
@@ -185,6 +189,9 @@ if (offlineOnly) {
       const manifest = await res.json();
       if (manifest?.id && manifest?.version) ok(`manifiesto en vivo: ${manifest.id} ${manifest.version}`);
       else fail('la respuesta no parece un manifiesto de Stremio');
+      const liveBytes = manifestByteLength(manifest);
+      if (liveBytes > STREMIO_MANIFEST_MAX_BYTES) fail(`manifiesto en vivo de ${liveBytes} bytes: supera el límite de ${STREMIO_MANIFEST_MAX_BYTES} de Stremio; la instalación puede fallar aunque el JSON sea válido`);
+      else ok(`tamaño del manifiesto en vivo: ${liveBytes}/${STREMIO_MANIFEST_MAX_BYTES} bytes`);
       if (liveHealthVersion && manifest?.version && manifest.version !== liveHealthVersion) {
         warn(`/manifest.json devuelve ${manifest.version} mientras /health ya corre ${liveHealthVersion} (posible respuesta cacheada por el borde)`);
       }
