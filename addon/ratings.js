@@ -1165,6 +1165,26 @@ export function buildRatingsMetaLinks(ratings, selectedSources = DEFAULT_RATING_
   return links;
 }
 
+// Los catálogos también son Meta Preview: conservan la nota en info/both, pero
+// el modo sólo póster y el modo local deben seguir sin información textual externa.
+// El proveedor de imagen se aplica después de normalizar la fuente, igual que en la ficha.
+export function applyCatalogPresentation(metas, config) {
+  const presented = applyPosterProvider(metas, config);
+  const hideExternalInformation = config?.displayMode === 'poster' || config?.ratings?.offline === true;
+  if (!hideExternalInformation || !Array.isArray(presented)) return presented;
+  return presented.map(meta => {
+    if (!meta || typeof meta !== 'object') return meta;
+    const out = { ...meta };
+    delete out.imdbRating;
+    if (Array.isArray(out.links)) {
+      const links = out.links.filter(link => link?.category !== 'Ratings');
+      if (links.length) out.links = links;
+      else delete out.links;
+    }
+    return out;
+  });
+}
+
 export function enrichMetaWithRatings(baseMeta, ratings, config) {
   if (!baseMeta || typeof baseMeta !== 'object') return null;
   const selectedSources = config?.ratings?.sources || DEFAULT_RATING_SOURCES;

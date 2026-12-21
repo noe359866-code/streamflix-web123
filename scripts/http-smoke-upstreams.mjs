@@ -33,7 +33,7 @@ setRuntimeFetch(async input => {
       const query = decodeURIComponent(searchMatch[1]).trim().toLowerCase();
       return Response.json({
         metas: query.includes('matrix')
-          ? [{ id: 'tt0133093', imdb_id: 'tt0133093', type: 'movie', name: 'The Matrix', releaseInfo: '1999' }]
+          ? [{ id: 'tt0133093', imdb_id: 'tt0133093', type: 'movie', name: 'The Matrix', releaseInfo: '1999', imdbRating: '8.7' }]
           : []
       });
     }
@@ -42,19 +42,31 @@ setRuntimeFetch(async input => {
     return Response.json({ metas: Array.from({ length: 100 }, (_, index) => ({
       id: `tt${String(1000000 + skip + index)}`,
       type,
-      name: `Título ${skip + index}`
+      name: `Título ${skip + index}`,
+      imdbRating: '8.7'
     })) });
   }
   if (url.hostname === 'v3-cinemeta.strem.io' && url.pathname === '/meta/movie/tt0133093.json') {
     return Response.json({
       meta: {
         id: 'tt0133093', imdb_id: 'tt0133093', moviedb_id: 603, type: 'movie',
-        name: 'The Matrix', releaseInfo: '1999',
+        name: 'The Matrix', releaseInfo: '1999', imdbRating: '8.7',
+        description: 'Neo learns the truth.',
         poster: 'https://images.metahub.space/poster/medium/tt0133093/img'
       }
     });
   }
+  if (url.hostname === 'v3-cinemeta.strem.io' && url.pathname === '/meta/movie/tt0133094.json') {
+    return Response.json({
+      meta: {
+        id: 'tt0133094', imdb_id: 'tt0133094', moviedb_id: 604, type: 'movie',
+        name: 'Sin streams', releaseInfo: '1999', imdbRating: '8.7',
+        poster: 'https://images.metahub.space/poster/medium/tt0133094/img'
+      }
+    });
+  }
   if (url.hostname === '7e2a912be9c9-fanpelis-stremio.baby-beamup.club' && url.pathname.startsWith('/stream/')) {
+    if (url.pathname.includes('tt0133094')) return Response.json({ streams: [] });
     return Response.json({ streams: [{ name: 'FanPelis', title: 'The Matrix HLS', url: 'https://media.example.com/matrix/master.m3u8' }] });
   }
   if (url.hostname === 'api.knaben.org') {

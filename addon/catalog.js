@@ -61,6 +61,15 @@ function sharpImage(url, id, size) {
   return `https://images.metahub.space/${size}/medium/${id}/img`;
 }
 
+function normalizeImdbRating(raw) {
+  if (!['number', 'string'].includes(typeof raw)) return null;
+  if (typeof raw === 'string' && !raw.trim()) return null;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0 || value > 10) return null;
+  const rounded = Number(value.toFixed(1));
+  return rounded > 0 ? rounded.toFixed(1) : null;
+}
+
 function safeMeta(raw, type) {
   if (!raw || typeof raw !== 'object') return null;
   const id = String(raw.id || raw.imdb_id || '');
@@ -74,6 +83,9 @@ function safeMeta(raw, type) {
     : Array.isArray(raw.genre) ? raw.genre.filter(value => typeof value === 'string').slice(0, 6) : [];
   const rawTmdbId = Number(raw.moviedb_id ?? raw.tmdb_id ?? raw.tmdbId);
   const tmdbId = Number.isSafeInteger(rawTmdbId) && rawTmdbId > 0 ? rawTmdbId : null;
+  // Meta Preview admite imdbRating. Conservar la nota que ya entrega Cinemeta;
+  // no confundirla con vote_average de TMDb ni inventar una cuando falta.
+  const imdbRating = normalizeImdbRating(raw.imdbRating);
   return {
     id,
     ...(tmdbId ? { tmdbId } : {}),
@@ -82,6 +94,7 @@ function safeMeta(raw, type) {
     poster: sharpImage(raw.poster, id, 'poster'),
     background: sharpImage(raw.background, id, 'background'),
     ...(year ? { releaseInfo: year } : {}),
+    ...(imdbRating ? { imdbRating } : {}),
     ...(description ? { description } : {}),
     ...(genres.length ? { genres } : {})
   };

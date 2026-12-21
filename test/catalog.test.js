@@ -63,10 +63,24 @@ test('normaliza fichas de CinemaMeta al formato de Stremio', () => {
     poster: 'https://images.metahub.space/poster/medium/tt1000/img',
     background: 'https://images.metahub.space/background/medium/tt1000/img',
     releaseInfo: '2025',
+    imdbRating: '7.5',
     description: 'Sinopsis de prueba.',
     genres: ['Drama', 'Crimen', 'Misterio', 'Suspense', 'Acción', 'Aventura']
   });
   assert.equal(metas[1].id, 'tt1001');
+});
+
+test('no inventa una nota IMDb cuando Cinemeta no entrega un valor válido', () => {
+  const metas = parseCinemetaCatalog({
+    metas: [
+      { id: 'tt3000', name: 'Sin nota', vote_average: 9.9 },
+      { id: 'tt3001', name: 'Cero', imdbRating: '0' },
+      { id: 'tt3002', name: 'Fuera de escala', imdbRating: '10.1' },
+      { id: 'tt3003', name: 'Inválida', imdbRating: 'no-disponible' },
+      { id: 'tt3004', name: 'Numérica', imdbRating: 8.74 }
+    ]
+  }, 'movie');
+  assert.deepEqual(metas.map(meta => meta.imdbRating), [undefined, undefined, undefined, undefined, '8.7']);
 });
 
 test('descarta fichas sin id IMDb, sin nombre y duplicadas, y rellena la imagen por MetaHub', () => {

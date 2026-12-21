@@ -107,6 +107,7 @@ test('HTTP anuncia meta y aplica info/poster/both en catálogo, ficha y streams'
     const infoCatalog = (await request(`/${infoToken}/catalog/movie/cm_top.json`)).json().metas[0];
     assert.equal(infoCatalog.poster, originalMeta.poster);
     assert.equal(infoCatalog.background, originalMeta.background);
+    assert.equal(infoCatalog.imdbRating, '8.7');
     const infoMeta = (await request(`/${infoToken}/meta/movie/tt0133093.json`)).json().meta;
     assert.equal(infoMeta.poster, originalMeta.poster);
     assert.match(infoMeta.description, /IMDb 8\.7/);
@@ -124,6 +125,7 @@ test('HTTP anuncia meta y aplica info/poster/both en catálogo, ficha y streams'
     const posterCatalog = (await request(`/${posterToken}/catalog/movie/cm_top.json`)).json().metas[0];
     assert.equal(new URL(posterCatalog.poster).pathname, '/t0-free-rpdb/imdb/poster-default/tt0133093.jpg');
     assert.equal(new URL(posterCatalog.background).pathname, '/t0-free-rpdb/tmdb/backdrop-default/movie-603.jpg');
+    assert.equal(posterCatalog.imdbRating, undefined);
     calls.length = 0;
     const posterMeta = (await request(`/${posterToken}/meta/movie/tt0133093.json`)).json().meta;
     assert.equal(new URL(posterMeta.poster).pathname, '/t0-free-rpdb/imdb/poster-default/tt0133093.jpg');
@@ -137,15 +139,52 @@ test('HTTP anuncia meta y aplica info/poster/both en catálogo, ficha y streams'
     const bothToken = tokenFor({ displayMode: 'both', posterProvider: 'openposterdb', posterOptions: openOptions });
     const bothManifest = await request(`/${bothToken}/manifest.json`);
     assert.equal(bothManifest.json().resources.includes('meta'), true);
+    const bothCatalog = (await request(`/${bothToken}/catalog/movie/cm_top.json`)).json().metas[0];
+    assert.equal(new URL(bothCatalog.poster).pathname, '/t0-free-rpdb/imdb/poster-default/tt0133093.jpg');
+    assert.equal(new URL(bothCatalog.poster).searchParams.get('ratings_limit'), '4');
+    assert.equal(bothCatalog.imdbRating, '8.7');
     const bothMeta = (await request(`/${bothToken}/meta/movie/tt0133093.json`)).json().meta;
     assert.equal(new URL(bothMeta.poster).pathname, '/t0-free-rpdb/imdb/poster-default/tt0133093.jpg');
+    assert.equal(bothMeta.imdbRating, '8.7');
     assert.match(bothMeta.description, /IMDb 8\.7/);
     const bothStreams = (await request(`/${bothToken}/stream/movie/tt0133093.json`)).json().streams;
-    assert.ok(bothStreams.some(stream => stream.name === 'Puntuaciones'));
+    assert.ok(bothStreams.some(stream => stream.name === 'Puntuaciones' && /IMDb 8\.7/.test(stream.title)));
+
+    const offlineToken = tokenFor({
+      displayMode: 'both', posterProvider: 'openposterdb',
+      ratings: { offline: true, sources: ['imdb'] }
+    });
+    const offlineCatalog = (await request(`/${offlineToken}/catalog/movie/cm_top.json`)).json().metas[0];
+    assert.equal(offlineCatalog.imdbRating, undefined);
+    assert.equal(offlineCatalog.poster, originalMeta.poster);
 
     const standardToken = tokenFor({ displayMode: 'poster', posterProvider: 'none' });
     const standardManifest = await request(`/${standardToken}/manifest.json`);
     assert.equal(standardManifest.json().resources.includes('meta'), false);
+  } finally {
+    clearCatalogCache(); clearNuvioCatalogCache(); clearPlatformCache(); clearRatingsCache();
+  }
+});
+
+test('HTTP both conserva la tarjeta de puntuaciones cuando no hay streams reproducibles', async () => {
+  clearCatalogCache(); clearNuvioCatalogCache(); clearPlatformCache(); clearRatingsCache();
+  const token = encodeToken({ ...base, displayMode: 'both', posterProvider: 'openposterdb' });
+  const fetcher = async input => {
+    const url = new URL(input);
+    if (url.hostname.includes('cinemeta')) {
+      return { ok: true, json: async () => ({ meta: { ...originalMeta, imdbRating: '8.7' } }) };
+    }
+    if (url.hostname.includes('fanpelis') || url.pathname.includes('/stream/')) {
+      return { ok: true, json: async () => ({ streams: [] }) };
+    }
+    return { ok: false, json: async () => ({}), text: async () => '' };
+  };
+  try {
+    const res = mockRes();
+    await handleApiRequest({ method: 'GET', url: `/${token}/stream/movie/tt0133093.json`, headers: { host: 'example.test' } }, res, fetcher);
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.json().streams.map(stream => stream.name), ['Puntuaciones']);
+    assert.match(res.json().streams[0].title, /IMDb 8\.7/);
   } finally {
     clearCatalogCache(); clearNuvioCatalogCache(); clearPlatformCache(); clearRatingsCache();
   }

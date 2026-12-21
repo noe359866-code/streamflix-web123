@@ -276,6 +276,30 @@ test('apoyo opcional abre Ko-fi de forma segura y se traduce sin modificar confi
   } finally { dom.window.close(); }
 });
 
+test('la instalación de both con información recuerda priorizar Magnetar sobre Cinemeta', async () => {
+  const config = { region: 'NI', linkMode: 'hls', displayMode: 'info' };
+  const token = Buffer.from(JSON.stringify(config)).toString('base64url');
+  const dom = setup(`https://example.com/${token}/configure`);
+  try {
+    await new Promise(resolve => dom.window.setTimeout(resolve, 30));
+    const { document, Event } = dom.window;
+    const instructions = document.querySelector('#platform-instructions');
+    assert.doesNotMatch(instructions.textContent, /por encima de Cinemeta/);
+    document.querySelector('#display-poster').checked = true;
+    document.querySelector('#display-poster').dispatchEvent(new Event('change', { bubbles: true }));
+    assert.equal(document.querySelector('#display-info').checked, true);
+    assert.match(instructions.textContent, /por encima de Cinemeta/);
+
+    document.querySelector('#page-language').value = 'en';
+    document.querySelector('#page-language').dispatchEvent(new Event('change', { bubbles: true }));
+    assert.match(instructions.textContent, /above Cinemeta/);
+
+    document.querySelector('#display-info').checked = false;
+    document.querySelector('#display-info').dispatchEvent(new Event('change', { bubbles: true }));
+    assert.doesNotMatch(instructions.textContent, /above Cinemeta/);
+  } finally { dom.window.close(); }
+});
+
 test('reconfigurar desde el manifiesto restaura ajustes y facilita volver a Stremio', () => {
   const config = { region: 'NI', qualities: ['1080p'], languages: ['latino'], languageVersion: 2, sort: 'quality', limit: 20 };
   const token = Buffer.from(JSON.stringify(config)).toString('base64url');
