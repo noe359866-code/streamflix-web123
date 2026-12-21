@@ -1,5 +1,13 @@
 # Comprobaciones antes de publicar
 
+## Estado verificado — 20 de diciembre de 2026
+
+- `npm test`: **1079/1079 pruebas aprobadas** tras la revisión de latencia y timeouts de la 0.0.9. Las cuatro regresiones nuevas de `test/request-optimizations.test.js` fallan sobre el archive `eb9f562` (0/4) y pasan sobre el cambio (4/4): timeout con servidor HTTP real, Nuvio/TMDb concurrentes, una sola descarga de Cinemeta y `close` normal de la petición.
+- Reproducción antes/después con fuentes que no responden: en la base, 8 de 12 streams agotados terminaron sin cabeceras ni cuerpo y el cliente agotó su propia espera; con el envoltorio absoluto, 12 de 12 devolvieron `504 UPSTREAM_TIMEOUT` con JSON. Esto demuestra un mecanismo capaz de producir una respuesta vacía en el origen, no que explique todos los 520 del borde.
+- `node scripts/benchmark-request-latency.mjs`: con respuestas simuladas de 60 ms, mediana del manifiesto **125,8 ms → 65,4 ms**; streams con ratings **2 → 1** consultas a Cinemeta. No son mediciones TTFB del addon público.
+- Las sondas públicas anteriores a este cambio respondieron en `/health`, `/manifest.json`, catálogo y stream; **no reprodujeron el 520** ni aportaron `Ray ID`, hora/ruta del fallo o logs del proxy. No se afirma disponibilidad sostenida ni causa única. Después de desplegar hace falta comprobar `/health` en `0.0.9`, repetir las rutas del usuario y revisar `api.request_timeout` y los logs de Beamup.
+- OpenPosterDB conserva su integración opt-in y sus limitaciones documentadas; este cambio sólo comparte la metadata Cinemeta ya utilizada por ratings y no activa imágenes ni agregadores nuevos.
+
 ## Estado verificado — 19 de diciembre de 2026
 
 - `npm test`: **1016/1016 pruebas aprobadas** (944 tests de nivel superior; el resto son subtests anidados). La serie 0.0.6 añade `test/deploy-retry.test.js`: el script de versión en vivo distingue al día (0), atrasada (10) y sin dato (20) contra un servidor real, y los dos workflows de despliegue mantienen su contrato (verificación de la versión servida, corte sin reintentar tras un rechazo del hook, artefacto con la salida del push y reintento automático que no lanza nada si hay un despliegue en curso). La serie 0.0.5 aportó `test/release-005.test.js` (HSTS solo con TLS y producción, `Vary: Accept-Encoding`, contrato de `/health`).

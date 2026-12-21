@@ -2,14 +2,14 @@
 import { isLiveFetcher, runtimeFetch } from './compat.js';
 
 export { isLiveFetcher };
-import { AddonError, classifyError, parseRetryAfterMs, withDeadline, validStreamId } from './errors.js';
+import { classifyError, parseRetryAfterMs, withDeadline, validStreamId } from './errors.js';
 import { DEFAULT_LINK_MODE, LINK_MODES, OPEN_MEDIA_PROVIDERS, defaults, serverProviders, serverConfig } from './config.js';
 import { getFanPelisStreams, MAX_FANPELIS_STREAMS } from './fanpelis.js';
 import { MAX_TUNGTUBE_STREAMS, getTungTubeStreams } from './tungtube.js';
 import { MAX_PENCARIMOVIE_STREAMS, getPencariMovieStreams } from './pencarimovie.js';
 import { MAX_YOUPLEX_STREAMS, getYouplexStreams } from './youplex-direct.js';
-import { cinemetaMetaGate, providerGateStats, resetProviderGates } from './provider-gates.js';
-import { json } from './providers/support.js';
+import { providerGateStats, resetProviderGates } from './provider-gates.js';
+import { getCinemetaMetadata } from './cinemeta-meta.js';
 import { sources } from './sources.js';
 import { formatFusedSource } from './stream-results.js';
 import { getArchiveStreams } from './archive.js';
@@ -186,17 +186,9 @@ export async function getStreams(type, id, fetcher = runtimeFetch, config, diagn
   const catalog = (async () => {
     if (!wantsTorrents || !catalogProviders.length) return { torrents: [], archive: [], loc: [], discovery: [] };
     try {
-      const metadataUrl = `https://v3-cinemeta.strem.io/meta/${type}/${match[1]}.json`;
-      const loadMetadata = async () => {
-        const data = await withDeadline(() => json(fetcher, metadataUrl), 8500);
-        if (!data?.meta?.name) throw new AddonError('INVALID_RESPONSE', 'Metadatos no disponibles', 502);
-        return data.meta?.name ? [data.meta] : [];
-      };
-      // El transporte real del servidor es `runtimeFetch` (undici pinneado);
-      // solo un fetcher inyectado por pruebas/integraciones se salta los gates.
-      const metadata = isLiveFetcher(fetcher)
-        ? await cinemetaMetaGate(`${type}:${match[1]}`, loadMetadata)
-        : await loadMetadata();
+      // Comparte transporte y caché con ratings y con el buscador web: una ficha
+      // no debe descargarse dos veces sólo porque se muestra su tarjeta de notas.
+      const metadata = await getCinemetaMetadata(type, match[1], fetcher);
       const meta = metadata[0] ? { ...metadata[0] } : null;
       if (!meta?.name) return { torrents: [], archive: [], loc: [], discovery: [] };
       meta.year = Number(meta.year || String(meta.releaseInfo || '').match(/\d{4}/)?.[0]) || undefined;
