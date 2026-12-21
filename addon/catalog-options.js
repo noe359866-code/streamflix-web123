@@ -8,7 +8,7 @@ export const DEFAULT_CATALOG_SOURCES = Object.freeze({ imdb: true, nuvio: true, 
 export const DEFAULT_TMDB_PROVIDER_LIMIT = 5;
 export const MAX_TMDB_PROVIDERS = 12;
 
-export const POSTER_PROVIDERS = Object.freeze(['none', 'rpdb', 'betterposters', 'openposterdb']);
+export const POSTER_PROVIDERS = Object.freeze(['none', 'rpdb', 'betterposters', 'openposterdb', 'keyless']);
 export const BETTER_POSTER_SOURCES = Object.freeze(['avg', 'IM', 'TM', 'RT', 'MC', 'TR', 'LB', 'RE']);
 export const BETTER_POSTERS_ORIGIN = 'https://btttr.cc';
 // Subconjunto contrastado con OpenPosterDB 1.4.1 / 5b19cba (docs/api.md).
@@ -291,6 +291,9 @@ export function applyPosterProvider(metas, config) {
     return applyBetterPosters(metas, config.posterRatingSource || 'avg');
   }
   if (config.posterProvider === 'none') return metas;
+  // Sin clave: los pósters se resuelven en red (TVmaze/Wikipedia) en la capa
+  // async de http.js; aquí no debe caer al fallback de RPDB por tener clave.
+  if (config.posterProvider === 'keyless') return metas;
   if (config.rpdbKey) return applyRpdbPosters(metas, config.rpdbKey);
   return metas;
 }

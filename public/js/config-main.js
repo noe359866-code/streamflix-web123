@@ -179,7 +179,7 @@
       }
       if (posterPreviewLabel) {
         const posterProvider = posterProviderSelect?.value || 'none';
-        posterPreviewLabel.textContent = tr(posterProvider === 'betterposters' ? 'BetterPosters' : 'Con RPDB');
+        posterPreviewLabel.textContent = tr(posterProvider === 'betterposters' ? 'BetterPosters' : posterProvider === 'keyless' ? 'Sin clave · TVmaze/Wikipedia' : 'Con RPDB');
       }
       if (mdblistBadge && mdblistKeyInput) {
         const key = mdblistKeyInput.value.trim();
@@ -533,7 +533,7 @@
         rpdbKeyInput.type = 'password';
       }
       if (posterProviderSelect) {
-        const allowedPoster = ['none', 'betterposters', 'rpdb', 'openposterdb'];
+        const allowedPoster = ['none', 'betterposters', 'rpdb', 'openposterdb', 'keyless'];
         posterProviderSelect.value = allowedPoster.includes(config.posterProvider)
           ? config.posterProvider
           : (typeof config.rpdbKey === 'string' && config.rpdbKey.trim() ? 'rpdb' : 'none');
@@ -663,8 +663,9 @@
       const isBetterPosters = posterEnabled && posterProvider === 'betterposters';
       const isOpenPosterDb = posterEnabled && posterProvider === 'openposterdb';
       const isRpdb = posterEnabled && posterProvider === 'rpdb';
+      const isKeyless = posterEnabled && posterProvider === 'keyless';
       let rpdbKeyValid;
-      if (isBetterPosters || isOpenPosterDb) rpdbKeyValid = true;
+      if (isBetterPosters || isOpenPosterDb || isKeyless) rpdbKeyValid = true;
       else if (managedPresentation) rpdbKeyValid = !isRpdb || Boolean(rpdbKey && RPDB_KEY_RE.test(rpdbKey));
       else rpdbKeyValid = !isRpdb || !rpdbKey || RPDB_KEY_RE.test(rpdbKey);
       if (posterRatingSourceWrap) posterRatingSourceWrap.hidden = !isBetterPosters;
@@ -678,6 +679,8 @@
         config.posterProvider = 'openposterdb';
         const posterOptions = studioState?.posterOptions || {};
         if (Object.keys(posterOptions).length) config.posterOptions = posterOptions;
+      } else if (isKeyless) {
+        config.posterProvider = 'keyless';
       } else if (isRpdb) {
         if (managedPresentation) config.posterProvider = 'rpdb';
         if (rpdbKey && rpdbKeyValid) config.rpdbKey = rpdbKey;
@@ -851,7 +854,9 @@
           ? t('BetterPosters (sin clave)')
           : isOpenPosterDb
             ? t('OpenPosterDB (clave pública)')
-            : (isRpdb && rpdbKey && rpdbKeyValid)
+            : isKeyless
+              ? t('Sin clave · TVmaze/Wikipedia')
+              : (isRpdb && rpdbKey && rpdbKeyValid)
               ? t('RPDB (con calificaciones)')
               : posterEnabled && posterProvider === 'none'
                 ? t('Póster original')
