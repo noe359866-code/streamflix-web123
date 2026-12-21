@@ -57,7 +57,8 @@ export const endpoints = {
   bigfangroup: ['https://bigfangroup.org', 'https://www.freebfg.org'],
   comando: ['https://comando1.com', 'https://comando.la'],
   bt1lou: 'https://www.1lou.me',
-  nnmclub: 'https://nnmclub.to'
+  nnmclub: 'https://nnmclub.to',
+  srrdb: 'https://api.srrdb.com/v1'
 };
 
 export async function json(fetcher, url, options = {}) {

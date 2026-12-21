@@ -45,6 +45,8 @@
     ['Simular cómo se ve en cada plataforma','Simulate how it looks on each platform','Simular como aparece em cada plataforma','Simuler le rendu sur chaque plateforme'],
     ['ASÍ SE VE DE VERDAD','TRUE CLIENT RENDERING','COMO APARECE DE VERDADE','RENDU RÉEL DU CLIENT'],
     ['Todas (5)','All (5)','Todas (5)','Toutes (5)'],
+    ['Validar releases con srrDB','Validate releases with srrDB','Validar lançamentos com srrDB','Valider les releases avec srrDB'],
+    ['La base de datos de la escena confirma a qué obra pertenece cada release: rescata resultados en inglés cuando el título localizado no coincide. No aporta streams por sí sola.','The scene database confirms which title each release belongs to: it rescues English results when the localized title does not match. It provides no streams on its own.','A base de dados da cena confirma a que obra pertence cada lançamento: resgata resultados em inglês quando o título localizado não coincide. Não fornece streams por si só.','La base de données de la scène confirme à quelle œuvre appartient chaque release : elle récupère les résultats en anglais quand le titre localisé ne correspond pas. Elle ne fournit aucun stream à elle seule.'],
     ['Formato de resultados','Result format','Formato dos resultados','Format des résultats'],
     ['Clásico · Original','Classic · Original','Clássico · Original','Classique · Original'],
     ['Signature · Diseño propio','Signature · Our own design','Signature · Design próprio','Signature · Notre création'],

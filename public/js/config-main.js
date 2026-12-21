@@ -487,6 +487,8 @@
       document.querySelector('#stream-style').value = validStreamStyles.includes(config.streamStyle) ? config.streamStyle : 'classic';
       const linkMode = validLinkModes.includes(config.linkMode) ? config.linkMode : 'both';
       form.querySelectorAll('[name="linkMode"]').forEach(input => input.checked = input.value === linkMode);
+      const srrdbInput = document.querySelector('#srrdb');
+      if (srrdbInput) srrdbInput.checked = config.srrdb !== false;
       if (regionCodes.includes(config.region)) regionSelect.value = config.region;
       const savedLanguages = config.languages;
       const restoredLanguages = config.languageVersion === undefined && Array.isArray(savedLanguages) && savedLanguages.includes('portugues') && !savedLanguages.includes('portugues-br')
@@ -761,6 +763,8 @@
       const debridFormatValid = !debrid.some(entry => entry.invalid);
       const debridValid = debridWithinLimit && debridFormatValid;
       if (debrid.length) config.debrid = debrid.map(entry => ({ s: entry.service, k: entry.apiKey }));
+      const srrdbToggle = document.querySelector('#srrdb');
+      if (srrdbToggle && !srrdbToggle.checked) config.srrdb = false;
       for (const card of document.querySelectorAll('[data-style-pick]')) {
         card.setAttribute('aria-pressed', String(card.dataset.stylePick === style));
       }

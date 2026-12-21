@@ -17,7 +17,7 @@ import {
   torrentGalaxyGate, extraTorrentGate, hdrTorrentGate, torrenttipGate,
   bangumiMoeGate, anilibriaGate, anibtGate, shanaProjectGate, seadexGate,
   zamundaLifeGate, fileMoodGate, skTorrentGate, btDirectoryGate,
-  bigFanGroupGate, comandoGate, bt1LouGate, nnmClubGate
+  bigFanGroupGate, comandoGate, bt1LouGate, nnmClubGate, srrdbGate
 } from './provider-gates.js';
 import { queryYgg } from './ygg.js';
 import { queryTorrent9 } from './torrent9.js';
@@ -61,6 +61,7 @@ import { queryBigFanGroup } from './providers/bigfangroup.js';
 import { queryComando } from './providers/comando.js';
 import { queryBt1Lou } from './providers/bt1lou.js';
 import { queryNnmClub } from './providers/nnmclub.js';
+import { markSrrdbVerified, querySrrdbReleases, srrdbImdbDigits } from './providers/srrdb.js';
 import { fetchTorznab } from './providers/torznab.js';
 import { debridSearchCandidateLimit, enhanceStreamsWithDebrid } from './debrid.js';
 
@@ -500,6 +501,21 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
     diagnostics.successes = (diagnostics.successes ?? 0) + results.filter(result => result.status === 'fulfilled').length;
   }
   const candidates = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
+  // Validación srrDB opcional (desactivable con `srrdb: false` en el token): sólo se
+  // consulta si ya hay candidatos que validar (su API pide no hacer scraping), con
+  // gate propio y plazo breve; cualquier fallo se ignora y no descarta nada.
+  if (candidates.length && config.srrdb !== false) {
+    const srrdbDigits = srrdbImdbDigits(imdb);
+    if (srrdbDigits) {
+      let releases = [];
+      try {
+        const task = () => querySrrdbReleases(fetcher, imdb);
+        releases = await withDeadline(() => isLiveFetcher(fetcher) ? srrdbGate(srrdbDigits, task) : task(), 5000);
+      } catch { releases = []; }
+      const matched = releases.length ? markSrrdbVerified(candidates, releases) : 0;
+      if (diagnostics && typeof diagnostics === 'object') diagnostics.srrdb = { releases: releases.length, matched };
+    }
+  }
   const collect = Array.isArray(diagnostics?.webItems) ? diagnostics.webItems : null;
   const hasDebrid = Array.isArray(config.debrid) && config.debrid.length > 0;
   const extraOut = hasDebrid ? [] : null;

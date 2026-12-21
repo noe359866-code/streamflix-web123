@@ -147,6 +147,12 @@ export function parseConfig(token, env = process.env) {
     if (c.languageVersion !== undefined && c.languageVersion !== 2) return null;
     if (c.languageVersion === undefined && languages.includes('portugues') && !languages.includes('portugues-br')) languages = [...languages, 'portugues-br'];
     const validList = (list, allowed, empty = false) => Array.isArray(list) && (empty || list.length > 0) && list.every(x => allowed.includes(x)) && new Set(list).size === list.length;
+    // La validación srrDB viene activada por defecto: el token sólo guarda `false` al desactivarla.
+    let srrdb;
+    if (c.srrdb !== undefined) {
+      if (typeof c.srrdb !== 'boolean') return null;
+      srrdb = c.srrdb;
+    }
     // Los campos heredados providers/direct/formats se aceptan, pero no seleccionan fuentes ni opciones de reproducción.
     if (c.providers !== undefined && !validList(c.providers, KNOWN_PROVIDERS, true)) return null;
     if (!LINK_MODES.includes(linkMode)) return null;
@@ -238,6 +244,7 @@ export function parseConfig(token, env = process.env) {
     return {
       providers: serverProviders(env), hlsProviders: serverHlsProviders(env), linkMode,
       qualities, languages, sort, limit: c.limit, region, debrid,
+      ...(srrdb === false ? { srrdb: false } : {}),
       ...(c.streamStyle ? { streamStyle: c.streamStyle } : {}),
       ...(catalogSources ? { catalogSources } : {}),
       ...(displayMode ? { displayMode } : {}),
