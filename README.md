@@ -52,6 +52,34 @@ Consulta la [arquitectura](docs/architecture.md), la [lista de comprobación ant
 
 Magnetar es gratuito, sin anuncios ni planes de pago. El botón opcional de Ko-fi (`https://ko-fi.com/magnetar1`) aparece en la web; `/donation` también ofrece una dirección de donación en **USDT BEP-20 (Binance Smart Chain/BSC)** con botón para copiar. Envíala únicamente como USDT BEP-20 por BSC, no como ERC-20 ni a otra red; las transacciones pueden ser irreversibles. No hay sueldos ni venta de contenido, no se promete disponibilidad y las funciones del proyecto son idénticas para todas las personas. En el addon, el sello de Magnetar invita únicamente al servidor oficial de Discord (`https://discord.gg/t9CV2jXRVN`).
 
+## Aportador de torrents a UMBRA (GitHub Actions)
+
+UMBRA (`https://umbra-lat.org`) no publica API: su aporte vive detrás del login.
+Y no es un formulario HTML: `/aportar` es un **asistente en JavaScript** que crea
+un borrador y lo envía a revisión por JSON en `/api/aportes/…`. El workflow
+**Aportar torrents a UMBRA** (`.github/workflows/aportar-umbra.yml`) recorre ese
+flujo con la sesión del operador, que existe **solo** como secreto
+`UMBRA_COOKIE`. El addon desplegado no participa: no hay cookies en el servidor
+ni una ruta HTTP nueva, y sin el secreto el job se detiene antes de tocar la red.
+
+- `descubrir` (por defecto): comprueba sesión, token CSRF y que el título
+  encuentre ficha en el catálogo. No escribe nada.
+- `simulacro`: busca el torrent (idiomas y calidades), inspecciona el magnet,
+  comprueba duplicados y muestra el cuerpo exacto del aporte. No crea borrador.
+- `publicar`: crea el borrador (`POST /api/aportes` con `request_key`
+  idempotente) y lo envía a revisión (`POST /api/aportes/<id>/submit`).
+
+Requisito único: guardar la sesión iniciada en **Settings → Secrets and variables
+→ Actions → New repository secret** con el nombre exacto `UMBRA_COOKIE`, en
+cualquiera de los tres formatos habituales (cabecera `Cookie: nombre=valor; …`,
+JSON de EditThisCookie/Cookie-Editor o `cookies.txt` de Netscape); el script
+detecta el formato y descarta las cookies de otros dominios y las caducadas.
+
+El contrato completo de la API (ficha, inspección del magnet, duplicados,
+borrador, envío y cuerpo del aporte) está en [docs/umbra-api.md](docs/umbra-api.md).
+El motor de formularios clásico y la sonda de introspección siguen en
+[docs/umbra-aportar.md](docs/umbra-aportar.md).
+
 ## Ejecutar
 
 Requiere Node.js 18.17 o superior (probado en 18, 20 y 22). El despliegue de referencia del backend es **Beamup** (`*.baby-beamup.club`, el servicio gratuito que Stremio recomienda para addons) con el buildpack de Node. Pasos, caché del proxy y límites en [docs/deploy.md](docs/deploy.md).
@@ -295,6 +323,8 @@ addon/
   stream-results.js   Filtrado, ordenación, deduplicación y detalle opcional para el buscador web
   web-torrents.js     `/api/torrent-search` y `/api/torrent-search/titles`: resolución Nombre/TMDb/IMDb y torrents sin debrid
   torrent-file.js     Decodificador bencode acotado, infoHash SHA-1 y fileIdx en packs
+  umbra-aportar.js    Parser del formulario de aporte de UMBRA, mapeo de campos, multipart y ranking
+  umbra-api.js        Cliente de la API del asistente: fichas, inspección del magnet, duplicados, borrador y envío
   torrent9.js         Buscador francés de torrent9 (`www7.torrent9.to` / `torrent9.app`): tabla y magnet en cada ficha
   torrentsome.js      Torrentsome (coreano): lista `div.topic-item` y hasta 4 fichas `/v/:id` con magnet; visitas no son seeders
   trove.js            Trove Search: magnets, tamaño y seeders del estado RSC de `/search` (una petición, sin fichas)
@@ -310,11 +340,16 @@ beamup.json           Proyecto fijado para Beamup (host de referencia del backen
                       Despliegue en Beamup desde GitHub con un token (clave SSH efímera)
 .github/workflows/beamup-retry.yml
                       Relanza el despliegue cada 30 min si la instancia quedó atrás
+.github/workflows/aportar-umbra.yml
+                      Aportador de torrents a UMBRA con la cookie del secreto UMBRA_COOKIE
 Procfile, app.json    Arranque y comprobaciones de salud en Beamup
 scripts/
   beamup-check.js     Verificación previa/posterior al despliegue (buildpack, manifiesto, linter, versión servida)
   beamup-live-version.js  Compara la versión de `/health` con la del repositorio (al día / atrasada / sin dato)
   beamup-deploy.js    Registro y revocación de la clave SSH efímera del workflow
+  umbra-aportar.js    Aportador a UMBRA por formulario HTML (descubrir / simulacro / publicar)
+  umbra-aportar-api.js  Aportador por la API del asistente (descubrir / simulacro / publicar)
+  umbra-sonda.js      Sonda de páginas y bundles públicos: formularios, rutas /api y contexto de escritura
 server.js             Servidor HTTP sin framework (páginas estáticas, addon Stremio y proxy Cinemeta)
 ```
 
@@ -323,7 +358,7 @@ Dokku/Beamup eligen el buildpack sólo si la raíz no tiene `Dockerfile`.
 
 ## Aviso legal
 
-Magnetar no aloja, sube ni distribuye contenido. Es un índice de enlaces de terceros (magnets, torrents y, si el usuario lo configura, enlaces directos de su cuenta debrid) que se generan en el servidor y los abre el cliente de Stremio. Verifica la legislación de tu país antes de reproducir contenido protegido por derechos de autor.
+Magnetar no aloja ni distribuye contenido. Es un índice de enlaces de terceros (magnets, torrents y, si el usuario lo configura, enlaces directos de su cuenta debrid) que se generan en el servidor y los abre el cliente de Stremio. El aportador de UMBRA es una herramienta opcional que publica esos enlaces en un tracker de terceros con la cuenta de quien la ejecuta; no sube archivos y la responsabilidad del envío es de esa persona. Verifica la legislación de tu país antes de reproducir contenido protegido por derechos de autor.
 
 ## Magnetar para Stremio
 

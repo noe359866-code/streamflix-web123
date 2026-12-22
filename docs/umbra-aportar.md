@@ -1,0 +1,314 @@
+# Aportar torrents a UMBRA
+
+> **La ruta vigente es la API JSON del asistente**, no un formulario HTML:
+> ver [umbra-api.md](umbra-api.md) y `scripts/umbra-aportar-api.js`. Este
+> documento describe el motor de formularios clásico (`scripts/umbra-aportar.js`),
+> que sigue sirviendo de respaldo y de herramienta de introspección.
+
+[UMBRA](https://umbra-lat.org) es un tracker privado de cine, series y anime en
+latino: todo su contenido está detrás del login y **no publica API ni
+documentación de su formulario de aporte**. Esta integración no es una API
+oficial: entra con la sesión del operador, lee la página de aporte real, rellena
+su formulario HTML y envía el POST. Si el sitio cambia el formulario, el job
+sigue siendo útil porque genera un informe con lo que encontró y con lo que no
+supo mapear.
+
+El addon desplegado **no participa**: no hay endpoint web, no se guarda ninguna
+cookie en el servidor y el único lugar donde vive la sesión es el secreto
+`UMBRA_COOKIE` de GitHub Actions.
+
+> Publica únicamente contenido del que tengas derecho a compartir y respeta las
+> normas del tracker (categorías, títulos, duplicados, ratio). El aporte queda a
+> nombre de **tu** cuenta y las consecuencias de un envío incorrecto también.
+
+## Requisitos
+
+- Cuenta en UMBRA con permiso para aportar.
+- Un secreto de repositorio llamado exactamente **`UMBRA_COOKIE`**
+  (Settings → Secrets and variables → Actions → New repository secret).
+- Opcionalmente, variables de repositorio `UMBRA_BASE_URL` y
+  `UMBRA_APORTAR_PATH` si el sitio cambia de dominio o de ruta.
+
+### Cómo copiar la cookie (tres formatos válidos)
+
+El secreto `UMBRA_COOKIE` acepta **cualquiera de los tres formatos** y los
+detecta solo; no hay que convertirlos a mano:
+
+| Formato | Aspecto | Cómo se obtiene |
+| --- | --- | --- |
+| **Cabecera** (recomendado) | `nombre=valor; nombre2=valor2` en una línea | DevTools → **Network** → cualquier petición al sitio → **Request Headers** → `Cookie:` |
+| **JSON** | `[{"name":"…","value":"…","domain":".umbra-lat.org","expirationDate":…}]` o `{"cookies":[…]}` | Extensiones tipo EditThisCookie / Cookie-Editor → *Export* → JSON |
+| **Netscape** | `cookies.txt` con líneas `dominio ⇥ flag ⇥ / ⇥ secure ⇥ caducidad ⇥ nombre ⇥ valor` | Exportación de curl/yt-dlp (`# Netscape HTTP Cookie File`), también con `#HttpOnly_` |
+
+1. Inicia sesión en `https://umbra-lat.org` en el navegador.
+2. Copia la cookie en cualquiera de esos formatos.
+3. Pégala en el secreto `UMBRA_COOKIE`. No la pegues en issues, PRs, capturas
+   ni en el chat: es una credencial de sesión completa.
+
+Con JSON o Netscape el script **filtra por dominio**: solo viajan las cookies
+cuyo `domain` corresponde a `umbra-lat.org` y se descartan las caducadas
+(fecha de expiración pasada). El informe indica el formato, cuántas cookies se
+usaron y cuántas se descartaron, con el nombre de cada una (nunca el valor).
+
+La cookie caduca cuando cierras sesión en el navegador o cuando el sitio expira
+la sesión. Si el job responde «la cookie no tiene sesión activa», vuelve a
+copiarla y actualiza el secreto. Para invalidarla, cierra sesión en el sitio.
+
+## Los tres modos
+
+El workflow `Aportar torrents a UMBRA` (`.github/workflows/aportar-umbra.yml`)
+se lanza a mano desde **Actions → Aportar torrents a UMBRA → Run workflow**.
+El campo `modo` decide qué hace:
+
+| Modo | Toca el sitio | Envía aportes | Para qué sirve |
+| --- | --- | --- | --- |
+| `descubrir` | Solo lee la página de aporte | No | Ver el formulario real: `action`, enctype, campos, CSRF y qué se mapea |
+| `simulacro` | Solo lee la página de aporte | No | Buscar el título, elegir el mejor torrent y ver exactamente qué se enviaría |
+| `publicar` | Sí | Sí | Enviar el aporte con la cookie del secreto |
+
+Siempre se publica un artefacto **`umbra-aportar-report`** (14 días) con el
+informe JSON. En el resumen del job queda una tabla con el estado de cada
+aporte.
+
+Equivalente local (con `UMBRA_COOKIE` en el entorno, nunca en un archivo):
+
+```bash
+UMBRA_COOKIE='…' UMBRA_MODO=descubrir node scripts/umbra-aportar.js
+UMBRA_COOKIE='…' UMBRA_MODO=simulacro UMBRA_TITULO='Dune 2021' node scripts/umbra-aportar.js
+UMBRA_COOKIE='…' UMBRA_MODO=publicar  UMBRA_TITULO='Dune 2021' UMBRA_IDIOMAS=latino node scripts/umbra-aportar.js
+```
+
+## Rutas de la API desde los bundles públicos
+
+El aporte no se envía por HTML: `/aportar` es un asistente en JavaScript que
+habla con `/api/aportes/…` en JSON. Los nombres de esas rutas están escritos en
+los bundles de `/static/`, que no piden sesión, así que la sonda los lee y
+publica la lista en `rutas_api` (con el método HTTP que rodea a cada ruta y en
+qué archivo aparece). No guarda el contenido de los bundles ni envía la cookie:
+son archivos públicos.
+
+Variables: `UMBRA_BUNDLES` (lista separada por comas para sustituir la de por
+defecto) y `UMBRA_SALTAR_BUNDLES=1` (omitir el escaneo). Las rutas marcadas con
+`envio: true` son las candidatas a crear o enviar un aporte.
+
+## Qué hace `descubrir`
+
+1. Pide las rutas candidatas (`/aportar`, `/aporte`, `/subir`, `/upload`,
+   `/nuevo`, la portada) hasta encontrar un formulario `POST` con pinta de
+   aporte. Si la respuesta es la pantalla de acceso, se detiene y lo dice.
+   Solo se piden y se siguen URLs del mismo origen configurado: la cookie nunca
+   se envía a otro host, aunque un enlace lo parezca.
+2. Extrae `action`, `method`, `enctype`, los campos visibles, los ocultos
+   (CSRF) y las opciones de cada `select`; el `input file` se marca aparte. El
+   token CSRF se envía además en la cabecera `X-CSRF-TOKEN`, venga de
+   `<meta name="csrf-token">` o de un campo oculto (`csrf_token`, `_token`,
+   `authenticity_token`), que es como lo espera esta app (y `X-XSRF-TOKEN` si la
+   cookie trae `XSRF-TOKEN`).
+3. Comprueba la sesión con las señales de la app (`body[data-authenticated]`,
+   el formulario `action="/salir"`, los enlaces `/perfil`) y las resume en
+   `descubrimiento.sesion`. Un campo de contraseña en una página ya autenticada
+   es un cambio de contraseña, no la pantalla de acceso.
+4. Lista las fichas del catálogo que enlaza la página
+   (`descubrimiento.titulos`, rutas `/titulo/<slug>`), útiles para asociar el
+   aporte a un título existente.
+5. Rellena un plan de ejemplo con sinónimos (`nombre`, `titulo`, `release`,
+   `sinopsis`, `categoria`, `magnet`, `url_imdb`, `temporada`…) y deja en
+   `sin_mapear` los campos obligatorios que no reconoce.
+
+Si `sin_mapear` no está vacío, el informe trae el nombre exacto del campo: con
+ese dato se añade el sinónimo en `addon/umbra-aportar.js` o se usa
+`UMBRA_CATEGORIA` para los `select`. No hace falta reescribir el formulario.
+
+## Cómo elige el torrent
+
+La búsqueda usa el mismo motor que el buscador de la web
+(`searchWebTorrents`): resuelve el título en Cinemeta, valida título, año y
+episodio de cada release y descarta las obras que solo se parecen. Después:
+
+- **Idioma**: por defecto exige **castellano, español latino o español**
+  (`UMBRA_IDIOMAS=castellano,latino,espanol`) y descarta los releases que
+  declaran otro idioma. Los que **no declaran idioma** también quedan fuera,
+  salvo `UMBRA_PERMITIR_SIN_IDIOMA=1`. Las marcas genéricas (`Multi Audio`,
+  `Multi idioma`) cuentan como idioma no declarado, no como extranjero. Los
+  idiomas pedidos se pasan al buscador, así que un release solo en inglés nunca
+  llega al ranking.
+- **Calidades**: `UMBRA_CALIDADES` (por defecto **todas**: `2160p,1080p,720p,other`,
+  donde `other` incluye 480p, SD, DVD/HDTV, etc.).
+- **Semillas**: `UMBRA_MIN_SEEDERS` (5 por defecto). Los resultados sin dato de
+  semillas se descartan salvo `UMBRA_PERMITIR_SIN_SEEDERS=1`.
+- **Duplicados**: un solo torrent por info-hash dentro de la misma búsqueda.
+- **Solo español por defecto**: si al buscar no queda ningún release en
+  castellano/latino/español, el job lo dice y, si la causa es que no declaran
+  idioma, sugiere `UMBRA_PERMITIR_SIN_IDIOMA=1`.
+- **Orden**: semillas, calidad, tamaño. Se aportan como máximo
+  `UMBRA_MAX_APORTES` (1–3) por ejecución.
+- `UMBRA_PROVEEDORES` limita el conjunto de fuentes (por defecto, todas las
+  torrent del servidor; las fuentes abiertas tipo Internet Archive no entran).
+
+Si el nombre coincide con varias obras, el job **no elige una en silencio**:
+falla, lista las candidatas y pide `UMBRA_ANIO` o `UMBRA_IMDB`.
+
+## Qué se envía
+
+| Campo del sitio | Origen |
+| --- | --- |
+| nombre / title / release | Nombre del release del torrent elegido |
+| sinopsis / descripción | Sinopsis de Cinemeta + ficha técnica (calidad, audio, tamaño, fuente, info-hash, IMDb/TMDb, release) |
+| categoría | `UMBRA_CATEGORIA`; vacío = la opción preseleccionada del formulario |
+| magnet | Magnet reconstruido con trackers públicos |
+| imdb / tmdb | Solo el ID, o el enlace completo si el campo se llama `url_*`/`enlace_*` |
+| año, temporada, episodio | Ficha de Cinemeta y parámetros del job |
+| póster | Póster de Cinemeta (HTTPS) |
+| archivo `.torrent` | Solo si el formulario tiene `input file` |
+
+El `.torrent` se descarga de cachés públicas (`itorrents.org`,
+`itorrents.net`) y **se valida con `parseTorrent`**: si el info-hash calculado
+no coincide con el elegido, se descarta esa caché y se prueba la siguiente. Se
+puede fijar otra plantilla con `UMBRA_TORRENT_CACHE`, por ejemplo
+`https://mi-cache.example/torrent/{HASH}.torrent`, y desactivar el adjunto con
+`UMBRA_ADJUNTAR_TORRENT=0`. Si el formulario exige archivo, no se pudo bajar y
+no hay campo de magnet, ese aporte se omite y queda anotado (no se inventa un
+torrent).
+
+## Variables
+
+| Variable | Defecto | Efecto |
+| --- | --- | --- |
+| `UMBRA_COOKIE` | — | **Obligatoria.** Sesión del sitio en formato cabecera, JSON o Netscape (secreto del workflow) |
+| `UMBRA_MODO` | `descubrir` | `descubrir`, `simulacro` o `publicar` |
+| `UMBRA_BASE_URL` | `https://umbra-lat.org` | Origen HTTPS, sin credenciales, rutas ni parámetros |
+| `UMBRA_APORTAR_PATH` | rutas candidatas | Ruta de la página de aporte (p. ej. `/aportar`) |
+| `UMBRA_TITULO` | — | Nombre a buscar; puede incluir el año (`Dune 2021`) |
+| `UMBRA_ANIO` | — | Año exacto para desambiguar |
+| `UMBRA_TIPO` | `auto` | `movie`, `series` o `auto` |
+| `UMBRA_IMDB` / `UMBRA_TMDB` | — | IDs para resolver la obra sin ambigüedad |
+| `UMBRA_TEMPORADA` / `UMBRA_EPISODIO` | `1` | Solo series |
+| `UMBRA_CALIDADES` | `2160p,1080p,720p,other` | Calidades aceptadas (`other` = 480p/SD/DVD/HDTV) |
+| `UMBRA_IDIOMAS` | `castellano,latino,espanol` | Audio exigido; se pasa al buscador del addon |
+| `UMBRA_PERMITIR_SIN_IDIOMA` | `0` | `1` acepta releases que no declaran idioma |
+| `UMBRA_MIN_SEEDERS` | `5` | Semillas mínimas |
+| `UMBRA_PERMITIR_SIN_SEEDERS` | `0` | `1` acepta releases sin dato de semillas |
+| `UMBRA_MAX_APORTES` | `1` | 1–3 aportes por ejecución |
+| `UMBRA_CATEGORIA` | vacío | Valor de la categoría del sitio |
+| `UMBRA_DESCRIPCION` | vacío | Texto que se antepone a la sinopsis |
+| `UMBRA_PROVEEDORES` | todas | Lista separada por comas de proveedores del addon |
+| `UMBRA_ADJUNTAR_TORRENT` | `1` | `0` no descarga ni adjunta el `.torrent` |
+| `UMBRA_TORRENT_CACHE` | cachés públicas | Plantilla con `{HASH}` para bajar el `.torrent` |
+| `UMBRA_REPORT_PATH` | `umbra-aportar-report.json` | Ruta del informe |
+| `UMBRA_REQUIRE_RESULTS` | `1` | `0` no falla el job en `publicar` si no hay resultados |
+| `UMBRA_PERMITIR_DESTINO_EXTERNO` | `0` | `1` permite enviar el aporte a un `action` de otro origen (no recomendado: la cookie viajaría fuera del sitio) |
+| `UMBRA_USER_AGENT` | UA de Chrome | User-Agent con el que se habla con el sitio; algunos trackers invalidan la sesión si cambia |
+
+## Sonda de estructura (`sonda-umbra.yml`)
+
+Antes del primer aporte conviene ver qué devuelve el sitio. El workflow **Sonda
+UMBRA (/aportar)** hace una petición real con la cookie del secreto y publica la
+estructura como comentario en el PR de la rama y como artefacto (1 día):
+
+- cadena de redirecciones y URL final (si acaba en `/acceso`, la cookie no vale);
+- estado, tipo de contenido, título y si hay token CSRF en `<meta>`;
+- formularios con `action`, método, enctype y todos sus campos (los ocultos solo
+  como `[oculto]`);
+- enlaces de aporte, scripts y sondas a `/` y `/perfil` para distinguir sesión
+  caducada de ruta equivocada.
+
+Nunca guarda la cookie, los valores de CSRF ni datos de la cuenta: de cada
+cookie solo publica **nombre, longitud y una huella truncada** (SHA-256) para
+comparar ejecuciones. Se lanza a mano (`workflow_dispatch`) y, mientras la rama
+no esté fusionada, con cualquier push que toque el workflow o su script.
+
+Equivalente local, útil para comprobar si la sesión funciona desde tu red:
+
+```bash
+UMBRA_COOKIE='…' UMBRA_URL='https://umbra-lat.org/aportar' node scripts/umbra-sonda.js
+```
+
+El login del sitio está protegido con **Cloudflare Turnstile**, así que no se
+automatiza con correo y contraseña: la única credencial admitida es la cookie de
+una sesión ya iniciada en el navegador. Si la cookie funciona desde tu red pero
+no desde Actions, el tracker está atando la sesión a la IP y el aportador debe
+ejecutarse donde esté tu sesión.
+
+## Cómo se interpreta el resultado
+
+Cada aporte del informe termina en uno de estos estados:
+
+- `publicado`: el sitio redirigió a una ficha, la URL final parece una ficha o
+  el HTML confirma el aporte.
+- `rechazado`: mensaje de duplicado, error de validación o HTTP 4xx/5xx.
+- `desconocido`: respuesta 200 sin confirmación. **No se reintenta solo**: un
+  segundo envío podría duplicar el aporte. Revisa el sitio antes de relanzar.
+- `revisar`: **no se envió** porque el formulario pide campos obligatorios que el
+  aportador no sabe rellenar. El informe trae sus nombres exactos.
+- `omitido`: no había `.torrent` disponible y el formulario lo exige, o se
+  acumularon dos fallos.
+- `simulado`: modo `simulacro`, no se envió nada.
+
+El job sale con error (exit 1) si en `publicar` no se publicó ningún aporte.
+`UMBRA_REQUIRE_RESULTS=0` convierte la falta de resultados en aviso.
+
+## Seguridad
+
+- La cookie vive **solo** en el secreto `UMBRA_COOKIE`. El workflow la enmascara
+  (`::add-mask::`) y el script redacta la cabecera y cada valor en todo lo que
+  imprime, en el informe y en el resumen.
+- Si pegas un `cookies.txt` o un JSON completo, solo se envían las cookies del
+  dominio configurado y las no caducadas; el resto no aparece en la cabecera ni
+  en los logs (se listan por nombre).
+- Los informes no contienen la cookie ni los tokens CSRF (de los ocultos solo
+  se registra el nombre del campo).
+- El addon desplegado no sabe nada de UMBRA: no hay ruta HTTP, ni variable de
+  entorno del servidor, ni caché compartida.
+- La cookie solo se envía al origen `UMBRA_BASE_URL`. Un formulario cuyo
+  `action` apunte a otro host se rechaza y queda como `omitido`; solo se permite
+  con `UMBRA_PERMITIR_DESTINO_EXTERNO=1`, y entonces conviene saber a quién se le
+  entrega la sesión.
+- `concurrency: umbra-aportar` evita dos jobs simultáneos con la misma cuenta.
+- Los artefactos duran 14 días y son visibles para quien pueda ver las
+  ejecuciones del repositorio: contienen títulos, info-hashes y mensajes del
+  sitio, no credenciales. En un repositorio público, publica tus aportes a
+  sabiendas.
+
+## Límites conocidos
+
+- No hay API: cualquier cambio del formulario (nombres de campo, CSRF en
+  cabecera, captcha, verificación en dos pasos) puede requerir una revisión. El
+  modo `descubrir` existe para que esa revisión sea barata.
+- **No se comprueba si el aporte ya existe**: no se conoce un endpoint de
+  búsqueda utilizable desde el script. El sitio lo dirá al enviar y el informe
+  recogerá el rechazo.
+- Solo se aportan torrents que indexan los proveedores del addon; el workflow no
+  acepta un `.torrent` subido a mano (no hay almacenamiento de archivos).
+- La Action no puede sembrar el aporte: el ratio y la disponibilidad dependen de
+  tu cliente torrent.
+- El idioma, la calidad y la reproducción no se verifican: son los que declara
+  el release y las etiquetas del addon.
+
+## Problemas frecuentes
+
+| Síntoma | Causa y solución |
+| --- | --- |
+| «la cookie no tiene sesión activa» | Sesión caducada. Copia la cookie otra vez y actualiza `UMBRA_COOKIE` |
+| «No se encontró un formulario de aporte» | Ruta distinta. Mira el informe (`intentos`) y fija `UMBRA_APORTAR_PATH` o la variable de repositorio |
+| `sin_mapear` con nombres de campo | El formulario cambió: añade el sinónimo o pasa `UMBRA_CATEGORIA` |
+| `rechazado` por duplicado | Ese torrent ya está publicado; usa otro release |
+| `revisar` | El formulario pide un campo obligatorio desconocido: mira `sin_mapear` en el informe |
+| «Ninguna cookie del JSON sirve para…» | El export no incluye `umbra-lat.org` o la sesión ya caducó: vuelve a exportar estando logueado |
+| «parece JSON pero no se pudo interpretar» | Copia quedó cortada; exporta de nuevo o usa el formato cabecera |
+| `omitido` por otro origen | El `action` del formulario no es el sitio configurado; revisa `UMBRA_BASE_URL` |
+| `desconocido` | El sitio no confirmó. Revisa el sitio antes de relanzar; no hay reintento automático |
+| «Ningún torrent cumple los filtros» | Baja `UMBRA_MIN_SEEDERS`, amplía `UMBRA_CALIDADES` o revisa `UMBRA_IDIOMAS` |
+| «sin .torrent … se usará el magnet» | Las cachés públicas no tenían ese archivo; si el formulario exige archivo, el aporte se omite |
+
+## Verificación
+
+```sh
+node --test test/umbra-aportar.test.js
+node --test test/docs-accuracy.test.js
+```
+
+Las pruebas cubren el parser de formularios, el mapeo por sinónimos, la
+redacción de la cookie, el multipart, la clasificación de respuestas, el ranking
+de torrents y los tres modos con un `fetch` simulado. **No** acreditan que el
+sitio acepte un aporte hoy: eso solo lo confirma una ejecución real en modo
+`descubrir` y luego `simulacro`.

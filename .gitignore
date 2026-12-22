@@ -17,6 +17,12 @@ coverage/
 # Entorno y secretos
 .env
 .env.*
+
+# Informes locales del aportador de UMBRA (los genera scripts/umbra-aportar.js)
+umbra-aportar-report.json
+umbra-aportar-api.json
+umbra-sonda.json
+umbra-aportar-page.html
 *.jks
 *.keystore
 

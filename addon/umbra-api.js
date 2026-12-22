@@ -1,0 +1,572 @@
+/**
+ * Cliente de la API del asistente de aportes de UMBRA.
+ *
+ * `/aportar` no es un formulario HTML: es un asistente en JavaScript que habla
+ * con `/api/aportes/…` en JSON, con la cookie de sesión y `X-CSRF-Token`. El
+ * flujo real, leído de los bundles públicos del sitio, es:
+ *
+ *   1. `GET  /api/aportes/obras/buscar`      → elegir la ficha (`work_id`).
+ *   2. `POST /api/aportes/fuente/verificar`  → trabajo de inspección del magnet.
+ *      `GET  /api/aportes/torrent/trabajos/<id>` hasta `state: 'complete'`
+ *      devuelve `inspection.files` (nombres y tamaños, sin descargar el vídeo).
+ *   3. `POST /api/aportes/duplicados/comprobar` → aviso de duplicado.
+ *   4. `POST /api/aportes`                   → crear borrador.
+ *      `PUT  /api/aportes/<id>`              → guardar cambios (`revision`).
+ *   5. `POST /api/aportes/<id>/submit`       → enviar a revisión.
+ *
+ * Todo lo que hay aquí son funciones puras de construcción del cuerpo y un
+ * envoltorio fino sobre `fetch`: no hay estado global ni efectos ocultos.
+ */
+
+export const API = {
+  works: '/api/aportes/obras/buscar',
+  options: '/api/aportes/opciones',
+  selectWork: '/api/aportes/obras/seleccionar',
+  verifySource: '/api/aportes/fuente/verificar',
+  torrentJob: id => `/api/aportes/torrent/trabajos/${id}`,
+  sourceInspection: id => `/api/aportes/torrent/inspecciones/${id}`,
+  duplicates: '/api/aportes/duplicados/comprobar',
+  contributions: '/api/aportes',
+  contribution: id => `/api/aportes/${id}`,
+  submit: id => `/api/aportes/${id}/submit`
+};
+
+/** Formatos de audio/subtítulos que declara el asistente. */
+export const KINDS = ['version', 'mapping', 'correction', 'verified_improvement'];
+export const QUALITY_VALUES = ['2160p', '1080p', '720p', 'other'];
+
+/** Calidad que declara el nombre de un release (`2160p`, `1080p`, `720p`…). */
+export function qualityFromName(name) {
+  const text = String(name || '');
+  if (/\b(?:2160p|4k|uhd)\b/i.test(text)) return '2160p';
+  if (/\b1080[pi]\b/i.test(text)) return '1080p';
+  if (/\b720p\b/i.test(text)) return '720p';
+  return 'other';
+}
+
+/** Un BTIH es 40 caracteres hexadecimales; el asistente rechaza lo demás. */
+export function isBtih(value) {
+  return /^[a-f0-9]{40}$/i.test(String(value || '').trim());
+}
+
+/** Normaliza un magnet o un BTIH a la huella de 40 caracteres que pide la API. */
+export function normalizeSource(value) {
+  const raw = String(value || '').trim();
+  if (isBtih(raw)) return { kind: 'torrent', identifier: raw.toLowerCase() };
+  if (/^magnet:/i.test(raw)) {
+    for (const match of raw.matchAll(/[?&]xt=urn:btih:([A-Za-z0-9]+)/gi)) {
+      if (isBtih(match[1])) return { kind: 'torrent', identifier: match[1].toLowerCase() };
+    }
+  }
+  return null;
+}
+
+const VIDEO = /\.(mkv|mp4|m4v|avi|mov|wmv|webm|ts|m2ts|mts|mpg|mpeg|ogv|flv|vob|3gp)$/i;
+export const isVideoPath = path => VIDEO.test(String(path || ''));
+
+/**
+ * Convierte los archivos de una inspección en el `files` del aporte. El
+ * asistente excluye los no-vídeos y, en películas con varios vídeos, deja uno
+ * solo seleccionado: replicarlo evita enviar un aporte que el servidor rechaza.
+ */
+export function buildFiles(files, { ordering = 'aired', series = false, maxFiles = 1000, include = null, episodesByPath = null } = {}) {
+  const inspected = Array.isArray(files) ? files : [];
+  const videos = inspected.filter(file => isVideoPath(file?.path));
+  // `include` manda: permite elegir el vídeo principal de una película o los
+  // archivos de una película concreta dentro de un pack.
+  const allowed = include ? new Set([...include]) : null;
+  const multipleMovies = !series && !allowed && videos.length > 1;
+  return inspected.slice(0, maxFiles).map(file => {
+    const path = String(file?.path || '');
+    const size = Number(file?.size_bytes);
+    const excluded = allowed ? !allowed.has(path) : !isVideoPath(path) || multipleMovies;
+    return {
+      path,
+      size_bytes: Number.isFinite(size) && size >= 0 ? size : 0,
+      duration_seconds: null,
+      file_hash: '',
+      episodes: series && episodesByPath?.get?.(path) ? episodesByPath.get(path) : [],
+      ordering,
+      excluded,
+      exclusion_reason: excluded
+        ? !isVideoPath(path)
+          ? 'Archivo no reproducible.'
+          : series
+            ? 'Episodio sin correspondencia en el catálogo.'
+            : 'Elige el archivo principal de esta edición.'
+        : '',
+      // En películas el archivo principal queda revisado; en series solo se
+      // confirma cuando el archivo tiene episodio.
+      mapping_confirmed: excluded ? false : !series || Boolean(episodesByPath?.get?.(path)?.length),
+      include_extra_confirmed: false
+    };
+  });
+}
+
+/**
+ * Pista de audio o subtítulos. La API espera las claves del formulario
+ * (`language`, `format`, `channels`, `track_kind`, `forced`, `accessibility`).
+ */
+export function buildTrack({ language, format = '', channels = '', trackKind = 'main', forced = false, accessibility = false } = {}) {
+  const code = String(language || '').trim().toLowerCase();
+  return {
+    language: code || 'unknown',
+    format: String(format || ''),
+    channels: String(channels || ''),
+    track_kind: String(trackKind || 'main'),
+    forced: Boolean(forced),
+    accessibility: Boolean(accessibility)
+  };
+}
+
+/**
+ * `technical` del aporte. Los números van como número o `null`; el resto como
+ * cadena, con `unknown` cuando no se sabe (así lo envía el asistente).
+ */
+export function buildTechnical({
+  resolution = 'unknown', source = 'unknown', processing = 'unknown', videoCodec = 'unknown', dynamicRange = 'unknown',
+  container = 'unknown', bitDepth = null, frameRate = null, durationSeconds = null, edition = '', releaseGroup = '',
+  evidence = '', audio = [], subtitles = []
+} = {}) {
+  const number = value => {
+    if (value === null || value === undefined || value === '') return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+  const text = value => String(value ?? '').trim();
+  return {
+    resolution: text(resolution) || 'unknown',
+    source: text(source) || 'unknown',
+    processing: text(processing) || 'unknown',
+    video_codec: text(videoCodec) || 'unknown',
+    dynamic_range: text(dynamicRange) || 'unknown',
+    container: text(container) || 'unknown',
+    bit_depth: number(bitDepth),
+    frame_rate: number(frameRate),
+    duration_seconds: number(durationSeconds),
+    edition: text(edition),
+    release_group: text(releaseGroup),
+    evidence: text(evidence),
+    audio: audio.map(track => buildTrack(track)),
+    subtitles: subtitles.map(track => buildTrack(track))
+  };
+}
+
+const RELEASE_CUT = /\b(?:2160p|1080[pi]|720p|480p|4k|uhd|web-?dl|web-?rip|blu-?ray|bdrip|brrip|hdtv|dvdrip|hdrip|x264|x265|h\.?264|h\.?265|hevc|avc|ddp?\d?\s?\d\.\d|ac3|dts|aac|proper|repack|extended|unrated|remux|multi|castellano|latino|espanol|español|spanish|subbed|dubbed)\b/i;
+
+/**
+ * Título y año deducidos del nombre del release (`dn` del magnet o el archivo).
+ * Sirve para buscar la ficha cuando no se indica a mano: `[Subs] El.Protegido
+ * .2000.1080p.WEB-DL.x264-GRUPO` → `{ titulo: 'El Protegido', anio: 2000 }`.
+ */
+export function releaseTitle(name) {
+  let text = String(name || '').split('/').at(-1) || '';
+  text = text.replace(/\.(?:mkv|mp4|avi|m2ts|ts|mov|wmv|flv|webm|iso)$/i, '');
+  text = text.replace(/^\[[^\]]*\]/g, ' ');
+  const corte = text.search(RELEASE_CUT);
+  if (corte > 0) text = text.slice(0, corte);
+  text = text.replace(/[._]+/g, ' ').replace(/\s+/g, ' ').trim();
+  let anio = null;
+  const yearMatch = text.match(/(?:^|[\s(\[-])((?:19|20)\d{2})(?:[\s)\]-]|$)/);
+  if (yearMatch) {
+    anio = Number(yearMatch[1]);
+    text = `${text.slice(0, yearMatch.index)} ${text.slice(yearMatch.index + yearMatch[0].length)}`;
+  }
+  text = text.replace(/[\s\-–—(\[\]]+$/g, '').replace(/^[\s\-–—]+/g, '').replace(/\s+/g, ' ').trim();
+  return { titulo: text, anio };
+}
+
+const EPISODE_PATTERNS = [
+  /\bs(\d{1,2})[\s._-]*e(\d{1,4})\b/i,
+  /\b(\d{1,2})x(\d{2,4})\b/,
+  /\b(?:temporada|season|temp|t)[\s._-]*(\d{1,2})[^\d]{1,6}(?:episodio|episode|cap|ep)[\s._-]*(\d{1,4})/i
+];
+
+/** Temporada y episodio deducidos del nombre del archivo, si los declara. */
+export function episodeOf(path) {
+  const name = String(path || '');
+  for (const pattern of EPISODE_PATTERNS) {
+    const match = name.match(pattern);
+    if (!match) continue;
+    const season = Number(match[1]);
+    const episode = Number(match[2]);
+    if (Number.isSafeInteger(season) && Number.isSafeInteger(episode) && season >= 0 && episode > 0) return { season, episode };
+  }
+  return null;
+}
+
+const ABSOLUTE_PATTERNS = [
+  /[\s._-]-[\s._-]*(\d{1,4})(?:v\d)?(?:[\s._\[]|$)/,
+  /\bep?(?:isodio|isode)?[\s._-]?(\d{1,4})\b/i,
+  /\[(\d{1,4})\]/
+];
+const RESOLUTIONS = new Set([360, 480, 540, 576, 720, 1080, 1440, 2160, 4320]);
+
+/**
+ * Episodio por numeración absoluta (`Anime - 05`, `[Subs] Serie 012`, `EP5`).
+ * Es lo habitual en anime, donde no hay temporada en el nombre. Se descartan
+ * años y resoluciones para no confundir `(2001)` o `1080p` con un capítulo.
+ */
+export function absoluteEpisodeOf(path) {
+  const name = String(path || '').split('/').at(-1) || '';
+  for (const pattern of ABSOLUTE_PATTERNS) {
+    const match = name.match(pattern);
+    if (!match) continue;
+    const value = Number(match[1]);
+    if (!Number.isSafeInteger(value) || value < 1 || value > 999) continue;
+    if (value >= 1900 && value <= 2100) continue;
+    if (RESOLUTIONS.has(value)) continue;
+    return value;
+  }
+  return null;
+}
+
+const PART = /(?:^|[^a-z])(?:cd|disc|disco|disk|parte|part|pt)[\s._-]?([1-9])\b/i;
+const SAMPLE = /\b(?:sample|trailer|extras?|featurette|interview|behind[-\s.]?the[-\s.]?scenes)\b/i;
+
+/** Puntuación de un vídeo para elegir el principal de una edición. */
+export function scoreVideoFile(file) {
+  const path = String(file?.path || '');
+  const size = Number(file?.size_bytes) || 0;
+  let score = 0;
+  if (/\b2160p|\b4k\b/i.test(path)) score += 400;
+  else if (/\b1080[pi]\b/i.test(path)) score += 300;
+  else if (/\b720p\b/i.test(path)) score += 200;
+  else if (/\b480p|\bdvd\b/i.test(path)) score += 100;
+  if (/\bremux\b/i.test(path)) score += 60;
+  if (/\bblu-?ray|bdrip|web-?dl|webrip|hdtv\b/i.test(path)) score += 30;
+  if (SAMPLE.test(path)) score -= 500;
+  // El tamaño desempata, sin que un disco de extras gane por peso.
+  score += Math.min(90, Math.log10(Math.max(1, size)) * 6);
+  return score;
+}
+
+const folderOf = path => String(path || '').split('/').slice(0, -1).join('/');
+const baseName = path => String(path || '').split('/').at(-1) || '';
+
+/**
+ * Decide qué forma tiene la fuente y qué se puede aportar con ella. No escribe
+ * nada: solo clasifica. Los cinco casos que aparecen en la práctica:
+ *
+ * - `unico`: un vídeo → una versión.
+ * - `serie`: varios vídeos con temporada/episodio (pack de temporada).
+ * - `partes`: el mismo vídeo partido en CD1/CD2 (no es un pack de películas).
+ * - `lote-peliculas`: cada vídeo en su carpeta → varias películas distintas.
+ * - `multiples-versiones`: varios vídeos del mismo título (calidades/cortes).
+ */
+export function planPack(files, { series = false, maxGroups = 40 } = {}) {
+  const inspected = (Array.isArray(files) ? files : []).filter(file => file && typeof file.path === 'string');
+  const videos = inspected.filter(file => isVideoPath(file.path));
+  const plan = { modo: 'vacio', videos: videos.length, total: inspected.length, grupos: [], avisos: [] };
+  if (!videos.length) {
+    plan.avisos.push('La fuente no contiene vídeos reproducibles.');
+    return plan;
+  }
+  if (videos.length === 1) {
+    plan.modo = 'unico';
+    plan.grupos = [{ titulo: baseName(videos[0].path), archivos: [videos[0].path], episodios: [] }];
+    return plan;
+  }
+  const episodes = videos.map(video => ({
+    path: video.path,
+    episode: episodeOf(video.path),
+    absolute: episodeOf(video.path) ? null : absoluteEpisodeOf(video.path)
+  }));
+  const withEpisode = episodes.filter(item => item.episode || item.absolute);
+  if (series || withEpisode.length > 1) {
+    plan.modo = 'serie';
+    plan.grupos = episodes.slice(0, maxGroups).map(item => ({
+      titulo: baseName(item.path),
+      archivos: [item.path],
+      episodios: item.episode ? [item.episode] : [],
+      absoluto: item.absolute ?? null
+    }));
+    const missing = episodes.filter(item => !item.episode && !item.absolute).length;
+    if (missing) plan.avisos.push(`${missing} archivo(s) sin episodio identificable en el nombre: se quedan fuera del aporte.`);
+    if (!series && withEpisode.length) plan.avisos.push('La fuente parece una serie aunque la ficha no lo sea: revisa el tipo antes de aportar.');
+    return plan;
+  }
+  const parts = videos.map(video => ({ path: video.path, part: Number(video.path.match(PART)?.[1]) || 0 })).filter(item => item.part);
+  if (parts.length >= 2) {
+    plan.modo = 'partes';
+    plan.grupos = [{ titulo: baseName(videos[0].path), archivos: videos.map(video => video.path), episodios: [] }];
+    plan.avisos.push('El vídeo está partido en varias partes (CD1/CD2): UMBRA espera un archivo por versión, así que no se puede aportar así.');
+    return plan;
+  }
+  const folders = [...new Set(videos.map(video => folderOf(video.path)))];
+  if (folders.length === videos.length && folders.every(Boolean)) {
+    plan.modo = 'lote-peliculas';
+    plan.grupos = videos.slice(0, maxGroups).map(video => ({
+      titulo: baseName(folderOf(video.path)) || baseName(video.path),
+      archivos: [video.path],
+      episodios: []
+    }));
+    plan.avisos.push('Cada vídeo está en su propia carpeta: parece un lote de películas distintas (un aporte y una ficha por película).');
+    return plan;
+  }
+  plan.modo = 'multiples-versiones';
+  const best = [...videos].sort((a, b) => scoreVideoFile(b) - scoreVideoFile(a))[0];
+  plan.grupos = [{ titulo: baseName(best.path), archivos: [best.path], episodios: [] }];
+  plan.avisos.push('Hay varios vídeos del mismo título: se aporta el de mayor calidad y el resto queda excluido.');
+  return plan;
+}
+
+/**
+ * Cuerpo que se envía en `POST /api/aportes` y `PUT /api/aportes/<id>`.
+ * Reproduce `ordinaryPayload()` del asistente: los campos opcionales solo
+ * aparecen cuando tienen valor.
+ */
+export function buildContributionPayload({
+  workId, kind = 'version', source, files = [], technical = {}, notes = '',
+  torrentInspectionId = null, sourceInspectionId = null, targetVersionId = null,
+  referenceVersionId = null, referenceSnapshot = '', editOfContributionId = null
+} = {}) {
+  const id = Number(workId);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Falta el work_id de la ficha a la que pertenece el aporte.');
+  if (!KINDS.includes(kind)) throw new Error(`Tipo de aporte no admitido: ${kind}`);
+  const parsed = source?.identifier ? source : normalizeSource(source);
+  if (!parsed || parsed.kind !== 'torrent' || !isBtih(parsed.identifier)) {
+    throw new Error('La fuente debe ser un magnet o un BTIH de 40 caracteres.');
+  }
+  const payload = {
+    work_id: id,
+    kind,
+    source: { kind: parsed.kind, identifier: parsed.identifier }
+  };
+  const inspection = Number(torrentInspectionId);
+  if (Number.isSafeInteger(inspection) && inspection > 0) payload.torrent_inspection_id = inspection;
+  const sourceInspection = Number(sourceInspectionId);
+  if (Number.isSafeInteger(sourceInspection) && sourceInspection > 0) payload.source_inspection_id = sourceInspection;
+  const reference = Number(referenceVersionId);
+  if (Number.isSafeInteger(reference) && reference > 0) {
+    payload.reference_version_id = reference;
+    payload.reference_snapshot = String(referenceSnapshot || '');
+  }
+  const edit = Number(editOfContributionId);
+  if (Number.isSafeInteger(edit) && edit > 0) payload.edit_of_contribution_id = edit;
+  payload.files = files;
+  payload.technical = technical;
+  payload.notes = String(notes || '');
+  // `target_version_id` solo tiene sentido cuando no es una versión nueva.
+  const target = Number(targetVersionId);
+  if (kind !== 'version' && Number.isSafeInteger(target) && target > 0) payload.target_version_id = target;
+  return payload;
+}
+
+/** Resumen compacto para informes y logs (sin cuerpos largos). */
+export function describePayload(payload) {
+  if (!payload) return null;
+  const files = Array.isArray(payload.files) ? payload.files : [];
+  const included = files.filter(file => !file.excluded);
+  return {
+    work_id: payload.work_id,
+    tipo: payload.kind,
+    fuente: payload.source?.identifier || null,
+    inspeccion: payload.torrent_inspection_id || payload.source_inspection_id || null,
+    archivos: { total: files.length, incluidos: included.length, bytes: included.reduce((sum, file) => sum + Number(file.size_bytes || 0), 0) },
+    imagen: { resolucion: payload.technical?.resolution, origen: payload.technical?.source, procesado: payload.technical?.processing },
+    audio: (payload.technical?.audio || []).map(track => track.language),
+    subtitulos: (payload.technical?.subtitles || []).map(track => track.language),
+    notas: payload.notes ? payload.notes.length : 0
+  };
+}
+
+function errorOf(status, data, fallback) {
+  const message = typeof data?.error === 'string' ? data.error : '';
+  const error = new Error(message || fallback || `HTTP ${status}`);
+  error.status = status;
+  if (typeof data?.message === 'string') error.serverMessage = data.message;
+  error.data = data;
+  return error;
+}
+
+/**
+ * Una petición a la API con lo que exige el sitio: mismo origen, `Accept:
+ * application/json`, `X-CSRF-Token` en las escrituras y cookie de sesión.
+ * Nunca se registra la cookie ni el token.
+ */
+export async function apiRequest(fetcher, {
+  base, path, method = 'GET', body = null, cookie = '', csrf = '', query = null, userAgent = '', timeoutMs = 30_000
+} = {}) {
+  const url = new URL(path, base);
+  if (query) {
+    for (const [key, value] of Object.entries(query)) {
+      if (value === undefined || value === null || value === '') continue;
+      url.searchParams.set(key, String(value));
+    }
+  }
+  const headers = { Accept: 'application/json', 'Accept-Language': 'es-MX,es;q=0.9,en;q=0.5' };
+  if (userAgent) headers['User-Agent'] = userAgent;
+  if (cookie) headers.Cookie = cookie;
+  const options = { method, headers, redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) };
+  if (body !== null && method !== 'GET' && method !== 'HEAD') {
+    headers['Content-Type'] = 'application/json';
+    if (csrf) headers['X-CSRF-Token'] = csrf;
+    options.body = JSON.stringify(body);
+  }
+  const response = await fetcher(url.href, options);
+  const status = Number(response?.status) || 0;
+  const text = typeof response?.text === 'function' ? await response.text() : String(response?.text || '');
+  let data = {};
+  try { data = text ? JSON.parse(text) : {}; } catch { data = {}; }
+  if (status === 401) {
+    const error = errorOf(401, data, 'Sesión no válida');
+    error.session = true;
+    error.message = 'La sesión no es válida: el sitio respondió 401. Actualiza el secreto con una cookie recién copiada.';
+    throw error;
+  }
+  if (status >= 300 && status < 400) {
+    const error = errorOf(status, data, 'Redirección');
+    error.redirect = String(response?.headers?.get?.('location') || '');
+    error.message = `El sitio redirigió (${status}) a ${error.redirect || 'otra ruta'}: lo más probable es que la sesión haya caducado.`;
+    throw error;
+  }
+  if (status < 200 || status >= 300) {
+    const error = errorOf(status, data, `Respuesta ${status}`);
+    if (error.serverMessage) error.message = error.serverMessage;
+    throw error;
+  }
+  return { status, data };
+}
+
+/** Busca fichas del catálogo por título (`work_id` incluido). */
+export async function searchWorks(fetcher, context, { query, page = 1, locale = 'es', phase = 'fast' } = {}) {
+  const text = String(query || '').trim();
+  if (!text) throw new Error('Falta el título que buscar.');
+  const { data } = await apiRequest(fetcher, {
+    ...context, path: API.works, query: { q: text, page, locale, phase, plots: 'visible' }
+  });
+  const raw = Array.isArray(data?.results) ? data.results : Array.isArray(data?.works) ? data.works : [];
+  // La API identifica las fichas del catálogo con `work_id`; las propuestas
+  // externas (TMDB/Cinemeta) llegan sin él hasta que se seleccionan.
+  const results = raw.map(work => ({
+    ...work,
+    id: work?.id ?? work?.work_id ?? null,
+    work_id: work?.work_id ?? work?.id ?? null
+  }));
+  return {
+    results,
+    more: data?.has_more === true,
+    pending: data?.pending_enrichment === true,
+    warnings: (Array.isArray(data?.warnings) ? data.warnings : []).map(item => (typeof item === 'string' ? item : item?.message || '')).filter(Boolean)
+  };
+}
+
+/** Detalle de una ficha concreta (temporadas, episodios y versiones). */
+export async function loadWork(fetcher, context, workId) {
+  const id = Number(workId);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error('work_id no válido.');
+  const { data } = await apiRequest(fetcher, { ...context, path: API.options, query: { q: '', work_id: id } });
+  const work = data?.work || (Array.isArray(data?.works) ? data.works.find(item => String(item?.id) === String(id)) : null);
+  if (!work) throw new Error(`La ficha ${id} no está disponible para esta sesión.`);
+  return { work, episodes: Array.isArray(data?.episodes) ? data.episodes : [], limits: data?.limits || {} };
+}
+
+/**
+ * Pide la inspección del magnet y espera a que el trabajo termine. El servidor
+ * no descarga el vídeo: solo busca pares que compartan la lista de archivos.
+ */
+export async function inspectSource(fetcher, context, source, {
+  sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
+  pollMs = 1500, timeoutMs = 180_000, now = () => Date.now()
+} = {}) {
+  const parsed = normalizeSource(source);
+  if (!parsed) throw new Error('La fuente debe ser un magnet o un BTIH de 40 caracteres.');
+  const { data } = await apiRequest(fetcher, { ...context, path: API.verifySource, method: 'POST', body: parsed });
+  const job = data?.job;
+  if (!job) throw new Error('El sitio no devolvió ningún trabajo de inspección.');
+  const started = now();
+  let current = job;
+  const states = [];
+  while (['queued', 'running'].includes(current?.state)) {
+    if (now() - started > timeoutMs) {
+      const error = new Error('La inspección no terminó a tiempo: puedes reintentarla más tarde.');
+      error.timeout = true;
+      error.job = current;
+      throw error;
+    }
+    await sleep(pollMs);
+    const poll = await apiRequest(fetcher, { ...context, path: API.torrentJob(job.id) });
+    current = poll.data?.job;
+    states.push(current?.state || 'desconocido');
+    if (!current || String(current.id) !== String(job.id)) throw new Error('El trabajo de inspección cambió de identidad.');
+  }
+  if (current?.state === 'unavailable') {
+    const error = new Error('El sitio no consiguió metadatos de la fuente ahora mismo; no significa que sea inválida. Reinténtalo más tarde.');
+    error.unavailable = true;
+    error.job = current;
+    throw error;
+  }
+  if (current?.state !== 'complete') {
+    const error = new Error(`La inspección terminó en estado «${current?.state || 'desconocido'}».`);
+    error.job = current;
+    throw error;
+  }
+  const inspection = current.inspection || {};
+  const files = Array.isArray(inspection.files) ? inspection.files : [];
+  if (!files.length) throw new Error('La inspección no devolvió archivos.');
+  return {
+    inspectionId: Number(inspection.id) || Number(job.id),
+    source: inspection.source || parsed,
+    files,
+    states,
+    verified: inspection.metadata_verified !== false
+  };
+}
+
+/**
+ * Aviso temprano de duplicado: usa la misma comprobación que el asistente. No
+ * bloquea nada por sí solo; el envío vuelve a validarlo.
+ */
+export async function checkDuplicate(fetcher, context, payload) {
+  const body = {
+    work_id: payload.work_id,
+    kind: payload.kind,
+    source: payload.source,
+    files: (payload.files || []).map(file => ({
+      path: file.path,
+      size_bytes: file.size_bytes,
+      excluded: Boolean(file.excluded),
+      episodes: (file.episodes || []).map(episode => ({ season: episode.season, episode: episode.episode }))
+    }))
+  };
+  const { data } = await apiRequest(fetcher, { ...context, path: API.duplicates, method: 'POST', body });
+  return typeof data?.duplicate === 'string' ? data.duplicate : '';
+}
+
+/** Crea el borrador. `request_key` hace la operación idempotente. */
+export async function createDraft(fetcher, context, payload, { requestKey } = {}) {
+  const body = { ...payload };
+  if (requestKey) body.request_key = requestKey;
+  const { data } = await apiRequest(fetcher, { ...context, path: API.contributions, method: 'POST', body });
+  const contribution = data?.contribution;
+  if (!contribution || !Number.isSafeInteger(Number(contribution.id))) {
+    throw new Error('El sitio no confirmó el borrador creado.');
+  }
+  return { contribution, replayed: data?.replayed === true };
+}
+
+/** Guarda cambios sobre un borrador existente (control de revisión optimista). */
+export async function updateDraft(fetcher, context, id, payload, revision) {
+  const { data } = await apiRequest(fetcher, {
+    ...context, path: API.contribution(id), method: 'PUT', body: { revision, payload }
+  });
+  const contribution = data?.contribution;
+  if (!contribution) throw new Error('El sitio no confirmó el guardado del borrador.');
+  return contribution;
+}
+
+/** Envía el borrador a revisión. */
+export async function submitDraft(fetcher, context, id, revision) {
+  const { data } = await apiRequest(fetcher, { ...context, path: API.submit(id), method: 'POST', body: { revision } });
+  const contribution = data?.contribution;
+  if (!contribution) throw new Error('El sitio no confirmó el envío del aporte.');
+  return contribution;
+}
+
+/** Lee un borrador propio. */
+export async function readDraft(fetcher, context, id) {
+  const { data } = await apiRequest(fetcher, { ...context, path: API.contribution(id) });
+  if (!data?.contribution) throw new Error('El sitio no devolvió el borrador.');
+  return data.contribution;
+}
