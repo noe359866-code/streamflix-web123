@@ -916,6 +916,18 @@ export async function runAportarApi({
       include: target.include,
       episodesByPath: target.episodios
     });
+    // Una serie sin episodios reconocidos deja un borrador a medias que el sitio
+    // rechaza («asigna los episodios y confirma manualmente el mapeo») y que
+    // después bloquea el reintento como duplicado. Mejor no crearlo.
+    const sinMapeo = isSeries ? files.filter(file => !file.excluded && file.mapping_confirmed === false) : [];
+    if (sinMapeo.length) {
+      report.aportes.push({
+        work_id: target.workId,
+        resultado: `omitido: ${sinMapeo.length} archivo(s) sin episodio en el catálogo (${sinMapeo.slice(0, 2).map(f => f.path).join(', ')})`
+      });
+      report.avisos = [...(report.avisos || []), 'Serie sin mapeo confirmado: no se crea el borrador para no dejar basura que después cuente como duplicado.'];
+      continue;
+    }
     const etiquetas = technicalLabels(inspection.files, files);
     let payload;
     try {
