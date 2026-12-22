@@ -1,0 +1,120 @@
+name: Aportar un título concreto (manual)
+
+# Solo para cuando quieras pedir algo puntual: un título o un magnet.
+# Para el día a día no uses este: «Aportar torrents a UMBRA» funciona solo.
+#
+# Detalle: docs/umbra-api.md
+
+permissions:
+  contents: read
+  pull-requests: write
+
+on:
+  workflow_dispatch:
+    inputs:
+      titulo:
+        description: 'Título exacto (ej. «El protegido»)'
+        required: true
+        type: string
+      anio:
+        description: 'Año (recomendado si el título se repite)'
+        required: false
+        default: ''
+        type: string
+      magnet:
+        description: 'Magnet o BTIH (vacío = que lo busque el aportador)'
+        required: false
+        default: ''
+        type: string
+      modo:
+        description: 'borrador (crea y no envía) · simulacro (sin escribir) · publicar'
+        required: false
+        default: borrador
+        type: choice
+        options:
+          - borrador
+          - simulacro
+          - publicar
+
+concurrency:
+  group: umbra-aportar
+  cancel-in-progress: false
+
+jobs:
+  aportar:
+    name: Aportador UMBRA (manual)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Instalar dependencias de producción
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+      - name: Comprobar que existe el secreto UMBRA_COOKIE
+        env:
+          COOKIE: ${{ secrets.UMBRA_COOKIE }}
+        run: |
+          if [ -z "$COOKIE" ]; then
+            echo "::error::Falta el secreto UMBRA_COOKIE (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+          echo "::add-mask::$COOKIE"
+
+      - name: Ejecutar el aportador
+        env:
+          UMBRA_COOKIE: ${{ secrets.UMBRA_COOKIE }}
+          UMBRA_MODO: ${{ inputs.modo }}
+          UMBRA_TITULO: ${{ inputs.titulo }}
+          UMBRA_ANIO: ${{ inputs.anio }}
+          UMBRA_MAGNET: ${{ inputs.magnet }}
+          UMBRA_COLA: ''
+          UMBRA_ANIO_MIN: ${{ vars.UMBRA_ANIO_MIN || '1913' }}
+          UMBRA_ANIO_MAX: ${{ vars.UMBRA_ANIO_MAX || '2037' }}
+          UMBRA_CALIDADES: ${{ vars.UMBRA_CALIDADES || '2160p,1080p,720p' }}
+          UMBRA_IDIOMAS: ${{ vars.UMBRA_IDIOMAS || 'castellano,latino,espanol' }}
+          UMBRA_MIN_SEEDERS: ${{ vars.UMBRA_MIN_SEEDERS || '5' }}
+          UMBRA_MAX_POR_OBRA: ${{ vars.UMBRA_MAX_POR_OBRA || '3' }}
+          UMBRA_ORIGEN_TECNICO: ${{ vars.UMBRA_ORIGEN_TECNICO }}
+          UMBRA_PROCESADO: ${{ vars.UMBRA_PROCESADO }}
+          UMBRA_EVIDENCIA: ${{ vars.UMBRA_EVIDENCIA }}
+          UMBRA_BASE_URL: ${{ vars.UMBRA_BASE_URL }}
+          UMBRA_REPORTE: umbra-aportar-report.json
+        run: node scripts/umbra-aportar-api.js
+
+      - name: Publicar el informe del aporte
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: umbra-aportar-report
+          path: umbra-aportar-report.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Comentar el informe en el PR
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UMBRA_PR: ${{ vars.UMBRA_PR || '80' }}
+        run: |
+          set -euo pipefail
+          if [ ! -s umbra-aportar-report.json ]; then
+            echo "Sin informe que comentar."
+            exit 0
+          fi
+          {
+            echo "<details><summary>Informe del aportador (manual) · $(date -u +%Y-%m-%dT%H:%M:%SZ)</summary>"
+            echo
+            echo '```json'
+            head -c 60000 umbra-aportar-report.json
+            echo
+            echo '```'
+            echo
+            echo "</details>"
+          } > umbra-aportar-comentario.md
+          gh pr comment "$UMBRA_PR" --body-file umbra-aportar-comentario.md --repo "$GITHUB_REPOSITORY" || \
+            echo "::warning::No se pudo comentar el informe en el PR #$UMBRA_PR."

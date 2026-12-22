@@ -57,8 +57,13 @@ copiarla y actualiza el secreto. Para invalidarla, cierra sesión en el sitio.
 ## Los tres modos
 
 El workflow `Aportar torrents a UMBRA` (`.github/workflows/aportar-umbra.yml`)
-se lanza a mano desde **Actions → Aportar torrents a UMBRA → Run workflow**.
-El campo `modo` decide qué hace:
+no pide datos: **Actions → Aportar torrents a UMBRA → Run workflow** y ya está.
+Corre por su cuenta dos veces al día (05:00 y 17:00 UTC) en modo `auto`, que
+elige los títulos de los catálogos populares y crea **borradores** sin publicar.
+Para pedir un título puntual está el workflow aparte
+«Aportar un título concreto (manual)».
+
+Los modos disponibles (por variable del repositorio `UMBRA_MODO`):
 
 | Modo | Toca el sitio | Envía aportes | Para qué sirve |
 | --- | --- | --- | --- |

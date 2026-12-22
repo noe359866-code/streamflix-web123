@@ -24,133 +24,8 @@ on:
     branches: [main]
     paths:
       - aportes.txt
+  # Y a mano, con un solo clic: no hay nada que rellenar.
   workflow_dispatch:
-    inputs:
-      modo:
-        description: 'auto (elige solo y crea borradores) · borrador · simulacro · publicar · descubrir'
-        required: false
-        default: auto
-        type: choice
-        options:
-          - descubrir
-          - simulacro
-          - borrador
-          - publicar
-      max_por_obra:
-        description: 'Máximo de versiones (una por calidad) de la misma ficha en esta tanda'
-        required: false
-        default: '3'
-        type: string
-      pack:
-        description: 'Si la fuente es un lote de películas: informar (por defecto) o dividir'
-        required: true
-        default: informar
-        type: choice
-        options:
-          - informar
-          - dividir
-      magnets:
-        description: 'Varios magnets o BTIH (uno por línea o separados por comas). Cada uno busca su ficha por su nombre'
-        required: false
-        default: ''
-        type: string
-      magnet:
-        description: 'Magnet o BTIH concreto (vacío = buscar en los proveedores)'
-        required: false
-        default: ''
-        type: string
-      nombre:
-        description: 'Nombre del release cuando se usa magnet (opcional)'
-        required: false
-        default: ''
-        type: string
-      titulo:
-        description: 'Nombre del título (puede incluir el año: «Dune 2021»)'
-        required: false
-        default: ''
-        type: string
-      anio:
-        description: 'Año exacto (obligatorio si varias obras comparten nombre)'
-        required: false
-        default: ''
-        type: string
-      tipo:
-        description: 'Película o serie'
-        required: true
-        default: auto
-        type: choice
-        options:
-          - auto
-          - movie
-          - series
-      imdb:
-        description: 'ID de IMDb (tt0133093) o enlace'
-        required: false
-        default: ''
-        type: string
-      tmdb:
-        description: 'ID numérico de TMDb'
-        required: false
-        default: ''
-        type: string
-      temporada:
-        description: 'Temporada (solo series)'
-        required: false
-        default: '1'
-        type: string
-      episodio:
-        description: 'Episodio (solo series)'
-        required: false
-        default: '1'
-        type: string
-      anio_min:
-        description: 'Año mínimo de la ficha (por defecto 1913)'
-        required: false
-        default: '1913'
-        type: string
-      anio_max:
-        description: 'Año máximo de la ficha (por defecto 2037)'
-        required: false
-        default: '2037'
-        type: string
-      cola:
-        description: 'Archivo con la lista de aportes (por defecto aportes.txt)'
-        required: false
-        default: 'aportes.txt'
-        type: string
-      calidades:
-        description: 'Calidades aceptadas: por defecto de 720p a 4K (2160p,1080p,720p)'
-        required: false
-        default: '2160p,1080p,720p'
-        type: string
-      idiomas:
-        description: 'Audio exigido: castellano, latino, espanol (coma)'
-        required: false
-        default: 'castellano,latino,espanol'
-        type: string
-      permitir_sin_idioma:
-        description: 'Aceptar releases que no declaran idioma'
-        required: false
-        default: 'no'
-        type: choice
-        options:
-          - 'no'
-          - 'si'
-      min_seeders:
-        description: 'Seeders mínimos para elegir el torrent'
-        required: false
-        default: '5'
-        type: string
-      max_aportes:
-        description: 'Cuántos torrents aportar como máximo en esta ejecución (1-15; 1 magnet de UMBRA_MAGNETS = 1)'
-        required: false
-        default: '15'
-        type: string
-      categoria:
-        description: 'Categoría del sitio (vacío = la que traiga el formulario)'
-        required: false
-        default: ''
-        type: string
 
 concurrency:
   group: umbra-aportar
@@ -192,31 +67,23 @@ jobs:
       - name: Ejecutar el aportador
         env:
           UMBRA_COOKIE: ${{ secrets.UMBRA_COOKIE }}
-          UMBRA_MODO: ${{ inputs.modo || 'auto' }}
+          # Todo tiene un valor sensato; si algún día quieres cambiarlo, se hace
+          # con una variable del repositorio (Settings → Variables), sin tocar
+          # este archivo ni rellenar formularios.
+          UMBRA_MODO: ${{ vars.UMBRA_MODO || 'auto' }}
           UMBRA_ESTADO: .umbra-estado.json
+          UMBRA_COLA: ${{ vars.UMBRA_COLA || 'aportes.txt' }}
+          UMBRA_ANIO_MIN: ${{ vars.UMBRA_ANIO_MIN || '1913' }}
+          UMBRA_ANIO_MAX: ${{ vars.UMBRA_ANIO_MAX || '2037' }}
+          UMBRA_CALIDADES: ${{ vars.UMBRA_CALIDADES || '2160p,1080p,720p' }}
+          UMBRA_IDIOMAS: ${{ vars.UMBRA_IDIOMAS || 'castellano,latino,espanol' }}
+          UMBRA_PERMITIR_SIN_IDIOMA: ${{ vars.UMBRA_PERMITIR_SIN_IDIOMA || '0' }}
+          UMBRA_MIN_SEEDERS: ${{ vars.UMBRA_MIN_SEEDERS || '5' }}
+          UMBRA_MAX_APORTES: ${{ vars.UMBRA_MAX_APORTES || '15' }}
+          UMBRA_MAX_POR_OBRA: ${{ vars.UMBRA_MAX_POR_OBRA || '3' }}
+          UMBRA_PACK: ${{ vars.UMBRA_PACK || 'informar' }}
           UMBRA_BASE_URL: ${{ vars.UMBRA_BASE_URL }}
           UMBRA_APORTAR_PATH: ${{ vars.UMBRA_APORTAR_PATH }}
-          UMBRA_MAGNETS: ${{ inputs.magnets }}
-          UMBRA_MAGNET: ${{ inputs.magnet }}
-          UMBRA_NOMBRE: ${{ inputs.nombre }}
-          UMBRA_TITULO: ${{ inputs.titulo }}
-          UMBRA_ANIO: ${{ inputs.anio }}
-          UMBRA_TIPO: ${{ inputs.tipo }}
-          UMBRA_IMDB: ${{ inputs.imdb }}
-          UMBRA_TMDB: ${{ inputs.tmdb }}
-          UMBRA_TEMPORADA: ${{ inputs.temporada }}
-          UMBRA_EPISODIO: ${{ inputs.episodio }}
-          UMBRA_IDIOMAS: ${{ inputs.idiomas }}
-          UMBRA_PERMITIR_SIN_IDIOMA: ${{ inputs.permitir_sin_idioma == 'si' && '1' || '0' }}
-          UMBRA_MIN_SEEDERS: ${{ inputs.min_seeders }}
-          UMBRA_COLA: ${{ inputs.cola || 'aportes.txt' }}
-          UMBRA_ANIO_MIN: ${{ inputs.anio_min || '1913' }}
-          UMBRA_ANIO_MAX: ${{ inputs.anio_max || '2037' }}
-          UMBRA_CALIDADES: ${{ inputs.calidades || '2160p,1080p,720p' }}
-          UMBRA_MAX_APORTES: ${{ inputs.max_aportes || '15' }}
-          UMBRA_MAX_POR_OBRA: ${{ inputs.max_por_obra || '3' }}
-          UMBRA_PACK: ${{ inputs.pack }}
-          UMBRA_CATEGORIA: ${{ inputs.categoria }}
           UMBRA_ORIGEN_TECNICO: ${{ vars.UMBRA_ORIGEN_TECNICO }}
           UMBRA_PROCESADO: ${{ vars.UMBRA_PROCESADO }}
           UMBRA_EVIDENCIA: ${{ vars.UMBRA_EVIDENCIA }}
