@@ -20,12 +20,12 @@ import { runtimeFetch } from '../addon/compat.js';
 import { getCinemetaMetadata } from '../addon/cinemeta-meta.js';
 import { parseImdbInput, parseTmdbInput, searchWebTorrents } from '../addon/web-torrents.js';
 import {
-  DEFAULT_TORRENT_CACHES, DEFAULT_UMBRA_BASE, classifyResult, chooseAportarForm, describePlan, fetchTorrentFile,
+  DEFAULT_TORRENT_CACHES, DEFAULT_UMBRA_BASE, DEFAULT_USER_AGENT, classifyResult, chooseAportarForm, describePlan, fetchTorrentFile,
   findAportarLink, findCsrfToken, looksLikeLogin, normalizeUmbraBase, parseHtmlForms, planAporte, rankTorrents, redactSecrets,
   safeUrlForReport, sanitizeCookie, submitAporte, DEFAULT_APORTAR_PATHS, MAX_HTML_BYTES
 } from '../addon/umbra-aportar.js';
 
-const USER_AGENT = 'Magnetar-umbra-aportar/1.0 (+https://github.com/noe359866-code/streamflix-web123)';
+const USER_AGENT = String(process.env.UMBRA_USER_AGENT || DEFAULT_USER_AGENT).trim().slice(0, 250) || DEFAULT_USER_AGENT;
 const MODES = ['descubrir', 'simulacro', 'publicar'];
 const MAX_ATTEMPTS = 3;
 const secretValues = [];
@@ -66,14 +66,14 @@ function formatBytes(value) {
   return `${size.toFixed(size >= 10 || unit === 0 ? 0 : 1)} ${units[unit]}`;
 }
 
-async function fetchHtml(fetcher, url, cookie, timeoutMs = 30_000) {
+async function fetchHtml(fetcher, url, cookie, timeoutMs = 30_000, userAgent = USER_AGENT) {
   const response = await fetcher(url, {
     method: 'GET',
     headers: {
       Cookie: cookie,
       Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
       'Accept-Language': 'es-MX,es;q=0.9,en;q=0.5',
-      'User-Agent': USER_AGENT
+      'User-Agent': userAgent
     },
     redirect: 'follow',
     signal: AbortSignal.timeout(timeoutMs)
@@ -494,7 +494,8 @@ export async function runAportar({
         cookie: cookie.header,
         referer: discovery.pageUrl,
         csrf: discovery.csrf || '',
-        xsrf: cookie.pairs.find(pair => pair.name.toLowerCase() === 'xsrf-token')?.value || ''
+        xsrf: cookie.pairs.find(pair => pair.name.toLowerCase() === 'xsrf-token')?.value || '',
+        userAgent: USER_AGENT
       });
       const verdict = classifyResult(response);
       entry.estado = verdict.outcome;

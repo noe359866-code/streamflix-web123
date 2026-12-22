@@ -17,7 +17,7 @@
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { runtimeFetch } from '../addon/compat.js';
 import {
-  findCsrfToken, looksLikeLogin, parseHtmlForms, redactSecrets, safeUrlForReport, sanitizeCookie
+  DEFAULT_USER_AGENT, findCsrfToken, looksLikeLogin, parseHtmlForms, redactSecrets, safeUrlForReport, sanitizeCookie
 } from '../addon/umbra-aportar.js';
 
 const URL_TARGET = String(process.env.UMBRA_URL || 'https://umbra-lat.org/aportar').trim();
@@ -33,6 +33,7 @@ const EXTRA_PATHS = String(process.env.UMBRA_RUTAS_EXTRA ?? '/,/perfil')
   .slice(0, 4);
 const MAX_BODY = 2 * 1024 * 1024;
 const MAX_HOPS = 6;
+const USER_AGENT = String(process.env.UMBRA_USER_AGENT || DEFAULT_USER_AGENT).trim().slice(0, 250) || DEFAULT_USER_AGENT;
 const secrets = [];
 
 function log(message = '') {
@@ -47,7 +48,7 @@ async function fetchWithHops(url, cookieHeader) {
     const headers = {
       Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
       'Accept-Language': 'es-MX,es;q=0.9,en;q=0.5',
-      'User-Agent': 'Magnetar-umbra-sonda/1.0 (+https://github.com/noe359866-code/streamflix-web123)'
+      'User-Agent': USER_AGENT
     };
     // La cookie solo acompaña al origen de partida: la sonda no la reparte.
     if (cookieHeader && new URL(current).origin === new URL(url).origin) headers.Cookie = cookieHeader;
@@ -127,6 +128,7 @@ const report = {
   generado: new Date().toISOString(),
   objetivo: safeUrlForReport(URL_TARGET),
   // El repositorio es público: se informa si hay cookie, nunca su contenido.
+  user_agent: USER_AGENT,
   cookie: { enviada: false, formato: '', cookies: 0, descartadas: 0 }
 };
 

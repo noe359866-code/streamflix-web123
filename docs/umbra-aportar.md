@@ -161,6 +161,7 @@ torrent).
 | `UMBRA_REPORT_PATH` | `umbra-aportar-report.json` | Ruta del informe |
 | `UMBRA_REQUIRE_RESULTS` | `1` | `0` no falla el job en `publicar` si no hay resultados |
 | `UMBRA_PERMITIR_DESTINO_EXTERNO` | `0` | `1` permite enviar el aporte a un `action` de otro origen (no recomendado: la cookie viajaría fuera del sitio) |
+| `UMBRA_USER_AGENT` | UA de Chrome | User-Agent con el que se habla con el sitio; algunos trackers invalidan la sesión si cambia |
 
 ## Cómo se interpreta el resultado
 

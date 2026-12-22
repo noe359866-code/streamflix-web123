@@ -19,6 +19,9 @@ import { decodeXml } from './common.js';
 import { parseTorrent } from './torrent-file.js';
 
 export const DEFAULT_UMBRA_BASE = 'https://umbra-lat.org';
+// Algunos sitios invalidan la sesión si cambia el User-Agent: se usa uno de
+// navegador real y se puede sobreescribir con UMBRA_USER_AGENT.
+export const DEFAULT_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 // Rutas candidatas cuando el operador no fija `UMBRA_APORTAR_PATH`. Se prueban
 // en orden y se acepta la primera que devuelva un formulario con method=post.
 export const DEFAULT_APORTAR_PATHS = ['/aportar', '/aporte', '/subir', '/upload', '/nuevo'];
@@ -590,13 +593,16 @@ export function encodePlan(plan, file = null) {
  * Envía el plan. `fetcher` se inyecta para poder probar sin red y para reutilizar
  * el mismo transporte (undici) que el addon.
  */
-export async function submitAporte({ fetcher, plan, cookie, referer = '', file = null, csrf = '', xsrf = '', timeoutMs = 60_000 }) {
+export async function submitAporte({
+  fetcher, plan, cookie, referer = '', file = null, csrf = '', xsrf = '', timeoutMs = 60_000,
+  userAgent = DEFAULT_USER_AGENT
+}) {
   const encoded = encodePlan(plan, file);
   const headers = {
     Cookie: cookie,
     Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
     'Content-Type': encoded.contentType,
-    'User-Agent': 'Magnetar-umbra-aportar/1.0 (+https://github.com/noe359866-code/streamflix-web123)'
+    'User-Agent': userAgent
   };
   if (referer) {
     headers.Referer = referer;
