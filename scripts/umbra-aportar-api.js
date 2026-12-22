@@ -544,6 +544,7 @@ export function cantidadDeTanda(env, readFile) {
 export async function enviarBorradoresPendientes(fetcher, context, report, { tolerante = false, log = () => {}, ids = [], paginas = 5 } = {}) {
   const conocidos = Array.isArray(ids) ? ids.filter(item => Number.isSafeInteger(Number(item?.id)) && Number(item.id) > 0) : [];
   const enviados = [];
+  const origenUsado = new Map();
   report.borradores = { encontrados: 0, enviados };
 
   const enviar = async (id, revisionSugerida) => {
@@ -570,7 +571,7 @@ export async function enviarBorradoresPendientes(fetcher, context, report, { tol
       if (/origen/i.test(detalle) && await repararOrigen(id)) {
         try {
           const enviado = await submitDraft(fetcher, context, id, revision);
-          enviados.push({ id, revision, estado: enviado.state || 'submitted', reparado: true });
+          enviados.push({ id, revision, estado: enviado.state || 'submitted', reparado: true, origen: origenUsado.get(id) });
           log(`· borrador #${id}: origen completado y enviado`);
           return;
         } catch (error2) {
@@ -587,22 +588,32 @@ export async function enviarBorradoresPendientes(fetcher, context, report, { tol
   };
 
   const repararOrigen = async id => {
+    let actual = null;
     try {
       const { data } = await apiRequest(fetcher, { ...context, path: `/api/aportes/${id}` });
-      const actual = data?.contribution || data?.aporte || data;
-      if (!actual || typeof actual !== 'object') return false;
-      const nombres = (actual.files || actual.archivos || []).map(item => item?.path || item?.name || '');
-      const origen = origenDeArchivos(nombres);
-      if (!origen) return false;
-      const cuerpo = { ...actual, technical: { ...(actual.technical || actual.tecnico || {}), source: origen } };
-      const revisado = await apiRequest(fetcher, { ...context, path: `/api/aportes/${id}`, method: 'PUT', body: cuerpo });
-      if (Number(revisado?.status) >= 400) return false;
-      log(`· borrador #${id}: origen «${origen}» completado`);
-      return true;
-    } catch {
-      return false;
+      actual = data?.contribution || data?.aporte || data;
+    } catch { return false; }
+    if (!actual || typeof actual !== 'object') return false;
+    const nombres = (actual.files || actual.archivos || []).map(item => item?.path || item?.name || '');
+    const deducido = origenDeArchivos(nombres);
+    // El sitio no documenta los valores admitidos: se prueban las variantes
+    // habituales del mismo origen hasta que una pase.
+    const variantes = origen => (origen ? [origen, origen.toLowerCase(), origen.toLowerCase().replace(/-/g, '_'), origen.toLowerCase().replace(/-/g, '')] : []);
+    const candidatos = [...new Set([...variantes(deducido), 'WEB-DL', 'web-dl', 'web_dl', 'WEBRip', 'Blu-ray', 'bluray', 'HDTV', 'hdtv'])].slice(0, 6);
+    for (const origen of candidatos) {
+      try {
+        const cuerpo = { ...actual, technical: { ...(actual.technical || actual.tecnico || {}), source: origen } };
+        const revisado = await apiRequest(fetcher, { ...context, path: `/api/aportes/${id}`, method: 'PUT', body: cuerpo });
+        if (Number(revisado?.status) >= 400) continue;
+        const guardado = revisado?.data?.contribution?.technical?.source || origen;
+        origenUsado.set(id, origen);
+        log(`· borrador #${id}: origen «${guardado}» guardado`);
+        return true;
+      } catch { /* siguiente variante */ }
     }
+    return false;
   };
+
 
   for (const item of conocidos) {
     report.borradores.origen = report.borradores.origen || 'ids conocidos';

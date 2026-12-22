@@ -1447,5 +1447,36 @@ test('deduce el origen técnico del nombre y lo completa antes de reintentar el 
   const barrido = await enviarBorradoresPendientes(fetcher, { base: 'https://umbra.test', csrf: 't', userAgent: 'ua' }, report, { tolerante: true, ids: [{ id: 90, revision: 2 }] });
   assert.equal(puts.length, 1);
   assert.equal(puts[0].technical.source, 'WEB-DL');
-  assert.deepEqual(barrido.enviados, [{ id: 90, revision: 2, estado: 'submitted', reparado: true }]);
+  assert.deepEqual(barrido.enviados, [{ id: 90, revision: 2, estado: 'submitted', reparado: true, origen: 'WEB-DL' }]);
+});
+
+test('si el sitio no acepta el origen con guion, prueba las variantes', async () => {
+  const { enviarBorradoresPendientes } = await import('../scripts/umbra-aportar-api.js');
+  const probados = [];
+  let intentos = 0;
+  const fetcher = async (url, options = {}) => {
+    const parsed = new URL(String(url));
+    const r = (status, body) => ({ status, headers: { get: () => null }, text: async () => JSON.stringify(body) });
+    if (/^\/api\/aportes\/\d+$/.test(parsed.pathname) && (options.method || 'GET') === 'GET') {
+      return r(200, { contribution: { id: 91, revision: 1, files: [{ path: 'Peli.2020.WEB-DL.1080p.mkv' }], technical: {} } });
+    }
+    if (/^\/api\/aportes\/\d+$/.test(parsed.pathname) && options.method === 'PUT') {
+      const cuerpo = JSON.parse(options.body);
+      probados.push(cuerpo.technical.source);
+      // El sitio real solo admite la forma con guion bajo: así se comprueba el bucle.
+      return cuerpo.technical.source === 'web_dl' ? r(200, { contribution: { id: 91, revision: 2 } }) : r(422, { error: 'origen inválido' });
+    }
+    if (/\/submit$/.test(parsed.pathname)) {
+      intentos += 1;
+      if (intentos === 1) return r(422, { error: 'Antes de enviar el aporte, elige su origen, por ejemplo WEB-DL o Blu-ray.' });
+      return r(200, { contribution: { id: 91, revision: 2, state: 'submitted' } });
+    }
+    if (parsed.pathname === '/api/aportes') return r(200, { contributions: [] });
+    return r(404, {});
+  };
+  const report = {};
+  const barrido = await enviarBorradoresPendientes(fetcher, { base: 'https://umbra.test', csrf: 't', userAgent: 'ua' }, report, { tolerante: true, ids: [{ id: 91, revision: 1 }] });
+  assert.deepEqual(probados, ['WEB-DL', 'web-dl', 'web_dl']);
+  assert.equal(barrido.enviados[0].origen, 'web_dl');
+  assert.equal(barrido.enviados[0].estado, 'submitted');
 });
