@@ -37,7 +37,9 @@ import { LANGUAGE_BADGES, languagesOf } from '../addon/languages.js';
 import { sameWorkTitle, searchWebTorrents, splitNameYear } from '../addon/web-torrents.js';
 import { rankTorrents } from '../addon/umbra-aportar.js';
 
-const MODES = ['descubrir', 'simulacro', 'borrador', 'publicar', 'auto'];
+// `auto` elige títulos y deja borradores; `auto-publicar` hace lo mismo pero
+// además los envía a revisión (antes hay que quererlo de verdad).
+const MODES = ['descubrir', 'simulacro', 'borrador', 'publicar', 'auto', 'auto-publicar'];
 const AUTO_SOURCES = [['movie', 'cm_top'], ['series', 'cm_top'], ['movie', 'cm_featured'], ['series', 'cm_featured']];
 const AUTO_STATE = '.umbra-estado.json';
 // Lo que hoy no se puede aportar (sin release en español, sin ficha…) se vuelve
@@ -966,9 +968,10 @@ export async function runAportesEnLote({
   fetcher, env = process.env, writeFile = writeFileSync, log, findTorrentFn, uuid, sleep, now = Date.now, readFile
 } = {}) {
   const deps = { fetcher, findTorrentFn, uuid, sleep, cookies: new Map() };
-  const auto = String(env.UMBRA_AUTO || '') === '1' || String(env.UMBRA_MODO || '').toLowerCase() === 'auto';
-  // En automático nunca se publica: se crean borradores y los envía la persona.
-  const modoHijo = auto ? 'borrador' : String(env.UMBRA_MODO || 'descubrir').toLowerCase();
+  const modoEnv = String(env.UMBRA_MODO || '').toLowerCase();
+  const auto = String(env.UMBRA_AUTO || '') === '1' || modoEnv === 'auto' || modoEnv === 'auto-publicar';
+  // Por defecto el automático deja borradores; `auto-publicar` los envía.
+  const modoHijo = auto ? (modoEnv === 'auto-publicar' ? 'publicar' : 'borrador') : (modoEnv || 'descubrir');
   const cap = Math.max(1, intEnv(env, 'UMBRA_MAX_APORTES', 150));
   // Presupuesto de tiempo: una tanda larga no debe morir por el límite del job.
   const inicio = now();
@@ -1194,7 +1197,7 @@ export async function runAportesEnLote({
 if (import.meta.url === `file://${process.argv[1]}`) {
   const cola = String(process.env.UMBRA_COLA ?? 'aportes.txt').trim();
   const hayCola = Boolean(cola) && existsSync(cola) && readFileSync(cola, 'utf8').trim().length > 0;
-  const modoAuto = String(process.env.UMBRA_MODO || '').trim().toLowerCase() === 'auto';
+  const modoAuto = ['auto', 'auto-publicar'].includes(String(process.env.UMBRA_MODO || '').trim().toLowerCase());
   // Un magnet va siempre por la tanda, que deduce la calidad de su nombre.
   const hayMagnet = Boolean(String(process.env.UMBRA_MAGNETS || process.env.UMBRA_MAGNET || '').trim());
   const enLote = modoAuto || hayMagnet || hayCola;

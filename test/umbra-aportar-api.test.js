@@ -1241,3 +1241,25 @@ test('un reto de Cloudflare se informa como tal y no como cookie caducada', asyn
   assert.doesNotMatch(result.error, /no tiene sesión activa/i);
   assert.equal(result.report.motivo, 'cf');
 });
+
+test('auto-publicar envía lo que crea; auto solo deja borradores', async () => {
+  const { runAportesEnLote } = await import('../scripts/umbra-aportar-api.js');
+  const { fetcher } = makeFetcher();
+  const submits = [];
+  const conSubmit = async (url, options = {}) => {
+    const parsed = new URL(String(url));
+    if (/\/submit$/.test(parsed.pathname)) submits.push(parsed.pathname);
+    return fetcher(url, options);
+  };
+  const comun = {
+    writeFile: () => {}, log: silent, findTorrentFn: async () => TORRENT, uuid: () => 'k', readFile: () => ''
+  };
+  const magnets = `magnet:?xt=urn:btih:${'a'.repeat(40)}`;
+  const solo = await runAportesEnLote({ ...comun, fetcher: conSubmit, env: { ...baseEnv, UMBRA_MODO: 'auto', UMBRA_MAGNETS: magnets, UMBRA_REPORTE: 'x.json', UMBRA_ESPERA_MS: '0' } });
+  assert.equal(solo.report.resultados[0].borrador.id > 0, true);
+  assert.equal(solo.report.resultados[0].enviado, null);
+  assert.equal(submits.length, 0);
+  const publica = await runAportesEnLote({ ...comun, fetcher: conSubmit, env: { ...baseEnv, UMBRA_MODO: 'auto-publicar', UMBRA_MAGNETS: magnets, UMBRA_REPORTE: 'x.json', UMBRA_ESPERA_MS: '0' } });
+  assert.equal(publica.report.resultados[0].enviado !== null, true);
+  assert.equal(submits.length, 1);
+});
