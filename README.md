@@ -62,7 +62,13 @@ flujo con la sesión del operador, que existe **solo** como secreto
 `UMBRA_COOKIE`. El addon desplegado no participa: no hay cookies en el servidor
 ni una ruta HTTP nueva, y sin el secreto el job se detiene antes de tocar la red.
 
-- `descubrir` (por defecto): comprueba sesión, token CSRF y que el título
+Desde GitHub no hay nada que rellenar: el workflow se ejecuta **solo** (cron dos
+veces al día) y, al pulsar *Run workflow*, tampoco pregunta nada.
+
+- `auto` (por defecto): toma los títulos populares de Cinemeta, se queda con los
+  que ya tienen ficha en UMBRA, busca fuente de 720p a 4K en castellano/latino y
+  **crea borradores**. Nunca publica.
+- `descubrir`: comprueba sesión, token CSRF y que el título
   encuentre ficha en el catálogo. No escribe nada.
 - `simulacro`: busca el torrent (idiomas y calidades), inspecciona el magnet,
   comprueba duplicados y muestra el cuerpo exacto del aporte. No crea borrador.

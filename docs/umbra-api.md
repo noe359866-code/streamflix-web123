@@ -207,6 +207,30 @@ busca una fuente **de 720p a 4K** en castellano/latino y **crea borradores**.
 Si un día quieres pararlo: `Actions → «Aportar torrents a UMBRA» → ⋯ → Disable
 workflow`.
 
+## Un clic, sin formulario
+
+`Actions → «Aportar torrents a UMBRA» → Run workflow` **no pide ningún dato**:
+el workflow no declara inputs, así que el botón ejecuta directamente el modo
+automático. Cualquier ajuste fino se hace con **variables del repositorio**
+(`Settings → Secrets and variables → Actions → Variables`), no con formularios:
+
+| Variable | Por defecto |
+| --- | --- |
+| `UMBRA_MODO` | `auto` |
+| `UMBRA_CALIDADES` | `2160p,1080p,720p` |
+| `UMBRA_ANIO_MIN` / `UMBRA_ANIO_MAX` | `1913` / `2037` |
+| `UMBRA_IDIOMAS` | `castellano,latino,espanol` |
+| `UMBRA_MAX_APORTES` / `UMBRA_MAX_POR_OBRA` | `15` / `3` |
+| `UMBRA_COLA` | `aportes.txt` |
+
+Para un título puntual existe el workflow aparte **«Aportar un título concreto
+(manual)»**, que sí pregunta título, año, magnet y modo. Si no lo abres, no
+molesta.
+
+`test/workflows.test.js` comprueba que todos los workflows son válidos para
+GitHub: un `default` de un input `choice` fuera de sus `options` invalida el
+archivo entero y el aportador no se ejecutaba.
+
 ## Solo hay que pulsar RUN (o ni eso)
 
 La lista de aportes vive en **`aportes.txt`**, en la raíz del repositorio:
