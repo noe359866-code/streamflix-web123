@@ -180,3 +180,38 @@ export async function discoverApiRoutes(fetcher, { base, bundles = DEFAULT_BUNDL
     .sort((a, b) => Number(b.envio) - Number(a.envio) || a.ruta.localeCompare(b.ruta));
   return { origen: origin, bundles: files, escaneados: scanned, rutas };
 }
+
+/**
+ * Fragmentos de código alrededor de unos literales concretos. Sirve para
+ * revisar cómo se construye una petición (cuerpo, cabeceras) sin guardar el
+ * bundle entero: son archivos públicos y se recorta a `window` caracteres.
+ */
+export function extractSnippets(text, needles, { window = 700, limit = 10 } = {}) {
+  const body = String(text || '');
+  const spans = [];
+  for (const needle of needles) {
+    if (!needle) continue;
+    let from = 0;
+    for (;;) {
+      const index = body.indexOf(needle, from);
+      if (index < 0) break;
+      from = index + needle.length;
+      if (spans.length >= limit * 4) break;
+      spans.push({ needle, start: Math.max(0, index - window), end: Math.min(body.length, index + needle.length + window) });
+    }
+  }
+  // Se fusionan los solapamientos para no repetir el mismo trozo.
+  spans.sort((a, b) => a.start - b.start);
+  const merged = [];
+  for (const span of spans) {
+    const last = merged[merged.length - 1];
+    if (last && span.start <= last.end) {
+      last.end = Math.max(last.end, span.end);
+      if (!last.agujas.includes(span.needle)) last.agujas.push(span.needle);
+    } else merged.push({ agujas: [span.needle], start: span.start, end: span.end });
+  }
+  return merged.slice(0, limit).map(item => ({
+    agujas: item.agujas,
+    contexto: body.slice(item.start, item.end).replace(/\s+/g, ' ').trim()
+  }));
+}

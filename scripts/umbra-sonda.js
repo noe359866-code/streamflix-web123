@@ -20,7 +20,7 @@ import { runtimeFetch } from '../addon/compat.js';
 import {
   DEFAULT_USER_AGENT, findCsrfToken, looksLikeLogin, parseHtmlForms, redactSecrets, safeUrlForReport, sanitizeCookie
 } from '../addon/umbra-aportar.js';
-import { DEFAULT_BUNDLES, discoverApiRoutes } from '../addon/umbra-rutas.js';
+import { DEFAULT_BUNDLES, discoverApiRoutes, extractSnippets } from '../addon/umbra-rutas.js';
 
 const URL_TARGET = String(process.env.UMBRA_URL || 'https://umbra-lat.org/aportar').trim();
 const JSON_PATH = String(process.env.UMBRA_JSON_PATH || 'umbra-sonda.json');
@@ -41,6 +41,14 @@ const BUNDLES = String(process.env.UMBRA_BUNDLES || '')
   .map(value => value.trim())
   .filter(Boolean);
 const SCAN_BUNDLES = String(process.env.UMBRA_SALTAR_BUNDLES || '').trim() !== '1';
+// Fragmentos de código alrededor de las llamadas de escritura: así se conoce el
+// cuerpo exacto de las peticiones. Son bundles públicos; se recortan.
+const CAPTURE_CONTEXT = String(process.env.UMBRA_CONTEXTO || '1').trim() === '1';
+const NEEDLES = String(process.env.UMBRA_AGUJAS || "'/api/aportes','/submit','/api/aportes/fuente/verificar','/api/aportes/duplicados/comprobar'")
+  .split(',')
+  .map(value => value.trim().replace(/^'|'$/g, ''))
+  .filter(Boolean)
+  .slice(0, 8);
 const MAX_BODY = 2 * 1024 * 1024;
 const MAX_HOPS = 6;
 const USER_AGENT = String(process.env.UMBRA_USER_AGENT || DEFAULT_USER_AGENT).trim().slice(0, 250) || DEFAULT_USER_AGENT;
@@ -246,6 +254,26 @@ try {
         { base: new URL(URL_TARGET).origin, bundles: BUNDLES.length ? BUNDLES : DEFAULT_BUNDLES, extraBundles: extra }
       );
       report.rutas_api = scanned;
+      if (CAPTURE_CONTEXT) {
+        const contextos = [];
+        for (const route of ['/static/community.js', '/static/source-entry-v15.js']) {
+          let text = '';
+          try {
+            const response = await runtimeFetch(`${new URL(URL_TARGET).origin}${route}`, {
+              method: 'GET',
+              headers: { Accept: '*/*', 'User-Agent': USER_AGENT },
+              redirect: 'follow',
+              signal: AbortSignal.timeout(30_000)
+            });
+            if (response.status === 200) text = (await response.text()).slice(0, 4 * 1024 * 1024);
+          } catch { /* bundle no disponible */ }
+          if (!text) continue;
+          for (const snippet of extractSnippets(text, NEEDLES, { window: 600, limit: 6 })) {
+            contextos.push({ bundle: route, ...snippet });
+          }
+        }
+        report.rutas_api.contextos = contextos;
+      }
       const envio = scanned.rutas.filter(route => route.envio);
       log(`Rutas /api: ${scanned.rutas.length} en ${scanned.escaneados} bundles`);
       if (envio.length) log(`Candidatas a envío: ${envio.map(route => route.ruta).join(', ')}`);

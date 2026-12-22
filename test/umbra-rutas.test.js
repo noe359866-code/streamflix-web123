@@ -90,3 +90,16 @@ test('scanApiRoutes reconstruye las rutas con sufijo concatenado o plantilla', (
   assert.deepEqual(enviar.metodos, ['POST']);
   assert.equal(enviar.interpolada, true);
 });
+
+test('extractSnippets devuelve contexto fusionado y acotado', async () => {
+  const { extractSnippets } = await import('../addon/umbra-rutas.js');
+  const text = `aaa await post('/api/aportes',{payload,create_key:createKey},'POST'); bbb`.repeat(3);
+  const snippets = extractSnippets(text, ['/api/aportes'], { window: 20, limit: 2 });
+  assert.ok(snippets.length >= 1 && snippets.length <= 2);
+  assert.ok(snippets[0].contexto.includes('/api/aportes'));
+  assert.ok(snippets[0].contexto.length <= 200);
+  assert.deepEqual(extractSnippets('', ['x']), []);
+  // Las apariciones solapadas no se repiten.
+  const close = extractSnippets('x/api/aportesy/api/aportesz', ['/api/aportes'], { window: 30, limit: 5 });
+  assert.equal(close.length, 1);
+});

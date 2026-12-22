@@ -62,6 +62,7 @@ jobs:
           UMBRA_COOKIE: ${{ secrets.UMBRA_COOKIE }}
           UMBRA_JSON_PATH: umbra-sonda.json
           UMBRA_GUARDAR_HTML: '0'
+          UMBRA_CONTEXTO: '1'
         run: node scripts/umbra-sonda.js
 
       - name: Publicar la estructura encontrada (artefacto)
@@ -92,7 +93,7 @@ jobs:
             echo "### Sonda UMBRA ($(date -u +%FT%TZ))"
             echo
             echo '```json'
-            head -c 24000 umbra-sonda.json
+            head -c 60000 umbra-sonda.json
             echo
             echo '```'
             echo
