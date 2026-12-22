@@ -188,6 +188,25 @@ Detalles que importan:
   coincidencia razonable; si no la hay, ese archivo se informa y no se aporta.
 - Los extras, samples y tráilers nunca ganan la elección del vídeo principal.
 
+## Funciona solo (modo `auto`)
+
+No hay nada que configurar ni lista que mantener: dos veces al día
+(**05:00 y 17:00 UTC**) el aportador se despierta, mira los catálogos populares
+(películas y series de Cinemeta), se queda con las fichas que existen en UMBRA,
+busca una fuente **de 720p a 4K** en castellano/latino y **crea borradores**.
+
+- Nunca publica: los borradores se envían a mano desde `/aportes`.
+- No repite: guarda en `.umbra-estado.json` (caché de Actions) lo ya aportado, y
+  además el sitio rechaza duplicados.
+- No inventa fichas: si el título no está en el catálogo de UMBRA, se salta.
+- Respeta los límites de siempre: años 1913–2037, 15 aportes por tanda y una
+  versión por título y calidad.
+- `aportes.txt` sigue valiendo: se ejecuta **antes** que lo automático, para que
+  tus títulos tengan prioridad.
+
+Si un día quieres pararlo: `Actions → «Aportar torrents a UMBRA» → ⋯ → Disable
+workflow`.
+
 ## Solo hay que pulsar RUN (o ni eso)
 
 La lista de aportes vive en **`aportes.txt`**, en la raíz del repositorio:

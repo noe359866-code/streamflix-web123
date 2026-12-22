@@ -31,10 +31,13 @@ import {
   DEFAULT_UMBRA_BASE, DEFAULT_USER_AGENT, detectSession, findCsrfToken, looksLikeLogin, normalizeUmbraBase,
   redactSecrets, safeUrlForReport, sanitizeCookie
 } from '../addon/umbra-aportar.js';
+import { getCinemetaCatalog } from '../addon/catalog.js';
 import { searchWebTorrents } from '../addon/web-torrents.js';
 import { rankTorrents } from '../addon/umbra-aportar.js';
 
-const MODES = ['descubrir', 'simulacro', 'borrador', 'publicar'];
+const MODES = ['descubrir', 'simulacro', 'borrador', 'publicar', 'auto'];
+const AUTO_SOURCES = [['movie', 'cm_top'], ['series', 'cm_top'], ['movie', 'cm_featured'], ['series', 'cm_featured']];
+const AUTO_STATE = '.umbra-estado.json';
 // Rango admitido por defecto: de 720p a 4K. Fuera quedan 480p/DVD y las
 // fuentes cuya calidad no se puede deducir del nombre.
 const DEFAULT_QUALITIES = ['2160p', '1080p', '720p'];
@@ -115,6 +118,51 @@ function hiddenCsrf(html) {
     if (value && value.length <= 512) return value;
   }
   return '';
+}
+
+/**
+ * Candidatos para aportar sin que nadie escriba una lista: los catálogos
+ * populares de Cinemeta (películas y series), filtrados por el rango de años.
+ * Lo que ya se aportó en ejecuciones anteriores se descarta con `exclude`.
+ */
+export async function autoCandidates(fetcher, env, { exclude = new Set(), limit = 15 } = {}) {
+  const vistos = new Set(exclude);
+  const out = [];
+  for (const [type, id] of AUTO_SOURCES) {
+    if (out.length >= limit) break;
+    let items = [];
+    try {
+      items = await getCinemetaCatalog(type, id, 0, fetcher);
+    } catch {
+      continue;
+    }
+    for (const item of Array.isArray(items) ? items : []) {
+      if (out.length >= limit) break;
+      const titulo = cleanSpace(item?.name);
+      // `getCinemetaCatalog` devuelve el año como `releaseInfo`.
+      const anio = Number(String(item?.releaseInfo || item?.year || '').match(/(?:19|20)\d{2}/)?.[0]) || null;
+      if (!titulo || !yearInRange(anio, env)) continue;
+      const clave = `${titulo.toLowerCase()}|${anio || ''}`;
+      if (vistos.has(clave)) continue;
+      vistos.add(clave);
+      out.push({ titulo, anio, clave, tipo: type });
+    }
+  }
+  return out;
+}
+
+/** Estado de lo ya aportado (para no repetirlo en la siguiente ejecución). */
+export function readAutoState(text) {
+  try {
+    const data = JSON.parse(String(text || '{}'));
+    return new Set(Array.isArray(data?.hechas) ? data.hechas.filter(item => typeof item === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export function writeAutoState(hechas) {
+  return JSON.stringify({ actualizado: new Date().toISOString(), hechas: [...hechas].slice(-4000) }, null, 1);
 }
 
 /** Rango de años aceptado (`UMBRA_ANIO_MIN`/`UMBRA_ANIO_MAX`). */
@@ -642,6 +690,9 @@ export async function runAportesEnLote({
   fetcher, env = process.env, writeFile, log, findTorrentFn, uuid, sleep, now, readFile, exists
 } = {}) {
   const deps = { fetcher, writeFile, log, findTorrentFn, uuid, sleep, now };
+  const auto = String(env.UMBRA_AUTO || '') === '1' || String(env.UMBRA_MODO || '').toLowerCase() === 'auto';
+  // En automático nunca se publica: se crean borradores y los envía la persona.
+  const modoHijo = auto ? 'borrador' : String(env.UMBRA_MODO || 'descubrir').toLowerCase();
   const cap = Math.max(1, intEnv(env, 'UMBRA_MAX_APORTES', 15));
   const espera = Math.max(0, intEnv(env, 'UMBRA_ESPERA_MS', 1500));
   const report = {
@@ -694,8 +745,27 @@ export async function runAportesEnLote({
     const pista = releaseTitle(etiqueta.nombre);
     jobs.push({ origen: 'magnet', titulo: pista.titulo || '', anio: pista.anio, magnet, calidad: null });
   }
+  // Modo automático: si la cola no llena la tanda, la completa con los
+  // catálogos populares, sin repetir lo ya aportado en ejecuciones anteriores.
+  const estadoPath = String(env.UMBRA_ESTADO || AUTO_STATE).trim();
+  const hechas = readAutoState((readFile || (path => existsSync(path) ? readFileSync(path, 'utf8') : ''))(estadoPath));
+  if (auto && jobs.length < cap) {
+    const usadas = new Set(jobs.map(job => `${String(job.titulo).toLowerCase()}|${job.anio || ''}`));
+    let candidatas = [];
+    try {
+      candidatas = await autoCandidates(fetcher, env, { exclude: new Set([...hechas, ...usadas]), limit: cap - jobs.length });
+    } catch (error) {
+      report.avisos = [...(report.avisos || []), `No se pudieron leer los catálogos populares: ${scrub(error?.message || 'error')}`];
+    }
+    for (const candidata of candidatas) {
+      jobs.push({ origen: 'auto', titulo: candidata.titulo, anio: candidata.anio, magnet: null, calidad: null, clave: candidata.clave });
+    }
+    report.auto = { fuente: 'cinemeta', candidatas: candidatas.length, ya_hechas: hechas.size, estado: estadoPath };
+  }
   if (!jobs.length) {
-    const aviso = 'No hay nada que aportar: edita aportes.txt (una línea por título) o indica un magnet en «magnets».';
+    const aviso = auto
+      ? 'No hay nada nuevo que aportar: los catálogos populares no traen títulos pendientes.'
+      : 'No hay nada que aportar: edita aportes.txt (una línea por título) o indica un magnet en «magnets».';
     report.vacio = true;
     log?.(`\n${aviso}`);
     return finish(0);
@@ -728,6 +798,8 @@ export async function runAportesEnLote({
           ...env,
           UMBRA_MAGNET: job.magnet || '',
           UMBRA_MAGNETS: '',
+          UMBRA_MODO: modoHijo,
+          UMBRA_AUTO: '',
           UMBRA_MAX_APORTES: '1',
           UMBRA_REPORTE: '',
           UMBRA_TITULO: titulo,
@@ -767,6 +839,17 @@ export async function runAportesEnLote({
     if (espera && report.resultados.length < Math.min(cap, unicos.length)) await (deps.sleep || (ms => new Promise(resolve => setTimeout(resolve, ms))))(espera);
   }
   report.obras = [...porObra].map(([id, set]) => ({ work_id: id, calidades: [...set].sort() }));
+  if (auto) {
+    const nuevas = new Set(hechas);
+    for (const item of report.resultados) {
+      if (item.exitCode !== 0 || !item.borrador) continue;
+      nuevas.add(`${String(item.titulo_pedido || '').toLowerCase()}|${item.anio_pedido || ''}`);
+    }
+    try {
+      writeFile?.(estadoPath, writeAutoState(nuevas));
+      report.auto = { ...(report.auto || {}), pendientes: nuevas.size };
+    } catch { /* el estado es una ayuda, no un requisito */ }
+  }
   const errores = report.resultados.filter(item => item.exitCode !== 0);
   return finish(errores.length ? 1 : 0, errores.length ? `${errores.length} de ${report.resultados.length} aportes fallaron` : undefined);
 }
@@ -774,7 +857,8 @@ export async function runAportesEnLote({
 if (import.meta.url === `file://${process.argv[1]}`) {
   const cola = String(process.env.UMBRA_COLA || 'aportes.txt').trim();
   const hayCola = Boolean(cola) && existsSync(cola) && readFileSync(cola, 'utf8').trim().length > 0;
-  const enLote = Boolean(String(process.env.UMBRA_MAGNETS || '').trim()) || hayCola;
+  const modoAuto = String(process.env.UMBRA_MODO || '').trim().toLowerCase() === 'auto';
+  const enLote = modoAuto || Boolean(String(process.env.UMBRA_MAGNETS || '').trim()) || hayCola;
   const result = enLote
     ? await runAportesEnLote({ log: message => console.log(message) })
     : await runAportarApi({ log: message => console.log(message) });

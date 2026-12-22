@@ -492,3 +492,58 @@ test('una cola vacía termina en verde y lo dice', async () => {
   assert.equal(result.exitCode, 0);
   assert.equal(result.report.vacio, true);
 });
+
+test('modo auto elige títulos solo y no repite lo ya aportado', async () => {
+  const { runAportesEnLote, readAutoState } = await import('../scripts/umbra-aportar-api.js');
+  const creates = [];
+  const catalogo = { metas: [
+    { id: 'tt1', name: 'El protegido', year: '2000', type: 'movie' },
+    { id: 'tt2', name: 'Otra peli', year: '1999', type: 'movie' },
+    { id: 'tt3', name: 'Antigua', year: '1905', type: 'movie' }
+  ] };
+  const fetcher = async (url, options = {}) => {
+    const parsed = new URL(String(url));
+    const respond = (status, body) => ({ ok: status < 400, status, headers: { get: () => null }, text: async () => JSON.stringify(body) });
+    if (parsed.pathname === '/aportar') return { ok: true, status: 200, headers: { get: () => 'text/html' }, text: async () => PAGE };
+    if (parsed.pathname.includes('/catalog/')) {
+      // El catálogo exige `ok` y lee `json()`, no `text()`.
+      return { ...respond(200, catalogo), json: async () => catalogo };
+    }
+    if (parsed.pathname === '/api/aportes/obras/buscar') {
+      const query = (parsed.searchParams.get('q') || '').toLowerCase();
+      const results = query.startsWith('otra')
+        ? [{ id: 900, title: 'Otra peli', year: 1999, kind: 'movie' }]
+        : [{ id: 834, title: 'El protegido', year: 2000, kind: 'movie' }];
+      return respond(200, { results });
+    }
+    if (parsed.pathname === '/api/aportes/fuente/verificar') return respond(200, { job: { id: 9, state: 'complete', inspection: { id: 31, files: [{ path: 'p.mkv', size_bytes: 9 }] } } });
+    if (parsed.pathname === '/api/aportes/duplicados/comprobar') return respond(200, {});
+    if (parsed.pathname === '/api/aportes' && (options.method || 'GET') === 'POST') {
+      creates.push(JSON.parse(options.body));
+      return respond(200, { contribution: { id: creates.length, revision: 1 } });
+    }
+    if (/\/submit$/.test(parsed.pathname)) return respond(200, { contribution: { id: 1, revision: 2, state: 'submitted' } });
+    return respond(404, { error: 'not_found' });
+  };
+  const escrito = {};
+  const result = await runAportesEnLote({
+    fetcher,
+    env: { ...baseEnv, UMBRA_MODO: 'auto', UMBRA_REPORTE: 'auto.json', UMBRA_ESPERA_MS: '0', UMBRA_ESTADO: 'estado.json' },
+    writeFile: (path, content) => { escrito[path] = content; },
+    log: silent,
+    findTorrentFn: async () => TORRENT,
+    uuid: () => 'clave-auto',
+    readFile: path => (path === 'estado.json' ? JSON.stringify({ hechas: ['otra peli|1999'] }) : '')
+  });
+  assert.equal(result.exitCode, 0, result.error);
+  // «Otra peli» ya estaba hecha y «Antigua» cae fuera de 1913-2037.
+  assert.deepEqual(creates.map(body => body.work_id), [834]);
+  assert.equal(result.report.auto.fuente, 'cinemeta');
+  const estado = readAutoState(escrito['estado.json']);
+  assert.equal(estado.has('otra peli|1999'), true);
+  assert.equal(estado.has('el protegido|2000'), true);
+  // Y en automático nunca se envía a revisión.
+  assert.equal(Object.keys(escrito).includes('auto.json'), true);
+  assert.match(escrito['auto.json'], /"borrador"/);
+  assert.equal(/"enviado":\s*\{/.test(escrito['auto.json']), false);
+});
