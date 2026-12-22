@@ -18,6 +18,9 @@
  * envoltorio fino sobre `fetch`: no hay estado global ni efectos ocultos.
  */
 import { hashOf } from './common.js';
+import { absoluteEpisodeOf, episodeOf, episodesOf } from './umbra-release.js';
+
+export { absoluteEpisodeOf, episodeOf, episodesOf };
 
 export const API = {
   works: '/api/aportes/obras/buscar',
@@ -29,7 +32,9 @@ export const API = {
   duplicates: '/api/aportes/duplicados/comprobar',
   contributions: '/api/aportes',
   contribution: id => `/api/aportes/${id}`,
-  submit: id => `/api/aportes/${id}/submit`
+  submit: id => `/api/aportes/${id}/submit`,
+  suggestEpisodes: '/api/mapeo/sugerir',
+  refreshEpisodes: id => `/api/aportes/obras/${id}/episodios/actualizar`
 };
 
 /** Formatos de audio/subtítulos que declara el asistente. */
@@ -69,7 +74,7 @@ export const isVideoPath = path => VIDEO.test(String(path || ''));
  * asistente excluye los no-vídeos y, en películas con varios vídeos, deja uno
  * solo seleccionado: replicarlo evita enviar un aporte que el servidor rechaza.
  */
-export function buildFiles(files, { ordering = 'aired', series = false, maxFiles = 1000, include = null, episodesByPath = null } = {}) {
+export function buildFiles(files, { ordering = 'aired', series = false, maxFiles = 1000, include = null, episodesByPath = null, evidenceByPath = null } = {}) {
   const inspected = Array.isArray(files) ? files : [];
   // La inspección ya trae excluidas las muestras y los extras.
   const videos = inspected.filter(file => isVideoPath(file?.path) && !file.excluded);
@@ -99,7 +104,9 @@ export function buildFiles(files, { ordering = 'aired', series = false, maxFiles
       // En películas el archivo principal queda revisado; en series solo se
       // confirma cuando el archivo tiene episodio.
       mapping_confirmed: excluded ? false : !series || Boolean(episodesByPath?.get?.(path)?.length),
-      include_extra_confirmed: false
+      include_extra_confirmed: false,
+      // Cómo se dedujo el episodio, si lo explicó el sitio (`mapping_evidence`).
+      ...(excluded ? {} : evidenceByPath?.get?.(path))
     };
   });
 }
@@ -203,53 +210,6 @@ export function releaseTitle(name) {
   return { titulo: text, anio };
 }
 
-const EPISODE_PATTERNS = [
-  /\bs(\d{1,2})[\s._-]*e(\d{1,4})\b/i,
-  /\b(\d{1,2})x(\d{2,4})\b/,
-  // «T01XE01», «T02xE05», «T1XE2»: temporada y episodio sin la ese inicial.
-  /\bt(\d{1,2})[\s._-]*x[\s._-]*e?(\d{1,4})\b/i,
-  /\b(?:temporada|season|temp|t)[\s._-]*(\d{1,2})[^\d]{1,6}(?:episodio|episode|cap|ep)[\s._-]*(\d{1,4})/i
-];
-
-/** Temporada y episodio deducidos del nombre del archivo, si los declara. */
-export function episodeOf(path) {
-  const name = String(path || '');
-  for (const pattern of EPISODE_PATTERNS) {
-    const match = name.match(pattern);
-    if (!match) continue;
-    const season = Number(match[1]);
-    const episode = Number(match[2]);
-    if (Number.isSafeInteger(season) && Number.isSafeInteger(episode) && season >= 0 && episode > 0) return { season, episode };
-  }
-  return null;
-}
-
-const ABSOLUTE_PATTERNS = [
-  /[\s._-]-[\s._-]*(\d{1,4})(?:v\d)?(?:[\s._\[]|$)/,
-  /\bep?(?:isodio|isode)?[\s._-]?(\d{1,4})\b/i,
-  /\[(\d{1,4})\]/
-];
-const RESOLUTIONS = new Set([360, 480, 540, 576, 720, 1080, 1440, 2160, 4320]);
-
-/**
- * Episodio por numeración absoluta (`Anime - 05`, `[Subs] Serie 012`, `EP5`).
- * Es lo habitual en anime, donde no hay temporada en el nombre. Se descartan
- * años y resoluciones para no confundir `(2001)` o `1080p` con un capítulo.
- */
-export function absoluteEpisodeOf(path) {
-  const name = String(path || '').split('/').at(-1) || '';
-  for (const pattern of ABSOLUTE_PATTERNS) {
-    const match = name.match(pattern);
-    if (!match) continue;
-    const value = Number(match[1]);
-    if (!Number.isSafeInteger(value) || value < 1 || value > 999) continue;
-    if (value >= 1900 && value <= 2100) continue;
-    if (RESOLUTIONS.has(value)) continue;
-    return value;
-  }
-  return null;
-}
-
 const PART = /(?:^|[^a-z])(?:cd|disc|disco|disk|parte|part|pt)[\s._-]?([1-9])\b/i;
 const SAMPLE = /\b(?:sample|trailer|extras?|featurette|interview|behind[-\s.]?the[-\s.]?scenes)\b/i;
 
@@ -278,7 +238,7 @@ const baseName = path => String(path || '').split('/').at(-1) || '';
  * nada: solo clasifica. Los cinco casos que aparecen en la práctica:
  *
  * - `unico`: un vídeo → una versión.
- * - `serie`: varios vídeos con temporada/episodio (pack de temporada).
+ * - `serie`: ficha de serie (aunque traiga un solo episodio) o pack de temporada.
  * - `partes`: el mismo vídeo partido en CD1/CD2 (no es un pack de películas).
  * - `lote-peliculas`: cada vídeo en su carpeta → varias películas distintas.
  * - `multiples-versiones`: varios vídeos del mismo título (calidades/cortes).
@@ -291,26 +251,27 @@ export function planPack(files, { series = false, maxGroups = 40 } = {}) {
     plan.avisos.push('La fuente no contiene vídeos reproducibles.');
     return plan;
   }
-  if (videos.length === 1) {
+  // Un episodio suelto también necesita su mapeo: sin él, UMBRA rechaza el envío.
+  if (videos.length === 1 && !series) {
     plan.modo = 'unico';
     plan.grupos = [{ titulo: baseName(videos[0].path), archivos: [videos[0].path], episodios: [] }];
     return plan;
   }
-  const episodes = videos.map(video => ({
-    path: video.path,
-    episode: episodeOf(video.path),
-    absolute: episodeOf(video.path) ? null : absoluteEpisodeOf(video.path)
-  }));
-  const withEpisode = episodes.filter(item => item.episode || item.absolute);
+  const episodes = videos.map(video => {
+    const episodios = episodesOf(video.path);
+    return { path: video.path, episodios, absolute: episodios.length ? null : absoluteEpisodeOf(video.path) };
+  });
+  const withEpisode = episodes.filter(item => item.episodios.length || item.absolute);
   if (series || withEpisode.length > 1) {
     plan.modo = 'serie';
-    plan.grupos = episodes.slice(0, maxGroups).map(item => ({
+    // Sin tope: una serie larga en un solo torrent es un aporte con todos sus episodios.
+    plan.grupos = episodes.map(item => ({
       titulo: baseName(item.path),
       archivos: [item.path],
-      episodios: item.episode ? [item.episode] : [],
+      episodios: item.episodios,
       absoluto: item.absolute ?? null
     }));
-    const missing = episodes.filter(item => !item.episode && !item.absolute).length;
+    const missing = episodes.filter(item => !item.episodios.length && !item.absolute).length;
     if (missing) plan.avisos.push(`${missing} archivo(s) sin episodio identificable en el nombre: se quedan fuera del aporte.`);
     if (!series && withEpisode.length) plan.avisos.push('La fuente parece una serie aunque la ficha no lo sea: revisa el tipo antes de aportar.');
     return plan;
@@ -520,6 +481,141 @@ export async function loadWork(fetcher, context, workId) {
 }
 
 /**
+ * Vuelve a consultar temporadas y episodios de una ficha en su fuente (el botón
+ * «Actualizar» del asistente). Una obra recién propuesta puede no tener ninguno.
+ */
+export async function refreshEpisodes(fetcher, context, workId) {
+  const { data } = await apiRequest(fetcher, { ...context, path: API.refreshEpisodes(workId), method: 'POST', body: {} });
+  return Array.isArray(data?.episodes) ? data.episodes : [];
+}
+
+/** Episodio que propone UMBRA para cada vídeo, leído por su propio servidor. */
+export async function suggestEpisodes(fetcher, context, workId, files) {
+  const { data } = await apiRequest(fetcher, {
+    ...context,
+    path: API.suggestEpisodes,
+    method: 'POST',
+    body: {
+      work_id: Number(workId),
+      files: files.map(file => ({ path: file.path, size_bytes: Number(file.size_bytes) || 0, duration_seconds: file.duration_seconds ?? null }))
+    }
+  });
+  return new Map((Array.isArray(data?.files) ? data.files : []).map(item => [String(item?.path), item]));
+}
+
+const etiquetaEpisodio = ({ season, episode }) => `S${season}E${episode}`;
+// Sin sesión o sin cupo no hay plan B: seguir solo repetiría el fallo.
+const esFatal = error => Boolean(error?.session) || error?.status === 429;
+
+/**
+ * Asigna a cada vídeo de una serie sus episodios del catálogo de la ficha.
+ *
+ * Primero pregunta al sitio (`/api/mapeo/sugerir`) y aplica sus reglas: solo
+ * valen las propuestas `candidate`, sin avisos y con episodios del catálogo. Lo
+ * que el sitio no resuelve se lee del nombre (`nombre` es el del torrent, útil
+ * si solo hay un vídeo). Si el sitio duda, no se le lleva la contraria.
+ *
+ * Dos archivos para el mismo episodio son un conflicto: gana el de más
+ * resolución y, si empatan, ninguno (podrían ser dos mitades).
+ *
+ * Devuelve `episodios` (`Map` ruta → episodios), `evidencias`, `fuera`
+ * (`[{ archivo, motivo }]`) y cuántos salieron de cada método.
+ */
+export async function mapSeriesFiles(fetcher, context, { workId, files, nombre = '', actualizar = false }) {
+  const videos = files.filter(file => isVideoPath(file?.path) && !file.excluded);
+  let catalogo = (await loadWork(fetcher, context, workId)).episodes;
+  const leidos = new Map(videos.map(video => {
+    const propios = episodesOf(video.path);
+    return [video.path, propios.length || videos.length > 1 ? propios : episodesOf(nombre)];
+  }));
+  const clave = ({ season, episode }) => `${Number(season)}:${Number(episode)}`;
+  const enCatalogo = lista => {
+    const claves = new Set(catalogo.map(clave));
+    return lista.every(item => claves.has(clave(item)));
+  };
+  const avisos = [];
+  if (actualizar && (!catalogo.length || [...leidos.values()].some(lista => !enCatalogo(lista)))) {
+    try {
+      const nuevos = await refreshEpisodes(fetcher, context, workId);
+      if (nuevos.length) catalogo = nuevos;
+    } catch (error) { if (esFatal(error)) throw error; }
+  }
+  let propuestas = new Map();
+  try {
+    propuestas = await suggestEpisodes(fetcher, context, workId, videos);
+  } catch (error) {
+    if (esFatal(error)) throw error;
+    avisos.push('UMBRA no pudo proponer los episodios: se leen solo del nombre de los archivos.');
+  }
+
+  const porClave = new Map(catalogo.map(item => [clave(item), item]));
+  const porAbsoluto = new Map(catalogo.filter(item => item.absolute_number != null).map(item => [Number(item.absolute_number), item]));
+  const canonicos = lista => {
+    const hallados = lista.map(item => porClave.get(clave(item)));
+    return lista.length && hallados.every(Boolean) ? hallados : null;
+  };
+  const fuera = [];
+  const elegidos = new Map();
+  for (const { path } of videos) {
+    const archivo = baseName(path);
+    const propuesta = propuestas.get(path);
+    if (propuesta?.excluded && propuesta.duplicate_of) { fuera.push({ archivo, motivo: 'copia duplicada de otro archivo' }); continue; }
+    if (propuesta?.warnings?.length) { fuera.push({ archivo, motivo: `UMBRA pide revisarlo: ${String(propuesta.warnings[0]).slice(0, 160)}` }); continue; }
+    const delSitio = propuesta?.confidence === 'candidate' && !propuesta.excluded ? canonicos(propuesta.episodes || []) : null;
+    if (delSitio) { elegidos.set(path, { episodios: delSitio, por: 'sitio', propuesta }); continue; }
+    const lista = leidos.get(path);
+    const absoluto = absoluteEpisodeOf(path);
+    let episodios = canonicos(lista);
+    // `Anime - 12`: numeración absoluta; sin ella en la ficha, la temporada 1.
+    if (!episodios && absoluto) {
+      const hallado = porAbsoluto.get(absoluto) || (lista.length ? null : porClave.get(`1:${absoluto}`));
+      // Con temporada en el nombre, solo si es el mismo número y cae en ella:
+      // «Season 2/Anime - 29» sí; «S05E02» nunca es el segundo de la serie.
+      const encaja = !lista.length || (lista.length === 1 && lista[0].episode === absoluto && lista[0].season === Number(hallado?.season));
+      if (hallado && encaja) episodios = [hallado];
+    }
+    if (episodios) elegidos.set(path, { episodios, por: 'nombre' });
+    else fuera.push({ archivo, motivo: lista.length ? `${lista.map(etiquetaEpisodio).join(', ')} no está en el catálogo` : 'el nombre no dice el episodio' });
+  }
+
+  const reclamados = new Map();
+  for (const [path, { episodios }] of elegidos) {
+    for (const item of episodios) reclamados.set(clave(item), [...(reclamados.get(clave(item)) || []), path]);
+  }
+  const rango = path => QUALITY_VALUES.indexOf(qualityFromName(path));
+  const perdedores = new Map();
+  for (const [key, paths] of reclamados) {
+    if (paths.length < 2) continue;
+    const mejor = Math.min(...paths.map(rango));
+    const ganadores = paths.filter(path => rango(path) === mejor);
+    for (const path of paths) if (ganadores.length > 1 || path !== ganadores[0]) perdedores.set(path, key);
+  }
+  for (const [path, key] of perdedores) {
+    elegidos.delete(path);
+    fuera.push({ archivo: baseName(path), motivo: `hay más de un archivo para el episodio ${key.replace(':', 'x')}` });
+  }
+
+  const resultado = { episodios: new Map(), evidencias: new Map(), fuera, avisos, por_sitio: 0, por_nombre: 0 };
+  for (const [path, { episodios, por, propuesta }] of elegidos) {
+    resultado[`por_${por}`] += 1;
+    resultado.episodios.set(path, episodios.map(item => ({
+      season: Number(item.season), episode: Number(item.episode), episode_id: Number(item.id), absolute_number: item.absolute_number ?? null
+    })));
+    // Lo mismo que anota el asistente cuando el sitio casa el episodio por título.
+    const origen = (propuesta?.source_episode_numbers || [])
+      .map(item => `S${String(item.season).padStart(2, '0')}E${String(item.episode).padStart(2, '0')}`).join(', ');
+    const base = {
+      exact_unique_title: 'Correspondencia por título exacto y único del catálogo; numeración del archivo: ',
+      verified_external_alias_title: 'Correspondencia externa verificada por título, fecha e identidad del proveedor; numeración del archivo: '
+    }[propuesta?.mapping_basis];
+    if (origen || base) {
+      resultado.evidencias.set(path, { ...(origen ? { source_episode_hint: origen } : {}), ...(base ? { mapping_evidence: base + origen } : {}) });
+    }
+  }
+  return resultado;
+}
+
+/**
  * Pide la inspección del magnet y espera a que el trabajo termine. El servidor
  * no descarga el vídeo: solo busca pares que compartan la lista de archivos.
  */
@@ -611,6 +707,32 @@ export async function updateDraft(fetcher, context, id, payload, revision) {
   const contribution = data?.contribution;
   if (!contribution) throw new Error('El sitio no confirmó el guardado del borrador.');
   return contribution;
+}
+
+const CAMPOS_PAYLOAD = [
+  'work_id', 'kind', 'technical_editing', 'reference_version_id', 'reference_snapshot', 'edit_of_contribution_id',
+  'torrent_inspection_id', 'source_inspection_id', 'source', 'files', 'technical', 'notes', 'target_version_id'
+];
+
+/**
+ * `payload` de un borrador ya guardado, listo para volver a enviarlo: solo los
+ * campos que manda el asistente (el sitio devuelve además los suyos).
+ */
+export function draftPayload(contribution) {
+  const guardado = contribution?.payload;
+  if (!guardado || typeof guardado !== 'object') return null;
+  return structuredClone(Object.fromEntries(CAMPOS_PAYLOAD.filter(campo => guardado[campo] != null).map(campo => [campo, guardado[campo]])));
+}
+
+/** Declara a mano un dato técnico en un `payload`, como al corregirlo en el asistente. */
+export function setTechnical(payload, campo, valor) {
+  const { automatic = {}, manual = [] } = payload.technical_editing || {};
+  const { [campo]: _anterior, ...resto } = automatic;
+  return {
+    ...payload,
+    technical: { ...payload.technical, [campo]: valor },
+    technical_editing: { automatic: resto, manual: [...new Set([...manual, campo])].sort() }
+  };
 }
 
 /** Envía el borrador a revisión. */

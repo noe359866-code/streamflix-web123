@@ -333,3 +333,76 @@ test('T01XE01 también dice temporada y episodio', async () => {
   assert.deepEqual(episodeOf('Example 1x02.mkv'), { season: 1, episode: 2 });
   assert.deepEqual(episodeOf('Fool.Night.S01E01.2026.mkv'), { season: 1, episode: 1 });
 });
+
+// ── Mapeo de episodios ──────────────────────────────────────────────────────
+
+const EPISODIOS = [
+  { id: 101, season: 1, episode: 1, absolute_number: 1 }, { id: 102, season: 1, episode: 2, absolute_number: 2 },
+  { id: 201, season: 2, episode: 1, absolute_number: 3 }
+];
+
+/** Mapea `rutas` con un catálogo y unas propuestas del sitio dados. */
+async function mapear(rutas, { sugeridos = [], catalogo = EPISODIOS, nuevos = null, estado = 200, ...opciones } = {}) {
+  const { mapSeriesFiles } = await import('../addon/umbra-api.js');
+  const llamadas = [];
+  const fetcher = async (url, { body } = {}) => {
+    const { pathname } = new URL(String(url));
+    llamadas.push({ pathname, body: body && JSON.parse(body) });
+    const r = (status, data) => ({ status, headers: { get: () => null }, text: async () => JSON.stringify(data) });
+    if (pathname === '/api/aportes/opciones') return r(200, { work: { id: 7, title: 'Serie', kind: 'series' }, episodes: catalogo });
+    if (pathname === '/api/mapeo/sugerir') return r(estado, estado === 200 ? { files: sugeridos } : { error: 'fallo' });
+    if (pathname.endsWith('/episodios/actualizar')) return r(200, { episodes: nuevos || catalogo });
+    return r(404, {});
+  };
+  const files = rutas.map(path => ({ path, size_bytes: 10 }));
+  const mapa = await mapSeriesFiles(fetcher, { base: 'https://umbra.test', csrf: 't', userAgent: 'ua' }, { workId: 7, files, ...opciones });
+  return { mapa, llamadas, ids: Object.fromEntries([...mapa.episodios].map(([ruta, lista]) => [ruta, lista.map(item => item.episode_id)])) };
+}
+
+test('el mapeo usa la propuesta firme del sitio y completa con el nombre', async () => {
+  const { mapa, llamadas, ids } = await mapear(['raro.mkv', 'S01E02.mkv'], {
+    sugeridos: [{ path: 'raro.mkv', confidence: 'candidate', warnings: [], episodes: [{ season: 1, episode: 1 }] }]
+  });
+  assert.deepEqual(ids, { 'raro.mkv': [101], 'S01E02.mkv': [102] });
+  assert.deepEqual([mapa.por_sitio, mapa.por_nombre], [1, 1]);
+  assert.deepEqual(llamadas.find(item => item.pathname === '/api/mapeo/sugerir').body, {
+    work_id: 7, files: ['raro.mkv', 'S01E02.mkv'].map(path => ({ path, size_bytes: 10, duration_seconds: null }))
+  });
+});
+
+test('si el sitio avisa de una duda, el episodio no se confirma', async () => {
+  const { mapa, ids } = await mapear(['S01E01.mkv'], {
+    sugeridos: [{ path: 'S01E01.mkv', confidence: 'candidate', warnings: ['La numeración no coincide'], episodes: [{ season: 1, episode: 1 }] }]
+  });
+  assert.deepEqual(ids, {});
+  assert.match(mapa.fuera[0].motivo, /La numeración no coincide/);
+});
+
+test('sin propuestas del sitio basta el nombre; sin sesión se detiene', async () => {
+  const { mapa, ids } = await mapear(['video.mkv'], { estado: 500, nombre: 'Serie.S02E01.1080p' });
+  assert.deepEqual(ids, { 'video.mkv': [201] }, 'con un solo vídeo vale el nombre del torrent');
+  assert.equal(mapa.avisos.length, 1);
+  await assert.rejects(mapear(['S01E01.mkv'], { estado: 401 }));
+});
+
+test('la numeración absoluta no pisa la temporada que dice el nombre', async () => {
+  assert.deepEqual((await mapear(['Anime - 03.mkv'])).ids, { 'Anime - 03.mkv': [201] });
+  // S05E02 no existe en la ficha: no es el segundo episodio de la serie.
+  assert.deepEqual((await mapear(['Serie S05E02.mkv'])).ids, {});
+  assert.deepEqual((await mapear(['Season 5/Episode 02.mkv'])).ids, {});
+});
+
+test('dos archivos del mismo episodio: gana la mejor calidad, y si empatan ninguno', async () => {
+  assert.deepEqual((await mapear(['S01E01.720p.mkv', 'S01E01.1080p.mkv'])).ids, { 'S01E01.1080p.mkv': [101] });
+  const empate = await mapear(['S01E01.a.mkv', 'S01E01.b.mkv', 'S01E02.mkv']);
+  assert.deepEqual(empate.ids, { 'S01E02.mkv': [102] });
+  assert.equal(empate.mapa.fuera.length, 2);
+});
+
+test('refresca el catálogo solo si se pide y falta el episodio', async () => {
+  const nuevos = [...EPISODIOS, { id: 301, season: 3, episode: 1 }];
+  assert.deepEqual((await mapear(['S03E01.mkv'], { nuevos, actualizar: true })).ids, { 'S03E01.mkv': [301] });
+  const refresca = ({ llamadas }) => llamadas.some(item => item.pathname.endsWith('/episodios/actualizar'));
+  assert.equal(refresca(await mapear(['S03E01.mkv'], { nuevos })), false, 'un simulacro no toca la ficha');
+  assert.equal(refresca(await mapear(['S01E01.mkv'], { actualizar: true })), false);
+});

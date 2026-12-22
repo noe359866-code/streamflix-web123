@@ -1,23 +1,5 @@
 #!/usr/bin/env node
 /**
- * Origen técnico deducido de los nombres de archivo. El sitio se niega a enviar
- * un aporte sin origen («elige su origen, por ejemplo WEB-DL o Blu-ray»).
- */
-export function origenDeArchivos(nombres = []) {
-  const texto = nombres.map(nombre => String(nombre || '')).join(' ');
-  const patrones = [
-    [/\bweb[-. _]?dl\b/i, 'WEB-DL'],
-    [/\bweb[-. _]?rip\b/i, 'WEBRip'],
-    [/\bblu[-. _]?ray\b|\bbdrip\b|\bbrrip\b/i, 'Blu-ray'],
-    [/\bhdtv\b/i, 'HDTV'],
-    [/\bdvd[-. _]?rip\b|\bdvd\b/i, 'DVD'],
-    [/\bhdrip\b/i, 'HDRip']
-  ];
-  for (const [patron, etiqueta] of patrones) if (patron.test(texto)) return etiqueta;
-  return '';
-}
-
-/**
  * Aportador para UMBRA a través de su API JSON (la del asistente de `/aportar`).
  *
  * El sitio no publica con un formulario HTML: `/aportar` es un asistente en
@@ -43,9 +25,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import { runtimeFetch } from '../addon/compat.js';
 import {
   API, QUALITY_VALUES, apiRequest, buildContributionPayload, buildFiles, buildTechnical, checkDuplicate, createDraft, describePayload,
-  inspectSource, loadWork, normalizeSource, planPack, qualityFromName, releaseTitle, searchWorks, selectWork, submitDraft,
-  technicalLabels
+  draftPayload, inspectSource, loadWork, mapSeriesFiles, normalizeSource, planPack, qualityFromName, releaseTitle, searchWorks, selectWork,
+  setTechnical, submitDraft, technicalLabels, updateDraft
 } from '../addon/umbra-api.js';
+import { deducirOrigen, deducirProcesado, normalizarOrigen } from '../addon/umbra-release.js';
 import {
   DEFAULT_UMBRA_BASE, DEFAULT_USER_AGENT, detectSession, findCsrfToken, looksLikeLogin, normalizeUmbraBase,
   redactSecrets, safeUrlForReport, sanitizeCookie
@@ -500,12 +483,17 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents) {
     ...(permitirSinIdioma ? [{ requireLanguage: false, minSeeders: 0, allowUnknownSeeders: true, relajado: 'idioma sin confirmar' }] : [])
   ];
   let rejected = [];
+  let reserva = null;
   for (const { relajado = null, ...filtro } of pasadas) {
-    const ranked = rankTorrents(torrents, { languages, qualities, ...filtro, max: 3 });
+    // Un release sin idioma confirmado no le gana a otro que sí lo declara.
+    if (reserva && !filtro.requireLanguage) break;
+    const ranked = rankTorrents(torrents, { languages, qualities, ...filtro, max: 20 });
     if (ranked.chosen.length) {
       const { work } = payload;
-      return {
-        torrent: ranked.chosen[0],
+      // UMBRA no deja enviar un aporte sin origen: se prefiere el que lo dice.
+      const conOrigen = ranked.chosen.find(item => deducirOrigen([], item.name));
+      const eleccion = {
+        torrent: conOrigen || ranked.chosen[0],
         candidates: ranked.chosen.length,
         ...(work ? { obra: { titulo: work.name, anio: work.year, tipo: work.type, imdb: work.imdbId, tmdb: work.tmdbId } } : {}),
         filters: {
@@ -517,9 +505,12 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents) {
           idioma_confirmado: filtro.requireLanguage && languages.length > 0
         }
       };
+      if (conOrigen) return eleccion;
+      reserva ||= eleccion;
     }
     rejected = ranked.rejected;
   }
+  if (reserva) return reserva;
   const razones = [...new Set(rejected.map(item => item.reason))].slice(0, 4).join(' · ');
   throw sinAporte('sin_fuente', `Ningún torrent encaja (${torrents.length} encontrados): ${razones}.`);
 }
@@ -571,15 +562,15 @@ export function cantidadDeTanda(env, readFile) {
 export async function enviarBorradoresPendientes(fetcher, context, report, { tolerante = false, log = () => {}, ids = [], paginas = 5 } = {}) {
   const conocidos = Array.isArray(ids) ? ids.filter(item => Number.isSafeInteger(Number(item?.id)) && Number(item.id) > 0) : [];
   const enviados = [];
-  const origenUsado = new Map();
   report.borradores = { encontrados: 0, enviados };
 
   const enviar = async (id, revisionSugerida) => {
     // La revisión buena es la que diga el sitio: si cambió, la guardada no sirve.
     let revision = Number(revisionSugerida) || 1;
+    let actual = null;
     try {
       const { data } = await apiRequest(fetcher, { ...context, path: `/api/aportes/${id}` });
-      const actual = data?.contribution || data?.aporte || data;
+      actual = data?.contribution || data?.aporte || data;
       const estado = String(actual?.state || actual?.estado || '').toLowerCase();
       if (estado && !/draft|borrador|pending|revision/.test(estado)) {
         log(`· borrador #${id}: ya no hace falta enviarlo (${estado})`);
@@ -587,35 +578,83 @@ export async function enviarBorradoresPendientes(fetcher, context, report, { tol
       }
       revision = Number(actual?.revision) || revision;
     } catch { /* sin lectura por id se usa la revisión guardada */ }
-    try {
-      const enviado = await submitDraft(fetcher, context, id, revision);
-      enviados.push({ id, revision, estado: enviado.state || 'submitted' });
-      log(`· borrador #${id}: enviado (revisión ${revision})`);
-    } catch (error) {
-      const detalle = scrub(error?.message || 'error');
-      // El sitio pide el origen técnico antes de enviar: se rellena y se reintenta
-      // una vez. Si no se puede, queda el error tal cual.
-      if (/origen/i.test(detalle) && await repararOrigen(id)) {
+    // El sitio dice qué falta de una en una: primero el origen, luego el mapeo.
+    const arreglos = {};
+    for (;;) {
+      let detalle;
+      let fallo;
+      try {
+        const enviado = await submitDraft(fetcher, context, id, revision);
+        enviados.push({ id, revision, estado: enviado.state || 'submitted', ...(Object.keys(arreglos).length ? { reparado: true, ...arreglos } : {}) });
+        log(`· borrador #${id}: enviado (revisión ${revision})`);
+        return;
+      } catch (error) {
+        fallo = error;
+        detalle = scrub(error?.message || 'error');
+      }
+      const falta = /elige su origen/i.test(detalle) ? 'origen' : /asigna los episodios|mapeo/i.test(detalle) ? 'episodios' : '';
+      let ayuda = '';
+      if (falta && !arreglos[falta]) {
         try {
-          const enviado = await submitDraft(fetcher, context, id, revision);
-          enviados.push({ id, revision, estado: enviado.state || 'submitted', reparado: true, origen: origenUsado.get(id) });
-          log(`· borrador #${id}: origen completado y enviado`);
-          return;
-        } catch (error2) {
-          const segundo = scrub(error2?.message || 'error');
-          enviados.push({ id, revision, error: segundo });
-          log(`· borrador #${id}: error tras completar el origen — ${segundo}`);
-          return;
+          const arreglo = await completar(falta, actual);
+          if (arreglo.payload) {
+            actual = { ...await updateDraft(fetcher, context, id, arreglo.payload, revision), payload: arreglo.payload };
+            revision = Number(actual.revision) || revision + 1;
+            arreglos[falta] = arreglo.valor;
+            log(`· borrador #${id}: ${falta} completado (${arreglo.valor})`);
+            continue;
+          }
+          ayuda = arreglo.ayuda;
+        } catch (error) {
+          if (error?.session || error?.status === 429) fallo = error;
+          ayuda = `no se pudo completar: ${scrub(error?.message || 'error')}`;
         }
       }
       if (/ya existe|pendiente de revisi/i.test(detalle) && await borrarDuplicado(id, detalle)) {
         enviados.push({ id, revision, borrado: true, error: 'borrado: el sitio ya tiene ese aporte' });
         return;
       }
-      enviados.push({ id, revision, error: detalle });
-      log(`· borrador #${id}: error — ${detalle}`);
-      if (error?.status === 401 || error?.status === 403) throw error;
+      enviados.push({ id, revision, error: detalle, ...(ayuda ? { ayuda } : {}) });
+      log(`· borrador #${id}: error — ${detalle}${ayuda ? ` (${ayuda})` : ''}`);
+      if (fallo?.status === 401 || fallo?.status === 403) throw fallo;
+      return;
     }
+  };
+
+  /**
+   * Lo que le falta a un borrador para poder enviarlo, deducido de sus archivos.
+   * Devuelve el `payload` corregido o, si no se puede saber, qué hacer a mano:
+   * no se prueba un origen al azar ni se confirma un mapeo dudoso.
+   */
+  const completar = async (falta, borrador) => {
+    const payload = draftPayload(borrador);
+    const incluidos = (payload?.files || []).filter(file => !file.excluded);
+    if (!incluidos.length) return { ayuda: 'el sitio no devolvió los archivos del borrador: complétalo en /aportes' };
+    if (falta === 'origen') {
+      const rutas = incluidos.map(file => file.path);
+      const valor = deducirOrigen(rutas);
+      if (!valor) return { ayuda: 'los nombres de los archivos no dicen el origen: elígelo a mano en /aportes' };
+      const procesado = deducirProcesado(rutas);
+      const conOrigen = setTechnical(payload, 'source', valor);
+      const sinProcesado = [undefined, null, '', 'unknown'].includes(payload.technical?.processing);
+      return { valor, payload: procesado && sinProcesado ? setTechnical(conOrigen, 'processing', procesado) : conOrigen };
+    }
+    const mapa = await mapSeriesFiles(fetcher, context, { workId: payload.work_id ?? borrador.work_id, files: payload.files, actualizar: true });
+    // Lo que alguien ya asignó a mano no se cambia: solo se confirma si coincide.
+    const claves = lista => (lista || []).map(item => `${Number(item.season)}:${Number(item.episode)}`).join(',');
+    const ajeno = incluidos.find(file => file.episodes?.length && !file.mapping_confirmed && claves(file.episodes) !== claves(mapa.episodios.get(file.path)));
+    if (ajeno) return { ayuda: `«${ajeno.path}» tiene un episodio puesto a mano que no coincide con el deducido: revísalo en /aportes` };
+    const listo = file => file.episodes?.length && file.mapping_confirmed;
+    const nuevos = incluidos.filter(file => !listo(file) && mapa.episodios.has(file.path));
+    if (!nuevos.length) return { ayuda: `no se pudo asignar el episodio (${mapa.fuera[0]?.motivo || 'el nombre no lo dice'}): asígnalo en /aportes` };
+    const files = payload.files.map(file => {
+      if (file.excluded || listo(file)) return file;
+      const episodes = mapa.episodios.get(file.path);
+      return episodes
+        ? { ...file, ...mapa.evidencias.get(file.path), episodes, mapping_confirmed: true }
+        : { ...file, excluded: true, exclusion_reason: 'Episodio sin correspondencia en el catálogo.', mapping_confirmed: false };
+    });
+    return { valor: nuevos.length, payload: { ...payload, files } };
   };
 
   // Borrar un duplicado que el sitio señala: el mensaje trae el id del aporte
@@ -634,34 +673,6 @@ export async function enviarBorradoresPendientes(fetcher, context, report, { tol
       return false;
     }
   };
-
-  const repararOrigen = async id => {
-    let actual = null;
-    try {
-      const { data } = await apiRequest(fetcher, { ...context, path: `/api/aportes/${id}` });
-      actual = data?.contribution || data?.aporte || data;
-    } catch { return false; }
-    if (!actual || typeof actual !== 'object') return false;
-    const nombres = (actual.files || actual.archivos || []).map(item => item?.path || item?.name || '');
-    const deducido = origenDeArchivos(nombres);
-    // El sitio no documenta los valores admitidos: se prueban las variantes
-    // habituales del mismo origen hasta que una pase.
-    const variantes = origen => (origen ? [origen, origen.toLowerCase(), origen.toLowerCase().replace(/-/g, '_'), origen.toLowerCase().replace(/-/g, '')] : []);
-    const candidatos = [...new Set([...variantes(deducido), 'WEB-DL', 'web-dl', 'web_dl', 'WEBRip', 'Blu-ray', 'bluray', 'HDTV', 'hdtv'])].slice(0, 6);
-    for (const origen of candidatos) {
-      try {
-        const cuerpo = { ...actual, technical: { ...(actual.technical || actual.tecnico || {}), source: origen } };
-        const revisado = await apiRequest(fetcher, { ...context, path: `/api/aportes/${id}`, method: 'PUT', body: cuerpo });
-        if (Number(revisado?.status) >= 400) continue;
-        const guardado = revisado?.data?.contribution?.technical?.source || origen;
-        origenUsado.set(id, origen);
-        log(`· borrador #${id}: origen «${guardado}» guardado`);
-        return true;
-      } catch { /* siguiente variante */ }
-    }
-    return false;
-  };
-
 
   for (const item of conocidos) {
     report.borradores.origen = report.borradores.origen || 'ids conocidos';
@@ -1033,41 +1044,23 @@ export async function runAportarApi({
   } else if (plan.modo === 'multiples-versiones') {
     targets.push({ workId, include: new Set(plan.grupos[0].archivos), titulo: report.ficha?.titulo, episodios: null });
   } else if (plan.modo === 'serie') {
-    let catalogue = [];
-    try { catalogue = (await loadWork(umbra, context, workId)).episodes; } catch (error) {
-      if (mode !== 'simulacro' && mode !== 'descubrir') return finish(1, `No se pudo leer el catálogo de episodios: ${error?.message || 'error'}`, motivoDe(error));
+    let mapa;
+    try {
+      mapa = await mapSeriesFiles(umbra, context, { workId, files: inspection.files, nombre: torrent.name, actualizar: escribe && isSeries });
+    } catch (error) {
+      return finish(1, `No se pudo leer el catálogo de episodios: ${error?.message || 'error'}`, motivoDe(error));
     }
-    const byKey = new Map(catalogue.map(episode => [`${Number(episode.season)}:${Number(episode.episode)}`, episode]));
-    // Anime y series con numeración absoluta: `Anime - 12` no dice temporada.
-    const byAbsolute = new Map(
-      catalogue.filter(episode => episode.absolute_number != null).map(episode => [Number(episode.absolute_number), episode])
-    );
-    const absoluteInSeasonOne = new Map(
-      catalogue.filter(episode => Number(episode.season) === 1).map(episode => [Number(episode.episode), episode])
-    );
-    const episodesByPath = new Map();
-    const unknown = [];
-    for (const group of plan.grupos) {
-      const episode = group.episodios[0];
-      const absolute = episode ? null : group.absoluto;
-      if (!episode && absolute == null) continue;
-      const canonical = episode
-        ? byKey.get(`${episode.season}:${episode.episode}`)
-        : byAbsolute.get(Number(absolute)) || absoluteInSeasonOne.get(Number(absolute)) || null;
-      if (!canonical) { unknown.push(episode ? `S${episode.season}E${episode.episode}` : `#${absolute}`); continue; }
-      episodesByPath.set(group.archivos[0], [{
-        season: Number(canonical.season),
-        episode: Number(canonical.episode),
-        episode_id: Number(canonical.id),
-        absolute_number: canonical.absolute_number ?? null
-      }]);
-    }
-    report.pack.episodios = { en_catalogo: episodesByPath.size, fuera: unknown.length, muestra_fuera: unknown.slice(0, 8) };
+    const { episodios: episodesByPath, fuera } = mapa;
+    if (mapa.avisos.length) report.avisos = [...(report.avisos || []), ...mapa.avisos];
+    report.pack.episodios = {
+      en_catalogo: episodesByPath.size, por_sitio: mapa.por_sitio, por_nombre: mapa.por_nombre,
+      fuera: fuera.length, muestra_fuera: fuera.slice(0, 8).map(item => `${item.archivo}: ${item.motivo}`)
+    };
     if (!episodesByPath.size) {
-      const message = `Ningún archivo coincide con episodios del catálogo (${unknown.slice(0, 5).join(', ') || 'sin temporada/episodio en el nombre'}).`;
+      const message = `Ningún archivo coincide con episodios del catálogo (${report.pack.episodios.muestra_fuera.slice(0, 3).join(' · ')}).`;
       if (mode !== 'simulacro') return finish(1, message, 'fuente_no_valida');
     }
-    targets.push({ workId, include: new Set(episodesByPath.keys()), titulo: report.ficha?.titulo, episodios: episodesByPath });
+    targets.push({ workId, include: new Set(episodesByPath.keys()), titulo: report.ficha?.titulo, episodios: episodesByPath, evidencias: mapa.evidencias });
   } else {
     targets.push({ workId, include: null, titulo: report.ficha?.titulo, episodios: null });
   }
@@ -1087,7 +1080,8 @@ export async function runAportarApi({
       series: isSeries,
       ordering,
       include: target.include,
-      episodesByPath: target.episodios
+      episodesByPath: target.episodios,
+      evidenceByPath: target.evidencias
     });
     // Una serie sin episodios reconocidos deja un borrador a medias que el sitio
     // rechaza («asigna los episodios y confirma manualmente el mapeo») y que
@@ -1102,6 +1096,17 @@ export async function runAportarApi({
       continue;
     }
     const etiquetas = technicalLabels(inspection.files, files);
+    // El sitio solo lee el nombre del archivo y no conoce todas las marcas (BRRip,
+    // microHD…). Lo que calla se busca también en las carpetas y en el torrent.
+    const incluidos = files.filter(file => !file.excluded).map(file => file.path);
+    const origenManual = normalizarOrigen(env.UMBRA_ORIGEN_TECNICO);
+    const origen = origenManual || etiquetas.source || deducirOrigen(incluidos, torrent.name);
+    // Con la ficha deducida por el año no se envía: el origen se elige al revisarla.
+    if (!origen && mode === 'publicar' && report.ficha?.coincidencia !== 'anio') {
+      report.aportes.push({ work_id: target.workId, titulo: target.titulo || null, resultado: 'omitido: sin origen (ni los archivos ni el torrent dicen si es WEB-DL, Blu-ray, HDTV…)' });
+      continue;
+    }
+    if (!origen) report.avisos = [...(report.avisos || []), 'Ningún nombre dice el origen (WEB-DL, Blu-ray…): elígelo en el borrador antes de enviarlo.'];
     let payload;
     try {
       payload = buildContributionPayload({
@@ -1113,8 +1118,8 @@ export async function runAportarApi({
         technical: buildTechnical({
           labels: etiquetas,
           resolution: etiquetas.resolution || (torrent?.quality !== 'other' ? torrent?.quality : ''),
-          source: cleanSpace(env.UMBRA_ORIGEN_TECNICO) || etiquetas.source,
-          processing: cleanSpace(env.UMBRA_PROCESADO) || etiquetas.processing,
+          source: origen,
+          processing: cleanSpace(env.UMBRA_PROCESADO) || etiquetas.processing || deducirProcesado(incluidos, torrent.name),
           evidence: cleanSpace(env.UMBRA_EVIDENCIA) || '',
           audio: audioTracksFrom(torrent?.languages)
         }),
@@ -1126,6 +1131,7 @@ export async function runAportarApi({
       continue;
     }
     const entry = { work_id: target.workId, titulo: target.titulo || null, ...describePayload(payload) };
+    entry.origen_segun = !origen ? null : origenManual ? 'UMBRA_ORIGEN_TECNICO' : etiquetas.source ? 'sitio' : 'nombre';
     // Una versión por obra y calidad: dos magnets del mismo 1080p no se aportan.
     const calidad = String(payload.technical?.resolution || 'other');
     const previas = parseWorkQualities(env.UMBRA_OBRAS_PREVIAS);
@@ -1187,6 +1193,10 @@ export async function runAportarApi({
   const skipped = report.aportes.filter(entry => entry.resultado?.startsWith('omitido: duplicado'));
   if (skipped.length && skipped.length === report.aportes.length) {
     return finish(1, `El sitio ya tiene esa versión: ${report.aportes.map(entry => entry.duplicado).filter(Boolean).join(' · ') || 'duplicado'}`, 'duplicado');
+  }
+  const sinOrigen = report.aportes.filter(entry => entry.resultado?.startsWith('omitido: sin origen'));
+  if (sinOrigen.length && sinOrigen.length === report.aportes.length) {
+    return finish(1, `«${torrent.name}» no dice su origen (WEB-DL, Blu-ray, HDTV…) y UMBRA lo exige para enviar. Si lo sabes, fija UMBRA_ORIGEN_TECNICO.`, 'sin_origen');
   }
   if (skipped.length) report.avisos = [...(report.avisos || []), `${skipped.length} aporte(s) omitidos por duplicado.`];
   if (mode === 'simulacro') {

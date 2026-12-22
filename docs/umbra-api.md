@@ -159,13 +159,67 @@ Reglas que aplica el propio asistente y que el aportador replica:
   webs de España y los latinos suelen decirlo; el registro avisa para que lo
   compruebes.
 - **Datos técnicos**: salen del nombre de cada vídeo, que el sitio ya lee en
-  `technical_labels`, y solo si coinciden en todos los incluidos.
+  `technical_labels`, y solo si coinciden en todos los incluidos. El origen y el
+  procesado que el sitio no reconoce se deducen como dice «Origen y procesado».
   `UMBRA_ORIGEN_TECNICO` y `UMBRA_PROCESADO` mandan sobre ellos.
   `technical_editing` distingue lo que leyó el sitio de lo que se declara a mano.
 - Para enviar a revisión exige **resolución, origen y al menos un idioma**.
 - En **series** cada archivo necesita `episodes` (`season`/`episode`) y
   `mapping_confirmed: true`.
 - `target_version_id` solo aparece cuando `kind` no es `version`.
+
+### Origen y procesado
+
+`technical.source` y `technical.processing` son listas cerradas: el sitio espera
+el texto exacto. `addon/umbra-release.js` los deduce del nombre.
+
+| `source` | Qué es | Marcas que se reconocen |
+| --- | --- | --- |
+| `WEB-DL` | descargado de un servicio de streaming | `WEB-DL`, `WEBDL`, `1080p.WEB.H264` |
+| `WEBRip` | capturado o convertido desde streaming | `WEBRip`, `WEB-DLRip`, `WEBCap` |
+| `Blu-ray` | extraído del disco | `BluRay`, `BDRip`, `BRRip`, `BDRemux`, `BD25`/`BD50`, `[BD]` |
+| `HDTV` | grabado de la televisión | `HDTV`, `PDTV`, `DSR`, `SATRip`, `TVRip`, `DVB` |
+| `DVD` | extraído del disco | `DVDRip`, `DVD5`, `DVD9`, `DVD` |
+| `Other` | otra fuente | `CAM`, `TS`, `Telecine`, `Screener`, `VHSRip` |
+
+| `processing` | Marcas |
+| --- | --- |
+| `REMUX` | `REMUX`, `BDRemux` |
+| `Encode` | `BRRip`, `BDRip`, `WEBRip`, `DVDRip`, `microHD`… o Blu-ray con `x264`/`x265` |
+
+Se busca en este orden: `UMBRA_ORIGEN_TECNICO`, lo que leyó el sitio, el nombre
+del archivo, sus carpetas y el nombre del torrent. Si nadie lo dice, o unos
+archivos dicen Blu-ray y otros WEB-DL, **no se inventa**: `HDRip` o
+`1080p-dual-lat` no aclaran la fuente. Entonces:
+
+- entre los torrents que encajan, el buscador prefiere el que dice su origen;
+- con `publicar`, el título se omite (`sin_origen`), porque el sitio no lo
+  aceptaría; con `borrador`, se guarda y el aviso pide elegirlo a mano.
+
+### Episodios
+
+`mapSeriesFiles` asigna los episodios, también cuando la fuente trae uno solo:
+
+1. `POST /api/mapeo/sugerir` con `{ work_id, files: [{ path, size_bytes,
+   duration_seconds }] }`. Como el asistente, solo se aceptan las propuestas con
+   `confidence: "candidate"`, sin `warnings` y con episodios del catálogo. Si el
+   sitio avisa de una duda, ese archivo queda fuera.
+2. Lo que el sitio no resuelve se lee del nombre: `S01E02`, `1x02`, `T01XE01`,
+   `[Cap.102]`, `Temporada 2/05.mkv`, `S01E01E02` o `S01E01-E03`. Sin temporada,
+   por numeración absoluta.
+3. Si falta algún episodio, se pide al sitio que actualice el catálogo de la
+   ficha (`POST /api/aportes/obras/<id>/episodios/actualizar`). Un simulacro no.
+
+Dos archivos para el mismo episodio: gana el de más resolución y, si empatan, no
+se incluye ninguno.
+
+### Borradores que el sitio rechazó
+
+Al enviar los atrasados, si el sitio pide el origen o los episodios, se lee el
+borrador (los datos están en `contribution.payload`), se completa **solo** lo que
+dicen los nombres de sus archivos, se guarda con `PUT` y se envía con la revisión
+nueva. Un episodio puesto a mano no se cambia. Lo que no se puede deducir queda
+en `borradores.enviados[].ayuda` con lo que hay que hacer en `/aportes`.
 
 ## Comprobado en el runner
 
@@ -214,8 +268,8 @@ excluido con su motivo.
 
 | Forma | Señal | Qué hace |
 | --- | --- | --- |
-| `unico` | un solo vídeo | una versión, ese archivo |
-| `serie` | ficha de serie o varios nombres con `S01E02` / `1x02` / `Temporada 2 Episodio 5` | un aporte con todos los archivos, cada uno con su episodio del catálogo |
+| `unico` | un solo vídeo en una ficha de película | una versión, ese archivo |
+| `serie` | ficha de serie (aunque traiga un solo episodio) o varios nombres con `S01E02` / `1x02` / `Temporada 2 Episodio 5` | un aporte con todos los archivos, cada uno con su episodio del catálogo |
 | `partes` | `CD1/CD2`, `Disc1/2`, `Parte 1/2` | **no** se aporta: UMBRA espera un archivo por versión |
 | `lote-peliculas` | cada vídeo en su propia carpeta | un aporte **por película**, buscando su ficha por el nombre de la carpeta |
 | `multiples-versiones` | varios vídeos del mismo título | se aporta el mejor (calidad, códec, tamaño) y se excluyen los demás |
@@ -439,7 +493,8 @@ Si la ficha no coincide con seguridad, **no se aporta**: se informa y se pide
 
 ## Qué implementa el repositorio
 
-- `addon/umbra-api.js` — cliente: rutas, `searchWorks`, `selectWork`, `buildFiles`,
+- `addon/umbra-release.js` — origen, procesado y episodios que dice un nombre.
+- `addon/umbra-api.js` — cliente: rutas, `mapSeriesFiles`, `searchWorks`, `selectWork`, `buildFiles`,
   `buildTrack`, `technicalLabels`, `buildTechnical`, `buildContributionPayload`,
   `inspectSource`, `checkDuplicate`, `createDraft`, `updateDraft`, `submitDraft`,
   `readDraft`.
@@ -454,6 +509,7 @@ Si la ficha no coincide con seguridad, **no se aporta**: se informa y se pide
 Los nombres de los campos y los códigos de idioma de arriba salen del JavaScript
 del sitio. Falta verlo responder a:
 
-- la lista real de valores de cada campo (`choices`, en `/api/aportes/opciones`);
+- `POST /api/mapeo/sugerir` y la corrección de un borrador guardado con `PUT`: su
+  forma sale del JavaScript del sitio, no de una respuesta real;
 - la inspección de un magnet y la creación de un borrador, también el de una obra
   nueva.
