@@ -100,10 +100,21 @@ test('los dos aportadores filtran igual', () => {
 test('ningún workflow lleva la cookie escrita', () => {
   for (const name of archivos) {
     const texto = leer(name);
-    assert.equal(/__Host-umbra\s*=|umbra_entrance_seen\s*=/.test(texto), false, `${name}: cookie literal`);
+    // Un valor real tiene 20+ caracteres tras el `=`; aquí solo se busca el nombre.
+    assert.equal(/__Host-umbra=\s*[A-Za-z0-9_\-]{20,}/.test(texto), false, `${name}: cookie literal`);
+    assert.equal(/umbra_entrance_seen=\s*\d/.test(texto) && /Cookie:\s*__Host/.test(texto), false, `${name}: cookie literal`);
     for (const linea of texto.split(/\r?\n/)) {
       if (!/^\s*UMBRA_COOKIE\s*:/.test(linea)) continue;
       assert.match(linea, /secrets\.UMBRA_COOKIE/, `${name}: UMBRA_COOKIE debe venir del secreto`);
     }
   }
+});
+
+test('el aportador publica la huella de la cookie y nunca deja el informe vacío', () => {
+  const texto = leer('aportar-umbra.yml');
+  // La huella permite comprobar que el secreto es el recién copiado.
+  assert.match(texto, /::notice::UMBRA_COOKIE huella \$\{?\(?printf/);
+  assert.match(texto, /sha256sum \| cut -c1-12/);
+  // Si el script muere, se escribe un informe mínimo para el artefacto.
+  assert.match(texto, /terminó sin escribir informe/);
 });

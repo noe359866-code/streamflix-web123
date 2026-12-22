@@ -56,6 +56,14 @@ jobs:
             exit 1
           fi
           echo "::add-mask::$COOKIE"
+          # Huella (sha256 recortado) del identificador de sesión: permite
+          # comparar con la cookie copiada sin exponerla en el registro.
+          VALOR=$(printf '%s' "$COOKIE" | tr ';' '\n' | sed -n 's/^[[:space:]]*__Host-umbra=//p' | head -n1 | tr -d '[:space:]')
+          if [ -n "$VALOR" ]; then
+            echo "::notice::UMBRA_COOKIE huella $(printf '%s' "$VALOR" | sha256sum | cut -c1-12) (longitud ${#VALOR})"
+          else
+            echo "::warning::La cookie no trae __Host-umbra: revisa el secreto."
+          fi
 
       - name: Recuperar los aportes ya hechos
         uses: actions/cache/restore@v4
@@ -91,7 +99,18 @@ jobs:
           UMBRA_REPORTE: umbra-aportar-report.json
         # /aportar es un asistente que habla con /api/aportes en JSON; el flujo
         # de formulario HTML queda como respaldo en scripts/umbra-aportar.js.
-        run: node scripts/umbra-aportar-api.js
+        run: |
+          set +e
+          node scripts/umbra-aportar-api.js
+          estado=$?
+          # Aunque el script muera, el informe debe existir para el artefacto,
+          # el comentario y la huella de la cookie.
+          if [ ! -s umbra-aportar-report.json ]; then
+            printf '{\n "generado": "%s",\n "modo": "%s",\n "error": "el aportador terminó sin escribir informe (código %s)",\n "resultados": []\n}\n' \
+              "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${UMBRA_MODO:-?}" "$estado" > umbra-aportar-report.json
+            echo "::warning::Se generó un informe mínimo: el aportador no escribió el suyo."
+          fi
+          exit $estado
 
       # Aparte de la recuperación porque `actions/cache` solo guarda si el trabajo
       # acaba bien: con un título fallido se perdería la cuenta de los borradores
