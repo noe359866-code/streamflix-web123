@@ -14,14 +14,25 @@ on:
   workflow_dispatch:
     inputs:
       modo:
-        description: 'descubrir (solo informe) · simulacro (sin enviar) · publicar'
+        description: 'descubrir (solo informe) · simulacro (sin escribir) · borrador (crea y no envía) · publicar'
         required: true
         default: descubrir
         type: choice
         options:
           - descubrir
           - simulacro
+          - borrador
           - publicar
+      magnet:
+        description: 'Magnet o BTIH concreto (vacío = buscar en los proveedores)'
+        required: false
+        default: ''
+        type: string
+      nombre:
+        description: 'Nombre del release cuando se usa magnet (opcional)'
+        required: false
+        default: ''
+        type: string
       titulo:
         description: 'Nombre del título (puede incluir el año: «Dune 2021»)'
         required: false
@@ -133,6 +144,8 @@ jobs:
           UMBRA_MODO: ${{ inputs.modo }}
           UMBRA_BASE_URL: ${{ vars.UMBRA_BASE_URL }}
           UMBRA_APORTAR_PATH: ${{ vars.UMBRA_APORTAR_PATH }}
+          UMBRA_MAGNET: ${{ inputs.magnet }}
+          UMBRA_NOMBRE: ${{ inputs.nombre }}
           UMBRA_TITULO: ${{ inputs.titulo }}
           UMBRA_ANIO: ${{ inputs.anio }}
           UMBRA_TIPO: ${{ inputs.tipo }}

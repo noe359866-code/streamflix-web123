@@ -148,3 +148,39 @@ test('descubrir solo mira sesión y ficha', async () => {
   assert.deepEqual(writes, []);
   assert.equal(result.report.inspeccion, undefined);
 });
+
+test('modo borrador crea el borrador y no envía nada', async () => {
+  const { fetcher, writes } = makeFetcher();
+  const result = await runAportarApi({
+    fetcher, env: { ...baseEnv, UMBRA_MODO: 'borrador' }, writeFile: silent, log: silent,
+    findTorrentFn: async () => TORRENT, uuid: () => 'clave-borrador'
+  });
+  assert.equal(result.exitCode, 0, result.error);
+  assert.equal(result.report.borrador.id, 5);
+  assert.equal(result.report.enviado, undefined);
+  assert.equal(writes.some(call => call.url.endsWith('/submit')), false);
+});
+
+test('torrentFromMagnet evita el buscador cuando se da la fuente', async () => {
+  const { torrentFromMagnet } = await import('../scripts/umbra-aportar-api.js');
+  const found = torrentFromMagnet({ UMBRA_MAGNET: `magnet:?xt=urn:btih:${BTIH}`, UMBRA_NOMBRE: 'Peli.mkv', UMBRA_CALIDAD: '1080p', UMBRA_IDIOMAS: 'castellano' });
+  assert.equal(found.torrent.infoHash, BTIH);
+  assert.equal(found.torrent.quality, '1080p');
+  assert.deepEqual(found.torrent.languages, [{ label: 'castellano' }]);
+  assert.equal(found.filters.manual, true);
+  assert.equal(torrentFromMagnet({}), null);
+  assert.throws(() => torrentFromMagnet({ UMBRA_MAGNET: 'nada' }), /magnet o un BTIH/);
+});
+
+test('searchWorks toma work_id como identificador de la ficha', async () => {
+  const { searchWorks } = await import('../addon/umbra-api.js');
+  const fetcher = async () => ({
+    status: 200,
+    headers: { get: () => null },
+    // La API del sitio devuelve `work_id` y deja `id` solo en algunas fichas.
+    text: async () => JSON.stringify({ results: [{ work_id: 834, title: 'El protegido', year: '2000' }, { id: 900, title: 'Otra' }] })
+  });
+  const found = await searchWorks(fetcher, { base: 'https://umbra-lat.org' }, { query: 'El protegido' });
+  assert.equal(found.results[0].id, 834);
+  assert.equal(found.results[1].work_id, 900);
+});

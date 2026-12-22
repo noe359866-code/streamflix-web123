@@ -125,6 +125,33 @@ Reglas que aplica el propio asistente y que el aportador replica:
   `mapping_confirmed: true`.
 - `target_version_id` solo aparece cuando `kind` no es `version`.
 
+## Comprobado en el runner
+
+Con el secreto `UMBRA_COOKIE` actualizado, la sonda (que corre en cada push a los
+archivos que vigila) confirma el circuito completo desde GitHub Actions:
+
+- `GET /aportar` → `200` con sesión iniciada (sin redirección al acceso).
+- `GET /api/sesion` → `200`.
+- `GET /api/aportes/obras/buscar?q=El protegido` → `200` con 6 fichas; la
+  primera es `work_id: 834 · El protegido · 2000 · movie`.
+
+La cookie **no está atada a la IP**: sirve desde el runner. Y las fichas del
+catálogo se identifican con `work_id` (las propuestas externas de TMDB/Cinemeta
+llegan sin él hasta que se seleccionan).
+
+## Modos del aportador
+
+| Modo | Qué hace | Escribe en el sitio |
+| --- | --- | --- |
+| `descubrir` | Sesión, CSRF y búsqueda de la ficha | No |
+| `simulacro` | Todo el flujo y el cuerpo exacto del aporte | Solo consulta (inspección y duplicados) |
+| `borrador` | Crea el borrador y se detiene para revisarlo en `/aportes` | Un borrador, sin enviar |
+| `publicar` | Crea el borrador y lo envía a revisión | Borrador + envío |
+
+`UMBRA_MAGNET` (magnet o BTIH) aporta una fuente concreta sin pasar por los
+proveedores del addon; `UMBRA_NOMBRE` y `UMBRA_CALIDAD` acompañan a ese modo
+manual. `UMBRA_WORK_ID` se salta la búsqueda de ficha.
+
 ## Qué implementa el repositorio
 
 - `addon/umbra-api.js` — cliente: rutas, `buildFiles`, `buildTrack`,

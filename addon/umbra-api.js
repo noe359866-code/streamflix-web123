@@ -261,7 +261,14 @@ export async function searchWorks(fetcher, context, { query, page = 1, locale = 
   const { data } = await apiRequest(fetcher, {
     ...context, path: API.works, query: { q: text, page, locale, phase, plots: 'visible' }
   });
-  const results = Array.isArray(data?.results) ? data.results : Array.isArray(data?.works) ? data.works : [];
+  const raw = Array.isArray(data?.results) ? data.results : Array.isArray(data?.works) ? data.works : [];
+  // La API identifica las fichas del catálogo con `work_id`; las propuestas
+  // externas (TMDB/Cinemeta) llegan sin él hasta que se seleccionan.
+  const results = raw.map(work => ({
+    ...work,
+    id: work?.id ?? work?.work_id ?? null,
+    work_id: work?.work_id ?? work?.id ?? null
+  }));
   return {
     results,
     more: data?.has_more === true,

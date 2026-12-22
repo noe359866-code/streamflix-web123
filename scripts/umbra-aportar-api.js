@@ -13,6 +13,8 @@
  *   `descubrir`  Solo comprueba sesión, CSRF y búsqueda de la ficha. No escribe.
  *   `simulacro`  Recorre todo (incluida la inspección) y muestra el cuerpo que
  *                se enviaría. No escribe nada en el sitio.
+ *   `borrador`   Crea el borrador y se detiene: se revisa en `/aportes` y se
+ *                envía a mano. Valida el cuerpo sin publicar nada.
  *   `publicar`   Crea el borrador y lo envía a revisión. Un aporte por ejecución.
  *
  * La cookie se lee de `UMBRA_COOKIE` (secreto de GitHub) y nunca se registra:
@@ -32,7 +34,7 @@ import {
 import { searchWebTorrents } from '../addon/web-torrents.js';
 import { rankTorrents } from '../addon/umbra-aportar.js';
 
-const MODES = ['descubrir', 'simulacro', 'publicar'];
+const MODES = ['descubrir', 'simulacro', 'borrador', 'publicar'];
 const MAX_HTML = 2 * 1024 * 1024;
 
 /** Idiomas de audio de UMBRA a los que se traducen las etiquetas del torrent. */
@@ -103,8 +105,32 @@ function hiddenCsrf(html) {
   return '';
 }
 
+/**
+ * Torrent indicado a mano (`UMBRA_MAGNET`). Evita depender del buscador: sirve
+ * para aportar un release concreto que ya se conoce.
+ */
+export function torrentFromMagnet(env) {
+  const raw = cleanSpace(env.UMBRA_MAGNET);
+  if (!raw) return null;
+  const parsed = normalizeSource(raw);
+  if (!parsed) throw new Error('UMBRA_MAGNET debe ser un magnet o un BTIH de 40 caracteres.');
+  const languages = listEnv(env, 'UMBRA_IDIOMAS');
+  return {
+    torrent: {
+      name: cleanSpace(env.UMBRA_NOMBRE) || parsed.identifier,
+      infoHash: parsed.identifier,
+      quality: cleanSpace(env.UMBRA_CALIDAD).toLowerCase() || 'unknown',
+      languages: languages.map(label => ({ label }))
+    },
+    candidates: 1,
+    filters: { languages, qualities: listEnv(env, 'UMBRA_CALIDADES'), manual: true }
+  };
+}
+
 /** Busca el torrent con el mismo motor que el buscador del addon. */
 async function findTorrent(fetcher, env) {
+  const manual = torrentFromMagnet(env);
+  if (manual) return manual;
   const languages = listEnv(env, 'UMBRA_IDIOMAS');
   const qualities = listEnv(env, 'UMBRA_CALIDADES');
   const input = {
@@ -313,7 +339,7 @@ export async function runAportarApi({
     return finish(0);
   }
 
-  // 6. Publicar: crear borrador y enviarlo a revisión.
+  // 6. Crear el borrador (y, si el modo lo pide, enviarlo a revisión).
   const requestKey = uuid();
   let contribution;
   try {
@@ -323,6 +349,10 @@ export async function runAportarApi({
     step('borrador', { estado: `#${contribution.id} · revisión ${contribution.revision}` });
   } catch (error) {
     return finish(1, `No se pudo crear el borrador: ${error?.message || 'error'}`);
+  }
+  if (mode === 'borrador') {
+    step('fin', { estado: `borrador #${contribution.id} guardado sin enviar` });
+    return finish(0);
   }
   try {
     const submitted = await submitDraft(fetcher, context, contribution.id, contribution.revision);
