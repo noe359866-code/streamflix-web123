@@ -163,6 +163,36 @@ torrent).
 | `UMBRA_PERMITIR_DESTINO_EXTERNO` | `0` | `1` permite enviar el aporte a un `action` de otro origen (no recomendado: la cookie viajaría fuera del sitio) |
 | `UMBRA_USER_AGENT` | UA de Chrome | User-Agent con el que se habla con el sitio; algunos trackers invalidan la sesión si cambia |
 
+## Sonda de estructura (`sonda-umbra.yml`)
+
+Antes del primer aporte conviene ver qué devuelve el sitio. El workflow **Sonda
+UMBRA (/aportar)** hace una petición real con la cookie del secreto y publica la
+estructura como comentario en el PR de la rama y como artefacto (1 día):
+
+- cadena de redirecciones y URL final (si acaba en `/acceso`, la cookie no vale);
+- estado, tipo de contenido, título y si hay token CSRF en `<meta>`;
+- formularios con `action`, método, enctype y todos sus campos (los ocultos solo
+  como `[oculto]`);
+- enlaces de aporte, scripts y sondas a `/` y `/perfil` para distinguir sesión
+  caducada de ruta equivocada.
+
+Nunca guarda la cookie, los valores de CSRF ni datos de la cuenta: de cada
+cookie solo publica **nombre, longitud y una huella truncada** (SHA-256) para
+comparar ejecuciones. Se lanza a mano (`workflow_dispatch`) y, mientras la rama
+no esté fusionada, con cualquier push que toque el workflow o su script.
+
+Equivalente local, útil para comprobar si la sesión funciona desde tu red:
+
+```bash
+UMBRA_COOKIE='…' UMBRA_URL='https://umbra-lat.org/aportar' node scripts/umbra-sonda.js
+```
+
+El login del sitio está protegido con **Cloudflare Turnstile**, así que no se
+automatiza con correo y contraseña: la única credencial admitida es la cookie de
+una sesión ya iniciada en el navegador. Si la cookie funciona desde tu red pero
+no desde Actions, el tracker está atando la sesión a la IP y el aportador debe
+ejecutarse donde esté tu sesión.
+
 ## Cómo se interpreta el resultado
 
 Cada aporte del informe termina en uno de estos estados:
