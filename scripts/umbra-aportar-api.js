@@ -241,13 +241,23 @@ export function torrentFromMagnet(env) {
   };
 }
 
-/** Busca el torrent con el mismo motor que el buscador del addon. */
-async function findTorrent(fetcher, env) {
+/**
+ * Busca el torrent con el mismo motor que el buscador del addon.
+ *
+ * Los filtros se aplican en dos pasadas: primero los estrictos (idioma
+ * declarado y seeders mínimos) y, si no queda nada, se relajan —nunca en
+ * silencio: el informe dice qué se relajó. `rankTorrents` devuelve
+ * `{chosen, rest, rejected}`; usar `.length` sobre ese objeto siempre da
+ * `undefined`, y eso hacía que todo aporte fallara aunque hubiera resultados.
+ */
+export async function findTorrent(fetcher, env, search = searchWebTorrents) {
   const manual = torrentFromMagnet(env);
   if (manual) return manual;
   const languages = listEnv(env, 'UMBRA_IDIOMAS');
   const qualities = qualitiesEnv(env);
-  const input = {
+  const minSeeders = Math.max(0, intEnv(env, 'UMBRA_MIN_SEEDERS', 5) ?? 5);
+  const permitirSinIdioma = String(env.UMBRA_PERMITIR_SIN_IDIOMA || '').trim() === '1';
+  const baseInput = {
     name: cleanSpace(env.UMBRA_TITULO),
     type: String(env.UMBRA_TIPO || 'auto').trim().toLowerCase(),
     imdbId: cleanSpace(env.UMBRA_IMDB) || null,
@@ -256,27 +266,65 @@ async function findTorrent(fetcher, env) {
     season: intEnv(env, 'UMBRA_TEMPORADA', 1),
     episode: intEnv(env, 'UMBRA_EPISODIO', 1)
   };
-  if (!input.name && !input.imdbId && !input.tmdbId) throw new Error('Indica UMBRA_TITULO, UMBRA_IMDB o UMBRA_TMDB.');
-  const result = await searchWebTorrents(input, fetcher, {
-    env,
-    ...(languages.length ? { languages } : {})
-  });
-  let payload;
-  try { payload = JSON.parse(result.body); } catch { throw new Error('El buscador del addon devolvió una respuesta ilegible.'); }
-  const ranked = rankTorrents(payload?.torrents || [], {
-    title: input.name,
-    languages,
-    qualities,
-    requireLanguage: String(env.UMBRA_PERMITIR_SIN_IDIOMA || '').trim() !== '1'
-  });
-  if (!ranked.length) throw new Error('No hay torrents que cumplan los filtros de idioma y calidad.');
-  return { torrent: ranked[0], candidates: ranked.length, filters: { languages, qualities } };
+  if (!baseInput.name && !baseInput.imdbId && !baseInput.tmdbId) throw new Error('Indica UMBRA_TITULO, UMBRA_IMDB o UMBRA_TMDB.');
+
+  const consultar = async input => {
+    const respuesta = await search(fetcher, input, { env, ...(languages.length ? { languages } : {}) });
+    let payload;
+    try { payload = JSON.parse(respuesta.body); } catch { throw new Error('El buscador del addon devolvió una respuesta ilegible.'); }
+    return payload || {};
+  };
+
+  let input = baseInput;
+  let payload = await consultar(input);
+  // Un estreno que el buscador aún no fecha con exactitud: se reintenta sin año.
+  if (payload.ok === false && /año exacto|no se encontr[oó]/i.test(String(payload.error || payload.message || '')) && input.nameYear) {
+    input = { ...input, nameYear: null };
+    payload = await consultar(input);
+  }
+  const torrents = Array.isArray(payload.torrents) ? payload.torrents : [];
+
+  const pasadas = [
+    { requireLanguage: !permitirSinIdioma, minSeeders, allowUnknownSeeders: false, nota: 'estricto' },
+    { requireLanguage: !permitirSinIdioma, minSeeders: 0, allowUnknownSeeders: true, nota: 'sin mínimo de seeders' },
+    { requireLanguage: false, minSeeders: 0, allowUnknownSeeders: true, nota: 'idioma sin confirmar' }
+  ];
+  const rechazos = [];
+  for (const [indice, pasada] of pasadas.entries()) {
+    const ranked = rankTorrents(torrents, {
+      languages,
+      qualities,
+      requireLanguage: pasada.requireLanguage,
+      minSeeders: pasada.minSeeders,
+      allowUnknownSeeders: pasada.allowUnknownSeeders,
+      max: 3
+    });
+    const elegidos = Array.isArray(ranked.chosen) ? ranked.chosen : [];
+    if (elegidos.length) {
+      return {
+        torrent: elegidos[0],
+        candidates: elegidos.length,
+        filters: {
+          languages,
+          qualities,
+          minSeeders: pasada.minSeeders,
+          idioma_exigido: pasada.requireLanguage,
+          relajado: indice > 0 ? pasada.nota : null,
+          // Si el idioma no se pudo confirmar, que quede dicho.
+          idioma_confirmado: !pasada.requireLanguage ? false : (Array.isArray(elegidos[0].languages) && elegidos[0].languages.some(item => languages.map(v => v.toLowerCase()).includes(String(item?.id || '').toLowerCase())))
+        }
+      };
+    }
+    for (const rechazo of (ranked.rejected || []).slice(0, 5)) rechazos.push(`${pasada.nota}: ${rechazo.reason}`);
+  }
+
+  if (!torrents.length) {
+    const motivo = String(payload.error || payload.message || '').trim();
+    throw new Error(motivo ? `El buscador no devolvió resultados: ${motivo}` : 'El buscador no devolvió ningún torrent para este título.');
+  }
+  throw new Error(`Ningún torrent encaja (${torrents.length} encontrados). ${rechazos.slice(0, 4).join(' · ') || 'sin detalle'}`);
 }
 
-/**
- * Flujo completo con dependencias inyectadas. No hay sorpresas: en `descubrir`
- * y `simulacro` no se hace ninguna petición de escritura.
- */
 export async function runAportarApi({
   fetcher = runtimeFetch, env = process.env, writeFile = writeFileSync, log = console.log,
   findTorrentFn = findTorrent, uuid = randomUUID, sleep
