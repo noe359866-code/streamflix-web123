@@ -575,6 +575,68 @@ test('modo auto elige títulos solo y no repite lo ya aportado', async () => {
   assert.equal(/"enviado":\s*\{/.test(escrito['auto.json']), false);
 });
 
+/** Cinemeta simulado: `listas['movie/top']` paginada de `tam` en `tam`. */
+function catalogoPaginado(listas, { tam = 3, falla = () => false } = {}) {
+  const pedidas = [];
+  const fetcher = async url => {
+    const [, tipo, lista, salto] = new URL(String(url)).pathname.match(/\/catalog\/(\w+)\/(\w+)(?:\/skip=(\d+))?\.json$/);
+    const skip = Number(salto || 0);
+    pedidas.push(`${tipo}/${lista}@${skip}`);
+    if (falla(`${tipo}/${lista}`, skip)) return { ok: false, status: 504, headers: { get: () => null }, json: async () => ({}) };
+    return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ metas: (listas[`${tipo}/${lista}`] || []).slice(skip, skip + tam) }) };
+  };
+  return { fetcher, pedidas };
+}
+const obras = (prefijo, base, total) => Array.from({ length: total }, (_, i) => ({ id: `tt${base + i}`, name: `${prefijo} ${i + 1}`, year: '2020' }));
+
+test('el modo auto pasa páginas del catálogo cuando lo popular ya está hecho', async () => {
+  const { autoCandidates } = await import('../scripts/umbra-aportar-api.js');
+  const { clearCatalogCache } = await import('../addon/catalog.js');
+  clearCatalogCache();
+  const { fetcher, pedidas } = catalogoPaginado({ 'movie/top': obras('Peli', 1000, 9), 'series/top': obras('Serie', 2000, 9) });
+  // La primera página de las dos listas ya se aportó o está en espera.
+  const exclude = new Set([1, 2, 3].flatMap(n => [`peli ${n}|2020`, `serie ${n}|2020`]));
+  const elegidas = await autoCandidates(fetcher, {}, { exclude, limit: 5 });
+  // Mezcla películas y series, y no pide más páginas que las necesarias.
+  assert.deepEqual(elegidas.map(item => item.titulo), ['Peli 4', 'Peli 5', 'Peli 6', 'Serie 4', 'Serie 5']);
+  assert.deepEqual(elegidas.map(item => item.tipo), ['movie', 'movie', 'movie', 'series', 'series']);
+  assert.equal(elegidas[0].imdb, 'tt1003');
+  assert.equal(pedidas.some(pedida => pedida.endsWith('@6')), false);
+});
+
+test('la paginación automática termina: lista agotada, repetida o con tope', async () => {
+  const { autoCandidates } = await import('../scripts/umbra-aportar-api.js');
+  const { clearCatalogCache } = await import('../addon/catalog.js');
+  clearCatalogCache();
+  const agotada = catalogoPaginado({ 'movie/top': obras('Peli', 1000, 7) });
+  assert.equal((await autoCandidates(agotada.fetcher, {}, { limit: 100 })).length, 7);
+
+  // Un servidor que ignora `skip` repite la misma página: no se insiste.
+  clearCatalogCache();
+  let peticiones = 0;
+  const repetida = async () => { peticiones += 1; return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ metas: obras('Peli', 1000, 3) }) }; };
+  assert.equal((await autoCandidates(repetida, {}, { limit: 100 })).length, 3);
+  assert.equal(peticiones, 8);
+
+  clearCatalogCache();
+  const larga = catalogoPaginado({ 'movie/top': obras('Peli', 1000, 90) });
+  assert.equal((await autoCandidates(larga.fetcher, {}, { limit: 100, paginas: 4 })).length, 12);
+});
+
+test('una página del catálogo que falla se salta; dos seguidas cierran la lista', async () => {
+  const { autoCandidates } = await import('../scripts/umbra-aportar-api.js');
+  const { clearCatalogCache } = await import('../addon/catalog.js');
+  clearCatalogCache();
+  const una = catalogoPaginado({ 'movie/top': obras('Peli', 1000, 9) }, { falla: (_, skip) => skip === 3 });
+  assert.deepEqual((await autoCandidates(una.fetcher, {}, { limit: 100 })).map(item => item.titulo),
+    ['Peli 1', 'Peli 2', 'Peli 3', 'Peli 7', 'Peli 8', 'Peli 9']);
+
+  clearCatalogCache();
+  const caida = catalogoPaginado({ 'series/top': obras('Serie', 2000, 3) }, { falla: lista => lista === 'movie/top' });
+  assert.equal((await autoCandidates(caida.fetcher, {}, { limit: 100 })).length, 3, 'la lista caída no frena a las demás');
+  assert.equal(new Set(caida.pedidas.filter(pedida => pedida.startsWith('movie/top'))).size, 2);
+});
+
 test('findTorrent elige el primer torrent válido (rankTorrents devuelve un objeto)', async () => {
   const { findTorrent } = await import('../scripts/umbra-aportar-api.js');
   const torrents = [

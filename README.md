@@ -68,7 +68,8 @@ veces al día) y, al pulsar *Run workflow*, tampoco pregunta nada.
 - `auto` (por defecto): toma los títulos populares de Cinemeta, busca fuente de
   720p a 4K en castellano/latino, localiza la ficha en UMBRA (o la propone si aún
   no la tiene) y **crea borradores**. Nunca publica. Lo que no tiene release en
-  español se salta y se reintenta a los 7 días.
+  español se salta y se reintenta a los 7 días. Si lo más popular ya está hecho o
+  en espera, sigue con las páginas siguientes del catálogo hasta llenar la tanda.
 - `descubrir`: comprueba sesión, token CSRF y que el título
   encuentre ficha en el catálogo. No escribe nada.
 - `simulacro`: busca el torrent (idiomas y calidades), inspecciona el magnet,
