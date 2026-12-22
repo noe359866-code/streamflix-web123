@@ -369,6 +369,14 @@ test('discoverAportarPage informa de cookie caducada sin seguir probando rutas',
   assert.ok(result.attempts[0].login);
 });
 
+test('discoverAportarPage no confunde un modal de contraseña con la pantalla de acceso', async () => {
+  const html = `${FORM_HTML}<dialog><form method="post" action="/perfil/clave"><input type="password" name="actual"><input type="password" name="nueva"></form></dialog>`;
+  const fetcher = mockFetch(url => reply(html, { url: `${DEFAULT_UMBRA_BASE}/aportar` }));
+  const result = await discoverAportarPage({ fetcher, base: DEFAULT_UMBRA_BASE, cookie: COOKIE, env: {} });
+  assert.equal(result.status, 'form');
+  assert.equal(result.form.fileField, 'torrent');
+});
+
 test('runAportar en modo descubrir escribe el informe y no hace POST', async () => {
   const fetcher = catalogFetcher();
   const files = new Map();

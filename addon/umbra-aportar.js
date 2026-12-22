@@ -598,7 +598,11 @@ export async function submitAporte({ fetcher, plan, cookie, referer = '', file =
     'Content-Type': encoded.contentType,
     'User-Agent': 'Magnetar-umbra-aportar/1.0 (+https://github.com/noe359866-code/streamflix-web123)'
   };
-  if (referer) headers.Referer = referer;
+  if (referer) {
+    headers.Referer = referer;
+    // Mismo origen declarado: algunos frameworks lo comprueban junto al token.
+    try { headers.Origin = new URL(plan.action).origin; } catch { /* sin origen */ }
+  }
   // Frameworks tipo Laravel esperan el token también en cabecera; enviarlo no
   // estorba a los que solo validan el campo oculto.
   if (csrf) headers['X-CSRF-TOKEN'] = csrf;

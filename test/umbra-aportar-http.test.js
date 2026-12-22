@@ -138,6 +138,8 @@ test('extremo a extremo: descubre, rellena y publica un multipart por HTTP real'
   // Lo que llegó al servidor: cookie, token, multipart y archivo.
   assert.equal(state.headers.cookie, COOKIE);
   assert.equal(state.headers['x-csrf-token'], 'tok-meta');
+  assert.equal(state.headers.origin, base, 'el ORIGEN declarado debe ser el del sitio');
+  assert.equal(state.headers.referer, `${base}/aportar`);
   assert.match(state.headers['content-type'], /^multipart\/form-data; boundary=/);
   const body = state.body.toString('latin1');
   assert.match(body, /name="_token"\r\n\r\ntok-oculto/);

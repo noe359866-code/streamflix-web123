@@ -116,15 +116,17 @@ export async function discoverAportarPage({ fetcher, base, cookie, env = process
       attempts.push({ url: safeUrlForReport(url), status: 0, error: error?.name || 'error de red', forms: 0 });
       continue;
     }
-    if (looksLikeLogin(page.text, page.url)) {
-      attempts.push({ url: safeUrlForReport(page.url), status: page.status, login: true, forms: 0 });
-      return { status: 'login', attempts, pageUrl: safeUrlForReport(page.url) };
-    }
+    // El formulario manda: una página válida puede incluir un modal de
+    // «cambiar contraseña» sin que la sesión esté caducada.
     const forms = parseHtmlForms(page.text, page.url);
     const form = chooseAportarForm(forms);
     attempts.push({ url: safeUrlForReport(page.url), status: page.status, forms: forms.length, elegido: Boolean(form) });
     if (form) {
       return { status: 'form', attempts, pageUrl: safeUrlForReport(page.url), page, forms, form, csrf: findCsrfToken(page.text) };
+    }
+    if (looksLikeLogin(page.text, page.url)) {
+      attempts[attempts.length - 1].login = true;
+      return { status: 'login', attempts, pageUrl: safeUrlForReport(page.url) };
     }
     // Páginas intermedias («Aportar» en la portada): seguir un enlace una vez.
     if (!configured && !followedLink) {
