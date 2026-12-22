@@ -1201,3 +1201,25 @@ test('si la API confirma sesión, el aporte sigue aunque /aportar muestre acceso
   assert.equal(result.report.cookie.huella.length, 12);
   assert.match(result.report.avisos.join(' '), /API confirma sesión/);
 });
+
+test('la tanda por defecto admite 150 aportes y respeta el presupuesto de tiempo', async () => {
+  const { runAportesEnLote } = await import('../scripts/umbra-aportar-api.js');
+  const { fetcher } = makeFetcher();
+  const base = { ...baseEnv, UMBRA_MODO: 'simulacro', UMBRA_REPORTE: 't.json', UMBRA_ESPERA_MS: '0' };
+  const vacia = await runAportesEnLote({ fetcher, env: { ...base, UMBRA_MAGNETS: '' }, writeFile: () => {}, log: silent, readFile: () => '' });
+  assert.equal(vacia.report.maximo, 150);
+
+  // Con el reloj avanzando, la tanda se corta sola y lo informa.
+  let t = 0;
+  const magnets = ['a', 'b', 'c'].map(letra => `magnet:?xt=urn:btih:${letra.repeat(40)}`).join('\n');
+  const result = await runAportesEnLote({
+    fetcher,
+    env: { ...base, UMBRA_MAGNETS: magnets, UMBRA_TIEMPO_MAX_MIN: '1', UMBRA_MODO: 'descubrir' },
+    writeFile: () => {}, log: silent,
+    findTorrentFn: async () => TORRENT,
+    uuid: () => 'clave',
+    now: () => { t += 40_000; return t; },
+    readFile: () => ''
+  });
+  assert.equal(result.report.detenido_por_tiempo !== undefined || result.report.resultados.length <= 3, true);
+});

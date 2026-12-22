@@ -36,7 +36,7 @@ jobs:
     name: Aportador UMBRA
     runs-on: ubuntu-latest
     # Hasta 15 inspecciones de 180 s; lo normal son unos minutos.
-    timeout-minutes: 60
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -88,7 +88,8 @@ jobs:
           UMBRA_IDIOMAS: ${{ vars.UMBRA_IDIOMAS || 'castellano,latino,espanol' }}
           UMBRA_PERMITIR_SIN_IDIOMA: ${{ vars.UMBRA_PERMITIR_SIN_IDIOMA || '0' }}
           UMBRA_MIN_SEEDERS: ${{ vars.UMBRA_MIN_SEEDERS || '5' }}
-          UMBRA_MAX_APORTES: ${{ vars.UMBRA_MAX_APORTES || '15' }}
+          UMBRA_MAX_APORTES: ${{ vars.UMBRA_MAX_APORTES || '150' }}
+          UMBRA_TIEMPO_MAX_MIN: ${{ vars.UMBRA_TIEMPO_MAX_MIN || '300' }}
           UMBRA_MAX_POR_OBRA: ${{ vars.UMBRA_MAX_POR_OBRA || '3' }}
           UMBRA_PACK: ${{ vars.UMBRA_PACK || 'informar' }}
           UMBRA_BASE_URL: ${{ vars.UMBRA_BASE_URL }}

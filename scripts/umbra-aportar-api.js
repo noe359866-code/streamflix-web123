@@ -961,12 +961,16 @@ export async function runAportesEnLote({
   const auto = String(env.UMBRA_AUTO || '') === '1' || String(env.UMBRA_MODO || '').toLowerCase() === 'auto';
   // En automático nunca se publica: se crean borradores y los envía la persona.
   const modoHijo = auto ? 'borrador' : String(env.UMBRA_MODO || 'descubrir').toLowerCase();
-  const cap = Math.max(1, intEnv(env, 'UMBRA_MAX_APORTES', 15));
+  const cap = Math.max(1, intEnv(env, 'UMBRA_MAX_APORTES', 150));
+  // Presupuesto de tiempo: una tanda larga no debe morir por el límite del job.
+  const inicio = now();
+  const minutosMax = intEnv(env, 'UMBRA_TIEMPO_MAX_MIN', 300, 1);
   const espera = intEnv(env, 'UMBRA_ESPERA_MS', 1500, 0);
   const report = {
     generado: new Date(now()).toISOString(),
     modo: 'lote',
     maximo: cap,
+    tiempo_max_min: minutosMax,
     maximo_por_obra: Math.max(1, intEnv(env, 'UMBRA_MAX_POR_OBRA', 3)),
     anios: yearRange(env),
     resultados: []
@@ -1074,6 +1078,13 @@ export async function runAportesEnLote({
 
   const tanda = unicos.slice(0, cap);
   for (const [indice, job] of tanda.entries()) {
+    // Se deja margen para cerrar: mejor 120 aportes con informe que perder la tanda.
+    const minutos = (now() - inicio) / 60000;
+    if (indice > 0 && minutos >= minutosMax) {
+      report.detenido_por_tiempo = { aportes_hechos: indice, minutos: Math.round(minutos), pendientes: tanda.length - indice };
+      log?.(`\nSe alcanzó el presupuesto de ${minutosMax} min: ${indice} aportes hechos, ${tanda.length - indice} sin intentar.`);
+      break;
+    }
     const etiqueta = job.magnet ? describeMagnet(job.magnet) : { btih: null, nombre: '' };
     // La calidad solo se fija cuando la dice el magnet o la cola; si la fuente
     // se busca, la pone el buscador y no hay que inventarla.
