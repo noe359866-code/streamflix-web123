@@ -81,9 +81,11 @@ UMBRA_COOKIE='…' UMBRA_MODO=publicar  UMBRA_TITULO='Dune 2021' UMBRA_IDIOMAS=l
    Solo se piden y se siguen URLs del mismo origen configurado: la cookie nunca
    se envía a otro host, aunque un enlace lo parezca.
 2. Extrae `action`, `method`, `enctype`, los campos visibles, los ocultos
-   (CSRF) y las opciones de cada `select`; el `input file` se marca aparte. Si el
-   token aparece en `<meta name="csrf-token">`, se envía además en
-   `X-CSRF-TOKEN` (y `X-XSRF-TOKEN` si la cookie trae `XSRF-TOKEN`).
+   (CSRF) y las opciones de cada `select`; el `input file` se marca aparte. El
+   token CSRF se envía además en la cabecera `X-CSRF-TOKEN`, venga de
+   `<meta name="csrf-token">` o de un campo oculto (`csrf_token`, `_token`,
+   `authenticity_token`), que es como lo espera esta app (y `X-XSRF-TOKEN` si la
+   cookie trae `XSRF-TOKEN`).
 3. Rellena un plan de ejemplo con sinónimos (`nombre`, `titulo`, `release`,
    `sinopsis`, `categoria`, `magnet`, `url_imdb`, `temporada`…) y deja en
    `sin_mapear` los campos obligatorios que no reconoce.

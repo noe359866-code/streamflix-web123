@@ -300,7 +300,14 @@ export async function runAportar({
   }
 
   const form = discovery.form;
-  log(`Formulario: ${form.method.toUpperCase()} ${safeUrlForReport(form.action)} · ${form.fields.length} campos${form.fileField ? ` · archivo ${form.fileField}` : ''}`);
+  // Muchas páginas de esta app no usan <meta>: el token viaja en un campo
+  // oculto (`csrf_token`) y el servidor lo exige además en `X-CSRF-Token`.
+  const hiddenCsrf = form.fields.find(field => field.type === 'hidden'
+    && /^(?:csrf_token|csrf-token|_token|authenticity_token|csrf)$/i.test(field.name)
+    && field.value);
+  const csrfToken = discovery.csrf || hiddenCsrf?.value || '';
+  report.descubrimiento.csrf = { en_meta: Boolean(discovery.csrf), en_campo: Boolean(hiddenCsrf), cabecera: Boolean(csrfToken) };
+  log(`Formulario: ${form.method.toUpperCase()} ${safeUrlForReport(form.action)} · ${form.fields.length} campos${form.fileField ? ` · archivo ${form.fileField}` : ''}${csrfToken ? ' · CSRF en cabecera' : ''}`);
   log(`Campos detectados: ${form.fields.map(field => `${field.name}:${field.type}`).join(', ')}`);
 
   if (mode === 'descubrir') {
@@ -506,7 +513,7 @@ export async function runAportar({
         file,
         cookie: cookie.header,
         referer: discovery.pageUrl,
-        csrf: discovery.csrf || '',
+        csrf: csrfToken,
         xsrf: cookie.pairs.find(pair => pair.name.toLowerCase() === 'xsrf-token')?.value || '',
         userAgent: USER_AGENT
       });

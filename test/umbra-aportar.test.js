@@ -499,6 +499,8 @@ test('runAportar en modo publicar envía el multipart con cookie y detecta la fi
   assert.equal(report.aportes[0].estado, 'publicado');
   assert.ok(posted, 'debe existir un POST');
   assert.equal(posted.options.headers.Cookie, COOKIE);
+  // Sin <meta>, el token CSRF del campo oculto viaja también en la cabecera.
+  assert.equal(posted.options.headers['X-CSRF-TOKEN'], 'tok-123');
   const body = posted.options.body.toString('latin1');
   assert.match(body, /name="_token"\r\n\r\ntok-123/);
   assert.match(body, /name="nombre"\r\n\r\nExample\.2020\.1080p\.WEB-DL\.Latino/);
