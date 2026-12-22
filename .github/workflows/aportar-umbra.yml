@@ -10,6 +10,11 @@ name: Aportar torrents a UMBRA
 #   3) modo=publicar   → envía el aporte.
 #
 # Detalle: docs/umbra-aportar.md
+
+permissions:
+  contents: read
+  pull-requests: write
+
 on:
   workflow_dispatch:
     inputs:
@@ -124,9 +129,6 @@ on:
         default: ''
         type: string
 
-permissions:
-  contents: read
-
 concurrency:
   group: umbra-aportar
   cancel-in-progress: false
@@ -196,3 +198,30 @@ jobs:
           path: umbra-aportar-report.json
           if-no-files-found: warn
           retention-days: 14
+
+      # Los artefactos y los logs no siempre se pueden leer desde fuera
+      # (redirigen a otro host); el comentario sí. El informe ya viene
+      # saneado: cookies fuera, del magnet solo el BTIH y el nombre.
+      - name: Comentar el informe en el PR
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UMBRA_PR: ${{ vars.UMBRA_PR || '80' }}
+        run: |
+          set -euo pipefail
+          if [ ! -s umbra-aportar-report.json ]; then
+            echo "Sin informe que comentar."
+            exit 0
+          fi
+          {
+            echo "<details><summary>Informe del aportador · $(date -u +%Y-%m-%dT%H:%M:%SZ)</summary>"
+            echo
+            echo '```json'
+            head -c 60000 umbra-aportar-report.json
+            echo
+            echo '```'
+            echo
+            echo "</details>"
+          } > umbra-aportar-comentario.md
+          gh pr comment "$UMBRA_PR" --body-file umbra-aportar-comentario.md --repo "$GITHUB_REPOSITORY" || \
+            echo "::warning::No se pudo comentar el informe en el PR #$UMBRA_PR." 
