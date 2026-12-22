@@ -267,6 +267,15 @@ try {
           tipo: response.headers.get('content-type') || '',
           ...(data && typeof data === 'object' && !Array.isArray(data) ? { claves: Object.keys(data).slice(0, 20) } : {})
         };
+        // Listas de aportes: solo se informa si hay lista y cuántos elementos,
+        // nunca su contenido (son datos de la cuenta).
+        if (Array.isArray(data)) {
+          entry.lista = { tipo: 'array', elementos: data.length };
+        } else if (data && typeof data === 'object') {
+          for (const clave of ['items', 'results', 'contributions', 'aportes', 'data']) {
+            if (Array.isArray(data[clave])) { entry.lista = { clave, elementos: data[clave].length }; break; }
+          }
+        }
         if (Array.isArray(data?.results)) {
           entry.resultados = data.results.length;
           entry.muestra = data.results.slice(0, 5).map(work => ({
@@ -285,6 +294,18 @@ try {
       await probe('sesion', '/api/sesion'),
       await probe('obras', `/api/aportes/obras/buscar?q=${encodeURIComponent(API_QUERY)}&page=1&locale=es&phase=fast&plots=visible`)
     ];
+    // ¿Cuál de estas rutas lista de verdad los aportes propios? El aportador
+    // las prueba a ciegas; aquí queda escrito cuál responde y con qué forma.
+    for (const [nombre, ruta] of [
+      ['aportes-borrador', '/api/aportes?estado=borrador&page=1'],
+      ['aportes-draft', '/api/aportes?status=draft&page=1'],
+      ['aportes-mine', '/api/aportes?mine=1&page=1'],
+      ['aportes-mios', '/api/aportes/mios?estado=borrador'],
+      ['aportes-sin-filtro', '/api/aportes?page=1'],
+      // Un aporte concreto (el 24020 lo creó el aportador): dice si existe la
+      // lectura por id, que es la que hace falta para enviar los atrasados.
+      ['aporte-por-id', '/api/aportes/24020']
+    ]) report.api.push(await probe(nombre, ruta));
     report.api_csrf = Boolean(csrf);
     for (const entry of report.api) log(`API ${entry.sonda}: ${entry.estado ?? entry.error}${entry.resultados !== undefined ? ` · ${entry.resultados} resultados` : ''}`);
   }

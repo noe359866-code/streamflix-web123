@@ -1293,7 +1293,7 @@ test('el modo borradores lista los pendientes y los envía', async () => {
   assert.equal(enviados.length, 1);
   assert.match(enviados[0].path, /\/api\/aportes\/11\/submit/);
   assert.deepEqual(JSON.parse(enviados[0].body), { revision: 3 });
-  assert.deepEqual(result.report.borradores.enviados, [{ id: 11, estado: 'submitted' }]);
+  assert.deepEqual(result.report.borradores.enviados, [{ id: 11, revision: 3, estado: 'submitted' }]);
 });
 
 test('auto-publicar envía primero los borradores atrasados y luego crea aportes', async () => {
@@ -1320,7 +1320,7 @@ test('auto-publicar envía primero los borradores atrasados y luego crea aportes
   // El atasco de tandas anteriores se manda a revisión antes de crear nada;
   // después se crea el aporte nuevo y se envía (auto-publicar).
   assert.deepEqual(orden, ['lista', 'submit:77', 'crear', 'submit:5']);
-  assert.deepEqual(result.report.borradores.enviados, [{ id: 77, estado: 'submitted' }]);
+  assert.deepEqual(result.report.borradores.enviados, [{ id: 77, revision: 2, estado: 'submitted' }]);
 });
 
 test('la cantidad de aportes se configura desde .umbra-cantidad', async () => {
@@ -1386,4 +1386,32 @@ test('manda por id los borradores anotados, sin depender de listarlos', async ()
   assert.deepEqual(enviados, ['/api/aportes/24020/submit']);
   assert.equal(barrido.enviados.length, 1);
   assert.equal(report.borradores.origen, 'ids conocidos');
+});
+
+test('el barrido pagina /api/aportes y lee la revisión antes de enviar', async () => {
+  const { enviarBorradoresPendientes } = await import('../scripts/umbra-aportar-api.js');
+  const enviados = [];
+  const paginas = [];
+  const fetcher = async (url, options = {}) => {
+    const parsed = new URL(String(url));
+    const r = (status, body) => ({ status, headers: { get: () => null }, text: async () => JSON.stringify(body) });
+    if (/^\/api\/aportes\/\d+$/.test(parsed.pathname)) return r(200, { contribution: { id: 55, revision: 4, state: 'draft' } });
+    if (parsed.pathname === '/api/aportes') {
+      paginas.push(parsed.searchParams.get('page'));
+      return r(200, { contributions: [{ id: 55, state: 'draft', revision: 1 }, { id: 56, state: 'submitted', revision: 1 }] });
+    }
+    if (/\/submit$/.test(parsed.pathname)) {
+      enviados.push({ path: parsed.pathname, body: options.body });
+      return r(200, { contribution: { id: 55, state: 'submitted' } });
+    }
+    return r(404, {});
+  };
+  const report = {};
+  const barrido = await enviarBorradoresPendientes(fetcher, { base: 'https://umbra.test', csrf: 't', userAgent: 'ua' }, report, { tolerante: true });
+  // Una sola página (<50) y solo el borrador; la revisión sale de la lectura por id.
+  assert.deepEqual(paginas, ['1']);
+  assert.equal(enviados.length, 1);
+  assert.match(enviados[0].path, /\/api\/aportes\/55\/submit/);
+  assert.deepEqual(JSON.parse(enviados[0].body), { revision: 4 });
+  assert.equal(barrido.enviados.length, 1);
 });
