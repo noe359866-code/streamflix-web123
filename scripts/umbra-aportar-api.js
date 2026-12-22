@@ -453,6 +453,28 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents) {
 }
 
 /**
+ * ¿La cookie sigue viva? Un 401 en un título puede ser puntual; antes de parar
+ * la tanda se le pregunta a `/api/sesion` (es la misma comprobación que al abrir).
+ */
+async function sesionViva(env, fetcher) {
+  const pares = String(env.UMBRA_COOKIE || '').split(';').map(parte => parte.trim()).filter(Boolean);
+  if (!pares.length) return 0;
+  try {
+    const base = normalizeUmbraBase(String(env.UMBRA_BASE_URL || DEFAULT_UMBRA_BASE).trim());
+    if (!base) return 0;
+    const respuesta = await fetcher(new URL('/api/sesion', base).href, {
+      method: 'GET',
+      redirect: 'manual',
+      headers: { Accept: 'application/json', Cookie: pares.join('; '), 'User-Agent': String(env.UMBRA_USER_AGENT || DEFAULT_USER_AGENT) },
+      signal: AbortSignal.timeout(20_000)
+    });
+    return Number(respuesta?.status) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
  * Cuántos aportes hace la tanda, configurable desde el repositorio.
  *
  * Sin formulario y sin variables obligatorias: si existe `.umbra-cantidad` (o el
@@ -1247,7 +1269,17 @@ export async function runAportesEnLote({
     }
     // Solo se salta lo que nadie pidió y no es una avería (ver `finish`).
     const saltado = job.origen === 'auto' && result.exitCode !== 0 && Boolean(interno.motivo) && interno.motivo !== 'sesion';
-    const parar = result.exitCode !== 0 && ['sesion', 'limite'].includes(interno.motivo);
+    let parar = result.exitCode !== 0 && ['sesion', 'limite'].includes(interno.motivo);
+    // Un 401 suelto no cierra la tanda: se confirma con la API antes de parar.
+    if (parar && interno.motivo === 'sesion') {
+      const api = await sesionViva(env, fetcher);
+      interno.sesion_api = api;
+      if (api === 200) {
+        parar = false;
+        report.avisos = [...(report.avisos || []), `«${job.titulo || 'un título'}» dio 401 pero /api/sesion confirma la sesión: se sigue con el resto.`];
+        log?.(`· ${job.titulo || 'un título'}: 401 puntual, la API confirma sesión; se sigue.`);
+      }
+    }
     const error = result.error ? scrub(result.error) : null;
     const omitido = saltado ? error : (interno.aportes || []).map(item => item?.resultado || '').find(texto => texto.startsWith('omitido')) || null;
     const resultado = {

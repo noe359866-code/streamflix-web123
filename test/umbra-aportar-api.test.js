@@ -1346,3 +1346,25 @@ test('si un borrador no se puede enviar, el barrido lo anota y no revienta la ta
   assert.equal(barrido.enviados.length, 0);
   assert.equal(typeof report.borradores.enviados[0].error, 'string');
 });
+
+test('un 401 puntual no cierra la tanda si la API confirma la sesión', async () => {
+  const { clearCatalogCache } = await import('../addon/catalog.js');
+  clearCatalogCache();
+  const { fetcher: catalogo } = autoRed(['Uno', 'Dos']);
+  const { fetcher: umbra } = makeFetcher();
+  let primero = true;
+  const fetcher = async (url, options = {}) => {
+    const parsed = new URL(String(url));
+    if (parsed.hostname !== 'umbra-lat.org') return catalogo(url);
+    // La API dice que la sesión sigue viva.
+    if (parsed.pathname === '/api/sesion') return respuesta(200, JSON.stringify({ user: { id: 1716 } }));
+    if (parsed.pathname === '/api/aportes/obras/buscar' && primero) {
+      primero = false;
+      return respuesta(401, JSON.stringify({ error: 'no_session' }));
+    }
+    return umbra(url, options);
+  };
+  const { result } = await tandaDeCola(fetcher, { UMBRA_MODO: 'auto', UMBRA_MAX_APORTES: '2' }, { readFile: () => '' });
+  assert.equal(result.report.resultados.length, 2, 'la tanda sigue con el segundo título');
+  assert.equal(result.report.avisos.some(aviso => /confirma la sesión/.test(aviso)), true);
+});
