@@ -49,6 +49,10 @@ const NEEDLES = String(process.env.UMBRA_AGUJAS || '/submit,create_key,revision,
   .map(value => value.trim())
   .filter(Boolean)
   .slice(0, 8);
+// Prueba de sesión contra la API (solo lecturas): confirma cookie + CSRF de una
+// vez, en lugar de deducirlo del HTML.
+const API_PROBE = String(process.env.UMBRA_API_SONDA || '').trim() === '1';
+const API_QUERY = String(process.env.UMBRA_API_Q || 'El protegido').trim().slice(0, 80);
 const SNIPPET_WINDOW = Number(process.env.UMBRA_CONTEXTO_VENTANA || 600) || 600;
 const SNIPPET_LIMIT = Number(process.env.UMBRA_CONTEXTO_LIMITE || 14) || 14;
 const MAX_BODY = 2 * 1024 * 1024;
@@ -234,6 +238,57 @@ try {
     }
   }
 
+  // ¿La sesión sirve de verdad? Se pregunta a la API con la misma cookie y el
+  // token de la página. Son lecturas: ni borradores ni envíos.
+  if (API_PROBE && cookie.header) {
+    const csrf = html ? findCsrfToken(html) : '';
+    const probe = async (name, path) => {
+      try {
+        const response = await runtimeFetch(new URL(path, new URL(URL_TARGET).origin).href, {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            'Accept-Language': 'es-MX,es;q=0.9,en;q=0.5',
+            'User-Agent': USER_AGENT,
+            Cookie: cookie.header,
+            ...(csrf ? { 'X-CSRF-Token': csrf } : {})
+          },
+          redirect: 'manual',
+          signal: AbortSignal.timeout(30_000)
+        });
+        const text = (await response.text()).slice(0, 200_000);
+        let data = null;
+        try { data = JSON.parse(text); } catch { /* respuesta no JSON */ }
+        const entry = {
+          sonda: name,
+          ruta: safeUrlForReport(new URL(path, new URL(URL_TARGET).origin).href),
+          estado: response.status,
+          ...(response.headers.get('location') ? { destino: safeUrlForReport(new URL(response.headers.get('location'), URL_TARGET).href) } : {}),
+          tipo: response.headers.get('content-type') || '',
+          ...(data && typeof data === 'object' && !Array.isArray(data) ? { claves: Object.keys(data).slice(0, 20) } : {})
+        };
+        if (Array.isArray(data?.results)) {
+          entry.resultados = data.results.length;
+          entry.muestra = data.results.slice(0, 5).map(work => ({
+            work_id: work.id ?? work.work_id ?? null,
+            titulo: String(work.title || '').slice(0, 80),
+            anio: work.year ?? null,
+            tipo: work.kind ?? null
+          }));
+        }
+        return entry;
+      } catch (error) {
+        return { sonda: name, ruta: safeUrlForReport(path), error: redactSecrets(error?.message || 'fallo de red', ...secrets) };
+      }
+    };
+    report.api = [
+      await probe('sesion', '/api/sesion'),
+      await probe('obras', `/api/aportes/obras/buscar?q=${encodeURIComponent(API_QUERY)}&page=1&locale=es&phase=fast&plots=visible`)
+    ];
+    report.api_csrf = Boolean(csrf);
+    for (const entry of report.api) log(`API ${entry.sonda}: ${entry.estado ?? entry.error}${entry.resultados !== undefined ? ` · ${entry.resultados} resultados` : ''}`);
+  }
+
   if (SCAN_BUNDLES) {
     // Los bundles de /static son públicos: esta lectura no lleva cookie y no
     // guarda su contenido, solo las rutas /api/… que aparecen en ellos.
@@ -314,6 +369,11 @@ if (process.env.GITHUB_STEP_SUMMARY) {
         ...report.sondas.map(item => `| ${item.ruta} | ${item.estado ?? item.error} | ${item.url_final || ''} | ${item.pantalla_de_acceso ? 'sí' : ''} | ${item.formularios ?? ''} |`)]
       : [])
   ];
+  if (report.api?.length) {
+    lines.push('', '## Sesión contra la API', '', '| Sonda | Estado | Resultados |', '| --- | --- | --- |');
+    for (const entry of report.api) lines.push(`| ${entry.sonda} | ${entry.estado ?? entry.error} | ${entry.resultados ?? ''} |`);
+    lines.push('', `CSRF tomado de la página: ${report.api_csrf ? 'sí' : 'no'}`);
+  }
   if (report.rutas_api?.rutas?.length) {
     lines.push('', '## Rutas de la API', '', '| Ruta | Métodos | Bundle |', '| --- | --- | --- |');
     for (const route of report.rutas_api.rutas.slice(0, 80)) {

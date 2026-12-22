@@ -64,6 +64,9 @@ jobs:
           UMBRA_GUARDAR_HTML: '0'
           UMBRA_CONTEXTO: '1'
           UMBRA_AGUJAS: 'function payload(,function ordinaryPayload(,mapping_confirmed,technical_requirements,tracks(,function tracks'
+          # Lectura de la API con la cookie: confirma la sesión de verdad.
+          UMBRA_API_SONDA: '1'
+          UMBRA_API_Q: 'El protegido'
         run: node scripts/umbra-sonda.js
 
       - name: Publicar la estructura encontrada (artefacto)
