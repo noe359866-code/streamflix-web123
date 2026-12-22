@@ -22,6 +22,9 @@ on:
 
 permissions:
   contents: read
+  # El resultado se publica como comentario en el PR abierto de la rama: los
+  # artefactos viven en blob.core.windows.net, que algunos entornos no alcanzan.
+  pull-requests: write
 
 concurrency:
   group: umbra-sonda
@@ -60,7 +63,7 @@ jobs:
           UMBRA_GUARDAR_HTML: '0'
         run: node scripts/umbra-sonda.js
 
-      - name: Publicar la estructura encontrada
+      - name: Publicar la estructura encontrada (artefacto)
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -68,3 +71,31 @@ jobs:
           path: umbra-sonda.json
           if-no-files-found: warn
           retention-days: 1
+
+      - name: Publicar la estructura en el PR de la rama
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          if [ ! -f umbra-sonda.json ]; then
+            echo "No hay umbra-sonda.json; nada que comentar."
+            exit 0
+          fi
+          pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -z "$pr" ]; then
+            echo "No hay PR abierto para la rama $BRANCH; se omite el comentario."
+            exit 0
+          fi
+          {
+            echo "### Sonda UMBRA ($(date -u +%FT%TZ))"
+            echo
+            echo '```json'
+            head -c 24000 umbra-sonda.json
+            echo
+            echo '```'
+            echo
+            echo "_Sin cookie ni valores de CSRF: solo la estructura de la pagina._"
+          } > comentario-sonda.md
+          gh pr comment "$pr" --body-file comentario-sonda.md
+          echo "Comentario publicado en el PR #$pr"
