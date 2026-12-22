@@ -67,7 +67,9 @@ jobs:
           UMBRA_JSON_PATH: umbra-sonda.json
           UMBRA_GUARDAR_HTML: '0'
           UMBRA_CONTEXTO: '1'
-          UMBRA_AGUJAS: 'function payload(,function ordinaryPayload(,mapping_confirmed,technical_requirements,tracks(,function tracks'
+          # Se buscan las llamadas de escritura y el campo del origen técnico: así
+          # se sabe qué cuerpo acepta el sitio al editar un borrador.
+          UMBRA_AGUJAS: 'PUT /api/aportes,technical_requirements,mapping_confirmed,source:,/api/aportes/$,method:"PUT",method:"PATCH",web_dl,bluray'
           # Lectura de la API con la cookie: confirma la sesión de verdad.
           UMBRA_API_SONDA: '1'
           UMBRA_API_Q: 'El protegido'
