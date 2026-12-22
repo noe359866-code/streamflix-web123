@@ -16,6 +16,9 @@ permissions:
   pull-requests: write
 
 on:
+  # Solo: dos veces al día elige títulos por su cuenta y crea borradores.
+  schedule:
+    - cron: '0 5,17 * * *'
   # Al guardar la cola (aportes.txt) en main se ejecuta solo: no hay que pulsar nada.
   push:
     branches: [main]
@@ -24,9 +27,9 @@ on:
   workflow_dispatch:
     inputs:
       modo:
-        description: 'borrador (crea y no envía) · simulacro (sin escribir) · publicar · descubrir'
+        description: 'auto (elige solo y crea borradores) · borrador · simulacro · publicar · descubrir'
         required: false
-        default: borrador
+        default: auto
         type: choice
         options:
           - descubrir
@@ -178,10 +181,19 @@ jobs:
           fi
           echo "::add-mask::$COOKIE"
 
+      - name: Recordar los aportes ya hechos
+        uses: actions/cache@v4
+        with:
+          path: .umbra-estado.json
+          key: umbra-estado-${{ github.run_id }}
+          restore-keys: |
+            umbra-estado-
+
       - name: Ejecutar el aportador
         env:
           UMBRA_COOKIE: ${{ secrets.UMBRA_COOKIE }}
-          UMBRA_MODO: ${{ inputs.modo || 'borrador' }}
+          UMBRA_MODO: ${{ inputs.modo || 'auto' }}
+          UMBRA_ESTADO: .umbra-estado.json
           UMBRA_BASE_URL: ${{ vars.UMBRA_BASE_URL }}
           UMBRA_APORTAR_PATH: ${{ vars.UMBRA_APORTAR_PATH }}
           UMBRA_MAGNETS: ${{ inputs.magnets }}

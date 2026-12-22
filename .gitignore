@@ -32,3 +32,6 @@ Thumbs.db
 .idea/
 .vscode/
 *.iml
+
+# Estado local del modo automático (se rellena al aportar)
+.umbra-estado.json
