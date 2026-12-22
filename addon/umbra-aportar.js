@@ -254,12 +254,53 @@ function pathOf(value) {
   }
 }
 
+/**
+ * Señales de sesión válida en una página de UMBRA. La app marca `body` con
+ * `data-authenticated="true"` y, sobre todo, solo un usuario logueado recibe el
+ * formulario de salida (`action="/salir"` con su `csrf_token`). Ese formulario
+ * es la prueba fuerte: un modal de «cambiar contraseña» también trae un campo
+ * de contraseña en páginas privadas, así que no sirve como criterio de login.
+ */
+export function detectSession(html) {
+  const body = String(html || '');
+  const senales = [];
+  if (/<body\b[^>]*\bdata-authenticated\s*=\s*["']?true/i.test(body)) senales.push('body[data-authenticated]');
+  if (/<form\b[^>]*\baction\s*=\s*["']?[^"'\s>]*\/salir\b/i.test(body)) senales.push('formulario /salir');
+  if (/<a\b[^>]*\bhref\s*=\s*["']?\/perfil\b/i.test(body)) senales.push('enlace /perfil');
+  return { autenticada: senales.length > 0, senales };
+}
+
 /** ¿La respuesta es la pantalla de login? (cookie caducada o sin permisos) */
 export function looksLikeLogin(html, finalUrl = '') {
   const path = pathOf(finalUrl).toLowerCase();
   if (DEFAULT_LOGIN_PATHS.some(login => path === login || path.startsWith(`${login}/`))) return true;
   const body = String(html || '');
+  // Si la página ya muestra la sesión iniciada, un campo de contraseña es un
+  // formulario de cambio de contraseña, no la pantalla de acceso.
+  if (detectSession(body).autenticada) return false;
   return /<input\b[^>]*\btype\s*=\s*["']?password/i.test(body);
+}
+
+/**
+ * Fichas del catálogo enlazadas desde una página (`/titulo/<slug>`). El aporte
+ * normalmente se asocia a una ficha existente, así que conviene saber cuáles
+ * ofrece la propia página y con qué título.
+ */
+export function findWorkLinks(html, { limit = 8 } = {}) {
+  const body = String(html || '');
+  const found = [];
+  const seen = new Set();
+  for (const match of body.matchAll(/<a\b([^>]*)>([\s\S]{0,300}?)<\/a>/gi)) {
+    const href = String(parseAttributes(match[1]).href || '').trim();
+    if (!/^\/titulo\/[^?#\s]+/i.test(href)) continue;
+    const clean = href.split(/[?#]/)[0];
+    if (seen.has(clean)) continue;
+    const titulo = cleanSpace(String(match[2] || '').replace(/<[^>]*>/g, ' '));
+    seen.add(clean);
+    found.push({ href: clean, titulo: titulo || clean.replace(/^\/titulo\//, '') });
+    if (found.length >= limit) break;
+  }
+  return found;
 }
 
 function parseAttributes(raw) {

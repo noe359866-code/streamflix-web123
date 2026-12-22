@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DEFAULT_UMBRA_BASE, buildMultipart, chooseAportarForm, classifyResult, describePlan, encodePlan, fetchTorrentFile,
-  findAportarLink, findCsrfToken, looksLikeLogin, normalizeUmbraBase, parseHtmlForms, planAporte, rankTorrents, redactSecrets,
-  sanitizeCookie, submitAporte
+  detectSession, findAportarLink, findCsrfToken, findWorkLinks, looksLikeLogin, normalizeUmbraBase, parseHtmlForms, planAporte,
+  rankTorrents, redactSecrets, sanitizeCookie, submitAporte
 } from '../addon/umbra-aportar.js';
 import { discoverAportarPage, runAportar } from '../scripts/umbra-aportar.js';
 import { parseTorrent } from '../addon/torrent-file.js';
@@ -214,6 +214,42 @@ test('looksLikeLogin detecta la pantalla de acceso por ruta y por campo de contr
   assert.equal(looksLikeLogin('<html>Entrar</html>', 'https://umbra-lat.org/acceso?next=/aportar'), true);
   assert.equal(looksLikeLogin('<form><input type="PASSWORD" name="p"></form>', 'https://umbra-lat.org/aportar'), true);
   assert.equal(looksLikeLogin(FORM_HTML, 'https://umbra-lat.org/aportar'), false);
+});
+
+test('detectSession reconoce la sesión por el formulario /salir y data-authenticated', () => {
+  const logged = `<!doctype html><html><body class="" data-authenticated="true">
+    <a href="/perfil">Mi cuenta</a>
+    <form action="/salir" method="post"><input type="hidden" name="csrf_token" value="tok"><button>Salir</button></form>
+  </body></html>`;
+  const publicPage = `<html><body><form action="/explorar" method="get"><input name="q"></form></body></html>`;
+  assert.deepEqual(detectSession(logged), {
+    autenticada: true,
+    senales: ['body[data-authenticated]', 'formulario /salir', 'enlace /perfil']
+  });
+  assert.deepEqual(detectSession(publicPage), { autenticada: false, senales: [] });
+  assert.deepEqual(detectSession(''), { autenticada: false, senales: [] });
+});
+
+test('looksLikeLogin no confunde un cambio de contraseña con la pantalla de acceso', () => {
+  // Página privada con modal de contraseña: hay campo password, pero la sesión está viva.
+  const privada = `<html><body data-authenticated="true">
+    <form action="/salir" method="post"><input type="hidden" name="csrf_token" value="tok"></form>
+    <form action="/perfil/clave" method="post"><input type="password" name="clave_actual"></form>
+  </body></html>`;
+  assert.equal(looksLikeLogin(privada, 'https://umbra-lat.org/perfil'), false);
+});
+
+test('findWorkLinks lista las fichas /titulo/ enlazadas y descarta duplicados', () => {
+  const html = `<a class="poster-link" href="/titulo/el-protegido-tt0217869?from=/">Cartel</a>
+    <a href="/titulo/el-protegido-tt0217869">El protegido</a>
+    <a href="/titulo/breaking-bad-tt0903747">Breaking Bad</a>
+    <a href="/explorar?genre=Terror">Terror</a>`;
+  assert.deepEqual(findWorkLinks(html), [
+    { href: '/titulo/el-protegido-tt0217869', titulo: 'Cartel' },
+    { href: '/titulo/breaking-bad-tt0903747', titulo: 'Breaking Bad' }
+  ]);
+  assert.deepEqual(findWorkLinks(html, { limit: 1 }), [{ href: '/titulo/el-protegido-tt0217869', titulo: 'Cartel' }]);
+  assert.deepEqual(findWorkLinks(''), []);
 });
 
 test('findCsrfToken lee el token de las etiquetas meta', () => {

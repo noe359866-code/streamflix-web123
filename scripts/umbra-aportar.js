@@ -21,7 +21,8 @@ import { getCinemetaMetadata } from '../addon/cinemeta-meta.js';
 import { parseImdbInput, parseTmdbInput, searchWebTorrents } from '../addon/web-torrents.js';
 import {
   DEFAULT_TORRENT_CACHES, DEFAULT_UMBRA_BASE, DEFAULT_USER_AGENT, classifyResult, chooseAportarForm, describePlan, fetchTorrentFile,
-  findAportarLink, findCsrfToken, looksLikeLogin, normalizeUmbraBase, parseHtmlForms, planAporte, rankTorrents, redactSecrets,
+  detectSession, findAportarLink, findCsrfToken, findWorkLinks, looksLikeLogin, normalizeUmbraBase, parseHtmlForms, planAporte,
+  rankTorrents, redactSecrets,
   safeUrlForReport, sanitizeCookie, submitAporte, DEFAULT_APORTAR_PATHS, MAX_HTML_BYTES
 } from '../addon/umbra-aportar.js';
 
@@ -125,12 +126,16 @@ export async function discoverAportarPage({ fetcher, base, cookie, env = process
     const forms = parseHtmlForms(page.text, page.url);
     const form = chooseAportarForm(forms);
     attempts.push({ url: safeUrlForReport(page.url), status: page.status, forms: forms.length, elegido: Boolean(form) });
+    const session = detectSession(page.text);
     if (form) {
-      return { status: 'form', attempts, pageUrl: safeUrlForReport(page.url), page, forms, form, csrf: findCsrfToken(page.text) };
+      return {
+        status: 'form', attempts, pageUrl: safeUrlForReport(page.url), page, forms, form,
+        csrf: findCsrfToken(page.text), session, works: findWorkLinks(page.text)
+      };
     }
     if (looksLikeLogin(page.text, page.url)) {
       attempts[attempts.length - 1].login = true;
-      return { status: 'login', attempts, pageUrl: safeUrlForReport(page.url) };
+      return { status: 'login', attempts, pageUrl: safeUrlForReport(page.url), session };
     }
     // Páginas intermedias («Aportar» en la portada): seguir un enlace una vez.
     if (!configured && !followedLink) {
@@ -268,6 +273,8 @@ export async function runAportar({
   report.descubrimiento = {
     estado: discovery.status,
     pagina: discovery.pageUrl || null,
+    sesion: discovery.session || { autenticada: false, senales: [] },
+    titulos: (discovery.works || []).map(work => ({ ruta: work.href, titulo: work.titulo })),
     intentos: discovery.attempts,
     formulario: discovery.form
       ? {

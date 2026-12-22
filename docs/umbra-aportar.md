@@ -86,7 +86,14 @@ UMBRA_COOKIE='…' UMBRA_MODO=publicar  UMBRA_TITULO='Dune 2021' UMBRA_IDIOMAS=l
    `<meta name="csrf-token">` o de un campo oculto (`csrf_token`, `_token`,
    `authenticity_token`), que es como lo espera esta app (y `X-XSRF-TOKEN` si la
    cookie trae `XSRF-TOKEN`).
-3. Rellena un plan de ejemplo con sinónimos (`nombre`, `titulo`, `release`,
+3. Comprueba la sesión con las señales de la app (`body[data-authenticated]`,
+   el formulario `action="/salir"`, los enlaces `/perfil`) y las resume en
+   `descubrimiento.sesion`. Un campo de contraseña en una página ya autenticada
+   es un cambio de contraseña, no la pantalla de acceso.
+4. Lista las fichas del catálogo que enlaza la página
+   (`descubrimiento.titulos`, rutas `/titulo/<slug>`), útiles para asociar el
+   aporte a un título existente.
+5. Rellena un plan de ejemplo con sinónimos (`nombre`, `titulo`, `release`,
    `sinopsis`, `categoria`, `magnet`, `url_imdb`, `temporada`…) y deja en
    `sin_mapear` los campos obligatorios que no reconoce.
 
