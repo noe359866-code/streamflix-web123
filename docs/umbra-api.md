@@ -382,6 +382,12 @@ solo alta calidad, o añadiendo `other`— pero nunca por descuido.
 El informe cierra con `obras: [{work_id, calidades: [...]}]`, así que ves de un
 vistazo cuántas versiones quedaron por título.
 
+**Tandas largas: 150 aportes.** `UMBRA_MAX_APORTES` vale por defecto **150** y el
+job tiene 350 minutos. Para no perderlo todo si una tanda se alarga, existe
+`UMBRA_TIEMPO_MAX_MIN` (300): al llegar, se deja de empezar aportes y se informa
+(`detenido_por_tiempo`) con lo hecho y lo pendiente. Lo ya aportado queda en
+`.umbra-estado.json`, así que la siguiente tanda sigue sin repetir.
+
 **Rango de años: 1913–2037.** `UMBRA_ANIO_MIN`/`UMBRA_ANIO_MAX` filtran las
 fichas antes de elegir: una película de 1905 o de 2040 no entra, y el
 informe lo dice (`rango_anios.descartadas`). Una ficha sin año no se descarta.
