@@ -1202,6 +1202,10 @@ export async function runAportesEnLote({
     unicos.push(job);
   }
   report.pedidos = unicos.length;
+  // De dónde sale el modo: si una variable del repositorio sigue en `auto`, el
+  // informe lo dice en vez de dejar «0 enviados» sin explicación.
+  report.modo_pedido = modoEnv || 'auto-publicar (por defecto)';
+  report.publica = modoHijo === 'publicar';
 
   const tanda = unicos.slice(0, cap);
   // Tanda corta: casi todo el catálogo ya está hecho o en espera. Se dice con
