@@ -101,6 +101,10 @@ export function audioTracksFrom(languages) {
 const sinAporte = (motivo, mensaje) => Object.assign(new Error(mensaje), { motivo });
 
 /** Fallos del sitio que valen para toda la tanda: los demás títulos acabarían igual. */
+// Cloudflare puede pedir verificación (reto) sin que la sesión esté muerta. No
+// se intenta resolver el reto: se reconoce, se informa y se para.
+const CF_CHALLENGE = /just a moment|attention required|cf-mitigated|challenge-platform|__cf_chl|cf_chl_|Verifica(?:ndo|ción) (?:que|de) (?:eres|navegador)/i;
+
 const motivoDe = error => (error?.session ? 'sesion' : error?.status === 429 ? 'limite' : '');
 
 /**
@@ -531,6 +535,10 @@ export async function runAportarApi({
         csrf = session.token || '';
         step('sesión', { estado: session.autenticada ? 'autenticada' : session.login ? 'pantalla de acceso' : 'sin señales', csrf: session.csrf });
         if (session.autenticada && csrf) break;
+      }
+      // Cloudflare puede pedir verificación sin que la sesión esté muerta.
+      if (CF_CHALLENGE.test(html) || CF_CHALLENGE.test(String(response?.headers?.get?.('cf-mitigated') || ''))) {
+        return finish(1, 'Cloudflare está pidiendo verificación en /aportar (reto anti-bot). No se resuelve por código: espera un rato, baja el ritmo o pide a UMBRA una vía oficial.', 'cf');
       }
       // Antes de acusar a la cookie, se le pregunta a la API.
       const api = await estadoApiSesion();
@@ -1163,6 +1171,12 @@ export async function runAportesEnLote({
     if (parar) {
       const faltan = tanda.length - indice - 1;
       if (interno.motivo === 'sesion') return finish(1, `${error}${faltan ? ` Quedan ${faltan} título(s) sin intentar.` : ''}`);
+      // `limite` (cupo/429) ya se aplaza solo más abajo: aquí solo se corta el reto.
+      if (interno.motivo === 'cf') {
+        // Seguir solo empeoraría: se corta la tanda y se deja constancia.
+        report.detenido_por_el_sitio = { motivo: interno.motivo, aportes_intentados: report.resultados.length, pendientes: faltan };
+        return finish(1, `${error}${faltan ? ` Quedan ${faltan} título(s) sin intentar; se reanudan en la próxima tanda.` : ''}`);
+      }
       report.avisos = [...(report.avisos || []), `UMBRA pide esperar antes de seguir: la tanda se detiene en «${titulo}» y quedan ${faltan} título(s) sin intentar.`];
       break;
     }

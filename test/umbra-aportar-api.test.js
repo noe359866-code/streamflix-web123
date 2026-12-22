@@ -1223,3 +1223,21 @@ test('la tanda por defecto admite 150 aportes y respeta el presupuesto de tiempo
   });
   assert.equal(result.report.detenido_por_tiempo !== undefined || result.report.resultados.length <= 3, true);
 });
+
+test('un reto de Cloudflare se informa como tal y no como cookie caducada', async () => {
+  const { runAportarApi } = await import('../scripts/umbra-aportar-api.js');
+  const reto = '<!doctype html><html><head><title>Just a moment...</title></head><body>Verificando que eres humano</body></html>';
+  const fetcher = async (url, options = {}) => {
+    const parsed = new URL(String(url));
+    if (parsed.pathname === '/api/sesion') return { status: 200, headers: { get: () => null }, text: async () => '{"user":{"id":1}}' };
+    return { status: 200, headers: { get: () => null }, text: async () => reto };
+  };
+  const result = await runAportarApi({
+    fetcher, env: { ...baseEnv, UMBRA_MODO: 'descubrir', UMBRA_REPORTE: 'cf.json', UMBRA_TITULO: '' },
+    writeFile: silent, log: silent
+  });
+  assert.equal(result.exitCode, 1);
+  assert.match(result.error, /Cloudflare/);
+  assert.doesNotMatch(result.error, /no tiene sesión activa/i);
+  assert.equal(result.report.motivo, 'cf');
+});
