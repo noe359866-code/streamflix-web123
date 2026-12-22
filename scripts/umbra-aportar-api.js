@@ -24,7 +24,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { runtimeFetch } from '../addon/compat.js';
 import {
-  API, QUALITY_VALUES, buildContributionPayload, buildFiles, buildTechnical, checkDuplicate, createDraft, describePayload,
+  API, QUALITY_VALUES, apiRequest, buildContributionPayload, buildFiles, buildTechnical, checkDuplicate, createDraft, describePayload,
   inspectSource, loadWork, normalizeSource, planPack, qualityFromName, releaseTitle, searchWorks, selectWork, submitDraft,
   technicalLabels
 } from '../addon/umbra-api.js';
@@ -37,7 +37,18 @@ import { LANGUAGE_BADGES, languagesOf } from '../addon/languages.js';
 import { sameWorkTitle, searchWebTorrents, splitNameYear } from '../addon/web-torrents.js';
 import { rankTorrents } from '../addon/umbra-aportar.js';
 
-const MODES = ['descubrir', 'simulacro', 'borrador', 'publicar', 'auto'];
+// `auto` elige títulos y deja borradores; `auto-publicar` hace lo mismo pero
+// además los envía a revisión (antes hay que quererlo de verdad).
+const MODES = ['descubrir', 'simulacro', 'borrador', 'publicar', 'auto', 'auto-publicar', 'borradores'];
+// Rutas candidatas para listar los aportes propios: se usa la primera que
+// devuelva una lista. El contrato de escritura ya se conoce; el de lectura no
+// está confirmado, así que se prueban las variantes habituales.
+const DRAFT_LISTS = [
+  { path: '/api/aportes', query: { estado: 'borrador', page: 1 } },
+  { path: '/api/aportes', query: { status: 'draft', page: 1 } },
+  { path: '/api/aportes', query: { mine: 1, page: 1 } },
+  { path: '/api/aportes/mios', query: { estado: 'borrador' } }
+];
 const AUTO_SOURCES = [['movie', 'cm_top'], ['series', 'cm_top'], ['movie', 'cm_featured'], ['series', 'cm_featured']];
 const AUTO_STATE = '.umbra-estado.json';
 // Lo que hoy no se puede aportar (sin release en español, sin ficha…) se vuelve
@@ -562,6 +573,42 @@ export async function runAportarApi({
 
   const context = { base, csrf, userAgent, ...(sleep ? { sleep } : {}) };
 
+  // 1-bis. Modo `borradores`: no aporta nada nuevo; envía los que quedaron a medias.
+  if (mode === 'borradores') {
+    const enviados = [];
+    let lista = null;
+    for (const ruta of DRAFT_LISTS) {
+      try {
+        const { data } = await apiRequest(fetcher, { ...context, path: ruta.path, query: ruta.query });
+        const items = data?.items || data?.results || data?.contributions || data?.aportes || data?.data;
+        if (Array.isArray(items)) { lista = items; break; }
+      } catch { /* se prueba la siguiente */ }
+    }
+    if (!lista) return finish(1, 'No se pudo listar los borradores: ninguna ruta devolvió una lista. Dime la ruta exacta de /aportes y la añado.');
+    report.borradores = { encontrados: lista.length, enviados: [] };
+    for (const item of lista) {
+      const id = Number(item?.id);
+      const estado = String(item?.state || item?.estado || '').toLowerCase();
+      if (!Number.isSafeInteger(id) || id <= 0) continue;
+      if (estado && !/draft|borrador|pending|revision/.test(estado)) continue;
+      const revision = Number(item?.revision ?? item?.rev ?? 1) || 1;
+      try {
+        const enviado = await submitDraft(fetcher, context, id, revision);
+        enviados.push({ id, estado: enviado.state || 'submitted' });
+        report.borradores.enviados.push({ id, estado: enviado.state || 'submitted' });
+        log(`· borrador #${id}: enviado`);
+      } catch (error) {
+        const detalle = redact(error?.message || 'error');
+        report.borradores.enviados.push({ id, error: detalle });
+        log(`· borrador #${id}: error — ${detalle}`);
+        if (error?.status === 401 || error?.status === 403) return finish(1, `Se perdió la sesión al enviar el borrador #${id}: ${detalle}`, 'sesion');
+      }
+    }
+    const fallos = report.borradores.enviados.filter(item => item.error).length;
+    step('fin', { estado: `${enviados.length} borrador(es) enviados` });
+    return finish(fallos ? 1 : 0, fallos ? `${fallos} borrador(es) no se pudieron enviar` : undefined);
+  }
+
   // 2. Torrent y ficha del catálogo.
   let torrent = null;
   let obra = null;
@@ -966,9 +1013,10 @@ export async function runAportesEnLote({
   fetcher, env = process.env, writeFile = writeFileSync, log, findTorrentFn, uuid, sleep, now = Date.now, readFile
 } = {}) {
   const deps = { fetcher, findTorrentFn, uuid, sleep, cookies: new Map() };
-  const auto = String(env.UMBRA_AUTO || '') === '1' || String(env.UMBRA_MODO || '').toLowerCase() === 'auto';
-  // En automático nunca se publica: se crean borradores y los envía la persona.
-  const modoHijo = auto ? 'borrador' : String(env.UMBRA_MODO || 'descubrir').toLowerCase();
+  const modoEnv = String(env.UMBRA_MODO || '').toLowerCase();
+  const auto = String(env.UMBRA_AUTO || '') === '1' || modoEnv === 'auto' || modoEnv === 'auto-publicar';
+  // Por defecto el automático deja borradores; `auto-publicar` los envía.
+  const modoHijo = auto ? (modoEnv === 'auto-publicar' ? 'publicar' : 'borrador') : (modoEnv || 'descubrir');
   const cap = Math.max(1, intEnv(env, 'UMBRA_MAX_APORTES', 150));
   // Presupuesto de tiempo: una tanda larga no debe morir por el límite del job.
   const inicio = now();
@@ -1194,7 +1242,7 @@ export async function runAportesEnLote({
 if (import.meta.url === `file://${process.argv[1]}`) {
   const cola = String(process.env.UMBRA_COLA ?? 'aportes.txt').trim();
   const hayCola = Boolean(cola) && existsSync(cola) && readFileSync(cola, 'utf8').trim().length > 0;
-  const modoAuto = String(process.env.UMBRA_MODO || '').trim().toLowerCase() === 'auto';
+  const modoAuto = ['auto', 'auto-publicar'].includes(String(process.env.UMBRA_MODO || '').trim().toLowerCase());
   // Un magnet va siempre por la tanda, que deduce la calidad de su nombre.
   const hayMagnet = Boolean(String(process.env.UMBRA_MAGNETS || process.env.UMBRA_MAGNET || '').trim());
   const enLote = modoAuto || hayMagnet || hayCola;

@@ -230,6 +230,15 @@ Detalles que importan:
   coincidencia razonable; si no la hay, ese archivo se informa y no se aporta.
 - Los extras, samples y tráilers nunca ganan la elección del vídeo principal.
 
+## Publicar solo: `auto-publicar`
+
+Por defecto el automático **no publica**: crea borradores y te los deja para que
+los envíes tú desde `/aportes` (por eso el informe dice `borrador` y `enviado: null`,
+y en el sitio no aparece nada publicado). Si quieres que también los envíe a
+revisión, pon la variable del repositorio **`UMBRA_MODO=auto-publicar`**: hace
+exactamente lo mismo y además llama a `POST /api/aportes/:id/submit`. No hay otra
+forma de activarlo, y sigue sin publicar nada sin revisión: el sitio decide.
+
 ## Funciona solo (modo `auto`)
 
 No hay nada que configurar ni lista que mantener: dos veces al día
