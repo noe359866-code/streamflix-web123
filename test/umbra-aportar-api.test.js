@@ -360,7 +360,9 @@ test('el lote aporta varios magnets y se detiene en el máximo', async () => {
     log: silent,
     findTorrentFn: async ({ env }) => TORRENT,
     uuid: () => 'clave-lote',
-    sleep: async () => { turno += 1; }
+    sleep: async () => { turno += 1; },
+    // Aísla del .umbra-cantidad del repositorio: aquí manda UMBRA_MAX_APORTES.
+    readFile: () => ''
   });
   assert.equal(result.report.pedidos, 2, 'el magnet repetido no se aporta dos veces');
   assert.equal(escrito['lote.json'] !== undefined, true);
@@ -378,7 +380,8 @@ test('el lote aporta varios magnets y se detiene en el máximo', async () => {
     env: { ...baseEnv, UMBRA_MODO: 'descubrir', UMBRA_TITULO: 'El protegido', UMBRA_REPORTE: 'tope.json', UMBRA_MAGNETS: `${magnetA}\n${magnetB}`, UMBRA_MAX_APORTES: '1', UMBRA_ESPERA_MS: '0' },
     writeFile: () => {},
     log: silent,
-    findTorrentFn: async () => TORRENT
+    findTorrentFn: async () => TORRENT,
+    readFile: () => ''
   });
   assert.equal(tope.report.maximo, 1);
   assert.equal(tope.report.resultados.length, 1);
@@ -1318,4 +1321,13 @@ test('auto-publicar envía primero los borradores atrasados y luego crea aportes
   // después se crea el aporte nuevo y se envía (auto-publicar).
   assert.deepEqual(orden, ['lista', 'submit:77', 'crear', 'submit:5']);
   assert.deepEqual(result.report.borradores.enviados, [{ id: 77, estado: 'submitted' }]);
+});
+
+test('la cantidad de aportes se configura desde .umbra-cantidad', async () => {
+  const { cantidadDeTanda } = await import('../scripts/umbra-aportar-api.js');
+  assert.equal(cantidadDeTanda({}, () => '# cuántos por tanda\n25\n'), 25);
+  assert.equal(cantidadDeTanda({ UMBRA_TANDA_ARCHIVO: 'mi-tanda.txt' }, path => (path === 'mi-tanda.txt' ? '7' : '')), 7);
+  assert.equal(cantidadDeTanda({}, () => 'sin número'), null, 'sin número manda la variable');
+  assert.equal(cantidadDeTanda({ UMBRA_TANDA_ARCHIVO: '' }, () => '25'), null, 'se puede desactivar');
+  assert.equal(cantidadDeTanda({}, () => '5000'), 1000, 'un valor absurdo se recorta');
 });

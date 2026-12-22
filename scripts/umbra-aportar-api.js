@@ -51,6 +51,8 @@ const DRAFT_LISTS = [
 ];
 const AUTO_SOURCES = [['movie', 'cm_top'], ['series', 'cm_top'], ['movie', 'cm_featured'], ['series', 'cm_featured']];
 const AUTO_STATE = '.umbra-estado.json';
+// Cuántos aportes por tanda, editable sin tocar el workflow.
+const TANDA_FILE = '.umbra-cantidad';
 // Lo que hoy no se puede aportar (sin release en español, sin ficha…) se vuelve
 // a mirar a los 7 días. Sin esta espera, los primeros títulos del catálogo
 // popular ocuparían todas las tandas y nunca se llegaría a los demás.
@@ -448,6 +450,23 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents) {
   }
   const razones = [...new Set(rejected.map(item => item.reason))].slice(0, 4).join(' · ');
   throw sinAporte('sin_fuente', `Ningún torrent encaja (${torrents.length} encontrados): ${razones}.`);
+}
+
+/**
+ * Cuántos aportes hace la tanda, configurable desde el repositorio.
+ *
+ * Sin formulario y sin variables obligatorias: si existe `.umbra-cantidad` (o el
+ * archivo que diga `UMBRA_TANDA_ARCHIVO`) con un número, manda ese número. Si no,
+ * `UMBRA_MAX_APORTES`; y si tampoco, 150.
+ */
+export function cantidadDeTanda(env, readFile) {
+  const ruta = String(env.UMBRA_TANDA_ARCHIVO ?? TANDA_FILE).trim();
+  if (!ruta) return null;
+  let texto = '';
+  try { texto = (readFile ? readFile(ruta) : (existsSync(ruta) ? readFileSync(ruta, 'utf8') : '')) || ''; } catch { texto = ''; }
+  const linea = String(texto).split(/\r?\n/).map(l => l.replace(/#.*/, '').trim()).find(l => /^\d+$/.test(l));
+  const n = Number(linea);
+  return Number.isSafeInteger(n) && n > 0 ? Math.min(n, 1000) : null;
 }
 
 /**
@@ -1044,7 +1063,8 @@ export async function runAportesEnLote({
   const auto = String(env.UMBRA_AUTO || '') === '1' || modoEnv === 'auto' || modoEnv === 'auto-publicar';
   // Por defecto el automático deja borradores; `auto-publicar` los envía.
   const modoHijo = auto ? (modoEnv === 'auto-publicar' ? 'publicar' : 'borrador') : (modoEnv || 'descubrir');
-  const cap = Math.max(1, intEnv(env, 'UMBRA_MAX_APORTES', 150));
+  const cantidadArchivo = cantidadDeTanda(env, readFile);
+  const cap = Math.max(1, cantidadArchivo ?? intEnv(env, 'UMBRA_MAX_APORTES', 150));
   // Presupuesto de tiempo: una tanda larga no debe morir por el límite del job.
   const inicio = now();
   const minutosMax = intEnv(env, 'UMBRA_TIEMPO_MAX_MIN', 300, 1);
@@ -1053,6 +1073,7 @@ export async function runAportesEnLote({
     generado: new Date(now()).toISOString(),
     modo: 'lote',
     maximo: cap,
+    maximo_origen: cantidadArchivo ? TANDA_FILE : 'UMBRA_MAX_APORTES',
     tiempo_max_min: minutosMax,
     maximo_por_obra: Math.max(1, intEnv(env, 'UMBRA_MAX_POR_OBRA', 3)),
     anios: yearRange(env),
