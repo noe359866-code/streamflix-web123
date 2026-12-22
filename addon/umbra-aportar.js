@@ -643,6 +643,9 @@ export function classifyResult({ status, url = '', text = '' }) {
 }
 
 const QUALITY_ORDER = ['2160p', '1080p', '720p', 'other'];
+// Etiquetas que no identifican un idioma: «multi audio» puede incluir español,
+// así que se tratan como idioma no declarado, no como idioma extranjero.
+const NON_LANGUAGE_BADGES = new Set(['unknown', 'multi-audio', 'multi-language']);
 
 /**
  * Ordena los torrents que devuelve el buscador del addon para elegir el aporte:
@@ -674,7 +677,7 @@ export function rankTorrents(torrents, {
     if (wantedQualities.size && !wantedQualities.has(quality)) { rejected.push({ name: torrent?.name, reason: `calidad ${quality} no pedida` }); continue; }
     const badgeIds = (Array.isArray(torrent?.languages) ? torrent.languages : [])
       .map(item => String(item?.id || '').toLowerCase())
-      .filter(id => id && id !== 'unknown');
+      .filter(id => id && !NON_LANGUAGE_BADGES.has(id));
     if (wantedLanguages.size) {
       if (badgeIds.length) {
         if (!badgeIds.some(id => wantedLanguages.has(id))) {

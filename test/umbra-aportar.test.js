@@ -370,6 +370,18 @@ test('rankTorrents exige idioma declarado cuando se pide', () => {
   assert.deepEqual(permisivo.chosen.map(item => item.infoHash), ['b'.repeat(40), 'a'.repeat(40), 'd'.repeat(40)]);
 });
 
+test('rankTorrents trata «multi audio» como idioma no declarado, no como extranjero', () => {
+  const torrents = [
+    { infoHash: 'a'.repeat(40), name: 'A 1080p Multi Audio', quality: '1080p', seeders: 10, languages: [{ id: 'multi-audio' }] },
+    { infoHash: 'b'.repeat(40), name: 'B 1080p Ingles', quality: '1080p', seeders: 20, languages: [{ id: 'ingles' }] }
+  ];
+  const estricto = rankTorrents(torrents, { languages: ['latino'], requireLanguage: true, max: 5 });
+  assert.deepEqual(estricto.chosen, []);
+  assert.equal(estricto.rejected.find(item => item.name.includes('Multi')).reason, 'sin idioma declarado');
+  const permisivo = rankTorrents(torrents, { languages: ['latino'], requireLanguage: false, max: 5 });
+  assert.deepEqual(permisivo.chosen.map(item => item.infoHash), ['a'.repeat(40)]);
+});
+
 test('runAportar solo aporta audio español y en cualquier calidad por defecto', async () => {
   const hits = [
     { title: 'Example.2020.2160p.WEB-DL.Ingles', hash: 'e'.repeat(40), magnetUrl: `magnet:?xt=urn:btih:${'e'.repeat(40)}`, bytes: 900_000_000, liveSeeders: 80 },

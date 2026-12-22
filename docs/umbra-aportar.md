@@ -101,8 +101,10 @@ episodio de cada release y descarta las obras que solo se parecen. Después:
 - **Idioma**: por defecto exige **castellano, español latino o español**
   (`UMBRA_IDIOMAS=castellano,latino,espanol`) y descarta los releases que
   declaran otro idioma. Los que **no declaran idioma** también quedan fuera,
-  salvo `UMBRA_PERMITIR_SIN_IDIOMA=1`. Los idiomas pedidos se pasan al buscador,
-  así que un release solo en inglés nunca llega al ranking.
+  salvo `UMBRA_PERMITIR_SIN_IDIOMA=1`. Las marcas genéricas (`Multi Audio`,
+  `Multi idioma`) cuentan como idioma no declarado, no como extranjero. Los
+  idiomas pedidos se pasan al buscador, así que un release solo en inglés nunca
+  llega al ranking.
 - **Calidades**: `UMBRA_CALIDADES` (por defecto **todas**: `2160p,1080p,720p,other`,
   donde `other` incluye 480p, SD, DVD/HDTV, etc.).
 - **Semillas**: `UMBRA_MIN_SEEDERS` (5 por defecto). Los resultados sin dato de
