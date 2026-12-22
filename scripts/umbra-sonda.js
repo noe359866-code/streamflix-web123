@@ -44,11 +44,13 @@ const SCAN_BUNDLES = String(process.env.UMBRA_SALTAR_BUNDLES || '').trim() !== '
 // Fragmentos de código alrededor de las llamadas de escritura: así se conoce el
 // cuerpo exacto de las peticiones. Son bundles públicos; se recortan.
 const CAPTURE_CONTEXT = String(process.env.UMBRA_CONTEXTO || '1').trim() === '1';
-const NEEDLES = String(process.env.UMBRA_AGUJAS || "'/api/aportes','/submit','/api/aportes/fuente/verificar','/api/aportes/duplicados/comprobar'")
+const NEEDLES = String(process.env.UMBRA_AGUJAS || '/submit,create_key,revision,function post(,function api(')
   .split(',')
-  .map(value => value.trim().replace(/^'|'$/g, ''))
+  .map(value => value.trim())
   .filter(Boolean)
   .slice(0, 8);
+const SNIPPET_WINDOW = Number(process.env.UMBRA_CONTEXTO_VENTANA || 600) || 600;
+const SNIPPET_LIMIT = Number(process.env.UMBRA_CONTEXTO_LIMITE || 14) || 14;
 const MAX_BODY = 2 * 1024 * 1024;
 const MAX_HOPS = 6;
 const USER_AGENT = String(process.env.UMBRA_USER_AGENT || DEFAULT_USER_AGENT).trim().slice(0, 250) || DEFAULT_USER_AGENT;
@@ -268,7 +270,7 @@ try {
             if (response.status === 200) text = (await response.text()).slice(0, 4 * 1024 * 1024);
           } catch { /* bundle no disponible */ }
           if (!text) continue;
-          for (const snippet of extractSnippets(text, NEEDLES, { window: 600, limit: 6 })) {
+          for (const snippet of extractSnippets(text, NEEDLES, { window: SNIPPET_WINDOW, limit: SNIPPET_LIMIT })) {
             contextos.push({ bundle: route, ...snippet });
           }
         }
