@@ -40,37 +40,33 @@ jobs:
           }
           JS
 
-      - name: Valores admitidos y fichas
+      - name: Sesion
         if: always()
         env:
           UMBRA_COOKIE: ${{ secrets.UMBRA_COOKIE }}
         run: |
-          cat > leer.mjs <<'JS'
+          cat > sesion.mjs <<'JS'
           import { nota } from './nota.mjs';
-          import { API, apiRequest } from './addon/umbra-api.js';
           import { DEFAULT_UMBRA_BASE as base, DEFAULT_USER_AGENT as userAgent, sanitizeCookie } from './addon/umbra-aportar.js';
-          import { sessionFromPage } from './scripts/umbra-aportar-api.js';
-          const cookie = sanitizeCookie(process.env.UMBRA_COOKIE, { host: new URL(base).hostname }).header;
-          const pagina = await fetch(`${base}/aportar`, { headers: { Cookie: cookie, 'User-Agent': userAgent, Accept: 'text/html' }, redirect: 'manual' });
-          const s = sessionFromPage(await pagina.text(), `${base}/aportar`);
-          nota('sesion', { estado: pagina.status, autenticada: s.autenticada, csrf: s.csrf });
-          const ctx = { base, cookie, csrf: s.token, userAgent };
-          const { data } = await apiRequest(fetch, { ...ctx, path: API.options, query: { q: '' } });
-          const { works, work, ...resto } = data;
-          nota('opciones', { claves: Object.keys(data), ...resto });
-          const corta = obra => Object.fromEntries(Object.entries(obra).filter(([k]) => !/plot|overview|synopsis|sinopsis|poster|artwork|backdrop/i.test(k)).map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 90) : v]));
-          for (const q of ['Home Alone', 'Dune: Part Two', 'Avengers: Endgame', 'The Odyssey', 'En nombre de otro']) {
-            for (const phase of ['fast', 'complete']) {
-              try {
-                const { data: d } = await apiRequest(fetch, { ...ctx, path: API.works, query: { q, page: 1, locale: 'es', phase, plots: 'visible' } });
-                const { results = [], ...meta } = d;
-                nota(`buscar ${q} ${phase}`, { ...meta, results: results.slice(0, 6).map((r, i) => (i < 2 ? corta(r) : { id: r.id, work_id: r.work_id, title: r.title, year: r.year, kind: r.kind, provider: r.provider, external_id: r.external_id })) }, phase === 'fast' ? 'notice' : 'warning');
-                if (phase === 'fast' && !meta.pending_enrichment) break;
-              } catch (e) { nota(`buscar ${q} ${phase}`, `ERROR ${e.status || ''} ${e.message}`, 'warning'); }
-            }
+          const c = sanitizeCookie(process.env.UMBRA_COOKIE, { host: new URL(base).hostname });
+          const out = { nombres: c.pairs.map(p => p.name), longitudes: c.pairs.map(p => String(p.value).length) };
+          for (const ruta of ['/aportar', '/api/sesion', '/']) {
+            const r = await fetch(base + ruta, { headers: { Cookie: c.header, 'User-Agent': userAgent, Accept: ruta.startsWith('/api') ? 'application/json' : 'text/html' }, redirect: 'manual' });
+            const texto = await r.text();
+            const loc = r.headers.get('location');
+            out[ruta] = {
+              estado: r.status,
+              destino: loc ? new URL(loc, base).pathname : null,
+              parametros: loc ? [...new URL(loc, base).searchParams.keys()] : [],
+              // Solo nombres y atributos de caducidad: nunca el valor.
+              set_cookie: r.headers.getSetCookie().map(v => `${v.split('=')[0]} (${v.split(';')[0].split('=').slice(1).join('=').length} car.); ${v.split(';').slice(1).filter(a => /expires|max-age/i.test(a)).join(';')}`),
+              autenticada: /data-authenticated="true"/.test(texto),
+              claves: ruta.startsWith('/api') ? (() => { try { return Object.keys(JSON.parse(texto)); } catch { return null; } })() : undefined
+            };
           }
+          nota('sesion', out);
           JS
-          node leer.mjs
+          node sesion.mjs
 
       - name: Asistente del sitio
         if: always()
@@ -78,27 +74,35 @@ jobs:
           cat > sitio.mjs <<'JS'
           import { nota } from './nota.mjs';
           const js = await (await fetch('https://umbra-lat.org/static/community.js')).text();
-          const agujas = [/choices\.\w+|choices\[/g, /importTorrent/g, /\.automatic\b/g, /release_group/g, /original_title|originalTitle|matched_title|aliases/g];
-          const tramos = [];
-          for (const a of agujas) for (const m of js.matchAll(a)) tramos.push([Math.max(0, m.index - 350), m.index + 650]);
-          tramos.sort((x, y) => x[0] - y[0]);
-          const unidos = [];
-          for (const t of tramos) { const u = unidos.at(-1); if (u && t[0] <= u[1]) u[1] = Math.max(u[1], t[1]); else unidos.push([...t]); }
-          nota('community.js', `${js.length} bytes\n` + unidos.map(([a, b]) => `@${a}-${b}\n${js.slice(a, b)}`).join('\n~~~\n').slice(0, 37000));
+          const tramo = (a, b) => `@${a}-${b}\n${js.slice(a, b)}`;
+          const def = (nombre, largo = 900) => { const i = js.search(new RegExp(`(?:function ${nombre}\\(|(?:const|let) ${nombre}=|[,;]${nombre}=)`)); return i < 0 ? `${nombre}: no está` : tramo(i, i + largo); };
+          nota('tecnicos', [tramo(169600, 169700), tramo(171400, 174950)].join('\n~~~\n'));
+          nota('idiomas', [def('languageLabel', 1200), def('languageChoices', 700), def('languageFlag', 500), def('automaticTechnicalKeys', 300), def('canonicalLabel', 900), def('tracks', 500), def('contributionSource', 400)].join('\n~~~\n'));
+          nota('payload', tramo(314450, 316100));
+          const i = js.indexOf("phase:'fast'") > 0 ? js.indexOf("phase:'fast'") : js.indexOf('pending_enrichment');
+          nota('busqueda', `${i}\n` + tramo(Math.max(0, i - 1800), i + 3800));
           JS
           node sitio.mjs
 
-      - name: Simulacro de Dune
+      - name: Buscar los 14 magnets
         if: always()
+        run: |
+          cat > buscar.mjs <<'JS'
+          import { nota } from './nota.mjs';
+          import { findTorrent } from './scripts/umbra-aportar-api.js';
+          const titulos = [['tt18270542', 'Ray Gunn', 2026], ['tt1160419', 'Dune', 2021], ['tt15239678', 'Dune: Part Two', 2024], ['tt45368240', 'You Can See Everything', 2026], ['tt11995650', 'I Play Rocky', 2026], ['tt33764258', 'The Odyssey', 2026], ['tt38973703', 'En nombre de otro', 2026], ['tt4154796', 'Avengers: Endgame', 2019], ['tt0099785', 'Home Alone', 1990], ['tt22084616', 'Spider-Man: Brand New Day', 2026], ['tt0314331', 'Love Actually', 2003], ['tt0097958', "National Lampoon's Christmas Vacation", 1989], ['tt34385689', 'Paper Tiger', 2026], ['tt38884617', "'Tis So Sweet", 2026]];
+          const lineas = [];
+          for (const [imdb, titulo, anio] of titulos) {
+            const t0 = Date.now();
+            try {
+              const { torrent, filters, obra } = await findTorrent(fetch, { ...process.env, UMBRA_TITULO: titulo, UMBRA_ANIO: String(anio), UMBRA_IMDB: imdb, UMBRA_TIPO: 'movie' });
+              lineas.push(`OK ${titulo} | magnet:?xt=urn:btih:${torrent.infoHash} | ${torrent.quality} | ${(torrent.languages || []).map(l => l.label).join('+')} | semillas ${torrent.seeders ?? '?'} | ${String(torrent.name).slice(0, 90)} | ${filters.relajado || ''} | obra ${obra?.imdb} | ${Date.now() - t0} ms`);
+            } catch (e) { lineas.push(`NO ${titulo} | ${e.motivo || 'AVERIA'} | ${e.message} | ${Date.now() - t0} ms`); }
+          }
+          nota('magnets', lineas.join('\n'));
+          JS
+          node buscar.mjs
         env:
-          UMBRA_COOKIE: ${{ secrets.UMBRA_COOKIE }}
-          UMBRA_MODO: simulacro
-          UMBRA_TITULO: Dune
-          UMBRA_ANIO: '2021'
-          UMBRA_COLA: ''
           UMBRA_CALIDADES: 2160p,1080p,720p
           UMBRA_IDIOMAS: castellano,latino,espanol
-          UMBRA_REPORTE: informe.json
-        run: |
-          node scripts/umbra-aportar-api.js || true
-          node -e "import('./nota.mjs').then(m => m.nota('simulacro Dune', JSON.parse(require('fs').readFileSync('informe.json','utf8'))))"
+          UMBRA_MIN_SEEDERS: '5'
