@@ -547,3 +547,55 @@ test('modo auto elige títulos solo y no repite lo ya aportado', async () => {
   assert.match(escrito['auto.json'], /"borrador"/);
   assert.equal(/"enviado":\s*\{/.test(escrito['auto.json']), false);
 });
+
+test('findTorrent elige el primer torrent válido (rankTorrents devuelve un objeto)', async () => {
+  const { findTorrent } = await import('../scripts/umbra-aportar-api.js');
+  const torrents = [
+    { infoHash: 'a'.repeat(40), name: 'Peli.1080p.Castellano', quality: '1080p', seeders: 42, languages: [{ id: 'castellano' }] },
+    { infoHash: 'b'.repeat(40), name: 'Peli.2160p', quality: '2160p', seeders: 9, languages: [] }
+  ];
+  const search = async () => ({ status: 200, body: JSON.stringify({ ok: true, torrents }) });
+  const found = await findTorrent(null, { UMBRA_TITULO: 'Peli', UMBRA_IDIOMAS: 'castellano', UMBRA_MIN_SEEDERS: '5' }, search);
+  // Este caso fallaba siempre con «No hay torrents que cumplan los filtros».
+  assert.equal(found.torrent.infoHash, 'a'.repeat(40));
+  assert.equal(found.filters.idioma_confirmado, true);
+  assert.equal(found.filters.relajado, null);
+});
+
+test('findTorrent relaja filtros cuando nada encaja y lo dice', async () => {
+  const { findTorrent } = await import('../scripts/umbra-aportar-api.js');
+  const torrents = [{ infoHash: 'c'.repeat(40), name: 'Peli.720p', quality: '720p', seeders: null, languages: [] }];
+  const search = async () => ({ status: 200, body: JSON.stringify({ ok: true, torrents }) });
+  const found = await findTorrent(null, { UMBRA_TITULO: 'Peli', UMBRA_IDIOMAS: 'castellano', UMBRA_MIN_SEEDERS: '5' }, search);
+  assert.equal(found.torrent.infoHash, 'c'.repeat(40));
+  // Sin idioma declarado solo pasa en la última pasada, y queda dicho.
+  assert.equal(found.filters.relajado, 'idioma sin confirmar');
+  assert.equal(found.filters.idioma_confirmado, false);
+
+  // Si declara el idioma pero no los seeders, se relaja solo el mínimo.
+  const conIdioma = async () => ({ status: 200, body: JSON.stringify({ ok: true, torrents: [{ infoHash: 'f'.repeat(40), name: 'Peli.1080p.Castellano', quality: '1080p', seeders: null, languages: [{ id: 'castellano' }] }] }) });
+  const relajado = await findTorrent(null, { UMBRA_TITULO: 'Peli', UMBRA_IDIOMAS: 'castellano', UMBRA_MIN_SEEDERS: '5' }, conIdioma);
+  assert.equal(relajado.filters.relajado, 'sin mínimo de seeders');
+  assert.equal(relajado.filters.idioma_confirmado, true);
+});
+
+test('findTorrent reintenta sin año y explica cuando no hay nada', async () => {
+  const { findTorrent } = await import('../scripts/umbra-aportar-api.js');
+  const intentos = [];
+  const search = async (fetcher, input) => {
+    intentos.push(input.nameYear);
+    if (input.nameYear) return { status: 404, body: JSON.stringify({ ok: false, error: 'No se encontró «Peli» (2026) con ese año exacto.' }) };
+    return { status: 200, body: JSON.stringify({ ok: true, torrents: [{ infoHash: 'd'.repeat(40), name: 'Peli.1080p.Castellano', quality: '1080p', seeders: 12, languages: [{ id: 'castellano' }] }] }) };
+  };
+  const found = await findTorrent(null, { UMBRA_TITULO: 'Peli', UMBRA_ANIO: '2026', UMBRA_IDIOMAS: 'castellano' }, search);
+  assert.deepEqual(intentos, [2026, null]);
+  assert.equal(found.torrent.quality, '1080p');
+
+  const vacio = async () => ({ status: 200, body: JSON.stringify({ ok: true, torrents: [{ infoHash: 'e'.repeat(40), name: 'Peli.x', quality: 'other', seeders: 1, languages: [] }] }) });
+  await assert.rejects(
+    () => findTorrent(null, { UMBRA_TITULO: 'Peli', UMBRA_CALIDADES: '1080p' }, vacio),
+    /Ningún torrent encaja/
+  );
+  const sinNada = async () => ({ status: 200, body: JSON.stringify({ ok: true, torrents: [] }) });
+  await assert.rejects(() => findTorrent(null, { UMBRA_TITULO: 'Peli' }, sinNada), /no devolvió ningún torrent/);
+});
