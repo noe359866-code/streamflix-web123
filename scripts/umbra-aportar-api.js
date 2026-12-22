@@ -581,9 +581,30 @@ export async function enviarBorradoresPendientes(fetcher, context, report, { tol
           return;
         }
       }
+      if (/ya existe|pendiente de revisi/i.test(detalle) && await borrarDuplicado(id, detalle)) {
+        enviados.push({ id, revision, borrado: true, error: 'borrado: el sitio ya tiene ese aporte' });
+        return;
+      }
       enviados.push({ id, revision, error: detalle });
       log(`· borrador #${id}: error — ${detalle}`);
       if (error?.status === 401 || error?.status === 403) throw error;
+    }
+  };
+
+  // Borrar un duplicado que el sitio señala: el mensaje trae el id del aporte
+  // que ya existe («Este aporte (#24024) ya existe…»). Destructivo, así que solo
+  // se hace si UMBRA_BORRAR_DUPLICADOS=1 y se informa de cada borrado.
+  const borrarDuplicado = async (id, mensaje) => {
+    if (String(process.env.UMBRA_BORRAR_DUPLICADOS || '') !== '1') return false;
+    const otro = Number(String(mensaje).match(/#(\d{2,})/)?.[1]);
+    if (!otro || otro === id) return false;
+    try {
+      const borrado = await apiRequest(fetcher, { ...context, path: `/api/aportes/${id}`, method: 'DELETE' });
+      if (Number(borrado?.status) >= 400) return false;
+      log(`· borrador #${id}: borrado (duplicado de #${otro})`);
+      return true;
+    } catch {
+      return false;
     }
   };
 
