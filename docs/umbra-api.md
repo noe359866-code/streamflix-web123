@@ -14,8 +14,16 @@ Todas las peticiones llevan:
 | `X-CSRF-Token` | token de `<meta name="csrf-token">` (o del campo oculto `csrf_token`) |
 | `Content-Type` | `application/json` (solo en las escrituras) |
 
-Una **redirección** o un **401** significan sesión caducada: nada de lo demás
-importa hasta arreglarlo.
+Una **redirección** o un **401** significan sesión cerrada: nada de lo demás
+importa hasta arreglarlo. Según [su página de cookies](https://umbra-lat.org/legal/cookies),
+la sesión dura **7 días como máximo** y su identificador cambia cada cierto
+tiempo: el aportador adopta el nuevo mientras se ejecuta, pero no puede
+guardarlo en el secreto, así que avisa. Cómo copiar la cookie para que dure:
+[docs/umbra-aportar.md](umbra-aportar.md#cómo-copiar-la-cookie-tres-formatos-válidos).
+
+Un **429** trae la espera en `Retry-After` o `retry_after_seconds`. El aportador
+la respeta y repite, hasta 180 s en total por petición; si el sitio pide más, la
+tanda se detiene y lo que falta queda para la siguiente.
 
 ## Flujo
 
@@ -23,7 +31,21 @@ importa hasta arreglarlo.
 
    ```http
    GET /api/aportes/obras/buscar?q=<título>&page=1&locale=es&phase=fast&plots=visible
-   → { results: [{ id, title, year, kind, ... }], has_more, pending_enrichment }
+   → { results: [{ work_id, title, original_title, year, kind, ... }], has_more, pending_enrichment }
+   ```
+
+   Con `pending_enrichment: true` la respuesta está a medias: el asistente la
+   repite con `phase=complete`, y el aportador también si aún no tiene una ficha
+   segura.
+
+   Las obras que UMBRA aún no tiene llegan como propuestas de TMDB o Cinemeta, sin
+   `work_id`. Al elegir una, el sitio le prepara la ficha, que **se incorpora al
+   catálogo cuando se aprueba el aporte**:
+
+   ```http
+   POST /api/aportes/obras/seleccionar
+   { "provider": "cinemeta", "media_type": "movie", "external_id": "tt15239678", "locale": "es" }
+   → { work: { id, title, year, kind, external_proposal }, episodes }
    ```
 
    `GET /api/aportes/opciones?q=&work_id=<id>` devuelve el detalle de una ficha
@@ -36,11 +58,16 @@ importa hasta arreglarlo.
    POST /api/aportes/fuente/verificar
    { "kind": "torrent", "identifier": "<btih de 40 hex>" }
    → { job: { id, state } }        # queued | running | complete | unavailable
+   → { inspection: { ... } }       # o el resultado directo, sin trabajo
 
    GET  /api/aportes/torrent/trabajos/<job>
-   → { job: { state, inspection: { id, source, files: [{ path, size_bytes }],
+   → { job: { state, inspection: { id, source, files: [{ path, size_bytes, excluded,
+                                   exclusion_reason, technical_labels }],
                                    metadata_verified } } }
    ```
+
+   **Solo admite magnets de un único BTIH v1** (40 hex o 32 en base32) o el BTIH
+   suelto: ni `.torrent`, ni otros enlaces, ni torrents solo v2.
 
    `state: "unavailable"` **no** significa fuente inválida: es «sin metadatos
    ahora mismo» y se puede reintentar. `GET /api/aportes/torrent/inspecciones/<id>`
@@ -99,7 +126,7 @@ cuando tienen valor.
   ],
   "technical": {
     "resolution": "1080p",
-    "source": "unknown",
+    "source": "WEB-DL",
     "processing": "unknown",
     "video_codec": "unknown",
     "dynamic_range": "unknown",
@@ -110,8 +137,12 @@ cuando tienen valor.
     "edition": "",
     "release_group": "",
     "evidence": "",
-    "audio": [{ "language": "es", "format": "", "channels": "", "track_kind": "main", "forced": false, "accessibility": false }],
+    "audio": [{ "language": "es-ES", "format": "unknown", "channels": "unknown" }],
     "subtitles": []
+  },
+  "technical_editing": {
+    "automatic": { "source": { "value": "WEB-DL", "method": "filename-labels-v1" } },
+    "manual": ["resolution"]
   },
   "notes": ""
 }
@@ -120,7 +151,18 @@ cuando tienen valor.
 Reglas que aplica el propio asistente y que el aportador replica:
 
 - En **películas** con más de un vídeo en la fuente, solo uno puede ir incluido.
-- Los archivos que no son vídeo van excluidos con su `exclusion_reason`.
+- Los archivos que no son vídeo van excluidos con su `exclusion_reason`, igual que
+  las muestras y extras que la inspección ya marca con `excluded`.
+- **Idiomas**: `es` es español **latino** (lleva la bandera de México) y `es-ES`,
+  **castellano**. Se declaran todos los que dice el release; si no dice ninguno,
+  `unknown`. «Español» a secas va como castellano, porque es como etiquetan las
+  webs de España y los latinos suelen decirlo; el registro avisa para que lo
+  compruebes.
+- **Datos técnicos**: salen del nombre de cada vídeo, que el sitio ya lee en
+  `technical_labels`, y solo si coinciden en todos los incluidos.
+  `UMBRA_ORIGEN_TECNICO` y `UMBRA_PROCESADO` mandan sobre ellos.
+  `technical_editing` distingue lo que leyó el sitio de lo que se declara a mano.
+- Para enviar a revisión exige **resolución, origen y al menos un idioma**.
 - En **series** cada archivo necesita `episodes` (`season`/`episode`) y
   `mapping_confirmed: true`.
 - `target_version_id` solo aparece cuando `kind` no es `version`.
@@ -146,7 +188,7 @@ llegan sin él hasta que se seleccionan).
 | `descubrir` | Sesión, CSRF y búsqueda de la ficha | No |
 | `simulacro` | Todo el flujo y el cuerpo exacto del aporte | Solo consulta (inspección y duplicados) |
 | `borrador` | Crea el borrador y se detiene para revisarlo en `/aportes` | Un borrador, sin enviar |
-| `publicar` | Crea el borrador y lo envía a revisión | Borrador + envío |
+| `publicar` | Crea el borrador y lo envía a revisión, salvo que la ficha coincida solo por el año | Borrador + envío |
 
 `UMBRA_MAGNET` (magnet o BTIH) aporta una fuente concreta sin pasar por los
 proveedores del addon; `UMBRA_NOMBRE` y `UMBRA_CALIDAD` acompañan a ese modo
@@ -192,17 +234,28 @@ Detalles que importan:
 
 No hay nada que configurar ni lista que mantener: dos veces al día
 (**05:00 y 17:00 UTC**) el aportador se despierta, mira los catálogos populares
-(películas y series de Cinemeta), se queda con las fichas que existen en UMBRA,
-busca una fuente **de 720p a 4K** en castellano/latino y **crea borradores**.
+(películas y series de Cinemeta), busca una fuente **de 720p a 4K** en
+castellano/latino, localiza la ficha en UMBRA y **crea borradores**.
 
 - Nunca publica: los borradores se envían a mano desde `/aportes`.
-- No repite: guarda en `.umbra-estado.json` (caché de Actions) lo ya aportado, y
-  además el sitio rechaza duplicados.
-- No inventa fichas: si el título no está en el catálogo de UMBRA, se salta.
+- Busca cada título por el **ID de IMDb** del catálogo, no por el nombre: Cinemeta
+  lista «En nombre de otro» pero la indexa como «Proxies», y hay varias «The
+  Odyssey» de 2026.
+- No repite: guarda en `.umbra-estado.json` (caché de Actions) lo ya aportado,
+  título a título y aunque el trabajo acabe en rojo. Además, el sitio rechaza
+  duplicados.
+- Si UMBRA aún no tiene la obra, la propone como hace el asistente: el registro
+  dice `obra nueva`. No elige entre homónimas ni propone nada solo por el año.
+- Lo que hoy no se puede aportar (sin release en español, sin ficha, duplicado…)
+  cuenta como **omitido**, no como error, y se aplaza **7 días** para que los
+  mismos títulos no ocupen todas las tandas. Una avería (cookie caducada, buscador
+  caído, rechazo del sitio) sí deja el trabajo en rojo.
 - Respeta los límites de siempre: años 1913–2037, 15 aportes por tanda y una
   versión por título y calidad.
 - `aportes.txt` sigue valiendo: se ejecuta **antes** que lo automático, para que
-  tus títulos tengan prioridad.
+  tus títulos tengan prioridad. Una línea ya aportada no se repite.
+- El informe de cada tanda queda en el artefacto `umbra-aportar-report` y como
+  comentario en el PR que diga `UMBRA_PR` (80 por defecto).
 
 Si un día quieres pararlo: `Actions → «Aportar torrents a UMBRA» → ⋯ → Disable
 workflow`.
@@ -220,6 +273,8 @@ automático. Cualquier ajuste fino se hace con **variables del repositorio**
 | `UMBRA_CALIDADES` | `2160p,1080p,720p` |
 | `UMBRA_ANIO_MIN` / `UMBRA_ANIO_MAX` | `1913` / `2037` |
 | `UMBRA_IDIOMAS` | `castellano,latino,espanol` |
+| `UMBRA_PERMITIR_SIN_IDIOMA` | `0` (`1` acepta releases que no declaran idioma) |
+| `UMBRA_MIN_SEEDERS` | `5` (`0` = sin mínimo) |
 | `UMBRA_MAX_APORTES` / `UMBRA_MAX_POR_OBRA` | `15` / `3` |
 | `UMBRA_COLA` | `aportes.txt` |
 
@@ -230,6 +285,30 @@ molesta.
 `test/workflows.test.js` comprueba que todos los workflows son válidos para
 GitHub: un `default` de un input `choice` fuera de sus `options` invalida el
 archivo entero y el aportador no se ejecutaba.
+
+## Magnetar lo encuentra y el aportador no
+
+Los dos usan el mismo buscador; cambia el filtro. Magnetar enseña por defecto
+**cualquier idioma**, también los releases que no declaran ninguno. El aportador
+solo acepta los que **declaran** castellano, latino o español. Para comparar, deja
+solo esos tres idiomas en `/configure`.
+
+Los seeders no descartan por sí solos: si ningún release llega a
+`UMBRA_MIN_SEEDERS`, se usa el mejor de los que hay (las webs en español no
+publican ese dato) y el informe lo dice en `torrent.filtros.relajado`.
+
+| Mensaje | Qué pasa | Qué hacer |
+| --- | --- | --- |
+| `no devolvió ningún torrent en castellano/latino/espanol` | Ningún release declara español | Nada: se reintenta a los 7 días. Con `UMBRA_PERMITIR_SIN_IDIOMA=1` entran los que no dicen el idioma, con el audio como `unknown` |
+| `Ningún torrent encaja` | Los hay, pero fuera de `UMBRA_CALIDADES` o sin idioma declarado | El mensaje da los motivos |
+| `Varias obras se llaman «…»` | Homónimos | Indica el año; si también coincide, aporta el magnet en `aportes.txt` |
+| `No se encontró «…» con ese año exacto` | En `aportes.txt` y en el workflow manual se busca por nombre, y Cinemeta la indexa con otro | Usa el que propone el mensaje («Proxies» para «En nombre de otro») |
+| `No hay una ficha de UMBRA que coincida` | El sitio no la encuentra con ese nombre | Usa el workflow manual con el título de UMBRA y el magnet |
+| `La cookie no tiene sesión activa` | UMBRA cerró la sesión | [Copia la cookie otra vez](umbra-aportar.md#cómo-copiar-la-cookie-tres-formatos-válidos) |
+| `UMBRA pide esperar antes de seguir` | Cupo del sitio agotado | Nada: lo que falta entra en la tanda siguiente |
+
+**Re-run jobs** repite el código del commit original. Para probar un cambio recién
+fusionado, usa **Run workflow**.
 
 ## Solo hay que pulsar RUN (o ni eso)
 
@@ -264,18 +343,22 @@ Qué respeta un lote:
 - Un magnet repetido (mismo BTIH) se aporta **una sola vez**.
 - Cada magnet busca **su** ficha con el nombre del release (`dn`): se limpian
   resolución, códec, audio, grupo y se extrae el año. `UMBRA_TITULO` solo se
-  usa cuando el magnet no trae nombre.
-- Un fallo no detiene el resto: el informe lista cada magnet con su ficha, su
+  usa cuando el magnet no trae nombre, o si hay un único magnet: entonces mandan
+  el título y el año escritos a mano.
+- Un fallo no detiene el resto, salvo que se cierre la sesión o se agote el cupo
+  del sitio: seguir solo repetiría el error. El informe lista cada magnet con su ficha, su
   forma (`pack`), su borrador y su error.
 - `UMBRA_ESPERA_MS` (1500 por defecto) espacia los aportes para no disparar el
-  límite del sitio; un `429` se reintenta con espera creciente.
+  límite del sitio.
+  `UMBRA_INSPECCION_MS` (180000) es lo máximo que se espera a cada inspección.
 - Del magnet solo se guarda el BTIH y el `dn`: nunca las URLs de tracker ni
   claves de tracker privado.
 
 Por qué 15 y no más: cada magnet abre una inspección (el asistente espera hasta
 180 s a que el servidor lea los metadatos) y el sitio limita peticiones. Con 15
 la ejecución típica termina en minutos y, si algo falla, se ve exactamente cuál.
-El tope real es el tiempo del job: si necesitas más, divide en varias tandas.
+El tope real es el tiempo del job (60 minutos): si necesitas más, divide en varias
+tandas.
 
 ## Versiones por título y calidad
 
@@ -300,7 +383,7 @@ El informe cierra con `obras: [{work_id, calidades: [...]}]`, así que ves de un
 vistazo cuántas versiones quedaron por título.
 
 **Rango de años: 1913–2037.** `UMBRA_ANIO_MIN`/`UMBRA_ANIO_MAX` filtran las
-fichas antes de puntuarlas: una película de 1905 o de 2040 no entra, y el
+fichas antes de elegir: una película de 1905 o de 2040 no entra, y el
 informe lo dice (`rango_anios.descartadas`). Una ficha sin año no se descarta.
 
 ## Película, serie o anime: lo decide la ficha
@@ -319,14 +402,25 @@ absoluta** (`Anime - 12`, `[Subs] Serie 012`, `EP7`), descartando años y
 resoluciones para no confundir `(2001)` o `1080p` con un capítulo. Ese número se
 cruza con `absolute_number` del catálogo y, si no existe, con la temporada 1.
 
+La ficha se elige en este orden. Un ID o un tipo distintos, o más de un año de
+diferencia, la descartan:
+
+1. Mismo ID de IMDb o TMDb, si la búsqueda lo trae.
+2. Mismo título u original («Home Alone» → «Mi pobre angelito»), con el año exacto
+   o uno de diferencia.
+3. La **única** obra de ese año entre los resultados, por si está traducida sin su
+   título original. El registro avisa y se queda en borrador aunque el modo sea
+   `publicar`.
+
 Si la ficha no coincide con seguridad, **no se aporta**: se informa y se pide
 `UMBRA_WORK_ID` o un título más exacto.
 
 ## Qué implementa el repositorio
 
-- `addon/umbra-api.js` — cliente: rutas, `buildFiles`, `buildTrack`,
-  `buildTechnical`, `buildContributionPayload`, `inspectSource`, `checkDuplicate`,
-  `createDraft`, `updateDraft`, `submitDraft`, `readDraft`.
+- `addon/umbra-api.js` — cliente: rutas, `searchWorks`, `selectWork`, `buildFiles`,
+  `buildTrack`, `technicalLabels`, `buildTechnical`, `buildContributionPayload`,
+  `inspectSource`, `checkDuplicate`, `createDraft`, `updateDraft`, `submitDraft`,
+  `readDraft`.
 - `scripts/umbra-aportar-api.js` — flujo completo (`descubrir`, `simulacro`,
   `publicar`) con la cookie del secreto `UMBRA_COOKIE`.
 - La sonda (`scripts/umbra-sonda.js`) publica la lista de rutas `/api/…` y el
@@ -335,9 +429,9 @@ Si la ficha no coincide con seguridad, **no se aporta**: se informa y se pide
 
 ## Pendiente de confirmar con una sesión válida
 
-- Los **valores** admitidos de `technical.resolution`/`source`/`processing` y de
-  `audio[].language` (`es`, `es-419`, `latino`…). El script envía `1080p` y `es`
-  y el sitio responde `422` con el detalle si no encaja.
-- Las claves exactas de cada pista en el formulario (`data-track-key`), que el
-  aportador rellena con `language`, `format`, `channels`, `track_kind`, `forced`
-  y `accessibility`.
+Los nombres de los campos y los códigos de idioma de arriba salen del JavaScript
+del sitio. Falta verlo responder a:
+
+- la lista real de valores de cada campo (`choices`, en `/api/aportes/opciones`);
+- la inspección de un magnet y la creación de un borrador, también el de una obra
+  nueva.

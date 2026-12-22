@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   API, buildContributionPayload, buildFiles, buildTechnical, buildTrack, checkDuplicate, createDraft,
-  describePayload, inspectSource, isBtih, loadWork, normalizeSource, searchWorks, submitDraft, updateDraft, apiRequest
+  describePayload, inspectSource, isBtih, loadWork, normalizeSource, planPack, searchWorks, submitDraft, technicalLabels,
+  updateDraft, apiRequest
 } from '../addon/umbra-api.js';
 
 const BTIH = 'a'.repeat(40);
@@ -29,6 +30,13 @@ test('normalizeSource acepta BTIH, magnet y rechaza lo demás', () => {
     normalizeSource(`magnet:?xt=urn:btih:${BTIH}&dn=Peli`),
     { kind: 'torrent', identifier: BTIH }
   );
+  // En base32 solo dentro de un magnet, como el asistente.
+  const base32 = 'MFRGGZDFMZTWQ2LKNNWG23TPOBYXE43U';
+  assert.deepEqual(
+    normalizeSource(`magnet:?xt=urn:btih:${base32}&dn=Peli`),
+    { kind: 'torrent', identifier: '6162636465666768696a6b6c6d6e6f7071727374' }
+  );
+  assert.equal(normalizeSource(base32), null);
   assert.equal(normalizeSource('magnet:?xt=urn:btih:zzz'), null);
   assert.equal(normalizeSource('https://ejemplo/peli.torrent'), null);
   assert.equal(isBtih(BTIH), true);
@@ -64,10 +72,11 @@ test('buildTechnical normaliza números y desconocidos', () => {
   assert.equal(technical.container, 'unknown');
   assert.equal(technical.evidence, 'comprobado');
   assert.deepEqual(technical.audio, [
-    { language: 'es', format: '', channels: '', track_kind: 'main', forced: false, accessibility: false }
+    { language: 'es', format: 'unknown', channels: 'unknown' }
   ]);
-  assert.equal(technical.subtitles[0].forced, true);
+  assert.deepEqual(technical.subtitles, [{ language: 'es', track_kind: 'unknown', forced: true, accessibility: false }]);
   assert.equal(buildTrack({ language: '' }).language, 'unknown');
+  assert.deepEqual(['es-ES', 'PT-br', 'es-419'].map(language => buildTrack({ language }).language), ['es-ES', 'pt-BR', 'es-419']);
 });
 
 test('buildContributionPayload arma el cuerpo que espera la API', () => {
@@ -126,6 +135,26 @@ test('apiRequest manda cabeceras de sesión y traduce errores', async () => {
   await assert.rejects(apiRequest(invalid.fetcher, { ...context, path: API.contributions }), /Falta la resolución/);
 });
 
+test('apiRequest espera lo que pide el sitio cuando se agota el cupo', async () => {
+  const esperas = [];
+  const sleep = async ms => { esperas.push(ms); };
+  const respuestas = [{ status: 429, headers: { 'retry-after': '40' }, body: {} }, { status: 429, body: { retry_after_seconds: 5 } }, { body: { ok: true } }];
+  const { fetcher, calls } = fakeFetch(() => respuestas.shift());
+  const { data } = await apiRequest(fetcher, { ...context, path: API.verifySource, method: 'POST', body: { a: 1 }, sleep });
+  assert.equal(data.ok, true);
+  assert.deepEqual(esperas, [40_000, 5_000]);
+  assert.deepEqual(calls.map(call => call.options.body), Array(3).fill('{"a":1}'));
+
+  // Más de tres minutos no se espera, ni de una vez ni a trozos.
+  const cupo = (segundos, message) => fakeFetch(() => ({ status: 429, body: { message, retry_after_seconds: segundos } }));
+  const largo = cupo(3600, 'Vuelve en una hora.');
+  await assert.rejects(apiRequest(largo.fetcher, { ...context, path: API.works, sleep }), error => error.status === 429 && /una hora/.test(error.message));
+  assert.equal(largo.calls.length, 1);
+  const insistente = cupo(60);
+  await assert.rejects(apiRequest(insistente.fetcher, { ...context, path: API.works, sleep }), error => error.status === 429);
+  assert.equal(insistente.calls.length, 4);
+});
+
 test('searchWorks y loadWork leen fichas del catálogo', async () => {
   const search = fakeFetch(() => ({ body: { results: [{ id: 42, title: 'El protegido' }], has_more: true } }));
   const found = await searchWorks(search.fetcher, context, { query: 'El protegido' });
@@ -155,6 +184,51 @@ test('inspectSource espera al trabajo y devuelve los archivos', async () => {
   assert.equal(result.files.length, 1);
   assert.equal(result.verified, true);
   assert.deepEqual(result.states, ['running', 'complete']);
+});
+
+test('inspectSource acepta el resultado directo, sin trabajo que esperar', async () => {
+  const { fetcher, calls } = fakeFetch(() => ({ body: { inspection: { id: 31, files: [{ path: 'peli.mkv', size_bytes: 10 }] } } }));
+  const result = await inspectSource(fetcher, context, BTIH);
+  assert.equal(result.inspectionId, 31);
+  assert.equal(calls.length, 1);
+});
+
+test('technicalLabels rellena lo mismo que el asistente', () => {
+  const video = (path, values, method = 'filename-labels-v1') => ({ path, technical_labels: { method, media_inspected: false, values } });
+  const inspected = [
+    video('a.mkv', { source: 'WEB-DL', video_codec: 'HEVC', dynamic_range: 'SDR', bit_depth: 10 }),
+    video('b.mkv', { source: 'WEB-DL', video_codec: 'H.264', bit_depth: 10 }),
+    video('muestra.mkv', { source: 'Blu-ray' })
+  ];
+  // Solo lo que comparten todos los vídeos incluidos.
+  const files = [{ path: 'a.mkv' }, { path: 'b.mkv' }, { path: 'muestra.mkv', excluded: true }];
+  const labels = technicalLabels(inspected, files);
+  assert.deepEqual(labels, { source: 'WEB-DL', bit_depth: 10 });
+  assert.deepEqual(technicalLabels(inspected, files.slice(2)), {});
+  assert.deepEqual(technicalLabels([{ path: 'a.mkv' }, video('b.mkv', { source: 'WEB-DL' }, 'otro')], files), {});
+
+  // El aporte dice qué leyó el sitio y qué se declara a mano.
+  const base = { workId: 42, source: BTIH, files, labels };
+  const payload = buildContributionPayload({ ...base, technical: buildTechnical({ labels, resolution: '1080p' }) });
+  assert.equal(payload.technical.source, 'WEB-DL');
+  assert.deepEqual(payload.technical_editing, {
+    automatic: { source: { value: 'WEB-DL', method: 'filename-labels-v1' }, bit_depth: { value: 10, method: 'filename-labels-v1' } },
+    manual: ['resolution']
+  });
+  const corregido = buildContributionPayload({ ...base, technical: buildTechnical({ labels, source: 'Blu-ray' }) });
+  assert.deepEqual(corregido.technical_editing.manual, ['source']);
+  assert.equal('technical_editing' in buildContributionPayload({ ...base, labels: {}, technical: buildTechnical() }), false);
+});
+
+test('una muestra que el sitio excluye no convierte la película en un lote', () => {
+  const inspected = [
+    { path: 'Peli.2020.1080p/peli.mkv', size_bytes: 900 },
+    { path: 'Peli.2020.1080p/Sample/peli-sample.mkv', size_bytes: 9, excluded: true, exclusion_reason: 'Muestra.' }
+  ];
+  assert.equal(planPack(inspected).modo, 'unico');
+  const [peli, muestra] = buildFiles(inspected);
+  assert.equal(peli.excluded, false);
+  assert.deepEqual([muestra.excluded, muestra.exclusion_reason], [true, 'Muestra.']);
 });
 
 test('inspectSource informa de las fuentes sin metadatos', async () => {
