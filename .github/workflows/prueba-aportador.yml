@@ -1,0 +1,104 @@
+name: Prueba del aportador (temporal)
+
+# Prueba en Actions de la rama del arreglo. Se borra antes de fusionar.
+# No escribe nada en UMBRA: solo consultas y un simulacro.
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: ['arena/8bfd4d63-streamflix-web123']
+    paths: ['.github/workflows/prueba-aportador.yml']
+
+concurrency:
+  group: umbra-aportar
+  cancel-in-progress: false
+
+jobs:
+  prueba:
+    name: Prueba del aportador
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+      - name: Preparar
+        run: |
+          cat > nota.mjs <<'JS'
+          // Los logs no se pueden leer desde fuera; las anotaciones sí (4096 caracteres).
+          const escapar = t => t.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+          export function nota(titulo, dato, nivel = 'notice') {
+            const texto = typeof dato === 'string' ? dato : JSON.stringify(dato);
+            const trozos = texto.match(/[\s\S]{1,3800}/g) || ['(vacío)'];
+            trozos.forEach((t, i) => console.log(`::${nivel} title=${titulo} ${i + 1}/${trozos.length}::${escapar(t)}`));
+          }
+          JS
+
+      - name: Valores admitidos y fichas
+        if: always()
+        env:
+          UMBRA_COOKIE: ${{ secrets.UMBRA_COOKIE }}
+        run: |
+          cat > leer.mjs <<'JS'
+          import { nota } from './nota.mjs';
+          import { API, apiRequest } from './addon/umbra-api.js';
+          import { DEFAULT_UMBRA_BASE as base, DEFAULT_USER_AGENT as userAgent, sanitizeCookie } from './addon/umbra-aportar.js';
+          import { sessionFromPage } from './scripts/umbra-aportar-api.js';
+          const cookie = sanitizeCookie(process.env.UMBRA_COOKIE, { host: new URL(base).hostname }).header;
+          const pagina = await fetch(`${base}/aportar`, { headers: { Cookie: cookie, 'User-Agent': userAgent, Accept: 'text/html' }, redirect: 'manual' });
+          const s = sessionFromPage(await pagina.text(), `${base}/aportar`);
+          nota('sesion', { estado: pagina.status, autenticada: s.autenticada, csrf: s.csrf });
+          const ctx = { base, cookie, csrf: s.token, userAgent };
+          const { data } = await apiRequest(fetch, { ...ctx, path: API.options, query: { q: '' } });
+          const { works, work, ...resto } = data;
+          nota('opciones', { claves: Object.keys(data), ...resto });
+          const corta = obra => Object.fromEntries(Object.entries(obra).filter(([k]) => !/plot|overview|synopsis|sinopsis|poster|artwork|backdrop/i.test(k)).map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 90) : v]));
+          for (const q of ['Home Alone', 'Dune: Part Two', 'Avengers: Endgame', 'The Odyssey', 'En nombre de otro']) {
+            for (const phase of ['fast', 'complete']) {
+              try {
+                const { data: d } = await apiRequest(fetch, { ...ctx, path: API.works, query: { q, page: 1, locale: 'es', phase, plots: 'visible' } });
+                const { results = [], ...meta } = d;
+                nota(`buscar ${q} ${phase}`, { ...meta, results: results.slice(0, 6).map((r, i) => (i < 2 ? corta(r) : { id: r.id, work_id: r.work_id, title: r.title, year: r.year, kind: r.kind, provider: r.provider, external_id: r.external_id })) }, phase === 'fast' ? 'notice' : 'warning');
+                if (phase === 'fast' && !meta.pending_enrichment) break;
+              } catch (e) { nota(`buscar ${q} ${phase}`, `ERROR ${e.status || ''} ${e.message}`, 'warning'); }
+            }
+          }
+          JS
+          node leer.mjs
+
+      - name: Asistente del sitio
+        if: always()
+        run: |
+          cat > sitio.mjs <<'JS'
+          import { nota } from './nota.mjs';
+          const js = await (await fetch('https://umbra-lat.org/static/community.js')).text();
+          const agujas = [/choices\.\w+|choices\[/g, /importTorrent/g, /\.automatic\b/g, /release_group/g, /original_title|originalTitle|matched_title|aliases/g];
+          const tramos = [];
+          for (const a of agujas) for (const m of js.matchAll(a)) tramos.push([Math.max(0, m.index - 350), m.index + 650]);
+          tramos.sort((x, y) => x[0] - y[0]);
+          const unidos = [];
+          for (const t of tramos) { const u = unidos.at(-1); if (u && t[0] <= u[1]) u[1] = Math.max(u[1], t[1]); else unidos.push([...t]); }
+          nota('community.js', `${js.length} bytes\n` + unidos.map(([a, b]) => `@${a}-${b}\n${js.slice(a, b)}`).join('\n~~~\n').slice(0, 37000));
+          JS
+          node sitio.mjs
+
+      - name: Simulacro de Dune
+        if: always()
+        env:
+          UMBRA_COOKIE: ${{ secrets.UMBRA_COOKIE }}
+          UMBRA_MODO: simulacro
+          UMBRA_TITULO: Dune
+          UMBRA_ANIO: '2021'
+          UMBRA_COLA: ''
+          UMBRA_CALIDADES: 2160p,1080p,720p
+          UMBRA_IDIOMAS: castellano,latino,espanol
+          UMBRA_REPORTE: informe.json
+        run: |
+          node scripts/umbra-aportar-api.js || true
+          node -e "import('./nota.mjs').then(m => m.nota('simulacro Dune', JSON.parse(require('fs').readFileSync('informe.json','utf8'))))"
