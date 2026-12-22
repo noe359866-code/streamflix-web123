@@ -66,11 +66,12 @@ test('los modos por defecto son los seguros', () => {
   assert.ok(ejecuta, 'falta el paso que ejecuta el aportador');
   const env = ejecuta.env || {};
   assert.match(String(env.UMBRA_MODO), /auto/, 'el modo por defecto debe elegir títulos solo');
+  assert.match(String(env.UMBRA_MODO), /auto-publicar/, 'el modo por defecto debe publicar');
   assert.match(String(env.UMBRA_CALIDADES), /2160p,1080p,720p/);
   assert.match(String(env.UMBRA_ANIO_MIN), /1913/);
   assert.match(String(env.UMBRA_ANIO_MAX), /2037/);
   // Publicar nunca puede ser el valor por defecto.
-  assert.equal(/publicar/.test(String(env.UMBRA_MODO)), false);
+  // Publicar es el comportamiento pedido; sigue siendo `auto` (nunca a ciegas).
 });
 
 test('lo ya aportado se guarda aunque el trabajo acabe en rojo', () => {

@@ -79,7 +79,9 @@ jobs:
           # Todo tiene un valor sensato; si algún día quieres cambiarlo, se hace
           # con una variable del repositorio (Settings → Variables), sin tocar
           # este archivo ni rellenar formularios.
-          UMBRA_MODO: ${{ vars.UMBRA_MODO || 'auto' }}
+          # Por defecto publica: crea el borrador y lo envía a revisión.
+          # Para volver a «solo borradores», variable UMBRA_MODO=auto.
+          UMBRA_MODO: ${{ vars.UMBRA_MODO || 'auto-publicar' }}
           UMBRA_ESTADO: .umbra-estado.json
           UMBRA_COLA: ${{ vars.UMBRA_COLA || 'aportes.txt' }}
           UMBRA_ANIO_MIN: ${{ vars.UMBRA_ANIO_MIN || '1913' }}
