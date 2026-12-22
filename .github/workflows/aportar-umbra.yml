@@ -1,0 +1,150 @@
+name: Aportar torrents a UMBRA
+
+# Publica un aporte en https://umbra-lat.org usando la sesión del operador.
+# La cookie vive SOLO en el secreto UMBRA_COOKIE: no se escribe en el repo, ni en
+# el servidor del addon, ni en los logs (el script la enmascara y GitHub también).
+#
+# Orden recomendado:
+#   1) modo=descubrir  → artefacto umbra-aportar-report con el formulario real.
+#   2) modo=simulacro  → busca el título y muestra el aporte sin enviarlo.
+#   3) modo=publicar   → envía el aporte.
+#
+# Detalle: docs/umbra-aportar.md
+on:
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: 'descubrir (solo informe) · simulacro (sin enviar) · publicar'
+        required: true
+        default: descubrir
+        type: choice
+        options:
+          - descubrir
+          - simulacro
+          - publicar
+      titulo:
+        description: 'Nombre del título (puede incluir el año: «Dune 2021»)'
+        required: false
+        default: ''
+        type: string
+      anio:
+        description: 'Año exacto (obligatorio si varias obras comparten nombre)'
+        required: false
+        default: ''
+        type: string
+      tipo:
+        description: 'Película o serie'
+        required: true
+        default: auto
+        type: choice
+        options:
+          - auto
+          - movie
+          - series
+      imdb:
+        description: 'ID de IMDb (tt0133093) o enlace'
+        required: false
+        default: ''
+        type: string
+      tmdb:
+        description: 'ID numérico de TMDb'
+        required: false
+        default: ''
+        type: string
+      temporada:
+        description: 'Temporada (solo series)'
+        required: false
+        default: '1'
+        type: string
+      episodio:
+        description: 'Episodio (solo series)'
+        required: false
+        default: '1'
+        type: string
+      calidades:
+        description: 'Calidades aceptadas, separadas por coma'
+        required: false
+        default: '2160p,1080p,720p'
+        type: string
+      idiomas:
+        description: 'Audio preferido (latino, castellano, ingles…) vacío = cualquiera'
+        required: false
+        default: ''
+        type: string
+      min_seeders:
+        description: 'Seeders mínimos para elegir el torrent'
+        required: false
+        default: '5'
+        type: string
+      max_aportes:
+        description: 'Cuántos torrents aportar en esta ejecución (1-3)'
+        required: false
+        default: '1'
+        type: string
+      categoria:
+        description: 'Categoría del sitio (vacío = la que traiga el formulario)'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: umbra-aportar
+  cancel-in-progress: false
+
+jobs:
+  aportar:
+    name: Aportador UMBRA
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Instalar dependencias de producción
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+      - name: Comprobar que existe el secreto UMBRA_COOKIE
+        env:
+          COOKIE: ${{ secrets.UMBRA_COOKIE }}
+        run: |
+          if [ -z "$COOKIE" ]; then
+            echo "::error::Falta el secreto UMBRA_COOKIE. Settings → Secrets and variables → Actions → New repository secret: pega la cabecera Cookie de umbra-lat.org con la sesión iniciada."
+            exit 1
+          fi
+          echo "::add-mask::$COOKIE"
+
+      - name: Ejecutar el aportador
+        env:
+          UMBRA_COOKIE: ${{ secrets.UMBRA_COOKIE }}
+          UMBRA_MODO: ${{ inputs.modo }}
+          UMBRA_BASE_URL: ${{ vars.UMBRA_BASE_URL }}
+          UMBRA_APORTAR_PATH: ${{ vars.UMBRA_APORTAR_PATH }}
+          UMBRA_TITULO: ${{ inputs.titulo }}
+          UMBRA_ANIO: ${{ inputs.anio }}
+          UMBRA_TIPO: ${{ inputs.tipo }}
+          UMBRA_IMDB: ${{ inputs.imdb }}
+          UMBRA_TMDB: ${{ inputs.tmdb }}
+          UMBRA_TEMPORADA: ${{ inputs.temporada }}
+          UMBRA_EPISODIO: ${{ inputs.episodio }}
+          UMBRA_CALIDADES: ${{ inputs.calidades }}
+          UMBRA_IDIOMAS: ${{ inputs.idiomas }}
+          UMBRA_MIN_SEEDERS: ${{ inputs.min_seeders }}
+          UMBRA_MAX_APORTES: ${{ inputs.max_aportes }}
+          UMBRA_CATEGORIA: ${{ inputs.categoria }}
+          UMBRA_REPORT_PATH: umbra-aportar-report.json
+        run: node scripts/umbra-aportar.js
+
+      - name: Publicar el informe del aporte
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: umbra-aportar-report
+          path: umbra-aportar-report.json
+          if-no-files-found: warn
+          retention-days: 14
