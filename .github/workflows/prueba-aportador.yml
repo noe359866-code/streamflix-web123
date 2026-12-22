@@ -40,69 +40,32 @@ jobs:
           }
           JS
 
-      - name: Sesion
-        if: always()
-        env:
-          UMBRA_COOKIE: ${{ secrets.UMBRA_COOKIE }}
-        run: |
-          cat > sesion.mjs <<'JS'
-          import { nota } from './nota.mjs';
-          import { DEFAULT_UMBRA_BASE as base, DEFAULT_USER_AGENT as userAgent, sanitizeCookie } from './addon/umbra-aportar.js';
-          const c = sanitizeCookie(process.env.UMBRA_COOKIE, { host: new URL(base).hostname });
-          const out = { nombres: c.pairs.map(p => p.name), longitudes: c.pairs.map(p => String(p.value).length) };
-          for (const ruta of ['/aportar', '/api/sesion', '/']) {
-            const r = await fetch(base + ruta, { headers: { Cookie: c.header, 'User-Agent': userAgent, Accept: ruta.startsWith('/api') ? 'application/json' : 'text/html' }, redirect: 'manual' });
-            const texto = await r.text();
-            const loc = r.headers.get('location');
-            out[ruta] = {
-              estado: r.status,
-              destino: loc ? new URL(loc, base).pathname : null,
-              parametros: loc ? [...new URL(loc, base).searchParams.keys()] : [],
-              // Solo nombres y atributos de caducidad: nunca el valor.
-              set_cookie: r.headers.getSetCookie().map(v => `${v.split('=')[0]} (${v.split(';')[0].split('=').slice(1).join('=').length} car.); ${v.split(';').slice(1).filter(a => /expires|max-age/i.test(a)).join(';')}`),
-              autenticada: /data-authenticated="true"/.test(texto),
-              claves: ruta.startsWith('/api') ? (() => { try { return Object.keys(JSON.parse(texto)); } catch { return null; } })() : undefined
-            };
-          }
-          nota('sesion', out);
-          JS
-          node sesion.mjs
-
       - name: Asistente del sitio
         if: always()
         run: |
           cat > sitio.mjs <<'JS'
           import { nota } from './nota.mjs';
-          const js = await (await fetch('https://umbra-lat.org/static/community.js')).text();
+          const leer = async f => (await fetch('https://umbra-lat.org/static/' + f)).text();
+          const js = await leer('community.js');
           const tramo = (a, b) => `@${a}-${b}\n${js.slice(a, b)}`;
-          const def = (nombre, largo = 900) => { const i = js.search(new RegExp(`(?:function ${nombre}\\(|(?:const|let) ${nombre}=|[,;]${nombre}=)`)); return i < 0 ? `${nombre}: no está` : tramo(i, i + largo); };
-          nota('tecnicos', [tramo(169600, 169700), tramo(171400, 174950)].join('\n~~~\n'));
-          nota('idiomas', [def('languageLabel', 1200), def('languageChoices', 700), def('languageFlag', 500), def('automaticTechnicalKeys', 300), def('canonicalLabel', 900), def('tracks', 500), def('contributionSource', 400)].join('\n~~~\n'));
-          nota('payload', tramo(314450, 316100));
-          const i = js.indexOf("phase:'fast'") > 0 ? js.indexOf("phase:'fast'") : js.indexOf('pending_enrichment');
-          nota('busqueda', `${i}\n` + tramo(Math.max(0, i - 1800), i + 3800));
+          const n = js.indexOf('languageNames=');
+          nota('idiomas', tramo(Math.max(0, n - 300), 38420));
+          const badges = await leer('language-badges.js');
+          nota('insignias', badges.slice(0, 7000));
+          const m = js.indexOf('function mergeWorkResults');
+          nota('fichas', tramo(m, m + 1500) + '\n~~~\n' + tramo(251000, 251900));
+          const c = js.indexOf('async function chooseWork');
+          nota('elegir', tramo(c, c + 3200));
+          const i = js.indexOf('function importTorrent');
+          nota('importar', tramo(i + 700, i + 4300));
+          // Qué dice el sitio de la caducidad de la sesión (página pública).
+          const pistas = [];
+          for (const f of ['auth-boot.js', 'access.js', 'app.js', 'community.js']) {
+            const s = f === 'community.js' ? js : await leer(f);
+            for (const x of s.matchAll(/expired|caduc|inactiv|sesi[oó]n (?:ha|se) /gi)) pistas.push(`${f}@${x.index}: ${s.slice(Math.max(0, x.index - 120), x.index + 180).replace(/\s+/g, ' ')}`);
+          }
+          const acceso = await (await fetch('https://umbra-lat.org/acceso?next=%2Faportar&expired=1')).text();
+          const texto = acceso.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+          nota('caducidad', pistas.slice(0, 14).join('\n') + '\n~~~ /acceso?expired=1\n' + texto.slice(0, 1800));
           JS
           node sitio.mjs
-
-      - name: Buscar los 14 magnets
-        if: always()
-        run: |
-          cat > buscar.mjs <<'JS'
-          import { nota } from './nota.mjs';
-          import { findTorrent } from './scripts/umbra-aportar-api.js';
-          const titulos = [['tt18270542', 'Ray Gunn', 2026], ['tt1160419', 'Dune', 2021], ['tt15239678', 'Dune: Part Two', 2024], ['tt45368240', 'You Can See Everything', 2026], ['tt11995650', 'I Play Rocky', 2026], ['tt33764258', 'The Odyssey', 2026], ['tt38973703', 'En nombre de otro', 2026], ['tt4154796', 'Avengers: Endgame', 2019], ['tt0099785', 'Home Alone', 1990], ['tt22084616', 'Spider-Man: Brand New Day', 2026], ['tt0314331', 'Love Actually', 2003], ['tt0097958', "National Lampoon's Christmas Vacation", 1989], ['tt34385689', 'Paper Tiger', 2026], ['tt38884617', "'Tis So Sweet", 2026]];
-          const lineas = [];
-          for (const [imdb, titulo, anio] of titulos) {
-            const t0 = Date.now();
-            try {
-              const { torrent, filters, obra } = await findTorrent(fetch, { ...process.env, UMBRA_TITULO: titulo, UMBRA_ANIO: String(anio), UMBRA_IMDB: imdb, UMBRA_TIPO: 'movie' });
-              lineas.push(`OK ${titulo} | magnet:?xt=urn:btih:${torrent.infoHash} | ${torrent.quality} | ${(torrent.languages || []).map(l => l.label).join('+')} | semillas ${torrent.seeders ?? '?'} | ${String(torrent.name).slice(0, 90)} | ${filters.relajado || ''} | obra ${obra?.imdb} | ${Date.now() - t0} ms`);
-            } catch (e) { lineas.push(`NO ${titulo} | ${e.motivo || 'AVERIA'} | ${e.message} | ${Date.now() - t0} ms`); }
-          }
-          nota('magnets', lineas.join('\n'));
-          JS
-          node buscar.mjs
-        env:
-          UMBRA_CALIDADES: 2160p,1080p,720p
-          UMBRA_IDIOMAS: castellano,latino,espanol
-          UMBRA_MIN_SEEDERS: '5'
