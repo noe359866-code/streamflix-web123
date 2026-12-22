@@ -61,10 +61,11 @@ const MAX_HTML = 2 * 1024 * 1024;
 /**
  * Idioma detectado en el release → código de audio de UMBRA. Allí `es` es el
  * español latino (el asistente convierte `es-419` en `es`, con la bandera de
- * México) y el castellano es `es-ES`.
+ * México) y el castellano es `es-ES`. «Español» a secas va como castellano, que es
+ * lo que significa en las webs de España; los latinos suelen decirlo.
  */
 const AUDIO_CODES = {
-  latino: 'es', espanol: 'es', castellano: 'es-ES', ingles: 'en', frances: 'fr', aleman: 'de', italiano: 'it',
+  latino: 'es', castellano: 'es-ES', espanol: 'es-ES', ingles: 'en', frances: 'fr', aleman: 'de', italiano: 'it',
   portugues: 'pt', 'portugues-br': 'pt-BR', japones: 'ja', coreano: 'ko', chino: 'zh', ruso: 'ru', arabe: 'ar',
   hindi: 'hi', turco: 'tr', polaco: 'pl', tailandes: 'th', sueco: 'sv', danes: 'da', noruego: 'no', finlandes: 'fi'
 };
@@ -81,15 +82,18 @@ const intEnv = (env, name, fallback = null, min = 1) => {
   return Number.isSafeInteger(value) && value >= min ? value : fallback;
 };
 
+const idsDeIdioma = languages => (Array.isArray(languages) ? languages : []).map(item => cleanSpace(item?.id || item?.label || item).toLowerCase());
+/** El release dice «Español» y no si es latino o castellano. */
+const sinVariante = ids => ids.includes('espanol') && !ids.includes('latino') && !ids.includes('castellano');
+
 /**
  * Pistas de audio que declara el release: todas, como pide el asistente. Si no
  * declara ninguna va `unknown`; nunca se supone que sea español.
  */
 export function audioTracksFrom(languages) {
-  const ids = (Array.isArray(languages) ? languages : []).map(item => cleanSpace(item?.id || item?.label || item).toLowerCase());
+  const ids = idsDeIdioma(languages);
   // «Español» a secas no añade una pista si el release ya dice cuál es.
-  const concreto = ids.includes('latino') || ids.includes('castellano');
-  const codes = new Set(ids.filter(id => !(concreto && id === 'espanol')).map(id => AUDIO_CODES[id]).filter(Boolean));
+  const codes = new Set(ids.filter(id => id !== 'espanol' || sinVariante(ids)).map(id => AUDIO_CODES[id]).filter(Boolean));
   return [...(codes.size ? codes : ['unknown'])].map(language => ({ language }));
 }
 
@@ -728,6 +732,10 @@ export async function runAportarApi({
   if (!targets.length) return finish(1, 'No hay ningún aporte que preparar con esta fuente.');
   step('objetivos', { estado: `${targets.length} aporte(s)` });
 
+  if (sinVariante(idsDeIdioma(torrent.languages))) {
+    report.avisos = [...(report.avisos || []), 'El release solo dice «Español»: se declara como castellano. Compruébalo antes de enviarlo.'];
+  }
+
   // 5. Por cada objetivo: cuerpo, duplicados, borrador y envío.
   report.aportes = [];
   let motivo = '';
@@ -1087,6 +1095,7 @@ export async function runAportesEnLote({
       : omitido ? `omitido — ${omitido}`
         : resultado.borrador ? `borrador #${resultado.borrador.id}${ficha}` : 'ok';
     log?.(`· ${job.titulo || etiqueta.nombre || etiqueta.btih}: ${estadoTitulo}`);
+    for (const aviso of resultado.avisos) if (aviso !== SESION_RENOVADA) log?.(`  ↳ ${scrub(aviso)}`);
     // El estado se guarda título a título: si el job se corta a la mitad, la
     // siguiente tanda no vuelve a crear los borradores que ya existen.
     if (auto && resultado.exitCode === 0 && !parar) {

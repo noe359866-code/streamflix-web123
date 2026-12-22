@@ -70,8 +70,9 @@ test('audioTracksFrom usa los códigos de UMBRA, donde `es` es latino', () => {
   const codigos = (...ids) => audioTracksFrom(ids.map(id => ({ id, label: LANGUAGE_BADGES[id] }))).map(pista => pista.language);
   assert.deepEqual(codigos('castellano'), ['es-ES']);
   assert.deepEqual(codigos('latino', 'castellano', 'ingles'), ['es', 'es-ES', 'en'], 'se declaran todos los idiomas');
-  assert.deepEqual(codigos('espanol'), ['es']);
-  assert.deepEqual(codigos('espanol', 'castellano'), ['es-ES'], '«[Esp]» y «Castellano» son la misma pista');
+  assert.deepEqual(codigos('espanol'), ['es-ES'], '«[Esp]» es como etiquetan las webs de España');
+  assert.deepEqual(codigos('espanol', 'castellano'), ['es-ES']);
+  assert.deepEqual(codigos('espanol', 'latino'), ['es'], 'no se añade un castellano que nadie declara');
   assert.deepEqual(audioTracksFrom([{ label: 'Castellano' }]), [{ language: 'es-ES' }]);
   // Lo que el release no dice no se supone.
   for (const ids of [[], ['unknown'], ['multi-audio']]) assert.deepEqual(codigos(...ids), ['unknown']);
@@ -1121,6 +1122,21 @@ test('con el cupo de comprobaciones agotado el resto queda para otra tanda', asy
   // Lo que alguien pidió en la cola sí queda en rojo.
   comprobaciones = 0;
   assert.equal((await tandaDeCola(fetcher)).result.exitCode, 1);
+});
+
+test('lo que hay que comprobar antes de enviar un borrador sale en el registro', async () => {
+  const registroDe = async idioma => {
+    const { fetcher, creates } = autoRed(['Uno', 'Dos', 'Tres']);
+    const lineas = [];
+    const torrent = { ...TORRENT.torrent, languages: [{ id: idioma, label: LANGUAGE_BADGES[idioma] }] };
+    await tandaDeCola(fetcher, {}, { log: linea => lineas.push(linea), findTorrentFn: async () => ({ ...TORRENT, torrent }) });
+    assert.deepEqual(creates[0].technical.audio.map(pista => pista.language), ['es-ES']);
+    return lineas;
+  };
+  const [titulo, aviso] = await registroDe('espanol');
+  assert.match(titulo, /Uno: borrador #1/);
+  assert.match(aviso, /solo dice «Español».*Compruébalo/);
+  assert.equal((await registroDe('castellano')).join().includes('↳'), false, 'sin nada que comprobar no hay aviso');
 });
 
 // ── El script tal como lo lanzan los workflows ──────────────────────────────

@@ -153,8 +153,11 @@ Reglas que aplica el propio asistente y que el aportador replica:
 - En **películas** con más de un vídeo en la fuente, solo uno puede ir incluido.
 - Los archivos que no son vídeo van excluidos con su `exclusion_reason`, igual que
   las muestras y extras que la inspección ya marca con `excluded`.
-- **Idiomas**: `es` es español **latino** y `es-ES`, **castellano**. Se declaran
-  todos los que dice el release; si no dice ninguno, `unknown`.
+- **Idiomas**: `es` es español **latino** (lleva la bandera de México) y `es-ES`,
+  **castellano**. Se declaran todos los que dice el release; si no dice ninguno,
+  `unknown`. «Español» a secas va como castellano, porque es como etiquetan las
+  webs de España y los latinos suelen decirlo; el registro avisa para que lo
+  compruebes.
 - **Datos técnicos**: salen del nombre de cada vídeo, que el sitio ya lee en
   `technical_labels`, y solo si coinciden en todos los incluidos.
   `UMBRA_ORIGEN_TECNICO` y `UMBRA_PROCESADO` mandan sobre ellos.
@@ -406,8 +409,8 @@ diferencia, la descartan:
 2. Mismo título u original («Home Alone» → «Mi pobre angelito»), con el año exacto
    o uno de diferencia.
 3. La **única** obra de ese año entre los resultados, por si está traducida sin su
-   título original. Se avisa en el informe y se queda en borrador aunque el modo
-   sea `publicar`.
+   título original. El registro avisa y se queda en borrador aunque el modo sea
+   `publicar`.
 
 Si la ficha no coincide con seguridad, **no se aporta**: se informa y se pide
 `UMBRA_WORK_ID` o un título más exacto.
