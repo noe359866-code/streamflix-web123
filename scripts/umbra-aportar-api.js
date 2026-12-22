@@ -277,12 +277,29 @@ export function readDeferred(text, now = Date.now()) {
   }
 }
 
-export function writeAutoState(hechas, aplazadas = new Map()) {
+export function writeAutoState(hechas, aplazadas = new Map(), pendientes = []) {
   return JSON.stringify({
     actualizado: new Date().toISOString(),
     hechas: [...hechas].slice(-4000),
-    aplazadas: Object.fromEntries([...aplazadas].slice(-4000))
+    aplazadas: Object.fromEntries([...aplazadas].slice(-4000)),
+    // Borradores creados y no enviados: se envían en la siguiente tanda por id,
+    // sin depender de que exista una ruta para listarlos.
+    pendientes: pendientes.filter(item => Number(item?.id) > 0).slice(-200)
   }, null, 1);
+}
+
+/** Lectura de `.umbra-enviar`: una línea por borrador, `id [revision]` o `id,revision`. */
+export function readPendingIds(text) {
+  const ids = [];
+  for (const linea of String(text || '').split(/\r?\n/)) {
+    const limpia = linea.replace(/#.*/, '').trim();
+    if (!limpia) continue;
+    const [id, revision] = limpia.split(/[\s,;]+/);
+    const numero = Number(id);
+    if (!Number.isSafeInteger(numero) || numero <= 0) continue;
+    ids.push({ id: numero, revision: Number(revision) || 1 });
+  }
+  return ids;
 }
 
 /** Rango de años aceptado (`UMBRA_ANIO_MIN`/`UMBRA_ANIO_MAX`). */
@@ -496,7 +513,31 @@ export function cantidadDeTanda(env, readFile) {
  * Devuelve `{ encontrados, enviados, fallos, motivo }`; `motivo` solo se rellena
  * cuando no hubo forma de listar (con `tolerante` el que llama decide ignorarlo).
  */
-export async function enviarBorradoresPendientes(fetcher, context, report, { tolerante = false, log = () => {} } = {}) {
+export async function enviarBorradoresPendientes(fetcher, context, report, { tolerante = false, log = () => {}, ids = [] } = {}) {
+  const conocidos = Array.isArray(ids) ? ids.filter(item => Number.isSafeInteger(Number(item?.id)) && Number(item.id) > 0) : [];
+  const vacio = { encontrados: 0, enviados: [], fallos: 0 };
+  if (conocidos.length) {
+    // Sin depender de ninguna ruta de lectura: los borradores que ya conocemos.
+    report.borradores = { encontrados: conocidos.length, enviados: [], origen: 'ids conocidos' };
+    for (const item of conocidos) {
+      const id = Number(item.id);
+      const revision = Number(item.revision) || 1;
+      try {
+        const enviado = await submitDraft(fetcher, context, id, revision);
+        report.borradores.enviados.push({ id, estado: enviado.state || 'submitted' });
+        log(`· borrador #${id}: enviado`);
+      } catch (error) {
+        const detalle = scrub(error?.message || 'error');
+        report.borradores.enviados.push({ id, error: detalle });
+        log(`· borrador #${id}: error — ${detalle}`);
+        if (error?.status === 401 || error?.status === 403) {
+          return { encontrados: conocidos.length, enviados: [], fallos: report.borradores.enviados.length, motivo: `se perdió la sesión al enviar el borrador #${id}` };
+        }
+      }
+    }
+    const ok = report.borradores.enviados.filter(item => !item.error);
+    return { encontrados: conocidos.length, enviados: ok, fallos: report.borradores.enviados.length - ok.length, motivo: '' };
+  }
   let lista = null;
   for (const ruta of DRAFT_LISTS) {
     try {
@@ -505,7 +546,6 @@ export async function enviarBorradoresPendientes(fetcher, context, report, { tol
       if (Array.isArray(items)) { lista = items; break; }
     } catch { /* se prueba la siguiente */ }
   }
-  const vacio = { encontrados: 0, enviados: [], fallos: 0 };
   if (!lista) {
     const motivo = 'no se pudo listar los borradores: ninguna ruta de /aportes devolvió una lista';
     report.borradores = { ...vacio, motivo };
@@ -673,7 +713,9 @@ export async function runAportarApi({
   // crear aportes nuevos. Si no hay ruta de listado, se sigue (no es fatal).
   const barridoPedido = mode === 'auto-publicar' || String(env.UMBRA_BARRIDO || '') === '1';
   if (barridoPedido) {
-    const barrido = await enviarBorradoresPendientes(umbra, context, report, { tolerante: true, log });
+    let idsConocidos = [];
+    try { idsConocidos = JSON.parse(String(env.UMBRA_PENDIENTES || '[]')); } catch { idsConocidos = []; }
+    const barrido = await enviarBorradoresPendientes(umbra, context, report, { tolerante: true, log, ids: idsConocidos });
     if (barrido.motivo) log(`· borradores previos: ${barrido.motivo}`);
     else log(`· borradores previos: ${barrido.enviados.length} enviado(s) de ${barrido.encontrados} encontrado(s)`);
   }
@@ -1133,6 +1175,16 @@ export async function runAportesEnLote({
   const estadoPath = String(env.UMBRA_ESTADO || AUTO_STATE).trim();
   const estado = auto ? leer(estadoPath) : '';
   const hechas = readAutoState(estado);
+  // Borradores que quedaron sin enviar: los del estado y los que apunte el
+  // usuario en `.umbra-enviar` (una línea por borrador: `id [revision]`).
+  const pendientes = [];
+  const anotarPendiente = item => {
+    const id = Number(item?.id);
+    if (!Number.isSafeInteger(id) || id <= 0 || pendientes.some(otro => otro.id === id)) return;
+    pendientes.push({ id, revision: Number(item?.revision) || 1, titulo: item?.titulo || '' });
+  };
+  try { for (const item of JSON.parse(estado || '{}').pendientes || []) anotarPendiente(item); } catch { /* sin estado */ }
+  for (const item of readPendingIds(leer(String(env.UMBRA_ENVIAR ?? '.umbra-enviar')))) anotarPendiente(item);
   const aplazadas = readDeferred(estado, now());
   const claveTitulo = job => `${String(job.titulo || '').toLowerCase()}|${job.anio || ''}`;
   const claveDe = job => (job.magnet ? `btih:${describeMagnet(job.magnet).btih}` : claveTitulo(job));
@@ -1257,6 +1309,7 @@ export async function runAportesEnLote({
           // El atasco de borradores se manda a revisión una vez por tanda, antes
           // del primer aporte nuevo, no en cada título.
           UMBRA_BARRIDO: modoEnv === 'auto-publicar' && !barridoHecho ? '1' : '0',
+          UMBRA_PENDIENTES: barridoHecho ? '[]' : JSON.stringify(pendientes),
           UMBRA_AUTO: '',
           UMBRA_MAX_APORTES: '1',
           UMBRA_REPORTE: '',
@@ -1277,6 +1330,8 @@ export async function runAportesEnLote({
     try { interno = capturado ? JSON.parse(capturado) : (result.report || {}); } catch { interno = result.report || {}; }
     // El informe de la tanda recoge el barrido del primer título.
     if (interno.borradores) report.borradores = interno.borradores;
+    // Un borrador creado sin enviar se anota para mandarlo en la próxima tanda.
+    if (interno.borrador?.id && !interno.enviado) anotarPendiente({ ...interno.borrador, titulo: job.titulo || '' });
     for (const item of interno.aportes || []) {
       const clave = String(item?.imagen?.resolucion || '').toLowerCase();
       if (!clave || String(item?.resultado || '').startsWith('error')) continue;
@@ -1327,7 +1382,10 @@ export async function runAportesEnLote({
     if (auto && resultado.exitCode === 0 && !parar) {
       if (resultado.borrador) [claveTitulo(job), claveDe(job)].forEach(clave => hechas.add(clave));
       else aplazadas.set(claveDe(job), new Date(now()).toISOString());
-      try { writeFile(estadoPath, writeAutoState(hechas, aplazadas)); } catch { /* el estado es una ayuda, no un requisito */ }
+      try {
+        report.pendientes = pendientes.length;
+        writeFile(estadoPath, writeAutoState(hechas, aplazadas, pendientes));
+      } catch { /* el estado es una ayuda, no un requisito */ }
     }
     if (parar) {
       const faltan = tanda.length - indice - 1;

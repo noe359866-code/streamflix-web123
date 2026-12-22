@@ -1368,3 +1368,22 @@ test('un 401 puntual no cierra la tanda si la API confirma la sesión', async ()
   assert.equal(result.report.resultados.length, 2, 'la tanda sigue con el segundo título');
   assert.equal(result.report.avisos.some(aviso => /confirma la sesión/.test(aviso)), true);
 });
+
+test('manda por id los borradores anotados, sin depender de listarlos', async () => {
+  const { readPendingIds, enviarBorradoresPendientes } = await import('../scripts/umbra-aportar-api.js');
+  assert.deepEqual(readPendingIds('# comentario\n24020 1\n24021,3\nnada\n0\n'), [{ id: 24020, revision: 1 }, { id: 24021, revision: 3 }]);
+  const enviados = [];
+  const fetcher = async (url, options = {}) => {
+    const parsed = new URL(String(url));
+    if (/\/submit$/.test(parsed.pathname)) {
+      enviados.push(parsed.pathname);
+      return { status: 200, headers: { get: () => null }, text: async () => JSON.stringify({ contribution: { id: 24020, state: 'submitted' } }) };
+    }
+    return { status: 404, headers: { get: () => null }, text: async () => '{}' };
+  };
+  const report = {};
+  const barrido = await enviarBorradoresPendientes(fetcher, { base: 'https://umbra.test', csrf: 't', userAgent: 'ua' }, report, { tolerante: true, ids: [{ id: 24020, revision: 1 }] });
+  assert.deepEqual(enviados, ['/api/aportes/24020/submit']);
+  assert.equal(barrido.enviados.length, 1);
+  assert.equal(report.borradores.origen, 'ids conocidos');
+});
