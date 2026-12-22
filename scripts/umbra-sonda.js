@@ -24,6 +24,13 @@ const URL_TARGET = String(process.env.UMBRA_URL || 'https://umbra-lat.org/aporta
 const JSON_PATH = String(process.env.UMBRA_JSON_PATH || 'umbra-sonda.json');
 const HTML_PATH = String(process.env.UMBRA_HTML_PATH || 'umbra-aportar-page.html');
 const SAVE_HTML = String(process.env.UMBRA_GUARDAR_HTML || '').trim() === '1';
+// Rutas adicionales para distinguir «sesión caducada» de «ruta equivocada»:
+// si la raíz abre pero /aportar no, la cookie vale y lo que falla es la ruta.
+const EXTRA_PATHS = String(process.env.UMBRA_RUTAS_EXTRA ?? '/,/perfil')
+  .split(',')
+  .map(value => value.trim())
+  .filter(value => value.startsWith('/'))
+  .slice(0, 4);
 const MAX_BODY = 2 * 1024 * 1024;
 const MAX_HOPS = 6;
 const secrets = [];
@@ -127,7 +134,14 @@ const cookie = sanitizeCookie(process.env.UMBRA_COOKIE || '', { host: new URL(UR
 if (cookie.header) {
   secrets.push(cookie.header, String(process.env.UMBRA_COOKIE || ''));
   for (const pair of cookie.pairs) if (pair.value.length >= 6) secrets.push(pair.value);
-  report.cookie = { enviada: true, formato: cookie.format, cookies: cookie.pairs.length, descartadas: cookie.skipped.length };
+  report.cookie = {
+    enviada: true,
+    formato: cookie.format,
+    cookies: cookie.pairs.length,
+    // Solo los nombres: son la pista para saber si falta la de sesión del sitio.
+    nombres: cookie.pairs.map(pair => pair.name).slice(0, 20),
+    descartadas: cookie.skipped.length
+  };
   log(`Cookie: formato ${cookie.format} · ${cookie.pairs.length} cookies${cookie.skipped.length ? ` · ${cookie.skipped.length} descartadas` : ''}`);
 } else {
   report.cookie = { enviada: false, formato: '', cookies: 0, descartadas: 0 };
@@ -168,6 +182,30 @@ try {
       report.cuerpo = body.slice(0, 400);
     }
   }
+  if (cookie.header && EXTRA_PATHS.length) {
+    report.sondas = [];
+    for (const extraPath of EXTRA_PATHS) {
+      const target = new URL(extraPath, new URL(URL_TARGET).origin).href;
+      try {
+        const probe = await fetchWithHops(target, cookie.header);
+        const probeType = probe.response.headers.get('content-type') || '';
+        const probeText = await probe.response.text();
+        const probeHtml = /html|xhtml/i.test(probeType) || probeText.trimStart().startsWith('<') ? probeText : '';
+        report.sondas.push({
+          ruta: extraPath,
+          estado: probe.response.status,
+          url_final: safeUrlForReport(probe.finalUrl),
+          redirecciones: probe.hops.filter(hop => hop.status >= 300),
+          titulo: probeHtml ? pageTitle(probeHtml) : '',
+          pantalla_de_acceso: probeHtml ? looksLikeLogin(probeHtml, probe.finalUrl) : false,
+          formularios: probeHtml ? parseHtmlForms(probeHtml, probe.finalUrl).length : 0
+        });
+      } catch (error) {
+        report.sondas.push({ ruta: extraPath, error: redactSecrets(error?.message || 'fallo de red', ...secrets) });
+      }
+    }
+  }
+
   if (SAVE_HTML && html) {
     writeFileSync(HTML_PATH, sanitizedHtml(html), 'utf8');
     log(`HTML saneado: ${HTML_PATH} (${html.length} caracteres, tokens ocultos)`);
@@ -192,7 +230,11 @@ if (process.env.GITHUB_STEP_SUMMARY) {
     `Título: ${report.respuesta?.titulo || '(sin título)'}`,
     `Pantalla de acceso: ${report.respuesta?.pantalla_de_acceso ? 'sí' : 'no'} · token en meta: ${report.respuesta?.token_en_meta ? 'sí' : 'no'}`,
     '',
-    `Formularios: ${report.formularios?.length || 0}`
+    `Formularios: ${report.formularios?.length || 0}`,
+    ...(report.sondas?.length
+      ? ['', '## Sondas de contexto', '', '| Ruta | Estado | Final | Login | Formularios |', '| --- | --- | --- | --- | --- |',
+        ...report.sondas.map(item => `| ${item.ruta} | ${item.estado ?? item.error} | ${item.url_final || ''} | ${item.pantalla_de_acceso ? 'sí' : ''} | ${item.formularios ?? ''} |`)]
+      : [])
   ];
   for (const form of report.formularios || []) {
     lines.push('', `## ${form.method.toUpperCase()} ${form.action}`, '', '| Campo | Tipo | Obligatorio |', '| --- | --- | --- |');
