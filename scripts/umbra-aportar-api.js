@@ -21,7 +21,7 @@
  * el informe guarda a lo sumo su formato y el número de cookies.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { runtimeFetch } from '../addon/compat.js';
 import {
   API, QUALITY_VALUES, buildContributionPayload, buildFiles, buildTechnical, checkDuplicate, createDraft, describePayload,
@@ -453,7 +453,18 @@ export async function runAportarApi({
     generado: new Date().toISOString(),
     modo: mode,
     base: safeUrlForReport(base),
-    cookie: { enviada: Boolean(cookie.header), formato: cookie.format, cookies: cookie.pairs.length, descartadas: cookie.skipped.length },
+    cookie: {
+      enviada: Boolean(cookie.header),
+      formato: cookie.format,
+      cookies: cookie.pairs.length,
+      descartadas: cookie.skipped.length,
+      // Huella de la cookie de sesión: sirve para comprobar, sin exponerla, que
+      // el secreto del repositorio es el que se acaba de copiar.
+      huella: (() => {
+        const sesion = cookie.pairs.find(pair => /__Host-umbra|umbra/i.test(pair.name)) || cookie.pairs[0];
+        return sesion ? createHash('sha256').update(String(sesion.value)).digest('hex').slice(0, 12) : null;
+      })()
+    },
     pasos: []
   };
   const step = (name, detail = {}) => {
@@ -475,32 +486,67 @@ export async function runAportarApi({
   const umbra = conSesion(fetcher, cookies, () => { report.avisos = [...(report.avisos || []), SESION_RENOVADA]; });
 
   // 1. Sesión y token CSRF de la página de aportes.
+  //
+  // El HTML solo no basta: si dice «acceso», se pregunta a `/api/sesion` (JSON,
+  // barato y sin ambigüedad). Con eso se distingue «la cookie está muerta» de
+  // «la página cambió de forma» — que son dos problemas muy distintos.
+  const estadoApiSesion = async () => {
+    try {
+      const respuesta = await umbra(new URL('/api/sesion', base).href, {
+        method: 'GET',
+        headers: { Accept: 'application/json', 'User-Agent': userAgent },
+        signal: AbortSignal.timeout(20_000)
+      });
+      return Number(respuesta?.status) || 0;
+    } catch {
+      return 0;
+    }
+  };
+  const huella = report.cookie.huella ? ` · huella ${report.cookie.huella}` : '';
   let csrf = '';
   try {
-    const response = await umbra(new URL('/aportar', base).href, {
-      method: 'GET',
-      headers: {
-        Accept: 'text/html,application/xhtml+xml', 'Accept-Language': 'es-MX,es;q=0.9,en;q=0.5',
-        'User-Agent': userAgent
-      },
-      redirect: 'manual',
-      signal: AbortSignal.timeout(30_000)
-    });
-    const status = Number(response?.status) || 0;
-    if (status >= 300 && status < 400) {
-      step('sesión', { estado: `redirección ${status}`, destino: safeUrlForReport(String(response?.headers?.get?.('location') || '')) });
-      return finish(1, SESION_CADUCADA, 'sesion');
+    let session = null;
+    let html = '';
+    for (const redirigir of ['manual', 'follow']) {
+      const response = await umbra(new URL('/aportar', base).href, {
+        method: 'GET',
+        headers: {
+          Accept: 'text/html,application/xhtml+xml', 'Accept-Language': 'es-MX,es;q=0.9,en;q=0.5',
+          'User-Agent': userAgent
+        },
+        redirect: redirigir,
+        signal: AbortSignal.timeout(30_000)
+      });
+      const status = Number(response?.status) || 0;
+      const destino = safeUrlForReport(String(response?.headers?.get?.('location') || ''));
+      if (status >= 300 && status < 400) {
+        step('sesión', { estado: `redirección ${status}`, destino });
+      } else if (status !== 200) {
+        // Un 502 o un cupo agotado no dicen nada de la cookie.
+        return finish(1, `UMBRA respondió ${status} al abrir /aportar.`, motivoDe({ status }));
+      } else {
+        html = (await response.text()).slice(0, MAX_HTML);
+        session = sessionFromPage(html, new URL('/aportar', base).href);
+        report.sesion = { autenticada: session.autenticada, senales: session.senales, login: session.login, csrf: session.csrf };
+        csrf = session.token || '';
+        step('sesión', { estado: session.autenticada ? 'autenticada' : session.login ? 'pantalla de acceso' : 'sin señales', csrf: session.csrf });
+        if (session.autenticada && csrf) break;
+      }
+      // Antes de acusar a la cookie, se le pregunta a la API.
+      const api = await estadoApiSesion();
+      report.sesion = { ...(report.sesion || {}), api };
+      if (api !== 200) {
+        return finish(
+          1,
+          `${SESION_CADUCADA}${huella ? ` La cookie usada tiene huella ${report.cookie.huella}: si la del secreto UMBRA_COOKIE es otra, no se guardó.` : ''}`,
+          'sesion'
+        );
+      }
+      // La sesión existe: el problema es la página. Se reintenta siguiendo redirecciones.
+      step('sesión', { estado: 'la API confirma sesión; se reintenta la página', api });
+      report.avisos = [...(report.avisos || []), 'La API confirma sesión válida aunque /aportar no la muestre: se sigue con el token disponible.'];
     }
-    // Un 502 o un cupo agotado no dicen nada de la cookie.
-    if (status !== 200) return finish(1, `UMBRA respondió ${status} al abrir /aportar.`, motivoDe({ status }));
-    const html = (await response.text()).slice(0, MAX_HTML);
-    const session = sessionFromPage(html, new URL('/aportar', base).href);
-    report.sesion = { autenticada: session.autenticada, senales: session.senales, login: session.login, csrf: session.csrf };
-    csrf = session.token || '';
-    step('sesión', { estado: session.autenticada ? 'autenticada' : session.login ? 'pantalla de acceso' : 'sin señales', csrf: session.csrf });
-    if (session.login || !session.autenticada) {
-      return finish(1, SESION_CADUCADA, 'sesion');
-    }
+    if (!session?.autenticada) return finish(1, `${SESION_CADUCADA}${huella}`, 'sesion');
     if (!csrf) return finish(1, 'No se encontró el token CSRF en la página de aportes; sin él el sitio rechaza cualquier escritura.');
   } catch (error) {
     return finish(1, `No se pudo abrir /aportar: ${error?.message || 'error de red'}`);
