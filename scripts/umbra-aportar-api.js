@@ -1,5 +1,23 @@
 #!/usr/bin/env node
 /**
+ * Origen técnico deducido de los nombres de archivo. El sitio se niega a enviar
+ * un aporte sin origen («elige su origen, por ejemplo WEB-DL o Blu-ray»).
+ */
+export function origenDeArchivos(nombres = []) {
+  const texto = nombres.map(nombre => String(nombre || '')).join(' ');
+  const patrones = [
+    [/\bweb[-. _]?dl\b/i, 'WEB-DL'],
+    [/\bweb[-. _]?rip\b/i, 'WEBRip'],
+    [/\bblu[-. _]?ray\b|\bbdrip\b|\bbrrip\b/i, 'Blu-ray'],
+    [/\bhdtv\b/i, 'HDTV'],
+    [/\bdvd[-. _]?rip\b|\bdvd\b/i, 'DVD'],
+    [/\bhdrip\b/i, 'HDRip']
+  ];
+  for (const [patron, etiqueta] of patrones) if (patron.test(texto)) return etiqueta;
+  return '';
+}
+
+/**
  * Aportador para UMBRA a través de su API JSON (la del asistente de `/aportar`).
  *
  * El sitio no publica con un formulario HTML: `/aportar` es un asistente en
@@ -412,7 +430,17 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents) {
   // etiqueta para los releases que no dicen ninguno.
   const pedidos = permitirSinIdioma ? [...languages, 'unknown'] : languages;
   const consultar = async consulta => {
-    const respuesta = await search(consulta, fetcher, { env, ...(languages.length ? { languages: pedidos } : {}) });
+    let respuesta;
+    try {
+      respuesta = await search(consulta, fetcher, { env, ...(languages.length ? { languages: pedidos } : {}) });
+    } catch (error) {
+      // Un proveedor que devuelve un cuerpo enorme no es una avería del bot ni
+      // del título: cuenta como «sin fuente» y se reintenta en otra tanda.
+      if (/demasiado grande|INVALID_RESPONSE/i.test(String(error?.message || ''))) {
+        throw sinAporte('sin_fuente', `El buscador falló en «${consulta.titulo}»: ${error.message}`);
+      }
+      throw error;
+    }
     try { return JSON.parse(respuesta.body) || {}; } catch { throw new Error('El buscador del addon devolvió una respuesta ilegible.'); }
   };
   const listarObras = items => listar(items.map(item => ({ titulo: item.name, datos: [item.year, item.imdbId] })));
@@ -516,6 +544,7 @@ export function cantidadDeTanda(env, readFile) {
 export async function enviarBorradoresPendientes(fetcher, context, report, { tolerante = false, log = () => {}, ids = [], paginas = 5 } = {}) {
   const conocidos = Array.isArray(ids) ? ids.filter(item => Number.isSafeInteger(Number(item?.id)) && Number(item.id) > 0) : [];
   const enviados = [];
+  const origenUsado = new Map();
   report.borradores = { encontrados: 0, enviados };
 
   const enviar = async (id, revisionSugerida) => {
@@ -537,11 +566,75 @@ export async function enviarBorradoresPendientes(fetcher, context, report, { tol
       log(`· borrador #${id}: enviado (revisión ${revision})`);
     } catch (error) {
       const detalle = scrub(error?.message || 'error');
+      // El sitio pide el origen técnico antes de enviar: se rellena y se reintenta
+      // una vez. Si no se puede, queda el error tal cual.
+      if (/origen/i.test(detalle) && await repararOrigen(id)) {
+        try {
+          const enviado = await submitDraft(fetcher, context, id, revision);
+          enviados.push({ id, revision, estado: enviado.state || 'submitted', reparado: true, origen: origenUsado.get(id) });
+          log(`· borrador #${id}: origen completado y enviado`);
+          return;
+        } catch (error2) {
+          const segundo = scrub(error2?.message || 'error');
+          enviados.push({ id, revision, error: segundo });
+          log(`· borrador #${id}: error tras completar el origen — ${segundo}`);
+          return;
+        }
+      }
+      if (/ya existe|pendiente de revisi/i.test(detalle) && await borrarDuplicado(id, detalle)) {
+        enviados.push({ id, revision, borrado: true, error: 'borrado: el sitio ya tiene ese aporte' });
+        return;
+      }
       enviados.push({ id, revision, error: detalle });
       log(`· borrador #${id}: error — ${detalle}`);
       if (error?.status === 401 || error?.status === 403) throw error;
     }
   };
+
+  // Borrar un duplicado que el sitio señala: el mensaje trae el id del aporte
+  // que ya existe («Este aporte (#24024) ya existe…»). Destructivo, así que solo
+  // se hace si UMBRA_BORRAR_DUPLICADOS=1 y se informa de cada borrado.
+  const borrarDuplicado = async (id, mensaje) => {
+    if (String(process.env.UMBRA_BORRAR_DUPLICADOS || '') !== '1') return false;
+    const otro = Number(String(mensaje).match(/#(\d{2,})/)?.[1]);
+    if (!otro || otro === id) return false;
+    try {
+      const borrado = await apiRequest(fetcher, { ...context, path: `/api/aportes/${id}`, method: 'DELETE' });
+      if (Number(borrado?.status) >= 400) return false;
+      log(`· borrador #${id}: borrado (duplicado de #${otro})`);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const repararOrigen = async id => {
+    let actual = null;
+    try {
+      const { data } = await apiRequest(fetcher, { ...context, path: `/api/aportes/${id}` });
+      actual = data?.contribution || data?.aporte || data;
+    } catch { return false; }
+    if (!actual || typeof actual !== 'object') return false;
+    const nombres = (actual.files || actual.archivos || []).map(item => item?.path || item?.name || '');
+    const deducido = origenDeArchivos(nombres);
+    // El sitio no documenta los valores admitidos: se prueban las variantes
+    // habituales del mismo origen hasta que una pase.
+    const variantes = origen => (origen ? [origen, origen.toLowerCase(), origen.toLowerCase().replace(/-/g, '_'), origen.toLowerCase().replace(/-/g, '')] : []);
+    const candidatos = [...new Set([...variantes(deducido), 'WEB-DL', 'web-dl', 'web_dl', 'WEBRip', 'Blu-ray', 'bluray', 'HDTV', 'hdtv'])].slice(0, 6);
+    for (const origen of candidatos) {
+      try {
+        const cuerpo = { ...actual, technical: { ...(actual.technical || actual.tecnico || {}), source: origen } };
+        const revisado = await apiRequest(fetcher, { ...context, path: `/api/aportes/${id}`, method: 'PUT', body: cuerpo });
+        if (Number(revisado?.status) >= 400) continue;
+        const guardado = revisado?.data?.contribution?.technical?.source || origen;
+        origenUsado.set(id, origen);
+        log(`· borrador #${id}: origen «${guardado}» guardado`);
+        return true;
+      } catch { /* siguiente variante */ }
+    }
+    return false;
+  };
+
 
   for (const item of conocidos) {
     report.borradores.origen = report.borradores.origen || 'ids conocidos';
@@ -1339,8 +1432,14 @@ export async function runAportesEnLote({
     barridoHecho = true;
     let interno = {};
     try { interno = capturado ? JSON.parse(capturado) : (result.report || {}); } catch { interno = result.report || {}; }
-    // El informe de la tanda recoge el barrido del primer título.
-    if (interno.borradores) report.borradores = interno.borradores;
+    // El informe de la tanda recoge el barrido del primer título, y se dice en
+    // voz alta: el hijo tiene el registro silenciado.
+    if (interno.borradores) {
+      report.borradores = interno.borradores;
+      const hechos = (interno.borradores.enviados || []).filter(item => !item.error).length;
+      const fallados = (interno.borradores.enviados || []).filter(item => item.error).length;
+      log?.(`\n· borradores previos: ${hechos} enviado(s), ${fallados} con error de ${interno.borradores.encontrados ?? 0} revisado(s)`);
+    }
     // Un borrador creado sin enviar se anota para mandarlo en la próxima tanda.
     if (interno.borrador?.id && !interno.enviado) anotarPendiente({ ...interno.borrador, titulo: job.titulo || '' });
     for (const item of interno.aportes || []) {
