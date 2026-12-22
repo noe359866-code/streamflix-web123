@@ -1066,7 +1066,10 @@ test('sin sesión la tanda se detiene en el primer título y dice qué hacer', a
   const { fetcher: catalogo } = autoRed(['Uno', 'Dos', 'Tres']);
   let intentos = 0;
   const caducada = async url => {
-    if (new URL(url).hostname !== 'umbra-lat.org') return catalogo(url);
+    const parsed = new URL(url);
+    if (parsed.hostname !== 'umbra-lat.org') return catalogo(url);
+    // La comprobación por API también dice que no hay sesión.
+    if (parsed.pathname === '/api/sesion') return respuesta(401, JSON.stringify({ error: 'no_session' }));
     intentos += 1;
     const visita = respuesta(302, '', { location: '/acceso?expired=1' });
     visita.headers.getSetCookie = () => ['__Host-umbra=visitante0001; Path=/; Secure'];
@@ -1168,4 +1171,33 @@ test('el workflow manual aporta su título aunque aportes.txt exista', () => {
   // Con magnet sigue por la tanda, que deduce la calidad del nombre.
   const conMagnet = lanzar({ UMBRA_COLA: '', UMBRA_TITULO: 'Dune', UMBRA_MAGNET: `magnet:?xt=urn:btih:${BTIH}&dn=Dune.2021.1080p` });
   assert.equal(conMagnet.informe?.modo, 'lote');
+});
+
+test('si la API confirma sesión, el aporte sigue aunque /aportar muestre acceso', async () => {
+  const { runAportarApi } = await import('../scripts/umbra-aportar-api.js');
+  const llamadas = [];
+  const fetcher = async (url, options = {}) => {
+    const parsed = new URL(String(url));
+    const html = (status, body, headers = {}) => ({ status, headers: { get: name => headers[name.toLowerCase()] ?? null, getSetCookie: () => [] }, text: async () => body });
+    if (parsed.pathname === '/api/sesion') { llamadas.push('api'); return { status: 200, headers: { get: () => 'application/json' }, text: async () => JSON.stringify({ user: { id: 1716 } }) }; }
+    if (parsed.pathname === '/aportar') {
+      llamadas.push(`aportar:${options.redirect}`);
+      // Primera visita: redirección al acceso. Segunda (siguiendo): página real.
+      if (options.redirect === 'manual') return html(302, '', { location: '/acceso' });
+      return html(200, PAGE);
+    }
+    if (parsed.pathname === '/api/aportes/opciones') return { status: 200, headers: { get: () => null }, text: async () => JSON.stringify({ work: { id: 42, title: 'El protegido', year: 2000, kind: 'movie' }, episodes: [], limits: { files: 500 } }) };
+    return { status: 404, headers: { get: () => null }, text: async () => '{}' };
+  };
+  const result = await runAportarApi({
+    fetcher,
+    // Con work_id no hace falta la búsqueda: este test mide la sesión.
+    env: { ...baseEnv, UMBRA_MODO: 'descubrir', UMBRA_REPORTE: 'x.json', UMBRA_WORK_ID: '42', UMBRA_TITULO: '' },
+    writeFile: silent, log: silent
+  });
+  assert.equal(result.exitCode, 0, result.error);
+  assert.equal(JSON.stringify(result.report).includes('"api":200') || result.report.pasos.some(paso => paso.api === 200), true, JSON.stringify(result.report.sesion));
+  assert.deepEqual(llamadas, ['aportar:manual', 'api', 'aportar:follow']);
+  assert.equal(result.report.cookie.huella.length, 12);
+  assert.match(result.report.avisos.join(' '), /API confirma sesión/);
 });
