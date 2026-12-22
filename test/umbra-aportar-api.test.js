@@ -427,3 +427,68 @@ test('solo se aportan fuentes de 720p a 4K', async () => {
   assert.match(sd.error, /de 720p a 4K/);
   assert.equal((await run('other', { UMBRA_CALIDADES: 'other' })).exitCode, 0, 'se puede habilitar a mano');
 });
+
+test('la cola de aportes.txt se ejecuta sin configurar nada', async () => {
+  const { runAportesEnLote, parseQueue, yearRange, yearInRange } = await import('../scripts/umbra-aportar-api.js');
+  const creates = [];
+  const fetcher = async (url, options = {}) => {
+    const parsed = new URL(String(url));
+    const respond = (status, body) => ({ status, headers: { get: () => null }, text: async () => JSON.stringify(body) });
+    if (parsed.pathname === '/aportar') return { status: 200, headers: { get: () => 'text/html' }, text: async () => PAGE };
+    if (parsed.pathname === '/api/aportes/obras/buscar') {
+      const query = (parsed.searchParams.get('q') || '').toLowerCase();
+      const results = query.includes('protegido')
+        ? [{ id: 834, title: 'El protegido', year: 2000, kind: 'movie' }]
+        : [{ id: 700, title: 'Dune', year: 1984, kind: 'movie' }, { id: 701, title: 'Dune', year: 2021, kind: 'movie' }];
+      return respond(200, { results });
+    }
+    if (parsed.pathname === '/api/aportes/fuente/verificar') return respond(200, { job: { id: 9, state: 'complete', inspection: { id: 31, files: [{ path: 'p.mkv', size_bytes: 9 }] } } });
+    if (parsed.pathname === '/api/aportes/duplicados/comprobar') return respond(200, {});
+    if (parsed.pathname === '/api/aportes' && (options.method || 'GET') === 'POST') {
+      creates.push(JSON.parse(options.body));
+      return respond(200, { contribution: { id: creates.length, revision: 1 } });
+    }
+    if (/\/submit$/.test(parsed.pathname)) return respond(200, { contribution: { id: 1, revision: 2, state: 'submitted' } });
+    return respond(404, { error: 'not_found' });
+  };
+  const cola = [
+    '# Cola de prueba',
+    'El protegido | 2000 | magnet:?xt=urn:btih:' + 'a'.repeat(40),
+    'Dune | 2021 |',
+    'Antigua | 1905 | magnet:?xt=urn:btih:' + 'b'.repeat(40)
+  ].join('\n');
+  assert.equal(parseQueue(cola).length, 3);
+  assert.deepEqual(yearRange({}), { min: 1913, max: 2037 });
+  assert.equal(yearInRange(1905, {}), false);
+
+  const result = await runAportesEnLote({
+    fetcher,
+    env: { ...baseEnv, UMBRA_MODO: 'borrador', UMBRA_REPORTE: 'cola.json', UMBRA_ESPERA_MS: '0', UMBRA_MAX_APORTES: '15' },
+    writeFile: () => {}, log: silent,
+    findTorrentFn: async (fetcherArg, envArg) => ({
+      torrent: { name: 'fuente', infoHash: 'a'.repeat(40), quality: envArg?.UMBRA_CALIDAD && envArg.UMBRA_CALIDAD !== 'other' ? envArg.UMBRA_CALIDAD : '1080p', languages: [] },
+      candidates: 1, filters: {}
+    }),
+    uuid: () => 'clave-cola',
+    readFile: () => cola
+  });
+  assert.equal(result.report.cola, 'aportes.txt');
+  assert.equal(creates.length, 2, 'la línea de 1905 se descarta por el rango de años');
+  // «Dune» se queda con la de 2021 y no con la de 1984.
+  assert.deepEqual(creates.map(body => body.work_id), [834, 701]);
+  const descartado = result.report.resultados.find(item => item.linea === 4);
+  assert.match(descartado.omitido, /fuera de 1913-2037/);
+});
+
+test('una cola vacía termina en verde y lo dice', async () => {
+  const { runAportesEnLote } = await import('../scripts/umbra-aportar-api.js');
+  const { fetcher } = makeFetcher();
+  const result = await runAportesEnLote({
+    fetcher,
+    env: { ...baseEnv, UMBRA_MODO: 'borrador', UMBRA_REPORTE: 'v.json' },
+    writeFile: () => {}, log: silent,
+    readFile: () => '# solo comentarios\n# El protegido | 2000 |\n'
+  });
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.report.vacio, true);
+});

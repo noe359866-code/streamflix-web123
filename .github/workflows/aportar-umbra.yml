@@ -16,12 +16,17 @@ permissions:
   pull-requests: write
 
 on:
+  # Al guardar la cola (aportes.txt) en main se ejecuta solo: no hay que pulsar nada.
+  push:
+    branches: [main]
+    paths:
+      - aportes.txt
   workflow_dispatch:
     inputs:
       modo:
-        description: 'descubrir (solo informe) · simulacro (sin escribir) · borrador (crea y no envía) · publicar'
-        required: true
-        default: descubrir
+        description: 'borrador (crea y no envía) · simulacro (sin escribir) · publicar · descubrir'
+        required: false
+        default: borrador
         type: choice
         options:
           - descubrir
@@ -95,6 +100,21 @@ on:
         required: false
         default: '1'
         type: string
+      anio_min:
+        description: 'Año mínimo de la ficha (por defecto 1913)'
+        required: false
+        default: '1913'
+        type: string
+      anio_max:
+        description: 'Año máximo de la ficha (por defecto 2037)'
+        required: false
+        default: '2037'
+        type: string
+      cola:
+        description: 'Archivo con la lista de aportes (por defecto aportes.txt)'
+        required: false
+        default: 'aportes.txt'
+        type: string
       calidades:
         description: 'Calidades aceptadas: por defecto de 720p a 4K (2160p,1080p,720p)'
         required: false
@@ -161,7 +181,7 @@ jobs:
       - name: Ejecutar el aportador
         env:
           UMBRA_COOKIE: ${{ secrets.UMBRA_COOKIE }}
-          UMBRA_MODO: ${{ inputs.modo }}
+          UMBRA_MODO: ${{ inputs.modo || 'borrador' }}
           UMBRA_BASE_URL: ${{ vars.UMBRA_BASE_URL }}
           UMBRA_APORTAR_PATH: ${{ vars.UMBRA_APORTAR_PATH }}
           UMBRA_MAGNETS: ${{ inputs.magnets }}
@@ -174,12 +194,15 @@ jobs:
           UMBRA_TMDB: ${{ inputs.tmdb }}
           UMBRA_TEMPORADA: ${{ inputs.temporada }}
           UMBRA_EPISODIO: ${{ inputs.episodio }}
-          UMBRA_CALIDADES: ${{ inputs.calidades }}
           UMBRA_IDIOMAS: ${{ inputs.idiomas }}
           UMBRA_PERMITIR_SIN_IDIOMA: ${{ inputs.permitir_sin_idioma == 'si' && '1' || '0' }}
           UMBRA_MIN_SEEDERS: ${{ inputs.min_seeders }}
-          UMBRA_MAX_APORTES: ${{ inputs.max_aportes }}
-          UMBRA_MAX_POR_OBRA: ${{ inputs.max_por_obra }}
+          UMBRA_COLA: ${{ inputs.cola || 'aportes.txt' }}
+          UMBRA_ANIO_MIN: ${{ inputs.anio_min || '1913' }}
+          UMBRA_ANIO_MAX: ${{ inputs.anio_max || '2037' }}
+          UMBRA_CALIDADES: ${{ inputs.calidades || '2160p,1080p,720p' }}
+          UMBRA_MAX_APORTES: ${{ inputs.max_aportes || '15' }}
+          UMBRA_MAX_POR_OBRA: ${{ inputs.max_por_obra || '3' }}
           UMBRA_PACK: ${{ inputs.pack }}
           UMBRA_CATEGORIA: ${{ inputs.categoria }}
           UMBRA_ORIGEN_TECNICO: ${{ vars.UMBRA_ORIGEN_TECNICO }}

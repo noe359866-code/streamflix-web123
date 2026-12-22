@@ -188,6 +188,28 @@ Detalles que importan:
   coincidencia razonable; si no la hay, ese archivo se informa y no se aporta.
 - Los extras, samples y tráilers nunca ganan la elección del vídeo principal.
 
+## Solo hay que pulsar RUN (o ni eso)
+
+La lista de aportes vive en **`aportes.txt`**, en la raíz del repositorio:
+
+```
+título | año | magnet (opcional) | calidad (opcional)
+El protegido | 2000 |
+Dune | 2021 | magnet:?xt=urn:btih:…
+```
+
+- Se edita desde el navegador (lápiz → *Commit changes*) y **se ejecuta sola**:
+  el workflow escucha los cambios de `aportes.txt` en `main`.
+- O se pulsa **Actions → «Aportar torrents a UMBRA» → Run workflow** sin tocar
+  nada: todos los campos tienen valor por defecto.
+- Por defecto el modo es **`borrador`**: crea los borradores y **no envía nada**.
+  Se revisan y se envían desde `https://umbra-lat.org/aportes`.
+- Una cola vacía termina en verde y lo dice, sin fallar el workflow.
+
+Valores por defecto de una ejecución en blanco: `borrador`, de **720p a 4K**,
+años **1913–2037**, hasta **15** aportes y **3** versiones por título,
+`aportes.txt` como cola.
+
 ## Lotes: hasta 15 magnets por ejecución
 
 `UMBRA_MAGNETS` (o el campo «magnets» del workflow) acepta varios magnets a la
@@ -233,6 +255,10 @@ solo alta calidad, o añadiendo `other`— pero nunca por descuido.
 
 El informe cierra con `obras: [{work_id, calidades: [...]}]`, así que ves de un
 vistazo cuántas versiones quedaron por título.
+
+**Rango de años: 1913–2037.** `UMBRA_ANIO_MIN`/`UMBRA_ANIO_MAX` filtran las
+fichas antes de puntuarlas: una película de 1905 o de 2040 no entra, y el
+informe lo dice (`rango_anios.descartadas`). Una ficha sin año no se descarta.
 
 ## Película, serie o anime: lo decide la ficha
 

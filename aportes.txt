@@ -1,0 +1,28 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  Cola de aportes a UMBRA
+#
+#  Escribe una línea por aporte. Puedes guardar el archivo desde el navegador
+#  (lápiz → Commit changes) y se ejecuta solo, o pulsar «Run workflow».
+#
+#  Formato:
+#     título | año | magnet (opcional) | calidad (opcional)
+#
+#  - Sin magnet, el aportador busca el torrent en sus proveedores.
+#  - Con magnet, aporta esa fuente concreta (40 caracteres del hash o magnet:?xt=…).
+#  - La calidad sobra casi siempre: se deduce del nombre del magnet.
+#  - Líneas que empiezan por # no se leen.
+#
+#  Reglas que aplica solo:
+#    · de 720p a 4K (nada de 480p/DVD ni calidad desconocida)
+#    · fichas de 1913 a 2037
+#    · una versión por título y calidad, máximo 3 calidades por título
+#    · los capítulos se cruzan con el catálogo real de la serie
+#
+#  Por defecto crea BORRADORES: no se publica nada hasta que lo envíes tú
+#  desde https://umbra-lat.org/aportes
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Ejemplos (quita el # para usarlos):
+# El protegido | 2000 |
+# Dune | 2021 | magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567
+# Serie X | 2020 | magnet:?xt=urn:btih:fedcba9876543210fedcba9876543210fedcba98

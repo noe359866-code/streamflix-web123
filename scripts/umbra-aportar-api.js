@@ -20,7 +20,7 @@
  * La cookie se lee de `UMBRA_COOKIE` (secreto de GitHub) y nunca se registra:
  * el informe guarda a lo sumo su formato y el número de cookies.
  */
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { runtimeFetch } from '../addon/compat.js';
 import {
@@ -38,6 +38,9 @@ const MODES = ['descubrir', 'simulacro', 'borrador', 'publicar'];
 // Rango admitido por defecto: de 720p a 4K. Fuera quedan 480p/DVD y las
 // fuentes cuya calidad no se puede deducir del nombre.
 const DEFAULT_QUALITIES = ['2160p', '1080p', '720p'];
+// Rango de años aceptado por defecto: de 1913 a 2037.
+const DEFAULT_YEAR_MIN = 1913;
+const DEFAULT_YEAR_MAX = 2037;
 
 /** Texto para el informe: fuera cookies, antes de que llegue a un fichero. */
 const scrub = text => redactSecrets(
@@ -112,6 +115,52 @@ function hiddenCsrf(html) {
     if (value && value.length <= 512) return value;
   }
   return '';
+}
+
+/** Rango de años aceptado (`UMBRA_ANIO_MIN`/`UMBRA_ANIO_MAX`). */
+export function yearRange(env) {
+  const min = intEnv(env, 'UMBRA_ANIO_MIN', DEFAULT_YEAR_MIN) ?? DEFAULT_YEAR_MIN;
+  const max = intEnv(env, 'UMBRA_ANIO_MAX', DEFAULT_YEAR_MAX) ?? DEFAULT_YEAR_MAX;
+  return { min: Math.min(min, max), max: Math.max(min, max) };
+}
+
+export function yearInRange(year, env) {
+  const { min, max } = yearRange(env);
+  const value = Number(year);
+  // Sin año en la ficha no se descarta: solo se comprueba lo que el sitio dice.
+  if (!Number.isFinite(value) || value <= 0) return true;
+  return value >= min && value <= max;
+}
+
+/**
+ * Cola de aportes en texto plano (`aportes.txt`). Una línea por aporte:
+ *
+ *   # comentario
+ *   El protegido | 2000 | magnet:?xt=urn:btih:…      (calidad opcional al final)
+ *   Dune | 2021 |                                    (sin magnet: busca la fuente)
+ *
+ * Los separadores `|` admiten espacios de sobra, y una línea sin magnet deja
+ * que el aportador busque el torrent.
+ */
+export function parseQueue(text) {
+  const entries = [];
+  const lineas = String(text || '').split(/\r?\n/);
+  lineas.forEach((linea, index) => {
+    const limpia = linea.trim();
+    if (!limpia || limpia.startsWith('#')) return;
+    const partes = limpia.split('|').map(parte => parte.trim());
+    const [titulo = '', anio = '', magnet = '', calidad = ''] = partes;
+    if (!titulo) return;
+    const year = Number((anio.match(/(?:19|20)\d{2}/) || [])[0]);
+    entries.push({
+      linea: index + 1,
+      titulo,
+      anio: Number.isFinite(year) && year > 0 ? year : null,
+      magnet: magnet || null,
+      calidad: calidad ? calidad.toLowerCase() : null
+    });
+  });
+  return entries;
 }
 
 /** Calidades aceptadas: por defecto el rango 720p–4K. */
@@ -274,18 +323,29 @@ export async function runAportarApi({
       step('ficha', { estado: 'pendiente: lote por dividir' });
     } else if (workId) {
       const detail = await loadWork(fetcher, context, workId);
-      report.ficha = { work_id: workId, titulo: detail.work.title, tipo: detail.work.kind, origen: 'UMBRA_WORK_ID' };
+      report.ficha = { work_id: workId, titulo: detail.work.title, anio: detail.work.year, tipo: detail.work.kind, origen: 'UMBRA_WORK_ID' };
+      if (!yearInRange(detail.work.year, env)) {
+        const { min, max } = yearRange(env);
+        return finish(1, `La ficha ${workId} es de ${detail.work.year}, fuera de ${min}-${max}.`);
+      }
     } else {
       const query = cleanSpace(env.UMBRA_TITULO) || (torrent?.name ? cleanSpace(torrent.name).split(/[.\s]/)[0] : '');
       if (!query) throw new Error('Indica UMBRA_WORK_ID o UMBRA_TITULO para localizar la ficha.');
       const search = await searchWorks(fetcher, context, { query });
-      const scored = search.results
+      const { min, max } = yearRange(env);
+      const enRango = search.results.filter(work => yearInRange(work.year, env));
+      const descartadas = search.results.length - enRango.length;
+      const scored = enRango
         .map(work => ({ work, score: scoreWork(work, { titulo: env.UMBRA_TITULO || query, anio: env.UMBRA_ANIO, imdb: env.UMBRA_IMDB, tmdb: env.UMBRA_TMDB }) }))
         .sort((a, b) => b.score - a.score);
       report.ficha = {
-        candidatas: search.results.slice(0, 5).map(work => ({ work_id: work.id, titulo: work.title, anio: work.year, tipo: work.kind })),
+        candidatas: enRango.slice(0, 5).map(work => ({ work_id: work.id, titulo: work.title, anio: work.year, tipo: work.kind })),
+        rango_anios: { min, max, descartadas },
         avisos: search.warnings
       };
+      if (!scored.length && descartadas) {
+        return finish(1, `Todas las fichas de «${query}» están fuera de ${min}-${max}.`);
+      }
       if (!scored.length || scored[0].score < 2) {
         return finish(1, 'No hay una ficha del catálogo que coincida con el título. Ajusta UMBRA_TITULO/UMBRA_ANIO o fija UMBRA_WORK_ID.');
       }
@@ -578,62 +638,101 @@ export function describeMagnet(magnet) {
  * (ficha, inspección y forma de la fuente) y un fallo no detiene al resto: el
  * informe dice qué entró, qué quedó como borrador y qué se descartó.
  */
-export async function runAportesEnLote({ fetcher, env = process.env, writeFile, log, findTorrentFn, uuid, sleep, now } = {}) {
+export async function runAportesEnLote({
+  fetcher, env = process.env, writeFile, log, findTorrentFn, uuid, sleep, now, readFile, exists
+} = {}) {
   const deps = { fetcher, writeFile, log, findTorrentFn, uuid, sleep, now };
-  const lista = magnetList(env.UMBRA_MAGNETS || env.UMBRA_MAGNET || '');
   const cap = Math.max(1, intEnv(env, 'UMBRA_MAX_APORTES', 15));
   const espera = Math.max(0, intEnv(env, 'UMBRA_ESPERA_MS', 1500));
   const report = {
     generado: new Date((now ? now() : Date.now())).toISOString(),
     modo: 'lote',
-    pedidos: lista.length,
     maximo: cap,
     maximo_por_obra: Math.max(1, intEnv(env, 'UMBRA_MAX_POR_OBRA', 3)),
+    anios: yearRange(env),
     resultados: []
   };
-  // Una versión por obra y calidad: se acumula entre magnets de la tanda.
+  // Una versión por obra y calidad: se acumula entre aportes de la tanda.
   const porObra = new Map();
   const finish = (code, error) => {
     if (error) report.error = error;
     const path = String(env.UMBRA_REPORTE || 'umbra-aportar-api.json').trim() || 'umbra-aportar-api.json';
     writeFile?.(path, JSON.stringify(report, null, 2));
     const bien = report.resultados.filter(item => item.exitCode === 0).length;
-    log?.(`\nLote: ${bien}/${report.resultados.length} sin errores · ${report.resultados.filter(item => item.borrador).length} borrador(es) · ${report.resultados.filter(item => item.enviado).length} enviado(s)`);
+    log?.(`\nTanda: ${bien}/${report.resultados.length} sin errores · ${report.resultados.filter(item => item.veraz === undefined && item.borrador).length} borrador(es) · ${report.resultados.filter(item => item.enviado).length} enviado(s)`);
     return { exitCode: code, report, error };
   };
-  if (!lista.length) return finish(1, 'Indica al menos un magnet en UMBRA_MAGNETS (uno por línea).');
 
-  // Sin repetidos: dos líneas con el mismo hash son el mismo torrent.
+  // Los trabajos salen de la cola (aportes.txt) y, si se indican, de los
+  // magnets sueltos. Sin magnet, el aportador busca la fuente del título.
+  const jobs = [];
+  const colaPath = String(env.UMBRA_COLA || 'aportes.txt').trim();
+  let colaTexto = '';
+  if (colaPath) {
+    try {
+      colaTexto = (readFile || (path => existsSync(path) ? readFileSync(path, 'utf8') : ''))(colaPath) || '';
+    } catch { colaTexto = ''; }
+  }
+  if (colaTexto.trim()) {
+    report.cola = colaPath;
+    for (const entry of parseQueue(colaTexto)) {
+      if (!yearInRange(entry.anio ?? env.UMBRA_ANIO, env)) {
+        report.resultados.push({
+          linea: entry.linea,
+          titulo: entry.titulo,
+          exitCode: 0,
+          omitido: `año ${entry.anio} fuera de ${yearRange(env).min}-${yearRange(env).max}`,
+          error: null
+        });
+        continue;
+      }
+      jobs.push({ origen: 'cola', linea: entry.linea, titulo: entry.titulo, anio: entry.anio, magnet: entry.magnet, calidad: entry.calidad });
+    }
+  }
+  for (const magnet of magnetList(env.UMBRA_MAGNETS || env.UMBRA_MAGNET || '')) {
+    const etiqueta = describeMagnet(magnet);
+    const pista = releaseTitle(etiqueta.nombre);
+    jobs.push({ origen: 'magnet', titulo: pista.titulo || '', anio: pista.anio, magnet, calidad: null });
+  }
+  if (!jobs.length) {
+    const aviso = 'No hay nada que aportar: edita aportes.txt (una línea por título) o indica un magnet en «magnets».';
+    report.vacio = true;
+    log?.(`\n${aviso}`);
+    return finish(0);
+  }
+
+  // Sin repetidos: mismo BTIH, o mismo título y año cuando no hay magnet.
   const vistos = new Set();
   const unicos = [];
-  for (const magnet of lista) {
-    const { btih } = describeMagnet(magnet);
-    if (!btih || vistos.has(btih)) continue;
-    vistos.add(btih);
-    unicos.push(magnet);
+  for (const job of jobs) {
+    const clave = job.magnet ? `b:${describeMagnet(job.magnet).btih}` : `t:${String(job.titulo).toLowerCase()}|${job.anio || ''}`;
+    if (vistos.has(clave)) continue;
+    vistos.add(clave);
+    unicos.push(job);
   }
   report.pedidos = unicos.length;
-  if (!unicos.length) return finish(1, 'Ninguno de los magnets de UMBRA_MAGNETS es válido.');
 
-  for (const magnet of unicos.slice(0, cap)) {
-    const etiqueta = describeMagnet(magnet);
+  for (const job of unicos.slice(0, cap)) {
+    const etiqueta = job.magnet ? describeMagnet(job.magnet) : { btih: null, nombre: '' };
+    // La calidad solo se fija cuando la dice el magnet o la cola; si la fuente
+    // se busca, la pone el buscador y no hay que inventarla.
+    const calidad = String(job.calidad || (job.magnet ? qualityFromName(etiqueta.nombre) : '') || '').toLowerCase();
     let capturado = null;
     let result;
+    const titulo = job.titulo || env.UMBRA_TITULO || '';
+    const anio = job.anio ? String(job.anio) : (env.UMBRA_ANIO || '');
     try {
-      // La ficha de cada magnet se busca por su propio nombre de release; el
-      // título manual solo se usa cuando el magnet no dice nada.
-      const pista = releaseTitle(etiqueta.nombre);
       result = await runAportarApi({
         ...deps,
         env: {
           ...env,
-          UMBRA_MAGNET: magnet,
+          UMBRA_MAGNET: job.magnet || '',
           UMBRA_MAGNETS: '',
           UMBRA_MAX_APORTES: '1',
           UMBRA_REPORTE: '',
-          UMBRA_TITULO: pista.titulo || env.UMBRA_TITULO || '',
-          UMBRA_ANIO: pista.anio ? String(pista.anio) : (env.UMBRA_ANIO || ''),
-          UMBRA_CALIDAD: qualityFromName(etiqueta.nombre) || env.UMBRA_CALIDAD || 'other',
+          UMBRA_TITULO: titulo,
+          UMBRA_ANIO: anio,
+          ...(calidad ? { UMBRA_CALIDAD: calidad } : {}),
           UMBRA_OBRAS_PREVIAS: serializeWorkQualities(porObra)
         },
         writeFile: (path, content) => { capturado = content; },
@@ -645,13 +744,16 @@ export async function runAportesEnLote({ fetcher, env = process.env, writeFile, 
     let interno = {};
     try { interno = capturado ? JSON.parse(capturado) : (result.report || {}); } catch { interno = result.report || {}; }
     for (const item of interno.aportes || []) {
-      const calidad = String(item?.imagen?.resolucion || '').toLowerCase();
-      if (!calidad || String(item?.resultado || '').startsWith('error')) continue;
+      const clave = String(item?.imagen?.resolucion || '').toLowerCase();
+      if (!clave || String(item?.resultado || '').startsWith('error')) continue;
       if (!porObra.has(item.work_id)) porObra.set(item.work_id, new Set());
-      porObra.get(item.work_id).add(calidad);
+      porObra.get(item.work_id).add(clave);
     }
     report.resultados.push({
-      magnet: etiqueta,
+      linea: job.linea ?? null,
+      magnet: job.magnet ? etiqueta : null,
+      titulo_pedido: titulo || null,
+      anio_pedido: anio || null,
       exitCode: result.exitCode,
       modo: interno.modo,
       ficha: interno.ficha || null,
@@ -661,16 +763,18 @@ export async function runAportesEnLote({ fetcher, env = process.env, writeFile, 
       omitido: (interno.aportes || []).map(item => item?.resultado || '').find(texto => texto.startsWith('omitido')) || null,
       error: result.error ? scrub(result.error) : null
     });
-    log?.(`· ${etiqueta.nombre || etiqueta.btih}: ${result.exitCode === 0 ? 'ok' : 'error'}${result.error ? ` — ${scrub(result.error)}` : ''}`);
+    log?.(`· ${job.titulo || etiqueta.nombre || etiqueta.btih}: ${result.exitCode === 0 ? 'ok' : 'error'}${result.error ? ` — ${scrub(result.error)}` : ''}`);
     if (espera && report.resultados.length < Math.min(cap, unicos.length)) await (deps.sleep || (ms => new Promise(resolve => setTimeout(resolve, ms))))(espera);
   }
   report.obras = [...porObra].map(([id, set]) => ({ work_id: id, calidades: [...set].sort() }));
   const errores = report.resultados.filter(item => item.exitCode !== 0);
-  return finish(errores.length ? 1 : 0, errores.length ? `${errores.length} de ${report.resultados.length} magnets fallaron` : undefined);
+  return finish(errores.length ? 1 : 0, errores.length ? `${errores.length} de ${report.resultados.length} aportes fallaron` : undefined);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const enLote = Boolean(String(process.env.UMBRA_MAGNETS || '').trim());
+  const cola = String(process.env.UMBRA_COLA || 'aportes.txt').trim();
+  const hayCola = Boolean(cola) && existsSync(cola) && readFileSync(cola, 'utf8').trim().length > 0;
+  const enLote = Boolean(String(process.env.UMBRA_MAGNETS || '').trim()) || hayCola;
   const result = enLote
     ? await runAportesEnLote({ log: message => console.log(message) })
     : await runAportarApi({ log: message => console.log(message) });
