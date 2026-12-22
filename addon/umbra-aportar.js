@@ -357,7 +357,7 @@ export function parseHtmlForms(html, baseUrl = DEFAULT_UMBRA_BASE) {
         options
       });
     }
-    forms.push({ index: forms.length, action, method, enctype, fields, fileField });
+    forms.push({ index: forms.length, action, actionRaw: String(attributes.action || '').trim(), method, enctype, fields, fileField });
   }
   return forms;
 }

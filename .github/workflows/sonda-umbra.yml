@@ -1,0 +1,70 @@
+name: Sonda UMBRA (/aportar)
+
+# Lee una página de UMBRA desde GitHub Actions (donde sí hay salida a internet)
+# y publica su estructura como artefacto: redirecciones, estado, formularios y
+# campos. No guarda la cookie, ni los valores ocultos, ni el token CSRF.
+#
+# Se ejecuta al lanzarlo a mano y al tocar este archivo o su script: así se
+# puede usar también desde una rama sin fusionar (workflow_dispatch solo existe
+# en la rama por defecto).
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: 'Página a sondear (por defecto https://umbra-lat.org/aportar)'
+        required: false
+        default: ''
+        type: string
+  push:
+    paths:
+      - '.github/workflows/sonda-umbra.yml'
+      - 'scripts/umbra-sonda.js'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: umbra-sonda
+  cancel-in-progress: true
+
+jobs:
+  sonda:
+    name: Sondear página
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Instalar dependencias de producción
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+      - name: Aviso si falta el secreto
+        env:
+          COOKIE: ${{ secrets.UMBRA_COOKIE }}
+        run: |
+          if [ -z "$COOKIE" ]; then
+            echo "::warning::UMBRA_COOKIE no está definido: la sonda irá sin sesión y probablemente verá la pantalla de acceso."
+          else
+            echo "::add-mask::$COOKIE"
+          fi
+
+      - name: Sondear /aportar
+        env:
+          UMBRA_URL: ${{ inputs.url || 'https://umbra-lat.org/aportar' }}
+          UMBRA_COOKIE: ${{ secrets.UMBRA_COOKIE }}
+          UMBRA_JSON_PATH: umbra-sonda.json
+          UMBRA_GUARDAR_HTML: '0'
+        run: node scripts/umbra-sonda.js
+
+      - name: Publicar la estructura encontrada
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: umbra-sonda
+          path: umbra-sonda.json
+          if-no-files-found: warn
+          retention-days: 1
