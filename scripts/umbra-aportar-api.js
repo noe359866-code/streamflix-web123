@@ -68,6 +68,11 @@ const DRAFT_LISTS = [
   { path: '/api/aportes/mios', query: { estado: 'borrador' } }
 ];
 const AUTO_SOURCES = [['movie', 'cm_top'], ['series', 'cm_top'], ['movie', 'cm_featured'], ['series', 'cm_featured']];
+// Tope de páginas por lista en una tanda. Cinemeta sirve unas 50 fichas por
+// página, así que son unas 2.000 por lista: de sobra para muchas tandas.
+const AUTO_PAGINAS = 40;
+// Avance cuando una página falla y aún no se sabe cuántas fichas trae cada una.
+const AUTO_SALTO = 50;
 const AUTO_STATE = '.umbra-estado.json';
 // Cuántos aportes por tanda, editable sin tocar el workflow.
 const TANDA_FILE = '.umbra-cantidad';
@@ -245,32 +250,54 @@ function hiddenCsrf(html) {
  * populares de Cinemeta (películas y series), filtrados por el rango de años.
  * Lo que ya se aportó en ejecuciones anteriores se descarta con `exclude`.
  *
+ * Se pasan páginas hasta llenar la tanda: con solo la primera, en unos días
+ * todo estaba hecho o en espera y no quedaba nada que aportar. Se avanza por
+ * rondas (una página de cada lista) para mezclar películas y series, de lo más
+ * popular a lo menos.
+ *
  * Conserva el ID de IMDb de cada ficha: el catálogo y el índice de búsqueda de
  * Cinemeta no siempre usan el mismo nombre («En nombre de otro» se busca como
  * «Proxies») y hay estrenos homónimos, así que por nombre se perderían.
  */
-export async function autoCandidates(fetcher, env, { exclude = new Set(), limit = 15 } = {}) {
+export async function autoCandidates(fetcher, env, { exclude = new Set(), limit = 15, paginas = AUTO_PAGINAS } = {}) {
   const vistos = new Set(exclude);
   const out = [];
-  for (const [type, id] of AUTO_SOURCES) {
-    if (out.length >= limit) break;
-    let items = [];
-    try {
-      items = await getCinemetaCatalog(type, id, 0, fetcher);
-    } catch {
-      continue;
-    }
-    for (const item of Array.isArray(items) ? items : []) {
+  let listas = AUTO_SOURCES.map(([type, id]) => ({ type, id, skip: 0, salto: AUTO_SALTO, fallos: 0, ids: new Set() }));
+  for (let pagina = 0; pagina < paginas && listas.length && out.length < limit; pagina++) {
+    const siguen = [];
+    for (const lista of listas) {
       if (out.length >= limit) break;
-      const titulo = cleanSpace(item?.name);
-      // `getCinemetaCatalog` devuelve el año como `releaseInfo`.
-      const anio = Number(String(item?.releaseInfo || item?.year || '').match(/(?:19|20)\d{2}/)?.[0]) || null;
-      if (!titulo || !yearInRange(anio, env)) continue;
-      const clave = `${titulo.toLowerCase()}|${anio || ''}`;
-      if (vistos.has(clave)) continue;
-      vistos.add(clave);
-      out.push({ titulo, anio, clave, tipo: type, imdb: item.id });
+      let items;
+      try {
+        items = await getCinemetaCatalog(lista.type, lista.id, lista.skip, fetcher);
+      } catch {
+        // Una página puede fallar sola (las series traen todos sus episodios y
+        // pesan mucho): se salta. Dos seguidas ya es la lista, y se deja.
+        lista.fallos += 1;
+        lista.skip += lista.salto;
+        if (lista.fallos < 2) siguen.push(lista);
+        continue;
+      }
+      lista.fallos = 0;
+      // Vacía o repetida: se acabó la lista.
+      if (!items.some(item => !lista.ids.has(item.id))) continue;
+      for (const item of items) lista.ids.add(item.id);
+      lista.salto = items.length;
+      lista.skip += items.length;
+      siguen.push(lista);
+      for (const item of items) {
+        if (out.length >= limit) break;
+        const titulo = cleanSpace(item?.name);
+        // `getCinemetaCatalog` devuelve el año como `releaseInfo`.
+        const anio = Number(String(item?.releaseInfo || item?.year || '').match(/(?:19|20)\d{2}/)?.[0]) || null;
+        if (!titulo || !yearInRange(anio, env)) continue;
+        const clave = `${titulo.toLowerCase()}|${anio || ''}`;
+        if (vistos.has(clave)) continue;
+        vistos.add(clave);
+        out.push({ titulo, anio, clave, tipo: lista.type, imdb: item.id });
+      }
     }
+    listas = siguen;
   }
   return out;
 }
@@ -437,7 +464,7 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents) {
       // Un proveedor que devuelve un cuerpo enorme no es una avería del bot ni
       // del título: cuenta como «sin fuente» y se reintenta en otra tanda.
       if (/demasiado grande|INVALID_RESPONSE/i.test(String(error?.message || ''))) {
-        throw sinAporte('sin_fuente', `El buscador falló en «${consulta.titulo}»: ${error.message}`);
+        throw sinAporte('sin_fuente', `El buscador falló en «${consulta.name || consulta.imdbId}»: ${error.message}`);
       }
       throw error;
     }
