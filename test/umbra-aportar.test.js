@@ -58,7 +58,7 @@ function reply(body, { status = 200, url = '', headers = {} } = {}) {
   return response;
 }
 
-function catalogFetcher({ postHandler = null } = {}) {
+function catalogFetcher({ postHandler = null, hits = null } = {}) {
   return mockFetch((url, options) => {
     if (url.startsWith(DEFAULT_UMBRA_BASE)) {
       if (String(options.method || 'GET').toUpperCase() === 'POST') {
@@ -84,7 +84,7 @@ function catalogFetcher({ postHandler = null } = {}) {
     }
     if (url.includes('api.knaben.org')) {
       return reply(JSON.stringify({
-        hits: [
+        hits: hits || [
           { title: 'Example.2020.720p.WEB-DL.Latino', hash: 'b'.repeat(40), magnetUrl: `magnet:?xt=urn:btih:${'b'.repeat(40)}`, bytes: 400_000_000, liveSeeders: 2 },
           { title: TORRENT_NAME, hash: TORRENT_HASH, magnetUrl: `magnet:?xt=urn:btih:${TORRENT_HASH}`, bytes: 943_718_400, liveSeeders: 37 }
         ]
@@ -348,6 +348,58 @@ test('rankTorrents filtra por seeders, calidad e idioma y ordena por semillas', 
   assert.ok(rejected.some(item => /sin dato/.test(item.reason)));
   const all = rankTorrents(torrents, { qualities: ['1080p'], minSeeders: 0, allowUnknownSeeders: true, max: 5 });
   assert.deepEqual(all.chosen.map(item => item.seeders), [80, 50, 3, null]);
+});
+
+test('rankTorrents exige idioma declarado cuando se pide', () => {
+  const torrents = [
+    { infoHash: 'a'.repeat(40), name: 'A 1080p Latino', quality: '1080p', seeders: 10, languages: [{ id: 'latino' }] },
+    { infoHash: 'b'.repeat(40), name: 'B 1080p sin idioma', quality: '1080p', seeders: 20, languages: [] },
+    { infoHash: 'c'.repeat(40), name: 'C 1080p English', quality: '1080p', seeders: 30, languages: [{ id: 'ingles' }] },
+    { infoHash: 'd'.repeat(40), name: 'D 720p Castellano', quality: '720p', seeders: 5, languages: [{ id: 'castellano' }] }
+  ];
+  const estricto = rankTorrents(torrents, {
+    languages: ['castellano', 'latino', 'espanol'], requireLanguage: true, qualities: ['2160p', '1080p', '720p', 'other'], max: 5
+  });
+  assert.deepEqual(estricto.chosen.map(item => item.infoHash), ['a'.repeat(40), 'd'.repeat(40)]);
+  assert.ok(estricto.rejected.some(item => /sin idioma declarado/.test(item.reason)));
+  assert.ok(estricto.rejected.some(item => /idioma no pedido \(ingles\)/.test(item.reason)));
+
+  const permisivo = rankTorrents(torrents, {
+    languages: ['castellano', 'latino', 'espanol'], requireLanguage: false, qualities: ['2160p', '1080p', '720p', 'other'], max: 5
+  });
+  assert.deepEqual(permisivo.chosen.map(item => item.infoHash), ['b'.repeat(40), 'a'.repeat(40), 'd'.repeat(40)]);
+});
+
+test('runAportar solo aporta audio español y en cualquier calidad por defecto', async () => {
+  const hits = [
+    { title: 'Example.2020.2160p.WEB-DL.Ingles', hash: 'e'.repeat(40), magnetUrl: `magnet:?xt=urn:btih:${'e'.repeat(40)}`, bytes: 900_000_000, liveSeeders: 80 },
+    { title: 'Example.2020.720p.WEB-DL', hash: 'f'.repeat(40), magnetUrl: `magnet:?xt=urn:btih:${'f'.repeat(40)}`, bytes: 500_000_000, liveSeeders: 40 },
+    { title: 'Example.2020.480p.DVDRip.Castellano', hash: 'a'.repeat(40), magnetUrl: `magnet:?xt=urn:btih:${'a'.repeat(40)}`, bytes: 300_000_000, liveSeeders: 12 }
+  ];
+  const estricto = await runAportar({
+    env: baseEnv({ UMBRA_MODO: 'simulacro', UMBRA_CALIDADES: '' }),
+    fetcher: catalogFetcher({ hits }),
+    writeFile: () => {},
+    summaryPath: null
+  });
+  // 480p es «other»: entra porque el defecto es cualquier calidad.
+  assert.equal(estricto.report.aportes.length, 1);
+  assert.equal(estricto.report.aportes[0].hash, 'a'.repeat(40));
+  assert.deepEqual(estricto.report.busqueda.filtros.idiomas, ['castellano', 'latino', 'espanol']);
+  assert.equal(estricto.report.busqueda.filtros.exige_idioma, true);
+  assert.ok(estricto.report.busqueda.descartados.some(item => /sin idioma declarado/.test(item.reason)));
+  // El release en inglés ni siquiera llega al ranking: el buscador del addon ya
+  // filtra por los idiomas pedidos.
+  assert.ok(!estricto.report.busqueda.elegidos.some(item => item.hash === 'e'.repeat(40)));
+  assert.ok(!estricto.report.aportes.some(item => item.hash === 'e'.repeat(40)));
+
+  const permisivo = await runAportar({
+    env: baseEnv({ UMBRA_MODO: 'simulacro', UMBRA_CALIDADES: '', UMBRA_PERMITIR_SIN_IDIOMA: '1' }),
+    fetcher: catalogFetcher({ hits }),
+    writeFile: () => {},
+    summaryPath: null
+  });
+  assert.ok(permisivo.report.aportes.some(item => item.hash === 'f'.repeat(40)), 'con permiso, el release sin idioma entra');
 });
 
 test('fetchTorrentFile valida el info-hash y cae a la siguiente caché', async () => {

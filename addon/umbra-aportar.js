@@ -651,6 +651,9 @@ const QUALITY_ORDER = ['2160p', '1080p', '720p', 'other'];
 export function rankTorrents(torrents, {
   qualities = QUALITY_ORDER,
   languages = [],
+  // Con idioma pedido, `requireLanguage` exige que el release lo declare: los
+  // que no traen etiqueta (o solo «desconocido») quedan fuera.
+  requireLanguage = false,
   minSeeders = 0,
   allowUnknownSeeders = false,
   max = 1
@@ -669,10 +672,19 @@ export function rankTorrents(torrents, {
     if (seeders !== null && seeders < minSeeders) { rejected.push({ name: torrent?.name, reason: `${seeders} seeders < ${minSeeders}` }); continue; }
     const quality = String(torrent?.quality || 'other').toLowerCase();
     if (wantedQualities.size && !wantedQualities.has(quality)) { rejected.push({ name: torrent?.name, reason: `calidad ${quality} no pedida` }); continue; }
-    const badgeIds = (Array.isArray(torrent?.languages) ? torrent.languages : []).map(item => String(item?.id || '').toLowerCase());
-    if (wantedLanguages.size && badgeIds.length && !badgeIds.some(id => wantedLanguages.has(id))) {
-      rejected.push({ name: torrent?.name, reason: `idioma no pedido (${badgeIds.join(', ')})` });
-      continue;
+    const badgeIds = (Array.isArray(torrent?.languages) ? torrent.languages : [])
+      .map(item => String(item?.id || '').toLowerCase())
+      .filter(id => id && id !== 'unknown');
+    if (wantedLanguages.size) {
+      if (badgeIds.length) {
+        if (!badgeIds.some(id => wantedLanguages.has(id))) {
+          rejected.push({ name: torrent?.name, reason: `idioma no pedido (${badgeIds.join(', ')})` });
+          continue;
+        }
+      } else if (requireLanguage) {
+        rejected.push({ name: torrent?.name, reason: 'sin idioma declarado' });
+        continue;
+      }
     }
     seen.add(hash);
     accepted.push({ ...torrent, quality, seeders, sortSeeders: seeders ?? -1 });

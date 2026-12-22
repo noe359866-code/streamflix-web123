@@ -98,13 +98,19 @@ La búsqueda usa el mismo motor que el buscador de la web
 (`searchWebTorrents`): resuelve el título en Cinemeta, valida título, año y
 episodio de cada release y descarta las obras que solo se parecen. Después:
 
-- **Calidades**: `UMBRA_CALIDADES` (por defecto `2160p,1080p,720p`).
-- **Idioma**: `UMBRA_IDIOMAS` compara con las etiquetas de audio que detecta el
-  addon (`latino`, `castellano`, `ingles`…). Un release sin etiqueta no se
-  descarta; uno con etiqueta distinta, sí.
+- **Idioma**: por defecto exige **castellano, español latino o español**
+  (`UMBRA_IDIOMAS=castellano,latino,espanol`) y descarta los releases que
+  declaran otro idioma. Los que **no declaran idioma** también quedan fuera,
+  salvo `UMBRA_PERMITIR_SIN_IDIOMA=1`. Los idiomas pedidos se pasan al buscador,
+  así que un release solo en inglés nunca llega al ranking.
+- **Calidades**: `UMBRA_CALIDADES` (por defecto **todas**: `2160p,1080p,720p,other`,
+  donde `other` incluye 480p, SD, DVD/HDTV, etc.).
 - **Semillas**: `UMBRA_MIN_SEEDERS` (5 por defecto). Los resultados sin dato de
   semillas se descartan salvo `UMBRA_PERMITIR_SIN_SEEDERS=1`.
 - **Duplicados**: un solo torrent por info-hash dentro de la misma búsqueda.
+- **Solo español por defecto**: si al buscar no queda ningún release en
+  castellano/latino/español, el job lo dice y, si la causa es que no declaran
+  idioma, sugiere `UMBRA_PERMITIR_SIN_IDIOMA=1`.
 - **Orden**: semillas, calidad, tamaño. Se aportan como máximo
   `UMBRA_MAX_APORTES` (1–3) por ejecución.
 - `UMBRA_PROVEEDORES` limita el conjunto de fuentes (por defecto, todas las
@@ -148,8 +154,9 @@ torrent).
 | `UMBRA_TIPO` | `auto` | `movie`, `series` o `auto` |
 | `UMBRA_IMDB` / `UMBRA_TMDB` | — | IDs para resolver la obra sin ambigüedad |
 | `UMBRA_TEMPORADA` / `UMBRA_EPISODIO` | `1` | Solo series |
-| `UMBRA_CALIDADES` | `2160p,1080p,720p` | Calidades aceptadas |
-| `UMBRA_IDIOMAS` | vacío | Etiquetas de audio preferidas |
+| `UMBRA_CALIDADES` | `2160p,1080p,720p,other` | Calidades aceptadas (`other` = 480p/SD/DVD/HDTV) |
+| `UMBRA_IDIOMAS` | `castellano,latino,espanol` | Audio exigido; se pasa al buscador del addon |
+| `UMBRA_PERMITIR_SIN_IDIOMA` | `0` | `1` acepta releases que no declaran idioma |
 | `UMBRA_MIN_SEEDERS` | `5` | Semillas mínimas |
 | `UMBRA_PERMITIR_SIN_SEEDERS` | `0` | `1` acepta releases sin dato de semillas |
 | `UMBRA_MAX_APORTES` | `1` | 1–3 aportes por ejecución |

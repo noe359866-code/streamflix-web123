@@ -62,15 +62,23 @@ on:
         default: '1'
         type: string
       calidades:
-        description: 'Calidades aceptadas, separadas por coma'
+        description: 'Calidades aceptadas (vacío = todas: 2160p, 1080p, 720p y otras)'
         required: false
-        default: '2160p,1080p,720p'
+        default: '2160p,1080p,720p,other'
         type: string
       idiomas:
-        description: 'Audio preferido (latino, castellano, ingles…) vacío = cualquiera'
+        description: 'Audio exigido: castellano, latino, espanol (coma)'
         required: false
-        default: ''
+        default: 'castellano,latino,espanol'
         type: string
+      permitir_sin_idioma:
+        description: 'Aceptar releases que no declaran idioma'
+        required: false
+        default: 'no'
+        type: choice
+        options:
+          - 'no'
+          - 'si'
       min_seeders:
         description: 'Seeders mínimos para elegir el torrent'
         required: false
@@ -134,6 +142,7 @@ jobs:
           UMBRA_EPISODIO: ${{ inputs.episodio }}
           UMBRA_CALIDADES: ${{ inputs.calidades }}
           UMBRA_IDIOMAS: ${{ inputs.idiomas }}
+          UMBRA_PERMITIR_SIN_IDIOMA: ${{ inputs.permitir_sin_idioma == 'si' && '1' || '0' }}
           UMBRA_MIN_SEEDERS: ${{ inputs.min_seeders }}
           UMBRA_MAX_APORTES: ${{ inputs.max_aportes }}
           UMBRA_CATEGORIA: ${{ inputs.categoria }}

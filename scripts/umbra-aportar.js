@@ -28,6 +28,10 @@ import {
 const USER_AGENT = String(process.env.UMBRA_USER_AGENT || DEFAULT_USER_AGENT).trim().slice(0, 250) || DEFAULT_USER_AGENT;
 const MODES = ['descubrir', 'simulacro', 'publicar'];
 const MAX_ATTEMPTS = 3;
+// El tracker es latino: por defecto solo se aportan releases con audio en
+// castellano, español latino o español, en cualquier calidad.
+const DEFAULT_LANGUAGES = ['castellano', 'latino', 'espanol'];
+const DEFAULT_QUALITIES = ['2160p', '1080p', '720p', 'other'];
 const secretValues = [];
 
 function log(message = '') {
@@ -141,7 +145,7 @@ export async function discoverAportarPage({ fetcher, base, cookie, env = process
   return { status: 'not-found', attempts, pageUrl: last.url || safeUrlForReport(base) };
 }
 
-async function resolveWork(fetcher, env) {
+async function resolveWork(fetcher, env, languages) {
   const input = {
     name: String(env.UMBRA_TITULO || '').trim(),
     type: String(env.UMBRA_TIPO || 'auto').trim().toLowerCase(),
@@ -169,7 +173,8 @@ async function resolveWork(fetcher, env) {
   const providers = listEnv(env, 'UMBRA_PROVEEDORES');
   const result = await searchWebTorrents(input, fetcher, {
     env,
-    ...(providers.length ? { providers } : {})
+    ...(providers.length ? { providers } : {}),
+    ...(Array.isArray(languages) && languages.length ? { languages: [...languages, 'unknown'] } : {})
   });
   let payload;
   try { payload = JSON.parse(result.body); } catch { throw new Error('El buscador del addon devolvió una respuesta ilegible.'); }
@@ -329,9 +334,13 @@ export async function runAportar({
   }
 
   // Modos con búsqueda: simulacro no toca el sitio, publicar sí.
+  const languages = listEnv(env, 'UMBRA_IDIOMAS');
+  const wantedLanguages = languages.length ? languages : DEFAULT_LANGUAGES;
+  const requireLanguage = String(env.UMBRA_PERMITIR_SIN_IDIOMA || '0').trim() !== '1';
+  const wantedQualities = listEnv(env, 'UMBRA_CALIDADES').length ? listEnv(env, 'UMBRA_CALIDADES') : DEFAULT_QUALITIES;
   let search;
   try {
-    search = await resolveWork(fetcher, env);
+    search = await resolveWork(fetcher, env, wantedLanguages);
   } catch (error) {
     const suggestions = Array.isArray(error?.extra?.candidates) ? error.extra.candidates : [];
     const message = String(error?.message || 'No se pudo resolver el título.');
@@ -365,25 +374,29 @@ export async function runAportar({
   const torrents = Array.isArray(payload.torrents) ? payload.torrents : [];
   const max = intEnv(env, 'UMBRA_MAX_APORTES', 1, { min: 1, max: 3 });
   const ranked = rankTorrents(torrents, {
-    qualities: listEnv(env, 'UMBRA_CALIDADES').length ? listEnv(env, 'UMBRA_CALIDADES') : ['2160p', '1080p', '720p'],
-    languages: listEnv(env, 'UMBRA_IDIOMAS'),
+    qualities: wantedQualities,
+    languages: wantedLanguages,
+    requireLanguage,
     minSeeders: intEnv(env, 'UMBRA_MIN_SEEDERS', 0, { min: 0, max: 100_000 }),
     allowUnknownSeeders: String(env.UMBRA_PERMITIR_SIN_SEEDERS || '').trim() === '1',
     max
   });
   report.busqueda = {
     obra: { nombre: work.name || null, anio: work.year || null, imdb: work.imdbId || null, tmdb: work.tmdbId || null, tipo: work.type || null },
+    filtros: { idiomas: wantedLanguages, exige_idioma: requireLanguage, calidades: [...wantedQualities] },
     total: torrents.length,
     elegidos: ranked.chosen.map(item => ({ nombre: item.name, hash: item.infoHash, calidad: item.quality, seeders: item.seeders, tamano: item.sizeBytes || null, fuente: item.source || null })),
     descartados: ranked.rejected.slice(0, 40),
     restantes: ranked.rest.slice(0, 20).map(item => item.name)
   };
   log(`Obra: ${work.name || '?'}${work.year ? ` (${work.year})` : ''} · ${work.imdbId || work.tmdbId || ''}`);
+  log(`Filtros: idioma ${wantedLanguages.join('/')}${requireLanguage ? ' (obligatorio)' : ' (también sin declarar)'} · calidades ${wantedQualities.join('/')}`);
   log(`Torrents: ${torrents.length} · elegidos: ${ranked.chosen.length}${ranked.rejected.length ? ` · descartados: ${ranked.rejected.length}` : ''}`);
 
   if (!ranked.chosen.length) {
+    const sinIdioma = ranked.rejected.filter(item => /sin idioma declarado/.test(item.reason)).length;
     const message = torrents.length
-      ? 'Ningún torrent cumple los filtros (calidad, idioma o seeders). Revisa UMBRA_CALIDADES / UMBRA_MIN_SEEDERS.'
+      ? `Ningún torrent cumple los filtros (idioma ${wantedLanguages.join('/')}, calidad, seeders).${sinIdioma ? ` ${sinIdioma} se descartaron por no declarar idioma: con UMBRA_PERMITIR_SIN_IDIOMA=1 se aceptarían.` : ''} Revisa UMBRA_CALIDADES / UMBRA_MIN_SEEDERS.`
       : 'La búsqueda no devolvió torrents para ese título.';
     report.error = message;
     writeReport(writeFile, env, report);
