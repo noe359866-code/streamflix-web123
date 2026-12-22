@@ -324,3 +324,12 @@ test('releaseTitle limpia el nombre del release y saca el año', async () => {
   assert.deepEqual(releaseTitle('Dune Part Two (2024) 2160p WEB-DL DDP5.1 Atmos'), { titulo: 'Dune Part Two', anio: 2024 });
   assert.deepEqual(releaseTitle('Sin.Anio.720p'), { titulo: 'Sin Anio', anio: null });
 });
+
+test('T01XE01 también dice temporada y episodio', async () => {
+  const { episodeOf } = await import('../addon/umbra-api.js');
+  assert.deepEqual(episodeOf('PR3S1D3NTS 4T W4R ESP 1080 T01XE01.mkv'), { season: 1, episode: 1 });
+  assert.deepEqual(episodeOf('Show.T02xE05.1080p.mkv'), { season: 2, episode: 5 });
+  // No rompe lo de siempre.
+  assert.deepEqual(episodeOf('Example 1x02.mkv'), { season: 1, episode: 2 });
+  assert.deepEqual(episodeOf('Fool.Night.S01E01.2026.mkv'), { season: 1, episode: 1 });
+});

@@ -206,6 +206,8 @@ export function releaseTitle(name) {
 const EPISODE_PATTERNS = [
   /\bs(\d{1,2})[\s._-]*e(\d{1,4})\b/i,
   /\b(\d{1,2})x(\d{2,4})\b/,
+  // «T01XE01», «T02xE05», «T1XE2»: temporada y episodio sin la ese inicial.
+  /\bt(\d{1,2})[\s._-]*x[\s._-]*e?(\d{1,4})\b/i,
   /\b(?:temporada|season|temp|t)[\s._-]*(\d{1,2})[^\d]{1,6}(?:episodio|episode|cap|ep)[\s._-]*(\d{1,4})/i
 ];
 
