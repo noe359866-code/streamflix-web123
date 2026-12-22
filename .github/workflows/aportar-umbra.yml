@@ -31,6 +31,11 @@ on:
         options:
           - informar
           - dividir
+      magnets:
+        description: 'Varios magnets o BTIH (uno por línea o separados por comas). Cada uno busca su ficha por su nombre'
+        required: false
+        default: ''
+        type: string
       magnet:
         description: 'Magnet o BTIH concreto (vacío = buscar en los proveedores)'
         required: false
@@ -104,9 +109,9 @@ on:
         default: '5'
         type: string
       max_aportes:
-        description: 'Cuántos torrents aportar en esta ejecución (1-3)'
+        description: 'Cuántos torrents aportar como máximo en esta ejecución (1-15; 1 magnet de UMBRA_MAGNETS = 1)'
         required: false
-        default: '1'
+        default: '15'
         type: string
       categoria:
         description: 'Categoría del sitio (vacío = la que traiga el formulario)'
@@ -152,6 +157,7 @@ jobs:
           UMBRA_MODO: ${{ inputs.modo }}
           UMBRA_BASE_URL: ${{ vars.UMBRA_BASE_URL }}
           UMBRA_APORTAR_PATH: ${{ vars.UMBRA_APORTAR_PATH }}
+          UMBRA_MAGNETS: ${{ inputs.magnets }}
           UMBRA_MAGNET: ${{ inputs.magnet }}
           UMBRA_NOMBRE: ${{ inputs.nombre }}
           UMBRA_TITULO: ${{ inputs.titulo }}

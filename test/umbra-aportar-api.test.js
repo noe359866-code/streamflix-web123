@@ -294,3 +294,78 @@ test('con UMBRA_PACK=dividir cada película del lote va a su ficha', async () =>
     assert.equal(included.length, 1, 'cada aporte incluye solo su archivo');
   }
 });
+
+test('el lote aporta varios magnets y se detiene en el máximo', async () => {
+  const { runAportesEnLote, describeMagnet } = await import('../scripts/umbra-aportar-api.js');
+  const fichas = [
+    { id: 834, work_id: 834, title: 'El protegido', year: 2000, kind: 'movie' },
+    { id: 900, work_id: 900, title: 'Otra peli', year: 1999, kind: 'movie' }
+  ];
+  const creates = [];
+  let turno = 0;
+  const fetcher = async (url, options = {}) => {
+    const parsed = new URL(String(url));
+    const respond = (status, body) => ({ status, headers: { get: () => null }, text: async () => JSON.stringify(body) });
+    if (parsed.pathname === '/aportar') return { status: 200, headers: { get: () => 'text/html' }, text: async () => PAGE };
+    if (parsed.pathname === '/api/aportes/obras/buscar') {
+      // Cada magnet busca su ficha con su propio nombre de release.
+      const query = parsed.searchParams.get('q') || '';
+      const work = fichas.find(ficha => query.toLowerCase().startsWith(ficha.title.toLowerCase().split(' ')[0])) || fichas[turno] || fichas[0];
+      return respond(200, { results: [work] });
+    }
+    if (parsed.pathname === '/api/aportes/fuente/verificar') return respond(200, { job: { id: 9, state: 'complete', inspection: { id: 31, files: [{ path: 'peli.mkv', size_bytes: 900 }] } } });
+    if (parsed.pathname === '/api/aportes/duplicados/comprobar') return respond(200, {});
+    if (parsed.pathname === '/api/aportes' && (options.method || 'GET') === 'POST') {
+      creates.push(JSON.parse(options.body));
+      return respond(200, { contribution: { id: creates.length, revision: 1 } });
+    }
+    if (/\/submit$/.test(parsed.pathname)) return respond(200, { contribution: { id: 1, revision: 2, state: 'submitted' } });
+    return respond(404, { error: 'not_found' });
+  };
+  const escrito = {};
+  const magnetA = `magnet:?xt=urn:btih:${'a'.repeat(40)}&dn=El.Protegido.2000.1080p.Castellano&tr=http://tracker.invalid/passkey=SECRETO`;
+  const magnetB = `magnet:?xt=urn:btih:${'b'.repeat(40)}&dn=Otra.Peli.1999.1080p`;
+  const result = await runAportesEnLote({
+    fetcher,
+    env: {
+      ...baseEnv, UMBRA_MODO: 'borrador', UMBRA_TITULO: 'El protegido', UMBRA_REPORTE: 'lote.json',
+      UMBRA_MAGNETS: `${magnetA}\n\n${magnetB}\n${magnetA}`,
+      UMBRA_MAX_APORTES: '5', UMBRA_ESPERA_MS: '0'
+    },
+    writeFile: (path, content) => { escrito[path] = content; },
+    log: silent,
+    findTorrentFn: async ({ env }) => TORRENT,
+    uuid: () => 'clave-lote',
+    sleep: async () => { turno += 1; }
+  });
+  assert.equal(result.report.pedidos, 2, 'el magnet repetido no se aporta dos veces');
+  assert.equal(escrito['lote.json'] !== undefined, true);
+  assert.equal(creates.length, 2);
+  assert.equal(result.report.resultados.every(item => item.borrador?.id), true);
+  assert.deepEqual(result.report.resultados.map(item => item.ficha?.work_id), [834, 900]);
+  // El informe no puede filtrar la URL del tracker.
+  const volcado = escrito['lote.json'];
+  assert.equal(volcado.includes('SECRETO'), false);
+  assert.equal(volcado.includes('tracker.invalid'), false);
+  assert.deepEqual(describeMagnet(magnetA), { btih: 'a'.repeat(40), nombre: 'El.Protegido.2000.1080p.Castellano' });
+
+  const tope = await runAportesEnLote({
+    fetcher,
+    env: { ...baseEnv, UMBRA_MODO: 'descubrir', UMBRA_TITULO: 'El protegido', UMBRA_REPORTE: 'tope.json', UMBRA_MAGNETS: `${magnetA}\n${magnetB}`, UMBRA_MAX_APORTES: '1', UMBRA_ESPERA_MS: '0' },
+    writeFile: () => {},
+    log: silent,
+    findTorrentFn: async () => TORRENT
+  });
+  assert.equal(tope.report.maximo, 1);
+  assert.equal(tope.report.resultados.length, 1);
+});
+
+test('magnetList acepta una línea, varias líneas y comas', async () => {
+  const { magnetList } = await import('../scripts/umbra-aportar-api.js');
+  const a = `magnet:?xt=urn:btih:${'a'.repeat(40)}`;
+  const b = 'b'.repeat(40);
+  assert.deepEqual(magnetList(`${a}\n${b}\n\n`), [a, b]);
+  assert.deepEqual(magnetList(`${a},${b}`), [a, b]);
+  assert.deepEqual(magnetList(`${a} ${b}`), [a, b]);
+  assert.deepEqual(magnetList(''), []);
+});

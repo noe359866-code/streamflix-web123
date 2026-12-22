@@ -242,3 +242,11 @@ test('buildFiles respeta la inclusión explícita y los episodios', async () => 
   assert.equal(second.mapping_confirmed, false);
   assert.match(second.exclusion_reason, /Episodio/);
 });
+
+test('releaseTitle limpia el nombre del release y saca el año', async () => {
+  const { releaseTitle } = await import('../addon/umbra-api.js');
+  assert.deepEqual(releaseTitle('El.Protegido.2000.1080p.Castellano.mkv'), { titulo: 'El Protegido', anio: 2000 });
+  assert.deepEqual(releaseTitle('[Subs] Kimi no Na wa 2004 1080p BluRay'), { titulo: 'Kimi no Na wa', anio: 2004 });
+  assert.deepEqual(releaseTitle('Dune Part Two (2024) 2160p WEB-DL DDP5.1 Atmos'), { titulo: 'Dune Part Two', anio: 2024 });
+  assert.deepEqual(releaseTitle('Sin.Anio.720p'), { titulo: 'Sin Anio', anio: null });
+});

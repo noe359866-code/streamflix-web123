@@ -143,6 +143,30 @@ export function buildTechnical({
   };
 }
 
+const RELEASE_CUT = /\b(?:2160p|1080[pi]|720p|480p|4k|uhd|web-?dl|web-?rip|blu-?ray|bdrip|brrip|hdtv|dvdrip|hdrip|x264|x265|h\.?264|h\.?265|hevc|avc|ddp?\d?\s?\d\.\d|ac3|dts|aac|proper|repack|extended|unrated|remux|multi|castellano|latino|espanol|español|spanish|subbed|dubbed)\b/i;
+
+/**
+ * Título y año deducidos del nombre del release (`dn` del magnet o el archivo).
+ * Sirve para buscar la ficha cuando no se indica a mano: `[Subs] El.Protegido
+ * .2000.1080p.WEB-DL.x264-GRUPO` → `{ titulo: 'El Protegido', anio: 2000 }`.
+ */
+export function releaseTitle(name) {
+  let text = String(name || '').split('/').at(-1) || '';
+  text = text.replace(/\.(?:mkv|mp4|avi|m2ts|ts|mov|wmv|flv|webm|iso)$/i, '');
+  text = text.replace(/^\[[^\]]*\]/g, ' ');
+  const corte = text.search(RELEASE_CUT);
+  if (corte > 0) text = text.slice(0, corte);
+  text = text.replace(/[._]+/g, ' ').replace(/\s+/g, ' ').trim();
+  let anio = null;
+  const yearMatch = text.match(/(?:^|[\s(\[-])((?:19|20)\d{2})(?:[\s)\]-]|$)/);
+  if (yearMatch) {
+    anio = Number(yearMatch[1]);
+    text = `${text.slice(0, yearMatch.index)} ${text.slice(yearMatch.index + yearMatch[0].length)}`;
+  }
+  text = text.replace(/[\s\-–—(\[\]]+$/g, '').replace(/^[\s\-–—]+/g, '').replace(/\s+/g, ' ').trim();
+  return { titulo: text, anio };
+}
+
 const EPISODE_PATTERNS = [
   /\bs(\d{1,2})[\s._-]*e(\d{1,4})\b/i,
   /\b(\d{1,2})x(\d{2,4})\b/,
@@ -158,6 +182,32 @@ export function episodeOf(path) {
     const season = Number(match[1]);
     const episode = Number(match[2]);
     if (Number.isSafeInteger(season) && Number.isSafeInteger(episode) && season >= 0 && episode > 0) return { season, episode };
+  }
+  return null;
+}
+
+const ABSOLUTE_PATTERNS = [
+  /[\s._-]-[\s._-]*(\d{1,4})(?:v\d)?(?:[\s._\[]|$)/,
+  /\bep?(?:isodio|isode)?[\s._-]?(\d{1,4})\b/i,
+  /\[(\d{1,4})\]/
+];
+const RESOLUTIONS = new Set([360, 480, 540, 576, 720, 1080, 1440, 2160, 4320]);
+
+/**
+ * Episodio por numeración absoluta (`Anime - 05`, `[Subs] Serie 012`, `EP5`).
+ * Es lo habitual en anime, donde no hay temporada en el nombre. Se descartan
+ * años y resoluciones para no confundir `(2001)` o `1080p` con un capítulo.
+ */
+export function absoluteEpisodeOf(path) {
+  const name = String(path || '').split('/').at(-1) || '';
+  for (const pattern of ABSOLUTE_PATTERNS) {
+    const match = name.match(pattern);
+    if (!match) continue;
+    const value = Number(match[1]);
+    if (!Number.isSafeInteger(value) || value < 1 || value > 999) continue;
+    if (value >= 1900 && value <= 2100) continue;
+    if (RESOLUTIONS.has(value)) continue;
+    return value;
   }
   return null;
 }
@@ -208,17 +258,22 @@ export function planPack(files, { series = false, maxGroups = 40 } = {}) {
     plan.grupos = [{ titulo: baseName(videos[0].path), archivos: [videos[0].path], episodios: [] }];
     return plan;
   }
-  const episodes = videos.map(video => ({ path: video.path, episode: episodeOf(video.path) }));
-  const withEpisode = episodes.filter(item => item.episode);
+  const episodes = videos.map(video => ({
+    path: video.path,
+    episode: episodeOf(video.path),
+    absolute: episodeOf(video.path) ? null : absoluteEpisodeOf(video.path)
+  }));
+  const withEpisode = episodes.filter(item => item.episode || item.absolute);
   if (series || withEpisode.length > 1) {
     plan.modo = 'serie';
     plan.grupos = episodes.slice(0, maxGroups).map(item => ({
       titulo: baseName(item.path),
       archivos: [item.path],
-      episodios: item.episode ? [item.episode] : []
+      episodios: item.episode ? [item.episode] : [],
+      absoluto: item.absolute ?? null
     }));
-    const missing = episodes.filter(item => !item.episode).length;
-    if (missing) plan.avisos.push(`${missing} archivo(s) sin temporada y episodio en el nombre: se quedan fuera del aporte.`);
+    const missing = episodes.filter(item => !item.episode && !item.absolute).length;
+    if (missing) plan.avisos.push(`${missing} archivo(s) sin episodio identificable en el nombre: se quedan fuera del aporte.`);
     if (!series && withEpisode.length) plan.avisos.push('La fuente parece una serie aunque la ficha no lo sea: revisa el tipo antes de aportar.');
     return plan;
   }

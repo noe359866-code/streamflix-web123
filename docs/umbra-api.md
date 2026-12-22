@@ -188,6 +188,49 @@ Detalles que importan:
   coincidencia razonable; si no la hay, ese archivo se informa y no se aporta.
 - Los extras, samples y tráilers nunca ganan la elección del vídeo principal.
 
+## Lotes: hasta 15 magnets por ejecución
+
+`UMBRA_MAGNETS` (o el campo «magnets» del workflow) acepta varios magnets a la
+vez: uno por línea, separados por comas o por espacios. `UMBRA_MAX_APORTES`
+fija el tope de la ejecución y **por defecto es 15**.
+
+Qué respeta un lote:
+
+- Un magnet repetido (mismo BTIH) se aporta **una sola vez**.
+- Cada magnet busca **su** ficha con el nombre del release (`dn`): se limpian
+  resolución, códec, audio, grupo y se extrae el año. `UMBRA_TITULO` solo se
+  usa cuando el magnet no trae nombre.
+- Un fallo no detiene el resto: el informe lista cada magnet con su ficha, su
+  forma (`pack`), su borrador y su error.
+- `UMBRA_ESPERA_MS` (1500 por defecto) espacia los aportes para no disparar el
+  límite del sitio; un `429` se reintenta con espera creciente.
+- Del magnet solo se guarda el BTIH y el `dn`: nunca las URLs de tracker ni
+  claves de tracker privado.
+
+Por qué 15 y no más: cada magnet abre una inspección (el asistente espera hasta
+180 s a que el servidor lea los metadatos) y el sitio limita peticiones. Con 15
+la ejecución típica termina en minutos y, si algo falla, se ve exactamente cuál.
+El tope real es el tiempo del job: si necesitas más, divide en varias tandas.
+
+## Película, serie o anime: lo decide la ficha
+
+El aportador **no clasifica** el contenido por su cuenta; copia lo que dice la
+ficha del catálogo:
+
+| Dato | Origen | Uso |
+| --- | --- | --- |
+| Película / serie | `work.kind` de la búsqueda (`movie` o `series`) | decide cómo se arman los archivos |
+| Temporada y episodio | catálogo de la ficha (`/api/aportes/opciones`) | cada archivo se cruza con un episodio real |
+| Anime | **no hay campo propio** en lo observado | el sitio lo guarda como serie (o película); se aporta igual, con numeración absoluta |
+
+En series y anime, cuando el nombre no trae `S01E02`, se usa la **numeración
+absoluta** (`Anime - 12`, `[Subs] Serie 012`, `EP7`), descartando años y
+resoluciones para no confundir `(2001)` o `1080p` con un capítulo. Ese número se
+cruza con `absolute_number` del catálogo y, si no existe, con la temporada 1.
+
+Si la ficha no coincide con seguridad, **no se aporta**: se informa y se pide
+`UMBRA_WORK_ID` o un título más exacto.
+
 ## Qué implementa el repositorio
 
 - `addon/umbra-api.js` — cliente: rutas, `buildFiles`, `buildTrack`,

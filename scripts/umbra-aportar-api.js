@@ -25,7 +25,7 @@ import { randomUUID } from 'node:crypto';
 import { runtimeFetch } from '../addon/compat.js';
 import {
   API, buildContributionPayload, buildFiles, buildTechnical, checkDuplicate, createDraft, describePayload,
-  inspectSource, loadWork, normalizeSource, planPack, searchWorks, submitDraft
+  inspectSource, loadWork, normalizeSource, planPack, releaseTitle, searchWorks, submitDraft
 } from '../addon/umbra-api.js';
 import {
   DEFAULT_UMBRA_BASE, DEFAULT_USER_AGENT, detectSession, findCsrfToken, looksLikeLogin, normalizeUmbraBase,
@@ -35,6 +35,12 @@ import { searchWebTorrents } from '../addon/web-torrents.js';
 import { rankTorrents } from '../addon/umbra-aportar.js';
 
 const MODES = ['descubrir', 'simulacro', 'borrador', 'publicar'];
+
+/** Texto para el informe: fuera cookies, antes de que llegue a un fichero. */
+const scrub = text => redactSecrets(
+  String(text ?? '').replace(/([?&](?:tr|dn|passkey|pass|key|auth)=)[^&\s]+/gi, '$1…'),
+  process.env.UMBRA_COOKIE
+);
 const MAX_HTML = 2 * 1024 * 1024;
 
 /** Idiomas de audio de UMBRA a los que se traducen las etiquetas del torrent. */
@@ -355,13 +361,23 @@ export async function runAportarApi({
       if (mode !== 'simulacro' && mode !== 'descubrir') return finish(1, `No se pudo leer el catálogo de episodios: ${error?.message || 'error'}`);
     }
     const byKey = new Map(catalogue.map(episode => [`${Number(episode.season)}:${Number(episode.episode)}`, episode]));
+    // Anime y series con numeración absoluta: `Anime - 12` no dice temporada.
+    const byAbsolute = new Map(
+      catalogue.filter(episode => episode.absolute_number != null).map(episode => [Number(episode.absolute_number), episode])
+    );
+    const absoluteInSeasonOne = new Map(
+      catalogue.filter(episode => Number(episode.season) === 1).map(episode => [Number(episode.episode), episode])
+    );
     const episodesByPath = new Map();
     const unknown = [];
     for (const group of plan.grupos) {
       const episode = group.episodios[0];
-      if (!episode) continue;
-      const canonical = byKey.get(`${episode.season}:${episode.episode}`);
-      if (!canonical) { unknown.push(`S${episode.season}E${episode.episode}`); continue; }
+      const absolute = episode ? null : group.absoluto;
+      if (!episode && absolute == null) continue;
+      const canonical = episode
+        ? byKey.get(`${episode.season}:${episode.episode}`)
+        : byAbsolute.get(Number(absolute)) || absoluteInSeasonOne.get(Number(absolute)) || null;
+      if (!canonical) { unknown.push(episode ? `S${episode.season}E${episode.episode}` : `#${absolute}`); continue; }
       episodesByPath.set(group.archivos[0], [{
         season: Number(canonical.season),
         episode: Number(canonical.episode),
@@ -468,8 +484,128 @@ export async function runAportarApi({
   return finish(0);
 }
 
+/**
+ * Lista de magnets: uno por línea, separados por comas o por espacios. Un
+ * magnet con espacios en el nombre (`dn`) se mantiene entero.
+ */
+export function magnetList(raw) {
+  const items = [];
+  for (const line of String(raw || '').split(/[\n\r,;]+/)) {
+    let current = '';
+    for (const token of line.trim().split(/\s+/).filter(Boolean)) {
+      if (/^magnet:\?/i.test(token) || /^[0-9a-f]{40}$/i.test(token) || /^[0-9a-f]{64}$/i.test(token)) {
+        if (current) items.push(current);
+        current = token;
+      } else if (current) {
+        current += ` ${token}`;
+      }
+    }
+    if (current) items.push(current);
+  }
+  return items;
+}
+
+/** Solo el hash y el nombre visible de un magnet: nada de trackers ni claves. */
+export function describeMagnet(magnet) {
+  const raw = String(magnet || '').trim();
+  const parsed = normalizeSource(raw);
+  let nombre = '';
+  try {
+    const query = raw.includes('?') ? raw.slice(raw.indexOf('?') + 1) : '';
+    nombre = new URLSearchParams(query).get('dn') || '';
+  } catch { nombre = ''; }
+  return { btih: parsed?.identifier || null, nombre: scrub(nombre).slice(0, 120) };
+}
+
+/**
+ * Aporta una lista de magnets en una sola ejecución (`UMBRA_MAGNETS`, uno por
+ * línea), hasta `UMBRA_MAX_APORTES`. Cada magnet se resuelve por separado
+ * (ficha, inspección y forma de la fuente) y un fallo no detiene al resto: el
+ * informe dice qué entró, qué quedó como borrador y qué se descartó.
+ */
+export async function runAportesEnLote({ fetcher, env = process.env, writeFile, log, findTorrentFn, uuid, sleep, now } = {}) {
+  const deps = { fetcher, writeFile, log, findTorrentFn, uuid, sleep, now };
+  const lista = magnetList(env.UMBRA_MAGNETS || env.UMBRA_MAGNET || '');
+  const cap = Math.max(1, intEnv(env, 'UMBRA_MAX_APORTES', 15));
+  const espera = Math.max(0, intEnv(env, 'UMBRA_ESPERA_MS', 1500));
+  const report = {
+    generado: new Date((now ? now() : Date.now())).toISOString(),
+    modo: 'lote',
+    pedidos: lista.length,
+    maximo: cap,
+    resultados: []
+  };
+  const finish = (code, error) => {
+    if (error) report.error = error;
+    const path = String(env.UMBRA_REPORTE || 'umbra-aportar-api.json').trim() || 'umbra-aportar-api.json';
+    writeFile?.(path, JSON.stringify(report, null, 2));
+    const bien = report.resultados.filter(item => item.exitCode === 0).length;
+    log?.(`\nLote: ${bien}/${report.resultados.length} sin errores · ${report.resultados.filter(item => item.borrador).length} borrador(es) · ${report.resultados.filter(item => item.enviado).length} enviado(s)`);
+    return { exitCode: code, report, error };
+  };
+  if (!lista.length) return finish(1, 'Indica al menos un magnet en UMBRA_MAGNETS (uno por línea).');
+
+  // Sin repetidos: dos líneas con el mismo hash son el mismo torrent.
+  const vistos = new Set();
+  const unicos = [];
+  for (const magnet of lista) {
+    const { btih } = describeMagnet(magnet);
+    if (!btih || vistos.has(btih)) continue;
+    vistos.add(btih);
+    unicos.push(magnet);
+  }
+  report.pedidos = unicos.length;
+  if (!unicos.length) return finish(1, 'Ninguno de los magnets de UMBRA_MAGNETS es válido.');
+
+  for (const magnet of unicos.slice(0, cap)) {
+    const etiqueta = describeMagnet(magnet);
+    let capturado = null;
+    let result;
+    try {
+      // La ficha de cada magnet se busca por su propio nombre de release; el
+      // título manual solo se usa cuando el magnet no dice nada.
+      const pista = releaseTitle(etiqueta.nombre);
+      result = await runAportarApi({
+        ...deps,
+        env: {
+          ...env,
+          UMBRA_MAGNET: magnet,
+          UMBRA_MAGNETS: '',
+          UMBRA_MAX_APORTES: '1',
+          UMBRA_REPORTE: '',
+          UMBRA_TITULO: pista.titulo || env.UMBRA_TITULO || '',
+          UMBRA_ANIO: pista.anio ? String(pista.anio) : (env.UMBRA_ANIO || '')
+        },
+        writeFile: (path, content) => { capturado = content; },
+        log: () => {}
+      });
+    } catch (error) {
+      result = { exitCode: 1, error: scrub(error?.message || 'fallo inesperado'), report: {} };
+    }
+    let interno = {};
+    try { interno = capturado ? JSON.parse(capturado) : (result.report || {}); } catch { interno = result.report || {}; }
+    report.resultados.push({
+      magnet: etiqueta,
+      exitCode: result.exitCode,
+      modo: interno.modo,
+      ficha: interno.ficha || null,
+      pack: interno.pack ? { modo: interno.pack.modo, videos: interno.pack.videos, grupos: interno.pack.grupos } : null,
+      borrador: interno.borrador || null,
+      enviado: interno.enviado || null,
+      error: result.error ? scrub(result.error) : null
+    });
+    log?.(`· ${etiqueta.nombre || etiqueta.btih}: ${result.exitCode === 0 ? 'ok' : 'error'}${result.error ? ` — ${scrub(result.error)}` : ''}`);
+    if (espera && report.resultados.length < Math.min(cap, unicos.length)) await (deps.sleep || (ms => new Promise(resolve => setTimeout(resolve, ms))))(espera);
+  }
+  const errores = report.resultados.filter(item => item.exitCode !== 0);
+  return finish(errores.length ? 1 : 0, errores.length ? `${errores.length} de ${report.resultados.length} magnets fallaron` : undefined);
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const result = await runAportarApi({ log: message => console.log(message) });
+  const enLote = Boolean(String(process.env.UMBRA_MAGNETS || '').trim());
+  const result = enLote
+    ? await runAportesEnLote({ log: message => console.log(message) })
+    : await runAportarApi({ log: message => console.log(message) });
   if (result.error) console.error(`\n::error::${result.error}`);
   console.log(`\nInforme: ${process.env.UMBRA_REPORTE || 'umbra-aportar-api.json'}`);
   process.exit(result.exitCode);
