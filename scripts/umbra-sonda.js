@@ -14,6 +14,7 @@
  * Variables: UMBRA_URL, UMBRA_COOKIE, UMBRA_JSON_PATH, UMBRA_GUARDAR_HTML,
  * UMBRA_HTML_PATH, GITHUB_STEP_SUMMARY.
  */
+import { createHash } from 'node:crypto';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { runtimeFetch } from '../addon/compat.js';
 import {
@@ -140,8 +141,14 @@ if (cookie.header) {
     enviada: true,
     formato: cookie.format,
     cookies: cookie.pairs.length,
-    // Solo los nombres: son la pista para saber si falta la de sesión del sitio.
+    // Solo nombres, longitud y una huella truncada: permiten comparar entre
+    // ejecuciones (¿cambió el secreto? ¿es la misma cookie?) sin exponer valores.
     nombres: cookie.pairs.map(pair => pair.name).slice(0, 20),
+    detalle: cookie.pairs.slice(0, 20).map(pair => ({
+      nombre: pair.name,
+      longitud: pair.value.length,
+      huella: createHash('sha256').update(pair.value).digest('hex').slice(0, 12)
+    })),
     descartadas: cookie.skipped.length
   };
   log(`Cookie: formato ${cookie.format} · ${cookie.pairs.length} cookies${cookie.skipped.length ? ` · ${cookie.skipped.length} descartadas` : ''}`);
