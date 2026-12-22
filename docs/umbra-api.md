@@ -212,6 +212,27 @@ Por qué 15 y no más: cada magnet abre una inspección (el asistente espera has
 la ejecución típica termina en minutos y, si algo falla, se ve exactamente cuál.
 El tope real es el tiempo del job: si necesitas más, divide en varias tandas.
 
+## Versiones por título y calidad
+
+El sitio admite **varias versiones de una misma ficha**: cada versión es un
+magnet distinto con su calidad (`2160p`, `1080p`, `720p`). No hay un número fijo
+publicado; el aportador aplica esta regla:
+
+| Situación | Qué hace |
+| --- | --- |
+| mismo BTIH dos veces | se aporta una sola vez (duplicado real) |
+| misma ficha, misma calidad, otro magnet | se **omite** (`ya tiene 1080p en esta tanda`) |
+| misma ficha, calidad distinta | se aporta, hasta `UMBRA_MAX_POR_OBRA` (3) por tanda |
+| más de 3 calidades de la misma ficha | se omiten con su motivo en el informe |
+
+"Cualquier calidad" también es válido: con magnets a mano manda lo que pegues
+(un 480p entra como `other`); en búsqueda automática decides con
+`UMBRA_CALIDADES` (por defecto `2160p,1080p,720p,other`). Lo que el aportador no
+hace es subir tres veces el mismo encode ni tres calidades a tu espalda.
+
+El informe cierra con `obras: [{work_id, calidades: [...]}]`, así que ves de un
+vistazo cuántas versiones quedaron por título.
+
 ## Película, serie o anime: lo decide la ficha
 
 El aportador **no clasifica** el contenido por su cuenta; copia lo que dice la

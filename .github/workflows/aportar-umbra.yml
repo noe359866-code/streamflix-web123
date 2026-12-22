@@ -23,6 +23,11 @@ on:
           - simulacro
           - borrador
           - publicar
+      max_por_obra:
+        description: 'Máximo de versiones (una por calidad) de la misma ficha en esta tanda'
+        required: false
+        default: '3'
+        type: string
       pack:
         description: 'Si la fuente es un lote de películas: informar (por defecto) o dividir'
         required: true
@@ -172,6 +177,7 @@ jobs:
           UMBRA_PERMITIR_SIN_IDIOMA: ${{ inputs.permitir_sin_idioma == 'si' && '1' || '0' }}
           UMBRA_MIN_SEEDERS: ${{ inputs.min_seeders }}
           UMBRA_MAX_APORTES: ${{ inputs.max_aportes }}
+          UMBRA_MAX_POR_OBRA: ${{ inputs.max_por_obra }}
           UMBRA_PACK: ${{ inputs.pack }}
           UMBRA_CATEGORIA: ${{ inputs.categoria }}
           UMBRA_ORIGEN_TECNICO: ${{ vars.UMBRA_ORIGEN_TECNICO }}

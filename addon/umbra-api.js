@@ -35,6 +35,15 @@ export const API = {
 export const KINDS = ['version', 'mapping', 'correction', 'verified_improvement'];
 export const QUALITY_VALUES = ['2160p', '1080p', '720p', 'other'];
 
+/** Calidad que declara el nombre de un release (`2160p`, `1080p`, `720p`…). */
+export function qualityFromName(name) {
+  const text = String(name || '');
+  if (/\b(?:2160p|4k|uhd)\b/i.test(text)) return '2160p';
+  if (/\b1080[pi]\b/i.test(text)) return '1080p';
+  if (/\b720p\b/i.test(text)) return '720p';
+  return 'other';
+}
+
 /** Un BTIH es 40 caracteres hexadecimales; el asistente rechaza lo demás. */
 export function isBtih(value) {
   return /^[a-f0-9]{40}$/i.test(String(value || '').trim());

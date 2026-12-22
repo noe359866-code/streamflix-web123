@@ -369,3 +369,43 @@ test('magnetList acepta una línea, varias líneas y comas', async () => {
   assert.deepEqual(magnetList(`${a} ${b}`), [a, b]);
   assert.deepEqual(magnetList(''), []);
 });
+
+test('una sola versión por obra y calidad dentro de la tanda', async () => {
+  const { runAportesEnLote, parseWorkQualities } = await import('../scripts/umbra-aportar-api.js');
+  const creates = [];
+  const fetcher = async (url, options = {}) => {
+    const parsed = new URL(String(url));
+    const respond = (status, body) => ({ status, headers: { get: () => null }, text: async () => JSON.stringify(body) });
+    if (parsed.pathname === '/aportar') return { status: 200, headers: { get: () => 'text/html' }, text: async () => PAGE };
+    if (parsed.pathname === '/api/aportes/obras/buscar') return respond(200, { results: [{ id: 834, work_id: 834, title: 'El protegido', year: 2000, kind: 'movie' }] });
+    if (parsed.pathname === '/api/aportes/fuente/verificar') return respond(200, { job: { id: 9, state: 'complete', inspection: { id: 31, files: [{ path: 'p.mkv', size_bytes: 9 }] } } });
+    if (parsed.pathname === '/api/aportes/duplicados/comprobar') return respond(200, {});
+    if (parsed.pathname === '/api/aportes' && (options.method || 'GET') === 'POST') {
+      creates.push(JSON.parse(options.body));
+      return respond(200, { contribution: { id: creates.length, revision: 1 } });
+    }
+    if (/\/submit$/.test(parsed.pathname)) return respond(200, { contribution: { id: 1, revision: 2, state: 'submitted' } });
+    return respond(404, { error: 'not_found' });
+  };
+  const haces = ['a', 'b', 'c'].map(letra => `magnet:?xt=urn:btih:${letra.repeat(40)}`);
+  const nombres = ['El.Protegido.2000.1080p', 'El.Protegido.2000.1080p.REPACK', 'El.Protegido.2000.2160p'];
+  const result = await runAportesEnLote({
+    fetcher,
+    env: {
+      ...baseEnv, UMBRA_MODO: 'borrador', UMBRA_REPORTE: 'calidades.json',
+      UMBRA_MAGNETS: haces.map((h, i) => `${h}&dn=${nombres[i]}`).join('\n'),
+      UMBRA_MAX_APORTES: '15', UMBRA_ESPERA_MS: '0'
+    },
+    writeFile: () => {}, log: silent,
+    findTorrentFn: async (fetcherArg, envArg) => ({
+      torrent: { name: 'p', infoHash: 'a'.repeat(40), quality: envArg?.UMBRA_CALIDAD || '1080p', languages: [] },
+      candidates: 1, filters: {}
+    }),
+    uuid: () => 'clave-calidad'
+  });
+  assert.equal(creates.length, 2, 'el segundo 1080p no se aporta');
+  assert.deepEqual(creates.map(body => body.technical.resolution), ['1080p', '2160p']);
+  assert.deepEqual(result.report.obras, [{ work_id: 834, calidades: ['1080p', '2160p'] }]);
+  assert.match(result.report.resultados[1].omitido, /ya tiene 1080p/);
+  assert.deepEqual([...parseWorkQualities('834:1080p,834:2160p,900:720p')], [[834, new Set(['1080p', '2160p'])], [900, new Set(['720p'])]]);
+});

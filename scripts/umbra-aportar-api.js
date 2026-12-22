@@ -25,7 +25,7 @@ import { randomUUID } from 'node:crypto';
 import { runtimeFetch } from '../addon/compat.js';
 import {
   API, buildContributionPayload, buildFiles, buildTechnical, checkDuplicate, createDraft, describePayload,
-  inspectSource, loadWork, normalizeSource, planPack, releaseTitle, searchWorks, submitDraft
+  inspectSource, loadWork, normalizeSource, planPack, qualityFromName, releaseTitle, searchWorks, submitDraft
 } from '../addon/umbra-api.js';
 import {
   DEFAULT_UMBRA_BASE, DEFAULT_USER_AGENT, detectSession, findCsrfToken, looksLikeLogin, normalizeUmbraBase,
@@ -429,6 +429,22 @@ export async function runAportarApi({
       continue;
     }
     const entry = { work_id: target.workId, titulo: target.titulo || null, ...describePayload(payload) };
+    // Una versión por obra y calidad: dos magnets del mismo 1080p no se aportan.
+    const calidad = String(payload.technical?.resolution || 'other');
+    const previas = parseWorkQualities(env.UMBRA_OBRAS_PREVIAS);
+    const deEstaObra = previas.get(target.workId) || new Set();
+    const maxPorObra = Math.max(1, intEnv(env, 'UMBRA_MAX_POR_OBRA', 3));
+    if (deEstaObra.has(calidad)) {
+      entry.resultado = `omitido: la obra ya tiene ${calidad} en esta tanda`;
+      report.aportes.push(entry);
+      step('calidad', { estado: `obra ${target.workId}: ${calidad} ya aportada` });
+      continue;
+    }
+    if (deEstaObra.size >= maxPorObra) {
+      entry.resultado = `omitido: máximo de ${maxPorObra} versiones por obra`;
+      report.aportes.push(entry);
+      continue;
+    }
     report.aportes.push(entry);
     report.aporte = report.aporte || describePayload(payload);
     step('cuerpo', { estado: `work_id ${target.workId} · ${payload.files.filter(file => !file.excluded).length} archivos incluidos` });
@@ -488,6 +504,25 @@ export async function runAportarApi({
  * Lista de magnets: uno por línea, separados por comas o por espacios. Un
  * magnet con espacios en el nombre (`dn`) se mantiene entero.
  */
+/** `"834:1080p,834:2160p"` → `Map{834 => Set{'1080p','2160p'}}`. */
+export function parseWorkQualities(raw) {
+  const map = new Map();
+  for (const item of String(raw || '').split(',')) {
+    const match = item.trim().match(/^(\d+):([a-z0-9]+)$/i);
+    if (!match) continue;
+    const id = Number(match[1]);
+    if (!map.has(id)) map.set(id, new Set());
+    map.get(id).add(match[2].toLowerCase());
+  }
+  return map;
+}
+
+export function serializeWorkQualities(map) {
+  const items = [];
+  for (const [id, set] of map) for (const calidad of set) items.push(`${id}:${calidad}`);
+  return items.join(',');
+}
+
 export function magnetList(raw) {
   const items = [];
   for (const line of String(raw || '').split(/[\n\r,;]+/)) {
@@ -533,8 +568,11 @@ export async function runAportesEnLote({ fetcher, env = process.env, writeFile, 
     modo: 'lote',
     pedidos: lista.length,
     maximo: cap,
+    maximo_por_obra: Math.max(1, intEnv(env, 'UMBRA_MAX_POR_OBRA', 3)),
     resultados: []
   };
+  // Una versión por obra y calidad: se acumula entre magnets de la tanda.
+  const porObra = new Map();
   const finish = (code, error) => {
     if (error) report.error = error;
     const path = String(env.UMBRA_REPORTE || 'umbra-aportar-api.json').trim() || 'umbra-aportar-api.json';
@@ -574,7 +612,9 @@ export async function runAportesEnLote({ fetcher, env = process.env, writeFile, 
           UMBRA_MAX_APORTES: '1',
           UMBRA_REPORTE: '',
           UMBRA_TITULO: pista.titulo || env.UMBRA_TITULO || '',
-          UMBRA_ANIO: pista.anio ? String(pista.anio) : (env.UMBRA_ANIO || '')
+          UMBRA_ANIO: pista.anio ? String(pista.anio) : (env.UMBRA_ANIO || ''),
+          UMBRA_CALIDAD: qualityFromName(etiqueta.nombre) || env.UMBRA_CALIDAD || 'other',
+          UMBRA_OBRAS_PREVIAS: serializeWorkQualities(porObra)
         },
         writeFile: (path, content) => { capturado = content; },
         log: () => {}
@@ -584,6 +624,12 @@ export async function runAportesEnLote({ fetcher, env = process.env, writeFile, 
     }
     let interno = {};
     try { interno = capturado ? JSON.parse(capturado) : (result.report || {}); } catch { interno = result.report || {}; }
+    for (const item of interno.aportes || []) {
+      const calidad = String(item?.imagen?.resolucion || '').toLowerCase();
+      if (!calidad || String(item?.resultado || '').startsWith('error')) continue;
+      if (!porObra.has(item.work_id)) porObra.set(item.work_id, new Set());
+      porObra.get(item.work_id).add(calidad);
+    }
     report.resultados.push({
       magnet: etiqueta,
       exitCode: result.exitCode,
@@ -592,11 +638,13 @@ export async function runAportesEnLote({ fetcher, env = process.env, writeFile, 
       pack: interno.pack ? { modo: interno.pack.modo, videos: interno.pack.videos, grupos: interno.pack.grupos } : null,
       borrador: interno.borrador || null,
       enviado: interno.enviado || null,
+      omitido: (interno.aportes || []).map(item => item?.resultado || '').find(texto => texto.startsWith('omitido')) || null,
       error: result.error ? scrub(result.error) : null
     });
     log?.(`· ${etiqueta.nombre || etiqueta.btih}: ${result.exitCode === 0 ? 'ok' : 'error'}${result.error ? ` — ${scrub(result.error)}` : ''}`);
     if (espera && report.resultados.length < Math.min(cap, unicos.length)) await (deps.sleep || (ms => new Promise(resolve => setTimeout(resolve, ms))))(espera);
   }
+  report.obras = [...porObra].map(([id, set]) => ({ work_id: id, calidades: [...set].sort() }));
   const errores = report.resultados.filter(item => item.exitCode !== 0);
   return finish(errores.length ? 1 : 0, errores.length ? `${errores.length} de ${report.resultados.length} magnets fallaron` : undefined);
 }
