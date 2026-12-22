@@ -301,7 +301,10 @@ try {
       ['aportes-draft', '/api/aportes?status=draft&page=1'],
       ['aportes-mine', '/api/aportes?mine=1&page=1'],
       ['aportes-mios', '/api/aportes/mios?estado=borrador'],
-      ['aportes-sin-filtro', '/api/aportes?page=1']
+      ['aportes-sin-filtro', '/api/aportes?page=1'],
+      // Un aporte concreto (el 24020 lo creó el aportador): dice si existe la
+      // lectura por id, que es la que hace falta para enviar los atrasados.
+      ['aporte-por-id', '/api/aportes/24020']
     ]) report.api.push(await probe(nombre, ruta));
     report.api_csrf = Boolean(csrf);
     for (const entry of report.api) log(`API ${entry.sonda}: ${entry.estado ?? entry.error}${entry.resultados !== undefined ? ` · ${entry.resultados} resultados` : ''}`);
