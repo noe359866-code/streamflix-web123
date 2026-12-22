@@ -1292,3 +1292,30 @@ test('el modo borradores lista los pendientes y los envía', async () => {
   assert.deepEqual(JSON.parse(enviados[0].body), { revision: 3 });
   assert.deepEqual(result.report.borradores.enviados, [{ id: 11, estado: 'submitted' }]);
 });
+
+test('auto-publicar envía primero los borradores atrasados y luego crea aportes', async () => {
+  const { runAportesEnLote } = await import('../scripts/umbra-aportar-api.js');
+  const { fetcher } = makeFetcher();
+  const orden = [];
+  const conBarrido = async (url, options = {}) => {
+    const parsed = new URL(String(url));
+    const r = (status, body) => ({ status, headers: { get: () => null }, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) });
+    if (parsed.pathname === '/api/aportes' && (options.method || 'GET') === 'GET') {
+      orden.push('lista');
+      return r(200, { items: [{ id: 77, state: 'draft', revision: 2 }] });
+    }
+    if (/\/submit$/.test(parsed.pathname)) { orden.push(`submit:${parsed.pathname.split('/')[3]}`); return r(200, { contribution: { id: 77, state: 'submitted' } }); }
+    if (parsed.pathname === '/api/aportes' && options.method === 'POST') orden.push('crear');
+    return fetcher(url, options);
+  };
+  const result = await runAportesEnLote({
+    fetcher: conBarrido,
+    env: { ...baseEnv, UMBRA_MODO: 'auto-publicar', UMBRA_MAGNETS: `magnet:?xt=urn:btih:${'b'.repeat(40)}`, UMBRA_REPORTE: 'x.json', UMBRA_ESPERA_MS: '0' },
+    writeFile: () => {}, log: silent, findTorrentFn: async () => TORRENT, uuid: () => 'k', readFile: () => ''
+  });
+  assert.equal(result.exitCode, 0, result.error);
+  // El atasco de tandas anteriores se manda a revisión antes de crear nada;
+  // después se crea el aporte nuevo y se envía (auto-publicar).
+  assert.deepEqual(orden, ['lista', 'submit:77', 'crear', 'submit:5']);
+  assert.deepEqual(result.report.borradores.enviados, [{ id: 77, estado: 'submitted' }]);
+});

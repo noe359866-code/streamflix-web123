@@ -450,6 +450,51 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents) {
   throw sinAporte('sin_fuente', `Ningún torrent encaja (${torrents.length} encontrados): ${razones}.`);
 }
 
+/**
+ * Lista los aportes propios y envía a revisión los que están en borrador.
+ * Devuelve `{ encontrados, enviados, fallos, motivo }`; `motivo` solo se rellena
+ * cuando no hubo forma de listar (con `tolerante` el que llama decide ignorarlo).
+ */
+export async function enviarBorradoresPendientes(fetcher, context, report, { tolerante = false, log = () => {} } = {}) {
+  let lista = null;
+  for (const ruta of DRAFT_LISTS) {
+    try {
+      const { data } = await apiRequest(fetcher, { ...context, path: ruta.path, query: ruta.query });
+      const items = data?.items || data?.results || data?.contributions || data?.aportes || data?.data;
+      if (Array.isArray(items)) { lista = items; break; }
+    } catch { /* se prueba la siguiente */ }
+  }
+  const vacio = { encontrados: 0, enviados: [], fallos: 0 };
+  if (!lista) {
+    const motivo = 'no se pudo listar los borradores: ninguna ruta de /aportes devolvió una lista';
+    report.borradores = { ...vacio, motivo };
+    return { ...vacio, motivo };
+  }
+  report.borradores = { encontrados: lista.length, enviados: [] };
+  for (const item of lista) {
+    const id = Number(item?.id);
+    const estado = String(item?.state || item?.estado || '').toLowerCase();
+    if (!Number.isSafeInteger(id) || id <= 0) continue;
+    if (estado && !/draft|borrador|pending|revision/.test(estado)) continue;
+    const revision = Number(item?.revision ?? item?.rev ?? 1) || 1;
+    try {
+      const enviado = await submitDraft(fetcher, context, id, revision);
+      report.borradores.enviados.push({ id, estado: enviado.state || 'submitted' });
+      log(`· borrador #${id}: enviado`);
+    } catch (error) {
+      const detalle = redact(error?.message || 'error');
+      report.borradores.enviados.push({ id, error: detalle });
+      log(`· borrador #${id}: error — ${detalle}`);
+      if (error?.status === 401 || error?.status === 403) {
+        return { encontrados: lista.length, enviados: [], fallos: report.borradores.enviados.length, motivo: `se perdió la sesión al enviar el borrador #${id}` };
+      }
+    }
+  }
+  const enviados = report.borradores.enviados.filter(item => !item.error);
+  const fallos = report.borradores.enviados.length - enviados.length;
+  return { encontrados: lista.length, enviados, fallos, motivo: tolerante ? '' : '' };
+}
+
 export async function runAportarApi({
   fetcher = runtimeFetch, env = process.env, writeFile = writeFileSync, log = console.log,
   findTorrentFn = findTorrent, uuid = randomUUID, sleep, cookies = new Map()
@@ -573,40 +618,22 @@ export async function runAportarApi({
 
   const context = { base, csrf, userAgent, ...(sleep ? { sleep } : {}) };
 
-  // 1-bis. Modo `borradores`: no aporta nada nuevo; envía los que quedaron a medias.
+  // 1-bis. `borradores`: no aporta nada nuevo; envía los que quedaron a medias.
   if (mode === 'borradores') {
-    const enviados = [];
-    let lista = null;
-    for (const ruta of DRAFT_LISTS) {
-      try {
-        const { data } = await apiRequest(fetcher, { ...context, path: ruta.path, query: ruta.query });
-        const items = data?.items || data?.results || data?.contributions || data?.aportes || data?.data;
-        if (Array.isArray(items)) { lista = items; break; }
-      } catch { /* se prueba la siguiente */ }
-    }
-    if (!lista) return finish(1, 'No se pudo listar los borradores: ninguna ruta devolvió una lista. Dime la ruta exacta de /aportes y la añado.');
-    report.borradores = { encontrados: lista.length, enviados: [] };
-    for (const item of lista) {
-      const id = Number(item?.id);
-      const estado = String(item?.state || item?.estado || '').toLowerCase();
-      if (!Number.isSafeInteger(id) || id <= 0) continue;
-      if (estado && !/draft|borrador|pending|revision/.test(estado)) continue;
-      const revision = Number(item?.revision ?? item?.rev ?? 1) || 1;
-      try {
-        const enviado = await submitDraft(fetcher, context, id, revision);
-        enviados.push({ id, estado: enviado.state || 'submitted' });
-        report.borradores.enviados.push({ id, estado: enviado.state || 'submitted' });
-        log(`· borrador #${id}: enviado`);
-      } catch (error) {
-        const detalle = redact(error?.message || 'error');
-        report.borradores.enviados.push({ id, error: detalle });
-        log(`· borrador #${id}: error — ${detalle}`);
-        if (error?.status === 401 || error?.status === 403) return finish(1, `Se perdió la sesión al enviar el borrador #${id}: ${detalle}`, 'sesion');
-      }
-    }
-    const fallos = report.borradores.enviados.filter(item => item.error).length;
-    step('fin', { estado: `${enviados.length} borrador(es) enviados` });
-    return finish(fallos ? 1 : 0, fallos ? `${fallos} borrador(es) no se pudieron enviar` : undefined);
+    const barrido = await enviarBorradoresPendientes(fetcher, context, report);
+    if (barrido.motivo) return finish(1, barrido.motivo);
+    step('fin', { estado: `${barrido.enviados.length} borrador(es) enviados` });
+    return finish(barrido.fallos ? 1 : 0, barrido.fallos ? `${barrido.fallos} borrador(es) no se pudieron enviar` : undefined);
+  }
+
+  // 1-ter. `auto-publicar`: primero lo que ya existe. El cupo del sitio se gasta
+  // igual, así que se manda a revisión el atasco de tandas anteriores antes de
+  // crear aportes nuevos. Si no hay ruta de listado, se sigue (no es fatal).
+  const barridoPedido = mode === 'auto-publicar' || String(env.UMBRA_BARRIDO || '') === '1';
+  if (barridoPedido) {
+    const barrido = await enviarBorradoresPendientes(umbra, context, report, { tolerante: true, log });
+    if (barrido.motivo) log(`· borradores previos: ${barrido.motivo}`);
+    else log(`· borradores previos: ${barrido.enviados.length} enviado(s) de ${barrido.encontrados} encontrado(s)`);
   }
 
   // 2. Torrent y ficha del catálogo.
@@ -1133,6 +1160,8 @@ export async function runAportesEnLote({
   report.pedidos = unicos.length;
 
   const tanda = unicos.slice(0, cap);
+  // El barrido de borradores atrasados se intenta una sola vez, en el primer título.
+  let barridoHecho = false;
   for (const [indice, job] of tanda.entries()) {
     // Se deja margen para cerrar: mejor 120 aportes con informe que perder la tanda.
     const minutos = (now() - inicio) / 60000;
@@ -1157,6 +1186,9 @@ export async function runAportesEnLote({
           UMBRA_MAGNET: job.magnet || '',
           UMBRA_MAGNETS: '',
           UMBRA_MODO: modoHijo,
+          // El atasco de borradores se manda a revisión una vez por tanda, antes
+          // del primer aporte nuevo, no en cada título.
+          UMBRA_BARRIDO: modoEnv === 'auto-publicar' && !barridoHecho ? '1' : '0',
           UMBRA_AUTO: '',
           UMBRA_MAX_APORTES: '1',
           UMBRA_REPORTE: '',
@@ -1172,8 +1204,11 @@ export async function runAportesEnLote({
     } catch (error) {
       result = { exitCode: 1, error: scrub(error?.message || 'fallo inesperado'), report: {} };
     }
+    barridoHecho = true;
     let interno = {};
     try { interno = capturado ? JSON.parse(capturado) : (result.report || {}); } catch { interno = result.report || {}; }
+    // El informe de la tanda recoge el barrido del primer título.
+    if (interno.borradores) report.borradores = interno.borradores;
     for (const item of interno.aportes || []) {
       const clave = String(item?.imagen?.resolucion || '').toLowerCase();
       if (!clave || String(item?.resultado || '').startsWith('error')) continue;
