@@ -73,6 +73,30 @@ test('los modos por defecto son los seguros', () => {
   assert.equal(/publicar/.test(String(env.UMBRA_MODO)), false);
 });
 
+test('lo ya aportado se guarda aunque el trabajo acabe en rojo', () => {
+  const { doc } = datos('aportar-umbra.yml');
+  const { steps } = Object.values(doc.jobs)[0];
+  const indice = usa => steps.findIndex(paso => String(paso.uses || '').startsWith(usa));
+  const ejecuta = steps.findIndex(paso => paso.name === 'Ejecutar el aportador');
+  const recupera = indice('actions/cache/restore@');
+  const guarda = indice('actions/cache/save@');
+  assert.ok(recupera !== -1 && recupera < ejecuta && ejecuta < guarda, 'recuperar → ejecutar → guardar');
+  assert.match(String(steps[guarda].if), /always\(\)/, 'un título fallido no puede borrar la memoria de los demás');
+  // Una clave de caché no se puede reescribir: «Re-run» necesita la suya.
+  assert.match(steps[guarda].with.key, /run_attempt/);
+  assert.equal(steps[guarda].with.path, steps[ejecuta].env.UMBRA_ESTADO);
+  assert.equal(steps[recupera].with.path, steps[ejecuta].env.UMBRA_ESTADO);
+});
+
+test('los dos aportadores filtran igual', () => {
+  const [auto, manual] = ['aportar-umbra.yml', 'aportar-manual.yml'].map(name => Object.values(datos(name).doc.jobs)[0].steps
+    .find(paso => paso.name === 'Ejecutar el aportador').env);
+  for (const clave of ['UMBRA_IDIOMAS', 'UMBRA_PERMITIR_SIN_IDIOMA', 'UMBRA_CALIDADES', 'UMBRA_MIN_SEEDERS', 'UMBRA_ANIO_MIN', 'UMBRA_ANIO_MAX', 'UMBRA_BASE_URL']) {
+    assert.ok(auto[clave], `falta ${clave}`);
+    assert.equal(manual[clave], auto[clave], clave);
+  }
+});
+
 test('ningún workflow lleva la cookie escrita', () => {
   for (const name of archivos) {
     const texto = leer(name);

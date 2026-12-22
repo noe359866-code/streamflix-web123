@@ -32,12 +32,16 @@ import {
   redactSecrets, safeUrlForReport, sanitizeCookie
 } from '../addon/umbra-aportar.js';
 import { getCinemetaCatalog } from '../addon/catalog.js';
-import { searchWebTorrents } from '../addon/web-torrents.js';
+import { sameWorkTitle, searchWebTorrents, splitNameYear } from '../addon/web-torrents.js';
 import { rankTorrents } from '../addon/umbra-aportar.js';
 
 const MODES = ['descubrir', 'simulacro', 'borrador', 'publicar', 'auto'];
 const AUTO_SOURCES = [['movie', 'cm_top'], ['series', 'cm_top'], ['movie', 'cm_featured'], ['series', 'cm_featured']];
 const AUTO_STATE = '.umbra-estado.json';
+// Lo que hoy no se puede aportar (sin release en español, sin ficha…) se vuelve
+// a mirar a los 7 días. Sin esta espera, los primeros títulos del catálogo
+// popular ocuparían todas las tandas y nunca se llegaría a los demás.
+const REINTENTO_MS = 7 * 86_400_000;
 // Rango admitido por defecto: de 720p a 4K. Fuera quedan 480p/DVD y las
 // fuentes cuya calidad no se puede deducir del nombre.
 const DEFAULT_QUALITIES = ['2160p', '1080p', '720p'];
@@ -56,44 +60,88 @@ const MAX_HTML = 2 * 1024 * 1024;
 const AUDIO_CODES = [
   { test: /castellano|espa(?:ñ|n)ol(?!.*latino)|spanish|esp\b/i, code: 'es' },
   { test: /latino|latinoam|es-419/i, code: 'es-419' },
-  { test: /multi|dual/i, code: 'es' }
+  { test: /multi|dual/i, code: 'es', generica: true }
 ];
 
 const cleanSpace = value => String(value ?? '').replace(/\s+/g, ' ').trim();
 const listEnv = (env, name) => String(env[name] || '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
-const intEnv = (env, name, fallback = null) => {
+const intEnv = (env, name, fallback = null, min = 1) => {
   const raw = String(env[name] ?? '').trim();
   if (!raw) return fallback;
   const value = Number(raw);
-  return Number.isSafeInteger(value) && value > 0 ? value : fallback;
+  return Number.isSafeInteger(value) && value >= min ? value : fallback;
 };
 
-/** Códigos de audio a partir de las etiquetas del release (`Castellano`, `Latino`…). */
-export function audioTracksFrom(languages) {
+/**
+ * Códigos de audio a partir de las etiquetas del release (`Castellano`,
+ * `Latino`…). Con `confirmado: false` el filtro no pudo comprobar el idioma: una
+ * marca genérica («Multi») o ninguna se declaran `unknown`, nunca español.
+ */
+export function audioTracksFrom(languages, { confirmado = true } = {}) {
   const codes = new Set();
   for (const language of Array.isArray(languages) ? languages : []) {
     const label = cleanSpace(typeof language === 'string' ? language : language?.label || '');
     for (const rule of AUDIO_CODES) {
-      if (rule.test.test(label)) codes.add(rule.code);
+      if ((confirmado || !rule.generica) && rule.test.test(label)) codes.add(rule.code);
     }
   }
   // Sin etiquetas reconocibles se declara `es`, que es lo que se ha filtrado.
-  if (!codes.size) codes.add('es');
+  if (!codes.size) codes.add(confirmado ? 'es' : 'unknown');
   return [...codes].map(language => ({ language }));
 }
 
-/** Puntuación de una ficha del catálogo frente al título buscado. */
-function scoreWork(work, { titulo, anio, imdb, tmdb }) {
-  const title = cleanSpace(work?.title).toLowerCase();
-  const wanted = cleanSpace(titulo).toLowerCase();
-  let score = 0;
-  if (wanted && title === wanted) score += 6;
-  else if (wanted && title.includes(wanted)) score += 3;
-  else if (wanted && wanted.includes(title)) score += 2;
-  if (anio && Number(work?.year) === Number(anio)) score += 4;
-  if (imdb && String(work?.external_id || '') === String(imdb)) score += 8;
-  if (tmdb && String(work?.external_id || '') === String(tmdb)) score += 8;
-  return score;
+/** Un «no se puede aportar» esperable, para distinguirlo de una avería. */
+const sinAporte = (motivo, mensaje) => Object.assign(new Error(mensaje), { motivo });
+
+/** Mismo título, admitiendo el año pegado («Dune (2021)») o propio («Blade Runner 2049»). */
+const mismoTitulo = (titulo, buscado) => [buscado, splitNameYear(buscado).title].some(nombre => sameWorkTitle(titulo, nombre));
+
+const tipoDe = kind => ({ movie: 'movie', series: 'series', tv: 'series' })[String(kind || '').toLowerCase()] || null;
+
+/** `«Dune» (2021, tt1160419) · «Dune» (1984, tt0087182)` para los mensajes. */
+const listar = obras => obras.slice(0, 4)
+  .map(({ titulo, datos }) => `«${titulo}» (${datos.filter(Boolean).join(', ')})`).join(' · ');
+
+/**
+ * Ficha de UMBRA que corresponde a la obra. Un aporte en la ficha equivocada es
+ * peor que ninguno: un ID o un tipo distintos, o más de un año de diferencia,
+ * descartan. El catálogo titula en español, así que si ningún título coincide
+ * vale la única obra de ese mismo año («Home Alone» → «Mi pobre angelito»).
+ *
+ * Devuelve `{ work, por }` con el criterio usado (`id`, `titulo` o `anio`), o
+ * `{ work: null, error }`.
+ */
+export function pickWork(results, { titulo, anio = null, tipo = null, imdb = null, tmdb = null }) {
+  const mismoId = work => {
+    const id = String(work.external_id || '').toLowerCase();
+    if (/^tt\d+$/.test(id)) return imdb ? id === String(imdb).toLowerCase() : null;
+    if (/^\d+$/.test(id)) return tmdb ? id === String(tmdb) : null;
+    return null;
+  };
+  const distancia = work => (anio && Number(work.year) ? Math.abs(Number(work.year) - Number(anio)) : null);
+  const posible = work => mismoId(work) !== false
+    && !(tipo && tipoDe(work.kind || work.media_type) && tipoDe(work.kind || work.media_type) !== tipo)
+    && !(distancia(work) > 1);
+  const criterios = [
+    ['id', work => mismoId(work) === true],
+    ['titulo', work => posible(work) && mismoTitulo(work.title, titulo) && distancia(work) === 0],
+    ['titulo', work => posible(work) && mismoTitulo(work.title, titulo)],
+    ['anio', work => posible(work) && distancia(work) === 0]
+  ];
+  const nombrar = works => listar(works.map(work => ({ titulo: work.title, datos: [work.year] })));
+  for (const [por, coincide] of criterios) {
+    const grupo = results.filter(coincide);
+    if (!grupo.length) continue;
+    // Las propuestas externas (TMDB/Cinemeta) llegan sin `work_id`.
+    const fichas = grupo.filter(work => Number(work.work_id) > 0);
+    if (fichas.length === 1 && (por !== 'anio' || grupo.length === 1)) return { work: fichas[0], por };
+    if (por !== 'anio' && !fichas.length) return { work: null, error: `${nombrar(grupo.slice(0, 1))} todavía no está en el catálogo de UMBRA.` };
+    if (por !== 'anio') return { work: null, error: `Varias fichas de UMBRA encajan con «${titulo}»: ${nombrar(fichas)}. Indica el año o fija UMBRA_WORK_ID.` };
+  }
+  return {
+    work: null,
+    error: `No hay una ficha de UMBRA que coincida con «${titulo}»${anio ? ` (${anio})` : ''}.${results.length ? ` La búsqueda devuelve: ${nombrar(results)}.` : ''}`
+  };
 }
 
 /** Resumen del estado de sesión a partir del HTML de `/aportar`. */
@@ -124,6 +172,10 @@ function hiddenCsrf(html) {
  * Candidatos para aportar sin que nadie escriba una lista: los catálogos
  * populares de Cinemeta (películas y series), filtrados por el rango de años.
  * Lo que ya se aportó en ejecuciones anteriores se descarta con `exclude`.
+ *
+ * Conserva el ID de IMDb de cada ficha: el catálogo y el índice de búsqueda de
+ * Cinemeta no siempre usan el mismo nombre («En nombre de otro» se busca como
+ * «Proxies») y hay estrenos homónimos, así que por nombre se perderían.
  */
 export async function autoCandidates(fetcher, env, { exclude = new Set(), limit = 15 } = {}) {
   const vistos = new Set(exclude);
@@ -145,7 +197,7 @@ export async function autoCandidates(fetcher, env, { exclude = new Set(), limit 
       const clave = `${titulo.toLowerCase()}|${anio || ''}`;
       if (vistos.has(clave)) continue;
       vistos.add(clave);
-      out.push({ titulo, anio, clave, tipo: type });
+      out.push({ titulo, anio, clave, tipo: type, imdb: item.id });
     }
   }
   return out;
@@ -161,8 +213,22 @@ export function readAutoState(text) {
   }
 }
 
-export function writeAutoState(hechas) {
-  return JSON.stringify({ actualizado: new Date().toISOString(), hechas: [...hechas].slice(-4000) }, null, 1);
+/** Títulos aplazados que todavía no toca reintentar: `Map{clave => fecha}`. */
+export function readDeferred(text, now = Date.now()) {
+  try {
+    const entradas = Object.entries(JSON.parse(String(text || '{}'))?.aplazadas || {});
+    return new Map(entradas.filter(([, fecha]) => now - Date.parse(fecha) < REINTENTO_MS));
+  } catch {
+    return new Map();
+  }
+}
+
+export function writeAutoState(hechas, aplazadas = new Map()) {
+  return JSON.stringify({
+    actualizado: new Date().toISOString(),
+    hechas: [...hechas].slice(-4000),
+    aplazadas: Object.fromEntries([...aplazadas].slice(-4000))
+  }, null, 1);
 }
 
 /** Rango de años aceptado (`UMBRA_ANIO_MIN`/`UMBRA_ANIO_MAX`). */
@@ -244,20 +310,22 @@ export function torrentFromMagnet(env) {
 /**
  * Busca el torrent con el mismo motor que el buscador del addon.
  *
- * Los filtros se aplican en dos pasadas: primero los estrictos (idioma
- * declarado y seeders mínimos) y, si no queda nada, se relajan —nunca en
- * silencio: el informe dice qué se relajó. `rankTorrents` devuelve
- * `{chosen, rest, rejected}`; usar `.length` sobre ese objeto siempre da
- * `undefined`, y eso hacía que todo aporte fallara aunque hubiera resultados.
+ * Con `UMBRA_IMDB` la obra es exacta. Por nombre, el buscador nunca elige una
+ * parecida en silencio: si no la encuentra o hay varias, el error las lista.
+ *
+ * El idioma declarado es obligatorio. Los seeders mínimos se relajan si nada los
+ * cumple (las webs en español no los publican), y un release que no declara
+ * idioma solo entra con `UMBRA_PERMITIR_SIN_IDIOMA=1` y en último lugar. Lo que
+ * se relaja queda dicho en `filters`.
  */
 export async function findTorrent(fetcher, env, search = searchWebTorrents) {
   const manual = torrentFromMagnet(env);
   if (manual) return manual;
   const languages = listEnv(env, 'UMBRA_IDIOMAS');
   const qualities = qualitiesEnv(env);
-  const minSeeders = Math.max(0, intEnv(env, 'UMBRA_MIN_SEEDERS', 5) ?? 5);
+  const minSeeders = intEnv(env, 'UMBRA_MIN_SEEDERS', 5, 0);
   const permitirSinIdioma = String(env.UMBRA_PERMITIR_SIN_IDIOMA || '').trim() === '1';
-  const baseInput = {
+  const input = {
     name: cleanSpace(env.UMBRA_TITULO),
     type: String(env.UMBRA_TIPO || 'auto').trim().toLowerCase(),
     imdbId: cleanSpace(env.UMBRA_IMDB) || null,
@@ -266,70 +334,75 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents) {
     season: intEnv(env, 'UMBRA_TEMPORADA', 1),
     episode: intEnv(env, 'UMBRA_EPISODIO', 1)
   };
-  if (!baseInput.name && !baseInput.imdbId && !baseInput.tmdbId) throw new Error('Indica UMBRA_TITULO, UMBRA_IMDB o UMBRA_TMDB.');
+  if (!input.name && !input.imdbId && !input.tmdbId) throw new Error('Indica UMBRA_TITULO, UMBRA_IMDB o UMBRA_TMDB.');
 
-  const consultar = async input => {
-    const respuesta = await search(fetcher, input, { env, ...(languages.length ? { languages } : {}) });
-    let payload;
-    try { payload = JSON.parse(respuesta.body); } catch { throw new Error('El buscador del addon devolvió una respuesta ilegible.'); }
-    return payload || {};
+  // El motor descarta lo que no declare un idioma pedido; `unknown` es su
+  // etiqueta para los releases que no dicen ninguno.
+  const pedidos = permitirSinIdioma ? [...languages, 'unknown'] : languages;
+  const consultar = async consulta => {
+    const respuesta = await search(consulta, fetcher, { env, ...(languages.length ? { languages: pedidos } : {}) });
+    try { return JSON.parse(respuesta.body) || {}; } catch { throw new Error('El buscador del addon devolvió una respuesta ilegible.'); }
   };
+  const listarObras = items => listar(items.map(item => ({ titulo: item.name, datos: [item.year, item.imdbId] })));
 
-  let input = baseInput;
-  let payload = await consultar(input);
-  // Un estreno que el buscador aún no fecha con exactitud: se reintenta sin año.
-  if (payload.ok === false && /año exacto|no se encontr[oó]/i.test(String(payload.error || payload.message || '')) && input.nameYear) {
-    input = { ...input, nameYear: null };
+  let payload;
+  try {
     payload = await consultar(input);
+  } catch (error) {
+    if (error?.code !== 'TITLE_NOT_FOUND') throw error;
+    // El buscador exige el año exacto y un estreno puede constar con uno de
+    // diferencia. Solo vale el mismo título: más lejos ya es otra versión.
+    const candidatas = error.extra?.candidates || [];
+    const cercanas = candidatas.filter(item => input.nameYear && mismoTitulo(item.name, input.name) && Math.abs(item.year - input.nameYear) <= 1);
+    if (cercanas.length !== 1) throw sinAporte('sin_obra', `${error.message}${candidatas.length ? ` Cinemeta devuelve: ${listarObras(candidatas)}.` : ''}`);
+    payload = await consultar({ ...input, imdbId: cercanas[0].imdbId, type: cercanas[0].type });
   }
-  const torrents = Array.isArray(payload.torrents) ? payload.torrents : [];
+  if (payload.status === 'choose') {
+    throw sinAporte('sin_obra', `Varias obras se llaman «${input.name}»: ${listarObras(payload.candidates || [])}. ${input.nameYear ? 'Aporta el magnet de la que quieras.' : 'Indica el año.'}`);
+  }
+  if (payload.ok === false) throw new Error(String(payload.error || 'El buscador no pudo consultar ninguna fuente.'));
 
+  const torrents = Array.isArray(payload.torrents) ? payload.torrents : [];
+  if (!torrents.length) {
+    const { succeeded = 0, failed = 0 } = payload.stats || {};
+    throw sinAporte('sin_fuente', `El buscador no devolvió ningún torrent${languages.length ? ` en ${languages.join('/')}` : ''} (fuentes: ${succeeded} respondieron, ${failed} fallaron).`);
+  }
   const pasadas = [
-    { requireLanguage: !permitirSinIdioma, minSeeders, allowUnknownSeeders: false, nota: 'estricto' },
-    { requireLanguage: !permitirSinIdioma, minSeeders: 0, allowUnknownSeeders: true, nota: 'sin mínimo de seeders' },
-    { requireLanguage: false, minSeeders: 0, allowUnknownSeeders: true, nota: 'idioma sin confirmar' }
+    { requireLanguage: true, minSeeders, allowUnknownSeeders: false },
+    { requireLanguage: true, minSeeders: 0, allowUnknownSeeders: true, relajado: 'sin mínimo de seeders' },
+    ...(permitirSinIdioma ? [{ requireLanguage: false, minSeeders: 0, allowUnknownSeeders: true, relajado: 'idioma sin confirmar' }] : [])
   ];
-  const rechazos = [];
-  for (const [indice, pasada] of pasadas.entries()) {
-    const ranked = rankTorrents(torrents, {
-      languages,
-      qualities,
-      requireLanguage: pasada.requireLanguage,
-      minSeeders: pasada.minSeeders,
-      allowUnknownSeeders: pasada.allowUnknownSeeders,
-      max: 3
-    });
-    const elegidos = Array.isArray(ranked.chosen) ? ranked.chosen : [];
-    if (elegidos.length) {
+  let rejected = [];
+  for (const { relajado = null, ...filtro } of pasadas) {
+    const ranked = rankTorrents(torrents, { languages, qualities, ...filtro, max: 3 });
+    if (ranked.chosen.length) {
+      const { work } = payload;
       return {
-        torrent: elegidos[0],
-        candidates: elegidos.length,
+        torrent: ranked.chosen[0],
+        candidates: ranked.chosen.length,
+        ...(work ? { obra: { titulo: work.name, anio: work.year, tipo: work.type, imdb: work.imdbId, tmdb: work.tmdbId } } : {}),
         filters: {
           languages,
           qualities,
-          minSeeders: pasada.minSeeders,
-          idioma_exigido: pasada.requireLanguage,
-          relajado: indice > 0 ? pasada.nota : null,
-          // Si el idioma no se pudo confirmar, que quede dicho.
-          idioma_confirmado: !pasada.requireLanguage ? false : (Array.isArray(elegidos[0].languages) && elegidos[0].languages.some(item => languages.map(v => v.toLowerCase()).includes(String(item?.id || '').toLowerCase())))
+          minSeeders: filtro.minSeeders,
+          idioma_exigido: filtro.requireLanguage,
+          relajado,
+          idioma_confirmado: filtro.requireLanguage && languages.length > 0
         }
       };
     }
-    for (const rechazo of (ranked.rejected || []).slice(0, 5)) rechazos.push(`${pasada.nota}: ${rechazo.reason}`);
+    rejected = ranked.rejected;
   }
-
-  if (!torrents.length) {
-    const motivo = String(payload.error || payload.message || '').trim();
-    throw new Error(motivo ? `El buscador no devolvió resultados: ${motivo}` : 'El buscador no devolvió ningún torrent para este título.');
-  }
-  throw new Error(`Ningún torrent encaja (${torrents.length} encontrados). ${rechazos.slice(0, 4).join(' · ') || 'sin detalle'}`);
+  const razones = [...new Set(rejected.map(item => item.reason))].slice(0, 4).join(' · ');
+  throw sinAporte('sin_fuente', `Ningún torrent encaja (${torrents.length} encontrados): ${razones}.`);
 }
 
 export async function runAportarApi({
   fetcher = runtimeFetch, env = process.env, writeFile = writeFileSync, log = console.log,
   findTorrentFn = findTorrent, uuid = randomUUID, sleep
 } = {}) {
-  const base = normalizeUmbraBase(env.UMBRA_BASE || DEFAULT_UMBRA_BASE);
+  const base = normalizeUmbraBase(String(env.UMBRA_BASE_URL || DEFAULT_UMBRA_BASE).trim());
+  if (!base) throw new Error('UMBRA_BASE_URL debe ser un origen HTTPS público, sin credenciales ni rutas (p. ej. https://umbra-lat.org).');
   const mode = String(env.UMBRA_MODO || 'descubrir').trim().toLowerCase();
   if (!MODES.includes(mode)) throw new Error(`UMBRA_MODO debe ser ${MODES.join(', ')} (recibido: ${mode}).`);
   const userAgent = String(env.UMBRA_USER_AGENT || DEFAULT_USER_AGENT).trim().slice(0, 250) || DEFAULT_USER_AGENT;
@@ -348,8 +421,11 @@ export async function runAportarApi({
     report.pasos.push({ paso: name, ...detail });
     log(`· ${name}${detail.estado ? `: ${detail.estado}` : ''}`);
   };
-  const finish = (exitCode = 0, error = '') => {
+  // `motivo` marca lo que es una ausencia (sin release, sin ficha, duplicado…) y
+  // no una avería: la tanda automática salta ese título en vez de fallar.
+  const finish = (exitCode = 0, error = '', motivo = '') => {
     if (error) report.error = redact(error);
+    if (motivo) report.motivo = motivo;
     try { writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8'); } catch { /* sin permisos de escritura */ }
     return { report, exitCode, ...(error ? { error: report.error } : {}) };
   };
@@ -390,10 +466,12 @@ export async function runAportarApi({
 
   // 2. Torrent y ficha del catálogo.
   let torrent = null;
+  let obra = null;
   if (mode !== 'descubrir' || env.UMBRA_TITULO || env.UMBRA_IMDB || env.UMBRA_TMDB) {
     try {
       const found = await findTorrentFn(fetcher, env);
       torrent = found.torrent;
+      obra = found.obra || null;
       report.torrent = {
         nombre: cleanSpace(torrent?.name).slice(0, 160),
         info_hash: torrent?.infoHash || null,
@@ -404,7 +482,7 @@ export async function runAportarApi({
       };
       step('torrent', { estado: torrent?.infoHash ? 'elegido' : 'sin info-hash' });
     } catch (error) {
-      return finish(1, error?.message || 'No se pudo buscar el torrent.');
+      return finish(1, error?.message || 'No se pudo buscar el torrent.', error?.motivo);
     }
   }
 
@@ -425,28 +503,44 @@ export async function runAportarApi({
         return finish(1, `La ficha ${workId} es de ${detail.work.year}, fuera de ${min}-${max}.`);
       }
     } else {
-      const query = cleanSpace(env.UMBRA_TITULO) || (torrent?.name ? cleanSpace(torrent.name).split(/[.\s]/)[0] : '');
+      const query = cleanSpace(env.UMBRA_TITULO) || obra?.titulo || (torrent?.name ? cleanSpace(torrent.name).split(/[.\s]/)[0] : '');
       if (!query) throw new Error('Indica UMBRA_WORK_ID o UMBRA_TITULO para localizar la ficha.');
-      const search = await searchWorks(fetcher, context, { query });
+      // Si el buscador ya identificó la obra, sus datos valen más que el título.
+      const criterio = {
+        titulo: query,
+        anio: obra?.anio ?? intEnv(env, 'UMBRA_ANIO', null),
+        tipo: obra?.tipo || tipoDe(env.UMBRA_TIPO),
+        imdb: obra?.imdb || cleanSpace(env.UMBRA_IMDB),
+        tmdb: obra?.tmdb ?? intEnv(env, 'UMBRA_TMDB', null)
+      };
+      const buscar = async phase => {
+        const search = await searchWorks(fetcher, context, { query, phase });
+        const validas = search.results.filter(work => yearInRange(work.year, env));
+        return { search, validas, ...pickWork(validas, criterio) };
+      };
+      let hallazgo = await buscar('fast');
+      // Como hace el asistente: la búsqueda rápida puede llegar a medias.
+      if (hallazgo.search.pending && (!hallazgo.work || hallazgo.por === 'anio')) {
+        const completa = await buscar('complete');
+        if (completa.search.results.length) hallazgo = completa;
+      }
+      const { search, validas, work, por, error } = hallazgo;
       const { min, max } = yearRange(env);
-      const enRango = search.results.filter(work => yearInRange(work.year, env));
-      const descartadas = search.results.length - enRango.length;
-      const scored = enRango
-        .map(work => ({ work, score: scoreWork(work, { titulo: env.UMBRA_TITULO || query, anio: env.UMBRA_ANIO, imdb: env.UMBRA_IMDB, tmdb: env.UMBRA_TMDB }) }))
-        .sort((a, b) => b.score - a.score);
+      const descartadas = search.results.length - validas.length;
       report.ficha = {
-        candidatas: enRango.slice(0, 5).map(work => ({ work_id: work.id, titulo: work.title, anio: work.year, tipo: work.kind })),
+        candidatas: validas.slice(0, 5).map(item => ({ work_id: item.id, titulo: item.title, anio: item.year, tipo: item.kind })),
         rango_anios: { min, max, descartadas },
         avisos: search.warnings
       };
-      if (!scored.length && descartadas) {
-        return finish(1, `Todas las fichas de «${query}» están fuera de ${min}-${max}.`);
+      if (!validas.length && descartadas) {
+        return finish(1, `Todas las fichas de «${query}» están fuera de ${min}-${max}.`, 'sin_ficha');
       }
-      if (!scored.length || scored[0].score < 2) {
-        return finish(1, 'No hay una ficha del catálogo que coincida con el título. Ajusta UMBRA_TITULO/UMBRA_ANIO o fija UMBRA_WORK_ID.');
+      if (!work) return finish(1, error, 'sin_ficha');
+      workId = Number(work.work_id);
+      report.ficha = { ...report.ficha, work_id: workId, titulo: work.title, anio: work.year, tipo: work.kind, coincidencia: por };
+      if (por === 'anio') {
+        report.avisos = [...(report.avisos || []), `La ficha se llama «${work.title}», no «${query}»: es la única de ${work.year}. Queda como borrador: compruébala antes de enviarlo.`];
       }
-      workId = Number(scored[0].work.id);
-      report.ficha = { ...report.ficha, work_id: workId, titulo: scored[0].work.title, anio: scored[0].work.year, tipo: scored[0].work.kind, puntuacion: scored[0].score };
     }
     step('ficha', { estado: `work_id ${workId}` });
   } catch (error) {
@@ -464,7 +558,7 @@ export async function runAportarApi({
     inspection = await inspectSource(fetcher, context, `magnet:?xt=urn:btih:${torrent.infoHash}`, {
       ...(sleep ? { sleep } : {}),
       pollMs: intEnv(env, 'UMBRA_SONDEO_MS', 1500),
-      timeoutMs: intEnv(env, 'UMBRA_ESPERA_MS', 180_000)
+      timeoutMs: intEnv(env, 'UMBRA_INSPECCION_MS', 180_000)
     });
     report.inspeccion = {
       id: inspection.inspectionId,
@@ -474,7 +568,7 @@ export async function runAportarApi({
     };
     step('inspección', { estado: `${inspection.files.length} archivos` });
   } catch (error) {
-    return finish(1, `La inspección de la fuente falló: ${error?.message || 'error'}`);
+    return finish(1, `La inspección de la fuente falló: ${error?.message || 'error'}`, error?.unavailable || error?.timeout ? 'sin_metadatos' : '');
   }
 
   // 4. ¿Qué forma tiene la fuente? (un vídeo, pack de serie, lote de películas…)
@@ -499,8 +593,8 @@ export async function runAportarApi({
     avisos: plan.avisos
   };
   step('forma de la fuente', { estado: plan.modo });
-  if (plan.modo === 'vacio') return finish(1, plan.avisos.join(' ') || 'La fuente no tiene vídeos.');
-  if (plan.modo === 'partes') return finish(1, plan.avisos.join(' '));
+  if (plan.modo === 'vacio') return finish(1, plan.avisos.join(' ') || 'La fuente no tiene vídeos.', 'fuente_no_valida');
+  if (plan.modo === 'partes') return finish(1, plan.avisos.join(' '), 'fuente_no_valida');
 
   // Un objetivo = una ficha + los archivos que se incluyen en su aporte.
   const targets = [];
@@ -508,25 +602,24 @@ export async function runAportarApi({
     if (policy !== 'dividir') {
       report.avisos = [...(report.avisos || []), 'Lote de películas detectado: se informa y no se aporta. Usa UMBRA_PACK=dividir para crear un aporte por película.'];
       step('fin', { estado: 'lote de películas: sin dividir' });
-      return finish(mode === 'descubrir' || mode === 'simulacro' ? 0 : 1, mode === 'simulacro' ? '' : 'La fuente es un lote de películas distintas. Fija UMBRA_PACK=dividir para crear un aporte por película (uno por ejecución o hasta UMBRA_MAX_APORTES).');
+      return finish(mode === 'descubrir' || mode === 'simulacro' ? 0 : 1, mode === 'simulacro' ? '' : 'La fuente es un lote de películas distintas. Fija UMBRA_PACK=dividir para crear un aporte por película (uno por ejecución o hasta UMBRA_MAX_APORTES).', 'fuente_no_valida');
     }
     const groups = plan.grupos.slice(0, maxAportes);
     for (const group of groups) {
+      const anio = Number(String(group.titulo || '').match(/\b(?:19|20)\d{2}\b/)?.[0]) || null;
       const title = String(group.titulo || '').replace(/\(?\b(?:19|20)\d{2}\b\)?/g, ' ').replace(/[._]+/g, ' ').trim();
       if (!title) continue;
       let match = null;
       try {
         const search = await searchWorks(fetcher, context, { query: title });
-        const scored = search.results
-          .map(work => ({ work, score: scoreWork(work, { titulo: title }) }))
-          .sort((a, b) => b.score - a.score);
-        if (scored.length && scored[0].score >= 4) match = scored[0].work;
+        const elegida = pickWork(search.results, { titulo: title, anio });
+        if (elegida.por === 'titulo') match = elegida.work;
       } catch { /* se informa como no encontrada */ }
       if (!match) {
         report.avisos = [...(report.avisos || []), `Sin ficha para «${title.slice(0, 80)}»: no se aporta ese archivo.`];
         continue;
       }
-      targets.push({ workId: Number(match.id), include: new Set(group.archivos), titulo: match.title, episodios: null });
+      targets.push({ workId: Number(match.work_id), include: new Set(group.archivos), titulo: match.title, episodios: null });
     }
     if (!targets.length) return finish(1, 'Ninguna de las películas del lote tiene ficha en el catálogo con ese nombre.');
   } else if (plan.modo === 'multiples-versiones') {
@@ -564,7 +657,7 @@ export async function runAportarApi({
     report.pack.episodios = { en_catalogo: episodesByPath.size, fuera: unknown.length, muestra_fuera: unknown.slice(0, 8) };
     if (!episodesByPath.size) {
       const message = `Ningún archivo coincide con episodios del catálogo (${unknown.slice(0, 5).join(', ') || 'sin temporada/episodio en el nombre'}).`;
-      if (mode !== 'simulacro') return finish(1, message);
+      if (mode !== 'simulacro') return finish(1, message, 'fuente_no_valida');
     }
     targets.push({ workId, include: new Set(episodesByPath.keys()), titulo: report.ficha?.titulo, episodios: episodesByPath });
   } else {
@@ -595,13 +688,13 @@ export async function runAportarApi({
           source: cleanSpace(env.UMBRA_ORIGEN_TECNICO) || 'unknown',
           processing: cleanSpace(env.UMBRA_PROCESADO) || 'unknown',
           evidence: cleanSpace(env.UMBRA_EVIDENCIA) || '',
-          audio: audioTracksFrom(torrent?.languages)
+          audio: audioTracksFrom(torrent?.languages, { confirmado: report.torrent?.filtros?.idioma_confirmado !== false })
         }),
         notes: cleanSpace(env.UMBRA_NOTAS).slice(0, 4000),
         torrentInspectionId: inspection.inspectionId
       });
     } catch (error) {
-      report.aportes.push({ work_id: target.workId, error: redact(error?.message || 'cuerpo inválido') });
+      report.aportes.push({ work_id: target.workId, resultado: `error: ${redact(error?.message || 'cuerpo inválido')}` });
       continue;
     }
     const entry = { work_id: target.workId, titulo: target.titulo || null, ...describePayload(payload) };
@@ -647,7 +740,8 @@ export async function runAportarApi({
       entry.borrador = { id: created.contribution.id, revision: created.contribution.revision };
       report.borrador = entry.borrador;
       step('borrador', { estado: `#${created.contribution.id} · revisión ${created.contribution.revision}` });
-      if (mode === 'borrador') { entry.resultado = 'borrador guardado sin enviar'; continue; }
+      // Con la ficha deducida solo por el año, el envío lo decide una persona.
+      if (mode === 'borrador' || report.ficha?.coincidencia === 'anio') { entry.resultado = 'borrador guardado sin enviar'; continue; }
       const submitted = await submitDraft(fetcher, context, created.contribution.id, created.contribution.revision);
       entry.enviado = { id: submitted.id ?? created.contribution.id, estado: submitted.state || 'submitted' };
       report.enviado = entry.enviado;
@@ -663,7 +757,7 @@ export async function runAportarApi({
   if (failed.length) return finish(1, failed.map(entry => `#${entry.work_id}: ${entry.resultado}`).join(' · '));
   const skipped = report.aportes.filter(entry => entry.resultado?.startsWith('omitido: duplicado'));
   if (skipped.length && skipped.length === report.aportes.length) {
-    return finish(1, `El sitio ya tiene esa versión: ${report.aportes.map(entry => entry.duplicado).filter(Boolean).join(' · ') || 'duplicado'}`);
+    return finish(1, `El sitio ya tiene esa versión: ${report.aportes.map(entry => entry.duplicado).filter(Boolean).join(' · ') || 'duplicado'}`, 'duplicado');
   }
   if (skipped.length) report.avisos = [...(report.avisos || []), `${skipped.length} aporte(s) omitidos por duplicado.`];
   if (mode === 'simulacro') {
@@ -733,18 +827,21 @@ export function describeMagnet(magnet) {
  * línea), hasta `UMBRA_MAX_APORTES`. Cada magnet se resuelve por separado
  * (ficha, inspección y forma de la fuente) y un fallo no detiene al resto: el
  * informe dice qué entró, qué quedó como borrador y qué se descartó.
+ *
+ * En automático nadie pidió esos títulos: que uno no tenga release en español o
+ * ficha en UMBRA se cuenta como omitido, no como error, y se aplaza unos días.
  */
 export async function runAportesEnLote({
-  fetcher, env = process.env, writeFile, log, findTorrentFn, uuid, sleep, now, readFile, exists
+  fetcher, env = process.env, writeFile = writeFileSync, log, findTorrentFn, uuid, sleep, now = Date.now, readFile
 } = {}) {
-  const deps = { fetcher, writeFile, log, findTorrentFn, uuid, sleep, now };
+  const deps = { fetcher, findTorrentFn, uuid, sleep };
   const auto = String(env.UMBRA_AUTO || '') === '1' || String(env.UMBRA_MODO || '').toLowerCase() === 'auto';
   // En automático nunca se publica: se crean borradores y los envía la persona.
   const modoHijo = auto ? 'borrador' : String(env.UMBRA_MODO || 'descubrir').toLowerCase();
   const cap = Math.max(1, intEnv(env, 'UMBRA_MAX_APORTES', 15));
-  const espera = Math.max(0, intEnv(env, 'UMBRA_ESPERA_MS', 1500));
+  const espera = intEnv(env, 'UMBRA_ESPERA_MS', 1500, 0);
   const report = {
-    generado: new Date((now ? now() : Date.now())).toISOString(),
+    generado: new Date(now()).toISOString(),
     modo: 'lote',
     maximo: cap,
     maximo_por_obra: Math.max(1, intEnv(env, 'UMBRA_MAX_POR_OBRA', 3)),
@@ -756,22 +853,29 @@ export async function runAportesEnLote({
   const finish = (code, error) => {
     if (error) report.error = error;
     const path = String(env.UMBRA_REPORTE || 'umbra-aportar-api.json').trim() || 'umbra-aportar-api.json';
-    writeFile?.(path, JSON.stringify(report, null, 2));
-    const bien = report.resultados.filter(item => item.exitCode === 0).length;
-    log?.(`\nTanda: ${bien}/${report.resultados.length} sin errores · ${report.resultados.filter(item => item.veraz === undefined && item.borrador).length} borrador(es) · ${report.resultados.filter(item => item.enviado).length} enviado(s)`);
+    writeFile(path, JSON.stringify(report, null, 2));
+    const cuenta = filtro => report.resultados.filter(filtro).length;
+    log?.(`\nTanda: ${cuenta(item => item.borrador)} borrador(es) · ${cuenta(item => item.enviado)} enviado(s) · ${cuenta(item => item.omitido)} omitido(s) · ${cuenta(item => item.exitCode !== 0)} con error`);
     return { exitCode: code, report, error };
   };
+  const leer = path => {
+    try { return (readFile || (item => (existsSync(item) ? readFileSync(item, 'utf8') : '')))(path) || ''; } catch { return ''; }
+  };
+
+  // Lo ya aportado en tandas anteriores y lo que aún no toca reintentar.
+  const estadoPath = String(env.UMBRA_ESTADO || AUTO_STATE).trim();
+  const estado = auto ? leer(estadoPath) : '';
+  const hechas = readAutoState(estado);
+  const aplazadas = readDeferred(estado, now());
+  const claveTitulo = job => `${String(job.titulo || '').toLowerCase()}|${job.anio || ''}`;
+  const claveDe = job => (job.magnet ? `btih:${describeMagnet(job.magnet).btih}` : claveTitulo(job));
 
   // Los trabajos salen de la cola (aportes.txt) y, si se indican, de los
   // magnets sueltos. Sin magnet, el aportador busca la fuente del título.
   const jobs = [];
-  const colaPath = String(env.UMBRA_COLA || 'aportes.txt').trim();
-  let colaTexto = '';
-  if (colaPath) {
-    try {
-      colaTexto = (readFile || (path => existsSync(path) ? readFileSync(path, 'utf8') : ''))(colaPath) || '';
-    } catch { colaTexto = ''; }
-  }
+  // `UMBRA_COLA` vacío significa «sin cola»: así lo pide el workflow manual.
+  const colaPath = String(env.UMBRA_COLA ?? 'aportes.txt').trim();
+  const colaTexto = colaPath ? leer(colaPath) : '';
   if (colaTexto.trim()) {
     report.cola = colaPath;
     for (const entry of parseQueue(colaTexto)) {
@@ -785,30 +889,44 @@ export async function runAportesEnLote({
         });
         continue;
       }
-      jobs.push({ origen: 'cola', linea: entry.linea, titulo: entry.titulo, anio: entry.anio, magnet: entry.magnet, calidad: entry.calidad });
+      const job = { origen: 'cola', linea: entry.linea, titulo: entry.titulo, anio: entry.anio, magnet: entry.magnet, calidad: entry.calidad };
+      // La cola sigue en el repositorio después de aportarla: en cada tanda
+      // automática volvería a crear el mismo borrador.
+      if (hechas.has(claveDe(job))) {
+        report.resultados.push({ linea: entry.linea, titulo: entry.titulo, exitCode: 0, omitido: 'ya aportado en una tanda anterior', error: null });
+        continue;
+      }
+      jobs.push(job);
     }
   }
-  for (const magnet of magnetList(env.UMBRA_MAGNETS || env.UMBRA_MAGNET || '')) {
-    const etiqueta = describeMagnet(magnet);
-    const pista = releaseTitle(etiqueta.nombre);
-    jobs.push({ origen: 'magnet', titulo: pista.titulo || '', anio: pista.anio, magnet, calidad: null });
+  const magnets = magnetList(env.UMBRA_MAGNETS || env.UMBRA_MAGNET || '');
+  for (const magnet of magnets) {
+    const pista = releaseTitle(describeMagnet(magnet).nombre);
+    // Con un solo magnet, el título y el año escritos a mano son los suyos.
+    const suyo = magnets.length === 1;
+    jobs.push({
+      origen: 'magnet',
+      titulo: (suyo && cleanSpace(env.UMBRA_TITULO)) || pista.titulo || '',
+      anio: (suyo && intEnv(env, 'UMBRA_ANIO', null)) || pista.anio,
+      magnet,
+      calidad: null
+    });
   }
   // Modo automático: si la cola no llena la tanda, la completa con los
   // catálogos populares, sin repetir lo ya aportado en ejecuciones anteriores.
-  const estadoPath = String(env.UMBRA_ESTADO || AUTO_STATE).trim();
-  const hechas = readAutoState((readFile || (path => existsSync(path) ? readFileSync(path, 'utf8') : ''))(estadoPath));
   if (auto && jobs.length < cap) {
-    const usadas = new Set(jobs.map(job => `${String(job.titulo).toLowerCase()}|${job.anio || ''}`));
     let candidatas = [];
     try {
-      candidatas = await autoCandidates(fetcher, env, { exclude: new Set([...hechas, ...usadas]), limit: cap - jobs.length });
+      candidatas = await autoCandidates(fetcher, env, {
+        exclude: new Set([...hechas, ...aplazadas.keys(), ...jobs.map(claveTitulo)]), limit: cap - jobs.length
+      });
     } catch (error) {
       report.avisos = [...(report.avisos || []), `No se pudieron leer los catálogos populares: ${scrub(error?.message || 'error')}`];
     }
-    for (const candidata of candidatas) {
-      jobs.push({ origen: 'auto', titulo: candidata.titulo, anio: candidata.anio, magnet: null, calidad: null, clave: candidata.clave });
+    for (const { titulo, anio, tipo, imdb } of candidatas) {
+      jobs.push({ origen: 'auto', titulo, anio, tipo, imdb, magnet: null, calidad: null });
     }
-    report.auto = { fuente: 'cinemeta', candidatas: candidatas.length, ya_hechas: hechas.size, estado: estadoPath };
+    report.auto = { fuente: 'cinemeta', candidatas: candidatas.length, ya_hechas: hechas.size, aplazadas: aplazadas.size, estado: estadoPath };
   }
   if (!jobs.length) {
     const aviso = auto
@@ -823,14 +941,15 @@ export async function runAportesEnLote({
   const vistos = new Set();
   const unicos = [];
   for (const job of jobs) {
-    const clave = job.magnet ? `b:${describeMagnet(job.magnet).btih}` : `t:${String(job.titulo).toLowerCase()}|${job.anio || ''}`;
+    const clave = claveDe(job);
     if (vistos.has(clave)) continue;
     vistos.add(clave);
     unicos.push(job);
   }
   report.pedidos = unicos.length;
 
-  for (const job of unicos.slice(0, cap)) {
+  const tanda = unicos.slice(0, cap);
+  for (const [indice, job] of tanda.entries()) {
     const etiqueta = job.magnet ? describeMagnet(job.magnet) : { btih: null, nombre: '' };
     // La calidad solo se fija cuando la dice el magnet o la cola; si la fuente
     // se busca, la pone el buscador y no hay que inventarla.
@@ -852,6 +971,7 @@ export async function runAportesEnLote({
           UMBRA_REPORTE: '',
           UMBRA_TITULO: titulo,
           UMBRA_ANIO: anio,
+          ...(job.imdb ? { UMBRA_IMDB: job.imdb, UMBRA_TIPO: job.tipo } : {}),
           ...(calidad ? { UMBRA_CALIDAD: calidad } : {}),
           UMBRA_OBRAS_PREVIAS: serializeWorkQualities(porObra)
         },
@@ -869,47 +989,62 @@ export async function runAportesEnLote({
       if (!porObra.has(item.work_id)) porObra.set(item.work_id, new Set());
       porObra.get(item.work_id).add(clave);
     }
-    report.resultados.push({
+    // Solo se salta lo que nadie pidió y no es una avería (ver `finish`).
+    const saltado = job.origen === 'auto' && result.exitCode !== 0 && Boolean(interno.motivo);
+    const error = result.error ? scrub(result.error) : null;
+    const omitido = saltado ? error : (interno.aportes || []).map(item => item?.resultado || '').find(texto => texto.startsWith('omitido')) || null;
+    const resultado = {
       linea: job.linea ?? null,
       magnet: job.magnet ? etiqueta : null,
       titulo_pedido: titulo || null,
       anio_pedido: anio || null,
-      exitCode: result.exitCode,
+      exitCode: saltado ? 0 : result.exitCode,
       modo: interno.modo,
+      torrent: interno.torrent || null,
       ficha: interno.ficha || null,
       pack: interno.pack ? { modo: interno.pack.modo, videos: interno.pack.videos, grupos: interno.pack.grupos } : null,
       borrador: interno.borrador || null,
       enviado: interno.enviado || null,
-      omitido: (interno.aportes || []).map(item => item?.resultado || '').find(texto => texto.startsWith('omitido')) || null,
-      error: result.error ? scrub(result.error) : null
-    });
-    log?.(`· ${job.titulo || etiqueta.nombre || etiqueta.btih}: ${result.exitCode === 0 ? 'ok' : 'error'}${result.error ? ` — ${scrub(result.error)}` : ''}`);
-    if (espera && report.resultados.length < Math.min(cap, unicos.length)) await (deps.sleep || (ms => new Promise(resolve => setTimeout(resolve, ms))))(espera);
+      motivo: interno.motivo || null,
+      omitido,
+      avisos: interno.avisos || [],
+      error: saltado ? null : error
+    };
+    report.resultados.push(resultado);
+    const ficha = resultado.ficha?.work_id ? ` en «${resultado.ficha.titulo}» (${resultado.ficha.anio})` : '';
+    const estadoTitulo = resultado.error ? `error — ${resultado.error}`
+      : omitido ? `omitido — ${omitido}`
+        : resultado.borrador ? `borrador #${resultado.borrador.id}${ficha}` : 'ok';
+    log?.(`· ${job.titulo || etiqueta.nombre || etiqueta.btih}: ${estadoTitulo}`);
+    // El estado se guarda título a título: si el job se corta a la mitad, la
+    // siguiente tanda no vuelve a crear los borradores que ya existen.
+    if (auto && resultado.exitCode === 0) {
+      if (resultado.borrador) [claveTitulo(job), claveDe(job)].forEach(clave => hechas.add(clave));
+      else aplazadas.set(claveDe(job), new Date(now()).toISOString());
+      try { writeFile(estadoPath, writeAutoState(hechas, aplazadas)); } catch { /* el estado es una ayuda, no un requisito */ }
+    }
+    if (espera && indice < tanda.length - 1) await (deps.sleep || (ms => new Promise(resolve => setTimeout(resolve, ms))))(espera);
   }
   report.obras = [...porObra].map(([id, set]) => ({ work_id: id, calidades: [...set].sort() }));
-  if (auto) {
-    const nuevas = new Set(hechas);
-    for (const item of report.resultados) {
-      if (item.exitCode !== 0 || !item.borrador) continue;
-      nuevas.add(`${String(item.titulo_pedido || '').toLowerCase()}|${item.anio_pedido || ''}`);
-    }
-    try {
-      writeFile?.(estadoPath, writeAutoState(nuevas));
-      report.auto = { ...(report.auto || {}), pendientes: nuevas.size };
-    } catch { /* el estado es una ayuda, no un requisito */ }
+  // Una tanda sin borradores acaba en verde, así que tiene que decirlo.
+  if (auto && !report.resultados.some(item => item.borrador)) {
+    report.avisos = [...(report.avisos || []), 'La tanda no creó ningún borrador: el motivo de cada título está en el registro y en el informe.'];
   }
   const errores = report.resultados.filter(item => item.exitCode !== 0);
   return finish(errores.length ? 1 : 0, errores.length ? `${errores.length} de ${report.resultados.length} aportes fallaron` : undefined);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const cola = String(process.env.UMBRA_COLA || 'aportes.txt').trim();
+  const cola = String(process.env.UMBRA_COLA ?? 'aportes.txt').trim();
   const hayCola = Boolean(cola) && existsSync(cola) && readFileSync(cola, 'utf8').trim().length > 0;
   const modoAuto = String(process.env.UMBRA_MODO || '').trim().toLowerCase() === 'auto';
-  const enLote = modoAuto || Boolean(String(process.env.UMBRA_MAGNETS || '').trim()) || hayCola;
+  // Un magnet va siempre por la tanda, que deduce la calidad de su nombre.
+  const hayMagnet = Boolean(String(process.env.UMBRA_MAGNETS || process.env.UMBRA_MAGNET || '').trim());
+  const enLote = modoAuto || hayMagnet || hayCola;
   const result = enLote
     ? await runAportesEnLote({ log: message => console.log(message) })
     : await runAportarApi({ log: message => console.log(message) });
+  for (const aviso of result.report?.avisos || []) console.log(`::warning::${aviso}`);
   if (result.error) console.error(`\n::error::${result.error}`);
   console.log(`\nInforme: ${process.env.UMBRA_REPORTE || 'umbra-aportar-api.json'}`);
   process.exit(result.exitCode);

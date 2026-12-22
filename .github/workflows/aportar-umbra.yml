@@ -35,7 +35,8 @@ jobs:
   aportar:
     name: Aportador UMBRA
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Hasta 15 inspecciones de 180 s; lo normal son unos minutos.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -56,11 +57,11 @@ jobs:
           fi
           echo "::add-mask::$COOKIE"
 
-      - name: Recordar los aportes ya hechos
-        uses: actions/cache@v4
+      - name: Recuperar los aportes ya hechos
+        uses: actions/cache/restore@v4
         with:
           path: .umbra-estado.json
-          key: umbra-estado-${{ github.run_id }}
+          key: umbra-estado-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             umbra-estado-
 
@@ -91,6 +92,16 @@ jobs:
         # /aportar es un asistente que habla con /api/aportes en JSON; el flujo
         # de formulario HTML queda como respaldo en scripts/umbra-aportar.js.
         run: node scripts/umbra-aportar-api.js
+
+      # Aparte de la recuperación porque `actions/cache` solo guarda si el trabajo
+      # acaba bien: con un título fallido se perdería la cuenta de los borradores
+      # ya creados y la siguiente tanda los repetiría.
+      - name: Guardar los aportes ya hechos
+        if: always() && hashFiles('.umbra-estado.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .umbra-estado.json
+          key: umbra-estado-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Publicar el informe del aporte
         if: always()
