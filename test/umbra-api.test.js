@@ -200,3 +200,45 @@ test('el flujo de escritura usa los cuerpos que espera el sitio', async () => {
   assert.deepEqual(Object.keys(duplicateBody.files[0]).sort(), ['episodes', 'excluded', 'path', 'size_bytes']);
   assert.ok(calls.every(call => call.options.headers['X-CSRF-Token'] === 'tok-1' || call.options.method === 'GET'));
 });
+
+test('planPack reconoce las cinco formas de una fuente', async () => {
+  const { episodeOf, planPack, scoreVideoFile } = await import('../addon/umbra-api.js');
+  assert.deepEqual(episodeOf('Serie/S01E03.mkv'), { season: 1, episode: 3 });
+  assert.deepEqual(episodeOf('Serie/1x07 [1080p].mkv'), { season: 1, episode: 7 });
+  assert.deepEqual(episodeOf('Serie/Temporada 2 Episodio 5.mkv'), { season: 2, episode: 5 });
+  assert.equal(episodeOf('Peli (1999).mkv'), null);
+
+  assert.equal(planPack([{ path: 'p.mkv', size_bytes: 1 }]).modo, 'unico');
+  const serie = planPack([{ path: 'S/s01e01.mkv' }, { path: 'S/s01e02.mkv' }]);
+  assert.equal(serie.modo, 'serie');
+  assert.deepEqual(serie.grupos.map(grupo => grupo.episodios[0]), [{ season: 1, episode: 1 }, { season: 1, episode: 2 }]);
+  assert.equal(planPack([{ path: 'P/p.CD1.mkv' }, { path: 'P/p.CD2.mkv' }]).modo, 'partes');
+  const lote = planPack([{ path: 'Pack/A (2001)/a.mkv' }, { path: 'Pack/B (2002)/b.mkv' }]);
+  assert.equal(lote.modo, 'lote-peliculas');
+  assert.deepEqual(lote.grupos.map(grupo => grupo.titulo), ['A (2001)', 'B (2002)']);
+  const multi = planPack([
+    { path: 'P/p.480p.mkv', size_bytes: 700 },
+    { path: 'P/p.1080p.mkv', size_bytes: 8000 },
+    { path: 'P/sample.mkv', size_bytes: 60 }
+  ]);
+  assert.equal(multi.modo, 'multiples-versiones');
+  assert.equal(multi.grupos[0].archivos[0], 'P/p.1080p.mkv');
+  assert.ok(scoreVideoFile({ path: 'a.1080p.mkv' }) > scoreVideoFile({ path: 'a.480p.mkv' }));
+  assert.ok(scoreVideoFile({ path: 'a/sample.mkv' }) < 0);
+  assert.equal(planPack([]).modo, 'vacio');
+});
+
+test('buildFiles respeta la inclusión explícita y los episodios', async () => {
+  const { buildFiles } = await import('../addon/umbra-api.js');
+  const files = buildFiles(
+    [{ path: 'S/s01e01.mkv', size_bytes: 1 }, { path: 'S/s01e02.mkv', size_bytes: 1 }, { path: 'S/s01e09.mkv', size_bytes: 1 }],
+    { series: true, include: new Set(['S/s01e01.mkv']), episodesByPath: new Map([['S/s01e01.mkv', [{ season: 1, episode: 1, episode_id: 11 }]]]) }
+  );
+  const [first, second] = files;
+  assert.equal(first.excluded, false);
+  assert.equal(first.mapping_confirmed, true);
+  assert.deepEqual(first.episodes, [{ season: 1, episode: 1, episode_id: 11 }]);
+  assert.equal(second.excluded, true);
+  assert.equal(second.mapping_confirmed, false);
+  assert.match(second.exclusion_reason, /Episodio/);
+});

@@ -152,6 +152,42 @@ llegan sin él hasta que se seleccionan).
 proveedores del addon; `UMBRA_NOMBRE` y `UMBRA_CALIDAD` acompañan a ese modo
 manual. `UMBRA_WORK_ID` se salta la búsqueda de ficha.
 
+## Magnets, nombres y packs
+
+Un aporte es **una ficha + un magnet + la lista de archivos**, con `excluded`
+por archivo. No existe «lote»: lo que aportas se agrupa siempre por ficha.
+
+**El nombre del magnet** viene de la inspección del servidor, que devuelve los
+nombres y tamaños originales (`inspection.files`). El aportador no inventa
+nombres: los usa tal cual para el archivo, y para `UMBRA_NOMBRE`/título del
+release cuando aportas a mano con `UMBRA_MAGNET`.
+
+**Máximo por película**: una ficha admite una ejecución por aporte y el
+aportador no crea dos aportes de la misma ficha en una corrida
+(`UMBRA_MAX_APORTES`, por defecto `1`). Si la fuente trae varias copias del
+mismo título, se aporta **una** versión (la de mayor calidad) y el resto queda
+excluido con su motivo.
+
+**Cómo se reconoce un pack** (`planPack`, sin escribir nada):
+
+| Forma | Señal | Qué hace |
+| --- | --- | --- |
+| `unico` | un solo vídeo | una versión, ese archivo |
+| `serie` | ficha de serie o varios nombres con `S01E02` / `1x02` / `Temporada 2 Episodio 5` | un aporte con todos los archivos, cada uno con su episodio del catálogo |
+| `partes` | `CD1/CD2`, `Disc1/2`, `Parte 1/2` | **no** se aporta: UMBRA espera un archivo por versión |
+| `lote-peliculas` | cada vídeo en su propia carpeta | un aporte **por película**, buscando su ficha por el nombre de la carpeta |
+| `multiples-versiones` | varios vídeos del mismo título | se aporta el mejor (calidad, códec, tamaño) y se excluyen los demás |
+
+Detalles que importan:
+
+- En `serie`, un episodio que **no está en el catálogo** se excluye del aporte y
+  se informa (`report.pack.episodios.fuera`): no se declara una correspondencia
+  que no existe.
+- En `lote-peliculas` con `UMBRA_PACK=dividir`, cada película busca su ficha con
+  el nombre de la carpeta (sin el año en el texto de búsqueda) y necesita una
+  coincidencia razonable; si no la hay, ese archivo se informa y no se aporta.
+- Los extras, samples y tráilers nunca ganan la elección del vídeo principal.
+
 ## Qué implementa el repositorio
 
 - `addon/umbra-api.js` — cliente: rutas, `buildFiles`, `buildTrack`,

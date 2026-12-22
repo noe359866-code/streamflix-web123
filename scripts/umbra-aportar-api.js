@@ -25,7 +25,7 @@ import { randomUUID } from 'node:crypto';
 import { runtimeFetch } from '../addon/compat.js';
 import {
   API, buildContributionPayload, buildFiles, buildTechnical, checkDuplicate, createDraft, describePayload,
-  inspectSource, loadWork, normalizeSource, searchWorks, submitDraft
+  inspectSource, loadWork, normalizeSource, planPack, searchWorks, submitDraft
 } from '../addon/umbra-api.js';
 import {
   DEFAULT_UMBRA_BASE, DEFAULT_USER_AGENT, detectSession, findCsrfToken, looksLikeLogin, normalizeUmbraBase,
@@ -246,9 +246,16 @@ export async function runAportarApi({
     }
   }
 
+  const maxAportes = intEnv(env, 'UMBRA_MAX_APORTES', 1);
+  const policy = String(env.UMBRA_PACK || 'informar').trim().toLowerCase();
   let workId = intEnv(env, 'UMBRA_WORK_ID', null);
   try {
-    if (workId) {
+    if (policy === 'dividir' && !workId) {
+      // Un lote se resuelve película a película: cada grupo busca su propia
+      // ficha después de ver los archivos de la fuente.
+      report.ficha = { pendiente: 'una ficha por película del lote' };
+      step('ficha', { estado: 'pendiente: lote por dividir' });
+    } else if (workId) {
       const detail = await loadWork(fetcher, context, workId);
       report.ficha = { work_id: workId, titulo: detail.work.title, tipo: detail.work.kind, origen: 'UMBRA_WORK_ID' };
     } else {
@@ -297,69 +304,166 @@ export async function runAportarApi({
     return finish(1, `La inspección de la fuente falló: ${error?.message || 'error'}`);
   }
 
-  // 4. Cuerpo del aporte.
+  // 4. ¿Qué forma tiene la fuente? (un vídeo, pack de serie, lote de películas…)
   const isSeries = String(report.ficha?.tipo || '').toLowerCase() === 'series';
-  const files = buildFiles(inspection.files, {
-    series: isSeries,
-    ordering: String(env.UMBRA_ORDEN || 'aired').trim() || 'aired'
-  });
-  const payload = buildContributionPayload({
-    workId,
-    kind: 'version',
-    source: normalizeSource(torrent.infoHash),
-    files,
-    technical: buildTechnical({
-      resolution: torrent?.quality && torrent.quality !== 'other' ? torrent.quality : 'unknown',
-      source: cleanSpace(env.UMBRA_ORIGEN_TECNICO) || 'unknown',
-      processing: cleanSpace(env.UMBRA_PROCESADO) || 'unknown',
-      evidence: cleanSpace(env.UMBRA_EVIDENCIA) || '',
-      audio: audioTracksFrom(torrent?.languages)
-    }),
-    notes: cleanSpace(env.UMBRA_NOTAS).slice(0, 4000),
-    torrentInspectionId: inspection.inspectionId
-  });
-  report.aporte = describePayload(payload);
-  step('cuerpo', { estado: `${payload.files.filter(file => !file.excluded).length} archivos incluidos` });
+  const ordering = cleanSpace(env.UMBRA_ORDEN) || 'aired';
+  const plan = planPack(inspection.files, { series: isSeries });
+  report.pack = {
+    modo: plan.modo,
+    videos: plan.videos,
+    archivos: plan.total,
+    grupos: plan.grupos.length,
+    muestra: plan.grupos.slice(0, 8).map(grupo => grupo.titulo),
+    avisos: plan.avisos
+  };
+  step('forma de la fuente', { estado: plan.modo });
+  if (plan.modo === 'vacio') return finish(1, plan.avisos.join(' ') || 'La fuente no tiene vídeos.');
+  if (plan.modo === 'partes') return finish(1, plan.avisos.join(' '));
 
-  // 5. Aviso de duplicado (misma comprobación que hace el asistente).
-  try {
-    const duplicate = await checkDuplicate(fetcher, context, payload);
-    report.duplicado = duplicate || null;
-    step('duplicados', { estado: duplicate ? 'duplicado' : 'libre' });
-    if (duplicate) return finish(1, `El sitio ya tiene una versión con esta fuente: ${duplicate}`);
-  } catch (error) {
-    // Un cero aquí no es fatal: el envío vuelve a comprobarlo.
-    report.duplicado = null;
-    report.avisos = [...(report.avisos || []), `No se pudo comprobar duplicados: ${redact(error?.message || 'error')}`];
-    step('duplicados', { estado: 'sin comprobar' });
+  // Un objetivo = una ficha + los archivos que se incluyen en su aporte.
+  const targets = [];
+  if (plan.modo === 'lote-peliculas') {
+    if (policy !== 'dividir') {
+      report.avisos = [...(report.avisos || []), 'Lote de películas detectado: se informa y no se aporta. Usa UMBRA_PACK=dividir para crear un aporte por película.'];
+      step('fin', { estado: 'lote de películas: sin dividir' });
+      return finish(mode === 'descubrir' || mode === 'simulacro' ? 0 : 1, mode === 'simulacro' ? '' : 'La fuente es un lote de películas distintas. Fija UMBRA_PACK=dividir para crear un aporte por película (uno por ejecución o hasta UMBRA_MAX_APORTES).');
+    }
+    const groups = plan.grupos.slice(0, maxAportes);
+    for (const group of groups) {
+      const title = String(group.titulo || '').replace(/\(?\b(?:19|20)\d{2}\b\)?/g, ' ').replace(/[._]+/g, ' ').trim();
+      if (!title) continue;
+      let match = null;
+      try {
+        const search = await searchWorks(fetcher, context, { query: title });
+        const scored = search.results
+          .map(work => ({ work, score: scoreWork(work, { titulo: title }) }))
+          .sort((a, b) => b.score - a.score);
+        if (scored.length && scored[0].score >= 4) match = scored[0].work;
+      } catch { /* se informa como no encontrada */ }
+      if (!match) {
+        report.avisos = [...(report.avisos || []), `Sin ficha para «${title.slice(0, 80)}»: no se aporta ese archivo.`];
+        continue;
+      }
+      targets.push({ workId: Number(match.id), include: new Set(group.archivos), titulo: match.title, episodios: null });
+    }
+    if (!targets.length) return finish(1, 'Ninguna de las películas del lote tiene ficha en el catálogo con ese nombre.');
+  } else if (plan.modo === 'multiples-versiones') {
+    targets.push({ workId, include: new Set(plan.grupos[0].archivos), titulo: report.ficha?.titulo, episodios: null });
+  } else if (plan.modo === 'serie') {
+    let catalogue = [];
+    try { catalogue = (await loadWork(fetcher, context, workId)).episodes; } catch (error) {
+      if (mode !== 'simulacro' && mode !== 'descubrir') return finish(1, `No se pudo leer el catálogo de episodios: ${error?.message || 'error'}`);
+    }
+    const byKey = new Map(catalogue.map(episode => [`${Number(episode.season)}:${Number(episode.episode)}`, episode]));
+    const episodesByPath = new Map();
+    const unknown = [];
+    for (const group of plan.grupos) {
+      const episode = group.episodios[0];
+      if (!episode) continue;
+      const canonical = byKey.get(`${episode.season}:${episode.episode}`);
+      if (!canonical) { unknown.push(`S${episode.season}E${episode.episode}`); continue; }
+      episodesByPath.set(group.archivos[0], [{
+        season: Number(canonical.season),
+        episode: Number(canonical.episode),
+        episode_id: Number(canonical.id),
+        absolute_number: canonical.absolute_number ?? null
+      }]);
+    }
+    report.pack.episodios = { en_catalogo: episodesByPath.size, fuera: unknown.length, muestra_fuera: unknown.slice(0, 8) };
+    if (!episodesByPath.size) {
+      const message = `Ningún archivo coincide con episodios del catálogo (${unknown.slice(0, 5).join(', ') || 'sin temporada/episodio en el nombre'}).`;
+      if (mode !== 'simulacro') return finish(1, message);
+    }
+    targets.push({ workId, include: new Set(episodesByPath.keys()), titulo: report.ficha?.titulo, episodios: episodesByPath });
+  } else {
+    targets.push({ workId, include: null, titulo: report.ficha?.titulo, episodios: null });
   }
 
+  if (!targets.length) return finish(1, 'No hay ningún aporte que preparar con esta fuente.');
+  step('objetivos', { estado: `${targets.length} aporte(s)` });
+
+  // 5. Por cada objetivo: cuerpo, duplicados, borrador y envío.
+  report.aportes = [];
+  for (const target of targets) {
+    const files = buildFiles(inspection.files, {
+      series: isSeries,
+      ordering,
+      include: target.include,
+      episodesByPath: target.episodios
+    });
+    let payload;
+    try {
+      payload = buildContributionPayload({
+        workId: target.workId,
+        kind: 'version',
+        source: normalizeSource(torrent.infoHash),
+        files,
+        technical: buildTechnical({
+          resolution: torrent?.quality && torrent.quality !== 'other' ? torrent.quality : 'unknown',
+          source: cleanSpace(env.UMBRA_ORIGEN_TECNICO) || 'unknown',
+          processing: cleanSpace(env.UMBRA_PROCESADO) || 'unknown',
+          evidence: cleanSpace(env.UMBRA_EVIDENCIA) || '',
+          audio: audioTracksFrom(torrent?.languages)
+        }),
+        notes: cleanSpace(env.UMBRA_NOTAS).slice(0, 4000),
+        torrentInspectionId: inspection.inspectionId
+      });
+    } catch (error) {
+      report.aportes.push({ work_id: target.workId, error: redact(error?.message || 'cuerpo inválido') });
+      continue;
+    }
+    const entry = { work_id: target.workId, titulo: target.titulo || null, ...describePayload(payload) };
+    report.aportes.push(entry);
+    report.aporte = report.aporte || describePayload(payload);
+    step('cuerpo', { estado: `work_id ${target.workId} · ${payload.files.filter(file => !file.excluded).length} archivos incluidos` });
+
+    let duplicate = '';
+    try {
+      duplicate = await checkDuplicate(fetcher, context, payload);
+      entry.duplicado = duplicate || null;
+      step('duplicados', { estado: duplicate ? 'duplicado' : 'libre' });
+    } catch (error) {
+      // Un cero aquí no es fatal: el envío vuelve a comprobarlo.
+      entry.duplicado = null;
+      report.avisos = [...(report.avisos || []), `No se pudo comprobar duplicados: ${redact(error?.message || 'error')}`];
+      step('duplicados', { estado: 'sin comprobar' });
+    }
+    if (duplicate && mode !== 'simulacro') {
+      entry.resultado = 'omitido: duplicado';
+      continue;
+    }
+    if (mode === 'simulacro' || mode === 'descubrir') continue;
+
+    try {
+      const created = await createDraft(fetcher, context, payload, { requestKey: uuid() });
+      entry.borrador = { id: created.contribution.id, revision: created.contribution.revision };
+      report.borrador = entry.borrador;
+      step('borrador', { estado: `#${created.contribution.id} · revisión ${created.contribution.revision}` });
+      if (mode === 'borrador') { entry.resultado = 'borrador guardado sin enviar'; continue; }
+      const submitted = await submitDraft(fetcher, context, created.contribution.id, created.contribution.revision);
+      entry.enviado = { id: submitted.id ?? created.contribution.id, estado: submitted.state || 'submitted' };
+      report.enviado = entry.enviado;
+      entry.resultado = 'enviado a revisión';
+      step('envío', { estado: entry.enviado.estado });
+    } catch (error) {
+      entry.resultado = `error: ${redact(error?.message || 'fallo')}`;
+      report.error = entry.resultado;
+    }
+  }
+
+  const failed = report.aportes.filter(entry => entry.resultado?.startsWith('error'));
+  if (failed.length) return finish(1, failed.map(entry => `#${entry.work_id}: ${entry.resultado}`).join(' · '));
+  const skipped = report.aportes.filter(entry => entry.resultado?.startsWith('omitido: duplicado'));
+  if (skipped.length && skipped.length === report.aportes.length) {
+    return finish(1, `El sitio ya tiene esa versión: ${report.aportes.map(entry => entry.duplicado).filter(Boolean).join(' · ') || 'duplicado'}`);
+  }
+  if (skipped.length) report.avisos = [...(report.avisos || []), `${skipped.length} aporte(s) omitidos por duplicado.`];
   if (mode === 'simulacro') {
     step('fin', { estado: 'simulacro: no se ha escrito nada' });
     return finish(0);
   }
-
-  // 6. Crear el borrador (y, si el modo lo pide, enviarlo a revisión).
-  const requestKey = uuid();
-  let contribution;
-  try {
-    const created = await createDraft(fetcher, context, payload, { requestKey });
-    contribution = created.contribution;
-    report.borrador = { id: contribution.id, revision: contribution.revision, replayed: created.replayed };
-    step('borrador', { estado: `#${contribution.id} · revisión ${contribution.revision}` });
-  } catch (error) {
-    return finish(1, `No se pudo crear el borrador: ${error?.message || 'error'}`);
-  }
   if (mode === 'borrador') {
-    step('fin', { estado: `borrador #${contribution.id} guardado sin enviar` });
-    return finish(0);
-  }
-  try {
-    const submitted = await submitDraft(fetcher, context, contribution.id, contribution.revision);
-    report.enviado = { id: submitted.id ?? contribution.id, estado: submitted.state || 'submitted', revision: submitted.revision };
-    step('envío', { estado: report.enviado.estado });
-  } catch (error) {
-    return finish(1, `El borrador #${contribution.id} quedó creado pero no se pudo enviar: ${error?.message || 'error'}. Revísalo en /aportes.`);
+    step('fin', { estado: 'borradores guardados sin enviar' });
   }
   return finish(0);
 }

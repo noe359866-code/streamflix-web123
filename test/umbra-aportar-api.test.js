@@ -80,8 +80,9 @@ test('simulacro recorre el flujo sin crear ni enviar aportes', async () => {
   assert.equal(result.report.inspeccion.id, 31);
   assert.equal(result.report.aporte.archivos.incluidos, 1);
   assert.deepEqual(result.report.aporte.audio, ['es']);
-  assert.equal(result.report.duplicado, null);
+  assert.equal(result.report.aportes[0].duplicado, null);
   assert.equal(result.report.borrador, undefined);
+  assert.equal(result.report.pack.modo, 'unico');
 });
 
 test('publicar crea el borrador y lo envía a revisión', async () => {
@@ -183,4 +184,113 @@ test('searchWorks toma work_id como identificador de la ficha', async () => {
   const found = await searchWorks(fetcher, { base: 'https://umbra-lat.org' }, { query: 'El protegido' });
   assert.equal(found.results[0].id, 834);
   assert.equal(found.results[1].work_id, 900);
+});
+
+function packFetcher({ files, work, episodes, creates = [] }) {
+  return async (url, options = {}) => {
+    const method = options.method || 'GET';
+    const parsed = new URL(String(url));
+    const respond = (status, body) => ({ status, headers: { get: () => null }, text: async () => JSON.stringify(body) });
+    if (parsed.pathname === '/aportar') return { status: 200, headers: { get: () => 'text/html' }, text: async () => PAGE };
+    if (parsed.pathname === '/api/aportes/obras/buscar') return respond(200, { results: [work] });
+    if (parsed.pathname === '/api/aportes/opciones') return respond(200, { work, episodes, limits: { files: 500 } });
+    if (parsed.pathname === '/api/aportes/fuente/verificar') {
+      return respond(200, { job: { id: 9, state: 'complete', inspection: { id: 31, source: { kind: 'torrent', identifier: BTIH }, files } } });
+    }
+    if (parsed.pathname === '/api/aportes/duplicados/comprobar') return respond(200, {});
+    if (parsed.pathname === '/api/aportes' && method === 'POST') {
+      creates.push(JSON.parse(options.body));
+      return respond(200, { contribution: { id: creates.length, revision: 1, state: 'draft' } });
+    }
+    if (/\/submit$/.test(parsed.pathname)) return respond(200, { contribution: { id: 1, revision: 2, state: 'submitted' } });
+    return respond(404, { error: 'not_found' });
+  };
+}
+
+test('un pack de temporada se aporta con sus episodios mapeados', async () => {
+  const creates = [];
+  const files = [
+    { path: 'SerieX/S01E01.mkv', size_bytes: 900 },
+    { path: 'SerieX/S01E02.mkv', size_bytes: 950 },
+    { path: 'SerieX/S01E09.mkv', size_bytes: 990 }
+  ];
+  const fetcher = packFetcher({
+    files,
+    work: { id: 77, work_id: 77, title: 'Serie X', year: 2020, kind: 'series' },
+    episodes: [{ id: 11, season: 1, episode: 1 }, { id: 12, season: 1, episode: 2 }],
+    creates
+  });
+  const result = await runAportarApi({
+    fetcher, env: {
+      ...baseEnv, UMBRA_MODO: 'borrador', UMBRA_TITULO: 'Serie X', UMBRA_TIPO: 'series', UMBRA_REPORTE: 'x.json'
+    },
+    writeFile: silent, log: silent,
+    findTorrentFn: async () => ({ torrent: { name: 'SerieX.S01.1080p', infoHash: BTIH, quality: '1080p', languages: [{ label: 'Latino' }] }, candidates: 1, filters: {} }),
+    uuid: () => 'clave-pack'
+  });
+  assert.equal(result.exitCode, 0, result.error);
+  assert.equal(result.report.pack.modo, 'serie');
+  assert.deepEqual(result.report.pack.episodios, { en_catalogo: 2, fuera: 1, muestra_fuera: ['S1E9'] });
+  assert.equal(creates.length, 1);
+  const body = creates[0];
+  const included = body.files.filter(file => !file.excluded);
+  assert.equal(included.length, 2);
+  assert.deepEqual(included.map(file => file.episodes[0].episode_id).sort(), [11, 12]);
+  assert.ok(included.every(file => file.mapping_confirmed));
+  assert.equal(body.files.find(file => file.path.endsWith('S01E09.mkv')).excluded, true);
+  assert.deepEqual(body.technical.audio.map(track => track.language), ['es-419']);
+});
+
+test('un lote de películas no se aporta sin pedir dividirlo', async () => {
+  const creates = [];
+  const fetcher = packFetcher({
+    files: [{ path: 'Pack/A (2001)/a.mkv', size_bytes: 10 }, { path: 'Pack/B (2002)/b.mkv', size_bytes: 20 }],
+    work: { id: 42, title: 'El protegido', year: 2000, kind: 'movie' },
+    episodes: [], creates
+  });
+  const result = await runAportarApi({
+    fetcher, env: { ...baseEnv, UMBRA_MODO: 'publicar', UMBRA_REPORTE: 'x.json' },
+    writeFile: silent, log: silent, findTorrentFn: async () => TORRENT
+  });
+  assert.equal(result.exitCode, 1);
+  assert.match(result.error, /lote de películas/i);
+  assert.equal(result.report.pack.modo, 'lote-peliculas');
+  assert.equal(creates.length, 0);
+});
+
+test('con UMBRA_PACK=dividir cada película del lote va a su ficha', async () => {
+  const creates = [];
+  const files = [{ path: 'A (2001)/a.mkv', size_bytes: 10 }, { path: 'B (2002)/b.mkv', size_bytes: 20 }];
+  const works = { A: { id: 501, title: 'A', year: 2001, kind: 'movie' }, B: { id: 502, title: 'B', year: 2002, kind: 'movie' } };
+  const fetcher = async (url, options = {}) => {
+    const parsed = new URL(String(url));
+    const respond = (status, body) => ({ status, headers: { get: () => null }, text: async () => JSON.stringify(body) });
+    if (parsed.pathname === '/aportar') return { status: 200, headers: { get: () => 'text/html' }, text: async () => PAGE };
+    if (parsed.pathname === '/api/aportes/obras/buscar') {
+      const query = parsed.searchParams.get('q') || '';
+      const key = Object.keys(works).find(name => query.startsWith(name));
+      return respond(200, { results: key ? [works[key]] : [] });
+    }
+    if (parsed.pathname === '/api/aportes/fuente/verificar') return respond(200, { job: { id: 9, state: 'complete', inspection: { id: 31, files } } });
+    if (parsed.pathname === '/api/aportes/duplicados/comprobar') return respond(200, {});
+    if (parsed.pathname === '/api/aportes' && (options.method || 'GET') === 'POST') {
+      creates.push(JSON.parse(options.body));
+      return respond(200, { contribution: { id: creates.length, revision: 1 } });
+    }
+    if (/\/submit$/.test(parsed.pathname)) return respond(200, { contribution: { id: 1, revision: 2, state: 'submitted' } });
+    return respond(404, { error: 'not_found' });
+  };
+  const result = await runAportarApi({
+    fetcher, env: {
+      ...baseEnv, UMBRA_MODO: 'publicar', UMBRA_PACK: 'dividir', UMBRA_MAX_APORTES: '2', UMBRA_REPORTE: 'x.json'
+    },
+    writeFile: silent, log: silent, findTorrentFn: async () => TORRENT
+  });
+  assert.equal(result.exitCode, 0, result.error);
+  assert.equal(creates.length, 2);
+  assert.deepEqual(creates.map(body => body.work_id), [501, 502]);
+  for (const body of creates) {
+    const included = body.files.filter(file => !file.excluded);
+    assert.equal(included.length, 1, 'cada aporte incluye solo su archivo');
+  }
 });

@@ -60,28 +60,35 @@ export const isVideoPath = path => VIDEO.test(String(path || ''));
  * asistente excluye los no-vídeos y, en películas con varios vídeos, deja uno
  * solo seleccionado: replicarlo evita enviar un aporte que el servidor rechaza.
  */
-export function buildFiles(files, { ordering = 'aired', series = false, maxFiles = 1000 } = {}) {
+export function buildFiles(files, { ordering = 'aired', series = false, maxFiles = 1000, include = null, episodesByPath = null } = {}) {
   const inspected = Array.isArray(files) ? files : [];
   const videos = inspected.filter(file => isVideoPath(file?.path));
-  const multipleMovies = !series && videos.length > 1;
+  // `include` manda: permite elegir el vídeo principal de una película o los
+  // archivos de una película concreta dentro de un pack.
+  const allowed = include ? new Set([...include]) : null;
+  const multipleMovies = !series && !allowed && videos.length > 1;
   return inspected.slice(0, maxFiles).map(file => {
     const path = String(file?.path || '');
     const size = Number(file?.size_bytes);
-    const excluded = !isVideoPath(path) || multipleMovies;
+    const excluded = allowed ? !allowed.has(path) : !isVideoPath(path) || multipleMovies;
     return {
       path,
       size_bytes: Number.isFinite(size) && size >= 0 ? size : 0,
       duration_seconds: null,
       file_hash: '',
-      episodes: [],
+      episodes: series && episodesByPath?.get?.(path) ? episodesByPath.get(path) : [],
       ordering,
       excluded,
       exclusion_reason: excluded
-        ? !isVideoPath(path) ? 'Archivo no reproducible.' : 'Elige el archivo principal de esta edición.'
+        ? !isVideoPath(path)
+          ? 'Archivo no reproducible.'
+          : series
+            ? 'Episodio sin correspondencia en el catálogo.'
+            : 'Elige el archivo principal de esta edición.'
         : '',
-      // En películas el archivo principal queda revisado; en series lo confirma
-      // la persona al mapear los episodios.
-      mapping_confirmed: !series && !excluded,
+      // En películas el archivo principal queda revisado; en series solo se
+      // confirma cuando el archivo tiene episodio.
+      mapping_confirmed: excluded ? false : !series || Boolean(episodesByPath?.get?.(path)?.length),
       include_extra_confirmed: false
     };
   });
@@ -134,6 +141,110 @@ export function buildTechnical({
     audio: audio.map(track => buildTrack(track)),
     subtitles: subtitles.map(track => buildTrack(track))
   };
+}
+
+const EPISODE_PATTERNS = [
+  /\bs(\d{1,2})[\s._-]*e(\d{1,4})\b/i,
+  /\b(\d{1,2})x(\d{2,4})\b/,
+  /\b(?:temporada|season|temp|t)[\s._-]*(\d{1,2})[^\d]{1,6}(?:episodio|episode|cap|ep)[\s._-]*(\d{1,4})/i
+];
+
+/** Temporada y episodio deducidos del nombre del archivo, si los declara. */
+export function episodeOf(path) {
+  const name = String(path || '');
+  for (const pattern of EPISODE_PATTERNS) {
+    const match = name.match(pattern);
+    if (!match) continue;
+    const season = Number(match[1]);
+    const episode = Number(match[2]);
+    if (Number.isSafeInteger(season) && Number.isSafeInteger(episode) && season >= 0 && episode > 0) return { season, episode };
+  }
+  return null;
+}
+
+const PART = /(?:^|[^a-z])(?:cd|disc|disco|disk|parte|part|pt)[\s._-]?([1-9])\b/i;
+const SAMPLE = /\b(?:sample|trailer|extras?|featurette|interview|behind[-\s.]?the[-\s.]?scenes)\b/i;
+
+/** Puntuación de un vídeo para elegir el principal de una edición. */
+export function scoreVideoFile(file) {
+  const path = String(file?.path || '');
+  const size = Number(file?.size_bytes) || 0;
+  let score = 0;
+  if (/\b2160p|\b4k\b/i.test(path)) score += 400;
+  else if (/\b1080[pi]\b/i.test(path)) score += 300;
+  else if (/\b720p\b/i.test(path)) score += 200;
+  else if (/\b480p|\bdvd\b/i.test(path)) score += 100;
+  if (/\bremux\b/i.test(path)) score += 60;
+  if (/\bblu-?ray|bdrip|web-?dl|webrip|hdtv\b/i.test(path)) score += 30;
+  if (SAMPLE.test(path)) score -= 500;
+  // El tamaño desempata, sin que un disco de extras gane por peso.
+  score += Math.min(90, Math.log10(Math.max(1, size)) * 6);
+  return score;
+}
+
+const folderOf = path => String(path || '').split('/').slice(0, -1).join('/');
+const baseName = path => String(path || '').split('/').at(-1) || '';
+
+/**
+ * Decide qué forma tiene la fuente y qué se puede aportar con ella. No escribe
+ * nada: solo clasifica. Los cinco casos que aparecen en la práctica:
+ *
+ * - `unico`: un vídeo → una versión.
+ * - `serie`: varios vídeos con temporada/episodio (pack de temporada).
+ * - `partes`: el mismo vídeo partido en CD1/CD2 (no es un pack de películas).
+ * - `lote-peliculas`: cada vídeo en su carpeta → varias películas distintas.
+ * - `multiples-versiones`: varios vídeos del mismo título (calidades/cortes).
+ */
+export function planPack(files, { series = false, maxGroups = 40 } = {}) {
+  const inspected = (Array.isArray(files) ? files : []).filter(file => file && typeof file.path === 'string');
+  const videos = inspected.filter(file => isVideoPath(file.path));
+  const plan = { modo: 'vacio', videos: videos.length, total: inspected.length, grupos: [], avisos: [] };
+  if (!videos.length) {
+    plan.avisos.push('La fuente no contiene vídeos reproducibles.');
+    return plan;
+  }
+  if (videos.length === 1) {
+    plan.modo = 'unico';
+    plan.grupos = [{ titulo: baseName(videos[0].path), archivos: [videos[0].path], episodios: [] }];
+    return plan;
+  }
+  const episodes = videos.map(video => ({ path: video.path, episode: episodeOf(video.path) }));
+  const withEpisode = episodes.filter(item => item.episode);
+  if (series || withEpisode.length > 1) {
+    plan.modo = 'serie';
+    plan.grupos = episodes.slice(0, maxGroups).map(item => ({
+      titulo: baseName(item.path),
+      archivos: [item.path],
+      episodios: item.episode ? [item.episode] : []
+    }));
+    const missing = episodes.filter(item => !item.episode).length;
+    if (missing) plan.avisos.push(`${missing} archivo(s) sin temporada y episodio en el nombre: se quedan fuera del aporte.`);
+    if (!series && withEpisode.length) plan.avisos.push('La fuente parece una serie aunque la ficha no lo sea: revisa el tipo antes de aportar.');
+    return plan;
+  }
+  const parts = videos.map(video => ({ path: video.path, part: Number(video.path.match(PART)?.[1]) || 0 })).filter(item => item.part);
+  if (parts.length >= 2) {
+    plan.modo = 'partes';
+    plan.grupos = [{ titulo: baseName(videos[0].path), archivos: videos.map(video => video.path), episodios: [] }];
+    plan.avisos.push('El vídeo está partido en varias partes (CD1/CD2): UMBRA espera un archivo por versión, así que no se puede aportar así.');
+    return plan;
+  }
+  const folders = [...new Set(videos.map(video => folderOf(video.path)))];
+  if (folders.length === videos.length && folders.every(Boolean)) {
+    plan.modo = 'lote-peliculas';
+    plan.grupos = videos.slice(0, maxGroups).map(video => ({
+      titulo: baseName(folderOf(video.path)) || baseName(video.path),
+      archivos: [video.path],
+      episodios: []
+    }));
+    plan.avisos.push('Cada vídeo está en su propia carpeta: parece un lote de películas distintas (un aporte y una ficha por película).');
+    return plan;
+  }
+  plan.modo = 'multiples-versiones';
+  const best = [...videos].sort((a, b) => scoreVideoFile(b) - scoreVideoFile(a))[0];
+  plan.grupos = [{ titulo: baseName(best.path), archivos: [best.path], episodios: [] }];
+  plan.avisos.push('Hay varios vídeos del mismo título: se aporta el de mayor calidad y el resto queda excluido.');
+  return plan;
 }
 
 /**
