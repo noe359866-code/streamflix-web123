@@ -63,7 +63,7 @@ jobs:
           UMBRA_JSON_PATH: umbra-sonda.json
           UMBRA_GUARDAR_HTML: '0'
           UMBRA_CONTEXTO: '1'
-          UMBRA_AGUJAS: '/submit,create_key,revision,function post(,function api('
+          UMBRA_AGUJAS: 'function payload(,function ordinaryPayload(,mapping_confirmed,technical_requirements,tracks(,function tracks'
         run: node scripts/umbra-sonda.js
 
       - name: Publicar la estructura encontrada (artefacto)
