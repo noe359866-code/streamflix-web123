@@ -65,10 +65,10 @@ ni una ruta HTTP nueva, y sin el secreto el job se detiene antes de tocar la red
 Desde GitHub no hay nada que rellenar: el workflow se ejecuta **solo** (cron dos
 veces al día) y, al pulsar *Run workflow*, tampoco pregunta nada.
 
-- `auto` (por defecto): toma los títulos populares de Cinemeta, se queda con los
-  que ya tienen ficha en UMBRA, busca fuente de 720p a 4K en castellano/latino y
-  **crea borradores**. Nunca publica. Lo que no tiene release en español o ficha
-  se salta y se reintenta a los 7 días.
+- `auto` (por defecto): toma los títulos populares de Cinemeta, busca fuente de
+  720p a 4K en castellano/latino, localiza la ficha en UMBRA (o la propone si aún
+  no la tiene) y **crea borradores**. Nunca publica. Lo que no tiene release en
+  español se salta y se reintenta a los 7 días.
 - `descubrir`: comprueba sesión, token CSRF y que el título
   encuentre ficha en el catálogo. No escribe nada.
 - `simulacro`: busca el torrent (idiomas y calidades), inspecciona el magnet,
@@ -80,7 +80,8 @@ Requisito único: guardar la sesión iniciada en **Settings → Secrets and vari
 → Actions → New repository secret** con el nombre exacto `UMBRA_COOKIE`, en
 cualquiera de los tres formatos habituales (cabecera `Cookie: nombre=valor; …`,
 JSON de EditThisCookie/Cookie-Editor o `cookies.txt` de Netscape); el script
-detecta el formato y descarta las cookies de otros dominios y las caducadas.
+detecta el formato y descarta las cookies de otros dominios y las caducadas. La
+sesión dura 7 días como máximo: cuando el job lo avise, hay que copiarla de nuevo.
 
 El contrato completo de la API (ficha, inspección del magnet, duplicados,
 borrador, envío y cuerpo del aporte) está en [docs/umbra-api.md](docs/umbra-api.md).

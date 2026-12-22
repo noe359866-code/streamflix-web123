@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { LANGUAGE_BADGES } from '../addon/languages.js';
 import { audioTracksFrom, runAportarApi, sessionFromPage } from '../scripts/umbra-aportar-api.js';
 
 const BTIH = 'b'.repeat(40);
@@ -23,7 +24,10 @@ const TORRENT = {
   filters: { languages: ['castellano'], qualities: ['1080p'] }
 };
 
-function makeFetcher({ page = PAGE, writes = [], duplicate = '', work = { id: 42, title: 'El protegido', year: 2000, kind: 'movie' } } = {}) {
+function makeFetcher({
+  page = PAGE, writes = [], duplicate = '', work = { id: 42, title: 'El protegido', year: 2000, kind: 'movie' },
+  files = [{ path: 'Peli/peli.mkv', size_bytes: 1000 }]
+} = {}) {
   const calls = [];
   const fetcher = async (url, options = {}) => {
     const method = options.method || 'GET';
@@ -38,7 +42,7 @@ function makeFetcher({ page = PAGE, writes = [], duplicate = '', work = { id: 42
     if (path === '/aportar') return respond(200, page, { 'content-type': 'text/html' });
     if (path === '/api/aportes/obras/buscar') return respond(200, { results: [work], has_more: false });
     if (path === '/api/aportes/fuente/verificar') {
-      return respond(200, { job: { id: 9, state: 'complete', inspection: { id: 31, source: { kind: 'torrent', identifier: BTIH }, files: [{ path: 'Peli/peli.mkv', size_bytes: 1000 }], metadata_verified: true } } });
+      return respond(200, { job: { id: 9, state: 'complete', inspection: { id: 31, source: { kind: 'torrent', identifier: BTIH }, files, metadata_verified: true } } });
     }
     if (path === '/api/aportes/duplicados/comprobar') return respond(200, duplicate ? { duplicate } : {});
     if (path === '/api/aportes' && method === 'POST') return respond(200, { contribution: { id: 5, revision: 1, state: 'draft' } });
@@ -62,10 +66,15 @@ test('sessionFromPage lee sesión y token CSRF de la página', () => {
   assert.equal(login.token, undefined);
 });
 
-test('audioTracksFrom traduce las etiquetas a códigos de audio', () => {
-  assert.deepEqual(audioTracksFrom([{ label: 'Castellano' }]), [{ language: 'es' }]);
-  assert.deepEqual(audioTracksFrom([{ label: 'Español Latino' }]), [{ language: 'es-419' }]);
-  assert.deepEqual(audioTracksFrom([]), [{ language: 'es' }]);
+test('audioTracksFrom usa los códigos de UMBRA, donde `es` es latino', () => {
+  const codigos = (...ids) => audioTracksFrom(ids.map(id => ({ id, label: LANGUAGE_BADGES[id] }))).map(pista => pista.language);
+  assert.deepEqual(codigos('castellano'), ['es-ES']);
+  assert.deepEqual(codigos('latino', 'castellano', 'ingles'), ['es', 'es-ES', 'en'], 'se declaran todos los idiomas');
+  assert.deepEqual(codigos('espanol'), ['es']);
+  assert.deepEqual(codigos('espanol', 'castellano'), ['es-ES'], '«[Esp]» y «Castellano» son la misma pista');
+  assert.deepEqual(audioTracksFrom([{ label: 'Castellano' }]), [{ language: 'es-ES' }]);
+  // Lo que el release no dice no se supone.
+  for (const ids of [[], ['unknown'], ['multi-audio']]) assert.deepEqual(codigos(...ids), ['unknown']);
 });
 
 test('simulacro recorre el flujo sin crear ni enviar aportes', async () => {
@@ -84,14 +93,17 @@ test('simulacro recorre el flujo sin crear ni enviar aportes', async () => {
   assert.equal(result.report.ficha.work_id, 42);
   assert.equal(result.report.inspeccion.id, 31);
   assert.equal(result.report.aporte.archivos.incluidos, 1);
-  assert.deepEqual(result.report.aporte.audio, ['es']);
+  assert.deepEqual(result.report.aporte.audio, ['es-ES']);
   assert.equal(result.report.aportes[0].duplicado, null);
   assert.equal(result.report.borrador, undefined);
   assert.equal(result.report.pack.modo, 'unico');
 });
 
 test('publicar crea el borrador y lo envía a revisión', async () => {
-  const { fetcher, writes } = makeFetcher();
+  const values = { resolution: '1080p', source: 'WEB-DL', video_codec: 'HEVC' };
+  const { fetcher, writes } = makeFetcher({
+    files: [{ path: 'Peli/peli.mkv', size_bytes: 1000, technical_labels: { method: 'filename-labels-v1', values } }]
+  });
   const result = await runAportarApi({
     fetcher, env: { ...baseEnv, UMBRA_MODO: 'publicar' }, writeFile: silent, log: silent,
     findTorrentFn: async () => TORRENT, uuid: () => 'clave-fija'
@@ -105,6 +117,10 @@ test('publicar crea el borrador y lo envía a revisión', async () => {
   assert.equal(body.request_key, 'clave-fija');
   assert.equal(body.work_id, 42);
   assert.equal(body.torrent_inspection_id, 31);
+  // Lo que el sitio leyó del vídeo; sin origen no deja enviar a revisión.
+  const { resolution, source, video_codec } = body.technical;
+  assert.deepEqual({ resolution, source, video_codec }, values);
+  assert.deepEqual(body.technical_editing.manual, []);
   const submit = writes.find(call => call.url.endsWith('/api/aportes/5/submit'));
   assert.deepEqual(JSON.parse(submit.body), { revision: 1 });
 });
@@ -184,11 +200,13 @@ test('searchWorks toma work_id como identificador de la ficha', async () => {
     status: 200,
     headers: { get: () => null },
     // La API del sitio devuelve `work_id` y deja `id` solo en algunas fichas.
-    text: async () => JSON.stringify({ results: [{ work_id: 834, title: 'El protegido', year: '2000' }, { id: 900, title: 'Otra' }] })
+    text: async () => JSON.stringify({ results: [
+      { work_id: 834, title: 'El protegido', year: '2000' }, { id: 900, title: 'Otra' }, { id: 9741, provider: 'tmdb', title: 'El protegido', year: '1956' }
+    ] })
   });
   const found = await searchWorks(fetcher, { base: 'https://umbra-lat.org' }, { query: 'El protegido' });
-  assert.equal(found.results[0].id, 834);
-  assert.equal(found.results[1].work_id, 900);
+  // El `id` de una propuesta externa es de TMDB, no de una ficha de UMBRA.
+  assert.deepEqual(found.results.map(work => work.work_id), [834, 900, null]);
 });
 
 function packFetcher({ files, work, episodes, creates = [] }) {
@@ -243,7 +261,7 @@ test('un pack de temporada se aporta con sus episodios mapeados', async () => {
   assert.deepEqual(included.map(file => file.episodes[0].episode_id).sort(), [11, 12]);
   assert.ok(included.every(file => file.mapping_confirmed));
   assert.equal(body.files.find(file => file.path.endsWith('S01E09.mkv')).excluded, true);
-  assert.deepEqual(body.technical.audio.map(track => track.language), ['es-419']);
+  assert.deepEqual(body.technical.audio.map(track => track.language), ['es']);
 });
 
 test('un lote de películas no se aporta sin pedir dividirlo', async () => {
@@ -584,7 +602,7 @@ test('findTorrent relaja los seeders y lo dice; el idioma solo con permiso', asy
   assert.equal(autorizado.torrent.infoHash, 'c'.repeat(40));
   assert.equal(autorizado.filters.relajado, 'idioma sin confirmar');
   assert.equal(autorizado.filters.idioma_confirmado, false);
-  assert.deepEqual(audioTracksFrom([], { confirmado: false }), [{ language: 'unknown' }], 'no se declara un audio que nadie ha confirmado');
+  assert.deepEqual(audioTracksFrom(autorizado.torrent.languages), [{ language: 'unknown' }], 'no se declara un audio que nadie ha confirmado');
 });
 
 test('findTorrent acepta UMBRA_MIN_SEEDERS=0 como «sin mínimo»', async () => {
@@ -706,6 +724,7 @@ test('motor real: sin release en español se dice, y el permiso deja pasar los s
 function fichasFetcher(responder) {
   const creates = [];
   const fases = [];
+  const elegidas = [];
   const fetcher = async (url, options = {}) => {
     const parsed = new URL(String(url));
     const respond = body => ({ status: 200, headers: { get: () => null }, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) });
@@ -716,19 +735,23 @@ function fichasFetcher(responder) {
     }
     if (parsed.pathname === '/api/aportes/fuente/verificar') return respond({ job: { id: 9, state: 'complete', inspection: { id: 31, files: [{ path: 'p.mkv', size_bytes: 9 }] } } });
     if (parsed.pathname === '/api/aportes/duplicados/comprobar') return respond({});
+    if (parsed.pathname === '/api/aportes/obras/seleccionar') {
+      elegidas.push(JSON.parse(options.body));
+      return respond({ work: { id: 702, title: 'Dune: Parte dos', year: '2024', kind: 'movie', external_proposal: true }, episodes: [] });
+    }
     creates.push(JSON.parse(options.body));
     return respond({ contribution: { id: creates.length, revision: 1 } });
   };
-  return { fetcher, creates, fases };
+  return { fetcher, creates, fases, elegidas };
 }
 
 const aportarEn = async (responder, env, obra) => {
-  const { fetcher, creates, fases } = fichasFetcher(responder);
+  const { fetcher, ...hecho } = fichasFetcher(responder);
   const result = await runAportarApi({
     fetcher, env: { ...baseEnv, UMBRA_MODO: 'borrador', ...env }, writeFile: silent, log: silent,
     findTorrentFn: async () => ({ ...TORRENT, ...(obra ? { obra } : {}) }), uuid: () => 'clave-ficha'
   });
-  return { result, creates, fases };
+  return { result, ...hecho };
 };
 
 test('un homónimo de otro año nunca recibe el aporte', async () => {
@@ -741,15 +764,29 @@ test('un homónimo de otro año nunca recibe el aporte', async () => {
   assert.equal(result.report.motivo, 'sin_ficha');
 });
 
-test('una obra que aún no tiene ficha se salta en vez de darse por buena', async () => {
-  const { result, creates } = await aportarEn(() => ({ results: [
-    { work_id: null, title: 'Dune: Part Two', year: '2024', kind: 'movie', provider: 'cinemeta', external_id: 'tt15239678' },
-    { work_id: 701, title: 'Dune: Part Two (documental)', year: '2024', kind: 'movie' }
-  ] }), { UMBRA_TITULO: 'Dune: Part Two', UMBRA_ANIO: '2024' });
-  assert.deepEqual(creates, [], 'ni work_id 0 ni la ficha parecida');
-  assert.equal(result.exitCode, 1);
-  assert.match(result.error, /todavía no está en el catálogo de UMBRA/);
-  assert.equal(result.report.motivo, 'sin_ficha');
+test('una obra que UMBRA aún no tiene se propone como hace el asistente', async () => {
+  const env = { UMBRA_TITULO: 'Dune: Part Two', UMBRA_ANIO: '2024' };
+  const propuesta = { work_id: null, title: 'Dune: Part Two', year: '2024', media_type: 'movie', provider: 'cinemeta', external_id: 'tt15239678' };
+  const parecida = { work_id: 701, title: 'Dune: Part Two (documental)', year: '2024', kind: 'movie' };
+  const { result, creates, elegidas } = await aportarEn(() => ({ results: [propuesta, parecida] }), env);
+  assert.deepEqual(elegidas, [{ provider: 'cinemeta', media_type: 'movie', external_id: 'tt15239678', locale: 'es' }]);
+  assert.deepEqual(creates.map(body => body.work_id), [702]);
+  assert.equal(result.report.ficha.nueva, true);
+
+  // Un simulacro comprueba el magnet, pero no propone nada.
+  const simulacro = await aportarEn(() => ({ results: [propuesta] }), { ...env, UMBRA_MODO: 'simulacro' });
+  assert.equal(simulacro.result.exitCode, 0, simulacro.result.error);
+  assert.deepEqual([simulacro.elegidas, simulacro.creates], [[], []]);
+  assert.equal(simulacro.result.report.pack.modo, 'unico');
+  assert.match(simulacro.result.report.avisos.join(), /«Dune: Part Two» \(2024\).*obra nueva/);
+
+  // Con dos homónimas solo decide el ID; aquí puede venir de los dos proveedores.
+  const enTmdb = { ...propuesta, provider: 'tmdb', external_id: '693134' };
+  const homonimas = await aportarEn(() => ({ results: [propuesta, enTmdb] }), env);
+  assert.deepEqual([homonimas.elegidas, homonimas.creates], [[], []]);
+  assert.equal(homonimas.result.report.motivo, 'sin_ficha');
+  const porId = await aportarEn(() => ({ results: [propuesta, enTmdb] }), env, { imdb: 'tt15239678', tmdb: 693134, tipo: 'movie' });
+  assert.equal(porId.elegidas.length, 1);
 });
 
 test('el ID de la obra elige la ficha aunque el título esté traducido', async () => {
@@ -758,6 +795,16 @@ test('el ID de la obra elige la ficha aunque el título esté traducido', async 
     { work_id: 10, title: 'Mi pobre angelito', year: '1990', kind: 'movie', external_id: 'tt0099785' }
   ] }), { UMBRA_TITULO: 'Home Alone', UMBRA_ANIO: '1990' }, { imdb: 'tt0099785', tipo: 'movie' });
   assert.deepEqual(creates.map(body => body.work_id), [10]);
+});
+
+test('el título original identifica la ficha que el catálogo titula en español', async () => {
+  const { result, creates } = await aportarEn(() => ({ results: [
+    { work_id: 10, title: 'Mi pobre angelito', original_title: 'Home Alone', year: '1990', kind: 'movie' },
+    { work_id: 12, title: 'Otra de 1990', original_title: 'Another One', year: '1990', kind: 'movie' }
+  ] }), { UMBRA_TITULO: 'Home Alone', UMBRA_ANIO: '1990' });
+  assert.deepEqual(creates.map(body => body.work_id), [10]);
+  assert.equal(result.report.ficha.coincidencia, 'titulo');
+  assert.equal(result.report.avisos, undefined, 'no es una suposición por el año');
 });
 
 test('sin título coincidente solo vale la única ficha de ese año, y no se envía sola', async () => {
@@ -780,6 +827,9 @@ test('sin título coincidente solo vale la única ficha de ese año, y no se env
     assert.deepEqual(dudosa.creates, [], 'con dos del mismo año no se elige');
     assert.equal(dudosa.result.report.motivo, 'sin_ficha');
   }
+  // Ni se propone una obra nueva solo porque sea de ese año.
+  const ajena = { work_id: null, provider: 'tmdb', external_id: '5', media_type: 'movie', title: 'Otra de 1990', year: '1990' };
+  assert.deepEqual((await aportarEn(() => ({ results: [ajena] }), env, obra)).elegidas, []);
 });
 
 test('mismo título y año con otro ID es otra obra', async () => {
@@ -791,6 +841,7 @@ test('mismo título y año con otro ID es otra obra', async () => {
     );
     assert.deepEqual(creates, []);
     assert.equal(result.report.motivo, 'sin_ficha');
+    assert.match(result.error, new RegExp(`La búsqueda devuelve: «The Odyssey» \\(2026, ${external_id}\\)`));
   }
 });
 
@@ -920,6 +971,24 @@ test('con un solo magnet manda el título escrito, no el nombre del release', as
   assert.deepEqual(pedidos, [['El protegido', '2000']]);
 });
 
+test('un magnet a mano declara lo que dicen sus archivos, no el filtro de idiomas', async () => {
+  const { runAportesEnLote } = await import('../scripts/umbra-aportar-api.js');
+  const aportar = async path => {
+    const { fetcher, writes } = makeFetcher({ files: [{ path, size_bytes: 1000 }] });
+    const result = await runAportesEnLote({
+      // Sin `dn`, que es como se copian muchos magnets.
+      fetcher, env: { ...baseEnv, UMBRA_MODO: 'borrador', UMBRA_COLA: '', UMBRA_IDIOMAS: 'castellano,latino,espanol', UMBRA_MAGNET: `magnet:?xt=urn:btih:${BTIH}` },
+      writeFile: silent, log: silent
+    });
+    assert.equal(result.exitCode, 0, result.report.resultados[0]?.error);
+    const { source, technical } = JSON.parse(writes.find(call => call.url.endsWith('/api/aportes')).body);
+    assert.deepEqual(source, { kind: 'torrent', identifier: BTIH });
+    return [technical.resolution, ...technical.audio.map(pista => pista.language)];
+  };
+  assert.deepEqual(await aportar('El protegido (2000)/El.protegido.2000.720p.Castellano.mkv'), ['720p', 'es-ES']);
+  assert.deepEqual(await aportar('Unbreakable.2000.1080p.mkv'), ['1080p', 'unknown']);
+});
+
 test('la pausa entre títulos no recorta la espera de la inspección', async () => {
   const { fetcher: base } = makeFetcher();
   const estados = ['running', 'running', 'complete'];
@@ -944,6 +1013,114 @@ test('UMBRA_BASE_URL, que es la que pasan los workflows, fija el sitio', async (
   await run('https://otro.umbra-lat.org/');
   assert.ok(calls.length > 1 && calls.every(call => call.url.startsWith('https://otro.umbra-lat.org/')));
   await assert.rejects(run('http://umbra-lat.org'), /UMBRA_BASE_URL/);
+});
+
+// ── Sesión y cupo del sitio ─────────────────────────────────────────────────
+
+const COLA = ['Uno | 2020 |', 'Dos | 2020 |', 'Tres | 2020 |'].join('\n');
+const tandaDeCola = async (fetcher, env = {}, extra = {}) => {
+  const { runAportesEnLote } = await import('../scripts/umbra-aportar-api.js');
+  const disco = {};
+  const result = await runAportesEnLote({
+    fetcher, env: { ...baseEnv, UMBRA_MODO: 'borrador', UMBRA_TITULO: '', UMBRA_ANIO: '', UMBRA_REPORTE: 'tanda.json', UMBRA_ESTADO: 'estado.json', UMBRA_ESPERA_MS: '0', ...env },
+    writeFile: (path, content) => { disco[path] = content; }, readFile: path => (path === 'aportes.txt' ? COLA : ''),
+    log: silent, sleep: async () => {}, findTorrentFn: async () => TORRENT, ...extra
+  });
+  return { result, disco };
+};
+const respuesta = (status, body = '', cabeceras = {}) => ({
+  status, headers: { get: name => cabeceras[name.toLowerCase()] ?? null }, text: async () => (typeof body === 'string' ? body : JSON.stringify(body))
+});
+
+test('si UMBRA cambia la cookie a mitad de la tanda se sigue con la nueva', async () => {
+  const { fetcher: base, creates } = autoRed(['Uno', 'Dos', 'Tres']);
+  let vigente = 'abc123def456';
+  let peticiones = 0;
+  const fuera = [];
+  const fetcher = async (url, options = {}) => {
+    const cookie = options.headers?.Cookie;
+    if (new URL(url).hostname !== 'umbra-lat.org') { fuera.push(cookie); return respuesta(200); }
+    if (cookie !== `__Host-umbra=${vigente}; umbra_entrance_seen=1`) return respuesta(302, '', { location: '/acceso?expired=1' });
+    if (creates.length && new URL(url).pathname.endsWith('/comprobar')) return respuesta(500, { message: `Fallo con ${cookie}` });
+    const response = await base(url, options);
+    if (++peticiones !== 4) return response;
+    vigente = 'nueva789nueva789';
+    return { ...response, headers: { ...response.headers, getSetCookie: () => [`__Host-umbra=${vigente}; Path=/; Secure; HttpOnly`, 'otra=1'] } };
+  };
+  const { result, disco } = await tandaDeCola(fetcher, {}, {
+    findTorrentFn: async buscador => { await buscador('https://buscador.example/'); return TORRENT; }
+  });
+  assert.equal(result.exitCode, 0, result.error);
+  assert.equal(creates.length, 3);
+  assert.deepEqual(fuera, [undefined, undefined, undefined], 'la cookie no sale de UMBRA');
+  // La del secreto ya no sirve: se avisa, y la nueva no queda escrita en el informe.
+  assert.equal(result.report.avisos.filter(aviso => /cookie/.test(aviso)).length, 1);
+  assert.match(disco['tanda.json'], /No se pudo comprobar duplicados: Fallo con/);
+  assert.equal(disco['tanda.json'].includes(vigente), false);
+});
+
+test('sin sesión la tanda se detiene en el primer título y dice qué hacer', async () => {
+  const { clearCatalogCache } = await import('../addon/catalog.js');
+  clearCatalogCache();
+  const { fetcher: catalogo } = autoRed(['Uno', 'Dos', 'Tres']);
+  let intentos = 0;
+  const caducada = async url => {
+    if (new URL(url).hostname !== 'umbra-lat.org') return catalogo(url);
+    intentos += 1;
+    const visita = respuesta(302, '', { location: '/acceso?expired=1' });
+    visita.headers.getSetCookie = () => ['__Host-umbra=visitante0001; Path=/; Secure'];
+    return visita;
+  };
+  for (const UMBRA_MODO of ['borrador', 'auto']) {
+    intentos = 0;
+    // En automático los títulos salen del catálogo y tampoco se dan por saltados.
+    const { result, disco } = await tandaDeCola(caducada, { UMBRA_MODO, UMBRA_MAX_APORTES: '3' }, UMBRA_MODO === 'auto' ? { readFile: () => '' } : {});
+    assert.equal(result.exitCode, 1);
+    assert.match(result.error, /incógnito.*Quedan 2 título/);
+    assert.match(result.report.resultados[0].error, /incógnito/);
+    assert.equal(intentos, 1);
+    assert.equal(result.report.avisos, undefined, 'la cookie de visitante no es una renovación');
+    assert.equal(disco['estado.json'], undefined, 'ningún título se da por hecho ni se aplaza');
+  }
+});
+
+test('si la sesión se cierra con un título a medias, la tanda también se detiene', async () => {
+  for (const [ruta, status] of [['/api/aportes/obras/buscar', 302], ['/api/aportes', 401]]) {
+    const { fetcher: base, creates } = autoRed(['Uno', 'Dos', 'Tres']);
+    const { result } = await tandaDeCola(async (url, options) => (new URL(url).pathname === ruta ? respuesta(status) : base(url, options)));
+    assert.equal(result.report.resultados.length, 1, ruta);
+    assert.match(result.error, /sesión.*Quedan 2 título/);
+    assert.deepEqual(creates, []);
+  }
+});
+
+test('un fallo pasajero de UMBRA no se achaca a la cookie ni detiene la tanda', async () => {
+  const { fetcher: base, creates } = autoRed(['Uno', 'Dos', 'Tres']);
+  let paginas = 0;
+  const fetcher = async (url, options) => (new URL(url).pathname === '/aportar' && ++paginas === 1 ? respuesta(502, 'Bad gateway') : base(url, options));
+  const { result } = await tandaDeCola(fetcher);
+  assert.match(result.report.resultados[0].error, /502/);
+  assert.equal(creates.length, 2);
+});
+
+test('con el cupo de comprobaciones agotado el resto queda para otra tanda', async () => {
+  const { clearCatalogCache } = await import('../addon/catalog.js');
+  clearCatalogCache();
+  const { fetcher: base, creates } = autoRed(['Uno', 'Dos', 'Tres']);
+  let comprobaciones = 0;
+  const fetcher = async (url, options) => (new URL(url).pathname === '/api/aportes/fuente/verificar' && ++comprobaciones > 1
+    ? respuesta(429, { error: 'rate_limited', message: 'Vuelve en una hora.', retry_after_seconds: 3600 })
+    : base(url, options));
+  const { result, disco } = await tandaDeCola(fetcher, { UMBRA_MODO: 'auto' }, { readFile: () => '' });
+  // No es una avería ni culpa del título: ni error ni aplazamiento de 7 días.
+  assert.equal(result.exitCode, 0, result.error);
+  assert.equal(creates.length, 1);
+  assert.equal(comprobaciones, 2);
+  assert.match(result.report.avisos.join(), /«Dos» y quedan 1/);
+  assert.deepEqual(JSON.parse(disco['estado.json']).aplazadas, {});
+  // Lo que alguien pidió en la cola sí queda en rojo.
+  comprobaciones = 0;
+  assert.equal((await tandaDeCola(fetcher)).result.exitCode, 1);
 });
 
 // ── El script tal como lo lanzan los workflows ──────────────────────────────

@@ -40,19 +40,22 @@ detecta solo; no hay que convertirlos a mano:
 | **JSON** | `[{"name":"…","value":"…","domain":".umbra-lat.org","expirationDate":…}]` o `{"cookies":[…]}` | Extensiones tipo EditThisCookie / Cookie-Editor → *Export* → JSON |
 | **Netscape** | `cookies.txt` con líneas `dominio ⇥ flag ⇥ / ⇥ secure ⇥ caducidad ⇥ nombre ⇥ valor` | Exportación de curl/yt-dlp (`# Netscape HTTP Cookie File`), también con `#HttpOnly_` |
 
-1. Inicia sesión en `https://umbra-lat.org` en el navegador.
+1. Inicia sesión en `https://umbra-lat.org` en una ventana de **incógnito**.
 2. Copia la cookie en cualquiera de esos formatos.
 3. Pégala en el secreto `UMBRA_COOKIE`. No la pegues en issues, PRs, capturas
    ni en el chat: es una credencial de sesión completa.
+4. Cierra la ventana **sin cerrar sesión**: así esa sesión queda solo para el job.
 
 Con JSON o Netscape el script **filtra por dominio**: solo viajan las cookies
 cuyo `domain` corresponde a `umbra-lat.org` y se descartan las caducadas
 (fecha de expiración pasada). El informe indica el formato, cuántas cookies se
 usaron y cuántas se descartaron, con el nombre de cada una (nunca el valor).
 
-La cookie caduca cuando cierras sesión en el navegador o cuando el sitio expira
-la sesión. Si el job responde «la cookie no tiene sesión activa», vuelve a
-copiarla y actualiza el secreto. Para invalidarla, cierra sesión en el sitio.
+La cookie deja de valer si cierras sesión, a los **7 días** como máximo o cuando el
+sitio cambia su identificador, cosa que también puede pasar mientras la usas en el
+navegador ([página de cookies de UMBRA](https://umbra-lat.org/legal/cookies)). Si el
+job responde «la cookie no tiene sesión activa», vuelve a copiarla y actualiza el
+secreto. Para invalidarla, cierra sesión en el sitio.
 
 ## Los tres modos
 

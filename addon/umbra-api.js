@@ -17,6 +17,7 @@
  * Todo lo que hay aquí son funciones puras de construcción del cuerpo y un
  * envoltorio fino sobre `fetch`: no hay estado global ni efectos ocultos.
  */
+import { hashOf } from './common.js';
 
 export const API = {
   works: '/api/aportes/obras/buscar',
@@ -49,16 +50,15 @@ export function isBtih(value) {
   return /^[a-f0-9]{40}$/i.test(String(value || '').trim());
 }
 
-/** Normaliza un magnet o un BTIH a la huella de 40 caracteres que pide la API. */
+/**
+ * Normaliza un magnet o un BTIH a la huella de 40 caracteres que pide la API.
+ * Como el asistente, admite el BTIH en base32 solo dentro de un magnet.
+ */
 export function normalizeSource(value) {
   const raw = String(value || '').trim();
   if (isBtih(raw)) return { kind: 'torrent', identifier: raw.toLowerCase() };
-  if (/^magnet:/i.test(raw)) {
-    for (const match of raw.matchAll(/[?&]xt=urn:btih:([A-Za-z0-9]+)/gi)) {
-      if (isBtih(match[1])) return { kind: 'torrent', identifier: match[1].toLowerCase() };
-    }
-  }
-  return null;
+  const hash = /^magnet:/i.test(raw) ? hashOf(raw) : null;
+  return hash ? { kind: 'torrent', identifier: hash } : null;
 }
 
 const VIDEO = /\.(mkv|mp4|m4v|avi|mov|wmv|webm|ts|m2ts|mts|mpg|mpeg|ogv|flv|vob|3gp)$/i;
@@ -71,7 +71,8 @@ export const isVideoPath = path => VIDEO.test(String(path || ''));
  */
 export function buildFiles(files, { ordering = 'aired', series = false, maxFiles = 1000, include = null, episodesByPath = null } = {}) {
   const inspected = Array.isArray(files) ? files : [];
-  const videos = inspected.filter(file => isVideoPath(file?.path));
+  // La inspección ya trae excluidas las muestras y los extras.
+  const videos = inspected.filter(file => isVideoPath(file?.path) && !file.excluded);
   // `include` manda: permite elegir el vídeo principal de una película o los
   // archivos de una película concreta dentro de un pack.
   const allowed = include ? new Set([...include]) : null;
@@ -79,7 +80,7 @@ export function buildFiles(files, { ordering = 'aired', series = false, maxFiles
   return inspected.slice(0, maxFiles).map(file => {
     const path = String(file?.path || '');
     const size = Number(file?.size_bytes);
-    const excluded = allowed ? !allowed.has(path) : !isVideoPath(path) || multipleMovies;
+    const excluded = allowed ? !allowed.has(path) : !isVideoPath(path) || Boolean(file.excluded) || multipleMovies;
     return {
       path,
       size_bytes: Number.isFinite(size) && size >= 0 ? size : 0,
@@ -91,9 +92,9 @@ export function buildFiles(files, { ordering = 'aired', series = false, maxFiles
       exclusion_reason: excluded
         ? !isVideoPath(path)
           ? 'Archivo no reproducible.'
-          : series
+          : file.exclusion_reason || (series
             ? 'Episodio sin correspondencia en el catálogo.'
-            : 'Elige el archivo principal de esta edición.'
+            : 'Elige el archivo principal de esta edición.')
         : '',
       // En películas el archivo principal queda revisado; en series solo se
       // confirma cuando el archivo tiene episodio.
@@ -104,29 +105,27 @@ export function buildFiles(files, { ordering = 'aired', series = false, maxFiles
 }
 
 /**
- * Pista de audio o subtítulos. La API espera las claves del formulario
- * (`language`, `format`, `channels`, `track_kind`, `forced`, `accessibility`).
+ * Pista con las claves que envía el asistente: códec y canales en el audio;
+ * tipo, forzados y accesibilidad en los subtítulos.
  */
-export function buildTrack({ language, format = '', channels = '', trackKind = 'main', forced = false, accessibility = false } = {}) {
-  const code = String(language || '').trim().toLowerCase();
-  return {
-    language: code || 'unknown',
-    format: String(format || ''),
-    channels: String(channels || ''),
-    track_kind: String(trackKind || 'main'),
-    forced: Boolean(forced),
-    accessibility: Boolean(accessibility)
-  };
+export function buildTrack({ language, format, channels, trackKind, forced = false, accessibility = false } = {}, type = 'audio') {
+  // Los códigos del sitio llevan la región en mayúsculas (`es-ES`, `pt-BR`).
+  const [idioma, region] = String(language || '').trim().split('-');
+  const code = `${idioma.toLowerCase()}${region ? `-${region.toUpperCase()}` : ''}` || 'unknown';
+  return type === 'audio'
+    ? { language: code, format: String(format || 'unknown'), channels: String(channels || 'unknown') }
+    : { language: code, track_kind: String(trackKind || 'unknown'), forced: Boolean(forced), accessibility: Boolean(accessibility) };
 }
 
 /**
  * `technical` del aporte. Los números van como número o `null`; el resto como
- * cadena, con `unknown` cuando no se sabe (así lo envía el asistente).
+ * cadena, con `unknown` cuando no se sabe (así lo envía el asistente). Lo que no
+ * se indique sale de `labels` (ver `technicalLabels`).
  */
 export function buildTechnical({
-  resolution = 'unknown', source = 'unknown', processing = 'unknown', videoCodec = 'unknown', dynamicRange = 'unknown',
-  container = 'unknown', bitDepth = null, frameRate = null, durationSeconds = null, edition = '', releaseGroup = '',
-  evidence = '', audio = [], subtitles = []
+  labels = {}, resolution = labels.resolution, source = labels.source, processing = labels.processing,
+  videoCodec = labels.video_codec, dynamicRange = labels.dynamic_range, container = labels.container, bitDepth = labels.bit_depth,
+  frameRate = null, durationSeconds = null, edition = '', releaseGroup = '', evidence = '', audio = [], subtitles = []
 } = {}) {
   const number = value => {
     if (value === null || value === undefined || value === '') return null;
@@ -148,7 +147,35 @@ export function buildTechnical({
     release_group: text(releaseGroup),
     evidence: text(evidence),
     audio: audio.map(track => buildTrack(track)),
-    subtitles: subtitles.map(track => buildTrack(track))
+    subtitles: subtitles.map(track => buildTrack(track, 'subtitles'))
+  };
+}
+
+const LABEL_METHOD = 'filename-labels-v1';
+const LABEL_FIELDS = ['resolution', 'source', 'processing', 'video_codec', 'dynamic_range', 'container', 'bit_depth'];
+const known = value => value != null && value !== '' && value !== 'unknown';
+
+/**
+ * Datos técnicos que el sitio lee del nombre de cada vídeo durante la inspección
+ * y con los que el asistente rellena el formulario. Como él, solo los que
+ * comparten todos los vídeos incluidos.
+ */
+export function technicalLabels(inspected, files) {
+  const included = new Set(files.filter(file => !file.excluded).map(file => file.path));
+  const labels = inspected.filter(file => included.has(file?.path))
+    .map(file => (file.technical_labels?.method === LABEL_METHOD && file.technical_labels.values) || {});
+  return Object.fromEntries(LABEL_FIELDS
+    .filter(field => known(labels[0]?.[field]) && labels.every(item => String(item[field]) === String(labels[0][field])))
+    .map(field => [field, labels[0][field]]));
+}
+
+/** Qué datos leyó el sitio y cuáles declara quien aporta, como los distingue el asistente. */
+function technicalEditing(technical, labels) {
+  const fields = LABEL_FIELDS.filter(field => known(technical[field]));
+  const automatic = fields.filter(field => String(labels[field]) === String(technical[field]));
+  return {
+    automatic: Object.fromEntries(automatic.map(field => [field, { value: technical[field], method: LABEL_METHOD }])),
+    manual: fields.filter(field => !automatic.includes(field)).sort()
   };
 }
 
@@ -256,7 +283,7 @@ const baseName = path => String(path || '').split('/').at(-1) || '';
  */
 export function planPack(files, { series = false, maxGroups = 40 } = {}) {
   const inspected = (Array.isArray(files) ? files : []).filter(file => file && typeof file.path === 'string');
-  const videos = inspected.filter(file => isVideoPath(file.path));
+  const videos = inspected.filter(file => isVideoPath(file.path) && !file.excluded);
   const plan = { modo: 'vacio', videos: videos.length, total: inspected.length, grupos: [], avisos: [] };
   if (!videos.length) {
     plan.avisos.push('La fuente no contiene vídeos reproducibles.');
@@ -317,7 +344,7 @@ export function planPack(files, { series = false, maxGroups = 40 } = {}) {
  * aparecen cuando tienen valor.
  */
 export function buildContributionPayload({
-  workId, kind = 'version', source, files = [], technical = {}, notes = '',
+  workId, kind = 'version', source, files = [], technical = {}, labels = {}, notes = '',
   torrentInspectionId = null, sourceInspectionId = null, targetVersionId = null,
   referenceVersionId = null, referenceSnapshot = '', editOfContributionId = null
 } = {}) {
@@ -333,6 +360,8 @@ export function buildContributionPayload({
     kind,
     source: { kind: parsed.kind, identifier: parsed.identifier }
   };
+  const editing = technicalEditing(technical, labels);
+  if (editing.manual.length || Object.keys(editing.automatic).length) payload.technical_editing = editing;
   const inspection = Number(torrentInspectionId);
   if (Number.isSafeInteger(inspection) && inspection > 0) payload.torrent_inspection_id = inspection;
   const sourceInspection = Number(sourceInspectionId);
@@ -384,10 +413,15 @@ function errorOf(status, data, fallback) {
  * Una petición a la API con lo que exige el sitio: mismo origen, `Accept:
  * application/json`, `X-CSRF-Token` en las escrituras y cookie de sesión.
  * Nunca se registra la cookie ni el token.
+ *
+ * Varias peticiones seguidas agotan el cupo (`429`): se espera lo que pida el
+ * sitio y se repite, siempre que no pase de `esperaMaxMs` en total.
  */
-export async function apiRequest(fetcher, {
-  base, path, method = 'GET', body = null, cookie = '', csrf = '', query = null, userAgent = '', timeoutMs = 30_000
-} = {}) {
+export async function apiRequest(fetcher, options = {}) {
+  const {
+    base, path, method = 'GET', body = null, cookie = '', csrf = '', query = null, userAgent = '', timeoutMs = 30_000,
+    esperaMaxMs = 180_000, sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+  } = options;
   const url = new URL(path, base);
   if (query) {
     for (const [key, value] of Object.entries(query)) {
@@ -398,17 +432,24 @@ export async function apiRequest(fetcher, {
   const headers = { Accept: 'application/json', 'Accept-Language': 'es-MX,es;q=0.9,en;q=0.5' };
   if (userAgent) headers['User-Agent'] = userAgent;
   if (cookie) headers.Cookie = cookie;
-  const options = { method, headers, redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) };
+  const init = { method, headers, redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) };
   if (body !== null && method !== 'GET' && method !== 'HEAD') {
     headers['Content-Type'] = 'application/json';
     if (csrf) headers['X-CSRF-Token'] = csrf;
-    options.body = JSON.stringify(body);
+    init.body = JSON.stringify(body);
   }
-  const response = await fetcher(url.href, options);
+  const response = await fetcher(url.href, init);
   const status = Number(response?.status) || 0;
   const text = typeof response?.text === 'function' ? await response.text() : String(response?.text || '');
   let data = {};
   try { data = text ? JSON.parse(text) : {}; } catch { data = {}; }
+  if (status === 429) {
+    const espera = Math.max(1, Number(response?.headers?.get?.('retry-after') || data?.retry_after_seconds) || 30) * 1000;
+    if (espera <= esperaMaxMs) {
+      await sleep(espera);
+      return apiRequest(fetcher, { ...options, esperaMaxMs: esperaMaxMs - espera });
+    }
+  }
   if (status === 401) {
     const error = errorOf(401, data, 'Sesión no válida');
     error.session = true;
@@ -417,6 +458,7 @@ export async function apiRequest(fetcher, {
   }
   if (status >= 300 && status < 400) {
     const error = errorOf(status, data, 'Redirección');
+    error.session = true;
     error.redirect = String(response?.headers?.get?.('location') || '');
     error.message = `El sitio redirigió (${status}) a ${error.redirect || 'otra ruta'}: lo más probable es que la sesión haya caducado.`;
     throw error;
@@ -438,11 +480,11 @@ export async function searchWorks(fetcher, context, { query, page = 1, locale = 
   });
   const raw = Array.isArray(data?.results) ? data.results : Array.isArray(data?.works) ? data.works : [];
   // La API identifica las fichas del catálogo con `work_id`; las propuestas
-  // externas (TMDB/Cinemeta) llegan sin él hasta que se seleccionan.
+  // externas llegan sin él hasta que se eligen (`selectWork`), y su `id`, si lo
+  // traen, no es de UMBRA.
   const results = raw.map(work => ({
     ...work,
-    id: work?.id ?? work?.work_id ?? null,
-    work_id: work?.work_id ?? work?.id ?? null
+    work_id: work?.work_id ?? (['tmdb', 'cinemeta'].includes(work?.provider) ? null : work?.id) ?? null
   }));
   return {
     results,
@@ -450,6 +492,19 @@ export async function searchWorks(fetcher, context, { query, page = 1, locale = 
     pending: data?.pending_enrichment === true,
     warnings: (Array.isArray(data?.warnings) ? data.warnings : []).map(item => (typeof item === 'string' ? item : item?.message || '')).filter(Boolean)
   };
+}
+
+/**
+ * Prepara la ficha de una obra que UMBRA aún no tiene, como al elegirla en el
+ * asistente. No entra en el catálogo hasta que se aprueba el aporte.
+ */
+export async function selectWork(fetcher, context, { provider, media_type, external_id }) {
+  const { data } = await apiRequest(fetcher, {
+    ...context, path: API.selectWork, method: 'POST', body: { provider, media_type, external_id: String(external_id), locale: 'es' }
+  });
+  const id = Number(data?.work?.id);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error('El sitio no devolvió la ficha de la obra elegida.');
+  return { ...data.work, work_id: id };
 }
 
 /** Detalle de una ficha concreta (temporadas, episodios y versiones). */
@@ -472,9 +527,9 @@ export async function inspectSource(fetcher, context, source, {
 } = {}) {
   const parsed = normalizeSource(source);
   if (!parsed) throw new Error('La fuente debe ser un magnet o un BTIH de 40 caracteres.');
-  const { data } = await apiRequest(fetcher, { ...context, path: API.verifySource, method: 'POST', body: parsed });
-  const job = data?.job;
-  if (!job) throw new Error('El sitio no devolvió ningún trabajo de inspección.');
+  const { data } = await apiRequest(fetcher, { sleep, ...context, path: API.verifySource, method: 'POST', body: parsed });
+  // El asistente también acepta el resultado directo, sin trabajo que esperar.
+  const job = data?.job || { state: 'complete', inspection: data?.inspection };
   const started = now();
   let current = job;
   const states = [];
