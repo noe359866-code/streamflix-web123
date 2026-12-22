@@ -225,10 +225,11 @@ publicado; el aportador aplica esta regla:
 | misma ficha, calidad distinta | se aporta, hasta `UMBRA_MAX_POR_OBRA` (3) por tanda |
 | más de 3 calidades de la misma ficha | se omiten con su motivo en el informe |
 
-"Cualquier calidad" también es válido: con magnets a mano manda lo que pegues
-(un 480p entra como `other`); en búsqueda automática decides con
-`UMBRA_CALIDADES` (por defecto `2160p,1080p,720p,other`). Lo que el aportador no
-hace es subir tres veces el mismo encode ni tres calidades a tu espalda.
+**Rango de calidad: de 720p a 4K.** `UMBRA_CALIDADES` vale por defecto
+`2160p,1080p,720p`: un 480p/DVD, o una fuente cuya calidad no se puede deducir
+del nombre, **no se aporta** (ni por búsqueda ni a mano), y el informe lo dice.
+Se puede abrir el rango a mano —por ejemplo `UMBRA_CALIDADES=2160p,1080p` para
+solo alta calidad, o añadiendo `other`— pero nunca por descuido.
 
 El informe cierra con `obras: [{work_id, calidades: [...]}]`, así que ves de un
 vistazo cuántas versiones quedaron por título.

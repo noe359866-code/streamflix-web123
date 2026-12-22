@@ -409,3 +409,21 @@ test('una sola versión por obra y calidad dentro de la tanda', async () => {
   assert.match(result.report.resultados[1].omitido, /ya tiene 1080p/);
   assert.deepEqual([...parseWorkQualities('834:1080p,834:2160p,900:720p')], [[834, new Set(['1080p', '2160p'])], [900, new Set(['720p'])]]);
 });
+
+test('solo se aportan fuentes de 720p a 4K', async () => {
+  const { fetcher } = makeFetcher();
+  const run = (quality, extra = {}) => runAportarApi({
+    fetcher,
+    env: { ...baseEnv, UMBRA_MODO: 'simulacro', UMBRA_REPORTE: 'q.json', ...extra },
+    writeFile: silent, log: silent,
+    findTorrentFn: async () => ({ torrent: { name: 'p', infoHash: BTIH, quality, languages: [] }, candidates: 1, filters: {} })
+  });
+  for (const calidad of ['2160p', '1080p', '720p']) {
+    const result = await run(calidad);
+    assert.equal(result.exitCode, 0, `${calidad} debe entrar: ${result.error}`);
+  }
+  const sd = await run('other');
+  assert.equal(sd.exitCode, 1);
+  assert.match(sd.error, /de 720p a 4K/);
+  assert.equal((await run('other', { UMBRA_CALIDADES: 'other' })).exitCode, 0, 'se puede habilitar a mano');
+});

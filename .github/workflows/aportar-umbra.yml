@@ -91,9 +91,9 @@ on:
         default: '1'
         type: string
       calidades:
-        description: 'Calidades aceptadas (vacío = todas: 2160p, 1080p, 720p y otras)'
+        description: 'Calidades aceptadas: por defecto de 720p a 4K (2160p,1080p,720p)'
         required: false
-        default: '2160p,1080p,720p,other'
+        default: '2160p,1080p,720p'
         type: string
       idiomas:
         description: 'Audio exigido: castellano, latino, espanol (coma)'

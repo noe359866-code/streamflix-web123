@@ -24,7 +24,7 @@ import { writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { runtimeFetch } from '../addon/compat.js';
 import {
-  API, buildContributionPayload, buildFiles, buildTechnical, checkDuplicate, createDraft, describePayload,
+  API, QUALITY_VALUES, buildContributionPayload, buildFiles, buildTechnical, checkDuplicate, createDraft, describePayload,
   inspectSource, loadWork, normalizeSource, planPack, qualityFromName, releaseTitle, searchWorks, submitDraft
 } from '../addon/umbra-api.js';
 import {
@@ -35,6 +35,9 @@ import { searchWebTorrents } from '../addon/web-torrents.js';
 import { rankTorrents } from '../addon/umbra-aportar.js';
 
 const MODES = ['descubrir', 'simulacro', 'borrador', 'publicar'];
+// Rango admitido por defecto: de 720p a 4K. Fuera quedan 480p/DVD y las
+// fuentes cuya calidad no se puede deducir del nombre.
+const DEFAULT_QUALITIES = ['2160p', '1080p', '720p'];
 
 /** Texto para el informe: fuera cookies, antes de que llegue a un fichero. */
 const scrub = text => redactSecrets(
@@ -111,6 +114,14 @@ function hiddenCsrf(html) {
   return '';
 }
 
+/** Calidades aceptadas: por defecto el rango 720p–4K. */
+function qualitiesEnv(env) {
+  const pedidas = listEnv(env, 'UMBRA_CALIDADES');
+  if (!pedidas.length) return DEFAULT_QUALITIES;
+  const validas = pedidas.filter(value => QUALITY_VALUES.includes(value));
+  return validas.length ? validas : DEFAULT_QUALITIES;
+}
+
 /**
  * Torrent indicado a mano (`UMBRA_MAGNET`). Evita depender del buscador: sirve
  * para aportar un release concreto que ya se conoce.
@@ -129,7 +140,7 @@ export function torrentFromMagnet(env) {
       languages: languages.map(label => ({ label }))
     },
     candidates: 1,
-    filters: { languages, qualities: listEnv(env, 'UMBRA_CALIDADES'), manual: true }
+    filters: { languages, qualities: qualitiesEnv(env), manual: true }
   };
 }
 
@@ -138,7 +149,7 @@ async function findTorrent(fetcher, env) {
   const manual = torrentFromMagnet(env);
   if (manual) return manual;
   const languages = listEnv(env, 'UMBRA_IDIOMAS');
-  const qualities = listEnv(env, 'UMBRA_CALIDADES');
+  const qualities = qualitiesEnv(env);
   const input = {
     name: cleanSpace(env.UMBRA_TITULO),
     type: String(env.UMBRA_TIPO || 'auto').trim().toLowerCase(),
@@ -311,6 +322,15 @@ export async function runAportarApi({
   }
 
   // 4. ¿Qué forma tiene la fuente? (un vídeo, pack de serie, lote de películas…)
+  // Un magnet a mano también tiene que entrar en el rango de calidad.
+  const calidadFuente = String(torrent?.quality || 'other').toLowerCase();
+  const aceptadas = qualitiesEnv(env);
+  if (!aceptadas.includes(calidadFuente)) {
+    const detalle = calidadFuente === 'other'
+      ? 'no se puede deducir del nombre (ni 2160p, ni 1080p, ni 720p)'
+      : `es ${calidadFuente}, fuera del rango`;
+    return finish(1, `La fuente ${detalle}. Se aportan de 720p a 4K; si de verdad quieres esta, añade su calidad a UMBRA_CALIDADES.`);
+  }
   const isSeries = String(report.ficha?.tipo || '').toLowerCase() === 'series';
   const ordering = cleanSpace(env.UMBRA_ORDEN) || 'aired';
   const plan = planPack(inspection.files, { series: isSeries });
