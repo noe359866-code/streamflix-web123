@@ -4,9 +4,13 @@ name: Sonda UMBRA (/aportar)
 # y publica su estructura como artefacto: redirecciones, estado, formularios y
 # campos. No guarda la cookie, ni los valores ocultos, ni el token CSRF.
 #
-# Se ejecuta al lanzarlo a mano y al tocar este archivo o su script: así se
+# Se ejecuta al lanzarlo a mano y al tocar este archivo o sus scripts: así se
 # puede usar también desde una rama sin fusionar (workflow_dispatch solo existe
 # en la rama por defecto).
+#
+# Además del HTML, comprueba la sesión de verdad contra la API (solo lecturas:
+# /api/sesion y la búsqueda de obras) y publica las rutas /api/… que aparecen en
+# los bundles públicos, con el contexto de las llamadas de escritura.
 on:
   workflow_dispatch:
     inputs:
