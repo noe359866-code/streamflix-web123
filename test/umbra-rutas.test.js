@@ -75,3 +75,18 @@ test('discoverApiRoutes tolera fallos de red y usa la lista por defecto', async 
   assert.equal(result.rutas.length, 0);
   assert.equal(result.bundles[0].error, 'Error');
 });
+
+test('scanApiRoutes reconstruye las rutas con sufijo concatenado o plantilla', () => {
+  const routes = scanApiRoutes(`
+    await post('/api/aportes/'+id+'/enviar',body,'POST');
+    const url = \`/api/aportes/\${draftId}/retirar\`;
+    await request('/api/aportes/'+id,{method:'PUT',body:JSON.stringify(payload)});
+  `);
+  const paths = routes.map(route => route.ruta);
+  assert.ok(paths.includes('/api/aportes/:id/enviar'), paths.join(','));
+  assert.ok(paths.includes('/api/aportes/:id/retirar'), paths.join(','));
+  assert.ok(paths.includes('/api/aportes/:id'), paths.join(','));
+  const enviar = routes.find(route => route.ruta === '/api/aportes/:id/enviar');
+  assert.deepEqual(enviar.metodos, ['POST']);
+  assert.equal(enviar.interpolada, true);
+});

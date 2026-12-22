@@ -23,6 +23,15 @@ export const DEFAULT_BUNDLES = [
 
 const MAX_BUNDLE_BYTES = 4 * 1024 * 1024;
 const ROUTE = /\/api\/[A-Za-z0-9][A-Za-z0-9/_.-]*/g;
+// `'/api/aportes/'+id+'/enviar'` o `` `/api/aportes/${id}/enviar` ``: el sufijo
+// también es parte de la ruta y se perdería al cortar en la comilla.
+const CONCAT = /(['"`])(\/api\/[A-Za-z0-9._/-]*?)\1\s*\+\s*[A-Za-z_$][\w$.]*\s*\+\s*(['"`])(\/[A-Za-z0-9._/-]*)\3/g;
+const TEMPLATE = /`(\/api\/[A-Za-z0-9._/${}-]+)`/g;
+// `'/api/aportes/'+id` sin sufijo: la ruta lleva un identificador al final.
+const CONCAT_BARE = /(['"`])(\/api\/[A-Za-z0-9._/-]*\/)\1\s*\+\s*[A-Za-z_$][\w$.]*/g;
+// Ventana para atribuir un método HTTP a una ruta: corta, para no mezclar
+// llamadas contiguas (`post(a,'POST')` seguido de `request(b,{method:'PUT'})`).
+const METHOD_WINDOW = 100;
 const METHODS = ['POST', 'PATCH', 'PUT', 'DELETE'];
 // Sufijos que delatan un parámetro en lugar de un segmento fijo de la ruta.
 const TRAILING = /[/.]$/;
@@ -43,14 +52,55 @@ export function scanApiRoutes(text) {
     if (!found.has(route)) found.set(route, { ruta: route, metodos: new Set(), interpolada: false, apariciones: 0 });
     const entry = found.get(route);
     entry.apariciones += 1;
-    const start = Math.max(0, match.index - 240);
-    const window = body.slice(start, match.index + route.length + 240);
+    const start = Math.max(0, match.index - METHOD_WINDOW);
+    const window = body.slice(start, match.index + route.length + METHOD_WINDOW);
     for (const method of METHODS) {
       if (window.includes(`'${method}'`) || window.includes(`"${method}"`)) entry.metodos.add(method);
     }
     // `'/api/aportes/borradores/'+id` o `/…/${id}`: la ruta lleva un parámetro.
     const after = body.slice(match.index + raw.length, match.index + raw.length + 12);
     if (/^['"`]\s*\+/.test(after) || /\/$/.test(raw) || route.endsWith('/')) entry.interpolada = true;
+  }
+  // Sufijos concatenados: la ruta real es base + parámetro + sufijo.
+  for (const match of body.matchAll(CONCAT)) {
+    const base = match[2].replace(/\/+$/, '');
+    const suffix = match[4];
+    if (!base || !suffix) continue;
+    const route = `${base}/:id${suffix}`;
+    if (!found.has(route)) found.set(route, { ruta: route, metodos: new Set(), interpolada: true, apariciones: 0 });
+    const entry = found.get(route);
+    entry.apariciones += 1;
+    entry.interpolada = true;
+    const window = body.slice(Math.max(0, match.index - METHOD_WINDOW), match.index + match[0].length + METHOD_WINDOW);
+    for (const method of METHODS) {
+      if (window.includes(`'${method}'`) || window.includes(`"${method}"`)) entry.metodos.add(method);
+    }
+  }
+  // `'/api/aportes/'+id` (sin sufijo): la ruta real termina en un identificador.
+  for (const match of body.matchAll(CONCAT_BARE)) {
+    const route = `${match[2].replace(/\/+$/, '')}/:id`;
+    if (route.length < 6 || route.length > 160) continue;
+    if (!found.has(route)) found.set(route, { ruta: route, metodos: new Set(), interpolada: true, apariciones: 0 });
+    const entry = found.get(route);
+    entry.apariciones += 1;
+    entry.interpolada = true;
+    const window = body.slice(Math.max(0, match.index - METHOD_WINDOW), match.index + match[0].length + METHOD_WINDOW);
+    for (const method of METHODS) {
+      if (window.includes(`'${method}'`) || window.includes(`"${method}"`)) entry.metodos.add(method);
+    }
+  }
+  // Plantillas: `/api/aportes/${id}/enviar`.
+  for (const match of body.matchAll(TEMPLATE)) {
+    const route = match[1].replace(/\$\{[^}]*\}/g, ':id').replace(/\/+$/, '');
+    if (route.length < 6 || route.length > 160) continue;
+    if (!found.has(route)) found.set(route, { ruta: route, metodos: new Set(), interpolada: true, apariciones: 0 });
+    const entry = found.get(route);
+    entry.apariciones += 1;
+    entry.interpolada = true;
+    const window = body.slice(Math.max(0, match.index - METHOD_WINDOW), match.index + match[0].length + METHOD_WINDOW);
+    for (const method of METHODS) {
+      if (window.includes(`'${method}'`) || window.includes(`"${method}"`)) entry.metodos.add(method);
+    }
   }
   return [...found.values()]
     .map(entry => ({
