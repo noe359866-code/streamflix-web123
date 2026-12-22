@@ -73,6 +73,19 @@ UMBRA_COOKIE='…' UMBRA_MODO=simulacro UMBRA_TITULO='Dune 2021' node scripts/um
 UMBRA_COOKIE='…' UMBRA_MODO=publicar  UMBRA_TITULO='Dune 2021' UMBRA_IDIOMAS=latino node scripts/umbra-aportar.js
 ```
 
+## Rutas de la API desde los bundles públicos
+
+El aporte no se envía por HTML: `/aportar` es un asistente en JavaScript que
+habla con `/api/aportes/…` en JSON. Los nombres de esas rutas están escritos en
+los bundles de `/static/`, que no piden sesión, así que la sonda los lee y
+publica la lista en `rutas_api` (con el método HTTP que rodea a cada ruta y en
+qué archivo aparece). No guarda el contenido de los bundles ni envía la cookie:
+son archivos públicos.
+
+Variables: `UMBRA_BUNDLES` (lista separada por comas para sustituir la de por
+defecto) y `UMBRA_SALTAR_BUNDLES=1` (omitir el escaneo). Las rutas marcadas con
+`envio: true` son las candidatas a crear o enviar un aporte.
+
 ## Qué hace `descubrir`
 
 1. Pide las rutas candidatas (`/aportar`, `/aporte`, `/subir`, `/upload`,

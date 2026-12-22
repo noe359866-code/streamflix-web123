@@ -20,6 +20,7 @@ import { runtimeFetch } from '../addon/compat.js';
 import {
   DEFAULT_USER_AGENT, findCsrfToken, looksLikeLogin, parseHtmlForms, redactSecrets, safeUrlForReport, sanitizeCookie
 } from '../addon/umbra-aportar.js';
+import { DEFAULT_BUNDLES, discoverApiRoutes } from '../addon/umbra-rutas.js';
 
 const URL_TARGET = String(process.env.UMBRA_URL || 'https://umbra-lat.org/aportar').trim();
 const JSON_PATH = String(process.env.UMBRA_JSON_PATH || 'umbra-sonda.json');
@@ -32,6 +33,14 @@ const EXTRA_PATHS = String(process.env.UMBRA_RUTAS_EXTRA ?? '/,/perfil')
   .map(value => value.trim())
   .filter(value => value.startsWith('/'))
   .slice(0, 4);
+// Bundles cuyo JavaScript enumera las rutas `/api/…` del sitio. Se pueden
+// sustituir con UMBRA_BUNDLES (lista separada por comas) y saltar con
+// UMBRA_SALTAR_BUNDLES=1.
+const BUNDLES = String(process.env.UMBRA_BUNDLES || '')
+  .split(',')
+  .map(value => value.trim())
+  .filter(Boolean);
+const SCAN_BUNDLES = String(process.env.UMBRA_SALTAR_BUNDLES || '').trim() !== '1';
 const MAX_BODY = 2 * 1024 * 1024;
 const MAX_HOPS = 6;
 const USER_AGENT = String(process.env.UMBRA_USER_AGENT || DEFAULT_USER_AGENT).trim().slice(0, 250) || DEFAULT_USER_AGENT;
@@ -215,6 +224,36 @@ try {
     }
   }
 
+  if (SCAN_BUNDLES) {
+    // Los bundles de /static son públicos: esta lectura no lleva cookie y no
+    // guarda su contenido, solo las rutas /api/… que aparecen en ellos.
+    const extra = Array.isArray(report.scripts)
+      ? report.scripts.map(value => {
+          try { return new URL(value).pathname; } catch { return ''; }
+        })
+      : [];
+    try {
+      const scanned = await discoverApiRoutes(
+        async url => {
+          const response = await runtimeFetch(url, {
+            method: 'GET',
+            headers: { Accept: '*/*', 'User-Agent': USER_AGENT },
+            redirect: 'follow',
+            signal: AbortSignal.timeout(30_000)
+          });
+          return { status: response.status, text: await response.text() };
+        },
+        { base: new URL(URL_TARGET).origin, bundles: BUNDLES.length ? BUNDLES : DEFAULT_BUNDLES, extraBundles: extra }
+      );
+      report.rutas_api = scanned;
+      const envio = scanned.rutas.filter(route => route.envio);
+      log(`Rutas /api: ${scanned.rutas.length} en ${scanned.escaneados} bundles`);
+      if (envio.length) log(`Candidatas a envío: ${envio.map(route => route.ruta).join(', ')}`);
+    } catch (error) {
+      report.rutas_api = { error: redactSecrets(error?.message || 'fallo de red', ...secrets), rutas: [], bundles: [] };
+    }
+  }
+
   if (SAVE_HTML && html) {
     writeFileSync(HTML_PATH, sanitizedHtml(html), 'utf8');
     log(`HTML saneado: ${HTML_PATH} (${html.length} caracteres, tokens ocultos)`);
@@ -245,6 +284,12 @@ if (process.env.GITHUB_STEP_SUMMARY) {
         ...report.sondas.map(item => `| ${item.ruta} | ${item.estado ?? item.error} | ${item.url_final || ''} | ${item.pantalla_de_acceso ? 'sí' : ''} | ${item.formularios ?? ''} |`)]
       : [])
   ];
+  if (report.rutas_api?.rutas?.length) {
+    lines.push('', '## Rutas de la API', '', '| Ruta | Métodos | Bundle |', '| --- | --- | --- |');
+    for (const route of report.rutas_api.rutas.slice(0, 80)) {
+      lines.push(`| \`${route.ruta}\`${route.envio ? ' **envío**' : ''} | ${route.metodos.join(' ') || '—'} | ${route.vistas.join(', ')} |`);
+    }
+  }
   for (const form of report.formularios || []) {
     lines.push('', `## ${form.method.toUpperCase()} ${form.action}`, '', '| Campo | Tipo | Obligatorio |', '| --- | --- | --- |');
     for (const field of form.campos) lines.push(`| \`${field.nombre}\` | ${field.tipo} | ${field.obligatorio ? 'sí' : ''} |`);

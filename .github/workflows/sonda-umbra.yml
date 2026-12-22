@@ -19,6 +19,7 @@ on:
     paths:
       - '.github/workflows/sonda-umbra.yml'
       - 'scripts/umbra-sonda.js'
+      - 'addon/umbra-rutas.js'
 
 permissions:
   contents: read
