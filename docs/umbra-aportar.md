@@ -24,16 +24,26 @@ cookie en el servidor y el único lugar donde vive la sesión es el secreto
 - Opcionalmente, variables de repositorio `UMBRA_BASE_URL` y
   `UMBRA_APORTAR_PATH` si el sitio cambia de dominio o de ruta.
 
-### Cómo copiar la cookie
+### Cómo copiar la cookie (tres formatos válidos)
+
+El secreto `UMBRA_COOKIE` acepta **cualquiera de los tres formatos** y los
+detecta solo; no hay que convertirlos a mano:
+
+| Formato | Aspecto | Cómo se obtiene |
+| --- | --- | --- |
+| **Cabecera** (recomendado) | `nombre=valor; nombre2=valor2` en una línea | DevTools → **Network** → cualquier petición al sitio → **Request Headers** → `Cookie:` |
+| **JSON** | `[{"name":"…","value":"…","domain":".umbra-lat.org","expirationDate":…}]` o `{"cookies":[…]}` | Extensiones tipo EditThisCookie / Cookie-Editor → *Export* → JSON |
+| **Netscape** | `cookies.txt` con líneas `dominio ⇥ flag ⇥ / ⇥ secure ⇥ caducidad ⇥ nombre ⇥ valor` | Exportación de curl/yt-dlp (`# Netscape HTTP Cookie File`), también con `#HttpOnly_` |
 
 1. Inicia sesión en `https://umbra-lat.org` en el navegador.
-2. Abre las herramientas de desarrollo → pestaña **Network** → recarga la
-   página → elige cualquier petición al propio dominio.
-3. En **Request Headers** copia el valor completo de `Cookie:` (`nombre=valor;
-   nombre2=valor2; …`). La palabra `Cookie:` al principio es opcional: el script
-   la quita si la pegas con ella.
-4. Pégala en el secreto `UMBRA_COOKIE`. No la pegues en issues, PRs, capturas
+2. Copia la cookie en cualquiera de esos formatos.
+3. Pégala en el secreto `UMBRA_COOKIE`. No la pegues en issues, PRs, capturas
    ni en el chat: es una credencial de sesión completa.
+
+Con JSON o Netscape el script **filtra por dominio**: solo viajan las cookies
+cuyo `domain` corresponde a `umbra-lat.org` y se descartan las caducadas
+(fecha de expiración pasada). El informe indica el formato, cuántas cookies se
+usaron y cuántas se descartaron, con el nombre de cada una (nunca el valor).
 
 La cookie caduca cuando cierras sesión en el navegador o cuando el sitio expira
 la sesión. Si el job responde «la cookie no tiene sesión activa», vuelve a
@@ -129,7 +139,7 @@ torrent).
 
 | Variable | Defecto | Efecto |
 | --- | --- | --- |
-| `UMBRA_COOKIE` | — | **Obligatoria.** Cabecera `Cookie` de la sesión (secreto del workflow) |
+| `UMBRA_COOKIE` | — | **Obligatoria.** Sesión del sitio en formato cabecera, JSON o Netscape (secreto del workflow) |
 | `UMBRA_MODO` | `descubrir` | `descubrir`, `simulacro` o `publicar` |
 | `UMBRA_BASE_URL` | `https://umbra-lat.org` | Origen HTTPS, sin credenciales, rutas ni parámetros |
 | `UMBRA_APORTAR_PATH` | rutas candidatas | Ruta de la página de aporte (p. ej. `/aportar`) |
@@ -175,6 +185,9 @@ El job sale con error (exit 1) si en `publicar` no se publicó ningún aporte.
 - La cookie vive **solo** en el secreto `UMBRA_COOKIE`. El workflow la enmascara
   (`::add-mask::`) y el script redacta la cabecera y cada valor en todo lo que
   imprime, en el informe y en el resumen.
+- Si pegas un `cookies.txt` o un JSON completo, solo se envían las cookies del
+  dominio configurado y las no caducadas; el resto no aparece en la cabecera ni
+  en los logs (se listan por nombre).
 - Los informes no contienen la cookie ni los tokens CSRF (de los ocultos solo
   se registra el nombre del campo).
 - El addon desplegado no sabe nada de UMBRA: no hay ruta HTTP, ni variable de
@@ -213,6 +226,8 @@ El job sale con error (exit 1) si en `publicar` no se publicó ningún aporte.
 | `sin_mapear` con nombres de campo | El formulario cambió: añade el sinónimo o pasa `UMBRA_CATEGORIA` |
 | `rechazado` por duplicado | Ese torrent ya está publicado; usa otro release |
 | `revisar` | El formulario pide un campo obligatorio desconocido: mira `sin_mapear` en el informe |
+| «Ninguna cookie del JSON sirve para…» | El export no incluye `umbra-lat.org` o la sesión ya caducó: vuelve a exportar estando logueado |
+| «parece JSON pero no se pudo interpretar» | Copia quedó cortada; exporta de nuevo o usa el formato cabecera |
 | `omitido` por otro origen | El `action` del formulario no es el sitio configurado; revisa `UMBRA_BASE_URL` |
 | `desconocido` | El sitio no confirmó. Revisa el sitio antes de relanzar; no hay reintento automático |
 | «Ningún torrent cumple los filtros» | Baja `UMBRA_MIN_SEEDERS`, amplía `UMBRA_CALIDADES` o revisa `UMBRA_IDIOMAS` |

@@ -60,7 +60,7 @@ UMBRA (`https://umbra-lat.org`) no publica API: su formulario de aporte vive det
 - `simulacro`: busca el título, elige el torrent (calidades, idioma, seeders, sin duplicados) y muestra el envío sin hacerlo.
 - `publicar`: envía el formulario con el magnet y, si el sitio lo pide, el `.torrent` descargado de cachés públicas y validado por info-hash.
 
-Requisito único: pegar la cabecera `Cookie` de una sesión iniciada en **Settings → Secrets and variables → Actions → New repository secret** con el nombre exacto `UMBRA_COOKIE`. Variables, estados del informe, límites (no comprueba duplicados en el sitio) y solución de problemas en [docs/umbra-aportar.md](docs/umbra-aportar.md).
+Requisito único: guardar la sesión iniciada en **Settings → Secrets and variables → Actions → New repository secret** con el nombre exacto `UMBRA_COOKIE`, en cualquiera de los tres formatos habituales (cabecera `Cookie: nombre=valor; …`, JSON de EditThisCookie/Cookie-Editor o `cookies.txt` de Netscape); el script detecta el formato y descarta las cookies de otros dominios y las caducadas. Variables, estados del informe, límites (no comprueba duplicados en el sitio) y solución de problemas en [docs/umbra-aportar.md](docs/umbra-aportar.md).
 
 ## Ejecutar
 

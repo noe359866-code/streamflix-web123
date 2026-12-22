@@ -24,7 +24,7 @@ export const DEFAULT_UMBRA_BASE = 'https://umbra-lat.org';
 export const DEFAULT_APORTAR_PATHS = ['/aportar', '/aporte', '/subir', '/upload', '/nuevo'];
 export const DEFAULT_LOGIN_PATHS = ['/acceso', '/login', '/entrar', '/iniciar-sesion'];
 export const MAX_HTML_BYTES = 2 * 1024 * 1024;
-export const MAX_COOKIE_LENGTH = 8192;
+export const MAX_COOKIE_LENGTH = 32 * 1024;
 export const MAX_FIELDS = 120;
 // Cachés públicas de .torrent por info-hash. Se validan con `parseTorrent()`
 // (el hash calculado debe coincidir) antes de adjuntar nada a un aporte.
@@ -69,30 +69,146 @@ export function normalizeUmbraBase(raw) {
   }
 }
 
-/**
- * Normaliza la cookie del operador y detecta lo que rompería la cabecera
- * (`Cookie:` pegado por error, saltos de línea, pares vacíos).
- */
-export function sanitizeCookie(raw) {
-  const original = String(raw ?? '').trim();
-  if (!original) return { header: '', pairs: [], error: 'Falta la cookie de sesión (secreto UMBRA_COOKIE).' };
-  if (original.length > MAX_COOKIE_LENGTH) return { header: '', pairs: [], error: `La cookie supera ${MAX_COOKIE_LENGTH} caracteres; pega solo la cabecera Cookie del sitio.` };
-  const body = original.replace(/^cookie\s*:\s*/i, '');
-  if (CONTROL_CHARS.test(body)) return { header: '', pairs: [], error: 'La cookie contiene saltos de línea o caracteres de control.' };
+const COOKIE_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+
+function cookieError(error, extra = {}) {
+  return { header: '', pairs: [], format: extra.format || '', skipped: extra.skipped || [], error };
+}
+
+function domainMatches(cookieDomain, host) {
+  if (!host) return true;
+  const domain = String(cookieDomain || '').toLowerCase().replace(/^#httponly_/i, '').replace(/^\./, '').replace(/\.$/, '');
+  if (!domain) return true;
+  const target = String(host).toLowerCase();
+  return target === domain || target.endsWith(`.${domain}`);
+}
+
+function normalizePair(name, value, { domain, expires, host, now, skipped }) {
+  const cookieName = String(name ?? '').trim();
+  const cookieValue = String(value ?? '').trim();
+  if (!cookieName || !cookieValue) { skipped.push({ nombre: cookieName.slice(0, 40), motivo: 'sin nombre o sin valor' }); return null; }
+  if (!COOKIE_NAME.test(cookieName)) { skipped.push({ nombre: cookieName.slice(0, 40), motivo: 'nombre inválido' }); return null; }
+  if (CONTROL_CHARS.test(cookieValue)) { skipped.push({ nombre: cookieName.slice(0, 40), motivo: 'valor con caracteres de control' }); return null; }
+  if (!domainMatches(domain, host)) { skipped.push({ nombre: cookieName.slice(0, 40), motivo: `dominio ${String(domain).slice(0, 60)}` }); return null; }
+  const expiry = Number(expires);
+  if (Number.isFinite(expiry) && expiry > 0 && expiry * 1000 < now) {
+    skipped.push({ nombre: cookieName.slice(0, 40), motivo: 'caducada' });
+    return null;
+  }
+  return { name: cookieName, value: cookieValue };
+}
+
+function parseHeaderFormat(text, context) {
   const pairs = [];
-  for (const part of body.split(';')) {
+  for (const part of text.split(';')) {
     const item = part.trim();
     if (!item) continue;
     const eq = item.indexOf('=');
-    if (eq <= 0) return { header: '', pairs: [], error: 'La cookie no tiene el formato nombre=valor; copia la cabecera completa.' };
-    const name = item.slice(0, eq).trim();
-    const value = item.slice(eq + 1).trim();
-    if (!/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(name)) return { header: '', pairs: [], error: `Nombre de cookie inválido: ${name.slice(0, 40)}` };
-    if (!value || /=/.test(value.split('=').slice(0, -1).join('='))) return { header: '', pairs: [], error: 'Algún valor de la cookie está vacío o mal formado.' };
-    pairs.push({ name, value });
+    if (eq <= 0) return cookieError('La cookie no tiene el formato nombre=valor; copia la cabecera completa, un JSON o un cookies.txt.', { format: 'header', skipped: context.skipped });
+    const rawValue = item.slice(eq + 1).trim();
+    if (!rawValue) return cookieError('Algún valor de la cookie está vacío o mal formado.', { format: 'header', skipped: context.skipped });
+    const pair = normalizePair(item.slice(0, eq), rawValue, context);
+    if (!pair) continue;
+    if (/=/.test(pair.value.split('=').slice(0, -1).join('='))) return cookieError('Algún valor de la cookie está mal formado.', { format: 'header', skipped: context.skipped });
+    pairs.push(pair);
   }
-  if (!pairs.length) return { header: '', pairs: [], error: 'La cookie no contiene ningún par nombre=valor.' };
-  return { header: pairs.map(pair => `${pair.name}=${pair.value}`).join('; '), pairs, error: null };
+  return { pairs, format: 'header' };
+}
+
+function parseJsonFormat(text, context) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return cookieError('El valor parece JSON pero no se pudo interpretar. Copia el array completo de cookies o usa la cabecera Cookie.', { format: 'json', skipped: context.skipped });
+  }
+  const rows = Array.isArray(data) ? data : Array.isArray(data?.cookies) ? data.cookies : [data];
+  const pairs = [];
+  for (const row of rows.slice(0, 400)) {
+    if (!row || typeof row !== 'object') continue;
+    const pair = normalizePair(row.name, row.value, {
+      ...context,
+      domain: row.domain || row.host || '',
+      expires: row.expirationDate ?? row.expires ?? row.expiry ?? 0
+    });
+    if (pair) pairs.push(pair);
+  }
+  if (!pairs.length) {
+    return cookieError(
+      context.skipped.length
+        ? `Ninguna cookie del JSON sirve para ${context.host || 'el sitio'}: ${context.skipped.slice(0, 3).map(item => `${item.nombre} (${item.motivo})`).join(', ')}.`
+        : 'El JSON no contiene cookies con name/value.',
+      { format: 'json', skipped: context.skipped }
+    );
+  }
+  return { pairs, format: 'json' };
+}
+
+// Formato Netscape (`cookies.txt`): domain, flag, path, secure, expiry, name, value,
+// separados por tabuladores. Las líneas `#HttpOnly_<dominio>` son cookies normales.
+function parseNetscapeFormat(text, context) {
+  const pairs = [];
+  for (const line of text.split(/\r?\n/)) {
+    const raw = line.trim();
+    if (!raw) continue;
+    if (/^#(?!HttpOnly_)/i.test(raw)) continue;
+    const fields = raw.split('\t');
+    if (fields.length < 7) continue;
+    const pair = normalizePair(fields[5], fields.slice(6).join('\t'), {
+      ...context,
+      domain: fields[0],
+      expires: Number(fields[4]) || 0
+    });
+    if (pair) pairs.push(pair);
+  }
+  if (!pairs.length) {
+    const hint = context.skipped.length
+      ? `Ninguna cookie del archivo sirve para ${context.host || 'el sitio'}: ${context.skipped.slice(0, 3).map(item => `${item.nombre} (${item.motivo})`).join(', ')}.`
+      : 'No se reconoció ninguna línea del formato Netscape (dominio, flag, ruta, secure, caducidad, nombre, valor).';
+    return cookieError(hint, { format: 'netscape', skipped: context.skipped });
+  }
+  return { pairs, format: 'netscape' };
+}
+
+/**
+ * Normaliza la cookie del operador. Acepta los tres formatos habituales y los
+ * detecta solo:
+ *
+ * - **Cabecera**: `name=value; name2=value2` (lo que copia DevTools en
+ *   *Request Headers → Cookie*).
+ * - **JSON**: el array de EditThisCookie / Cookie-Editor o
+ *   `{ "cookies": [...] }`; se filtra por `domain` y por caducidad.
+ * - **Netscape**: el `cookies.txt` de curl/yt-dlp, con `#HttpOnly_` incluido.
+ *
+ * Con `host` se descartan las cookies de otros dominios (un `cookies.txt` suele
+ * traer decenas) y las caducadas, para no enviar basura en la cabecera.
+ */
+export function sanitizeCookie(raw, { host = '', now = Date.now() } = {}) {
+  const original = String(raw ?? '').trim();
+  if (!original) return cookieError('Falta la cookie de sesión (secreto UMBRA_COOKIE).');
+  if (original.length > MAX_COOKIE_LENGTH) return cookieError(`La cookie supera ${MAX_COOKIE_LENGTH} caracteres; pega solo las cookies de umbra-lat.org.`);
+  const skipped = [];
+  const context = { host, now, skipped };
+  const body = original.replace(/^cookie\s*:\s*/i, '');
+  let parsed;
+  if (body.startsWith('[') || body.startsWith('{')) {
+    parsed = parseJsonFormat(body, context);
+  } else if (/\t/.test(body) && /	netscape\b|#HttpOnly_/i.test(body)) {
+    parsed = parseNetscapeFormat(original, context);
+  } else if (/\t/.test(body) && body.split(/\r?\n/).some(line => line.split('\t').length >= 7)) {
+    parsed = parseNetscapeFormat(original, context);
+  } else {
+    if (CONTROL_CHARS.test(body)) return cookieError('La cookie contiene saltos de línea o caracteres de control; pega la cabecera en una sola línea o usa JSON/Netscape.');
+    parsed = parseHeaderFormat(body, context);
+  }
+  if (parsed.error) return parsed;
+  return {
+    header: parsed.pairs.map(pair => `${pair.name}=${pair.value}`).join('; '),
+    pairs: parsed.pairs,
+    format: parsed.format,
+    skipped: skipped.slice(0, 20),
+    error: null
+  };
 }
 
 /** Sustituye la cookie (y sus valores por separado) por `[oculto]` en cualquier texto. */

@@ -231,21 +231,32 @@ export async function runAportar({
   if (!MODES.includes(mode)) throw new Error(`UMBRA_MODO debe ser ${MODES.join(', ')} (recibido: ${mode.slice(0, 20)}).`);
   const base = normalizeUmbraBase(String(env.UMBRA_BASE_URL || DEFAULT_UMBRA_BASE).trim());
   if (!base) throw new Error('UMBRA_BASE_URL debe ser un origen HTTPS público, sin credenciales ni rutas (p. ej. https://umbra-lat.org).');
-  const cookie = sanitizeCookie(env.UMBRA_COOKIE);
+  // Con el host a mano se descartan cookies de otros dominios y las caducadas:
+  // un `cookies.txt` completo trae decenas que no deben viajar al sitio.
+  const cookie = sanitizeCookie(env.UMBRA_COOKIE, { host: new URL(base).hostname });
   if (cookie.error) throw new Error(cookie.error);
   secretValues.push(cookie.header);
   if (env.UMBRA_COOKIE) secretValues.push(String(env.UMBRA_COOKIE));
+  for (const pair of cookie.pairs) if (pair.value.length >= 6) secretValues.push(pair.value);
 
   const report = {
     generado: new Date().toISOString(),
     modo: mode,
     base,
     descubrimiento: null,
+    autorizacion: {
+      formato: cookie.format,
+      cookies: cookie.pairs.length,
+      descartadas: cookie.skipped.map(item => ({ nombre: item.nombre, motivo: item.motivo }))
+    },
     busqueda: null,
     aportes: []
   };
 
   log(`UMBRA · modo ${mode} · ${base}`);
+  log(`Cookie: formato ${cookie.format} · ${cookie.pairs.length} cookies${cookie.skipped.length ? ` · ${cookie.skipped.length} descartadas` : ''}`);
+  if (!cookie.pairs.length) throw new Error('No queda ninguna cookie válida para el sitio.');
+  if (cookie.skipped.length) log(`Descartadas: ${cookie.skipped.slice(0, 5).map(item => `${item.nombre} (${item.motivo})`).join(', ')}`);
   const discovery = await discoverAportarPage({ fetcher, base, cookie: cookie.header, env });
   report.descubrimiento = {
     estado: discovery.status,

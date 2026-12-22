@@ -131,6 +131,50 @@ test('sanitizeCookie normaliza la cabecera y rechaza inyección de cabeceras', (
   assert.match(sanitizeCookie('a=;b=2').error, /vacío o mal formado/);
 });
 
+test('sanitizeCookie acepta JSON de extensión y filtra dominio y caducidad', () => {
+  const json = JSON.stringify([
+    { name: 'umbra_session', value: 'abc123def456', domain: '.umbra-lat.org', expirationDate: 4102444800 },
+    { name: 'ajena', value: 'valor-de-otro-sitio', domain: '.otro-sitio.com', expirationDate: 4102444800 },
+    { name: 'vieja', value: 'caducada-123', domain: 'umbra-lat.org', expirationDate: 1000000000 }
+  ]);
+  const result = sanitizeCookie(json, { host: 'umbra-lat.org' });
+  assert.equal(result.format, 'json');
+  assert.equal(result.header, 'umbra_session=abc123def456');
+  assert.deepEqual(result.skipped.map(item => item.motivo), ['dominio .otro-sitio.com', 'caducada']);
+});
+
+test('sanitizeCookie acepta el envoltorio {"cookies": [...]}', () => {
+  const json = JSON.stringify({ cookies: [{ name: 'a', value: '1', domain: 'umbra-lat.org' }] });
+  const result = sanitizeCookie(json, { host: 'umbra-lat.org' });
+  assert.equal(result.format, 'json');
+  assert.equal(result.header, 'a=1');
+});
+
+test('sanitizeCookie acepta cookies.txt de Netscape con #HttpOnly_', () => {
+  const file = [
+    '# Netscape HTTP Cookie File',
+    '#HttpOnly_.umbra-lat.org\tTRUE\t/\tTRUE\t4102444800\tumbra_session\tabc123def456',
+    'umbra-lat.org\tFALSE\t/\tFALSE\t0\tpref\t1',
+    'otro.com\tFALSE\t/\tFALSE\t0\tno\t2'
+  ].join('\n');
+  const result = sanitizeCookie(file, { host: 'umbra-lat.org' });
+  assert.equal(result.format, 'netscape');
+  assert.equal(result.header, 'umbra_session=abc123def456; pref=1');
+  assert.deepEqual(result.skipped.map(item => item.motivo), ['dominio otro.com']);
+});
+
+test('sanitizeCookie explica cuando no queda ninguna cookie del dominio', () => {
+  const json = JSON.stringify([{ name: 'x', value: '1', domain: '.otro.com' }]);
+  const result = sanitizeCookie(json, { host: 'umbra-lat.org' });
+  assert.match(result.error, /Ninguna cookie del JSON sirve/);
+});
+
+test('sanitizeCookie rechaza un JSON roto en vez de enviarlo tal cual', () => {
+  const result = sanitizeCookie('{"name":', { host: 'umbra-lat.org' });
+  assert.match(result.error, /parece JSON/);
+  assert.equal(result.header, '');
+});
+
 test('redactSecrets oculta la cookie completa y cada valor por separado', () => {
   const text = `Cookie: ${COOKIE} value=abc123def456 other=xyz987654321`;
   const clean = redactSecrets(text, COOKIE);
@@ -424,6 +468,31 @@ test('runAportar no manda la cookie a un action de otro origen', async () => {
   assert.equal(report.aportes[0].estado, 'omitido');
   assert.match(report.aportes[0].motivo, /la cookie no sale de/);
   assert.ok(!fetcher.calls.some(call => call.url.startsWith('https://rastreador.example')));
+});
+
+test('runAportar normaliza una cookie JSON y no envía la de otro dominio', async () => {
+  const json = JSON.stringify([
+    { name: 'umbra_session', value: 'abc123def456', domain: '.umbra-lat.org', expirationDate: 4102444800 },
+    { name: 'ajena', value: 'no-debe-viajar-123', domain: '.ejemplo.com', expirationDate: 4102444800 }
+  ]);
+  let posted = null;
+  const fetcher = catalogFetcher({
+    postHandler: (url, options) => {
+      posted = options;
+      return reply('ok', { status: 200, url: 'https://umbra-lat.org/torrent/9/x' });
+    }
+  });
+  const { report, exitCode } = await runAportar({
+    env: baseEnv({ UMBRA_MODO: 'publicar', UMBRA_COOKIE: json }),
+    fetcher,
+    writeFile: () => {},
+    summaryPath: null
+  });
+  assert.equal(exitCode, 0);
+  assert.equal(posted.headers.Cookie, 'umbra_session=abc123def456');
+  assert.equal(report.autorizacion.formato, 'json');
+  assert.equal(report.autorizacion.cookies, 1);
+  assert.deepEqual(report.autorizacion.descartadas, [{ nombre: 'ajena', motivo: 'dominio .ejemplo.com' }]);
 });
 
 test('runAportar falla con un mensaje accionable si la cookie caducó', async () => {
