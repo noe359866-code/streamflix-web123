@@ -51,6 +51,8 @@ const DRAFT_LISTS = [
 ];
 const AUTO_SOURCES = [['movie', 'cm_top'], ['series', 'cm_top'], ['movie', 'cm_featured'], ['series', 'cm_featured']];
 const AUTO_STATE = '.umbra-estado.json';
+// Cuántos aportes por tanda, editable sin tocar el workflow.
+const TANDA_FILE = '.umbra-cantidad';
 // Lo que hoy no se puede aportar (sin release en español, sin ficha…) se vuelve
 // a mirar a los 7 días. Sin esta espera, los primeros títulos del catálogo
 // popular ocuparían todas las tandas y nunca se llegaría a los demás.
@@ -275,12 +277,29 @@ export function readDeferred(text, now = Date.now()) {
   }
 }
 
-export function writeAutoState(hechas, aplazadas = new Map()) {
+export function writeAutoState(hechas, aplazadas = new Map(), pendientes = []) {
   return JSON.stringify({
     actualizado: new Date().toISOString(),
     hechas: [...hechas].slice(-4000),
-    aplazadas: Object.fromEntries([...aplazadas].slice(-4000))
+    aplazadas: Object.fromEntries([...aplazadas].slice(-4000)),
+    // Borradores creados y no enviados: se envían en la siguiente tanda por id,
+    // sin depender de que exista una ruta para listarlos.
+    pendientes: pendientes.filter(item => Number(item?.id) > 0).slice(-200)
   }, null, 1);
+}
+
+/** Lectura de `.umbra-enviar`: una línea por borrador, `id [revision]` o `id,revision`. */
+export function readPendingIds(text) {
+  const ids = [];
+  for (const linea of String(text || '').split(/\r?\n/)) {
+    const limpia = linea.replace(/#.*/, '').trim();
+    if (!limpia) continue;
+    const [id, revision] = limpia.split(/[\s,;]+/);
+    const numero = Number(id);
+    if (!Number.isSafeInteger(numero) || numero <= 0) continue;
+    ids.push({ id: numero, revision: Number(revision) || 1 });
+  }
+  return ids;
 }
 
 /** Rango de años aceptado (`UMBRA_ANIO_MIN`/`UMBRA_ANIO_MAX`). */
@@ -451,11 +470,74 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents) {
 }
 
 /**
+ * ¿La cookie sigue viva? Un 401 en un título puede ser puntual; antes de parar
+ * la tanda se le pregunta a `/api/sesion` (es la misma comprobación que al abrir).
+ */
+async function sesionViva(env, fetcher) {
+  const pares = String(env.UMBRA_COOKIE || '').split(';').map(parte => parte.trim()).filter(Boolean);
+  if (!pares.length) return 0;
+  try {
+    const base = normalizeUmbraBase(String(env.UMBRA_BASE_URL || DEFAULT_UMBRA_BASE).trim());
+    if (!base) return 0;
+    const respuesta = await fetcher(new URL('/api/sesion', base).href, {
+      method: 'GET',
+      redirect: 'manual',
+      headers: { Accept: 'application/json', Cookie: pares.join('; '), 'User-Agent': String(env.UMBRA_USER_AGENT || DEFAULT_USER_AGENT) },
+      signal: AbortSignal.timeout(20_000)
+    });
+    return Number(respuesta?.status) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Cuántos aportes hace la tanda, configurable desde el repositorio.
+ *
+ * Sin formulario y sin variables obligatorias: si existe `.umbra-cantidad` (o el
+ * archivo que diga `UMBRA_TANDA_ARCHIVO`) con un número, manda ese número. Si no,
+ * `UMBRA_MAX_APORTES`; y si tampoco, 150.
+ */
+export function cantidadDeTanda(env, readFile) {
+  const ruta = String(env.UMBRA_TANDA_ARCHIVO ?? TANDA_FILE).trim();
+  if (!ruta) return null;
+  let texto = '';
+  try { texto = (readFile ? readFile(ruta) : (existsSync(ruta) ? readFileSync(ruta, 'utf8') : '')) || ''; } catch { texto = ''; }
+  const linea = String(texto).split(/\r?\n/).map(l => l.replace(/#.*/, '').trim()).find(l => /^\d+$/.test(l));
+  const n = Number(linea);
+  return Number.isSafeInteger(n) && n > 0 ? Math.min(n, 1000) : null;
+}
+
+/**
  * Lista los aportes propios y envía a revisión los que están en borrador.
  * Devuelve `{ encontrados, enviados, fallos, motivo }`; `motivo` solo se rellena
  * cuando no hubo forma de listar (con `tolerante` el que llama decide ignorarlo).
  */
-export async function enviarBorradoresPendientes(fetcher, context, report, { tolerante = false, log = () => {} } = {}) {
+export async function enviarBorradoresPendientes(fetcher, context, report, { tolerante = false, log = () => {}, ids = [] } = {}) {
+  const conocidos = Array.isArray(ids) ? ids.filter(item => Number.isSafeInteger(Number(item?.id)) && Number(item.id) > 0) : [];
+  const vacio = { encontrados: 0, enviados: [], fallos: 0 };
+  if (conocidos.length) {
+    // Sin depender de ninguna ruta de lectura: los borradores que ya conocemos.
+    report.borradores = { encontrados: conocidos.length, enviados: [], origen: 'ids conocidos' };
+    for (const item of conocidos) {
+      const id = Number(item.id);
+      const revision = Number(item.revision) || 1;
+      try {
+        const enviado = await submitDraft(fetcher, context, id, revision);
+        report.borradores.enviados.push({ id, estado: enviado.state || 'submitted' });
+        log(`· borrador #${id}: enviado`);
+      } catch (error) {
+        const detalle = scrub(error?.message || 'error');
+        report.borradores.enviados.push({ id, error: detalle });
+        log(`· borrador #${id}: error — ${detalle}`);
+        if (error?.status === 401 || error?.status === 403) {
+          return { encontrados: conocidos.length, enviados: [], fallos: report.borradores.enviados.length, motivo: `se perdió la sesión al enviar el borrador #${id}` };
+        }
+      }
+    }
+    const ok = report.borradores.enviados.filter(item => !item.error);
+    return { encontrados: conocidos.length, enviados: ok, fallos: report.borradores.enviados.length - ok.length, motivo: '' };
+  }
   let lista = null;
   for (const ruta of DRAFT_LISTS) {
     try {
@@ -464,7 +546,6 @@ export async function enviarBorradoresPendientes(fetcher, context, report, { tol
       if (Array.isArray(items)) { lista = items; break; }
     } catch { /* se prueba la siguiente */ }
   }
-  const vacio = { encontrados: 0, enviados: [], fallos: 0 };
   if (!lista) {
     const motivo = 'no se pudo listar los borradores: ninguna ruta de /aportes devolvió una lista';
     report.borradores = { ...vacio, motivo };
@@ -482,7 +563,8 @@ export async function enviarBorradoresPendientes(fetcher, context, report, { tol
       report.borradores.enviados.push({ id, estado: enviado.state || 'submitted' });
       log(`· borrador #${id}: enviado`);
     } catch (error) {
-      const detalle = redact(error?.message || 'error');
+      // `redact` es local de runAportarApi; aquí va el limpiador del módulo.
+      const detalle = scrub(error?.message || 'error');
       report.borradores.enviados.push({ id, error: detalle });
       log(`· borrador #${id}: error — ${detalle}`);
       if (error?.status === 401 || error?.status === 403) {
@@ -631,7 +713,9 @@ export async function runAportarApi({
   // crear aportes nuevos. Si no hay ruta de listado, se sigue (no es fatal).
   const barridoPedido = mode === 'auto-publicar' || String(env.UMBRA_BARRIDO || '') === '1';
   if (barridoPedido) {
-    const barrido = await enviarBorradoresPendientes(umbra, context, report, { tolerante: true, log });
+    let idsConocidos = [];
+    try { idsConocidos = JSON.parse(String(env.UMBRA_PENDIENTES || '[]')); } catch { idsConocidos = []; }
+    const barrido = await enviarBorradoresPendientes(umbra, context, report, { tolerante: true, log, ids: idsConocidos });
     if (barrido.motivo) log(`· borradores previos: ${barrido.motivo}`);
     else log(`· borradores previos: ${barrido.enviados.length} enviado(s) de ${barrido.encontrados} encontrado(s)`);
   }
@@ -874,6 +958,18 @@ export async function runAportarApi({
       include: target.include,
       episodesByPath: target.episodios
     });
+    // Una serie sin episodios reconocidos deja un borrador a medias que el sitio
+    // rechaza («asigna los episodios y confirma manualmente el mapeo») y que
+    // después bloquea el reintento como duplicado. Mejor no crearlo.
+    const sinMapeo = isSeries ? files.filter(file => !file.excluded && file.mapping_confirmed === false) : [];
+    if (sinMapeo.length) {
+      report.aportes.push({
+        work_id: target.workId,
+        resultado: `omitido: ${sinMapeo.length} archivo(s) sin episodio en el catálogo (${sinMapeo.slice(0, 2).map(f => f.path).join(', ')})`
+      });
+      report.avisos = [...(report.avisos || []), 'Serie sin mapeo confirmado: no se crea el borrador para no dejar basura que después cuente como duplicado.'];
+      continue;
+    }
     const etiquetas = technicalLabels(inspection.files, files);
     let payload;
     try {
@@ -1044,7 +1140,8 @@ export async function runAportesEnLote({
   const auto = String(env.UMBRA_AUTO || '') === '1' || modoEnv === 'auto' || modoEnv === 'auto-publicar';
   // Por defecto el automático deja borradores; `auto-publicar` los envía.
   const modoHijo = auto ? (modoEnv === 'auto-publicar' ? 'publicar' : 'borrador') : (modoEnv || 'descubrir');
-  const cap = Math.max(1, intEnv(env, 'UMBRA_MAX_APORTES', 150));
+  const cantidadArchivo = cantidadDeTanda(env, readFile);
+  const cap = Math.max(1, cantidadArchivo ?? intEnv(env, 'UMBRA_MAX_APORTES', 150));
   // Presupuesto de tiempo: una tanda larga no debe morir por el límite del job.
   const inicio = now();
   const minutosMax = intEnv(env, 'UMBRA_TIEMPO_MAX_MIN', 300, 1);
@@ -1053,6 +1150,7 @@ export async function runAportesEnLote({
     generado: new Date(now()).toISOString(),
     modo: 'lote',
     maximo: cap,
+    maximo_origen: cantidadArchivo ? TANDA_FILE : 'UMBRA_MAX_APORTES',
     tiempo_max_min: minutosMax,
     maximo_por_obra: Math.max(1, intEnv(env, 'UMBRA_MAX_POR_OBRA', 3)),
     anios: yearRange(env),
@@ -1077,6 +1175,16 @@ export async function runAportesEnLote({
   const estadoPath = String(env.UMBRA_ESTADO || AUTO_STATE).trim();
   const estado = auto ? leer(estadoPath) : '';
   const hechas = readAutoState(estado);
+  // Borradores que quedaron sin enviar: los del estado y los que apunte el
+  // usuario en `.umbra-enviar` (una línea por borrador: `id [revision]`).
+  const pendientes = [];
+  const anotarPendiente = item => {
+    const id = Number(item?.id);
+    if (!Number.isSafeInteger(id) || id <= 0 || pendientes.some(otro => otro.id === id)) return;
+    pendientes.push({ id, revision: Number(item?.revision) || 1, titulo: item?.titulo || '' });
+  };
+  try { for (const item of JSON.parse(estado || '{}').pendientes || []) anotarPendiente(item); } catch { /* sin estado */ }
+  for (const item of readPendingIds(leer(String(env.UMBRA_ENVIAR ?? '.umbra-enviar')))) anotarPendiente(item);
   const aplazadas = readDeferred(estado, now());
   const claveTitulo = job => `${String(job.titulo || '').toLowerCase()}|${job.anio || ''}`;
   const claveDe = job => (job.magnet ? `btih:${describeMagnet(job.magnet).btih}` : claveTitulo(job));
@@ -1158,8 +1266,20 @@ export async function runAportesEnLote({
     unicos.push(job);
   }
   report.pedidos = unicos.length;
+  // De dónde sale el modo: si una variable del repositorio sigue en `auto`, el
+  // informe lo dice en vez de dejar «0 enviados» sin explicación.
+  report.modo_pedido = modoEnv || 'auto-publicar (por defecto)';
+  report.publica = modoHijo === 'publicar';
 
   const tanda = unicos.slice(0, cap);
+  // Tanda corta: casi todo el catálogo ya está hecho o en espera. Se dice con
+  // cifras y con la fecha del primer reintento en vez de dejarlo a la intuición.
+  if (auto && tanda.length < cap) {
+    const proximos = [...aplazadas.values()].map(fecha => Date.parse(fecha) + REINTENTO_MS).filter(Number.isFinite).sort((a, b) => a - b);
+    const proximo = proximos.length ? new Date(proximos[0]).toISOString().slice(0, 10) : null;
+    report.auto = { ...(report.auto || {}), agotado: { nuevos: tanda.length, en_espera: aplazadas.size, primero_reintento: proximo } };
+    log?.(`\nSin títulos nuevos suficientes: ${tanda.length} de ${cap}. ${aplazadas.size} en espera${proximo ? `; el primero vuelve el ${proximo}` : ''}.`);
+  }
   // El barrido de borradores atrasados se intenta una sola vez, en el primer título.
   let barridoHecho = false;
   for (const [indice, job] of tanda.entries()) {
@@ -1189,6 +1309,7 @@ export async function runAportesEnLote({
           // El atasco de borradores se manda a revisión una vez por tanda, antes
           // del primer aporte nuevo, no en cada título.
           UMBRA_BARRIDO: modoEnv === 'auto-publicar' && !barridoHecho ? '1' : '0',
+          UMBRA_PENDIENTES: barridoHecho ? '[]' : JSON.stringify(pendientes),
           UMBRA_AUTO: '',
           UMBRA_MAX_APORTES: '1',
           UMBRA_REPORTE: '',
@@ -1209,6 +1330,8 @@ export async function runAportesEnLote({
     try { interno = capturado ? JSON.parse(capturado) : (result.report || {}); } catch { interno = result.report || {}; }
     // El informe de la tanda recoge el barrido del primer título.
     if (interno.borradores) report.borradores = interno.borradores;
+    // Un borrador creado sin enviar se anota para mandarlo en la próxima tanda.
+    if (interno.borrador?.id && !interno.enviado) anotarPendiente({ ...interno.borrador, titulo: job.titulo || '' });
     for (const item of interno.aportes || []) {
       const clave = String(item?.imagen?.resolucion || '').toLowerCase();
       if (!clave || String(item?.resultado || '').startsWith('error')) continue;
@@ -1217,7 +1340,17 @@ export async function runAportesEnLote({
     }
     // Solo se salta lo que nadie pidió y no es una avería (ver `finish`).
     const saltado = job.origen === 'auto' && result.exitCode !== 0 && Boolean(interno.motivo) && interno.motivo !== 'sesion';
-    const parar = result.exitCode !== 0 && ['sesion', 'limite'].includes(interno.motivo);
+    let parar = result.exitCode !== 0 && ['sesion', 'limite'].includes(interno.motivo);
+    // Un 401 suelto no cierra la tanda: se confirma con la API antes de parar.
+    if (parar && interno.motivo === 'sesion') {
+      const api = await sesionViva(env, fetcher);
+      interno.sesion_api = api;
+      if (api === 200) {
+        parar = false;
+        report.avisos = [...(report.avisos || []), `«${job.titulo || 'un título'}» dio 401 pero /api/sesion confirma la sesión: se sigue con el resto.`];
+        log?.(`· ${job.titulo || 'un título'}: 401 puntual, la API confirma sesión; se sigue.`);
+      }
+    }
     const error = result.error ? scrub(result.error) : null;
     const omitido = saltado ? error : (interno.aportes || []).map(item => item?.resultado || '').find(texto => texto.startsWith('omitido')) || null;
     const resultado = {
@@ -1249,7 +1382,10 @@ export async function runAportesEnLote({
     if (auto && resultado.exitCode === 0 && !parar) {
       if (resultado.borrador) [claveTitulo(job), claveDe(job)].forEach(clave => hechas.add(clave));
       else aplazadas.set(claveDe(job), new Date(now()).toISOString());
-      try { writeFile(estadoPath, writeAutoState(hechas, aplazadas)); } catch { /* el estado es una ayuda, no un requisito */ }
+      try {
+        report.pendientes = pendientes.length;
+        writeFile(estadoPath, writeAutoState(hechas, aplazadas, pendientes));
+      } catch { /* el estado es una ayuda, no un requisito */ }
     }
     if (parar) {
       const faltan = tanda.length - indice - 1;

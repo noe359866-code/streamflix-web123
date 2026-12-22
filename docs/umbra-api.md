@@ -391,6 +391,13 @@ solo alta calidad, o añadiendo `other`— pero nunca por descuido.
 El informe cierra con `obras: [{work_id, calidades: [...]}]`, así que ves de un
 vistazo cuántas versiones quedaron por título.
 
+**Cuántos aportes por tanda: `.umbra-cantidad`.** El archivo `.umbra-cantidad` de
+la raíz del repositorio lleva un número (por defecto 150): cambia ese número y
+guarda, sin tocar el workflow ni las variables. `#` sirve para comentar. Si el
+archivo no existe (o `UMBRA_TANDA_ARCHIVO` apunta a otro lado), manda
+`UMBRA_MAX_APORTES`. El valor efectivo y de dónde salió quedan en el informe
+(`maximo`, `maximo_origen`), y un valor absurdo se recorta a 1000.
+
 **Tandas largas: 150 aportes.** `UMBRA_MAX_APORTES` vale por defecto **150** y el
 job tiene 350 minutos. Para no perderlo todo si una tanda se alarga, existe
 `UMBRA_TIEMPO_MAX_MIN` (300): al llegar, se deja de empezar aportes y se informa

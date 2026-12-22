@@ -360,7 +360,9 @@ test('el lote aporta varios magnets y se detiene en el máximo', async () => {
     log: silent,
     findTorrentFn: async ({ env }) => TORRENT,
     uuid: () => 'clave-lote',
-    sleep: async () => { turno += 1; }
+    sleep: async () => { turno += 1; },
+    // Aísla del .umbra-cantidad del repositorio: aquí manda UMBRA_MAX_APORTES.
+    readFile: () => ''
   });
   assert.equal(result.report.pedidos, 2, 'el magnet repetido no se aporta dos veces');
   assert.equal(escrito['lote.json'] !== undefined, true);
@@ -378,7 +380,8 @@ test('el lote aporta varios magnets y se detiene en el máximo', async () => {
     env: { ...baseEnv, UMBRA_MODO: 'descubrir', UMBRA_TITULO: 'El protegido', UMBRA_REPORTE: 'tope.json', UMBRA_MAGNETS: `${magnetA}\n${magnetB}`, UMBRA_MAX_APORTES: '1', UMBRA_ESPERA_MS: '0' },
     writeFile: () => {},
     log: silent,
-    findTorrentFn: async () => TORRENT
+    findTorrentFn: async () => TORRENT,
+    readFile: () => ''
   });
   assert.equal(tope.report.maximo, 1);
   assert.equal(tope.report.resultados.length, 1);
@@ -1318,4 +1321,69 @@ test('auto-publicar envía primero los borradores atrasados y luego crea aportes
   // después se crea el aporte nuevo y se envía (auto-publicar).
   assert.deepEqual(orden, ['lista', 'submit:77', 'crear', 'submit:5']);
   assert.deepEqual(result.report.borradores.enviados, [{ id: 77, estado: 'submitted' }]);
+});
+
+test('la cantidad de aportes se configura desde .umbra-cantidad', async () => {
+  const { cantidadDeTanda } = await import('../scripts/umbra-aportar-api.js');
+  assert.equal(cantidadDeTanda({}, () => '# cuántos por tanda\n25\n'), 25);
+  assert.equal(cantidadDeTanda({ UMBRA_TANDA_ARCHIVO: 'mi-tanda.txt' }, path => (path === 'mi-tanda.txt' ? '7' : '')), 7);
+  assert.equal(cantidadDeTanda({}, () => 'sin número'), null, 'sin número manda la variable');
+  assert.equal(cantidadDeTanda({ UMBRA_TANDA_ARCHIVO: '' }, () => '25'), null, 'se puede desactivar');
+  assert.equal(cantidadDeTanda({}, () => '5000'), 1000, 'un valor absurdo se recorta');
+});
+
+test('si un borrador no se puede enviar, el barrido lo anota y no revienta la tanda', async () => {
+  const { enviarBorradoresPendientes } = await import('../scripts/umbra-aportar-api.js');
+  const report = {};
+  const fetcher = async (url, options = {}) => {
+    const parsed = new URL(String(url));
+    const r = (status, body) => ({ status, headers: { get: () => null }, text: async () => JSON.stringify(body) });
+    if (parsed.pathname === '/api/aportes' && (options.method || 'GET') === 'GET') return r(200, { items: [{ id: 31, state: 'draft', revision: 2 }] });
+    return r(500, { error: 'boom' });
+  };
+  const barrido = await enviarBorradoresPendientes(fetcher, { base: 'https://umbra.test', csrf: 't', userAgent: 'ua' }, report, { tolerante: true });
+  assert.equal(barrido.fallos, 1);
+  assert.equal(barrido.enviados.length, 0);
+  assert.equal(typeof report.borradores.enviados[0].error, 'string');
+});
+
+test('un 401 puntual no cierra la tanda si la API confirma la sesión', async () => {
+  const { clearCatalogCache } = await import('../addon/catalog.js');
+  clearCatalogCache();
+  const { fetcher: catalogo } = autoRed(['Uno', 'Dos']);
+  const { fetcher: umbra } = makeFetcher();
+  let primero = true;
+  const fetcher = async (url, options = {}) => {
+    const parsed = new URL(String(url));
+    if (parsed.hostname !== 'umbra-lat.org') return catalogo(url);
+    // La API dice que la sesión sigue viva.
+    if (parsed.pathname === '/api/sesion') return respuesta(200, JSON.stringify({ user: { id: 1716 } }));
+    if (parsed.pathname === '/api/aportes/obras/buscar' && primero) {
+      primero = false;
+      return respuesta(401, JSON.stringify({ error: 'no_session' }));
+    }
+    return umbra(url, options);
+  };
+  const { result } = await tandaDeCola(fetcher, { UMBRA_MODO: 'auto', UMBRA_MAX_APORTES: '2' }, { readFile: () => '' });
+  assert.equal(result.report.resultados.length, 2, 'la tanda sigue con el segundo título');
+  assert.equal(result.report.avisos.some(aviso => /confirma la sesión/.test(aviso)), true);
+});
+
+test('manda por id los borradores anotados, sin depender de listarlos', async () => {
+  const { readPendingIds, enviarBorradoresPendientes } = await import('../scripts/umbra-aportar-api.js');
+  assert.deepEqual(readPendingIds('# comentario\n24020 1\n24021,3\nnada\n0\n'), [{ id: 24020, revision: 1 }, { id: 24021, revision: 3 }]);
+  const enviados = [];
+  const fetcher = async (url, options = {}) => {
+    const parsed = new URL(String(url));
+    if (/\/submit$/.test(parsed.pathname)) {
+      enviados.push(parsed.pathname);
+      return { status: 200, headers: { get: () => null }, text: async () => JSON.stringify({ contribution: { id: 24020, state: 'submitted' } }) };
+    }
+    return { status: 404, headers: { get: () => null }, text: async () => '{}' };
+  };
+  const report = {};
+  const barrido = await enviarBorradoresPendientes(fetcher, { base: 'https://umbra.test', csrf: 't', userAgent: 'ua' }, report, { tolerante: true, ids: [{ id: 24020, revision: 1 }] });
+  assert.deepEqual(enviados, ['/api/aportes/24020/submit']);
+  assert.equal(barrido.enviados.length, 1);
+  assert.equal(report.borradores.origen, 'ids conocidos');
 });

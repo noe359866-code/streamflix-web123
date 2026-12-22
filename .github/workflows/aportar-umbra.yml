@@ -107,6 +107,9 @@ jobs:
         # de formulario HTML queda como respaldo en scripts/umbra-aportar.js.
         run: |
           set +e
+          # Que quede en la anotación del run: si una variable UMBRA_MODO está
+          # pisando el modo por defecto, aquí se ve al instante.
+          echo "::notice::Modo efectivo: ${UMBRA_MODO:-auto-publicar} · cantidad: ${UMBRA_MAX_APORTES:-150}"
           node scripts/umbra-aportar-api.js
           estado=$?
           # Aunque el script muera, el informe debe existir para el artefacto,
