@@ -501,7 +501,8 @@ export async function enviarBorradoresPendientes(fetcher, context, report, { tol
       report.borradores.enviados.push({ id, estado: enviado.state || 'submitted' });
       log(`· borrador #${id}: enviado`);
     } catch (error) {
-      const detalle = redact(error?.message || 'error');
+      // `redact` es local de runAportarApi; aquí va el limpiador del módulo.
+      const detalle = scrub(error?.message || 'error');
       report.borradores.enviados.push({ id, error: detalle });
       log(`· borrador #${id}: error — ${detalle}`);
       if (error?.status === 401 || error?.status === 403) {
@@ -1181,6 +1182,14 @@ export async function runAportesEnLote({
   report.pedidos = unicos.length;
 
   const tanda = unicos.slice(0, cap);
+  // Tanda corta: casi todo el catálogo ya está hecho o en espera. Se dice con
+  // cifras y con la fecha del primer reintento en vez de dejarlo a la intuición.
+  if (auto && tanda.length < cap) {
+    const proximos = [...aplazadas.values()].map(fecha => Date.parse(fecha) + REINTENTO_MS).filter(Number.isFinite).sort((a, b) => a - b);
+    const proximo = proximos.length ? new Date(proximos[0]).toISOString().slice(0, 10) : null;
+    report.auto = { ...(report.auto || {}), agotado: { nuevos: tanda.length, en_espera: aplazadas.size, primero_reintento: proximo } };
+    log?.(`\nSin títulos nuevos suficientes: ${tanda.length} de ${cap}. ${aplazadas.size} en espera${proximo ? `; el primero vuelve el ${proximo}` : ''}.`);
+  }
   // El barrido de borradores atrasados se intenta una sola vez, en el primer título.
   let barridoHecho = false;
   for (const [indice, job] of tanda.entries()) {

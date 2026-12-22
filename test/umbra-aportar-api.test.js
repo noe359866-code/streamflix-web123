@@ -1331,3 +1331,18 @@ test('la cantidad de aportes se configura desde .umbra-cantidad', async () => {
   assert.equal(cantidadDeTanda({ UMBRA_TANDA_ARCHIVO: '' }, () => '25'), null, 'se puede desactivar');
   assert.equal(cantidadDeTanda({}, () => '5000'), 1000, 'un valor absurdo se recorta');
 });
+
+test('si un borrador no se puede enviar, el barrido lo anota y no revienta la tanda', async () => {
+  const { enviarBorradoresPendientes } = await import('../scripts/umbra-aportar-api.js');
+  const report = {};
+  const fetcher = async (url, options = {}) => {
+    const parsed = new URL(String(url));
+    const r = (status, body) => ({ status, headers: { get: () => null }, text: async () => JSON.stringify(body) });
+    if (parsed.pathname === '/api/aportes' && (options.method || 'GET') === 'GET') return r(200, { items: [{ id: 31, state: 'draft', revision: 2 }] });
+    return r(500, { error: 'boom' });
+  };
+  const barrido = await enviarBorradoresPendientes(fetcher, { base: 'https://umbra.test', csrf: 't', userAgent: 'ua' }, report, { tolerante: true });
+  assert.equal(barrido.fallos, 1);
+  assert.equal(barrido.enviados.length, 0);
+  assert.equal(typeof report.borradores.enviados[0].error, 'string');
+});
