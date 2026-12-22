@@ -1,5 +1,23 @@
 #!/usr/bin/env node
 /**
+ * Origen técnico deducido de los nombres de archivo. El sitio se niega a enviar
+ * un aporte sin origen («elige su origen, por ejemplo WEB-DL o Blu-ray»).
+ */
+export function origenDeArchivos(nombres = []) {
+  const texto = nombres.map(nombre => String(nombre || '')).join(' ');
+  const patrones = [
+    [/\bweb[-. _]?dl\b/i, 'WEB-DL'],
+    [/\bweb[-. _]?rip\b/i, 'WEBRip'],
+    [/\bblu[-. _]?ray\b|\bbdrip\b|\bbrrip\b/i, 'Blu-ray'],
+    [/\bhdtv\b/i, 'HDTV'],
+    [/\bdvd[-. _]?rip\b|\bdvd\b/i, 'DVD'],
+    [/\bhdrip\b/i, 'HDRip']
+  ];
+  for (const [patron, etiqueta] of patrones) if (patron.test(texto)) return etiqueta;
+  return '';
+}
+
+/**
  * Aportador para UMBRA a través de su API JSON (la del asistente de `/aportar`).
  *
  * El sitio no publica con un formulario HTML: `/aportar` es un asistente en
@@ -547,9 +565,42 @@ export async function enviarBorradoresPendientes(fetcher, context, report, { tol
       log(`· borrador #${id}: enviado (revisión ${revision})`);
     } catch (error) {
       const detalle = scrub(error?.message || 'error');
+      // El sitio pide el origen técnico antes de enviar: se rellena y se reintenta
+      // una vez. Si no se puede, queda el error tal cual.
+      if (/origen/i.test(detalle) && await repararOrigen(id)) {
+        try {
+          const enviado = await submitDraft(fetcher, context, id, revision);
+          enviados.push({ id, revision, estado: enviado.state || 'submitted', reparado: true });
+          log(`· borrador #${id}: origen completado y enviado`);
+          return;
+        } catch (error2) {
+          const segundo = scrub(error2?.message || 'error');
+          enviados.push({ id, revision, error: segundo });
+          log(`· borrador #${id}: error tras completar el origen — ${segundo}`);
+          return;
+        }
+      }
       enviados.push({ id, revision, error: detalle });
       log(`· borrador #${id}: error — ${detalle}`);
       if (error?.status === 401 || error?.status === 403) throw error;
+    }
+  };
+
+  const repararOrigen = async id => {
+    try {
+      const { data } = await apiRequest(fetcher, { ...context, path: `/api/aportes/${id}` });
+      const actual = data?.contribution || data?.aporte || data;
+      if (!actual || typeof actual !== 'object') return false;
+      const nombres = (actual.files || actual.archivos || []).map(item => item?.path || item?.name || '');
+      const origen = origenDeArchivos(nombres);
+      if (!origen) return false;
+      const cuerpo = { ...actual, technical: { ...(actual.technical || actual.tecnico || {}), source: origen } };
+      const revisado = await apiRequest(fetcher, { ...context, path: `/api/aportes/${id}`, method: 'PUT', body: cuerpo });
+      if (Number(revisado?.status) >= 400) return false;
+      log(`· borrador #${id}: origen «${origen}» completado`);
+      return true;
+    } catch {
+      return false;
     }
   };
 
