@@ -1263,3 +1263,32 @@ test('auto-publicar envía lo que crea; auto solo deja borradores', async () => 
   assert.equal(publica.report.resultados[0].enviado !== null, true);
   assert.equal(submits.length, 1);
 });
+
+test('el modo borradores lista los pendientes y los envía', async () => {
+  const { runAportarApi } = await import('../scripts/umbra-aportar-api.js');
+  const enviados = [];
+  const fetcher = async (url, options = {}) => {
+    const parsed = new URL(String(url));
+    const r = (status, body) => ({ status, headers: { get: () => null }, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) });
+    if (parsed.pathname === '/aportar') return { status: 200, headers: { get: () => 'text/html' }, text: async () => PAGE };
+    if (parsed.pathname === '/api/aportes' && (options.method || 'GET') === 'GET') {
+      // La primera ruta que devuelve lista gana.
+      return r(200, { items: [{ id: 11, state: 'draft', revision: 3 }, { id: 12, state: 'submitted', revision: 1 }] });
+    }
+    if (/\/submit$/.test(parsed.pathname)) {
+      enviados.push({ path: parsed.pathname, body: options.body });
+      return r(200, { contribution: { id: 11, revision: 4, state: 'submitted' } });
+    }
+    return r(404, { error: 'not_found' });
+  };
+  const result = await runAportarApi({
+    fetcher, env: { ...baseEnv, UMBRA_MODO: 'borradores', UMBRA_REPORTE: 'b.json' },
+    writeFile: silent, log: silent
+  });
+  assert.equal(result.exitCode, 0, result.error);
+  // Solo el borrador: el ya enviado se ignora.
+  assert.equal(enviados.length, 1);
+  assert.match(enviados[0].path, /\/api\/aportes\/11\/submit/);
+  assert.deepEqual(JSON.parse(enviados[0].body), { revision: 3 });
+  assert.deepEqual(result.report.borradores.enviados, [{ id: 11, estado: 'submitted' }]);
+});
