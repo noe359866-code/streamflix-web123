@@ -412,7 +412,17 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents) {
   // etiqueta para los releases que no dicen ninguno.
   const pedidos = permitirSinIdioma ? [...languages, 'unknown'] : languages;
   const consultar = async consulta => {
-    const respuesta = await search(consulta, fetcher, { env, ...(languages.length ? { languages: pedidos } : {}) });
+    let respuesta;
+    try {
+      respuesta = await search(consulta, fetcher, { env, ...(languages.length ? { languages: pedidos } : {}) });
+    } catch (error) {
+      // Un proveedor que devuelve un cuerpo enorme no es una avería del bot ni
+      // del título: cuenta como «sin fuente» y se reintenta en otra tanda.
+      if (/demasiado grande|INVALID_RESPONSE/i.test(String(error?.message || ''))) {
+        throw sinAporte('sin_fuente', `El buscador falló en «${consulta.titulo}»: ${error.message}`);
+      }
+      throw error;
+    }
     try { return JSON.parse(respuesta.body) || {}; } catch { throw new Error('El buscador del addon devolvió una respuesta ilegible.'); }
   };
   const listarObras = items => listar(items.map(item => ({ titulo: item.name, datos: [item.year, item.imdbId] })));
@@ -1339,8 +1349,14 @@ export async function runAportesEnLote({
     barridoHecho = true;
     let interno = {};
     try { interno = capturado ? JSON.parse(capturado) : (result.report || {}); } catch { interno = result.report || {}; }
-    // El informe de la tanda recoge el barrido del primer título.
-    if (interno.borradores) report.borradores = interno.borradores;
+    // El informe de la tanda recoge el barrido del primer título, y se dice en
+    // voz alta: el hijo tiene el registro silenciado.
+    if (interno.borradores) {
+      report.borradores = interno.borradores;
+      const hechos = (interno.borradores.enviados || []).filter(item => !item.error).length;
+      const fallados = (interno.borradores.enviados || []).filter(item => item.error).length;
+      log?.(`\n· borradores previos: ${hechos} enviado(s), ${fallados} con error de ${interno.borradores.encontrados ?? 0} revisado(s)`);
+    }
     // Un borrador creado sin enviar se anota para mandarlo en la próxima tanda.
     if (interno.borrador?.id && !interno.enviado) anotarPendiente({ ...interno.borrador, titulo: job.titulo || '' });
     for (const item of interno.aportes || []) {
