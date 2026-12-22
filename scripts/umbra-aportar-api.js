@@ -513,68 +513,79 @@ export function cantidadDeTanda(env, readFile) {
  * Devuelve `{ encontrados, enviados, fallos, motivo }`; `motivo` solo se rellena
  * cuando no hubo forma de listar (con `tolerante` el que llama decide ignorarlo).
  */
-export async function enviarBorradoresPendientes(fetcher, context, report, { tolerante = false, log = () => {}, ids = [] } = {}) {
+export async function enviarBorradoresPendientes(fetcher, context, report, { tolerante = false, log = () => {}, ids = [], paginas = 5 } = {}) {
   const conocidos = Array.isArray(ids) ? ids.filter(item => Number.isSafeInteger(Number(item?.id)) && Number(item.id) > 0) : [];
-  const vacio = { encontrados: 0, enviados: [], fallos: 0 };
-  if (conocidos.length) {
-    // Sin depender de ninguna ruta de lectura: los borradores que ya conocemos.
-    report.borradores = { encontrados: conocidos.length, enviados: [], origen: 'ids conocidos' };
-    for (const item of conocidos) {
-      const id = Number(item.id);
-      const revision = Number(item.revision) || 1;
-      try {
-        const enviado = await submitDraft(fetcher, context, id, revision);
-        report.borradores.enviados.push({ id, estado: enviado.state || 'submitted' });
-        log(`· borrador #${id}: enviado`);
-      } catch (error) {
-        const detalle = scrub(error?.message || 'error');
-        report.borradores.enviados.push({ id, error: detalle });
-        log(`· borrador #${id}: error — ${detalle}`);
-        if (error?.status === 401 || error?.status === 403) {
-          return { encontrados: conocidos.length, enviados: [], fallos: report.borradores.enviados.length, motivo: `se perdió la sesión al enviar el borrador #${id}` };
-        }
-      }
-    }
-    const ok = report.borradores.enviados.filter(item => !item.error);
-    return { encontrados: conocidos.length, enviados: ok, fallos: report.borradores.enviados.length - ok.length, motivo: '' };
-  }
-  let lista = null;
-  for (const ruta of DRAFT_LISTS) {
+  const enviados = [];
+  report.borradores = { encontrados: 0, enviados };
+
+  const enviar = async (id, revisionSugerida) => {
+    // La revisión buena es la que diga el sitio: si cambió, la guardada no sirve.
+    let revision = Number(revisionSugerida) || 1;
     try {
-      const { data } = await apiRequest(fetcher, { ...context, path: ruta.path, query: ruta.query });
-      const items = data?.items || data?.results || data?.contributions || data?.aportes || data?.data;
-      if (Array.isArray(items)) { lista = items; break; }
-    } catch { /* se prueba la siguiente */ }
-  }
-  if (!lista) {
-    const motivo = 'no se pudo listar los borradores: ninguna ruta de /aportes devolvió una lista';
-    report.borradores = { ...vacio, motivo };
-    return { ...vacio, motivo };
-  }
-  report.borradores = { encontrados: lista.length, enviados: [] };
-  for (const item of lista) {
-    const id = Number(item?.id);
-    const estado = String(item?.state || item?.estado || '').toLowerCase();
-    if (!Number.isSafeInteger(id) || id <= 0) continue;
-    if (estado && !/draft|borrador|pending|revision/.test(estado)) continue;
-    const revision = Number(item?.revision ?? item?.rev ?? 1) || 1;
+      const { data } = await apiRequest(fetcher, { ...context, path: `/api/aportes/${id}` });
+      const actual = data?.contribution || data?.aporte || data;
+      const estado = String(actual?.state || actual?.estado || '').toLowerCase();
+      if (estado && !/draft|borrador|pending|revision/.test(estado)) {
+        log(`· borrador #${id}: ya no hace falta enviarlo (${estado})`);
+        return;
+      }
+      revision = Number(actual?.revision) || revision;
+    } catch { /* sin lectura por id se usa la revisión guardada */ }
     try {
       const enviado = await submitDraft(fetcher, context, id, revision);
-      report.borradores.enviados.push({ id, estado: enviado.state || 'submitted' });
-      log(`· borrador #${id}: enviado`);
+      enviados.push({ id, revision, estado: enviado.state || 'submitted' });
+      log(`· borrador #${id}: enviado (revisión ${revision})`);
     } catch (error) {
-      // `redact` es local de runAportarApi; aquí va el limpiador del módulo.
       const detalle = scrub(error?.message || 'error');
-      report.borradores.enviados.push({ id, error: detalle });
+      enviados.push({ id, revision, error: detalle });
       log(`· borrador #${id}: error — ${detalle}`);
-      if (error?.status === 401 || error?.status === 403) {
-        return { encontrados: lista.length, enviados: [], fallos: report.borradores.enviados.length, motivo: `se perdió la sesión al enviar el borrador #${id}` };
-      }
+      if (error?.status === 401 || error?.status === 403) throw error;
+    }
+  };
+
+  for (const item of conocidos) {
+    report.borradores.origen = report.borradores.origen || 'ids conocidos';
+    try {
+      await enviar(Number(item.id), item.revision);
+    } catch {
+      return { encontrados: enviados.length, enviados: enviados.filter(item => !item.error), fallos: 1, motivo: 'se perdió la sesión al enviar un borrador' };
     }
   }
-  const enviados = report.borradores.enviados.filter(item => !item.error);
-  const fallos = report.borradores.enviados.length - enviados.length;
-  return { encontrados: lista.length, enviados, fallos, motivo: tolerante ? '' : '' };
+
+  // Lista real: `GET /api/aportes` devuelve `{contributions:[…]}` (confirmado por
+  // la sonda). El filtro de estado de la URL se ignora, así que se filtra aquí.
+  let paginasLeidas = 0;
+  for (let pagina = 1; pagina <= Math.max(1, paginas); pagina++) {
+    let items = null;
+    try {
+      const { data } = await apiRequest(fetcher, { ...context, path: '/api/aportes', query: { page: pagina } });
+      items = data?.contributions || data?.items || data?.results || data?.aportes || data?.data;
+    } catch { /* se corta la paginación */ }
+    if (!Array.isArray(items) || !items.length) break;
+    paginasLeidas = pagina;
+    const pendientesPagina = items.filter(item => {
+      const estado = String(item?.state || item?.estado || '').toLowerCase();
+      return Number(item?.id) > 0 && (!estado || /draft|borrador|pending|revision/.test(estado));
+    });
+    report.borradores.encontrados += items.length;
+    for (const item of pendientesPagina) {
+      if (enviados.some(previo => previo.id === Number(item.id))) continue;
+      try {
+        await enviar(Number(item.id), Number(item.revision ?? item.rev));
+      } catch {
+        return { encontrados: report.borradores.encontrados, enviados: enviados.filter(item => !item.error), fallos: 1, motivo: 'se perdió la sesión al enviar un borrador' };
+      }
+    }
+    if (items.length < 50) break;
+  }
+  report.borradores.paginas = paginasLeidas;
+  if (!paginasLeidas && !enviados.length) {
+    const motivo = 'no se pudo leer /api/aportes (ni por id ni paginado)';
+    report.borradores.motivo = motivo;
+    return { encontrados: 0, enviados: [], fallos: 0, motivo };
+  }
+  const ok = enviados.filter(item => !item.error);
+  return { encontrados: report.borradores.encontrados, enviados: ok, fallos: enviados.length - ok.length, motivo: '' };
 }
 
 export async function runAportarApi({
