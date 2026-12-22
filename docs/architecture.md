@@ -103,6 +103,13 @@ la plantilla es de 2 h, sujeto a las cabeceras de cada respuesta:
 
 ## Aportador externo (UMBRA)
 
+`addon/umbra-api.js` y `scripts/umbra-aportar-api.js` implementan el camino
+vigente: el asistente de `/aportar` no envía un formulario, habla con
+`/api/aportes/…` en JSON. El módulo construye el cuerpo del aporte, pide la
+inspección del magnet y crea y envía el borrador con la cookie del operador.
+`addon/umbra-rutas.js` lee los bundles públicos del sitio para descubrir esas
+rutas y `scripts/umbra-sonda.js` las publica en cada ejecución.
+
 `addon/umbra-aportar.js` y `scripts/umbra-aportar.js` son una herramienta de
 mantenimiento, no parte del addon: se ejecutan solo en GitHub Actions
 (`.github/workflows/aportar-umbra.yml`) y publican un aporte en
@@ -111,7 +118,8 @@ módulo parsea el formulario real del sitio, mapea los campos por sinónimos,
 arma el multipart y valida el `.torrent` con `parseTorrent`; el script
 reutiliza `searchWebTorrents` para elegir el release. Ningún proceso del
 servidor importa estos archivos, ninguna ruta HTTP los expone y la cookie no se
-escribe en disco: [umbra-aportar.md](umbra-aportar.md).
+escribe en disco: [umbra-api.md](umbra-api.md) y
+[umbra-aportar.md](umbra-aportar.md).
 
 ## Verificación
 

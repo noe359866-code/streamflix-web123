@@ -146,8 +146,13 @@ jobs:
           UMBRA_MIN_SEEDERS: ${{ inputs.min_seeders }}
           UMBRA_MAX_APORTES: ${{ inputs.max_aportes }}
           UMBRA_CATEGORIA: ${{ inputs.categoria }}
-          UMBRA_REPORT_PATH: umbra-aportar-report.json
-        run: node scripts/umbra-aportar.js
+          UMBRA_ORIGEN_TECNICO: ${{ vars.UMBRA_ORIGEN_TECNICO }}
+          UMBRA_PROCESADO: ${{ vars.UMBRA_PROCESADO }}
+          UMBRA_EVIDENCIA: ${{ vars.UMBRA_EVIDENCIA }}
+          UMBRA_REPORTE: umbra-aportar-report.json
+        # /aportar es un asistente que habla con /api/aportes en JSON; el flujo
+        # de formulario HTML queda como respaldo en scripts/umbra-aportar.js.
+        run: node scripts/umbra-aportar-api.js
 
       - name: Publicar el informe del aporte
         if: always()

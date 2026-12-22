@@ -1,0 +1,146 @@
+# API del asistente de aportes de UMBRA
+
+`/aportar` **no es un formulario HTML**: es un asistente en JavaScript que crea
+un borrador y lo envía a revisión por JSON. Esto es lo que el sitio hace de
+verdad, leído de su propio JavaScript público (`/static/community.js`,
+`/static/source-entry-v15.js`) y comprobado con la sonda del repositorio.
+
+Todas las peticiones llevan:
+
+| Cabecera | Valor |
+| --- | --- |
+| `Cookie` | sesión (`__Host-umbra`) |
+| `Accept` | `application/json` |
+| `X-CSRF-Token` | token de `<meta name="csrf-token">` (o del campo oculto `csrf_token`) |
+| `Content-Type` | `application/json` (solo en las escrituras) |
+
+Una **redirección** o un **401** significan sesión caducada: nada de lo demás
+importa hasta arreglarlo.
+
+## Flujo
+
+1. **Ficha del catálogo**
+
+   ```http
+   GET /api/aportes/obras/buscar?q=<título>&page=1&locale=es&phase=fast&plots=visible
+   → { results: [{ id, title, year, kind, ... }], has_more, pending_enrichment }
+   ```
+
+   `GET /api/aportes/opciones?q=&work_id=<id>` devuelve el detalle de una ficha
+   (temporadas, episodios y `limits.files`).
+
+2. **Inspección del magnet** (no descarga el vídeo; busca pares que compartan la
+   lista de archivos)
+
+   ```http
+   POST /api/aportes/fuente/verificar
+   { "kind": "torrent", "identifier": "<btih de 40 hex>" }
+   → { job: { id, state } }        # queued | running | complete | unavailable
+
+   GET  /api/aportes/torrent/trabajos/<job>
+   → { job: { state, inspection: { id, source, files: [{ path, size_bytes }],
+                                   metadata_verified } } }
+   ```
+
+   `state: "unavailable"` **no** significa fuente inválida: es «sin metadatos
+   ahora mismo» y se puede reintentar. `GET /api/aportes/torrent/inspecciones/<id>`
+   recupera una inspección ya hecha.
+
+3. **Aviso de duplicado** (la misma comprobación que hace el asistente)
+
+   ```http
+   POST /api/aportes/duplicados/comprobar
+   { "work_id": 42, "kind": "version", "source": { "kind": "torrent", "identifier": "…" },
+     "files": [{ "path": "…", "size_bytes": 1, "excluded": false, "episodes": [] }] }
+   → { "duplicate": "mensaje" }    # vacío/ausente = libre
+   ```
+
+4. **Borrador**
+
+   ```http
+   POST /api/aportes        { ...payload, "request_key": "<uuid>" }   → { contribution }
+   PUT  /api/aportes/<id>   { "revision": n, "payload": { ... } }     → { contribution }
+   GET  /api/aportes/<id>                                             → { contribution }
+   ```
+
+   `request_key` hace la creación **idempotente** (reintentar no duplica). El
+   `PUT` es optimista: si la revisión no es la actual, el sitio responde `409`.
+
+5. **Envío a revisión**
+
+   ```http
+   POST /api/aportes/<id>/submit   { "revision": n }   → { contribution }
+   ```
+
+## Cuerpo del aporte (`payload`)
+
+Reproduce `ordinaryPayload()` del asistente. Los campos opcionales solo van
+cuando tienen valor.
+
+```json
+{
+  "work_id": 42,
+  "kind": "version",
+  "source": { "kind": "torrent", "identifier": "<btih>" },
+  "torrent_inspection_id": 31,
+  "files": [
+    {
+      "path": "Peli/peli.mkv",
+      "size_bytes": 1000,
+      "duration_seconds": null,
+      "file_hash": "",
+      "episodes": [],
+      "ordering": "aired",
+      "excluded": false,
+      "exclusion_reason": "",
+      "mapping_confirmed": true,
+      "include_extra_confirmed": false
+    }
+  ],
+  "technical": {
+    "resolution": "1080p",
+    "source": "unknown",
+    "processing": "unknown",
+    "video_codec": "unknown",
+    "dynamic_range": "unknown",
+    "container": "unknown",
+    "bit_depth": null,
+    "frame_rate": null,
+    "duration_seconds": null,
+    "edition": "",
+    "release_group": "",
+    "evidence": "",
+    "audio": [{ "language": "es", "format": "", "channels": "", "track_kind": "main", "forced": false, "accessibility": false }],
+    "subtitles": []
+  },
+  "notes": ""
+}
+```
+
+Reglas que aplica el propio asistente y que el aportador replica:
+
+- En **películas** con más de un vídeo en la fuente, solo uno puede ir incluido.
+- Los archivos que no son vídeo van excluidos con su `exclusion_reason`.
+- En **series** cada archivo necesita `episodes` (`season`/`episode`) y
+  `mapping_confirmed: true`.
+- `target_version_id` solo aparece cuando `kind` no es `version`.
+
+## Qué implementa el repositorio
+
+- `addon/umbra-api.js` — cliente: rutas, `buildFiles`, `buildTrack`,
+  `buildTechnical`, `buildContributionPayload`, `inspectSource`, `checkDuplicate`,
+  `createDraft`, `updateDraft`, `submitDraft`, `readDraft`.
+- `scripts/umbra-aportar-api.js` — flujo completo (`descubrir`, `simulacro`,
+  `publicar`) con la cookie del secreto `UMBRA_COOKIE`.
+- La sonda (`scripts/umbra-sonda.js`) publica la lista de rutas `/api/…` y el
+  contexto de las llamadas de escritura en cada ejecución, así que este
+  documento se puede volver a comprobar sin sesión.
+
+## Pendiente de confirmar con una sesión válida
+
+- Los **valores** admitidos de `technical.resolution`/`source`/`processing` y de
+  `audio[].language` (`es`, `es-419`, `latino`…). El script envía `1080p` y `es`
+  y el sitio responde `422` con el detalle si no encaja.
+- Las claves exactas de cada pista en el formulario (`data-track-key`), que el
+  aportador rellena con `language`, `format`, `channels`, `track_kind`, `forced`
+  y `accessibility`.

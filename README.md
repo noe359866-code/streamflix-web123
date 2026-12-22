@@ -54,13 +54,31 @@ Magnetar es gratuito, sin anuncios ni planes de pago. El botón opcional de Ko-f
 
 ## Aportador de torrents a UMBRA (GitHub Actions)
 
-UMBRA (`https://umbra-lat.org`) no publica API: su formulario de aporte vive detrás del login. El workflow **Aportar torrents a UMBRA** (`.github/workflows/aportar-umbra.yml`) descubre ese formulario, busca el título en los proveedores del addon y envía el aporte con la sesión del operador, que existe **solo** como secreto `UMBRA_COOKIE`. El addon desplegado no participa: no hay cookies en el servidor ni una ruta HTTP nueva, y sin el secreto el job se detiene antes de tocar la red.
+UMBRA (`https://umbra-lat.org`) no publica API: su aporte vive detrás del login.
+Y no es un formulario HTML: `/aportar` es un **asistente en JavaScript** que crea
+un borrador y lo envía a revisión por JSON en `/api/aportes/…`. El workflow
+**Aportar torrents a UMBRA** (`.github/workflows/aportar-umbra.yml`) recorre ese
+flujo con la sesión del operador, que existe **solo** como secreto
+`UMBRA_COOKIE`. El addon desplegado no participa: no hay cookies en el servidor
+ni una ruta HTTP nueva, y sin el secreto el job se detiene antes de tocar la red.
 
-- `descubrir` (por defecto): lee la página de aporte y publica un informe con `action`, enctype, campos, CSRF y lo que no se pudo mapear.
-- `simulacro`: busca el título, elige el torrent (calidades, idioma, seeders, sin duplicados) y muestra el envío sin hacerlo.
-- `publicar`: envía el formulario con el magnet y, si el sitio lo pide, el `.torrent` descargado de cachés públicas y validado por info-hash.
+- `descubrir` (por defecto): comprueba sesión, token CSRF y que el título
+  encuentre ficha en el catálogo. No escribe nada.
+- `simulacro`: busca el torrent (idiomas y calidades), inspecciona el magnet,
+  comprueba duplicados y muestra el cuerpo exacto del aporte. No crea borrador.
+- `publicar`: crea el borrador (`POST /api/aportes` con `request_key`
+  idempotente) y lo envía a revisión (`POST /api/aportes/<id>/submit`).
 
-Requisito único: guardar la sesión iniciada en **Settings → Secrets and variables → Actions → New repository secret** con el nombre exacto `UMBRA_COOKIE`, en cualquiera de los tres formatos habituales (cabecera `Cookie: nombre=valor; …`, JSON de EditThisCookie/Cookie-Editor o `cookies.txt` de Netscape); el script detecta el formato y descarta las cookies de otros dominios y las caducadas. Variables, estados del informe, límites (no comprueba duplicados en el sitio) y solución de problemas en [docs/umbra-aportar.md](docs/umbra-aportar.md).
+Requisito único: guardar la sesión iniciada en **Settings → Secrets and variables
+→ Actions → New repository secret** con el nombre exacto `UMBRA_COOKIE`, en
+cualquiera de los tres formatos habituales (cabecera `Cookie: nombre=valor; …`,
+JSON de EditThisCookie/Cookie-Editor o `cookies.txt` de Netscape); el script
+detecta el formato y descarta las cookies de otros dominios y las caducadas.
+
+El contrato completo de la API (ficha, inspección del magnet, duplicados,
+borrador, envío y cuerpo del aporte) está en [docs/umbra-api.md](docs/umbra-api.md).
+El motor de formularios clásico y la sonda de introspección siguen en
+[docs/umbra-aportar.md](docs/umbra-aportar.md).
 
 ## Ejecutar
 
@@ -305,7 +323,8 @@ addon/
   stream-results.js   Filtrado, ordenación, deduplicación y detalle opcional para el buscador web
   web-torrents.js     `/api/torrent-search` y `/api/torrent-search/titles`: resolución Nombre/TMDb/IMDb y torrents sin debrid
   torrent-file.js     Decodificador bencode acotado, infoHash SHA-1 y fileIdx en packs
-  umbra-aportar.js    Aportador a UMBRA: parser del formulario de aporte, mapeo de campos, multipart, validación del .torrent y ranking
+  umbra-aportar.js    Parser del formulario de aporte de UMBRA, mapeo de campos, multipart y ranking
+  umbra-api.js        Cliente de la API del asistente: fichas, inspección del magnet, duplicados, borrador y envío
   torrent9.js         Buscador francés de torrent9 (`www7.torrent9.to` / `torrent9.app`): tabla y magnet en cada ficha
   torrentsome.js      Torrentsome (coreano): lista `div.topic-item` y hasta 4 fichas `/v/:id` con magnet; visitas no son seeders
   trove.js            Trove Search: magnets, tamaño y seeders del estado RSC de `/search` (una petición, sin fichas)
@@ -328,7 +347,9 @@ scripts/
   beamup-check.js     Verificación previa/posterior al despliegue (buildpack, manifiesto, linter, versión servida)
   beamup-live-version.js  Compara la versión de `/health` con la del repositorio (al día / atrasada / sin dato)
   beamup-deploy.js    Registro y revocación de la clave SSH efímera del workflow
-  umbra-aportar.js    Aportador a UMBRA desde GitHub Actions (descubrir / simulacro / publicar)
+  umbra-aportar.js    Aportador a UMBRA por formulario HTML (descubrir / simulacro / publicar)
+  umbra-aportar-api.js  Aportador por la API del asistente (descubrir / simulacro / publicar)
+  umbra-sonda.js      Sonda de páginas y bundles públicos: formularios, rutas /api y contexto de escritura
 server.js             Servidor HTTP sin framework (páginas estáticas, addon Stremio y proxy Cinemeta)
 ```
 

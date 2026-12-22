@@ -1,4 +1,9 @@
-# Aportador de torrents a UMBRA desde GitHub Actions
+# Aportar torrents a UMBRA
+
+> **La ruta vigente es la API JSON del asistente**, no un formulario HTML:
+> ver [umbra-api.md](umbra-api.md) y `scripts/umbra-aportar-api.js`. Este
+> documento describe el motor de formularios clásico (`scripts/umbra-aportar.js`),
+> que sigue sirviendo de respaldo y de herramienta de introspección.
 
 [UMBRA](https://umbra-lat.org) es un tracker privado de cine, series y anime en
 latino: todo su contenido está detrás del login y **no publica API ni
