@@ -358,8 +358,9 @@ revisión.
   dice `obra nueva`. No elige entre homónimas ni propone nada solo por el año.
 - Lo que hoy no se puede aportar (sin release en español, sin ficha, duplicado…)
   cuenta como **omitido**, no como error, y se aplaza **7 días** para que los
-  mismos títulos no ocupen todas las tandas. Una avería (cookie caducada, buscador
-  caído, rechazo del sitio) sí deja el trabajo en rojo.
+  mismos títulos no ocupen todas las tandas. Una avería (cookie caducada, reto del
+  sitio) sí deja el trabajo en rojo. Si solo fallan títulos sueltos que eligió el
+  bot, menos de la mitad, acaba en verde con un aviso que los nombra.
 - Respeta los límites de siempre: años 1913–2037, 150 aportes por tanda y una
   versión por título y calidad.
 - `aportes.txt` sigue valiendo: se ejecuta **antes** que lo automático, para que

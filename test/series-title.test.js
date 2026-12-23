@@ -67,6 +67,9 @@ test('busca con el título en español y solo acepta ese episodio', async () => 
   });
   assert.deepEqual(consultas, ['La casa de papel S02E04']);
   assert.deepEqual(items, [{ name: 'La casa de papel S02E04 1080p', verified: true }]);
+  const peliculas = await queryBySpanishTitle(async url => (String(url).includes('wikidata') ? Response.json({ results: { bindings: [{ titulo: { value: 'El padrino' } }] } }) : new Response('', { status: 202 })),
+    { type: 'movie', imdb: 'tt0068646', meta: { name: 'The Godfather', year: 1972 } }, async () => ['El Padrino 1972 1080p', 'Saga completa El Padrino (1972-1990)', 'El Padrino II 1974'].map(name => ({ name })));
+  assert.deepEqual(peliculas.map(item => item.name), ['El Padrino 1972 1080p']);
   // Si el título es el mismo no se repite la búsqueda.
   await queryBySpanishTitle(fetcher, { type: 'series', imdb: 'tt6468322', meta: { name: 'La casa de papel' }, season: 2, episode: 4 }, async () => assert.fail('búsqueda de más'));
 });

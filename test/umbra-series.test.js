@@ -49,6 +49,7 @@ function montar(series, releases, { maximo = '20', porSerie = '3', disco = {} } 
         const episodio = `${env.UMBRA_TEMPORADA || 1}x${String(env.UMBRA_EPISODIO || 1).padStart(2, '0')}`;
         pedidos.push(`${env.UMBRA_TITULO} ${episodio}`);
         archivos = releases(env.UMBRA_TITULO, episodio);
+        if (archivos === 'averia') throw new Error('fallo inesperado');
         if (!archivos) throw Object.assign(new Error('Sin release en español.'), { motivo: 'sin_fuente' });
         return { torrent: { name: archivos[0], infoHash: 'b'.repeat(40), quality: '1080p', languages: [{ id: 'latino' }] }, candidates: 1, filters: {} };
       }
@@ -138,4 +139,14 @@ test('findTorrent pide el episodio y no elige otra serie', async () => {
   assert.equal((await findTorrent(null, env, buscar([super60, item('Dragon Ball S01E60 720p Latino', 2)]))).torrent.infoHash, '2'.repeat(40));
   assert.deepEqual([consulta.season, consulta.episode], [1, 60]);
   await assert.rejects(findTorrent(null, env, buscar([super60])), { motivo: 'sin_fuente' });
+});
+
+test('un fallo suelto no pone en rojo la tanda automática, pero sí la mitad o más', async () => {
+  const catalogo = Object.fromEntries(['Uno', 'Dos', 'Tres'].map(nombre => [nombre, [video(1, 1)]]));
+  const con = averiados => montar(catalogo, (titulo, episodio) => (averiados.includes(titulo) ? 'averia' : suelto(titulo, episodio))).tanda();
+  const una = await con(['Dos']);
+  assert.equal(una.exitCode, 0);
+  assert.match(una.report.avisos.join(' '), /1 de 3 aportes fallaron: «Dos»/);
+  assert.match(resumenMarkdown(una.report), /1 con error/);
+  assert.equal((await con(['Uno', 'Dos'])).exitCode, 1);
 });

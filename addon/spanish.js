@@ -215,6 +215,9 @@ export async function loadTitleCandidates(fetcher, imdb, meta) {
   return titles;
 }
 
+// «Saga completa El Padrino (1972-1990)» no es una película: se vería otra.
+const SAGA = /(?<![\p{L}\p{N}])(?:saga|trilog[ií]a|tetralog[ií]a|colecci[oó]n|filmograf[ií]a|pack)(?![\p{L}\p{N}])|(?:19|20)\d{2}\s*[-–]\s*(?:19|20)\d{2}/iu;
+
 /**
  * Busca también con el título en español: «Juego de Tronos S08E06 Audio Español»
  * no aparece pidiendo «Game of Thrones». Lo que devuelve ya está comprobado
@@ -230,7 +233,7 @@ export async function queryBySpanishTitle(fetcher, { type, imdb, meta, season, e
   const listas = await Promise.all(titulos.map(async titulo => {
     const items = await search(`${titulo}${cola}`).catch(() => []);
     return items.filter(item => typeof item?.name === 'string' && matches(titulo, item.name, type, season, episode, meta.year)
-      && (type !== 'series' || !pareceOtraSerie(item.name, titulo))).map(item => ({ ...item, verified: true }));
+      && (type === 'series' ? !pareceOtraSerie(item.name, titulo) : !SAGA.test(item.name))).map(item => ({ ...item, verified: true }));
   }));
   return listas.flat();
 }
