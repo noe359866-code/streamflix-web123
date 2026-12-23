@@ -1,31 +1,31 @@
 #!/usr/bin/env node
-/** Sonda temporal: el buscador de esta rama con títulos reales. Sin cookie y sin UMBRA. */
+/** Sonda temporal: por qué los packs en español no salen. Sin cookie y sin UMBRA. */
 import { writeFileSync } from 'node:fs';
 import { runtimeFetch } from '../addon/compat.js';
-import { getStreams } from '../addon/index.js';
-import { defaults, serverConfig, serverProviders } from '../addon/config.js';
-import { episodeMatches, seasonNumbers } from '../addon/episodes.js';
-import { fetchTorrentFile } from '../addon/umbra-aportar.js';
-import { json } from '../addon/providers/support.js';
-
-const casos = `series tt0096697 10 5|series tt0096697 16 3|series tt0108778 5 3|series tt0108778 2 7|series tt0903747 3 7|series tt0460649 4 8|series tt0413573 16 12|series tt0898266 7 10|series tt0386676 3 5|series tt0944947 3 9|series tt6468322 2 4|series tt0411008 1 5|series tt0412142 2 3|series tt0944947 8 6|series tt2707408 1 3|series tt0773262 4 5|series tt0455275 1 6|series tt0475784 1 2`.split('|').map(x => x.split(' '));
+import { json, endpoints } from '../addon/providers/support.js';
+import { loadTitleCandidates } from '../addon/spanish.js';
+import { packTraeTemporada, queryPacksEnEspanol } from '../addon/packs.js';
+import { pareceOtraSerie } from '../addon/series-title.js';
+import { languagesOf } from '../addon/languages.js';
 const out = [];
-const fallan = [];
-for (const [type, imdb, s, e] of casos) {
-  const id = type === 'series' ? `${imdb}:${s}:${e}` : imdb;
-  for (const [modo, languages] of [['es', ['castellano', 'latino', 'espanol']]]) {
-    const inicio = Date.now(); const ms = () => `${Date.now() - inicio} ms`;
-    const diagnostics = { errors: [], webItems: [] };
-    try {
-      await getStreams(type, id, runtimeFetch, { ...serverConfig(process.env), providers: serverProviders(process.env), languages, limit: 30, qualities: ['2160p', '1080p', '720p', 'other'], sort: 'seeders', debrid: [], hlsProviders: [] }, diagnostics);
-    } catch (error) { out.push(`## ${id} ${modo}: ERROR ${error.message}`); continue; }
-    fallan.push(...diagnostics.errors.map(x => `${x.source}:${x.code || x.error?.code || x.status || String(x.message || x.error?.message || '').slice(0, 40)}`));
-    const items = diagnostics.webItems;
-    const mal = type === 'series' ? items.filter(i => !episodeMatches(i.name, s, e) && !Number.isInteger(i.fileIdx)) : [];
-    out.push(`## ${id} ${modo}: ${items.length} · episodio dudoso ${mal.length} · ${ms()} · packs ${items.filter(i => Number.isInteger(i.fileIdx)).length}`);
-    for (const i of [...new Set([...mal.slice(0, 5), ...items.slice(0, modo === 'es' ? 12 : 8)])]) out.push(`${mal.includes(i) ? '?? ' : ''}${i.quality} ${Math.round((i.sizeBytes || 0) / 1e6)}MB ${i.seeders} [${(i.languages || []).map(l => l.id)}] ${i.source} ${Number.isInteger(i.fileIdx) ? `#${i.fileIdx} ` : ''}| ${i.name.slice(0, 110)}`);
-  }
+const casos = [['tt0096697', 'The Simpsons', 10, 5], ['tt0096697', 'The Simpsons', 16, 3], ['tt0108778', 'Friends', 5, 3], ['tt0460649', 'How I Met Your Mother', 4, 8]];
+for (const [imdb, name, season, episode] of casos) {
+  const t0 = Date.now(); const ms = () => Date.now() - t0;
+  const fetcher = async (url, o) => {
+    const ini = Date.now(); const corto = String(url).slice(0, 90);
+    try { const r = await runtimeFetch(url, o); out.push(`  ${ms()} ${corto} → ${r.status} (${Date.now() - ini})`); return r; } catch (e) { out.push(`  ${ms()} ${corto} → ${e.name} ${String(e.message).slice(0, 60)} (${Date.now() - ini})`); throw e; }
+  };
+  out.push(`## ${name} ${season}x${episode}`);
+  const titulos = await loadTitleCandidates(fetcher, imdb, { name });
+  out.push(`  títulos: ${JSON.stringify(titulos)} ${ms()}`);
+  const buscar = async query => {
+    const data = await json(fetcher, endpoints.knaben, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, search_type: '100%', search_field: 'title', order_by: 'seeders', order_direction: 'desc', size: 100, hide_unsafe: true, hide_xxx: true }) });
+    const hits = (data.hits || []).map(t => ({ name: t.title, hash: t.hash, seeders: t.seeders, size: t.bytes }));
+    out.push(`  «${query}»: ${hits.length}`);
+    for (const h of hits.slice(0, 14)) out.push(`    ${h.seeders} ${h.hash ? 'h' : 'SIN'} T${packTraeTemporada(h.name, season)} O${titulos.map(x => pareceOtraSerie(h.name, x) ? 1 : 0)} [${languagesOf(h.name, titulos[0])}] ${String(h.name).slice(0, 110)}`);
+    return hits;
+  };
+  try { const r = await queryPacksEnEspanol(fetcher, { imdb, meta: { name }, season, episode }, buscar); out.push(`  RESULTADO ${r.length} ${ms()} ${JSON.stringify(r.map(x => [x.name, x.fileIdx, x.size]))}`); } catch (e) { out.push(`  ERROR ${e.message}`); }
 }
-out.push(`fallan: ${[...new Set(fallan)].join(' ')}`);
-writeFileSync('sonda.md', `Sonda temporal del buscador\n\n\`\`\`text\n${out.join('\n').slice(0, 64000)}\n\`\`\`\n`);
+writeFileSync('sonda.md', `Sonda temporal del buscador\n\n\`\`\`text\n${out.join('\n').slice(0, 60000)}\n\`\`\`\n`);
 process.exit(0);
