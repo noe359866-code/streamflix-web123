@@ -44,9 +44,13 @@ export const QUALITY_VALUES = ['2160p', '1080p', '720p', 'other'];
 /** Calidad que declara el nombre de un release (`2160p`, `1080p`, `720p`…). */
 export function qualityFromName(name) {
   const text = String(name || '');
-  if (/\b(?:2160p|4k|uhd)\b/i.test(text)) return '2160p';
+  // «4K» y «UHD» a secas van al final: «UHD BDRip 1080p» o «4K Remastered 720p»
+  // dicen de dónde se copió, no la resolución del archivo.
+  if (/\b2160p\b/i.test(text)) return '2160p';
   if (/\b1080[pi]\b/i.test(text)) return '1080p';
   if (/\b720p\b/i.test(text)) return '720p';
+  if (/\b(?:576|480|360|240)[pi]\b/i.test(text)) return 'other';
+  if (/\b(?:4k|uhd)\b/i.test(text)) return '2160p';
   return 'other';
 }
 

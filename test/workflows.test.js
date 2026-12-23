@@ -67,7 +67,7 @@ test('los modos por defecto son los seguros', () => {
   const env = ejecuta.env || {};
   assert.match(String(env.UMBRA_MODO), /auto/, 'el modo por defecto debe elegir títulos solo');
   assert.match(String(env.UMBRA_MODO), /auto-publicar/, 'el modo por defecto debe publicar');
-  assert.match(String(env.UMBRA_CALIDADES), /2160p,1080p,720p/);
+  assert.equal(env.UMBRA_CALIDADES, '2160p,1080p', 'fijo: nada por debajo de 1080p');
   assert.match(String(env.UMBRA_ANIO_MIN), /1913/);
   assert.match(String(env.UMBRA_ANIO_MAX), /2037/);
   // Publicar nunca puede ser el valor por defecto.

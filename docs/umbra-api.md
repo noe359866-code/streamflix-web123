@@ -271,7 +271,7 @@ episodio puesto a mano no se cambia.
   lo compruebes, envíalo tú o apunta su número en `.umbra-enviar`.
 
 **Cambiar el torrent.** Si el que tiene el borrador no sirve (nada dice su origen o
-qué español lleva, no tiene español, es de otra serie o una grabación de cine), la
+qué español lleva, no tiene español, es de otra serie o es de mala calidad), la
 misma tanda busca otro del mismo título o episodio antes de seguir con lo nuevo:
 
 - Solo vale uno que diga a la vez origen, latino o castellano, y que no sea el que ya
@@ -361,7 +361,7 @@ UMBRA lo aprueba. Si prefieres revisarlos antes, pon la variable del repositorio
 
 No hay nada que configurar ni lista que mantener: dos veces al día
 (**05:00 y 17:00 UTC**) el aportador se despierta, mira los catálogos populares
-(películas y series de Cinemeta), busca una fuente **de 720p a 4K** en
+(películas y series de Cinemeta), busca una fuente **en 1080p o 4K** en
 castellano/latino, localiza la ficha en UMBRA, crea el borrador y lo envía a
 revisión.
 
@@ -400,7 +400,7 @@ automático. Cualquier ajuste fino se hace con **variables del repositorio**
 | Variable | Por defecto |
 | --- | --- |
 | `UMBRA_MODO` | `auto-publicar` (`auto` = solo borradores) |
-| `UMBRA_CALIDADES` | `2160p,1080p,720p` |
+| `UMBRA_CALIDADES` | `2160p,1080p` |
 | `UMBRA_ANIO_MIN` / `UMBRA_ANIO_MAX` | `1913` / `2037` |
 | `UMBRA_IDIOMAS` | `castellano,latino,espanol` |
 | `UMBRA_PERMITIR_SIN_IDIOMA` | `0` (`1` acepta releases que no declaran idioma) |
@@ -432,7 +432,7 @@ publican ese dato) y el informe lo dice en `torrent.filtros.relajado`.
 | --- | --- | --- |
 | `no devolvió ningún torrent en castellano/latino/espanol` | Ningún release declara español | Nada: se reintenta a los 7 días. Con `UMBRA_PERMITIR_SIN_IDIOMA=1` entran los que no dicen el idioma, pero solo se envían si lo dicen sus archivos |
 | `queda omitido: sin origen` / `sin idioma` | Ni los archivos ni el torrent lo dicen, y UMBRA lo exige | Nada: se reintenta a los 7 días, por si hay otro release |
-| `Solo hay grabaciones de cine` | Los releases son CAM, HDTS… | Nada: se reintenta a los 7 días |
+| `Solo hay copias de mala calidad` | Los releases son CAM, HDTS, screeners, falsos 1080p… | Nada: se reintenta a los 7 días |
 | `nada dice si es latino o castellano` | El audio es español, pero ni el nombre ni la pista dicen cuál | Escúchalo, elígelo en `/aportes` y envíalo |
 | `Ningún torrent encaja` | Los hay, pero fuera de `UMBRA_CALIDADES` o sin idioma declarado | El mensaje da los motivos |
 | `Varias obras se llaman «…»` | Homónimos | Indica el año; si también coincide, aporta el magnet en `aportes.txt` |
@@ -461,7 +461,7 @@ Dune | 2021 | magnet:?xt=urn:btih:…
 - También se envía a revisión, salvo con `UMBRA_MODO=auto`.
 - Una cola vacía termina en verde y lo dice, sin fallar el workflow.
 
-Valores por defecto de una ejecución en blanco: `auto-publicar`, de **720p a 4K**,
+Valores por defecto de una ejecución en blanco: `auto-publicar`, en **1080p o 4K**,
 años **1913–2037**, hasta **150** aportes y **3** versiones por título,
 `aportes.txt` como cola.
 
@@ -494,7 +494,7 @@ esperar a que se reponga el cupo.
 ## Versiones por título y calidad
 
 El sitio admite **varias versiones de una misma ficha**: cada versión es un
-magnet distinto con su calidad (`2160p`, `1080p`, `720p`). No hay un número fijo
+magnet distinto con su calidad (`2160p`, `1080p`). No hay un número fijo
 publicado; el aportador aplica esta regla:
 
 | Situación | Qué hace |
@@ -504,11 +504,21 @@ publicado; el aportador aplica esta regla:
 | misma ficha, calidad distinta | se aporta, hasta `UMBRA_MAX_POR_OBRA` (3) por tanda |
 | más de 3 calidades de la misma ficha | se omiten con su motivo en el informe |
 
-**Rango de calidad: de 720p a 4K.** `UMBRA_CALIDADES` vale por defecto
-`2160p,1080p,720p`: un 480p/DVD, o una fuente cuya calidad no se puede deducir
-del nombre, **no se aporta** (ni por búsqueda ni a mano), y el informe lo dice.
-Se puede abrir el rango a mano —por ejemplo `UMBRA_CALIDADES=2160p,1080p` para
-solo alta calidad, o añadiendo `other`— pero nunca por descuido.
+**Solo 1080p y 4K.** `UMBRA_CALIDADES` vale `2160p,1080p` y los workflows lo llevan
+fijo. Lo que no llega, o no dice su calidad, **no se aporta**: ni por búsqueda, ni a
+mano, ni si ya estaba en un borrador. Tampoco, aunque el nombre diga 1080p:
+
+- grabaciones de cine (CAM, HQCAM, HDTS, TS, telesync, telecine, PreDVD);
+- screeners, y vídeo bueno con el audio grabado en el cine (`LiNE`, «audio de cine»);
+- vídeo estirado desde menos resolución (DVDRip, VHSRip, `upscaled`);
+- copias con anuncios de casas de apuestas (`1XBET`…);
+- archivos cuyo nombre dice otra resolución que el torrent;
+- archivos que pesan demasiado poco: menos de 0,8 Mbps en 1080p o 2,5 en 4K. Si la
+  ficha no da la duración se supone corta (80 min; 20 en series), para no descartar
+  uno bueno.
+
+Son `grabacion_cine` y `mala_calidad` en el informe. Se prueba antes otro torrent del
+título; una copia de cine que no lo dice y pesa lo normal no se puede detectar.
 
 El informe cierra con `obras: [{work_id, calidades: [...]}]`, así que ves de un
 vistazo cuántas versiones quedaron por título.

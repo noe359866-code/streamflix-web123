@@ -13,7 +13,7 @@
 #  - Líneas que empiezan por # no se leen.
 #
 #  Reglas que aplica solo:
-#    · de 720p a 4K (nada de 480p/DVD ni calidad desconocida)
+#    · solo 1080p y 4K (nada de 720p, CAM, HDTS, screeners ni calidad desconocida)
 #    · fichas de 1913 a 2037
 #    · una versión por título y calidad, máximo 3 calidades por título
 #    · los capítulos se cruzan con el catálogo real de la serie

@@ -81,7 +81,8 @@ jobs:
           UMBRA_COLA: ''
           UMBRA_ANIO_MIN: ${{ vars.UMBRA_ANIO_MIN || '1913' }}
           UMBRA_ANIO_MAX: ${{ vars.UMBRA_ANIO_MAX || '2037' }}
-          UMBRA_CALIDADES: ${{ vars.UMBRA_CALIDADES || '2160p,1080p,720p' }}
+          # Fijo, sin variable del repositorio: una antigua volvería a dejar pasar 720p.
+          UMBRA_CALIDADES: '2160p,1080p'
           UMBRA_IDIOMAS: ${{ vars.UMBRA_IDIOMAS || 'castellano,latino,espanol' }}
           UMBRA_PERMITIR_SIN_IDIOMA: ${{ vars.UMBRA_PERMITIR_SIN_IDIOMA || '0' }}
           # Bases que ya leyeron las pistas de audio de cada torrent. RemuxDB no pide

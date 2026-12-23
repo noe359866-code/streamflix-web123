@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   API, buildContributionPayload, buildFiles, buildTechnical, buildTrack, checkDuplicate, createDraft,
-  describePayload, inspectSource, isBtih, loadWork, normalizeSource, planPack, searchWorks, submitDraft, technicalLabels,
+  describePayload, inspectSource, isBtih, loadWork, normalizeSource, planPack, qualityFromName, searchWorks, submitDraft, technicalLabels,
   updateDraft, apiRequest
 } from '../addon/umbra-api.js';
 
@@ -426,4 +426,9 @@ test('sin numeración absoluta en la ficha, se cuenta por temporadas si van segu
   assert.deepEqual((await mapear(rutas, { catalogo })).ids, { 'Naruto 012.mkv': [1012], 'Naruto 035.mkv': [2015] });
   // Con un hueco la cuenta saldría corrida: solo queda la primera temporada.
   assert.deepEqual((await mapear(rutas, { catalogo: catalogo.filter(item => item.id !== 1005) })).ids, { 'Naruto 012.mkv': [1012] });
+});
+
+test('«4K» y «UHD» no cambian la resolución que dice el nombre', () => {
+  const casos = { 'Peli UHD BDRip 1080p': '1080p', 'Peli 4K Remastered 1080p': '1080p', 'Peli 4K HDR': '2160p', 'Peli 2160p': '2160p', 'Peli 4K 480p': 'other' };
+  for (const [nombre, esperado] of Object.entries(casos)) assert.equal(qualityFromName(nombre), esperado, nombre);
 });

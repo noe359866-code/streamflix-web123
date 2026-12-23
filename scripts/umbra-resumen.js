@@ -12,7 +12,7 @@ const MOTIVOS = {
   sin_fuente: 'Sin release que sirva', sin_obra: 'Título no identificado', sin_ficha: 'Sin ficha segura en UMBRA', sin_metadatos: 'Sin metadatos del torrent',
   fuente_no_valida: 'Torrent no aprovechable', duplicado: 'UMBRA ya lo tiene', sin_origen: 'El release no dice su origen',
   sin_idioma: 'El release no dice su idioma', limite: 'Cupo de UMBRA agotado',
-  grabacion_cine: 'Solo hay grabaciones de cine'
+  grabacion_cine: 'Solo hay grabaciones de cine', mala_calidad: 'Solo hay copias de mala calidad'
 };
 const MAX_FILAS = 60;
 const MAX_TEXTO = 25_000;

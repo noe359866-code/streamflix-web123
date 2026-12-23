@@ -86,7 +86,8 @@ jobs:
           UMBRA_COLA: ${{ vars.UMBRA_COLA || 'aportes.txt' }}
           UMBRA_ANIO_MIN: ${{ vars.UMBRA_ANIO_MIN || '1913' }}
           UMBRA_ANIO_MAX: ${{ vars.UMBRA_ANIO_MAX || '2037' }}
-          UMBRA_CALIDADES: ${{ vars.UMBRA_CALIDADES || '2160p,1080p,720p' }}
+          # Fijo, sin variable del repositorio: una antigua volvería a dejar pasar 720p.
+          UMBRA_CALIDADES: '2160p,1080p'
           UMBRA_IDIOMAS: ${{ vars.UMBRA_IDIOMAS || 'castellano,latino,espanol' }}
           # UMBRA no deja enviar un aporte sin idioma de audio: los releases que no
           # lo dicen gastaban cupo para acabar rechazados. Con `1` se admiten.

@@ -28,7 +28,7 @@ import {
   draftPayload, inspectSource, loadWork, mapSeriesFiles, normalizeSource, planPack, qualityFromName, releaseTitle, searchWorks, selectWork,
   setTechnical, submitDraft, technicalLabels, updateDraft
 } from '../addon/umbra-api.js';
-import { deducirOrigen, deducirProcesado, episodesOf, esGrabacionDeCine, normalizarOrigen } from '../addon/umbra-release.js';
+import { deducirOrigen, deducirProcesado, episodesOf, esGrabacionDeCine, malaCalidad, normalizarOrigen, pesaPoco } from '../addon/umbra-release.js';
 import { comparableTitle } from '../addon/common.js';
 import { aniosDe, otraSerie, otroAnio } from '../addon/series-title.js';
 import { ESPANOL, crearConsultorAudio, sinVariante } from '../addon/umbra-audio.js';
@@ -68,9 +68,9 @@ const REINTENTO_MS = 7 * 86_400_000;
 const ALTERNATIVAS = 2;
 // Veces por tanda que se espera a que UMBRA reponga el cupo.
 const MAX_ESPERAS_CUPO = 4;
-// Rango admitido por defecto: de 720p a 4K. Fuera quedan 480p/DVD y las
+// Rango admitido por defecto: 1080p y 4K. Fuera quedan 480p/DVD y las
 // fuentes cuya calidad no se puede deducir del nombre.
-const DEFAULT_QUALITIES = ['2160p', '1080p', '720p'];
+const DEFAULT_QUALITIES = ['2160p', '1080p'];
 // Rango de años aceptado por defecto: de 1913 a 2037.
 const DEFAULT_YEAR_MIN = 1913;
 const DEFAULT_YEAR_MAX = 2037;
@@ -461,12 +461,41 @@ export function parseQueue(text) {
   return entries;
 }
 
-/** Calidades aceptadas: por defecto el rango 720p–4K. */
+/** Calidades aceptadas: por defecto, 1080p y 4K. */
 function qualitiesEnv(env) {
   const pedidas = listEnv(env, 'UMBRA_CALIDADES');
   if (!pedidas.length) return DEFAULT_QUALITIES;
   const validas = pedidas.filter(value => QUALITY_VALUES.includes(value));
   return validas.length ? validas : DEFAULT_QUALITIES;
+}
+
+/** ¿Este nombre o valor dice una resolución por debajo de las aceptadas? */
+const pocaResolucion = (texto, aceptadas) => {
+  const alturas = aceptadas.map(value => parseInt(value, 10));
+  if (!alturas.length || alturas.some(Number.isNaN)) return false;
+  const nombre = String(texto || '').split('/').pop();
+  const calidad = qualityFromName(nombre);
+  const altura = parseInt(calidad, 10) || Number(nombre.match(/\b(\d{3})[pi]\b/i)?.[1]) || 0;
+  return altura > 0 && altura < Math.min(...alturas);
+};
+
+/**
+ * Por qué no se aporta una fuente aunque su nombre diga una calidad aceptada: es de
+ * cine, está estirada, sus archivos dicen otra resolución o pesan demasiado poco.
+ * `files` son `{ path, size_bytes }`. Sin la duración se supone una corta (80 min, o
+ * 20 en series): así solo cae lo que no puede ser de esa calidad.
+ */
+function porQueEsMala(files, { nombre = '', calidad = '', aceptadas = [], minutos = 0, serie = false } = {}) {
+  const videos = files.map(file => ({ ...file, calidad: qualityFromName(file.path) })).map(file => ({ ...file, calidad: file.calidad === 'other' ? String(calidad).toLowerCase() : file.calidad }));
+  const mala = malaCalidad(files.map(file => file.path), nombre);
+  if (mala) return mala;
+  const baja = videos.find(file => pocaResolucion(file.path, aceptadas));
+  if (baja && videos.every(file => pocaResolucion(file.path, aceptadas))) return `de menos de ${Math.min(...aceptadas.map(value => parseInt(value, 10)))}p («${baja.path.split('/').pop()}»)`;
+  const duracion = Number(minutos) >= 10 && Number(minutos) <= 400 ? Number(minutos) : serie ? 20 : 80;
+  if (videos.length && videos.every(file => pesaPoco(file.size_bytes, file.calidad, duracion))) {
+    return `un ${videos[0].calidad} falso: pesa ${Math.round(Math.max(...videos.map(file => Number(file.size_bytes))) / 1e6)} MB, muy poco para esa calidad`;
+  }
+  return '';
 }
 
 /**
@@ -618,8 +647,9 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
     return { mejor, rejected };
   };
 
-  const sinCine = torrents => torrents.filter(item => !esGrabacionDeCine([], item.name));
-  let torrents = sinCine(encontrados);
+  const mala = item => porQueEsMala([{ path: String(item.name || '').replaceAll('/', ' '), size_bytes: item.sizeBytes }], { calidad: item.quality, serie: (work?.type || input.type) === 'series' });
+  const sinMalas = torrents => torrents.filter(item => !mala(item));
+  let torrents = sinMalas(encontrados);
   let { mejor, rejected } = elegir(torrents);
   if (audio?.activas.length && work?.imdbId && (mejor?.nota || 0) < COMPLETO) {
     const pistas = await audio.deObra(obraDeAudio(work.imdbId, work.type === 'series', work.season || input.season, work.episode || input.episode));
@@ -630,7 +660,7 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
       try {
         const callados = JSON.parse((await search({ ...input, imdbId: work.imdbId, type: work.type }, fetcher, { env, languages: ['unknown'] })).body);
         const vistos = new Set(torrents.map(item => item.infoHash));
-        torrents = [...torrents, ...sinCine(soloEsta(lista(callados))).filter(item => !vistos.has(item.infoHash))];
+        torrents = [...torrents, ...sinMalas(soloEsta(lista(callados))).filter(item => !vistos.has(item.infoHash))];
       } catch { /* se sigue con los que ya hay */ }
     }
     torrents = torrents.map(item => conAudioReal(item, pistas.get(String(item.infoHash || '').toLowerCase())));
@@ -638,7 +668,8 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
   }
   if (mejor) return mejor.eleccion;
   if (encontrados.length && !torrents.length) {
-    throw sinAporte('grabacion_cine', `Solo hay grabaciones de cine (CAM, HDTS…) y no se aportan: ${encontrados.length} encontradas.`);
+    const cine = encontrados.some(item => esGrabacionDeCine([], item.name));
+    throw sinAporte(cine ? 'grabacion_cine' : 'mala_calidad', `Solo hay copias de mala calidad y no se aportan: ${encontrados.length} encontradas (${[...new Set(encontrados.map(mala))].slice(0, 3).join(' · ')}).`);
   }
   if (!torrents.length && deOtraObra.length) {
     throw sinAporte('sin_fuente', `Los ${deOtraObra.length} encontrados son de otra serie o no se distinguen de ella (p. ej. «${deOtraObra[0].name}»).`);
@@ -875,7 +906,8 @@ async function completarBorrador(fetcher, context, falta, payload, workId, { con
  *
  * `omitir` son los que tiene que revisar una persona. `bloqueados` son los que ya
  * se rechazaron: no se repiten hasta que alguien los edite, pasen unos días o haya
- * otra fuente de audio (`firma`) a la que preguntar. `confirmados` son los que una
+ * otra fuente de audio (`firma`) a la que preguntar. Con `calidades`, los de menos
+ * resolución tampoco se envían. `confirmados` son los que una
  * persona pidió enviar: su idioma y su origen no se discuten.
  *
  * `consultar(payload, workId)` devuelve el idioma real de las pistas, si se sabe, y
@@ -890,7 +922,7 @@ async function completarBorrador(fetcher, context, falta, payload, workId, { con
  */
 export async function enviarBorradoresPendientes(fetcher, context, report, {
   log = () => {}, ids = [], paginas = 5, omitir = new Set(), bloqueados = {}, ahora = Date.now(),
-  confirmados = new Set(), consultar = null, obraDe = async () => null, pedidos = [], firma = ''
+  confirmados = new Set(), consultar = null, obraDe = async () => null, pedidos = [], calidades = [], firma = ''
 } = {}) {
   const conocidos = Array.isArray(ids) ? ids.filter(item => Number.isSafeInteger(Number(item?.id)) && Number(item.id) > 0) : [];
   const enviados = [];
@@ -950,8 +982,12 @@ export async function enviarBorradoresPendientes(fetcher, context, report, {
     const arreglos = {};
     let faltas = payload ? faltaEn(payload) : [];
     if (payload && !confirmados.has(id)) {
-      if (esGrabacionDeCine(rutas)) {
-        await anotar('es una grabación de cine', { ayuda: 'es una grabación de cine (CAM, HDTS…): no se envía; bórralo o apúntalo en .umbra-enviar', bloqueado: true, cambiar: true });
+      const resolucion = payload.technical?.resolution;
+      const mala = pocaResolucion(resolucion, calidades) ? `de ${resolucion}` : porQueEsMala((payload.files || []).filter(file => !file.excluded), {
+        calidad: resolucion, aceptadas: calidades, serie: rutas.some(ruta => episodesOf(ruta).length)
+      });
+      if (mala) {
+        await anotar('mala calidad', { ayuda: `es ${mala}: no se envía; bórralo o apúntalo en .umbra-enviar`, bloqueado: true, cambiar: true });
         return;
       }
       const ajeno = rutas.some(ruta => episodesOf(ruta).length) ? deOtraSerie(await ficha(), rutas) : '';
@@ -1237,7 +1273,7 @@ export async function runAportarApi({
       return null;
     } : null;
     const barrido = await enviarBorradoresPendientes(umbra, context, report, {
-      ...opcionesBarrido, log, consultar, obraDe, pedidos: listEnv(env, 'UMBRA_IDIOMAS'), firma: firmaDe(consultor)
+      ...opcionesBarrido, log, consultar, obraDe, pedidos: listEnv(env, 'UMBRA_IDIOMAS'), calidades: qualitiesEnv(env), firma: firmaDe(consultor)
     });
     if (barrido.motivo) return finish(1, barrido.motivo, barrido.error ? motivoDe(barrido.error) : '');
     step('fin', { estado: `${barrido.enviados.length} borrador(es) enviados` });
@@ -1299,7 +1335,7 @@ export async function runAportarApi({
       step('ficha', { estado: 'pendiente: lote por dividir' });
     } else if (workId) {
       const detail = await loadWork(umbra, context, workId);
-      report.ficha = { work_id: workId, titulo: detail.work.title, anio: detail.work.year, tipo: tipoDe(detail.work.kind) || detail.work.kind, origen: 'UMBRA_WORK_ID' };
+      report.ficha = { work_id: workId, titulo: detail.work.title, anio: detail.work.year, tipo: tipoDe(detail.work.kind) || detail.work.kind, minutos: Number(detail.work.runtime) || null, origen: 'UMBRA_WORK_ID' };
       if (!yearInRange(detail.work.year, env)) {
         const { min, max } = yearRange(env);
         return finish(1, `La ficha ${workId} es de ${detail.work.year}, fuera de ${min}-${max}.`);
@@ -1342,7 +1378,7 @@ export async function runAportarApi({
       const ficha = nueva && escribe ? await selectWork(umbra, context, work) : work;
       workId = Number(ficha.work_id) || null;
       report.ficha = {
-        ...report.ficha, work_id: workId, titulo: ficha.title, anio: ficha.year, tipo: tipoDe(ficha.kind || ficha.media_type), coincidencia: por,
+        ...report.ficha, work_id: workId, titulo: ficha.title, anio: ficha.year, tipo: tipoDe(ficha.kind || ficha.media_type), minutos: Number(ficha.runtime) || null, coincidencia: por,
         // Al elegirla, el sitio dice si de verdad no la tenía.
         nueva: nueva && (!escribe || Boolean(ficha.external_proposal))
       };
@@ -1392,9 +1428,14 @@ export async function runAportarApi({
     }
     plan = planPack(inspection.files, { series: isSeries });
     // El nombre del torrent puede callarlo y decirlo el del archivo.
-    if (esGrabacionDeCine(plan.grupos.flatMap(grupo => grupo.archivos || []), torrent.name)) {
-      if (quedan) { descartar('grabación de cine'); continue; }
-      return finish(1, `«${describir(torrent).nombre || torrent.infoHash}» es una grabación de cine (CAM, HDTS…): no se aporta.`, 'grabacion_cine');
+    // Y el tamaño real solo se sabe aquí.
+    const rutas = new Set(plan.grupos.flatMap(grupo => grupo.archivos || []));
+    const mala = porQueEsMala(inspection.files.filter(file => rutas.has(file.path)), {
+      nombre: torrent.name, calidad: torrent.quality, aceptadas: qualitiesEnv(env), minutos: report.ficha?.minutos, serie: isSeries
+    });
+    if (mala) {
+      if (quedan) { descartar(mala); continue; }
+      return finish(1, `«${describir(torrent).nombre || torrent.infoHash}» es ${mala}: no se aporta.`, esGrabacionDeCine([...rutas], torrent.name) ? 'grabacion_cine' : 'mala_calidad');
     }
     if (quedan && ['vacio', 'partes'].includes(plan.modo)) { descartar(plan.modo === 'vacio' ? 'sin vídeos' : 'vídeo en partes'); continue; }
     // Sin origen no se podría enviar: antes de omitir el título se prueba otro.
@@ -1427,9 +1468,9 @@ export async function runAportarApi({
   const aceptadas = qualitiesEnv(env);
   if (!aceptadas.includes(calidadFuente)) {
     const detalle = calidadFuente === 'other'
-      ? 'no se puede deducir del nombre (ni 2160p, ni 1080p, ni 720p)'
+      ? 'no se puede deducir del nombre (ni 2160p ni 1080p)'
       : `es ${calidadFuente}, fuera del rango`;
-    return finish(1, `La fuente ${detalle}. Se aportan de 720p a 4K; si de verdad quieres esta, añade su calidad a UMBRA_CALIDADES.`);
+    return finish(1, `La fuente ${detalle}. Solo se aporta 1080p o 4K; si de verdad quieres esta, añade su calidad a UMBRA_CALIDADES.`, 'mala_calidad');
   }
   report.pack = {
     modo: plan.modo,
@@ -1594,6 +1635,12 @@ export async function runAportarApi({
     entry.origen_segun = !origen ? null : origenManual ? 'UMBRA_ORIGEN_TECNICO' : etiquetas.source ? 'sitio' : 'nombre';
     // Una versión por obra y calidad: dos magnets del mismo 1080p no se aportan.
     const calidad = String(payload.technical?.resolution || 'other');
+    // El sitio lee la resolución de cada archivo: manda sobre el nombre del torrent.
+    const baja = pocaResolucion(calidad, aceptadas) ? calidad : incluidos.find(path => pocaResolucion(path, aceptadas));
+    if (baja) {
+      report.aportes.push({ ...entry, resultado: `omitido: tiene vídeo por debajo de la calidad pedida (${baja.split('/').pop()})`, falta: ['calidad'] });
+      continue;
+    }
     const previas = parseWorkQualities(env.UMBRA_OBRAS_PREVIAS);
     const deEstaObra = previas.get(target.workId) || new Set();
     const maxPorObra = Math.max(1, intEnv(env, 'UMBRA_MAX_POR_OBRA', 3));
@@ -1669,7 +1716,7 @@ export async function runAportarApi({
   const incompletos = report.aportes.filter(entry => entry.falta?.length);
   if (incompletos.length && incompletos.length === report.aportes.length) {
     const [{ resultado, falta }] = incompletos;
-    return finish(1, `«${torrent.name}» queda ${resultado}. UMBRA lo exige para enviar${falta.includes('origen') ? '; si sabes el origen, fija UMBRA_ORIGEN_TECNICO' : ''}.`, `sin_${falta[0]}`);
+    return finish(1, `«${torrent.name}» queda ${resultado}.${falta.includes('calidad') ? '' : ` UMBRA lo exige para enviar${falta.includes('origen') ? '; si sabes el origen, fija UMBRA_ORIGEN_TECNICO' : ''}.`}`, falta.includes('calidad') ? 'mala_calidad' : `sin_${falta[0]}`);
   }
   if (skipped.length) report.avisos = [...(report.avisos || []), `${skipped.length} aporte(s) omitidos por duplicado.`];
   if (mode === 'simulacro') {

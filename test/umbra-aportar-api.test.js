@@ -26,7 +26,7 @@ const TORRENT = {
 
 function makeFetcher({
   page = PAGE, writes = [], duplicate = '', work = { id: 42, title: 'El protegido', year: 2000, kind: 'movie' },
-  files = [{ path: 'Peli/peli.mkv', size_bytes: 1000 }]
+  files = [{ path: 'Peli/peli.mkv', size_bytes: 1000e9 }]
 } = {}) {
   const calls = [];
   const fetcher = async (url, options = {}) => {
@@ -104,7 +104,7 @@ test('simulacro recorre el flujo sin crear ni enviar aportes', async () => {
 test('publicar crea el borrador y lo envía a revisión', async () => {
   const values = { resolution: '1080p', source: 'WEB-DL', video_codec: 'HEVC' };
   const { fetcher, writes } = makeFetcher({
-    files: [{ path: 'Peli/peli.mkv', size_bytes: 1000, technical_labels: { method: 'filename-labels-v1', values } }]
+    files: [{ path: 'Peli/peli.mkv', size_bytes: 1000e9, technical_labels: { method: 'filename-labels-v1', values } }]
   });
   const result = await runAportarApi({
     fetcher, env: { ...baseEnv, UMBRA_MODO: 'publicar' }, writeFile: silent, log: silent,
@@ -235,9 +235,9 @@ function packFetcher({ files, work, episodes, creates = [] }) {
 test('un pack de temporada se aporta con sus episodios mapeados', async () => {
   const creates = [];
   const files = [
-    { path: 'SerieX/S01E01.mkv', size_bytes: 900 },
-    { path: 'SerieX/S01E02.mkv', size_bytes: 950 },
-    { path: 'SerieX/S01E09.mkv', size_bytes: 990 }
+    { path: 'SerieX/S01E01.mkv', size_bytes: 900e9 },
+    { path: 'SerieX/S01E02.mkv', size_bytes: 950e9 },
+    { path: 'SerieX/S01E09.mkv', size_bytes: 990e9 }
   ];
   const fetcher = packFetcher({
     files,
@@ -271,7 +271,7 @@ test('un pack de temporada se aporta con sus episodios mapeados', async () => {
 test('un lote de películas no se aporta sin pedir dividirlo', async () => {
   const creates = [];
   const fetcher = packFetcher({
-    files: [{ path: 'Pack/A (2001)/a.mkv', size_bytes: 10 }, { path: 'Pack/B (2002)/b.mkv', size_bytes: 20 }],
+    files: [{ path: 'Pack/A (2001)/a.mkv', size_bytes: 10e9 }, { path: 'Pack/B (2002)/b.mkv', size_bytes: 20e9 }],
     work: { id: 42, title: 'El protegido', year: 2000, kind: 'movie' },
     episodes: [], creates
   });
@@ -287,7 +287,7 @@ test('un lote de películas no se aporta sin pedir dividirlo', async () => {
 
 test('con UMBRA_PACK=dividir cada película del lote va a su ficha', async () => {
   const creates = [];
-  const files = [{ path: 'A (2001)/a.mkv', size_bytes: 10 }, { path: 'B (2002)/b.mkv', size_bytes: 20 }];
+  const files = [{ path: 'A (2001)/a.mkv', size_bytes: 10e9 }, { path: 'B (2002)/b.mkv', size_bytes: 20e9 }];
   const works = { A: { id: 501, title: 'A', year: 2001, kind: 'movie' }, B: { id: 502, title: 'B', year: 2002, kind: 'movie' } };
   const fetcher = async (url, options = {}) => {
     const parsed = new URL(String(url));
@@ -340,7 +340,7 @@ test('el lote aporta varios magnets y se detiene en el máximo', async () => {
       const work = fichas.find(ficha => query.toLowerCase().startsWith(ficha.title.toLowerCase().split(' ')[0])) || fichas[turno] || fichas[0];
       return respond(200, { results: [work] });
     }
-    if (parsed.pathname === '/api/aportes/fuente/verificar') return respond(200, { job: { id: 9, state: 'complete', inspection: { id: 31, files: [{ path: 'peli.mkv', size_bytes: 900 }] } } });
+    if (parsed.pathname === '/api/aportes/fuente/verificar') return respond(200, { job: { id: 9, state: 'complete', inspection: { id: 31, files: [{ path: 'peli.mkv', size_bytes: 900e9 }] } } });
     if (parsed.pathname === '/api/aportes/duplicados/comprobar') return respond(200, {});
     if (parsed.pathname === '/api/aportes' && (options.method || 'GET') === 'POST') {
       creates.push(JSON.parse(options.body));
@@ -408,7 +408,7 @@ test('una sola versión por obra y calidad dentro de la tanda', async () => {
     const respond = (status, body) => ({ status, headers: { get: () => null }, text: async () => JSON.stringify(body) });
     if (parsed.pathname === '/aportar') return { status: 200, headers: { get: () => 'text/html' }, text: async () => PAGE };
     if (parsed.pathname === '/api/aportes/obras/buscar') return respond(200, { results: [{ id: 834, work_id: 834, title: 'El protegido', year: 2000, kind: 'movie' }] });
-    if (parsed.pathname === '/api/aportes/fuente/verificar') return respond(200, { job: { id: 9, state: 'complete', inspection: { id: 31, files: [{ path: 'p.mkv', size_bytes: 9 }] } } });
+    if (parsed.pathname === '/api/aportes/fuente/verificar') return respond(200, { job: { id: 9, state: 'complete', inspection: { id: 31, files: [{ path: 'p.mkv', size_bytes: 9e9 }] } } });
     if (parsed.pathname === '/api/aportes/duplicados/comprobar') return respond(200, {});
     if (parsed.pathname === '/api/aportes' && (options.method || 'GET') === 'POST') {
       creates.push(JSON.parse(options.body));
@@ -440,7 +440,7 @@ test('una sola versión por obra y calidad dentro de la tanda', async () => {
   assert.deepEqual([...parseWorkQualities('834:1080p,834:2160p,900:720p')], [[834, new Set(['1080p', '2160p'])], [900, new Set(['720p'])]]);
 });
 
-test('solo se aportan fuentes de 720p a 4K', async () => {
+test('solo se aportan fuentes de 1080p y 4K', async () => {
   const { fetcher } = makeFetcher();
   const run = (quality, extra = {}) => runAportarApi({
     fetcher,
@@ -448,13 +448,15 @@ test('solo se aportan fuentes de 720p a 4K', async () => {
     writeFile: silent, log: silent,
     findTorrentFn: async () => ({ torrent: { name: 'p', infoHash: BTIH, quality, languages: [] }, candidates: 1, filters: {} })
   });
-  for (const calidad of ['2160p', '1080p', '720p']) {
+  for (const calidad of ['2160p', '1080p']) {
     const result = await run(calidad);
     assert.equal(result.exitCode, 0, `${calidad} debe entrar: ${result.error}`);
   }
-  const sd = await run('other');
-  assert.equal(sd.exitCode, 1);
-  assert.match(sd.error, /de 720p a 4K/);
+  for (const calidad of ['720p', 'other']) {
+    const poca = await run(calidad);
+    assert.deepEqual([poca.exitCode, poca.report.motivo], [1, 'mala_calidad']);
+    assert.match(poca.error, /Solo se aporta 1080p o 4K/);
+  }
   assert.equal((await run('other', { UMBRA_CALIDADES: 'other' })).exitCode, 0, 'se puede habilitar a mano');
 });
 
@@ -472,7 +474,7 @@ test('la cola de aportes.txt se ejecuta sin configurar nada', async () => {
         : [{ id: 700, title: 'Dune', year: 1984, kind: 'movie' }, { id: 701, title: 'Dune', year: 2021, kind: 'movie' }];
       return respond(200, { results });
     }
-    if (parsed.pathname === '/api/aportes/fuente/verificar') return respond(200, { job: { id: 9, state: 'complete', inspection: { id: 31, files: [{ path: 'p.mkv', size_bytes: 9 }] } } });
+    if (parsed.pathname === '/api/aportes/fuente/verificar') return respond(200, { job: { id: 9, state: 'complete', inspection: { id: 31, files: [{ path: 'p.mkv', size_bytes: 9e9 }] } } });
     if (parsed.pathname === '/api/aportes/duplicados/comprobar') return respond(200, {});
     if (parsed.pathname === '/api/aportes' && (options.method || 'GET') === 'POST') {
       creates.push(JSON.parse(options.body));
@@ -546,7 +548,7 @@ test('modo auto elige títulos solo y no repite lo ya aportado', async () => {
         : [{ id: 834, title: 'El protegido', year: 2000, kind: 'movie' }];
       return respond(200, { results });
     }
-    if (parsed.pathname === '/api/aportes/fuente/verificar') return respond(200, { job: { id: 9, state: 'complete', inspection: { id: 31, files: [{ path: 'p.mkv', size_bytes: 9 }] } } });
+    if (parsed.pathname === '/api/aportes/fuente/verificar') return respond(200, { job: { id: 9, state: 'complete', inspection: { id: 31, files: [{ path: 'p.mkv', size_bytes: 9e9 }] } } });
     if (parsed.pathname === '/api/aportes/duplicados/comprobar') return respond(200, {});
     if (parsed.pathname === '/api/aportes' && (options.method || 'GET') === 'POST') {
       creates.push(JSON.parse(options.body));
@@ -665,7 +667,7 @@ test('findTorrent relaja los seeders y lo dice; el idioma solo con permiso', asy
 
   // Un release que no declara idioma suele estar en inglés: no se aporta como
   // español salvo que el operador lo autorice, y entonces queda dicho.
-  const sinIdioma = async () => ({ status: 200, body: JSON.stringify({ ok: true, torrents: [{ infoHash: 'c'.repeat(40), name: 'Peli.720p', quality: '720p', seeders: null, languages: [] }] }) });
+  const sinIdioma = async () => ({ status: 200, body: JSON.stringify({ ok: true, torrents: [{ infoHash: 'c'.repeat(40), name: 'Peli.1080p', quality: '1080p', seeders: null, languages: [] }] }) });
   await assert.rejects(() => findTorrent(null, env, sinIdioma), error => error.motivo === 'sin_fuente' && /sin idioma declarado/.test(error.message));
   const autorizado = await findTorrent(null, { ...env, UMBRA_PERMITIR_SIN_IDIOMA: '1' }, sinIdioma);
   assert.equal(autorizado.torrent.infoHash, 'c'.repeat(40));
@@ -802,7 +804,7 @@ function fichasFetcher(responder) {
       fases.push(parsed.searchParams.get('phase'));
       return respond(responder(parsed.searchParams.get('phase')));
     }
-    if (parsed.pathname === '/api/aportes/fuente/verificar') return respond({ job: { id: 9, state: 'complete', inspection: { id: 31, files: [{ path: 'p.mkv', size_bytes: 9 }] } } });
+    if (parsed.pathname === '/api/aportes/fuente/verificar') return respond({ job: { id: 9, state: 'complete', inspection: { id: 31, files: [{ path: 'p.mkv', size_bytes: 9e9 }] } } });
     if (parsed.pathname === '/api/aportes/duplicados/comprobar') return respond({});
     if (parsed.pathname === '/api/aportes/obras/seleccionar') {
       elegidas.push(JSON.parse(options.body));
@@ -939,7 +941,7 @@ function autoRed(nombres, traducidos = {}) {
       const title = parsed.searchParams.get('q');
       return respond({ results: [{ work_id: nombres.indexOf(title) + 100, title: traducidos[title] || title, year: '2020', kind: 'movie' }] });
     }
-    if (parsed.pathname === '/api/aportes/fuente/verificar') return respond({ job: { id: 9, state: 'complete', inspection: { id: 31, files: [{ path: 'p.mkv', size_bytes: 9 }] } } });
+    if (parsed.pathname === '/api/aportes/fuente/verificar') return respond({ job: { id: 9, state: 'complete', inspection: { id: 31, files: [{ path: 'p.mkv', size_bytes: 9e9 }] } } });
     if (parsed.pathname === '/api/aportes/duplicados/comprobar') return respond({});
     creates.push(JSON.parse(options.body));
     return respond({ contribution: { id: creates.length, revision: 1 } });
@@ -1043,7 +1045,7 @@ test('con un solo magnet manda el título escrito, no el nombre del release', as
 test('un magnet a mano declara lo que dicen sus archivos, no el filtro de idiomas', async () => {
   const { runAportesEnLote } = await import('../scripts/umbra-aportar-api.js');
   const aportar = async path => {
-    const { fetcher, writes } = makeFetcher({ files: [{ path, size_bytes: 1000 }] });
+    const { fetcher, writes } = makeFetcher({ files: [{ path, size_bytes: 1000e9 }] });
     const result = await runAportesEnLote({
       // Sin `dn`, que es como se copian muchos magnets.
       fetcher, env: { ...baseEnv, UMBRA_MODO: 'borrador', UMBRA_COLA: '', UMBRA_IDIOMAS: 'castellano,latino,espanol', UMBRA_MAGNET: `magnet:?xt=urn:btih:${BTIH}` },
@@ -1054,7 +1056,7 @@ test('un magnet a mano declara lo que dicen sus archivos, no el filtro de idioma
     assert.deepEqual(source, { kind: 'torrent', identifier: BTIH });
     return [technical.resolution, ...technical.audio.map(pista => pista.language)];
   };
-  assert.deepEqual(await aportar('El protegido (2000)/El.protegido.2000.720p.Castellano.mkv'), ['720p', 'es-ES']);
+  assert.deepEqual(await aportar('El protegido (2000)/El.protegido.2000.2160p.Castellano.mkv'), ['2160p', 'es-ES']);
   assert.deepEqual(await aportar('Unbreakable.2000.1080p.mkv'), ['1080p', 'unknown']);
 });
 
@@ -1064,7 +1066,7 @@ test('la pausa entre títulos no recorta la espera de la inspección', async () 
   const fetcher = async (url, options) => {
     const { pathname } = new URL(String(url));
     if (!/fuente\/verificar|torrent\/trabajos/.test(pathname)) return base(url, options);
-    const job = { id: 9, state: estados.shift(), inspection: { id: 31, files: [{ path: 'p.mkv', size_bytes: 9 }] } };
+    const job = { id: 9, state: estados.shift(), inspection: { id: 31, files: [{ path: 'p.mkv', size_bytes: 9e9 }] } };
     return { status: 200, headers: { get: () => null }, text: async () => JSON.stringify({ job }) };
   };
   const result = await runAportarApi({
@@ -1567,7 +1569,7 @@ test('el barrido no cambia un episodio puesto a mano ni confirma uno desconocido
 test('un episodio suelto se publica con su mapeo y el origen del torrent', async () => {
   const creates = [];
   const fetcher = packFetcher({
-    files: [{ path: 'Loki 1x01.mkv', size_bytes: 900 }],
+    files: [{ path: 'Loki 1x01.mkv', size_bytes: 900e9 }],
     work: { id: 77, work_id: 77, title: 'Loki', year: 2021, kind: 'series' },
     episodes: [{ id: 11, season: 1, episode: 1 }], creates
   });
@@ -1725,8 +1727,8 @@ test('si el release elegido no se puede inspeccionar o no trae vídeos, prueba o
   const { fetcher: base, writes } = makeFetcher();
   const inspeccion = {
     [hashes[0]]: { job: { id: 1, state: 'unavailable' } },
-    [hashes[1]]: { inspection: { id: 2, files: [{ path: 'peli.rar', size_bytes: 9 }] } },
-    [hashes[2]]: { inspection: { id: 3, files: [{ path: 'peli.mkv', size_bytes: 9 }] } }
+    [hashes[1]]: { inspection: { id: 2, files: [{ path: 'peli.rar', size_bytes: 9e9 }] } },
+    [hashes[2]]: { inspection: { id: 3, files: [{ path: 'peli.mkv', size_bytes: 9e9 }] } }
   };
   const fetcher = async (url, options) => (String(url).endsWith('/fuente/verificar') ? respuesta(200, inspeccion[JSON.parse(options.body).identifier]) : base(url, options));
   const aportar = items => runAportarApi({
@@ -1742,7 +1744,7 @@ test('si el release elegido no se puede inspeccionar o no trae vídeos, prueba o
 
 test('sin idioma no se publica; si lo dicen los archivos, se usa', async () => {
   const publicar = async path => {
-    const { fetcher, writes } = makeFetcher({ files: [{ path, size_bytes: 1000 }] });
+    const { fetcher, writes } = makeFetcher({ files: [{ path, size_bytes: 1000e9 }] });
     const result = await runAportarApi({
       fetcher, env: { ...baseEnv, UMBRA_MODO: 'publicar', UMBRA_IDIOMAS: 'latino' }, writeFile: silent, log: silent, uuid: () => 'k',
       findTorrentFn: async () => ({ ...TORRENT, torrent: { name: 'Peli 2000 1080p WEB-DL', infoHash: BTIH, quality: '1080p', languages: [{ id: 'unknown' }] } })
@@ -1849,7 +1851,7 @@ test('un borrador con el torrent de otra serie se detecta y se cambia', async ()
   const busquedas = [];
   const { result, puts } = await tandaConBorrador({
     work, path: 'Dan.Browns.The.Lost.Symbol.S01E01.1080p.WEB-DL.Latino.mkv', episodes: [{ id: 11, season: 1, episode: 1 }],
-    verificar: () => respuesta(200, { job: { id: 9, state: 'complete', inspection: { id: 31, files: [{ path: 'Lost.S01E01.mkv', size_bytes: 9 }] } } }),
+    verificar: () => respuesta(200, { job: { id: 9, state: 'complete', inspection: { id: 31, files: [{ path: 'Lost.S01E01.mkv', size_bytes: 9e9 }] } } }),
     findTorrentFn: async (_f, env) => { busquedas.push(env); return { ...TORRENT, torrent: { name: 'Lost S01E01 1080p WEB-DL Latino', infoHash: BTIH, quality: '1080p', languages: [{ id: 'latino', label: 'Latino' }] } }; }
   });
   assert.match(result.report.borradores.enviados[0].ayuda, /no es de «Perdidos»/);
@@ -1880,4 +1882,38 @@ test('para cambiar un torrent se exige otro que diga origen y variante', async (
   const mismo = release('Peli 2020 1080p WEB-DL latino', 'a');
   assert.equal((await buscar([mismo, release('Peli 2020 1080p BluRay latino', 'b')])).torrent.infoHash, 'b'.repeat(40));
   await assert.rejects(buscar([mismo, release('Peli 2020 1080p latino', 'b'), release('Peli 2020 1080p WEB-DL Spanish', 'd', 'espanol')]), error => error.motivo === 'sin_fuente');
+});
+
+test('el buscador descarta lo que dice 1080p y es de mala calidad', async () => {
+  const { findTorrent } = await import('../scripts/umbra-aportar-api.js');
+  const release = (name, letra, extra = {}) => ({ name, infoHash: letra.repeat(40), quality: '1080p', seeders: 500, sizeBytes: 2e9, languages: [{ id: 'latino', label: 'Latino' }], ...extra });
+  const buscar = torrents => findTorrent(null, { UMBRA_TITULO: 'Peli', UMBRA_IDIOMAS: 'latino' }, async () => ({ body: JSON.stringify({ ok: true, torrents }) }));
+  const malas = [
+    release('Peli 2026 1080p WEBRip LAT DUB 1XBET', 'a'), release('Peli 2026 1080p BR-Screener Latino', 'b'),
+    release('Peli 2026 1080p WEB-DL Latino', 'c', { sizeBytes: 300e6 }), release('Peli 2026 720p WEB-DL Latino', 'd', { quality: '720p' })
+  ];
+  const buena = release('Peli 2026 1080p BluRay Latino', 'e', { seeders: 6 });
+  assert.equal((await buscar([...malas, buena])).torrent.infoHash, 'e'.repeat(40));
+  await assert.rejects(buscar(malas.slice(0, 3)), error => error.motivo === 'mala_calidad' && /apuestas.*screener.*300 MB/.test(error.message));
+});
+
+test('no se publica si los archivos dicen o pesan menos que el torrent, y se prueba otro', async () => {
+  const publicar = async (file, alternativas = []) => {
+    const red = makeFetcher({ files: [file], work: { id: 42, title: 'El protegido', year: 2000, kind: 'movie', runtime: 120 } });
+    const { report } = await runAportarApi({ fetcher: red.fetcher, env: { ...baseEnv, UMBRA_MODO: 'publicar' }, writeFile: silent, log: silent, uuid: () => 'k', findTorrentFn: async () => ({ ...TORRENT, alternativas }) });
+    return [report.motivo || null, red.writes.some(call => call.url.endsWith('/api/aportes')), report.torrent.descartados?.length || 0];
+  };
+  assert.deepEqual(await publicar({ path: 'Peli/peli.720p.mkv', size_bytes: 4e9 }), ['mala_calidad', false, 0]);
+  assert.deepEqual(await publicar({ path: 'Peli/peli.mkv', size_bytes: 600e6 }), ['mala_calidad', false, 0], 'con 120 min, 600 MB no son un 1080p');
+  assert.deepEqual(await publicar({ path: 'Peli/peli.mkv', size_bytes: 600e6 }, [{ ...TORRENT.torrent, infoHash: 'e'.repeat(40) }]), ['mala_calidad', false, 1]);
+  assert.deepEqual(await publicar({ path: 'Peli/peli.mkv', size_bytes: 2e9 }), [null, true, 0]);
+});
+
+test('un borrador en 720p no se envía: se le busca otro en 1080p', async () => {
+  const files = [{ path: 'Peli.Rota.2020.720p.WEB-DL.Latino.mkv', mapping_confirmed: true }];
+  const borrador = { payload: { work_id: 7, kind: 'version', source: { kind: 'torrent', identifier: VIEJO }, files, technical: { resolution: '720p', source: 'WEB-DL', audio: [{ language: 'es' }] } } };
+  const { result, puts, envios } = await tandaConBorrador({ borrador });
+  assert.match(result.report.borradores.enviados[0].ayuda, /es de 720p/);
+  assert.deepEqual([puts[0].payload.source.identifier, puts[0].payload.technical.resolution, envios.length], [BTIH, '1080p', 1]);
+  assert.equal((await tandaConBorrador({ borrador: structuredClone(borrador), disco: { '.umbra-enviar': '90' } })).envios.length, 1, 'si lo confirmas, se envía');
 });

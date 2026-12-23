@@ -224,10 +224,11 @@ function quality(item) {
   const name = item.name || '';
   // 1080i, 1080 y HD sin sufijo son Full HD igual que 1080p: antes caían en «otra» y se perdían
   // cuando el usuario marcaba solo las resoluciones concretas.
-  if (QUALITY_2160_RE.test(name)) return '2160p';
+  // «UHD BDRip 1080p» o «4K Remastered 1080p» se copiaron de un 4K, pero no lo son.
+  if (/\b2160[pi]?\b/i.test(name)) return '2160p';
   if (QUALITY_1080_RE.test(name)) return '1080p';
   if (QUALITY_720_RE.test(name)) return '720p';
-  return 'other';
+  return QUALITY_2160_RE.test(name) ? '2160p' : 'other';
 }
 
 function subtitleBadges(raw) {
