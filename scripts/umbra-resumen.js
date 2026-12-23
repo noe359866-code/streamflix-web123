@@ -75,7 +75,7 @@ export function resumenMarkdown(report) {
     ]),
     ...lista('El torrent no sirve: el bot busca otro', buscando.map(item => {
       const intento = cambios.get(item.id);
-      const estado = !intento || intento.motivo === 'limite' ? 'queda para la próxima tanda' : `aún no hay otro que sirva (${limpio(intento.omitido || intento.error, 160)}); se vuelve a buscar en una semana`;
+      const estado = !intento || ['limite', 'sesion', 'cf'].includes(intento.motivo) || !intento.motivo ? 'queda para la próxima tanda' : intento.motivo === 'borrador_cambiado' ? 'lo has editado: no se toca' : `aún no hay otro que sirva (${limpio(intento.omitido || intento.error, 160)}); se vuelve a buscar en una semana`;
       return `${previo(item)}: ${limpio(item.ayuda || item.error, 200)} → ${estado}`;
     })),
     ...lista('Ya están en UMBRA: estos borradores se pueden borrar', yaEstan.map(item => `${previo(item)}: ${limpio(item.error, 160)}`)),

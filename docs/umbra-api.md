@@ -28,6 +28,10 @@ pasar de `UMBRA_TIEMPO_MAX_MIN` (`esperas_cupo` en el informe). Si aun así no s
 repone, la tanda se detiene y lo que falta queda para la siguiente. Una
 verificación de Cloudflare la detiene siempre: no se intenta resolver.
 
+Un corte de red o un **502/503/504** se repite hasta dos veces en las lecturas, las
+comprobaciones y la creación del borrador (con el mismo `request_key`). Guardar
+cambios y enviar no se repiten: la primera petición pudo haber llegado.
+
 ## Flujo
 
 1. **Ficha del catálogo**
@@ -360,6 +364,10 @@ Detalles que importan:
 - En `lote-peliculas` con `UMBRA_PACK=dividir`, cada película busca su ficha con
   el nombre de la carpeta (sin el año en el texto de búsqueda) y necesita una
   coincidencia razonable; si no la hay, ese archivo se informa y no se aporta.
+  Entran hasta `UMBRA_MAX_APORTES` películas del lote. Solo afecta a los magnets:
+  los títulos buscados y las fuentes que no son un lote siguen el camino normal.
+- El año sale del nombre: el que va entre paréntesis o, si no, el último. Así
+  «Blade Runner 2049 2017» es *Blade Runner 2049*, de 2017.
 - Los extras, samples y tráilers nunca ganan la elección del vídeo principal.
 - Si el release elegido no da metadatos, no trae vídeos (rar, iso) o viene en
   partes, se prueban hasta **2** más de la misma búsqueda
@@ -475,6 +483,8 @@ Dune | 2021 | magnet:?xt=urn:btih:…
   nada: todos los campos tienen valor por defecto.
 - También se envía a revisión, salvo con `UMBRA_MODO=auto`.
 - Una cola vacía termina en verde y lo dice, sin fallar el workflow.
+- En automático, una línea que UMBRA ya tenía no se vuelve a intentar, y una que no
+  se pudo aportar espera 7 días. Con un magnet en la línea se prueba ya.
 
 Valores por defecto de una ejecución en blanco: `auto-publicar`, en **1080p o 4K**,
 años **1913–2037**, hasta **150** aportes y **3** versiones por título,

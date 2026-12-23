@@ -1978,7 +1978,7 @@ async function barrerIds(ids, red, opciones = {}) {
     if (/\/submit$/.test(pathname)) return respuesta(200, { contribution: { state: 'submitted' } });
     return respuesta(200, { contributions: [] });
   };
-  const barrido = await enviarBorradoresPendientes(fetcher, { base: 'https://umbra.test', csrf: 't', userAgent: 'ua' }, report, { ids: ids.map(id => ({ id, revision: 1 })), ...opciones });
+  const barrido = await enviarBorradoresPendientes(fetcher, { base: 'https://umbra.test', csrf: 't', userAgent: 'ua', sleep: async () => {} }, report, { ids: ids.map(id => ({ id, revision: 1 })), ...opciones });
   return { envios, barrido, ...report.borradores };
 }
 
@@ -2013,4 +2013,81 @@ test('una serie que Cinemeta no da pasa al final del turno', async () => {
   const disco = { 'estado.json': JSON.stringify({ hechas: ['rota|2020'], series: { 'rota|2020': { titulo: 'Rota', anio: 2020, imdb: 'tt7000001', fecha: vieja, hechos: '1x1' } } }) };
   const { estado } = await tandaPublicada({ disco, titulos: [], env: { UMBRA_EPISODIOS: '3' } });
   assert.notEqual(estado.series['rota|2020'].fecha, vieja);
+});
+
+const RETO = '<!doctype html><title>Just a moment...</title>';
+
+test('un reto de Cloudflare en el barrido no se confunde con la sesión caducada', async () => {
+  const { barrido, envios } = await barrerIds([1, 2], pathname => (pathname === '/api/aportes/1' ? respuesta(403, RETO) : null));
+  assert.match(barrido.motivo, /Cloudflare/);
+  assert.deepEqual(envios, [], 'insistir solo lo empeora');
+});
+
+test('un corte de red no le quita el turno a un borrador que espera otro torrent', async () => {
+  const caida = await tandaConBorrador({ verificar: () => { throw new TypeError('fetch failed'); } });
+  assert.deepEqual(caida.estado.sustituir.map(item => item.id), [90]);
+  const luego = await tandaConBorrador({ disco: caida.disco });
+  assert.deepEqual([luego.envios.length, luego.estado.sustituir], [1, []]);
+});
+
+test('lo que se pide en la cola y no se puede aportar no se repite en cada tanda', async () => {
+  const disco = { 'aportes.txt': 'Uno | 2020 |\nDos | 2020 |' };
+  const buscados = [];
+  let reloj = Date.parse('2026-12-22T05:00:00Z');
+  const tanda = () => tandaPublicada({
+    disco, titulos: ['Uno', 'Dos'], env: { UMBRA_COLA: 'aportes.txt', UMBRA_MAX_APORTES: '2' }, now: () => reloj,
+    red: ({ pathname }) => (pathname === '/api/aportes/duplicados/comprobar' ? respuesta(200, { duplicate: 'version' }) : null),
+    findTorrentFn: async (_fetcher, env) => { buscados.push(env.UMBRA_TITULO); return env.UMBRA_TITULO === 'Dos' ? sinFuente() : TORRENT; }
+  });
+  const primera = await tanda();
+  assert.equal(primera.result.exitCode, 1, 'lo pidió alguien: la primera vez se avisa');
+  assert.deepEqual(buscados, ['Uno', 'Dos']);
+  buscados.length = 0;
+  const deCola = result => result.report.resultados.filter(item => item.linea).map(item => item.omitido);
+  const segunda = await tanda();
+  assert.match(deCola(segunda.result)[0], /ya/);
+  assert.match(deCola(segunda.result)[1], /en espera/);
+  // Pasada la semana se vuelve a buscar lo que no tenía fuente; el duplicado, no.
+  reloj += 8 * 24 * 3600_000;
+  buscados.length = 0;
+  const tercera = await tanda();
+  assert.match(deCola(tercera.result)[0], /ya/);
+  assert.ok(buscados.includes('Dos'));
+});
+
+test('sin cupo al enviar, el título queda como hecho y su borrador como pendiente', async () => {
+  const red = ({ pathname }) => (/\/submit$/.test(pathname) ? respuesta(429, { retry_after_seconds: 6 * 3600 }) : null);
+  const { estado, creates } = await tandaPublicada({ red });
+  assert.equal(creates.length, 1);
+  assert.deepEqual([estado.hechas, estado.pendientes?.map(item => item.id)], [['uno|2020'], [1]]);
+});
+
+test('UMBRA_PACK=dividir no estropea los títulos automáticos ni un magnet de una sola película', async () => {
+  const { creates } = await tandaPublicada({ env: { UMBRA_PACK: 'dividir' } });
+  assert.deepEqual(creates.filter(item => item.work_id).map(item => item.work_id), [100]);
+  const suelto = await tandaPublicada({ titulos: ['Uno'], env: { UMBRA_MODO: 'publicar', UMBRA_PACK: 'dividir', UMBRA_MAGNET: `magnet:?xt=urn:btih:${BTIH}&dn=Uno.2020.1080p` } });
+  assert.deepEqual(suelto.creates.filter(item => item.work_id).map(item => item.work_id), [100]);
+});
+
+async function tandaDeLote({ buscar = () => null, env = {} } = {}) {
+  const files = [2018, 2020, 2021].map((anio, i) => ({ path: `Saga/${['Uno', 'Dos', 'Tres'][i]} (${anio})/${['Uno', 'Dos', 'Tres'][i]} (${anio}) 1080p.mkv`, size_bytes: 9e9 }));
+  const red = ({ pathname, searchParams }) => {
+    if (pathname === '/api/aportes/fuente/verificar') return respuesta(200, { job: { id: 9, state: 'complete', inspection: { id: 31, files } } });
+    if (pathname !== '/api/aportes/obras/buscar') return null;
+    const i = ['Uno', 'Dos', 'Tres'].indexOf(searchParams.get('q'));
+    return buscar(i) || respuesta(200, { results: i < 0 ? [] : [{ work_id: 100 + i, title: ['Uno', 'Dos', 'Tres'][i], year: [2018, 2020, 2021][i], kind: 'movie' }] });
+  };
+  const { result, creates } = await tandaPublicada({ red, env: { UMBRA_MODO: 'publicar', UMBRA_PACK: 'dividir', UMBRA_MAX_APORTES: '5', UMBRA_MAGNET: `magnet:?xt=urn:btih:${BTIH}&dn=Saga.1080p.Latino`, ...env } });
+  return { result, obras: creates.filter(item => item.work_id).map(item => item.work_id) };
+}
+
+test('un lote dividido aporta todas sus películas, dentro del rango de años', async () => {
+  assert.deepEqual((await tandaDeLote()).obras, [100, 101, 102]);
+  assert.deepEqual((await tandaDeLote({ env: { UMBRA_ANIO_MIN: '2020' } })).obras, [101, 102]);
+});
+
+test('sin sesión en mitad de un lote se para y se dice', async () => {
+  const { result, obras } = await tandaDeLote({ buscar: i => (i === 1 ? respuesta(401, {}) : null) });
+  assert.deepEqual(obras, []);
+  assert.equal(result.report.resultados[0].motivo, 'sesion');
 });

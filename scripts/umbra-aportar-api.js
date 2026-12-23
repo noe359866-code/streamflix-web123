@@ -24,8 +24,8 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { runtimeFetch } from '../addon/compat.js';
 import {
-  API, QUALITY_VALUES, apiRequest, buildContributionPayload, buildFiles, buildTechnical, checkDuplicate, createDraft, describePayload,
-  draftPayload, inspectSource, loadWork, mapSeriesFiles, normalizeSource, planPack, qualityFromName, releaseTitle, searchWorks, selectWork,
+  API, QUALITY_VALUES, RETO_CLOUDFLARE, apiRequest, buildContributionPayload, buildFiles, buildTechnical, checkDuplicate, createDraft, describePayload,
+  draftPayload, esRetoCloudflare, inspectSource, loadWork, mapSeriesFiles, normalizeSource, planPack, qualityFromName, releaseTitle, searchWorks, selectWork,
   setTechnical, submitDraft, technicalLabels, updateDraft
 } from '../addon/umbra-api.js';
 import { deducirOrigen, deducirProcesado, episodesOf, esGrabacionDeCine, malaCalidad, normalizarOrigen, pesaPoco } from '../addon/umbra-release.js';
@@ -146,11 +146,7 @@ const conIdioma = pistas => (pistas || []).some(pista => pista?.language && pist
 const sinAporte = (motivo, mensaje) => Object.assign(new Error(mensaje), { motivo });
 
 /** Fallos del sitio que valen para toda la tanda: los demás títulos acabarían igual. */
-// Cloudflare puede pedir verificación (reto) sin que la sesión esté muerta. No
-// se intenta resolver el reto: se reconoce, se informa y se para.
-const CF_CHALLENGE = /just a moment|attention required|cf-mitigated|challenge-platform|__cf_chl|cf_chl_|Verifica(?:ndo|ción) (?:que|de) (?:eres|navegador)/i;
-
-const motivoDelSitio = error => (error?.session ? 'sesion' : error?.status === 429 ? 'limite' : '');
+const motivoDelSitio = error => (error?.cf ? 'cf' : error?.session ? 'sesion' : error?.status === 429 ? 'limite' : '');
 
 /** Mismo título, admitiendo el año pegado («Dune (2021)») o propio («Blade Runner 2049»). */
 const mismoTitulo = (titulo, buscado) => [buscado, splitNameYear(buscado).title].some(nombre => sameWorkTitle(titulo, nombre));
@@ -1092,9 +1088,9 @@ export async function enviarBorradoresPendientes(fetcher, context, report, {
     }
   };
 
-  // Sin sesión o sin cupo los demás acabarían igual.
+  // Sin sesión, sin cupo o con Cloudflare por medio, los demás acabarían igual.
   const cortado = error => {
-    const motivo = error?.status === 429 ? 'UMBRA pide esperar: el resto de borradores queda para la próxima tanda' : 'se perdió la sesión al enviar un borrador';
+    const motivo = error?.cf ? 'Cloudflare pide verificación: los borradores quedan para la próxima tanda' : error?.status === 429 ? 'UMBRA pide esperar: el resto de borradores queda para la próxima tanda' : 'se perdió la sesión al enviar un borrador';
     report.borradores.motivo = motivo;
     return { encontrados: report.borradores.encontrados || vistos.size, enviados: enviados.filter(item => !item.error), fallos: 1, motivo, error };
   };
@@ -1261,7 +1257,7 @@ export async function runAportarApi({
         if (session.autenticada && csrf) break;
       }
       // Cloudflare puede pedir verificación sin que la sesión esté muerta.
-      if (CF_CHALLENGE.test(html) || CF_CHALLENGE.test(String(response?.headers?.get?.('cf-mitigated') || ''))) {
+      if (RETO_CLOUDFLARE.test(html) || esRetoCloudflare(response)) {
         return finish(1, 'Cloudflare está pidiendo verificación en /aportar (reto anti-bot). No se resuelve por código: espera un rato, baja el ritmo o pide a UMBRA una vía oficial.', 'cf');
       }
       // Antes de acusar a la cookie, se le pregunta a la API.
@@ -1475,6 +1471,10 @@ export async function runAportarApi({
       return finish(1, `La inspección de la fuente falló: ${error?.message || 'error'}`, motivo);
     }
     plan = planPack(inspection.files, { series: isSeries });
+    // No es un lote: se resuelve como cualquier otra fuente, con una sola ficha.
+    if (policy === 'dividir' && !workId && plan.modo !== 'lote-peliculas') {
+      return runAportarApi({ fetcher, env: { ...env, UMBRA_PACK: 'informar' }, writeFile, log, findTorrentFn, uuid, sleep, cookies, audio: consultor, sesion });
+    }
     // El nombre del torrent puede callarlo y decirlo el del archivo.
     // Y el tamaño real solo se sabe aquí.
     const rutas = new Set(plan.grupos.flatMap(grupo => grupo.archivos || []));
@@ -1555,9 +1555,12 @@ export async function runAportarApi({
       let match = null;
       try {
         const search = await searchWorks(umbra, context, { query: title });
-        const elegida = pickWork(search.results, { titulo: title, anio });
+        const elegida = pickWork(search.results.filter(work => yearInRange(work.year, env)), { titulo: title, anio });
         if (elegida.por === 'titulo' && (escribe || !elegida.nueva)) match = elegida.nueva ? await selectWork(umbra, context, elegida.work) : elegida.work;
-      } catch { /* se informa como no encontrada */ }
+      } catch (error) {
+        if (motivoDelSitio(error)) return finish(1, `No se pudo buscar la ficha de «${title.slice(0, 80)}»: ${error.message}`, motivoDe(error));
+        /* se informa como no encontrada */
+      }
       if (!match) {
         report.avisos = [...(report.avisos || []), `Sin ficha para «${title.slice(0, 80)}»: no se aporta ese archivo.`];
         continue;
@@ -1756,6 +1759,8 @@ export async function runAportarApi({
       entry.resultado = `error: ${redact(error?.message || 'fallo')}`;
       report.error = entry.resultado;
       motivo = motivoDe(error);
+      // Sin sesión o sin cupo, el resto del lote acabaría igual.
+      if (motivo) break;
     }
   }
 
@@ -1998,7 +2003,12 @@ export async function runAportesEnLote({
       // La cola sigue en el repositorio después de aportarla: en cada tanda
       // automática volvería a crear el mismo borrador.
       if (hechas.has(claveDe(job))) {
-        report.resultados.push({ linea: entry.linea, titulo: entry.titulo, exitCode: 0, omitido: 'ya aportado en una tanda anterior', error: null });
+        report.resultados.push({ linea: entry.linea, titulo: entry.titulo, exitCode: 0, omitido: 'ya aportado en una tanda anterior, o UMBRA ya lo tenía', error: null });
+        continue;
+      }
+      if (aplazadas.has(`cola:${claveDe(job)}`)) {
+        const vuelve = new Date(Date.parse(aplazadas.get(`cola:${claveDe(job)}`)) + REINTENTO_MS).toISOString().slice(0, 10);
+        report.resultados.push({ linea: entry.linea, titulo: entry.titulo, exitCode: 0, omitido: `en espera: no se pudo aportar y se reintenta el ${vuelve}; con un magnet en la línea se prueba ya`, error: null });
         continue;
       }
       jobs.push(job);
@@ -2120,7 +2130,9 @@ export async function runAportesEnLote({
             UMBRA_MAGNETS: '',
             UMBRA_MODO: modoHijo,
             UMBRA_AUTO: '',
-            UMBRA_MAX_APORTES: '1',
+            // Solo cuenta al dividir un lote; un título buscado no lo es.
+            UMBRA_MAX_APORTES: String(cap),
+            ...(job.magnet ? {} : { UMBRA_PACK: 'informar' }),
             UMBRA_REPORTE: '',
             UMBRA_TITULO: titulo,
             UMBRA_ANIO: anio,
@@ -2213,9 +2225,12 @@ export async function runAportesEnLote({
     // El estado se guarda título a título: si el job se corta a la mitad, la
     // siguiente tanda no vuelve a crear los borradores que ya existen.
     // También con el envío rechazado: el borrador existe y lo retoma el barrido.
+    // El motivo dice qué le falta al título; sin él, o con uno del sitio, es una avería.
+    const ausencia = Boolean(interno.motivo) && !['sesion', 'limite', 'cf'].includes(interno.motivo);
     if (job.sustituye && !parar) {
       const { id, episodios = [] } = job.sustituye;
-      sustituir.delete(Number(id));
+      // Tras una avería sigue apuntado: en el barrido esperaría una semana.
+      if (resultado.borrador || ausencia) sustituir.delete(Number(id));
       if (resultado.borrador) {
         const traidos = new Set((interno.aportes || []).flatMap(item => item?.episodios || []));
         // Con un aporte nuevo, el borrador viejo ya no hace falta.
@@ -2228,7 +2243,14 @@ export async function runAportesEnLote({
         for (const clave of traidos) hechos?.add(clave);
       }
       guardarEstado();
-    } else if (auto && !parar && (resultado.exitCode === 0 || resultado.borrador)) {
+    } else if (auto && job.origen === 'cola' && ausencia && !resultado.borrador) {
+      // La línea sigue en el archivo: sin apuntarlo gastaría cupo en cada tanda. Con su
+      // propia clave: lo que aplazó el automático no frena lo que alguien pide.
+      if (interno.motivo === 'duplicado') hechas.add(claveDe(job));
+      else aplazadas.set(`cola:${claveDe(job)}`, new Date(now()).toISOString());
+      guardarEstado();
+    // Con el borrador creado el título está hecho, aunque ahí se acabe el cupo.
+    } else if (auto && (resultado.borrador || (!parar && resultado.exitCode === 0))) {
       const traidos = (interno.aportes || []).flatMap(item => item?.episodios || []);
       if (serie && (resultado.borrador || interno.motivo === 'duplicado')) {
         // Con un pack se dan por hechos todos los que trae.

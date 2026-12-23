@@ -192,6 +192,9 @@ function technicalEditing(technical, labels) {
 
 const RELEASE_CUT = /\b(?:2160p|1080[pi]|720p|480p|4k|uhd|web-?dl|web-?rip|blu-?ray|bdrip|brrip|hdtv|dvdrip|hdrip|x264|x265|h\.?264|h\.?265|hevc|avc|ddp?\d?\s?\d\.\d|ac3|dts|aac|proper|repack|extended|unrated|remux|multi|castellano|latino|espanol|español|spanish|subbed|dubbed)\b/i;
 
+const ANIO_SUELTO = /(?<![^\s([-])[([]?((?:19|20)\d{2})(?:[)\]]|(?=[\s-]|$))/g;
+const RANGO_ANIOS = /\b((?:19|20)\d{2})\s?[-–]\s?(?:19|20)\d{2}\b/;
+
 /**
  * Título y año deducidos del nombre del release (`dn` del magnet o el archivo).
  * Sirve para buscar la ficha cuando no se indica a mano: `[Subs] El.Protegido
@@ -205,10 +208,14 @@ export function releaseTitle(name) {
   if (corte > 0) text = text.slice(0, corte);
   text = text.replace(/[._]+/g, ' ').replace(/\s+/g, ' ').trim();
   let anio = null;
-  const yearMatch = text.match(/(?:^|[\s(\[-])((?:19|20)\d{2})(?:[\s)\]-]|$)/);
-  if (yearMatch) {
-    anio = Number(yearMatch[1]);
-    text = `${text.slice(0, yearMatch.index)} ${text.slice(yearMatch.index + yearMatch[0].length)}`;
+  text = text.replace(RANGO_ANIOS, '$1');
+  // El título también puede llevar un número así («Blade Runner 2049 2017»): vale el
+  // que va entre paréntesis o, si no, el último. Uno que abre el nombre es del título.
+  const anios = [...text.matchAll(ANIO_SUELTO)].filter(match => Number(match[1]) <= new Date().getFullYear() + 1);
+  const elegido = anios.find(match => /[([]/.test(match[0])) || anios.at(-1);
+  if (elegido && (elegido.index > 0 || /[([]/.test(elegido[0]))) {
+    anio = Number(elegido[1]);
+    text = `${text.slice(0, elegido.index)} ${text.slice(elegido.index + elegido[0].length)}`;
   }
   text = text.replace(/[\s\-–—(\[\]]+$/g, '').replace(/^[\s\-–—]+/g, '').replace(/\s+/g, ' ').trim();
   return { titulo: text, anio };
@@ -377,6 +384,18 @@ export function describePayload(payload) {
   };
 }
 
+const REINTENTOS = 2;
+const ESPERA_REINTENTO_MS = 1500;
+const CAIDO = new Set([502, 503, 504]);
+export const RETO_CLOUDFLARE = /just a moment|attention required|cf-mitigated|challenge-platform|__cf_chl|cf_chl_|Verifica(?:ndo|ción) (?:que|de) (?:eres|navegador)/i;
+
+/** Cloudflare pide verificación. No se resuelve por código: se reconoce y se para. */
+export function esRetoCloudflare(response, texto = '') {
+  if (/challenge/i.test(String(response?.headers?.get?.('cf-mitigated') || ''))) return true;
+  // Cloudflare mete su script en páginas de error normales, y un JSON es del sitio.
+  return [403, 429, 503].includes(Number(response?.status)) && /^\s*</.test(texto) && RETO_CLOUDFLARE.test(texto);
+}
+
 function errorOf(status, data, fallback) {
   const message = typeof data?.error === 'string' ? data.error : '';
   const error = new Error(message || fallback || `HTTP ${status}`);
@@ -393,12 +412,19 @@ function errorOf(status, data, fallback) {
  *
  * Varias peticiones seguidas agotan el cupo (`429`): se espera lo que pida el
  * sitio y se repite, siempre que no pase de `esperaMaxMs` en total.
+ *
+ * Un corte de red o un 502/503/504 se repite `reintentos` veces. Por defecto solo en
+ * las lecturas: una escritura que pudo llegar no se repite, salvo que sea idempotente.
  */
 export async function apiRequest(fetcher, options = {}) {
   const {
     base, path, method = 'GET', body = null, cookie = '', csrf = '', query = null, userAgent = '', timeoutMs = 30_000,
-    esperaMaxMs = 180_000, sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+    esperaMaxMs = 180_000, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), reintentos = method === 'GET' ? REINTENTOS : 0
   } = options;
+  const repetir = async () => {
+    await sleep(ESPERA_REINTENTO_MS * (REINTENTOS + 1 - Math.min(reintentos, REINTENTOS)));
+    return apiRequest(fetcher, { ...options, reintentos: reintentos - 1 });
+  };
   const url = new URL(path, base);
   if (query) {
     for (const [key, value] of Object.entries(query)) {
@@ -415,9 +441,22 @@ export async function apiRequest(fetcher, options = {}) {
     if (csrf) headers['X-CSRF-Token'] = csrf;
     init.body = JSON.stringify(body);
   }
-  const response = await fetcher(url.href, init);
+  let response;
+  let text;
+  try {
+    response = await fetcher(url.href, init);
+    text = typeof response?.text === 'function' ? await response.text() : String(response?.text || '');
+  } catch (error) {
+    if (reintentos > 0) return repetir();
+    throw error;
+  }
   const status = Number(response?.status) || 0;
-  const text = typeof response?.text === 'function' ? await response.text() : String(response?.text || '');
+  if (esRetoCloudflare(response, text)) {
+    const error = errorOf(status, {}, 'Cloudflare pide verificación (reto anti-bot): espera un rato antes de volver a intentarlo.');
+    error.cf = true;
+    throw error;
+  }
+  if (CAIDO.has(status) && reintentos > 0) return repetir();
   let data = {};
   try { data = text ? JSON.parse(text) : {}; } catch { data = {}; }
   const esperaPedida = Math.max(1, Number(response?.headers?.get?.('retry-after') || data?.retry_after_seconds) || 30) * 1000;
@@ -508,6 +547,7 @@ export async function suggestEpisodes(fetcher, context, workId, files) {
     ...context,
     path: API.suggestEpisodes,
     method: 'POST',
+    reintentos: REINTENTOS,
     body: {
       work_id: Number(workId),
       files: files.map(file => ({ path: file.path, size_bytes: Number(file.size_bytes) || 0, duration_seconds: file.duration_seconds ?? null }))
@@ -535,7 +575,7 @@ function numeracionAbsoluta(catalogo) {
 
 const etiquetaEpisodio = ({ season, episode }) => `S${season}E${episode}`;
 // Sin sesión o sin cupo no hay plan B: seguir solo repetiría el fallo.
-const esFatal = error => Boolean(error?.session) || error?.status === 429;
+const esFatal = error => Boolean(error?.session || error?.cf) || error?.status === 429;
 
 /**
  * Asigna a cada vídeo de una serie sus episodios del catálogo de la ficha.
@@ -678,10 +718,10 @@ export async function inspectSource(fetcher, context, source, {
     await sleep(pollMs);
     let poll;
     try {
-      poll = await apiRequest(fetcher, { sleep, ...context, path: API.torrentJob(job.id) });
+      poll = await apiRequest(fetcher, { sleep, ...context, path: API.torrentJob(job.id), reintentos: 0 });
     } catch (error) {
       // La inspección ya gastó cupo y sigue en el sitio: un corte suelto no la tira.
-      if ((error?.status && error.status < 500) || ++fallos > 3) throw error;
+      if (error?.cf || (error?.status && error.status < 500) || ++fallos > 3) throw error;
       continue;
     }
     fallos = 0;
@@ -728,7 +768,7 @@ export async function checkDuplicate(fetcher, context, payload) {
       episodes: (file.episodes || []).map(episode => ({ season: episode.season, episode: episode.episode }))
     }))
   };
-  const { data } = await apiRequest(fetcher, { ...context, path: API.duplicates, method: 'POST', body });
+  const { data } = await apiRequest(fetcher, { ...context, path: API.duplicates, method: 'POST', body, reintentos: REINTENTOS });
   return typeof data?.duplicate === 'string' ? data.duplicate : '';
 }
 
@@ -736,7 +776,8 @@ export async function checkDuplicate(fetcher, context, payload) {
 export async function createDraft(fetcher, context, payload, { requestKey } = {}) {
   const body = { ...payload };
   if (requestKey) body.request_key = requestKey;
-  const { data } = await apiRequest(fetcher, { ...context, path: API.contributions, method: 'POST', body });
+  // Con la clave, repetirlo tras un corte devuelve el mismo borrador y no otro.
+  const { data } = await apiRequest(fetcher, { ...context, path: API.contributions, method: 'POST', body, reintentos: requestKey ? REINTENTOS : 0 });
   const contribution = data?.contribution;
   if (!contribution || !Number.isSafeInteger(Number(contribution.id))) {
     throw new Error('El sitio no confirmó el borrador creado.');
