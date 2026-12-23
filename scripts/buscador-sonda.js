@@ -1,31 +1,32 @@
 #!/usr/bin/env node
-/** Sonda temporal: por qué los packs en español no salen. Sin cookie y sin UMBRA. */
+/** Sonda temporal: cuánto tardan las cachés de torrents y cómo se llaman los archivos de los packs. */
 import { writeFileSync } from 'node:fs';
 import { runtimeFetch } from '../addon/compat.js';
 import { json, endpoints } from '../addon/providers/support.js';
-import { loadTitleCandidates } from '../addon/spanish.js';
-import { packTraeTemporada, queryPacksEnEspanol } from '../addon/packs.js';
-import { pareceOtraSerie } from '../addon/series-title.js';
-import { languagesOf } from '../addon/languages.js';
+import { packTraeTemporada } from '../addon/packs.js';
+import { languagesOf, SPANISH_AUDIO } from '../addon/languages.js';
+import { parseTorrent, selectVideoFile } from '../addon/torrent-file.js';
 const out = [];
-const casos = [['tt0096697', 'The Simpsons', 10, 5], ['tt0096697', 'The Simpsons', 16, 3], ['tt0108778', 'Friends', 5, 3], ['tt0460649', 'How I Met Your Mother', 4, 8]];
-for (const [imdb, name, season, episode] of casos) {
-  const t0 = Date.now(); const ms = () => Date.now() - t0;
-  const fetcher = async (url, o) => {
-    const ini = Date.now(); const corto = String(url).slice(0, 90);
-    try { const r = await runtimeFetch(url, o); out.push(`  ${ms()} ${corto} → ${r.status} (${Date.now() - ini})`); return r; } catch (e) { out.push(`  ${ms()} ${corto} → ${e.name} ${String(e.message).slice(0, 60)} (${Date.now() - ini})`); throw e; }
-  };
-  out.push(`## ${name} ${season}x${episode}`);
-  const titulos = await loadTitleCandidates(fetcher, imdb, { name });
-  out.push(`  títulos: ${JSON.stringify(titulos)} ${ms()}`);
-  const buscar = async query => {
-    const data = await json(fetcher, endpoints.knaben, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, search_type: '100%', search_field: 'title', order_by: 'seeders', order_direction: 'desc', size: 100, hide_unsafe: true, hide_xxx: true }) });
-    const hits = (data.hits || []).map(t => ({ name: t.title, hash: t.hash, seeders: t.seeders, size: t.bytes }));
-    out.push(`  «${query}»: ${hits.length}`);
-    for (const h of hits.slice(0, 14)) out.push(`    ${h.seeders} ${h.hash ? 'h' : 'SIN'} T${packTraeTemporada(h.name, season)} O${titulos.map(x => pareceOtraSerie(h.name, x) ? 1 : 0)} [${languagesOf(h.name, titulos[0])}] ${String(h.name).slice(0, 110)}`);
-    return hits;
-  };
-  try { const r = await queryPacksEnEspanol(fetcher, { imdb, meta: { name }, season, episode }, buscar); out.push(`  RESULTADO ${r.length} ${ms()} ${JSON.stringify(r.map(x => [x.name, x.fileIdx, x.size]))}`); } catch (e) { out.push(`  ERROR ${e.message}`); }
+const casos = [['Los Simpson', 10, 5], ['Los Simpsons', 16, 3], ['Friends', 5, 3], ['How I Met Your Mother', 4, 8], ['La casa de papel', 1, 4], ['Aquí no hay quien viva', 2, 3], ['Narcos', 2, 3], ['Dexter', 4, 5], ['Prison Break', 1, 6]];
+const CACHES = { it: h => `https://itorrents.net/torrent/${h}.torrent`, torrage: h => `https://torrage.info/download?h=${h}`, btcache: h => `https://btcache.me/torrent/${h}` };
+for (const [titulo, season, episode] of casos) {
+  const data = await json(runtimeFetch, endpoints.knaben, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: `${titulo} temporada`, search_type: '100%', search_field: 'title', order_by: 'seeders', order_direction: 'desc', size: 100, hide_unsafe: true, hide_xxx: true }) }).catch(() => ({}));
+  const packs = (data.hits || []).filter(h => h.hash && packTraeTemporada(h.title, season) && languagesOf(h.title, titulo).some(l => SPANISH_AUDIO.has(l)));
+  out.push(`## ${titulo} ${season}x${episode}: ${packs.length} packs de ${(data.hits || []).length}`);
+  await Promise.all(packs.slice(0, 5).map(async p => {
+    const l = [];
+    await Promise.all(Object.entries(CACHES).map(async ([k, url]) => {
+      const t = Date.now();
+      try {
+        const r = await fetch(url(p.hash.toUpperCase()), { signal: AbortSignal.timeout(25000), headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36' } });
+        const b = Buffer.from(await r.arrayBuffer());
+        let extra = '';
+        if (b[0] === 100) try { const x = parseTorrent(b); const v = selectVideoFile(x, { type: 'series', season, episode }); const f = x.files || []; extra = ` hash${x.infoHash === p.hash.toLowerCase()} archivos ${f.length} elegido ${v ? v.fileIdx : 'NO'}\n      claves ${Object.keys(x)}\n` + f.slice(0, 5).concat(f.slice(Math.floor(f.length / 2), Math.floor(f.length / 2) + 5)).map(q => `      ${JSON.stringify(q).slice(0, 170)}`).join('\n'); } catch (e) { extra = ` parse: ${e.message}`; }
+        l.push(`    ${k} ${r.status} ${b.length}B ${Date.now() - t}ms${extra}`);
+      } catch (e) { l.push(`    ${k} ${e.name} ${String(e.cause?.code || '')} ${Date.now() - t}ms`); }
+    }));
+    out.push(`  ${p.seeders} ${p.hash.slice(0, 8)} ${p.title.slice(0, 100)}`, ...l);
+  }));
 }
 writeFileSync('sonda.md', `Sonda temporal del buscador\n\n\`\`\`text\n${out.join('\n').slice(0, 60000)}\n\`\`\`\n`);
 process.exit(0);
