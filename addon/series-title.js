@@ -9,9 +9,11 @@ import { normalizeSeasonWords } from './episodes.js';
 const TRAS_TITULO = /^(?:\d{2,4}[pi]?|\d{1,2}x\d+|[st]\d{1,3}(?:[ec]\d+)?|(?:temporada|season|temp|serie|series|cap|capitulo|episodio|episode|ep|e)s?\d*|completa|complete|latino|castellano|espanol|spanish|dual|multi|audio|lat|cast|esp|web|webdl|webrip|hdtv|bluray|bdrip|brrip|bdremux|remux|dvd|dvdrip|hdrip|microhd|4k|uhd|hdr|sd|hd|fullhd|x26[45]|h26[45]|hevc|proper|repack)$/;
 // En el buscador hay releases de todo el mundo: temporada en otros idiomas, el
 // idioma antes del episodio y el país que distingue dos versiones de una serie.
-const TRAS_TITULO_MUNDO = /^(?:us|usa|uk|gb|au|ca|nz|saison|staffel|stagione|sezon|sezona|seizoen|serija|seria|sasong|kausi|integrale|vol|volume|part|parte|partie|book|libro|disc|batch|tv|ova|uncut|uncensored|extended|remastered|dubbed|subbed|vostfr|truefrench|french|vff|german|deutsch|italian|ita|eng|english|rus|russian|hindi|tamil|telugu|korean|japanese|polish|pl|portuguese|dublado|legendado|nordic|swedish|danish|norwegian|dutch|flemish|sub|subs|amzn|nf|dsnp|hulu|hmax|max|atvp|pcok|10bit|avc|av1|internal|limited)$/;
+const TRAS_TITULO_MUNDO = /^(?:us|usa|uk|gb|au|ca|nz|saison|staffel|stagione|sezon|sezona|seizoen|serija|seria|sasong|kausi|integrale|vol|volume|part|parte|partie|book|libro|disc|batch|tv|ova|uncut|uncensored|extended|remastered|dubbed|subbed|vostfr|truefrench|french|vff|german|deutsch|italian|ita|eng|english|rus|russian|hindi|tamil|telugu|korean|japanese|polish|pl|portuguese|dublado|legendado|nordic|swedish|danish|norwegian|dutch|flemish|sub|subs|amzn|nf|dsnp|hulu|hmax|max|atvp|pcok|10bit|avc|av1|internal|limited|custom|swesub|nordicsubs)$/;
 const ARTICULOS = new Set(['the', 'a', 'an', 'el', 'la', 'los', 'las', 'marvel', 'marvels', 'marvel s']);
 const ARTICULOS_MUNDO = new Set([...ARTICULOS, 'serie', 'series', 'tv', 'anime', 'le', 'les', 'il', 'die', 'der', 'das', 'dc', 'dc s', 'dcs', 'bbc', 'star wars']);
+// «Www UIndex org The Simpsons»: la web que lo publicó, sin sus puntos.
+const WEB = /(?:^www |(?:^| )[a-z0-9]+ (?:com|org|net|to|pl|tv|me|cc|ws|info|se)$)/;
 // Los corchetes del principio son el grupo o la web, no el título.
 const PREFIJO = /^(?:\s*(?:\[[^\]]*\]|(?:www\.)?[\w-]+\.(?:com|net|org|to|mx|cat|lat)\s+-\s+))+/i;
 // Lo que separa el título de su traducción: «La casa de papel (Money Heist)».
@@ -19,11 +21,14 @@ const SEPARADOR = /[()[\]{}|/]|\s[-–—]\s|(?<![\p{L}\p{N}])a\.?k\.?a(?![\p{L}
 
 function sobra(texto, buscado, siguientes, previos) {
   const nombre = comparableTitle(texto);
-  const donde = ` ${nombre} `.indexOf(` ${buscado} `);
+  const acolchado = ` ${nombre} `;
+  // «The Office The Office S03E04»: vale la última vez que aparece el título.
+  let donde = acolchado.indexOf(` ${buscado} `);
   if (donde < 0) return null;
+  while (acolchado.startsWith(` ${buscado} `, donde + buscado.length + 1)) donde += buscado.length + 1;
   const antes = nombre.slice(0, donde).trim();
   const despues = nombre.slice(donde + buscado.length).trim().split(' ')[0];
-  return Boolean((antes && !previos.has(antes)) || (despues && !siguientes(despues)));
+  return Boolean((antes && !previos(antes)) || (despues && !siguientes(despues)));
 }
 
 /**
@@ -33,7 +38,7 @@ function sobra(texto, buscado, siguientes, previos) {
 export function otraSerie(release, titulo) {
   const buscado = comparableTitle(titulo);
   const nombre = normalizeSeasonWords(String(release || '').replace(PREFIJO, ''));
-  return Boolean(buscado) && sobra(nombre, buscado, palabra => TRAS_TITULO.test(palabra), ARTICULOS) === true;
+  return Boolean(buscado) && sobra(nombre, buscado, palabra => TRAS_TITULO.test(palabra), previo => ARTICULOS.has(previo)) === true;
 }
 
 /**
@@ -44,15 +49,19 @@ export function pareceOtraSerie(release, titulo) {
   const buscado = comparableTitle(titulo);
   if (!buscado) return false;
   const vale = palabra => TRAS_TITULO.test(palabra) || TRAS_TITULO_MUNDO.test(palabra) || !/^[a-z]/.test(palabra);
-  const partes = normalizeSeasonWords(String(release || '').replace(PREFIJO, '')).split(SEPARADOR)
-    .map(parte => sobra(parte, buscado, vale, ARTICULOS_MUNDO)).filter(valor => valor !== null);
+  const previo = palabras => ARTICULOS_MUNDO.has(palabras) || palabras === buscado || WEB.test(palabras);
+  // «浴血黑帮.Peaky.Blinders»: un título en otro alfabeto delante es su traducción.
+  const nombre = normalizeSeasonWords(String(release || '').replace(PREFIJO, '')).replace(/\bU[. ]S[. ]/g, 'US ').replace(/[^\p{L}\p{N}\p{P}\p{Z}]|[^\0-\u024f]/gu, '|');
+  const partes = nombre.split(SEPARADOR)
+    .map(parte => sobra(parte, buscado, vale, previo)).filter(valor => valor !== null);
   return partes.length > 0 && partes.every(Boolean);
 }
 
 /** Años que dice el nombre fuera del título. */
 export function aniosDe(release, titulo) {
   const deTitulo = new Set(comparableTitle(titulo).split(' '));
-  return (String(release || '').match(/(?<!\d)(?:19|20)\d{2}(?![\dpi])/g) || []).filter(anio => !deTitulo.has(anio)).map(Number);
+  // «ITA-maurizio1992» es una persona, no un año.
+  return (String(release || '').match(/(?<![\p{L}\p{N}])(?:19|20)\d{2}(?![\p{L}\p{N}])/gu) || []).filter(anio => !deTitulo.has(anio)).map(Number);
 }
 
 /**
