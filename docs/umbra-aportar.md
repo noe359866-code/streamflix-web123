@@ -52,7 +52,8 @@ cuyo `domain` corresponde a `umbra-lat.org` y se descartan las caducadas
 (fecha de expiración pasada). El informe indica el formato, cuántas cookies se
 usaron y cuántas se descartaron, con el nombre de cada una (nunca el valor).
 
-La cookie deja de valer si cierras sesión o a los **7 días** como máximo. El sitio
+La cookie deja de valer si cierras sesión o a los **7 días** como máximo. El
+informe avisa cuando lleva unos cinco días y medio en uso. El sitio
 cambia además su identificador cada cierto tiempo ([página de cookies de
 UMBRA](https://umbra-lat.org/legal/cookies)): si pasa durante una tanda, el bot
 guarda el nuevo para la siguiente (`addon/umbra-sesion.js`); si pasa mientras la
