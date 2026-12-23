@@ -49,6 +49,12 @@ const AUTO_PAGINAS = 40;
 // Avance cuando una página falla y aún no se sabe cuántas fichas trae cada una.
 const AUTO_SALTO = 50;
 const AUTO_STATE = '.umbra-estado.json';
+// Las series largas pesan varios MB: Cinemeta lista todos sus episodios.
+const MAX_META_SERIE = 16 * 1024 * 1024;
+// Series que se consultan por tanda y episodios seguidos sin release con los que
+// se deja una serie hasta la siguiente.
+const MAX_SERIES_TANDA = 40;
+const MAX_SIN_FUENTE = 3;
 // Cuántos aportes por tanda, editable sin tocar el workflow.
 const TANDA_FILE = '.umbra-cantidad';
 // Lo que hoy no se puede aportar (sin release en español, sin ficha…) se vuelve
@@ -259,7 +265,7 @@ function hiddenCsrf(html) {
  * Cinemeta no siempre usan el mismo nombre («En nombre de otro» se busca como
  * «Proxies») y hay estrenos homónimos, así que por nombre se perderían.
  */
-export async function autoCandidates(fetcher, env, { exclude = new Set(), limit = 15, paginas = AUTO_PAGINAS } = {}) {
+export async function autoCandidates(fetcher, env, { exclude = new Set(), limit = 15, paginas = AUTO_PAGINAS, alVer = () => {} } = {}) {
   const vistos = new Set(exclude);
   const out = [];
   let listas = AUTO_SOURCES.map(([type, id]) => ({ type, id, skip: 0, salto: AUTO_SALTO, fallos: 0, ids: new Set() }));
@@ -292,6 +298,8 @@ export async function autoCandidates(fetcher, env, { exclude = new Set(), limit 
         const anio = Number(String(item?.releaseInfo || item?.year || '').match(/(?:19|20)\d{2}/)?.[0]) || null;
         if (!titulo || !yearInRange(anio, env)) continue;
         const clave = `${titulo.toLowerCase()}|${anio || ''}`;
+        // También lo que se salta: así se sabe qué series ya empezadas hay.
+        alVer({ titulo, anio, clave, tipo: lista.type, imdb: item.id });
         if (vistos.has(clave)) continue;
         vistos.add(clave);
         out.push({ titulo, anio, clave, tipo: lista.type, imdb: item.id });
@@ -310,6 +318,37 @@ export function readAutoState(text) {
   } catch {
     return new Set();
   }
+}
+
+/**
+ * Series ya empezadas y qué episodios se han aportado:
+ * `Map{ clave => { titulo, anio, imdb, fecha, hechos: Set{'1x1'} } }`.
+ */
+export function readSeries(text) {
+  try {
+    const entradas = Object.entries(JSON.parse(String(text || '{}'))?.series || {});
+    return new Map(entradas.filter(([, serie]) => /^tt\d+$/.test(serie?.imdb)).map(([clave, serie]) => [clave, { ...serie, hechos: new Set(String(serie.hechos || '').split(' ').filter(Boolean)) }]));
+  } catch {
+    return new Map();
+  }
+}
+
+/** Episodios ya estrenados de una serie según Cinemeta, en orden y sin especiales. */
+export async function episodiosEstrenados(fetcher, imdb, ahora = Date.now()) {
+  const respuesta = await fetcher(`https://v3-cinemeta.strem.io/meta/series/${imdb}.json`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(20_000) });
+  if (Number(respuesta?.status) !== 200) throw new Error(`Cinemeta: HTTP ${respuesta?.status}`);
+  const texto = await respuesta.text();
+  if (texto.length > MAX_META_SERIE) throw new Error('Cinemeta: respuesta demasiado grande');
+  const vistos = new Map();
+  for (const video of JSON.parse(texto)?.meta?.videos || []) {
+    const season = Number(video?.season);
+    const episode = Number(video?.episode ?? video?.number);
+    const estreno = Date.parse(video?.released || video?.firstAired || '');
+    // El buscador admite hasta el 999.
+    if (!(season > 0 && season <= 999 && episode > 0 && episode <= 999) || !(estreno <= ahora)) continue;
+    vistos.set(`${season}x${episode}`, { season, episode });
+  }
+  return [...vistos.values()].sort((a, b) => a.season - b.season || a.episode - b.episode);
 }
 
 /** Títulos aplazados que todavía no toca reintentar: `Map{clave => fecha}`. */
@@ -335,7 +374,7 @@ export function readDraftMemory(text) {
   }
 }
 
-export function writeAutoState(hechas, aplazadas = new Map(), pendientes = [], { revisar = new Set(), bloqueados = {} } = {}) {
+export function writeAutoState(hechas, aplazadas = new Map(), pendientes = [], { revisar = new Set(), bloqueados = {}, series = new Map() } = {}) {
   return JSON.stringify({
     actualizado: new Date().toISOString(),
     hechas: [...hechas].slice(-4000),
@@ -344,7 +383,8 @@ export function writeAutoState(hechas, aplazadas = new Map(), pendientes = [], {
     // sin depender de que exista una ruta para listarlos.
     pendientes: pendientes.filter(item => Number(item?.id) > 0).slice(-200),
     revisar: [...revisar].slice(-500),
-    bloqueados: Object.fromEntries(Object.entries(bloqueados).slice(-500))
+    bloqueados: Object.fromEntries(Object.entries(bloqueados).slice(-500)),
+    series: Object.fromEntries([...series].slice(-2000).map(([clave, serie]) => [clave, { ...serie, hechos: [...serie.hechos].join(' ') }]))
   }, null, 1);
 }
 
@@ -1400,6 +1440,7 @@ export async function runAportarApi({
     }
     const entry = { work_id: target.workId, titulo: target.titulo || null, ...describePayload(payload) };
     entry.idioma_segun = conIdioma(audio) ? segun : null;
+    if (isSeries) entry.episodios = payload.files.filter(file => !file.excluded).flatMap(file => file.episodes || []).map(({ season, episode }) => `${season}x${episode}`);
     entry.origen_segun = !origen ? null : origenManual ? 'UMBRA_ORIGEN_TECNICO' : etiquetas.source ? 'sitio' : 'nombre';
     // Una versión por obra y calidad: dos magnets del mismo 1080p no se aportan.
     const calidad = String(payload.technical?.resolution || 'other');
@@ -1602,14 +1643,33 @@ export async function runAportesEnLote({
   for (const item of pedidosAMano) anotarPendiente(item);
   const aplazadas = readDeferred(estado, now());
   const { revisar, bloqueados } = readDraftMemory(estado);
+  const series = readSeries(estado);
   const guardarEstado = () => {
     try {
       report.pendientes = pendientes.length;
-      writeFile(estadoPath, writeAutoState(hechas, aplazadas, pendientes, { revisar, bloqueados }));
+      writeFile(estadoPath, writeAutoState(hechas, aplazadas, pendientes, { revisar, bloqueados, series }));
     } catch { /* el estado es una ayuda, no un requisito */ }
   };
   const claveTitulo = job => `${String(job.titulo || '').toLowerCase()}|${job.anio || ''}`;
-  const claveDe = job => (job.magnet ? `btih:${describeMagnet(job.magnet).btih}` : claveTitulo(job));
+  const claveDe = job => (job.magnet ? `btih:${describeMagnet(job.magnet).btih}` : claveTitulo(job) + (job.episodio ? `|${job.episodio.season}x${job.episodio.episode}` : ''));
+
+  // Lo que falta de las series empezadas. Van por turno, primero la que hace más
+  // que no se toca: una corta se acaba en pocas tandas y una larga no las bloquea.
+  const episodiosPendientes = async ({ porSerie, maximo }) => {
+    const elegidos = [];
+    const turno = [...series].sort(([, a], [, b]) => String(a.fecha || '').localeCompare(String(b.fecha || ''))).slice(0, MAX_SERIES_TANDA);
+    for (const [clave, serie] of turno) {
+      if (elegidos.length >= maximo) break;
+      let lista;
+      try { lista = await episodiosEstrenados(fetcher || runtimeFetch, serie.imdb, now()); } catch { continue; }
+      const faltan = lista.filter(({ season, episode }) => !serie.hechos.has(`${season}x${episode}`) && !aplazadas.has(`${clave}|${season}x${episode}`));
+      if (!faltan.length) serie.fecha = new Date(now()).toISOString();
+      for (const episodio of faltan.slice(0, Math.min(porSerie, maximo - elegidos.length))) {
+        elegidos.push({ origen: 'auto', titulo: serie.titulo, anio: serie.anio, tipo: 'series', imdb: serie.imdb, episodio, magnet: null, calidad: null });
+      }
+    }
+    return elegidos;
+  };
 
   // Primero lo que ya existe: los borradores atrasados se mandan a revisión antes
   // de crear nada, y también cuando no quedan títulos nuevos.
@@ -1684,17 +1744,26 @@ export async function runAportesEnLote({
   // Modo automático: si la cola no llena la tanda, la completa con los
   // catálogos populares, sin repetir lo ya aportado en ejecuciones anteriores.
   if (auto && jobs.length < cap) {
+    // Episodios por serie y tanda; `0` deja cada serie en el 1x01.
+    const porSerie = intEnv(env, 'UMBRA_EPISODIOS', 0, 0);
+    const libres = cap - jobs.length;
     let candidatas = [];
     try {
       candidatas = await autoCandidates(fetcher, env, {
-        exclude: new Set([...hechas, ...aplazadas.keys(), ...jobs.map(claveTitulo)]), limit: cap - jobs.length
+        exclude: new Set([...hechas, ...aplazadas.keys(), ...jobs.map(claveTitulo)]), limit: libres,
+        // De las series aportadas antes de llevar esta cuenta solo se hizo el 1x01.
+        alVer: ({ clave, tipo, titulo, anio, imdb }) => {
+          if (tipo === 'series' && hechas.has(clave) && !series.has(clave) && /^tt\d+$/.test(imdb)) series.set(clave, { titulo, anio, imdb, fecha: '', hechos: new Set(['1x1']) });
+        }
       });
     } catch (error) {
       report.avisos = [...(report.avisos || []), `No se pudieron leer los catálogos populares: ${scrub(error?.message || 'error')}`];
     }
-    for (const { titulo, anio, tipo, imdb } of candidatas) {
-      jobs.push({ origen: 'auto', titulo, anio, tipo, imdb, magnet: null, calidad: null });
-    }
+    const episodios = porSerie ? await episodiosPendientes({ porSerie, maximo: Math.max(Math.floor(libres / 2), libres - candidatas.length) }) : [];
+    const nuevos = candidatas.slice(0, libres - episodios.length).map(({ titulo, anio, tipo, imdb }) => ({ origen: 'auto', titulo, anio, tipo, imdb, magnet: null, calidad: null }));
+    // Alternados: si UMBRA corta la tanda, avanzan los títulos y las series.
+    for (let i = 0; i < Math.max(nuevos.length, episodios.length); i++) jobs.push(...[nuevos[i], episodios[i]].filter(Boolean));
+    if (porSerie) report.episodios = { pedidos: episodios.length, series: new Set(episodios.map(claveTitulo)).size, por_serie: porSerie };
     report.auto = { fuente: 'cinemeta', candidatas: candidatas.length, ya_hechas: hechas.size, aplazadas: aplazadas.size, estado: estadoPath };
   }
   if (!jobs.length) {
@@ -1733,7 +1802,15 @@ export async function runAportesEnLote({
   }
   const dormir = deps.sleep || (ms => new Promise(resolve => setTimeout(resolve, ms)));
   let esperas = 0;
+  const sinFuente = new Map();
   for (const [indice, job] of tanda.entries()) {
+    const serie = job.episodio ? series.get(claveTitulo(job)) : null;
+    if (serie) {
+      // Un pack anterior ya lo trajo, o la serie no tiene más en español por ahora.
+      if (serie.hechos.has(`${job.episodio.season}x${job.episodio.episode}`) || sinFuente.get(serie) >= MAX_SIN_FUENTE) { report.episodios.saltados = (report.episodios.saltados || 0) + 1; continue; }
+      serie.fecha = new Date(now()).toISOString();
+    }
+    const nombreJob = `${job.titulo || 'un título'}${job.episodio ? ` ${job.episodio.season}x${String(job.episodio.episode).padStart(2, '0')}` : ''}`;
     // Se deja margen para cerrar: mejor 120 aportes con informe que perder la tanda.
     const minutos = (now() - inicio) / 60000;
     if (indice > 0 && minutos >= minutosMax) {
@@ -1767,7 +1844,10 @@ export async function runAportesEnLote({
             UMBRA_ANIO: anio,
             ...(job.imdb ? { UMBRA_IMDB: job.imdb, UMBRA_TIPO: job.tipo } : {}),
             ...(calidad ? { UMBRA_CALIDAD: calidad } : {}),
-            UMBRA_OBRAS_PREVIAS: serializeWorkQualities(porObra)
+            ...(job.episodio ? { UMBRA_TEMPORADA: String(job.episodio.season), UMBRA_EPISODIO: String(job.episodio.episode) } : {}),
+            // El tope de versiones por obra es para el mismo contenido: otro
+            // episodio de la serie no es otra versión.
+            UMBRA_OBRAS_PREVIAS: job.episodio ? '' : serializeWorkQualities(porObra)
           },
           writeFile: (path, content) => { capturado = content; },
           log: () => {}
@@ -1782,7 +1862,7 @@ export async function runAportesEnLote({
       if (!auto || !pausa || esperas >= MAX_ESPERAS_CUPO || (now() - inicio + pausa) / 60000 >= minutosMax) break;
       esperas += 1;
       report.esperas_cupo = { veces: esperas, minutos: Math.round((report.esperas_cupo?.minutos || 0) + pausa / 60000) };
-      log?.(`· UMBRA pide esperar ${Math.ceil(pausa / 60000)} min en «${job.titulo || 'un título'}»: se espera y se sigue.`);
+      log?.(`· UMBRA pide esperar ${Math.ceil(pausa / 60000)} min en «${nombreJob}»: se espera y se sigue.`);
       await dormir(pausa);
       // Con el borrador ya creado, repetir el título lo duplicaría: se envía en el barrido.
       repuesto = Boolean(interno.borrador);
@@ -1794,7 +1874,8 @@ export async function runAportesEnLote({
       if (interno.ficha?.coincidencia === 'anio') revisar.add(Number(interno.borrador.id));
       else anotarPendiente({ ...interno.borrador, titulo: job.titulo || '' });
     }
-    for (const item of interno.aportes || []) {
+    if (job.episodio) sinFuente.set(serie, interno.motivo === 'sin_fuente' ? (sinFuente.get(serie) || 0) + 1 : 0);
+    else for (const item of interno.aportes || []) {
       const clave = String(item?.imagen?.resolucion || '').toLowerCase();
       if (!clave || String(item?.resultado || '').startsWith('error')) continue;
       if (!porObra.has(item.work_id)) porObra.set(item.work_id, new Set());
@@ -1819,6 +1900,7 @@ export async function runAportesEnLote({
       linea: job.linea ?? null,
       magnet: job.magnet ? etiqueta : null,
       titulo_pedido: titulo || null,
+      ...(job.episodio ? { episodio: nombreJob.slice(titulo.length + 1) } : {}),
       anio_pedido: anio || null,
       exitCode: saltado ? 0 : result.exitCode,
       modo: interno.modo,
@@ -1838,14 +1920,20 @@ export async function runAportesEnLote({
     const estadoTitulo = resultado.error ? `error — ${resultado.error}`
       : omitido ? `omitido — ${omitido}`
         : resultado.borrador ? `borrador #${resultado.borrador.id}${ficha}` : 'ok';
-    log?.(`· ${job.titulo || etiqueta.nombre || etiqueta.btih}: ${estadoTitulo}`);
+    log?.(`· ${job.titulo ? nombreJob : etiqueta.nombre || etiqueta.btih}: ${estadoTitulo}`);
     for (const aviso of resultado.avisos) if (aviso !== SESION_RENOVADA) log?.(`  ↳ ${scrub(aviso)}`);
     // El estado se guarda título a título: si el job se corta a la mitad, la
     // siguiente tanda no vuelve a crear los borradores que ya existen.
     // También con el envío rechazado: el borrador existe y lo retoma el barrido.
     if (auto && !parar && (resultado.exitCode === 0 || resultado.borrador)) {
-      if (resultado.borrador) [claveTitulo(job), claveDe(job)].forEach(clave => hechas.add(clave));
-      else aplazadas.set(claveDe(job), new Date(now()).toISOString());
+      const traidos = (interno.aportes || []).flatMap(item => item?.episodios || []);
+      if (serie && (resultado.borrador || interno.motivo === 'duplicado')) {
+        // Con un pack se dan por hechos todos los que trae.
+        for (const clave of [`${job.episodio.season}x${job.episodio.episode}`, ...(resultado.borrador ? traidos : [])]) serie.hechos.add(clave);
+      } else if (resultado.borrador) {
+        [claveTitulo(job), claveDe(job)].forEach(clave => hechas.add(clave));
+        if (job.tipo === 'series' && job.imdb) series.set(claveTitulo(job), { titulo: job.titulo, anio: job.anio, imdb: job.imdb, fecha: new Date(now()).toISOString(), hechos: new Set(['1x1', ...traidos]) });
+      } else aplazadas.set(claveDe(job), new Date(now()).toISOString());
       guardarEstado();
     }
     if (parar) {

@@ -33,7 +33,7 @@ export function resumenMarkdown(report) {
   };
   const resultados = Array.isArray(report.resultados) ? report.resultados : (report.torrent || report.error ? [suelto] : []);
   const { enviados: previos = [], en_espera = 0 } = report.borradores || {};
-  const nombre = item => `**${limpio(item.titulo_pedido || item.titulo || item.magnet?.nombre || 'Sin título', 90)}**${item.anio_pedido ? ` (${limpio(item.anio_pedido, 4)})` : ''}`;
+  const nombre = item => `**${limpio(item.titulo_pedido || item.titulo || item.magnet?.nombre || 'Sin título', 90)}${item.episodio ? ` ${limpio(item.episodio, 10)}` : ''}**${item.anio_pedido ? ` (${limpio(item.anio_pedido, 4)})` : ''}`;
   const ficha = ({ aporte }) => (aporte ? [aporte.resolucion, aporte.origen, (aporte.audio || []).join(', '), aporte.idioma_segun && aporte.idioma_segun !== 'nombre' ? `idioma según ${aporte.idioma_segun}` : ''].filter(valor => valor && valor !== 'unknown').map(valor => limpio(valor, 60)).join(' · ') : '');
 
   const enviados = resultados.filter(item => item.enviado);
@@ -46,7 +46,7 @@ export function resumenMarkdown(report) {
   const grupos = new Map();
   for (const item of omitidos) {
     const clave = MOTIVOS[item.motivo] || 'Otros';
-    grupos.set(clave, [...(grupos.get(clave) || []), limpio(item.titulo_pedido || item.titulo || 'Sin título', 60)]);
+    grupos.set(clave, [...(grupos.get(clave) || []), limpio(`${item.titulo_pedido || item.titulo || 'Sin título'}${item.episodio ? ` ${item.episodio}` : ''}`, 70)]);
   }
   const sinIntentar = report.pedidos > resultados.length ? Math.min(report.pedidos, report.maximo || Infinity) - resultados.length : 0;
   const lineas = [
@@ -54,6 +54,7 @@ export function resumenMarkdown(report) {
     `**${enviados.length + previosOk.length} enviados a revisión** · ${aMano.length + previosMal.length} por completar a mano · ${omitidos.length} omitidos · ${errores.length} con error`,
     ...(sinIntentar > 0 ? [`${sinIntentar} título(s) quedaron sin intentar.`] : []),
     ...(report.esperas_cupo ? [`Se esperó ${report.esperas_cupo.minutos} min a que UMBRA repusiera el cupo.`] : []),
+    ...(report.episodios?.pedidos ? [`Series: ${report.episodios.pedidos} episodio(s) de ${report.episodios.series} serie(s) en esta tanda.`] : []),
     ...(report.audio || []).filter(item => item.consultas || item.apagada).map(({ fuente, consultas, fallos, apagada }) => `${limpio(fuente, 20)}: ${consultas} título(s) consultados${fallos ? `, ${fallos} sin respuesta` : ''}${apagada ? `; se dejó de usar (${limpio(apagada, 60)})` : ''}.`), '',
     ...(report.error ? [`> **${limpio(report.error, 600)}**`, ''] : []),
     ...[...new Set(report.avisos || [])].flatMap(aviso => [`> ${limpio(aviso, 400)}`, '']),

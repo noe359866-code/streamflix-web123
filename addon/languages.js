@@ -310,7 +310,7 @@ function expandNotation(raw) {
 }
 
 const YEAR_TOKEN_RE = /^(?:19|20)\d{2}$/;
-const EPISODE_TOKEN_RE = /^(?:s\d{1,2}(?:e\d{1,3})*|\d{1,2}x\d{2,3})$/;
+const EPISODE_TOKEN_RE = /^(?:[st]\d{1,2}(?:e\d{1,4})*|\d{1,2}x\d{2,4})$/;
 const TECH_TOKEN_RE = /^(?:\d{3,4}[pi]|4k|uhd|f?hd|hdr\d*|hdrip|web|webdl|web-?rip|bluray|bdrip|brrip|bdremux|remux|dvdrip|dvd|hdtv|microhd|[xh]26[45]|hevc|avc|xvid|dual)$/;
 // Abreviaturas que en un título son otra cosa; detrás de los datos técnicos, no.
 const RELEASE_CODES = { lat: 'latino', cast: 'castellano', ing: 'ingles' };
