@@ -42,9 +42,12 @@ function itemLanguages(item, mediaTitle, cache = null) {
   const rawLangs = typeof item.languages === 'string' ? item.languages.trim() : '';
   // mediaTitle es constante dentro de selectStreams. La caché local evita
   // repetir todo el detector cuando varias fuentes publican el mismo release.
-  const key = `${rawName.length}:${rawName}\u0000${rawLangs.length}:${rawLangs}`;
+  // Si se encontró por su título en español, ese es el que hay que apartar: sin él,
+  // «Juego de Tronos» parecía alemán por el «de».
+  const titulo = item.titulo || mediaTitle;
+  const key = `${rawName.length}:${rawName}\u0000${rawLangs.length}:${rawLangs}\u0000${titulo}`;
   if (cache?.has(key)) return cache.get(key);
-  const fromName = languagesOf(rawName, mediaTitle);
+  const fromName = languagesOf(rawName, titulo);
   let result = fromName;
   if (rawLangs) {
     const fromField = languagesOf(rawLangs);

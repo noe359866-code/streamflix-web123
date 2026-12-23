@@ -233,7 +233,7 @@ export async function queryBySpanishTitle(fetcher, { type, imdb, meta, season, e
   const listas = await Promise.all(titulos.map(async titulo => {
     const items = await search(`${titulo}${cola}`).catch(() => []);
     return items.filter(item => typeof item?.name === 'string' && matches(titulo, item.name, type, season, episode, meta.year)
-      && (type === 'series' ? !pareceOtraSerie(item.name, titulo) : !SAGA.test(item.name))).map(item => ({ ...item, verified: true }));
+      && (type === 'series' ? !pareceOtraSerie(item.name, titulo) : !SAGA.test(item.name))).map(item => ({ ...item, titulo, verified: true }));
   }));
   return listas.flat();
 }
@@ -292,7 +292,8 @@ function candidateMatches(rowTitle, acceptedTitles, { type = 'movie', year } = {
       }
     }
     if (impliesAnotherMovie(comparisonRelease, norm, comparableRelease)) return false;
-    return true;
+    // «Lost in Oz» no es «Lost» ni «House of cards» es «House».
+    return type !== 'series' || !pareceOtraSerie(comparisonRelease, title);
   });
 }
 

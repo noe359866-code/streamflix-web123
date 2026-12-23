@@ -176,6 +176,7 @@ async function downloadTorrent(fetcher, url, timeoutMs) {
   const response = await fetchUpstream(fetcher, url, {
     maxBytes: MAX_TORRENT_BYTES,
     priority: 'low',
+    hopMs: Math.max(8000, timeoutMs),
     signal: AbortSignal.timeout(budgetMs(timeoutMs)),
     headers: { Accept: 'application/x-bittorrent, application/octet-stream;q=0.9, */*;q=0.5' }
   });

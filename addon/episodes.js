@@ -61,10 +61,11 @@ export function seasonNumbers(value) {
 
 function hasEpisodeTail(tail) {
   // S01E02E03 / S01E02-E03 / 1x02-1x03 / 02-03 / 02.03 son packs ambiguos.
-  // «S01E05.10bit» y «S01E05-720p» no lo son: detrás va un dato técnico.
+  // «S01E05.10bit» y «S01E05-720p» no lo son: detrás va un dato técnico. Tampoco
+  // «s10e05 - 5F19 Título»: eso es el código de producción del episodio.
   return /^[\s._-]*E\d{1,4}(?!\d)/i.test(tail)
     || /^[\s._]*[-–]\s*(?:[ST]\d{1,3}[\s._-]*E|\d{1,3}x|E)\s*\d{1,4}(?!\d|p\b)/i.test(tail)
-    || /^[\s._]*[-–]\s*\d{1,3}(?!\d|p\b|[\s._-]*bits?\b)/i.test(tail)
+    || /^[\s._]*[-–]\s*\d{1,3}(?!\d|p\b|[a-z]{1,4}\d{2}(?![a-z\d])|[\s._-]*bits?\b)/i.test(tail)
     || /^[-–]1[0-8]\d{2}(?!\d|p\b)/i.test(tail)
     || /^\.(\d{1,3})(?!\d|p\b|[\s._-]*bits?\b)/i.test(tail)
     || /^\s+(?:al|to|a)\s+\d{1,3}(?!\d)/i.test(tail);

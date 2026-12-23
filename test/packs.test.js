@@ -40,13 +40,14 @@ test('un episodio que solo está en un pack en español se ofrece con su archivo
   const consultas = [];
   const fetcher = async (url, options = {}) => {
     const { hostname, pathname } = new URL(url);
-    if (hostname.includes('cinemeta')) return json({ meta: { name: 'Los Simpson', releaseInfo: '1989-' } });
+    if (hostname.includes('cinemeta')) return json({ meta: { name: 'The Simpsons', releaseInfo: '1989-' } });
+    if (hostname === 'query.wikidata.org') return json({ results: { bindings: [{ original: { value: 'The Simpsons' }, titulo: { value: 'Los Simpson' } }] } });
     if (hostname === 'api.knaben.org') {
       const { query } = JSON.parse(options.body);
       consultas.push(query);
       return json({ hits: query !== 'Los Simpson temporada' ? [] : [
         { title: 'Los Simpson Espa&ntilde;ol latino temporadas 1-10', hash: SIMPSON.hash, bytes: 45e9, seeders: 8 },
-        { title: 'Los Simpson temporada 10 Castellano', hash: HD.hash, bytes: 9e9, seeders: 5 },
+        { title: 'Los Simpsons Temporada 10 Castellano', hash: HD.hash, bytes: 9e9, seeders: 5 },
         { title: 'Los Simpson temporada 10 Dublado', hash: 'c'.repeat(40), bytes: 9e9, seeders: 90 },
         { title: 'Los Simpson temporada 11 Latino', hash: 'd'.repeat(40), bytes: 9e9, seeders: 90 }
       ] });
@@ -70,4 +71,30 @@ test('un .torrent que no es el del pack no se usa', async () => {
   const buscar = async () => [{ name: 'Los Simpson temporada 10 Latino', hash: 'e'.repeat(40), seeders: 3 }];
   const fetcher = async url => (url.includes('itorrents') ? new Response(SIMPSON.datos) : json({}));
   assert.deepEqual(await queryPacksEnEspanol(fetcher, { imdb: '', meta: { name: 'Los Simpson' }, season: 10, episode: 5 }, buscar), []);
+});
+
+test('una caché lenta no frena el buscador y el pack sale la próxima vez', async () => {
+  const buscar = async () => ['a', 'b'].map((letra, i) => ({ name: `Los Simpson temporada 10 Latino ${letra}`, hash: [SIMPSON, HD][i].hash, seeders: 9 - i }));
+  let soltar;
+  const espera = new Promise(resolve => { soltar = resolve; });
+  let leyendo = 0;
+  let maximo = 0;
+  const pedidos = [];
+  const fetcher = async url => {
+    if (!url.includes('itorrents')) return json({});
+    pedidos.push(url);
+    maximo = Math.max(maximo, ++leyendo);
+    await espera;
+    leyendo -= 1;
+    return new Response([SIMPSON, HD].find(({ hash }) => url.includes(hash.toUpperCase())).datos);
+  };
+  const pedir = async esperaMs => {
+    let pendientes = 0;
+    const items = await queryPacksEnEspanol(fetcher, { imdb: '', meta: { name: 'Los Simpson' }, season: 10, episode: 4 }, buscar, { esperaMs, alQuedarPendiente: () => { pendientes += 1; } });
+    return { indices: items.map(item => item.fileIdx), pendientes };
+  };
+  assert.deepEqual(await pedir(20), { indices: [], pendientes: 2 });
+  soltar();
+  assert.deepEqual(await pedir(2000), { indices: [1], pendientes: 0 });
+  assert.deepEqual([pedidos.length, maximo], [2, 1], 'cada pack se lee una vez, y de uno en uno');
 });

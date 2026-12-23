@@ -510,9 +510,10 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
     if (type !== 'series' || !requested.includes('knaben') || !requested.some(provider => SPANISH_PROVIDERS.includes(provider))) return [];
     // La búsqueda es la misma para toda la serie: solo cambia el archivo elegido.
     const buscar = query => (isLiveFetcher(fetcher) ? knabenPacksGate(normalize(query), () => buscarKnaben(query)) : buscarKnaben(query));
+    const pendiente = () => { if (diagnostics && typeof diagnostics === 'object') diagnostics.pendiente = true; };
     try {
-      return await withDeadline(() => queryPacksEnEspanol(fetcher, { imdb, meta, season, episode }, buscar), 8000);
-    } catch { return []; }
+      return await withDeadline(() => queryPacksEnEspanol(fetcher, { imdb, meta, season, episode }, buscar, { alQuedarPendiente: pendiente }), 9000);
+    } catch { pendiente(); return []; }
   };
   const extra = Promise.all([porTituloEspanol(), enPacks()]).then(listas => listas.flat());
   const results = await Promise.allSettled(requested.filter(provider => applicability.get(provider)).map(async p => {

@@ -9,12 +9,12 @@ import { normalizeSeasonWords } from './episodes.js';
 const TRAS_TITULO = /^(?:\d{2,4}[pi]?|\d{1,2}x\d+|[st]\d{1,3}(?:[ec]\d+)?|(?:temporada|season|temp|serie|series|cap|capitulo|episodio|episode|ep|e)s?\d*|completa|complete|latino|castellano|espanol|spanish|dual|multi|audio|lat|cast|esp|web|webdl|webrip|hdtv|bluray|bdrip|brrip|bdremux|remux|dvd|dvdrip|hdrip|microhd|4k|uhd|hdr|sd|hd|fullhd|x26[45]|h26[45]|hevc|proper|repack)$/;
 // En el buscador hay releases de todo el mundo: temporada en otros idiomas, el
 // idioma antes del episodio y el país que distingue dos versiones de una serie.
-const TRAS_TITULO_MUNDO = /^(?:us|usa|uk|gb|au|ca|nz|saison|staffel|stagione|sezon|sezona|seizoen|serija|seria|sasong|kausi|integrale|vol|volume|part|parte|partie|book|libro|disc|batch|tv|ova|uncut|uncensored|extended|remastered|dubbed|subbed|vostfr|truefrench|french|vff|german|deutsch|italian|ita|eng|english|rus|russian|hindi|tamil|telugu|korean|japanese|polish|pl|portuguese|dublado|legendado|nordic|swedish|danish|norwegian|dutch|flemish|sub|subs|amzn|nf|dsnp|hulu|hmax|max|atvp|pcok|10bit|avc|av1|internal|limited|custom|swesub|nordicsubs)$/;
+const TRAS_TITULO_MUNDO = /^(?:md|us|usa|uk|gb|au|ca|nz|saison|staffel|stagione|sezon|sezona|seizoen|serija|seria|sasong|kausi|integrale|vol|volume|part|parte|partie|book|libro|disc|batch|tv|ova|uncut|uncensored|extended|remastered|dubbed|subbed|vostfr|truefrench|french|vff|german|deutsch|italian|ita|eng|english|rus|russian|hindi|tamil|telugu|korean|japanese|polish|pl|portuguese|dublado|legendado|nordic|swedish|danish|norwegian|dutch|flemish|sub|subs|amzn|nf|dsnp|hulu|hmax|max|atvp|pcok|10bit|avc|av1|internal|limited|custom|swesub|nordicsubs)$/;
 // «Dark WEB-DL» es «Dark»; «Dark Web Exposed» es otra serie. Detrás de «web» solo
 // puede ir otro dato técnico.
 const TRAS_WEB = /^(?:dl|dlrip|rip|cap|h|x|hdr\d*|dv|aac|ac3|eac3|ddp|dd|atmos|amzn|nf|dsnp|hulu|hmax|max|atvp|pcok|avc|av1|vp9|internal|[a-z]{0,4}\d.*)$/;
 const ARTICULOS = new Set(['the', 'a', 'an', 'el', 'la', 'los', 'las', 'marvel', 'marvels', 'marvel s']);
-const ARTICULOS_MUNDO = new Set([...ARTICULOS, 'serie', 'series', 'tv', 'anime', 'le', 'les', 'il', 'die', 'der', 'das', 'dc', 'dc s', 'dcs', 'bbc', 'star wars']);
+const ARTICULOS_MUNDO = new Set([...ARTICULOS, 'serie', 'series', 'tv', 'anime', 'le', 'les', 'il', 'die', 'der', 'das', 'dc', 'dc s', 'dcs', 'dr', 'doctor', 'bbc', 'star wars']);
 // «Www UIndex org The Simpsons»: la web que lo publicó, sin sus puntos.
 const WEB = /(?:^www |(?:^| )[a-z0-9]+ (?:com|org|net|to|pl|tv|me|cc|ws|info|se)$)/;
 // Los corchetes del principio son el grupo o la web, no el título.
@@ -55,7 +55,7 @@ export function pareceOtraSerie(release, titulo) {
   const vale = palabra => TRAS_TITULO.test(palabra) || TRAS_TITULO_MUNDO.test(palabra) || !/^[a-z]/.test(palabra);
   const previo = palabras => ARTICULOS_MUNDO.has(palabras) || palabras === buscado || WEB.test(palabras);
   // «浴血黑帮.Peaky.Blinders»: un título en otro alfabeto delante es su traducción.
-  const nombre = normalizeSeasonWords(String(release || '').replace(PREFIJO, '')).replace(/\bU[. ]S[. ]/g, 'US ').replace(/[^\p{L}\p{N}\p{P}\p{Z}]|[^\0-\u024f]/gu, '|');
+  const nombre = normalizeSeasonWords(String(release || '').replace(PREFIJO, '')).replace(/\bU[. ]S[. ]/g, 'US ').replace(/\bM[. ]D(?:[. ]|$)/g, 'MD ').replace(/[^\p{L}\p{N}\p{P}\p{Z}]|[^\0-\u024f]/gu, '|');
   const partes = nombre.split(SEPARADOR)
     .map(parte => sobra(parte, buscado, vale, previo)).filter(valor => valor !== null);
   return partes.length > 0 && partes.every(Boolean);

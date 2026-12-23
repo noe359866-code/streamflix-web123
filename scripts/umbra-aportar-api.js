@@ -1170,6 +1170,8 @@ export async function runAportarApi({
     for (const { name, value } of cookie.pairs) cookies.set(name, value);
     // UMBRA pudo cambiar el identificador en una tanda anterior: vale el último.
     if (sesion.recuperar(cookies)) report.cookie.renovada = true;
+    const caduca = sesion.aviso();
+    if (caduca) report.avisos = [...(report.avisos || []), caduca];
   }
   const umbra = conSesion(fetcher, cookies, () => {
     if (sesion.guardar(cookies)) report.cookie.renovada = true;
@@ -1816,6 +1818,8 @@ export async function runAportesEnLote({
   const finish = (code, error) => {
     if (error) report.error = error;
     if (report.resultados.some(item => item.avisos?.includes(SESION_RENOVADA))) report.avisos = [...(report.avisos || []), SESION_RENOVADA];
+    const caduca = deps.sesion.aviso();
+    if (caduca) report.avisos = [...(report.avisos || []), caduca];
     if (audio.activas.length) report.audio = audio.resumen();
     const path = String(env.UMBRA_REPORTE || 'umbra-aportar-api.json').trim() || 'umbra-aportar-api.json';
     writeFile(path, JSON.stringify(report, null, 2));

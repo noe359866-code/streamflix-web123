@@ -1053,13 +1053,15 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
         ]
       });
       const hasResults = streams.length > 0;
-      if (!hasResults) return degraded || hasPrivateKey || hasPencariEnabled
+      // Con un pack a medio leer, la siguiente consulta puede traer más: no se guarda.
+      const parcial = degraded || diagnostics.pendiente === true;
+      if (!hasResults) return parcial || hasPrivateKey || hasPencariEnabled
         ? { body, ttlMs: 0, cacheControl: 'no-store' }
         : { body, ttlMs: EMPTY_STREAM_CACHE_TTL_MS, cacheControl: EMPTY_STREAM_CACHE_CONTROL };
       return {
         body,
-        ttlMs: degraded || hasPrivateKey || hasEphemeralHls || hasPencariEnabled ? 0 : STREAM_CACHE_TTL_MS,
-        cacheControl: degraded || hasPrivateKey || hasEphemeralHls || hasPencariEnabled ? 'no-store' : STREAM_CACHE_CONTROL
+        ttlMs: parcial || hasPrivateKey || hasEphemeralHls || hasPencariEnabled ? 0 : STREAM_CACHE_TTL_MS,
+        cacheControl: parcial || hasPrivateKey || hasEphemeralHls || hasPencariEnabled ? 'no-store' : STREAM_CACHE_CONTROL
       };
     };
 

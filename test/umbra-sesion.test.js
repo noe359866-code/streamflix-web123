@@ -10,11 +10,11 @@ test('la sesión guardada no se lee sin el secreto con el que se guardó', () =>
   const sellada = sellarSesion(SECRETO, cookies(NUEVA));
   assert.equal(sellada.includes(NUEVA), false);
   assert.equal(Buffer.from(JSON.parse(sellada).d, 'base64').includes(NUEVA), false);
-  assert.deepEqual(abrirSesion(`${SECRETO}\n`, sellada), [...cookies(NUEVA)]);
-  assert.deepEqual(abrirSesion('__Host-umbra=otra-cookie-recien-copiada', sellada), [], 'con un secreto nuevo se ignora');
+  assert.deepEqual(abrirSesion(`${SECRETO}\n`, sellada), { desde: 0, pares: [...cookies(NUEVA)] });
+  assert.deepEqual(abrirSesion('__Host-umbra=otra-cookie-recien-copiada', sellada), null, 'con un secreto nuevo se ignora');
   const tocada = JSON.parse(sellada);
   tocada.d = Buffer.from('datos cambiados a mano').toString('base64');
-  for (const roto of [JSON.stringify(tocada), '', '{}', 'nada', 'null']) assert.deepEqual(abrirSesion(SECRETO, roto), []);
+  for (const roto of [JSON.stringify(tocada), '', '{}', 'nada', 'null']) assert.deepEqual(abrirSesion(SECRETO, roto), null);
   assert.equal(sellarSesion('corto', cookies(NUEVA)), '', 'con una clave adivinable no se guarda');
 });
 
@@ -51,4 +51,21 @@ test('la cookie de visitante no sustituye a la sesión', async () => {
     await conSesion(async () => ({ status, headers: { getSetCookie: () => ['__Host-umbra=visitante'] } }), mias, () => assert.fail('no se guarda'))('https://umbra-lat.org/');
     assert.equal(mias.get('__Host-umbra'), 'identificador-original-0001');
   }
+});
+
+test('se avisa antes de que la cookie cumpla los 7 días', () => {
+  const disco = {};
+  const DIA = 86_400_000;
+  let hoy = Date.UTC(2026, 11, 1);
+  const nueva = valor => crearSesionGuardada({
+    env: { UMBRA_COOKIE: `__Host-umbra=${valor}`, UMBRA_SESION: 's' }, leer: ruta => disco[ruta] || '',
+    escribir: (ruta, texto) => { disco[ruta] = texto; }, ahora: () => hoy
+  });
+  const tras = (valor, dias) => { hoy += dias * DIA; const sesion = nueva(valor); sesion.recuperar(cookies(valor)); return sesion; };
+  assert.equal(tras('identificador-original-0001', 0).aviso(), '');
+  // Renovar el identificador no alarga la sesión.
+  tras('identificador-original-0001', 3).guardar(cookies(NUEVA));
+  assert.equal(nueva('identificador-original-0001').aviso(), '', 'sin leer no se sabe');
+  assert.match(tras('identificador-original-0001', 3).aviso(), /lleva 6 días.*UMBRA_COOKIE/);
+  assert.equal(tras('identificador-del-usuario-0003', 0).aviso(), '', 'con la nueva se empieza de cero');
 });
