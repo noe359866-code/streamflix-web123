@@ -134,8 +134,8 @@ const LANGUAGE_CODES = {
 // Estas variantes regionales ya se aceptaban fuera de corchetes en releases
 // reales; se conservan como nombres para no perder compatibilidad.
 const REGIONAL_NAME_CODES = {
-  latino: ['es la', 'es mx', 'es 419', 'esp la', 'spa la', 'es lat', 'spa lat', 'esla', 'esmx', 'es419'],
-  castellano: ['es es', 'esp es', 'spa es', 'eses'],
+  latino: ['dual lat', 'es la', 'es mx', 'es 419', 'esp la', 'spa la', 'es lat', 'spa lat', 'esla', 'esmx', 'es419'],
+  castellano: ['dual cast', 'es es', 'esp es', 'spa es', 'eses'],
   'portugues-br': ['pt br', 'por br', 'ptbr', 'porbr'],
   portuguesPt: ['pt pt', 'por pt', 'ptpt', 'porpt'],
   frances: ['vff', 'vfq', 'vfi', 'vf2'],

@@ -713,7 +713,7 @@ async function completarBorrador(fetcher, context, falta, payload, workId, { con
         if (dato.completo || dato.idiomas.some(id => ESPANOL.includes(id))) { ids = dato.idiomas; segun = ` (${dato.fuente})`; }
       }
     }
-    if (sinVariante(ids)) return { ayuda: 'el audio es español, pero nada dice si es latino o castellano: escúchalo y elígelo a mano' };
+    if (sinVariante(ids)) return { ayuda: 'el audio es español, pero nada dice si es latino o castellano: escúchalo, elígelo a mano y envíalo, o apúntalo en .umbra-enviar' };
     const audio = audioTracksFrom(ids.map(id => ({ id })));
     if (!conIdioma(audio)) return { ayuda: 'los nombres de los archivos no dicen el idioma del audio: elígelo a mano' };
     return { valor: audio.map(pista => pista.language).join(', ') + segun, payload: { ...payload, technical: { ...payload.technical, audio } } };
