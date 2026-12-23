@@ -462,3 +462,14 @@ test('la selección conserva calidad, reserva de español y detalles del archivo
   assert.equal(collect[0].quality, '2160p');
   assert.equal(collect[2].languages[0].id, 'latino');
 });
+
+test('la ficha de una serie muy larga cabe; el límite sigue existiendo y no cambia en películas', async () => {
+  const { resolveWebWork } = await import('../addon/web-torrents.js');
+  const resolver = (type, bytes) => {
+    const meta = { id: 'tt0063951', type, name: 'Sesame Street', year: '1969', description: 'x'.repeat(bytes) };
+    return resolveWebWork({ imdbId: 'tt0063951', type, season: 1, episode: 1 }, async () => new Response(JSON.stringify({ meta })), {});
+  };
+  assert.equal((await resolver('series', 3_000_000)).work.name, 'Sesame Street');
+  await assert.rejects(resolver('series', 4_100_000), /demasiado grande/);
+  await assert.rejects(resolver('movie', 1_000_000), /demasiado grande/);
+});

@@ -41,15 +41,6 @@ import { rankTorrents } from '../addon/umbra-aportar.js';
 // `auto` elige títulos y deja borradores; `auto-publicar` hace lo mismo pero
 // además los envía a revisión (antes hay que quererlo de verdad).
 const MODES = ['descubrir', 'simulacro', 'borrador', 'publicar', 'auto', 'auto-publicar', 'borradores'];
-// Rutas candidatas para listar los aportes propios: se usa la primera que
-// devuelva una lista. El contrato de escritura ya se conoce; el de lectura no
-// está confirmado, así que se prueban las variantes habituales.
-const DRAFT_LISTS = [
-  { path: '/api/aportes', query: { estado: 'borrador', page: 1 } },
-  { path: '/api/aportes', query: { status: 'draft', page: 1 } },
-  { path: '/api/aportes', query: { mine: 1, page: 1 } },
-  { path: '/api/aportes/mios', query: { estado: 'borrador' } }
-];
 const AUTO_SOURCES = [['movie', 'cm_top'], ['series', 'cm_top'], ['movie', 'cm_featured'], ['series', 'cm_featured']];
 // Tope de páginas por lista en una tanda. Cinemeta sirve unas 50 fichas por
 // página, así que son unas 2.000 por lista: de sobra para muchas tandas.
@@ -63,6 +54,11 @@ const TANDA_FILE = '.umbra-cantidad';
 // a mirar a los 7 días. Sin esta espera, los primeros títulos del catálogo
 // popular ocuparían todas las tandas y nunca se llegaría a los demás.
 const REINTENTO_MS = 7 * 86_400_000;
+// Otros releases que se prueban si el elegido no se puede inspeccionar o no trae
+// vídeos: cada uno gasta una comprobación del cupo de UMBRA.
+const ALTERNATIVAS = 2;
+// Veces por tanda que se espera a que UMBRA reponga el cupo.
+const MAX_ESPERAS_CUPO = 4;
 // Rango admitido por defecto: de 720p a 4K. Fuera quedan 480p/DVD y las
 // fuentes cuya calidad no se puede deducir del nombre.
 const DEFAULT_QUALITIES = ['2160p', '1080p', '720p'];
@@ -116,6 +112,23 @@ export function audioTracksFrom(languages) {
   return [...(codes.size ? codes : ['unknown'])].map(language => ({ language }));
 }
 
+/**
+ * Idiomas de audio que dicen los nombres de los archivos, solo los que UMBRA
+ * conoce. Cuentan detrás del año, la resolución o el episodio, o entre corchetes:
+ * antes está el título, y «The Italian Job» no está en italiano.
+ */
+export function idiomasEn(rutas) {
+  const hallados = new Set();
+  for (const parte of rutas.flatMap(ruta => String(ruta || '').split('/'))) {
+    const corte = parte.search(/(?:19|20)\d{2}(?!\d)|\d{3,4}[pi]\b|s\d{1,2}[\s._-]*e\d|\d{1,2}x\d{2}|[[(]/i);
+    if (corte >= 0) for (const id of languagesOf(parte.slice(corte))) hallados.add(id);
+    // «Castellano» no aparece en los títulos: vale en cualquier sitio.
+    if (/castellano/i.test(parte)) hallados.add('castellano');
+  }
+  return [...hallados].filter(id => AUDIO_CODES[id]);
+}
+const conIdioma = pistas => (pistas || []).some(pista => pista?.language && pista.language !== 'unknown');
+
 /** Un «no se puede aportar» esperable, para distinguirlo de una avería. */
 const sinAporte = (motivo, mensaje) => Object.assign(new Error(mensaje), { motivo });
 
@@ -124,7 +137,7 @@ const sinAporte = (motivo, mensaje) => Object.assign(new Error(mensaje), { motiv
 // se intenta resolver el reto: se reconoce, se informa y se para.
 const CF_CHALLENGE = /just a moment|attention required|cf-mitigated|challenge-platform|__cf_chl|cf_chl_|Verifica(?:ndo|ción) (?:que|de) (?:eres|navegador)/i;
 
-const motivoDe = error => (error?.session ? 'sesion' : error?.status === 429 ? 'limite' : '');
+const motivoDelSitio = error => (error?.session ? 'sesion' : error?.status === 429 ? 'limite' : '');
 
 /**
  * Peticiones a UMBRA con la cookie al día. El sitio cambia cada cierto tiempo el
@@ -305,14 +318,29 @@ export function readDeferred(text, now = Date.now()) {
   }
 }
 
-export function writeAutoState(hechas, aplazadas = new Map(), pendientes = []) {
+/**
+ * Borradores que el barrido no debe tocar: los que tiene que `revisar` una persona
+ * y los `bloqueados`, que UMBRA rechazó y siguen igual (`{ id: { revision, fecha } }`).
+ */
+export function readDraftMemory(text) {
+  try {
+    const { revisar, bloqueados } = JSON.parse(String(text || '{}')) || {};
+    return { revisar: new Set((Array.isArray(revisar) ? revisar : []).map(Number)), bloqueados: { ...bloqueados } };
+  } catch {
+    return { revisar: new Set(), bloqueados: {} };
+  }
+}
+
+export function writeAutoState(hechas, aplazadas = new Map(), pendientes = [], { revisar = new Set(), bloqueados = {} } = {}) {
   return JSON.stringify({
     actualizado: new Date().toISOString(),
     hechas: [...hechas].slice(-4000),
     aplazadas: Object.fromEntries([...aplazadas].slice(-4000)),
     // Borradores creados y no enviados: se envían en la siguiente tanda por id,
     // sin depender de que exista una ruta para listarlos.
-    pendientes: pendientes.filter(item => Number(item?.id) > 0).slice(-200)
+    pendientes: pendientes.filter(item => Number(item?.id) > 0).slice(-200),
+    revisar: [...revisar].slice(-500),
+    bloqueados: Object.fromEntries(Object.entries(bloqueados).slice(-500))
   }, null, 1);
 }
 
@@ -492,8 +520,11 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents) {
       const { work } = payload;
       // UMBRA no deja enviar un aporte sin origen: se prefiere el que lo dice.
       const conOrigen = ranked.chosen.find(item => deducirOrigen([], item.name));
+      const elegido = conOrigen || ranked.chosen[0];
       const eleccion = {
-        torrent: conOrigen || ranked.chosen[0],
+        torrent: elegido,
+        alternativas: ranked.chosen.filter(item => item !== elegido)
+          .sort((a, b) => Boolean(deducirOrigen([], b.name)) - Boolean(deducirOrigen([], a.name))).slice(0, ALTERNATIVAS),
         candidates: ranked.chosen.length,
         ...(work ? { obra: { titulo: work.name, anio: work.year, tipo: work.type, imdb: work.imdbId, tmdb: work.tmdbId } } : {}),
         filters: {
@@ -554,107 +585,166 @@ export function cantidadDeTanda(env, readFile) {
   return Number.isSafeInteger(n) && n > 0 ? Math.min(n, 1000) : null;
 }
 
+const NOMBRE_FALTA = { origen: 'el origen (WEB-DL, Blu-ray…)', idioma: 'el idioma del audio', episodios: 'los episodios' };
+const vacio = valor => valor == null || valor === '' || valor === 'unknown';
+
+/** Lo que UMBRA exige para enviar una versión nueva y este borrador no tiene. */
+function faltaEn(payload) {
+  if (payload.kind && payload.kind !== 'version') return [];
+  return [
+    vacio(payload.technical?.source) && 'origen',
+    !conIdioma(payload.technical?.audio) && 'idioma',
+    (payload.files || []).some(file => !file.excluded && file.mapping_confirmed === false) && 'episodios'
+  ].filter(Boolean);
+}
+
+/** Lo que pide el mensaje de rechazo del sitio. */
+const faltaSegun = mensaje => [
+  /elige su origen/i.test(mensaje) && 'origen',
+  /idioma del audio/i.test(mensaje) && 'idioma',
+  /asigna los episodios|mapeo/i.test(mensaje) && 'episodios'
+].filter(Boolean);
+
 /**
- * Lista los aportes propios y envía a revisión los que están en borrador.
- * Devuelve `{ encontrados, enviados, fallos, motivo }`; `motivo` solo se rellena
- * cuando no hubo forma de listar (con `tolerante` el que llama decide ignorarlo).
+ * Lo que le falta a un borrador para poder enviarlo, deducido de sus archivos.
+ * Devuelve el `payload` corregido y su `valor` o, si no se puede saber, la `ayuda`
+ * con lo que hay que hacer a mano: no se prueba un origen al azar ni se confirma
+ * un mapeo dudoso.
  */
-export async function enviarBorradoresPendientes(fetcher, context, report, { tolerante = false, log = () => {}, ids = [], paginas = 5 } = {}) {
+async function completarBorrador(fetcher, context, falta, payload, workId) {
+  const incluidos = (payload.files || []).filter(file => !file.excluded);
+  if (!incluidos.length) return { ayuda: 'el sitio no devolvió los archivos del borrador' };
+  const rutas = incluidos.map(file => file.path);
+  if (falta === 'origen') {
+    const valor = deducirOrigen(rutas);
+    if (!valor) return { ayuda: 'los nombres de los archivos no dicen el origen: elígelo a mano' };
+    const procesado = deducirProcesado(rutas);
+    const conOrigen = setTechnical(payload, 'source', valor);
+    return { valor, payload: procesado && vacio(payload.technical?.processing) ? setTechnical(conOrigen, 'processing', procesado) : conOrigen };
+  }
+  if (falta === 'idioma') {
+    const audio = audioTracksFrom(idiomasEn(rutas).map(id => ({ id })));
+    if (!conIdioma(audio)) return { ayuda: 'los nombres de los archivos no dicen el idioma del audio: elígelo a mano' };
+    return { valor: audio.map(pista => pista.language).join(', '), payload: { ...payload, technical: { ...payload.technical, audio } } };
+  }
+  const mapa = await mapSeriesFiles(fetcher, context, { workId, files: payload.files, actualizar: true });
+  // Lo que alguien ya asignó a mano no se cambia: solo se confirma si coincide.
+  const claves = lista => (lista || []).map(item => `${Number(item.season)}:${Number(item.episode)}`).join(',');
+  const listo = file => file.episodes?.length && file.mapping_confirmed;
+  const ajeno = incluidos.find(file => file.episodes?.length && !listo(file) && claves(file.episodes) !== claves(mapa.episodios.get(file.path)));
+  if (ajeno) return { ayuda: `«${ajeno.path}» tiene un episodio puesto a mano que no coincide con el deducido: revísalo` };
+  const nuevos = incluidos.filter(file => !listo(file) && mapa.episodios.has(file.path));
+  if (!nuevos.length) return { ayuda: `no se pudo asignar el episodio (${mapa.fuera[0]?.motivo || 'el nombre no lo dice'}): asígnalo a mano` };
+  const files = payload.files.map(file => {
+    if (file.excluded || listo(file)) return file;
+    const episodes = mapa.episodios.get(file.path);
+    return episodes
+      ? { ...file, ...mapa.evidencias.get(file.path), episodes, mapping_confirmed: true }
+      : { ...file, excluded: true, exclusion_reason: 'Episodio sin correspondencia en el catálogo.', mapping_confirmed: false };
+  });
+  return { valor: nuevos.length, payload: { ...payload, files } };
+}
+
+/**
+ * Lista los aportes propios y envía a revisión los que están en borrador. Antes de
+ * enviarlos completa lo que falta y se puede deducir; si queda algo por saber, no
+ * gasta el envío (el sitio lo rechazaría) y dice qué hay que elegir a mano.
+ *
+ * `omitir` son los que tiene que revisar una persona. `bloqueados` son los que ya
+ * se rechazaron: no se repiten hasta que alguien los edite o pasen unos días.
+ *
+ * Devuelve `{ encontrados, enviados, fallos, motivo }`; `motivo` solo se rellena
+ * cuando no hubo forma de listar o se cortó (con el `error` del sitio).
+ */
+export async function enviarBorradoresPendientes(fetcher, context, report, {
+  log = () => {}, ids = [], paginas = 5, omitir = new Set(), bloqueados = {}, ahora = Date.now()
+} = {}) {
   const conocidos = Array.isArray(ids) ? ids.filter(item => Number.isSafeInteger(Number(item?.id)) && Number(item.id) > 0) : [];
   const enviados = [];
-  report.borradores = { encontrados: 0, enviados };
+  const cerrados = [];
+  const vistos = new Set();
+  report.borradores = { encontrados: 0, enviados, cerrados, en_espera: 0 };
+
+  const saltar = (id, revision) => {
+    if (omitir.has(id)) return true;
+    const previo = bloqueados[id];
+    if (!previo || ahora - Date.parse(previo.fecha) >= REINTENTO_MS) return false;
+    return !revision || Number(revision) === Number(previo.revision);
+  };
 
   const enviar = async (id, revisionSugerida) => {
     // La revisión buena es la que diga el sitio: si cambió, la guardada no sirve.
     let revision = Number(revisionSugerida) || 1;
-    let actual = null;
+    let payload = null;
+    let workId = null;
     try {
       const { data } = await apiRequest(fetcher, { ...context, path: `/api/aportes/${id}` });
-      actual = data?.contribution || data?.aporte || data;
+      const actual = data?.contribution || data?.aporte || data;
       const estado = String(actual?.state || actual?.estado || '').toLowerCase();
-      if (estado && !/draft|borrador|pending|revision/.test(estado)) {
+      if (estado && !/^(?:draft|borrador)$/.test(estado)) {
+        cerrados.push(id);
         log(`· borrador #${id}: ya no hace falta enviarlo (${estado})`);
         return;
       }
       revision = Number(actual?.revision) || revision;
-    } catch { /* sin lectura por id se usa la revisión guardada */ }
-    // El sitio dice qué falta de una en una: primero el origen, luego el mapeo.
+      payload = draftPayload(actual);
+      workId = payload?.work_id ?? actual?.work_id;
+    } catch (error) {
+      if (motivoDelSitio(error)) throw error;
+      /* sin lectura por id se usa la revisión guardada */
+    }
+    const anotar = (error, extra = {}) => {
+      enviados.push({ id, revision, error, ...extra });
+      log(`· borrador #${id}: error — ${error}${extra.ayuda ? ` (${extra.ayuda})` : ''}`);
+    };
     const arreglos = {};
+    let faltas = payload ? faltaEn(payload) : [];
     for (;;) {
-      let detalle;
-      let fallo;
+      if (faltas.length) {
+        const ayudas = [];
+        let nuevo = payload;
+        try {
+          for (const falta of faltas) {
+            const arreglo = await completarBorrador(fetcher, context, falta, nuevo, workId);
+            if (arreglo.payload) { nuevo = arreglo.payload; arreglos[falta] = arreglo.valor; } else ayudas.push(arreglo.ayuda);
+          }
+          // Lo que sí se sabe se guarda, aunque el resto quede para una persona.
+          if (nuevo !== payload) {
+            const guardado = await updateDraft(fetcher, context, id, nuevo, revision);
+            revision = Number(guardado.revision) || revision + 1;
+            payload = nuevo;
+            log(`· borrador #${id}: completado (${Object.entries(arreglos).map(([campo, valor]) => `${campo}: ${valor}`).join(' · ')})`);
+          }
+        } catch (error) {
+          if (motivoDelSitio(error)) throw error;
+          anotar(`no se pudo completar: ${scrub(error?.message || 'error')}`);
+          return;
+        }
+        if (ayudas.length) {
+          const pendientes = faltas.filter(falta => !(falta in arreglos));
+          anotar(`falta ${pendientes.map(falta => NOMBRE_FALTA[falta]).join(' y ')}`, { ayuda: ayudas.join('; '), bloqueado: true });
+          return;
+        }
+      }
       try {
         const enviado = await submitDraft(fetcher, context, id, revision);
         enviados.push({ id, revision, estado: enviado.state || 'submitted', ...(Object.keys(arreglos).length ? { reparado: true, ...arreglos } : {}) });
         log(`· borrador #${id}: enviado (revisión ${revision})`);
         return;
       } catch (error) {
-        fallo = error;
-        detalle = scrub(error?.message || 'error');
-      }
-      const falta = /elige su origen/i.test(detalle) ? 'origen' : /asigna los episodios|mapeo/i.test(detalle) ? 'episodios' : '';
-      let ayuda = '';
-      if (falta && !arreglos[falta]) {
-        try {
-          const arreglo = await completar(falta, actual);
-          if (arreglo.payload) {
-            actual = { ...await updateDraft(fetcher, context, id, arreglo.payload, revision), payload: arreglo.payload };
-            revision = Number(actual.revision) || revision + 1;
-            arreglos[falta] = arreglo.valor;
-            log(`· borrador #${id}: ${falta} completado (${arreglo.valor})`);
-            continue;
-          }
-          ayuda = arreglo.ayuda;
-        } catch (error) {
-          if (error?.session || error?.status === 429) fallo = error;
-          ayuda = `no se pudo completar: ${scrub(error?.message || 'error')}`;
+        if (motivoDelSitio(error) || error?.status === 403) throw error;
+        const detalle = scrub(error?.message || 'error');
+        faltas = payload ? faltaSegun(detalle).filter(falta => !(falta in arreglos)) : [];
+        if (faltas.length) continue;
+        if (/ya existe|pendiente de revisi/i.test(detalle) && await borrarDuplicado(id, detalle)) {
+          enviados.push({ id, revision, borrado: true, error: 'borrado: el sitio ya tiene ese aporte' });
+          return;
         }
-      }
-      if (/ya existe|pendiente de revisi/i.test(detalle) && await borrarDuplicado(id, detalle)) {
-        enviados.push({ id, revision, borrado: true, error: 'borrado: el sitio ya tiene ese aporte' });
+        // Un rechazo del contenido se repetiría igual; una avería del sitio, no.
+        anotar(detalle, error?.status >= 400 && error.status < 500 ? { bloqueado: true } : {});
         return;
       }
-      enviados.push({ id, revision, error: detalle, ...(ayuda ? { ayuda } : {}) });
-      log(`· borrador #${id}: error — ${detalle}${ayuda ? ` (${ayuda})` : ''}`);
-      if (fallo?.status === 401 || fallo?.status === 403) throw fallo;
-      return;
     }
-  };
-
-  /**
-   * Lo que le falta a un borrador para poder enviarlo, deducido de sus archivos.
-   * Devuelve el `payload` corregido o, si no se puede saber, qué hacer a mano:
-   * no se prueba un origen al azar ni se confirma un mapeo dudoso.
-   */
-  const completar = async (falta, borrador) => {
-    const payload = draftPayload(borrador);
-    const incluidos = (payload?.files || []).filter(file => !file.excluded);
-    if (!incluidos.length) return { ayuda: 'el sitio no devolvió los archivos del borrador: complétalo en /aportes' };
-    if (falta === 'origen') {
-      const rutas = incluidos.map(file => file.path);
-      const valor = deducirOrigen(rutas);
-      if (!valor) return { ayuda: 'los nombres de los archivos no dicen el origen: elígelo a mano en /aportes' };
-      const procesado = deducirProcesado(rutas);
-      const conOrigen = setTechnical(payload, 'source', valor);
-      const sinProcesado = [undefined, null, '', 'unknown'].includes(payload.technical?.processing);
-      return { valor, payload: procesado && sinProcesado ? setTechnical(conOrigen, 'processing', procesado) : conOrigen };
-    }
-    const mapa = await mapSeriesFiles(fetcher, context, { workId: payload.work_id ?? borrador.work_id, files: payload.files, actualizar: true });
-    // Lo que alguien ya asignó a mano no se cambia: solo se confirma si coincide.
-    const claves = lista => (lista || []).map(item => `${Number(item.season)}:${Number(item.episode)}`).join(',');
-    const ajeno = incluidos.find(file => file.episodes?.length && !file.mapping_confirmed && claves(file.episodes) !== claves(mapa.episodios.get(file.path)));
-    if (ajeno) return { ayuda: `«${ajeno.path}» tiene un episodio puesto a mano que no coincide con el deducido: revísalo en /aportes` };
-    const listo = file => file.episodes?.length && file.mapping_confirmed;
-    const nuevos = incluidos.filter(file => !listo(file) && mapa.episodios.has(file.path));
-    if (!nuevos.length) return { ayuda: `no se pudo asignar el episodio (${mapa.fuera[0]?.motivo || 'el nombre no lo dice'}): asígnalo en /aportes` };
-    const files = payload.files.map(file => {
-      if (file.excluded || listo(file)) return file;
-      const episodes = mapa.episodios.get(file.path);
-      return episodes
-        ? { ...file, ...mapa.evidencias.get(file.path), episodes, mapping_confirmed: true }
-        : { ...file, excluded: true, exclusion_reason: 'Episodio sin correspondencia en el catálogo.', mapping_confirmed: false };
-    });
-    return { valor: nuevos.length, payload: { ...payload, files } };
   };
 
   // Borrar un duplicado que el sitio señala: el mensaje trae el id del aporte
@@ -674,13 +764,20 @@ export async function enviarBorradoresPendientes(fetcher, context, report, { tol
     }
   };
 
+  // Sin sesión o sin cupo los demás acabarían igual.
+  const cortado = error => {
+    const motivo = error?.status === 429 ? 'UMBRA pide esperar: el resto de borradores queda para la próxima tanda' : 'se perdió la sesión al enviar un borrador';
+    report.borradores.motivo = motivo;
+    return { encontrados: report.borradores.encontrados || vistos.size, enviados: enviados.filter(item => !item.error), fallos: 1, motivo, error };
+  };
+
   for (const item of conocidos) {
-    report.borradores.origen = report.borradores.origen || 'ids conocidos';
-    try {
-      await enviar(Number(item.id), item.revision);
-    } catch {
-      return { encontrados: enviados.length, enviados: enviados.filter(item => !item.error), fallos: 1, motivo: 'se perdió la sesión al enviar un borrador' };
-    }
+    report.borradores.origen = 'ids conocidos';
+    const id = Number(item.id);
+    // Con la revisión de la lista se sabrá si alguien lo ha editado.
+    if (vistos.has(id) || saltar(id)) continue;
+    vistos.add(id);
+    try { await enviar(id, item.revision); } catch (error) { return cortado(error); }
   }
 
   // Lista real: `GET /api/aportes` devuelve `{contributions:[…]}` (confirmado por
@@ -691,26 +788,26 @@ export async function enviarBorradoresPendientes(fetcher, context, report, { tol
     try {
       const { data } = await apiRequest(fetcher, { ...context, path: '/api/aportes', query: { page: pagina } });
       items = data?.contributions || data?.items || data?.results || data?.aportes || data?.data;
-    } catch { /* se corta la paginación */ }
+    } catch (error) {
+      if (motivoDelSitio(error)) return cortado(error);
+      /* se corta la paginación */
+    }
     if (!Array.isArray(items) || !items.length) break;
     paginasLeidas = pagina;
-    const pendientesPagina = items.filter(item => {
-      const estado = String(item?.state || item?.estado || '').toLowerCase();
-      return Number(item?.id) > 0 && (!estado || /draft|borrador|pending|revision/.test(estado));
-    });
     report.borradores.encontrados += items.length;
-    for (const item of pendientesPagina) {
-      if (enviados.some(previo => previo.id === Number(item.id))) continue;
-      try {
-        await enviar(Number(item.id), Number(item.revision ?? item.rev));
-      } catch {
-        return { encontrados: report.borradores.encontrados, enviados: enviados.filter(item => !item.error), fallos: 1, motivo: 'se perdió la sesión al enviar un borrador' };
-      }
+    for (const item of items) {
+      const id = Number(item?.id);
+      const estado = String(item?.state || item?.estado || '').toLowerCase();
+      if (!(id > 0) || vistos.has(id) || (estado && !/^(?:draft|borrador)$/.test(estado))) continue;
+      vistos.add(id);
+      const revision = Number(item.revision ?? item.rev) || null;
+      if (saltar(id, revision)) { report.borradores.en_espera += 1; continue; }
+      try { await enviar(id, revision); } catch (error) { return cortado(error); }
     }
     if (items.length < 50) break;
   }
   report.borradores.paginas = paginasLeidas;
-  if (!paginasLeidas && !enviados.length) {
+  if (!paginasLeidas && !vistos.size) {
     const motivo = 'no se pudo leer /api/aportes (ni por id ni paginado)';
     report.borradores.motivo = motivo;
     return { encontrados: 0, enviados: [], fallos: 0, motivo };
@@ -721,7 +818,7 @@ export async function enviarBorradoresPendientes(fetcher, context, report, { tol
 
 export async function runAportarApi({
   fetcher = runtimeFetch, env = process.env, writeFile = writeFileSync, log = console.log,
-  findTorrentFn = findTorrent, uuid = randomUUID, sleep, cookies = new Map()
+  findTorrentFn = findTorrent, uuid = randomUUID, sleep, cookies = new Map(), barrido: opcionesBarrido = {}
 } = {}) {
   const base = normalizeUmbraBase(String(env.UMBRA_BASE_URL || DEFAULT_UMBRA_BASE).trim());
   if (!base) throw new Error('UMBRA_BASE_URL debe ser un origen HTTPS público, sin credenciales ni rutas (p. ej. https://umbra-lat.org).');
@@ -754,6 +851,11 @@ export async function runAportarApi({
   const step = (name, detail = {}) => {
     report.pasos.push({ paso: name, ...detail });
     log(`· ${name}${detail.estado ? `: ${detail.estado}` : ''}`);
+  };
+  // Si se agotó el cupo, el informe lleva cuánto pide esperar el sitio.
+  const motivoDe = error => {
+    if (error?.retryAfterMs) report.espera_ms = error.retryAfterMs;
+    return motivoDelSitio(error);
   };
   // `motivo` marca lo que es una ausencia (sin release, sin ficha, duplicado…) y
   // no una avería: la tanda automática salta ese título en vez de fallar.
@@ -844,37 +946,30 @@ export async function runAportarApi({
 
   // 1-bis. `borradores`: no aporta nada nuevo; envía los que quedaron a medias.
   if (mode === 'borradores') {
-    const barrido = await enviarBorradoresPendientes(fetcher, context, report);
-    if (barrido.motivo) return finish(1, barrido.motivo);
+    const barrido = await enviarBorradoresPendientes(umbra, context, report, { ...opcionesBarrido, log });
+    if (barrido.motivo) return finish(1, barrido.motivo, barrido.error ? motivoDe(barrido.error) : '');
     step('fin', { estado: `${barrido.enviados.length} borrador(es) enviados` });
     return finish(barrido.fallos ? 1 : 0, barrido.fallos ? `${barrido.fallos} borrador(es) no se pudieron enviar` : undefined);
-  }
-
-  // 1-ter. `auto-publicar`: primero lo que ya existe. El cupo del sitio se gasta
-  // igual, así que se manda a revisión el atasco de tandas anteriores antes de
-  // crear aportes nuevos. Si no hay ruta de listado, se sigue (no es fatal).
-  const barridoPedido = mode === 'auto-publicar' || String(env.UMBRA_BARRIDO || '') === '1';
-  if (barridoPedido) {
-    let idsConocidos = [];
-    try { idsConocidos = JSON.parse(String(env.UMBRA_PENDIENTES || '[]')); } catch { idsConocidos = []; }
-    const barrido = await enviarBorradoresPendientes(umbra, context, report, { tolerante: true, log, ids: idsConocidos });
-    if (barrido.motivo) log(`· borradores previos: ${barrido.motivo}`);
-    else log(`· borradores previos: ${barrido.enviados.length} enviado(s) de ${barrido.encontrados} encontrado(s)`);
   }
 
   // 2. Torrent y ficha del catálogo.
   let torrent = null;
   let obra = null;
+  let alternativas = [];
+  const describir = item => ({
+    nombre: cleanSpace(item?.name).slice(0, 160),
+    info_hash: item?.infoHash || null,
+    calidad: item?.quality || null,
+    idiomas: (item?.languages || []).map(idioma => idioma?.label).filter(Boolean)
+  });
   if (mode !== 'descubrir' || env.UMBRA_TITULO || env.UMBRA_IMDB || env.UMBRA_TMDB) {
     try {
       const found = await findTorrentFn(fetcher, env);
       torrent = found.torrent;
       obra = found.obra || null;
+      alternativas = found.alternativas || [];
       report.torrent = {
-        nombre: cleanSpace(torrent?.name).slice(0, 160),
-        info_hash: torrent?.infoHash || null,
-        calidad: torrent?.quality || null,
-        idiomas: (torrent?.languages || []).map(item => item?.label).filter(Boolean),
+        ...describir(torrent),
         candidatos: found.candidates,
         filtros: found.filters
       };
@@ -955,37 +1050,52 @@ export async function runAportarApi({
     return finish(0);
   }
 
-  // 3. Inspección del magnet (no descarga el vídeo: lee nombres y tamaños).
-  let inspection;
-  try {
-    inspection = await inspectSource(umbra, context, `magnet:?xt=urn:btih:${torrent.infoHash}`, {
-      ...(sleep ? { sleep } : {}),
-      pollMs: intEnv(env, 'UMBRA_SONDEO_MS', 1500),
-      timeoutMs: intEnv(env, 'UMBRA_INSPECCION_MS', 180_000)
-    });
-    report.inspeccion = {
-      id: inspection.inspectionId,
-      archivos: inspection.files.length,
-      videos: inspection.files.filter(file => /\.(mkv|mp4|avi|m2ts|ts|mov|webm|m4v|mpg|mpeg|ogv)$/i.test(file.path)).length,
-      verificado: inspection.verified
-    };
-    step('inspección', { estado: `${inspection.files.length} archivos` });
-  } catch (error) {
-    const motivo = error?.unavailable || error?.timeout ? 'sin_metadatos' : error?.status === 422 ? 'fuente_no_valida' : motivoDe(error);
-    return finish(1, `La inspección de la fuente falló: ${error?.message || 'error'}`, motivo);
-  }
-
-  // 4. ¿Qué forma tiene la fuente? (un vídeo, pack de serie, lote de películas…)
+  // 3. Inspección del magnet (no descarga el vídeo: lee nombres y tamaños) y
+  // forma de la fuente: un vídeo, pack de serie, lote de películas…
   const isSeries = String(report.ficha?.tipo || '').toLowerCase() === 'series';
   const ordering = cleanSpace(env.UMBRA_ORDEN) || 'aired';
-  const plan = planPack(inspection.files, { series: isSeries });
+  let inspection;
+  let plan;
+  const candidatos = [torrent, ...alternativas];
+  for (const [i, candidato] of candidatos.entries()) {
+    const quedan = i < candidatos.length - 1;
+    // Un release sin pares o sin vídeos (rar, iso) no agota el título.
+    const descartar = razon => {
+      report.torrent.descartados = [...(report.torrent.descartados || []), { nombre: describir(candidato).nombre, razon }];
+      step('fuente', { estado: `descartada (${razon}); se prueba otra` });
+    };
+    if (i) Object.assign(report.torrent, describir(candidato));
+    torrent = candidato;
+    try {
+      inspection = await inspectSource(umbra, context, `magnet:?xt=urn:btih:${torrent.infoHash}`, {
+        ...(sleep ? { sleep } : {}),
+        pollMs: intEnv(env, 'UMBRA_SONDEO_MS', 1500),
+        timeoutMs: intEnv(env, 'UMBRA_INSPECCION_MS', 180_000)
+      });
+    } catch (error) {
+      if (quedan && (error?.unavailable || error?.status === 422)) { descartar(error.unavailable ? 'sin metadatos' : 'no válida'); continue; }
+      const motivo = error?.unavailable || error?.timeout ? 'sin_metadatos' : error?.status === 422 ? 'fuente_no_valida' : motivoDe(error);
+      return finish(1, `La inspección de la fuente falló: ${error?.message || 'error'}`, motivo);
+    }
+    plan = planPack(inspection.files, { series: isSeries });
+    if (quedan && ['vacio', 'partes'].includes(plan.modo)) { descartar(plan.modo === 'vacio' ? 'sin vídeos' : 'vídeo en partes'); continue; }
+    break;
+  }
+  report.inspeccion = {
+    id: inspection.inspectionId,
+    archivos: inspection.files.length,
+    videos: plan.videos,
+    verificado: inspection.verified
+  };
+  step('inspección', { estado: `${inspection.files.length} archivos` });
+
   // Un magnet a mano no pasa por el buscador: su calidad y su idioma salen de los
   // nombres de la inspección, que llegan aunque el magnet no traiga el suyo.
   if (report.torrent.filtros?.manual) {
     const nombres = [torrent.name, ...(plan.grupos[0]?.archivos || [])];
     const calidad = nombres.map(qualityFromName).find(value => value !== 'other');
     if (calidad && !DEFAULT_QUALITIES.includes(torrent.quality)) torrent.quality = calidad;
-    const idiomas = [...new Set(nombres.flatMap(nombre => languagesOf(nombre)))].filter(id => AUDIO_CODES[id]);
+    const idiomas = idiomasEn(nombres);
     if (idiomas.length) torrent.languages = idiomas.map(id => ({ id, label: LANGUAGE_BADGES[id] }));
     Object.assign(report.torrent, { calidad: torrent.quality, idiomas: torrent.languages.map(item => item.label) });
   }
@@ -1102,11 +1212,24 @@ export async function runAportarApi({
     const origenManual = normalizarOrigen(env.UMBRA_ORIGEN_TECNICO);
     const origen = origenManual || etiquetas.source || deducirOrigen(incluidos, torrent.name);
     // Con la ficha deducida por el año no se envía: el origen se elige al revisarla.
-    if (!origen && mode === 'publicar' && report.ficha?.coincidencia !== 'anio') {
-      report.aportes.push({ work_id: target.workId, titulo: target.titulo || null, resultado: 'omitido: sin origen (ni los archivos ni el torrent dicen si es WEB-DL, Blu-ray, HDTV…)' });
+    // Igual con el idioma: UMBRA rechaza el envío si no hay al menos uno.
+    let audio = audioTracksFrom(torrent?.languages);
+    if (!conIdioma(audio)) {
+      const hallados = idiomasEn(incluidos);
+      const pedidos = report.torrent.filtros?.manual ? [] : listEnv(env, 'UMBRA_IDIOMAS');
+      if (hallados.length && pedidos.length && !hallados.some(id => pedidos.includes(id))) {
+        report.aportes.push({ work_id: target.workId, titulo: target.titulo || null, resultado: `omitido: los archivos dicen ${hallados.join(', ')}, no ${pedidos.join('/')}`, falta: ['idioma'] });
+        continue;
+      }
+      audio = audioTracksFrom(hallados.map(id => ({ id })));
+    }
+    const falta = [!origen && 'origen', !conIdioma(audio) && 'idioma'].filter(Boolean);
+    // Con la ficha deducida por el año no se envía: se completa al revisarla.
+    if (falta.length && mode === 'publicar' && report.ficha?.coincidencia !== 'anio') {
+      report.aportes.push({ work_id: target.workId, titulo: target.titulo || null, resultado: `omitido: sin ${falta.join(' ni ')} (no lo dicen los archivos ni el torrent)`, falta });
       continue;
     }
-    if (!origen) report.avisos = [...(report.avisos || []), 'Ningún nombre dice el origen (WEB-DL, Blu-ray…): elígelo en el borrador antes de enviarlo.'];
+    if (falta.length) report.avisos = [...(report.avisos || []), `Ningún nombre dice ${falta.map(campo => NOMBRE_FALTA[campo]).join(' ni ')}: elígelo en el borrador antes de enviarlo.`];
     let payload;
     try {
       payload = buildContributionPayload({
@@ -1121,7 +1244,7 @@ export async function runAportarApi({
           source: origen,
           processing: cleanSpace(env.UMBRA_PROCESADO) || etiquetas.processing || deducirProcesado(incluidos, torrent.name),
           evidence: cleanSpace(env.UMBRA_EVIDENCIA) || '',
-          audio: audioTracksFrom(torrent?.languages)
+          audio
         }),
         notes: cleanSpace(env.UMBRA_NOTAS).slice(0, 4000),
         torrentInspectionId: inspection.inspectionId
@@ -1194,9 +1317,10 @@ export async function runAportarApi({
   if (skipped.length && skipped.length === report.aportes.length) {
     return finish(1, `El sitio ya tiene esa versión: ${report.aportes.map(entry => entry.duplicado).filter(Boolean).join(' · ') || 'duplicado'}`, 'duplicado');
   }
-  const sinOrigen = report.aportes.filter(entry => entry.resultado?.startsWith('omitido: sin origen'));
-  if (sinOrigen.length && sinOrigen.length === report.aportes.length) {
-    return finish(1, `«${torrent.name}» no dice su origen (WEB-DL, Blu-ray, HDTV…) y UMBRA lo exige para enviar. Si lo sabes, fija UMBRA_ORIGEN_TECNICO.`, 'sin_origen');
+  const incompletos = report.aportes.filter(entry => entry.falta?.length);
+  if (incompletos.length && incompletos.length === report.aportes.length) {
+    const [{ resultado, falta }] = incompletos;
+    return finish(1, `«${torrent.name}» queda ${resultado}. UMBRA lo exige para enviar${falta.includes('origen') ? '; si sabes el origen, fija UMBRA_ORIGEN_TECNICO' : ''}.`, `sin_${falta[0]}`);
   }
   if (skipped.length) report.avisos = [...(report.avisos || []), `${skipped.length} aporte(s) omitidos por duplicado.`];
   if (mode === 'simulacro') {
@@ -1325,10 +1449,44 @@ export async function runAportesEnLote({
     pendientes.push({ id, revision: Number(item?.revision) || 1, titulo: item?.titulo || '' });
   };
   try { for (const item of JSON.parse(estado || '{}').pendientes || []) anotarPendiente(item); } catch { /* sin estado */ }
-  for (const item of readPendingIds(leer(String(env.UMBRA_ENVIAR ?? '.umbra-enviar')))) anotarPendiente(item);
+  const pedidosAMano = readPendingIds(leer(String(env.UMBRA_ENVIAR ?? '.umbra-enviar')));
+  for (const item of pedidosAMano) anotarPendiente(item);
   const aplazadas = readDeferred(estado, now());
+  const { revisar, bloqueados } = readDraftMemory(estado);
+  const guardarEstado = () => {
+    try {
+      report.pendientes = pendientes.length;
+      writeFile(estadoPath, writeAutoState(hechas, aplazadas, pendientes, { revisar, bloqueados }));
+    } catch { /* el estado es una ayuda, no un requisito */ }
+  };
   const claveTitulo = job => `${String(job.titulo || '').toLowerCase()}|${job.anio || ''}`;
   const claveDe = job => (job.magnet ? `btih:${describeMagnet(job.magnet).btih}` : claveTitulo(job));
+
+  // Primero lo que ya existe: los borradores atrasados se mandan a revisión antes
+  // de crear nada, y también cuando no quedan títulos nuevos.
+  let sinSesion = '';
+  if (modoEnv === 'auto-publicar') {
+    // Apuntar un borrador en `.umbra-enviar` es decir que ya está comprobado.
+    for (const { id } of pedidosAMano) { revisar.delete(id); delete bloqueados[id]; }
+    const { report: barrido } = await runAportarApi({
+      ...deps,
+      env: { ...env, UMBRA_MODO: 'borradores' }, writeFile: () => {}, log: linea => /borrador #/.test(linea) && log?.(linea),
+      barrido: { ids: pendientes, omitir: revisar, bloqueados, ahora: now() }
+    });
+    if (barrido.borradores) {
+      report.borradores = barrido.borradores;
+      const { enviados, cerrados } = barrido.borradores;
+      for (const id of [...cerrados, ...enviados.filter(item => !item.error || item.borrado).map(item => item.id)]) {
+        const indice = pendientes.findIndex(item => item.id === id);
+        if (indice >= 0) pendientes.splice(indice, 1);
+        delete bloqueados[id];
+      }
+      for (const item of enviados) if (item.bloqueado) bloqueados[item.id] = { revision: item.revision, fecha: new Date(now()).toISOString() };
+      log?.(`\n· borradores previos: ${enviados.filter(item => !item.error).length} enviado(s), ${enviados.filter(item => item.error).length} por completar, ${barrido.borradores.en_espera} sin cambios`);
+      guardarEstado();
+    }
+    if (barrido.motivo === 'sesion') sinSesion = barrido.error;
+  }
 
   // Los trabajos salen de la cola (aportes.txt) y, si se indican, de los
   // magnets sueltos. Sin magnet, el aportador busca la fuente del título.
@@ -1394,7 +1552,8 @@ export async function runAportesEnLote({
       : 'No hay nada que aportar: edita aportes.txt (una línea por título) o indica un magnet en «magnets».';
     report.vacio = true;
     log?.(`\n${aviso}`);
-    return finish(0);
+    // Con títulos por delante, la sesión se comprueba al abrir el primero.
+    return sinSesion ? finish(1, sinSesion) : finish(0);
   }
 
   // Sin repetidos: mismo BTIH, o mismo título y año cuando no hay magnet.
@@ -1421,8 +1580,8 @@ export async function runAportesEnLote({
     report.auto = { ...(report.auto || {}), agotado: { nuevos: tanda.length, en_espera: aplazadas.size, primero_reintento: proximo } };
     log?.(`\nSin títulos nuevos suficientes: ${tanda.length} de ${cap}. ${aplazadas.size} en espera${proximo ? `; el primero vuelve el ${proximo}` : ''}.`);
   }
-  // El barrido de borradores atrasados se intenta una sola vez, en el primer título.
-  let barridoHecho = false;
+  const dormir = deps.sleep || (ms => new Promise(resolve => setTimeout(resolve, ms)));
+  let esperas = 0;
   for (const [indice, job] of tanda.entries()) {
     // Se deja margen para cerrar: mejor 120 aportes con informe que perder la tanda.
     const minutos = (now() - inicio) / 60000;
@@ -1435,50 +1594,55 @@ export async function runAportesEnLote({
     // La calidad solo se fija cuando la dice el magnet o la cola; si la fuente
     // se busca, la pone el buscador y no hay que inventarla.
     const calidad = String(job.calidad || (job.magnet ? qualityFromName(etiqueta.nombre) : '') || '').toLowerCase();
-    let capturado = null;
     let result;
+    let interno = {};
+    let repuesto = false;
     const titulo = job.titulo || env.UMBRA_TITULO || '';
     const anio = job.anio ? String(job.anio) : (env.UMBRA_ANIO || '');
-    try {
-      result = await runAportarApi({
-        ...deps,
-        env: {
-          ...env,
-          UMBRA_MAGNET: job.magnet || '',
-          UMBRA_MAGNETS: '',
-          UMBRA_MODO: modoHijo,
-          // El atasco de borradores se manda a revisión una vez por tanda, antes
-          // del primer aporte nuevo, no en cada título.
-          UMBRA_BARRIDO: modoEnv === 'auto-publicar' && !barridoHecho ? '1' : '0',
-          UMBRA_PENDIENTES: barridoHecho ? '[]' : JSON.stringify(pendientes),
-          UMBRA_AUTO: '',
-          UMBRA_MAX_APORTES: '1',
-          UMBRA_REPORTE: '',
-          UMBRA_TITULO: titulo,
-          UMBRA_ANIO: anio,
-          ...(job.imdb ? { UMBRA_IMDB: job.imdb, UMBRA_TIPO: job.tipo } : {}),
-          ...(calidad ? { UMBRA_CALIDAD: calidad } : {}),
-          UMBRA_OBRAS_PREVIAS: serializeWorkQualities(porObra)
-        },
-        writeFile: (path, content) => { capturado = content; },
-        log: () => {}
-      });
-    } catch (error) {
-      result = { exitCode: 1, error: scrub(error?.message || 'fallo inesperado'), report: {} };
-    }
-    barridoHecho = true;
-    let interno = {};
-    try { interno = capturado ? JSON.parse(capturado) : (result.report || {}); } catch { interno = result.report || {}; }
-    // El informe de la tanda recoge el barrido del primer título, y se dice en
-    // voz alta: el hijo tiene el registro silenciado.
-    if (interno.borradores) {
-      report.borradores = interno.borradores;
-      const hechos = (interno.borradores.enviados || []).filter(item => !item.error).length;
-      const fallados = (interno.borradores.enviados || []).filter(item => item.error).length;
-      log?.(`\n· borradores previos: ${hechos} enviado(s), ${fallados} con error de ${interno.borradores.encontrados ?? 0} revisado(s)`);
+    for (;;) {
+      let capturado = null;
+      try {
+        result = await runAportarApi({
+          ...deps,
+          env: {
+            ...env,
+            UMBRA_MAGNET: job.magnet || '',
+            UMBRA_MAGNETS: '',
+            UMBRA_MODO: modoHijo,
+            UMBRA_AUTO: '',
+            UMBRA_MAX_APORTES: '1',
+            UMBRA_REPORTE: '',
+            UMBRA_TITULO: titulo,
+            UMBRA_ANIO: anio,
+            ...(job.imdb ? { UMBRA_IMDB: job.imdb, UMBRA_TIPO: job.tipo } : {}),
+            ...(calidad ? { UMBRA_CALIDAD: calidad } : {}),
+            UMBRA_OBRAS_PREVIAS: serializeWorkQualities(porObra)
+          },
+          writeFile: (path, content) => { capturado = content; },
+          log: () => {}
+        });
+      } catch (error) {
+        result = { exitCode: 1, error: scrub(error?.message || 'fallo inesperado'), report: {} };
+      }
+      try { interno = capturado ? JSON.parse(capturado) : (result.report || {}); } catch { interno = result.report || {}; }
+      // Cupo agotado: se espera lo que pide el sitio si cabe en el tiempo de la
+      // tanda. Antes se abandonaba con decenas de títulos sin intentar.
+      const pausa = interno.motivo === 'limite' ? Number(interno.espera_ms) || 0 : 0;
+      if (!auto || !pausa || esperas >= MAX_ESPERAS_CUPO || (now() - inicio + pausa) / 60000 >= minutosMax) break;
+      esperas += 1;
+      report.esperas_cupo = { veces: esperas, minutos: Math.round((report.esperas_cupo?.minutos || 0) + pausa / 60000) };
+      log?.(`· UMBRA pide esperar ${Math.ceil(pausa / 60000)} min en «${job.titulo || 'un título'}»: se espera y se sigue.`);
+      await dormir(pausa);
+      // Con el borrador ya creado, repetir el título lo duplicaría: se envía en el barrido.
+      repuesto = Boolean(interno.borrador);
+      if (repuesto) break;
     }
     // Un borrador creado sin enviar se anota para mandarlo en la próxima tanda.
-    if (interno.borrador?.id && !interno.enviado) anotarPendiente({ ...interno.borrador, titulo: job.titulo || '' });
+    if (interno.borrador?.id && !interno.enviado) {
+      // Si la ficha se dedujo solo por el año, antes tiene que mirarla alguien.
+      if (interno.ficha?.coincidencia === 'anio') revisar.add(Number(interno.borrador.id));
+      else anotarPendiente({ ...interno.borrador, titulo: job.titulo || '' });
+    }
     for (const item of interno.aportes || []) {
       const clave = String(item?.imagen?.resolucion || '').toLowerCase();
       if (!clave || String(item?.resultado || '').startsWith('error')) continue;
@@ -1486,8 +1650,8 @@ export async function runAportesEnLote({
       porObra.get(item.work_id).add(clave);
     }
     // Solo se salta lo que nadie pidió y no es una avería (ver `finish`).
-    const saltado = job.origen === 'auto' && result.exitCode !== 0 && Boolean(interno.motivo) && interno.motivo !== 'sesion';
-    let parar = result.exitCode !== 0 && ['sesion', 'limite'].includes(interno.motivo);
+    const saltado = job.origen === 'auto' && result.exitCode !== 0 && Boolean(interno.motivo) && !['sesion', 'cf'].includes(interno.motivo);
+    let parar = result.exitCode !== 0 && !repuesto && ['sesion', 'limite', 'cf'].includes(interno.motivo);
     // Un 401 suelto no cierra la tanda: se confirma con la API antes de parar.
     if (parar && interno.motivo === 'sesion') {
       const api = await sesionViva(env, fetcher);
@@ -1510,6 +1674,7 @@ export async function runAportesEnLote({
       torrent: interno.torrent || null,
       ficha: interno.ficha || null,
       pack: interno.pack ? { modo: interno.pack.modo, videos: interno.pack.videos, grupos: interno.pack.grupos } : null,
+      aporte: interno.aporte ? { ...interno.aporte.imagen, audio: interno.aporte.audio, archivos: interno.aporte.archivos?.incluidos } : null,
       borrador: interno.borrador || null,
       enviado: interno.enviado || null,
       motivo: interno.motivo || null,
@@ -1526,13 +1691,11 @@ export async function runAportesEnLote({
     for (const aviso of resultado.avisos) if (aviso !== SESION_RENOVADA) log?.(`  ↳ ${scrub(aviso)}`);
     // El estado se guarda título a título: si el job se corta a la mitad, la
     // siguiente tanda no vuelve a crear los borradores que ya existen.
-    if (auto && resultado.exitCode === 0 && !parar) {
+    // También con el envío rechazado: el borrador existe y lo retoma el barrido.
+    if (auto && !parar && (resultado.exitCode === 0 || resultado.borrador)) {
       if (resultado.borrador) [claveTitulo(job), claveDe(job)].forEach(clave => hechas.add(clave));
       else aplazadas.set(claveDe(job), new Date(now()).toISOString());
-      try {
-        report.pendientes = pendientes.length;
-        writeFile(estadoPath, writeAutoState(hechas, aplazadas, pendientes));
-      } catch { /* el estado es una ayuda, no un requisito */ }
+      guardarEstado();
     }
     if (parar) {
       const faltan = tanda.length - indice - 1;
@@ -1546,7 +1709,7 @@ export async function runAportesEnLote({
       report.avisos = [...(report.avisos || []), `UMBRA pide esperar antes de seguir: la tanda se detiene en «${titulo}» y quedan ${faltan} título(s) sin intentar.`];
       break;
     }
-    if (espera && indice < tanda.length - 1) await (deps.sleep || (ms => new Promise(resolve => setTimeout(resolve, ms))))(espera);
+    if (espera && indice < tanda.length - 1) await dormir(espera);
   }
   report.obras = [...porObra].map(([id, set]) => ({ work_id: id, calidades: [...set].sort() }));
   // Una tanda sin borradores acaba en verde, así que tiene que decirlo.

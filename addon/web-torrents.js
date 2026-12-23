@@ -158,11 +158,15 @@ export function safePosterUrl(value) {
   } catch { return null; }
 }
 
-async function readJson(fetcher, url, timeoutMs = 6000) {
+// La ficha de una serie trae todos sus episodios: las de miles de capítulos
+// («Sesame Street», telenovelas, anime largo) pasan de sobra los 750 KB.
+const MAX_SERIES_META_BYTES = 4_000_000;
+
+async function readJson(fetcher, url, timeoutMs = 6000, maxBytes = 750_000) {
   const response = await fetchUpstream(fetcher, url, {
     headers: { Accept: 'application/json' },
     signal: AbortSignal.timeout(Math.max(1, budgetMs(timeoutMs))),
-    maxBytes: 750_000
+    maxBytes
   });
   if (response.status === 404) return null;
   assertCompleteResponse(response);
@@ -191,7 +195,7 @@ function previewOf(raw, type) {
 
 async function fetchCinemetaMeta(fetcher, type, imdbId) {
   const load = async () => {
-    const data = await readJson(fetcher, `${CINEMETA_BASE}/meta/${type}/${imdbId}.json`, 6000);
+    const data = await readJson(fetcher, `${CINEMETA_BASE}/meta/${type}/${imdbId}.json`, 6000, type === 'series' ? MAX_SERIES_META_BYTES : undefined);
     const raw = data?.meta;
     if (!raw || typeof raw !== 'object' || !cleanSpace(raw.name)) return [];
     const echoed = String(raw.imdb_id || raw.id || imdbId).toLowerCase();

@@ -22,8 +22,11 @@ guardarlo en el secreto, así que avisa. Cómo copiar la cookie para que dure:
 [docs/umbra-aportar.md](umbra-aportar.md#cómo-copiar-la-cookie-tres-formatos-válidos).
 
 Un **429** trae la espera en `Retry-After` o `retry_after_seconds`. El aportador
-la respeta y repite, hasta 180 s en total por petición; si el sitio pide más, la
-tanda se detiene y lo que falta queda para la siguiente.
+la respeta y repite, hasta 180 s en total por petición. Si el sitio pide más, el
+automático espera ese tiempo y sigue con el mismo título, hasta 4 veces y sin
+pasar de `UMBRA_TIEMPO_MAX_MIN` (`esperas_cupo` en el informe). Si aun así no se
+repone, la tanda se detiene y lo que falta queda para la siguiente. Una
+verificación de Cloudflare la detiene siempre: no se intenta resolver.
 
 ## Flujo
 
@@ -196,6 +199,13 @@ archivos dicen Blu-ray y otros WEB-DL, **no se inventa**: `HDRip` o
 - con `publicar`, el título se omite (`sin_origen`), porque el sitio no lo
   aceptaría; con `borrador`, se guarda y el aviso pide elegirlo a mano.
 
+### Idioma del audio
+
+El sitio rechaza un envío sin al menos un idioma. Si el buscador no lo sabe, se
+mira en los nombres de los archivos, **detrás** del año, la resolución o el
+episodio, o entre corchetes: antes está el título, y «The Italian Job» no está en
+italiano. Si tampoco lo dicen, `publicar` omite el título (`sin_idioma`).
+
 ### Episodios
 
 `mapSeriesFiles` asigna los episodios, también cuando la fuente trae uno solo:
@@ -215,11 +225,18 @@ se incluye ninguno.
 
 ### Borradores que el sitio rechazó
 
-Al enviar los atrasados, si el sitio pide el origen o los episodios, se lee el
-borrador (los datos están en `contribution.payload`), se completa **solo** lo que
-dicen los nombres de sus archivos, se guarda con `PUT` y se envía con la revisión
-nueva. Un episodio puesto a mano no se cambia. Lo que no se puede deducir queda
-en `borradores.enviados[].ayuda` con lo que hay que hacer en `/aportes`.
+`auto-publicar` empieza por los atrasados, también si no hay títulos nuevos. De
+cada uno se lee el borrador (los datos están en `contribution.payload`) y, si le
+falta el origen, el idioma o los episodios, se completa **solo** lo que dicen los
+nombres de sus archivos, se guarda con `PUT` y se envía con la revisión nueva. Un
+episodio puesto a mano no se cambia.
+
+- Si queda algo por saber, no se envía: `borradores.enviados[].ayuda` dice qué
+  elegir en `/aportes`.
+- Un borrador que no se pudo enviar no se repite hasta que lo edites o pasen 7
+  días (`bloqueados` en `.umbra-estado.json`).
+- Si la ficha se dedujo solo por el año, no se envía nunca solo (`revisar`). Cuando
+  lo compruebes, envíalo tú o apunta su número en `.umbra-enviar`.
 
 ## Comprobado en el runner
 
@@ -283,24 +300,25 @@ Detalles que importan:
   el nombre de la carpeta (sin el año en el texto de búsqueda) y necesita una
   coincidencia razonable; si no la hay, ese archivo se informa y no se aporta.
 - Los extras, samples y tráilers nunca ganan la elección del vídeo principal.
+- Si el release elegido no da metadatos, no trae vídeos (rar, iso) o viene en
+  partes, se prueban hasta **2** más de la misma búsqueda
+  (`torrent.descartados`).
 
 ## Publicar solo: `auto-publicar`
 
-Por defecto el automático **no publica**: crea borradores y te los deja para que
-los envíes tú desde `/aportes` (por eso el informe dice `borrador` y `enviado: null`,
-y en el sitio no aparece nada publicado). Si quieres que también los envíe a
-revisión, pon la variable del repositorio **`UMBRA_MODO=auto-publicar`**: hace
-exactamente lo mismo y además llama a `POST /api/aportes/:id/submit`. No hay otra
-forma de activarlo, y sigue sin publicar nada sin revisión: el sitio decide.
+El workflow usa **`auto-publicar`** por defecto: crea el borrador y lo envía a
+revisión con `POST /api/aportes/:id/submit`. No aparece en el catálogo hasta que
+UMBRA lo aprueba. Si prefieres revisarlos antes, pon la variable del repositorio
+**`UMBRA_MODO=auto`**: deja los borradores en `/aportes` y no envía nada.
 
-## Funciona solo (modo `auto`)
+## Funciona solo
 
 No hay nada que configurar ni lista que mantener: dos veces al día
 (**05:00 y 17:00 UTC**) el aportador se despierta, mira los catálogos populares
 (películas y series de Cinemeta), busca una fuente **de 720p a 4K** en
-castellano/latino, localiza la ficha en UMBRA y **crea borradores**.
+castellano/latino, localiza la ficha en UMBRA, crea el borrador y lo envía a
+revisión.
 
-- Nunca publica: los borradores se envían a mano desde `/aportes`.
 - Busca cada título por el **ID de IMDb** del catálogo, no por el nombre: Cinemeta
   lista «En nombre de otro» pero la indexa como «Proxies», y hay varias «The
   Odyssey» de 2026.
@@ -313,12 +331,14 @@ castellano/latino, localiza la ficha en UMBRA y **crea borradores**.
   cuenta como **omitido**, no como error, y se aplaza **7 días** para que los
   mismos títulos no ocupen todas las tandas. Una avería (cookie caducada, buscador
   caído, rechazo del sitio) sí deja el trabajo en rojo.
-- Respeta los límites de siempre: años 1913–2037, 15 aportes por tanda y una
+- Respeta los límites de siempre: años 1913–2037, 150 aportes por tanda y una
   versión por título y calidad.
 - `aportes.txt` sigue valiendo: se ejecuta **antes** que lo automático, para que
   tus títulos tengan prioridad. Una línea ya aportada no se repite.
-- El informe de cada tanda queda en el artefacto `umbra-aportar-report` y como
-  comentario en el PR que diga `UMBRA_PR` (80 por defecto).
+- Cada tanda deja un **resumen** en la página de la ejecución y como comentario en
+  el PR que diga `UMBRA_PR` (80 por defecto): qué se envió, qué tienes que
+  completar a mano y por qué se saltó lo demás. El informe entero queda en el
+  artefacto `umbra-aportar-report`.
 
 Si un día quieres pararlo: `Actions → «Aportar torrents a UMBRA» → ⋯ → Disable
 workflow`.
@@ -332,13 +352,13 @@ automático. Cualquier ajuste fino se hace con **variables del repositorio**
 
 | Variable | Por defecto |
 | --- | --- |
-| `UMBRA_MODO` | `auto` |
+| `UMBRA_MODO` | `auto-publicar` (`auto` = solo borradores) |
 | `UMBRA_CALIDADES` | `2160p,1080p,720p` |
 | `UMBRA_ANIO_MIN` / `UMBRA_ANIO_MAX` | `1913` / `2037` |
 | `UMBRA_IDIOMAS` | `castellano,latino,espanol` |
 | `UMBRA_PERMITIR_SIN_IDIOMA` | `0` (`1` acepta releases que no declaran idioma) |
 | `UMBRA_MIN_SEEDERS` | `5` (`0` = sin mínimo) |
-| `UMBRA_MAX_APORTES` / `UMBRA_MAX_POR_OBRA` | `15` / `3` |
+| `UMBRA_MAX_APORTES` / `UMBRA_MAX_POR_OBRA` | `150` / `3` |
 | `UMBRA_COLA` | `aportes.txt` |
 
 Para un título puntual existe el workflow aparte **«Aportar un título concreto
@@ -362,13 +382,14 @@ publican ese dato) y el informe lo dice en `torrent.filtros.relajado`.
 
 | Mensaje | Qué pasa | Qué hacer |
 | --- | --- | --- |
-| `no devolvió ningún torrent en castellano/latino/espanol` | Ningún release declara español | Nada: se reintenta a los 7 días. Con `UMBRA_PERMITIR_SIN_IDIOMA=1` entran los que no dicen el idioma, con el audio como `unknown` |
+| `no devolvió ningún torrent en castellano/latino/espanol` | Ningún release declara español | Nada: se reintenta a los 7 días. Con `UMBRA_PERMITIR_SIN_IDIOMA=1` entran los que no dicen el idioma, pero solo se envían si lo dicen sus archivos |
+| `queda omitido: sin origen` / `sin idioma` | Ni los archivos ni el torrent lo dicen, y UMBRA lo exige | Nada: se reintenta a los 7 días, por si hay otro release |
 | `Ningún torrent encaja` | Los hay, pero fuera de `UMBRA_CALIDADES` o sin idioma declarado | El mensaje da los motivos |
 | `Varias obras se llaman «…»` | Homónimos | Indica el año; si también coincide, aporta el magnet en `aportes.txt` |
 | `No se encontró «…» con ese año exacto` | En `aportes.txt` y en el workflow manual se busca por nombre, y Cinemeta la indexa con otro | Usa el que propone el mensaje («Proxies» para «En nombre de otro») |
 | `No hay una ficha de UMBRA que coincida` | El sitio no la encuentra con ese nombre | Usa el workflow manual con el título de UMBRA y el magnet |
 | `La cookie no tiene sesión activa` | UMBRA cerró la sesión | [Copia la cookie otra vez](umbra-aportar.md#cómo-copiar-la-cookie-tres-formatos-válidos) |
-| `UMBRA pide esperar antes de seguir` | Cupo del sitio agotado | Nada: lo que falta entra en la tanda siguiente |
+| `UMBRA pide esperar antes de seguir` | Cupo del sitio agotado | Nada: ya se esperó lo que pedía el sitio; lo que falta entra en la tanda siguiente |
 
 **Re-run jobs** repite el código del commit original. Para probar un cambio recién
 fusionado, usa **Run workflow**.
@@ -387,19 +408,18 @@ Dune | 2021 | magnet:?xt=urn:btih:…
   el workflow escucha los cambios de `aportes.txt` en `main`.
 - O se pulsa **Actions → «Aportar torrents a UMBRA» → Run workflow** sin tocar
   nada: todos los campos tienen valor por defecto.
-- Por defecto el modo es **`borrador`**: crea los borradores y **no envía nada**.
-  Se revisan y se envían desde `https://umbra-lat.org/aportes`.
+- También se envía a revisión, salvo con `UMBRA_MODO=auto`.
 - Una cola vacía termina en verde y lo dice, sin fallar el workflow.
 
-Valores por defecto de una ejecución en blanco: `borrador`, de **720p a 4K**,
-años **1913–2037**, hasta **15** aportes y **3** versiones por título,
+Valores por defecto de una ejecución en blanco: `auto-publicar`, de **720p a 4K**,
+años **1913–2037**, hasta **150** aportes y **3** versiones por título,
 `aportes.txt` como cola.
 
-## Lotes: hasta 15 magnets por ejecución
+## Lotes: varios magnets por ejecución
 
 `UMBRA_MAGNETS` (o el campo «magnets» del workflow) acepta varios magnets a la
 vez: uno por línea, separados por comas o por espacios. `UMBRA_MAX_APORTES`
-fija el tope de la ejecución y **por defecto es 15**.
+fija el tope de la ejecución (150 por defecto).
 
 Qué respeta un lote:
 
@@ -417,11 +437,9 @@ Qué respeta un lote:
 - Del magnet solo se guarda el BTIH y el `dn`: nunca las URLs de tracker ni
   claves de tracker privado.
 
-Por qué 15 y no más: cada magnet abre una inspección (el asistente espera hasta
-180 s a que el servidor lea los metadatos) y el sitio limita peticiones. Con 15
-la ejecución típica termina en minutos y, si algo falla, se ve exactamente cuál.
-El tope real es el tiempo del job (60 minutos): si necesitas más, divide en varias
-tandas.
+Cada magnet abre una inspección (se espera hasta 180 s a que el servidor lea los
+metadatos) y el sitio limita las peticiones: una tanda larga puede tener que
+esperar a que se reponga el cupo.
 
 ## Versiones por título y calidad
 
@@ -498,6 +516,7 @@ Si la ficha no coincide con seguridad, **no se aporta**: se informa y se pide
   `buildTrack`, `technicalLabels`, `buildTechnical`, `buildContributionPayload`,
   `inspectSource`, `checkDuplicate`, `createDraft`, `updateDraft`, `submitDraft`,
   `readDraft`.
+- `scripts/umbra-resumen.js` — resumen en Markdown del informe.
 - `scripts/umbra-aportar-api.js` — flujo completo (`descubrir`, `simulacro`,
   `publicar`) con la cookie del secreto `UMBRA_COOKIE`.
 - La sonda (`scripts/umbra-sonda.js`) publica la lista de rutas `/api/…` y el

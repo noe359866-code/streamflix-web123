@@ -406,12 +406,10 @@ export async function apiRequest(fetcher, options = {}) {
   const text = typeof response?.text === 'function' ? await response.text() : String(response?.text || '');
   let data = {};
   try { data = text ? JSON.parse(text) : {}; } catch { data = {}; }
-  if (status === 429) {
-    const espera = Math.max(1, Number(response?.headers?.get?.('retry-after') || data?.retry_after_seconds) || 30) * 1000;
-    if (espera <= esperaMaxMs) {
-      await sleep(espera);
-      return apiRequest(fetcher, { ...options, esperaMaxMs: esperaMaxMs - espera });
-    }
+  const esperaPedida = Math.max(1, Number(response?.headers?.get?.('retry-after') || data?.retry_after_seconds) || 30) * 1000;
+  if (status === 429 && esperaPedida <= esperaMaxMs) {
+    await sleep(esperaPedida);
+    return apiRequest(fetcher, { ...options, esperaMaxMs: esperaMaxMs - esperaPedida });
   }
   if (status === 401) {
     const error = errorOf(401, data, 'Sesión no válida');
@@ -428,6 +426,7 @@ export async function apiRequest(fetcher, options = {}) {
   }
   if (status < 200 || status >= 300) {
     const error = errorOf(status, data, `Respuesta ${status}`);
+    if (status === 429) error.retryAfterMs = esperaPedida;
     if (error.serverMessage) error.message = error.serverMessage;
     throw error;
   }
