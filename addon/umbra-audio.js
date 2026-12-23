@@ -121,7 +121,7 @@ export function leerFichas(datos, { imdb, episode = null }) {
       if (!hash) continue;
       const video = torrent.scanStatus === 'success' && (!episode || Number(torrent.episode) === Number(episode)) ? torrent.videoInfo : null;
       const duracion = Number(video?.duration) || 0;
-      const [medidas] = duracion ? leerVersiones([{ duration: duracion, bitrate: Number(torrent.sizeBytes) * 8 / duracion, tracks: [{ kind: 'video', codec: video.codec, width: video.width }] }]) : [];
+      const [medidas] = duracion ? leerVersiones([{ duration: duracion, bitrate: Number(torrent.sizeBytes) * 8 / duracion, tracks: [{ kind: 'video', codec: video.codec, width: video.width }], sources: [{ filename: torrent.rawTitle }] }]) : [];
       mapa.set(hash, { nombre: String(torrent.rawTitle || ''), tipo: torrent.sourceType || '', medidas: medidas ? { ...medidas, total: true } : null });
     }
   }

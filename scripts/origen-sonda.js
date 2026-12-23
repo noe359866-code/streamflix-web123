@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Sonda temporal: cuánto acierta el origen por medidas. Solo lee RemuxDB. Sin cookie ni UMBRA. */
+/** Sonda temporal: cuánto acierta el origen por medidas. Solo lee RemuxDB. Sin cookie ni UMBRA. */ 
 import { writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { deducirOrigen } from '../addon/umbra-release.js';

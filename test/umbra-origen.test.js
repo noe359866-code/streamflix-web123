@@ -8,8 +8,8 @@ import { findTorrent, runAportarApi } from '../scripts/umbra-aportar-api.js';
 const A = 'a'.repeat(40);
 let serie = 0;
 /** Una versión con la forma de RemuxDB. */
-const copia = (filename, duration, { hash = String(serie++).padStart(40, '0'), codec = 'h264', bits = 8e6, size = 5e9 + serie, cortes = [], audio = [] } = {}) => ({
-  content_hash: `c${serie}`, size, duration, bitrate: bits + 6e5, chapters: cortes.map(start_time => ({ start_time })),
+const copia = (filename, duration, { hash = String(++serie).padStart(40, '0'), codec = 'h264', bits = 8e6, size = 5e9 + ++serie, cortes = [], audio = [] } = {}) => ({
+  content_hash: `c${++serie}`, size, duration, bitrate: bits + 6e5, chapters: cortes.map(start_time => ({ start_time })),
   tracks: [{ kind: 'video', codec, width: 1920, bit_rate: bits }, { kind: 'audio', bit_rate: 6e5, language: 'spa', title: 'Latino' }, ...audio],
   sources: [{ kind: 'torrent', filename, torrent_info_hash: hash }]
 });
@@ -35,6 +35,7 @@ test('WEB-DL, WEBRip o sin decidir, según el vídeo', () => {
   assert.equal(de(muda(7188, { bits: 6.01e6 }), WEB()).origen, 'WEB-DL', 'el mismo vídeo que otro WEB-DL');
   assert.equal(de(muda(7188, { bits: 2e6 }), WEB()).origen, 'WEBRip', 'pesa mucho menos que cualquier original');
   assert.equal(de(muda(7188, { bits: 6e6, codec: 'hevc' }), WEB()).origen, 'WEBRip', 'convertido a otro códec');
+  assert.equal(de(copia('Peli.2020.1080p.h265.10bit.mkv', 7188, { hash: A, bits: 7e6 }), WEB()).origen, 'WEBRip', 'su nombre dice que está recodificado');
   const { origen, familia } = de(muda(7188, { bits: 7e6 }), WEB());
   assert.deepEqual([origen, familia], ['', 'web'], 'entre medias no se elige');
 });

@@ -23,10 +23,13 @@ export const ACUERDO = 0.9;
 // Con menos, el tamaño puede coincidir por azar.
 const TAMANO_UNICO = 100 * 1024 * 1024;
 
-// Bitrate de una copia sin tocar respecto a otra igual, y por debajo de cuánto del más
-// bajo de los originales ya no puede ser uno de ellos.
+// Lo que puede variar el bitrate de una copia sin tocar respecto a otra igual.
 const MISMO_VIDEO = 0.01;
-const RECOMPRIMIDO = 0.7;
+// Por debajo de esto, comparada con el original más bajo o con el del medio, está recomprimida.
+const DEL_MINIMO = 0.7;
+const DEL_MEDIO = 0.5;
+// Programas que recodifican, o la profundidad de color que suelen elegir.
+const RECODIFICADO = /\b(?:x ?26[45]|svt ?av1|qsvenc\w*|nvenc\w*|10 ?bits?)\b/;
 
 const numero = valor => (Number(valor) > 0 ? Number(valor) : 0);
 const baseDe = nombre => comparableTitle(nombre.split('/').pop().replace(/\.[a-z0-9]{2,4}$/i, ''));
@@ -86,7 +89,8 @@ function acuerdo(copias) {
 /**
  * WEB-DL es el vídeo de la plataforma sin tocar, y WEBRip el que se ha convertido. El
  * primero tiene el mismo bitrate que otro WEB-DL; al segundo lo delatan un códec que la
- * plataforma no usa o pesar mucho menos que cualquier original. Entre medias no se sabe.
+ * plataforma no usa, pesar mucho menos que los originales o la marca de un codificador
+ * en su nombre. Entre medias no se sabe.
  */
 function tipoDeWeb(propia, otras) {
   const originales = otras.filter(({ origen, nombres, bits, ancho }) => origen === 'WEB-DL' && bits && Math.abs(ancho - propia.ancho) <= 8 && !nombres.some(nombre => /\bx ?26[45]\b/.test(nombre)));
@@ -94,7 +98,10 @@ function tipoDeWeb(propia, otras) {
   const iguales = originales.filter(({ codec }) => codec === propia.codec);
   // `total`: el bitrate incluye el audio, así que no puede ser idéntico al de otro.
   if (!propia.total && iguales.some(({ bits }) => Math.abs(bits / propia.bits - 1) <= MISMO_VIDEO)) return 'WEB-DL';
-  return !iguales.length || propia.bits < RECOMPRIMIDO * Math.min(...iguales.map(({ bits }) => bits)) ? 'WEBRip' : '';
+  const bits = iguales.map(original => original.bits).sort((a, b) => a - b);
+  const convertido = !bits.length || propia.bits < DEL_MINIMO * bits[0] || propia.bits < DEL_MEDIO * bits[bits.length >> 1]
+    || (propia.nombres || []).some(nombre => RECODIFICADO.test(nombre));
+  return convertido ? 'WEBRip' : '';
 }
 
 /**
