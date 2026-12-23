@@ -75,9 +75,10 @@ export function compararMedidas(propia, versiones) {
     if (porDuracion || cerca.length >= MIN_COPIAS * 2) break;
   }
   if (porCapitulos && porDuracion && porCapitulos.familia !== porDuracion.familia) return null;
-  const prueba = porDuracion || porCapitulos;
+  // Los capítulos solos aciertan 9 de cada 10; la duración, 98 de cada 100.
+  const prueba = porDuracion;
   if (!prueba) return null;
-  const por = porDuracion && porCapitulos ? 'duración y capítulos' : porDuracion ? 'duración' : 'capítulos';
+  const por = porCapitulos ? 'duración y capítulos' : 'duración';
   const datos = { copias: prueba.a_favor, de: prueba.de, por };
   if (prueba.familia === 'disco') return { origen: 'Blu-ray', ...datos };
   if (prueba.familia !== 'web') return { origen: prueba.familia === 'tv' ? 'HDTV' : 'DVD', ...datos };

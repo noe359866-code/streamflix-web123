@@ -25,7 +25,18 @@ for (const obra of new Set([...borradores.map(b => b[1]), ...extra])) {
     const bien = fam(r.origen) === fam(real); c[bien ? 'ok' : 'mal']++;
     suma('familia ' + fam(real), bien ? 'ok' : 'MAL'); suma('por ' + r.por, bien ? 'ok' : 'MAL');
     if (!bien && malos.length < 60) malos.push(`${obra} real ${real} dice ${r.origen} ${r.copias}/${r.de} ${r.por} | ${(x.sources[0].filename || '').split('/').pop().slice(0, 95)}`);
-    if (bien && fam(real) === 'web') { const n = x.sources[0].filename || ''; suma(`web ${real}${/x26[45]/i.test(n) ? ' x26x' : ''}`, r.origen + (r.dudoso ? '?' : '')); }
+    if (bien && fam(real) === 'web') {
+      const V = y => { const p = y.tracks || []; const w = p.find(q => q.kind === 'video') || {}; const a = p.filter(q => q.kind === 'audio').reduce((s, q) => s + (Number(q.bit_rate) || 0), 0); return { c: w.codec, an: w.width, b: Number(w.bit_rate) || Math.max(0, (Number(y.bitrate) || 0) - a), pf: w.pixel_format, prim: w.color_transfer }; };
+      const mio = V(x); const n = (x.sources[0].filename || ''); const cod = /x26[45]|av1/i.test(n);
+      const orig = v.filter(y => y !== x && y.content_hash !== x.content_hash && (y.sources || []).some(s => deducirOrigen([s.filename || '']) === 'WEB-DL' && !/x26[45]/i.test(s.filename)) && !(y.sources || []).some(s => (x.sources || []).some(z => z.filename === s.filename))).map(V).filter(o => o.b && o.c === mio.c && Math.abs(o.an - mio.an) <= 8);
+      const k = real + (cod ? ' x26x' : '');
+      if (!orig.length || !mio.b) suma('sub ' + k, 'sin pares');
+      else {
+        const cerca = Math.min(...orig.map(o => Math.abs(o.b / mio.b - 1))); const s = orig.map(o => o.b).sort((a, b) => a - b); const med = mio.b / s[s.length >> 1]; const min = mio.b / s[0];
+        suma('sub ' + k, cerca <= 0.01 ? 'c<1%' : cerca <= 0.03 ? 'c<3%' : 'lejos'); if (cerca > 0.03) { suma('lejos med ' + k, med < 0.5 ? '<.5' : med < 0.7 ? '<.7' : med < 0.9 ? '<.9' : med < 1.1 ? '<1.1' : '>1.1'); suma('lejos min ' + k, min < 0.7 ? '<.7' : min < 1 ? '<1' : '>1'); suma('lejos pares ' + k, orig.length < 3 ? '1-2' : orig.length < 8 ? '3-7' : '8+'); }
+        else if (cod || real === 'WEBRip') suma('cerca med ' + k, med < 0.5 ? '<.5' : med < 0.7 ? '<.7' : med < 0.9 ? '<.9' : med < 1.1 ? '<1.1' : '>1.1');
+      }
+    }
   }
   out.push(`${obra} ${v.length} ok ${c.ok} mal ${c.mal} nada ${c.nada}`);
 }
