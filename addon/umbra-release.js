@@ -5,6 +5,7 @@
  * Son funciones puras. Cuando el nombre no lo dice, o se contradice, la respuesta
  * es vacía: declarar un origen o un episodio inventado es peor que no aportar.
  */
+import { comparableTitle } from './common.js';
 import { normalizeSeasonWords } from './episodes.js';
 
 /**
@@ -233,7 +234,8 @@ export function episodeOf(path) {
 
 const ABSOLUTE_PATTERNS = [
   /[\s._-]-[\s._-]*(\d{1,4})(?:v\d)?(?:[\s._[]|$)/,
-  /(?<![a-z0-9])(?:e|ep|episodio|episode|cap|cap[ií]tulo)[\s._-]{0,2}(\d{1,4})(?:v\d)?(?![a-z0-9])/i,
+  // `[Cap.120]` no: entre corchetes suele ser el 1x20.
+  /(?<![a-z0-9]|\[\s*(?=cap))(?:e|ep|episodio|episode|cap|cap[ií]tulo)[\s._-]{0,2}(\d{1,4})(?:v\d)?(?![a-z0-9])/i,
   /\[(\d{1,4})(?:v\d)?\]/,
   /#(\d{1,4})(?![a-z0-9])/
 ];
@@ -272,4 +274,32 @@ export function bareEpisodesOf(paths) {
     numeros.set(path, numero);
   }
   return numeros;
+}
+
+// — ¿Es esa serie? —
+
+// Lo que puede seguir al título de una serie sin ser parte de otro título.
+const TRAS_TITULO = /^(?:\d{2,4}[pi]?|\d{1,2}x\d+|[st]\d{1,2}(?:[ec]\d+)?|(?:temporada|season|temp|serie|series|cap|capitulo|episodio|episode|ep|e)s?\d*|completa|complete|latino|castellano|espanol|spanish|dual|multi|audio|lat|cast|esp|web|webdl|webrip|hdtv|bluray|bdrip|brrip|bdremux|remux|dvd|dvdrip|hdrip|microhd|4k|uhd|hdr|sd|hd|fullhd|x26[45]|h26[45]|hevc|proper|repack)$/;
+const ARTICULOS = new Set(['the', 'a', 'an', 'el', 'la', 'los', 'las', 'marvel', 'marvels', 'marvel s']);
+
+/**
+ * ¿El release es de otra serie que solo contiene este título? «Dragon Ball Super
+ * S01E60» no es «Dragon Ball», ni «Fear the Walking Dead» es «The Walking Dead».
+ * Si el título no aparece (viene traducido), no se puede decir.
+ */
+export function otraSerie(release, titulo) {
+  const buscado = comparableTitle(titulo);
+  // Los corchetes del principio son el grupo o la web, no el título.
+  const nombre = comparableTitle(normalizeSeasonWords(String(release || '').replace(/^(?:\s*(?:\[[^\]]*\]|(?:www\.)?[\w-]+\.(?:com|net|org|to|mx|cat|lat)\s+-\s+))+/i, '')));
+  const donde = ` ${nombre} `.indexOf(` ${buscado} `);
+  if (!buscado || donde < 0) return false;
+  const antes = nombre.slice(0, donde).trim();
+  const despues = nombre.slice(donde + buscado.length).trim().split(' ')[0];
+  return Boolean((antes && !ARTICULOS.has(antes)) || (despues && !TRAS_TITULO.test(despues)));
+}
+
+/** Años que dice el nombre fuera del título. */
+export function aniosDe(release, titulo) {
+  const deTitulo = new Set(comparableTitle(titulo).split(' '));
+  return (String(release || '').match(/(?<!\d)(?:19|20)\d{2}(?![\dpi])/g) || []).filter(anio => !deTitulo.has(anio)).map(Number);
 }

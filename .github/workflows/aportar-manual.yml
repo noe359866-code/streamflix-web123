@@ -21,6 +21,11 @@ on:
         required: false
         default: ''
         type: string
+      episodio:
+        description: 'Solo series: temporada y episodio (ej. 2x05). Vacío = 1x01'
+        required: false
+        default: ''
+        type: string
       magnet:
         description: 'Magnet o BTIH (vacío = que lo busque el aportador)'
         required: false
@@ -71,6 +76,7 @@ jobs:
           UMBRA_MODO: ${{ inputs.modo }}
           UMBRA_TITULO: ${{ inputs.titulo }}
           UMBRA_ANIO: ${{ inputs.anio }}
+          UMBRA_EPISODIO: ${{ inputs.episodio }}
           UMBRA_MAGNET: ${{ inputs.magnet }}
           UMBRA_COLA: ''
           UMBRA_ANIO_MIN: ${{ vars.UMBRA_ANIO_MIN || '1913' }}

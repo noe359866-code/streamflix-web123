@@ -28,7 +28,7 @@ import {
   draftPayload, inspectSource, loadWork, mapSeriesFiles, normalizeSource, planPack, qualityFromName, releaseTitle, searchWorks, selectWork,
   setTechnical, submitDraft, technicalLabels, updateDraft
 } from '../addon/umbra-api.js';
-import { deducirOrigen, deducirProcesado, esGrabacionDeCine, normalizarOrigen } from '../addon/umbra-release.js';
+import { aniosDe, deducirOrigen, deducirProcesado, episodesOf, esGrabacionDeCine, normalizarOrigen, otraSerie } from '../addon/umbra-release.js';
 import { ESPANOL, crearConsultorAudio, sinVariante } from '../addon/umbra-audio.js';
 import {
   DEFAULT_UMBRA_BASE, DEFAULT_USER_AGENT, detectSession, findCsrfToken, looksLikeLogin, normalizeUmbraBase,
@@ -346,7 +346,7 @@ export async function episodiosEstrenados(fetcher, imdb, ahora = Date.now()) {
     const estreno = Date.parse(video?.released || video?.firstAired || '');
     // El buscador admite hasta el 999.
     if (!(season > 0 && season <= 999 && episode > 0 && episode <= 999) || !(estreno <= ahora)) continue;
-    vistos.set(`${season}x${episode}`, { season, episode });
+    vistos.set(`${season}x${episode}`, { season, episode, anio: new Date(estreno).getUTCFullYear() });
   }
   return [...vistos.values()].sort((a, b) => a.season - b.season || a.episode - b.episode);
 }
@@ -508,8 +508,7 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
     imdbId: cleanSpace(env.UMBRA_IMDB) || null,
     tmdbId: intEnv(env, 'UMBRA_TMDB', null),
     nameYear: intEnv(env, 'UMBRA_ANIO', null),
-    season: intEnv(env, 'UMBRA_TEMPORADA', 1),
-    episode: intEnv(env, 'UMBRA_EPISODIO', 1)
+    ...episodioPedido(env)
   };
   if (!input.name && !input.imdbId && !input.tmdbId) throw new Error('Indica UMBRA_TITULO, UMBRA_IMDB o UMBRA_TMDB.');
 
@@ -551,7 +550,13 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
 
   const { work } = payload;
   const lista = respuesta => (Array.isArray(respuesta?.torrents) ? respuesta.torrents : []);
-  const encontrados = lista(payload);
+  const deOtraObra = [];
+  const soloEsta = torrents => {
+    const { validos, ajenos } = filtrarSerie(torrents, work, { ...input, anioEpisodio: intEnv(env, 'UMBRA_ANIO_EPISODIO', null) });
+    deOtraObra.push(...ajenos);
+    return validos;
+  };
+  const encontrados = soloEsta(lista(payload));
   const pasadas = [
     { requireLanguage: true, minSeeders, allowUnknownSeeders: false },
     { requireLanguage: true, minSeeders: 0, allowUnknownSeeders: true, relajado: 'sin mínimo de seeders' },
@@ -607,7 +612,7 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
       try {
         const callados = JSON.parse((await search({ ...input, imdbId: work.imdbId, type: work.type }, fetcher, { env, languages: ['unknown'] })).body);
         const vistos = new Set(torrents.map(item => item.infoHash));
-        torrents = [...torrents, ...sinCine(lista(callados)).filter(item => !vistos.has(item.infoHash))];
+        torrents = [...torrents, ...sinCine(soloEsta(lista(callados))).filter(item => !vistos.has(item.infoHash))];
       } catch { /* se sigue con los que ya hay */ }
     }
     torrents = torrents.map(item => conAudioReal(item, pistas.get(String(item.infoHash || '').toLowerCase())));
@@ -617,12 +622,43 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
   if (encontrados.length && !torrents.length) {
     throw sinAporte('grabacion_cine', `Solo hay grabaciones de cine (CAM, HDTS…) y no se aportan: ${encontrados.length} encontradas.`);
   }
+  if (!torrents.length && deOtraObra.length) {
+    throw sinAporte('sin_fuente', `Los ${deOtraObra.length} encontrados son de otra serie o no se distinguen de ella (p. ej. «${deOtraObra[0].name}»).`);
+  }
   if (!torrents.length) {
     const { succeeded = 0, failed = 0 } = payload.stats || {};
     throw sinAporte('sin_fuente', `El buscador no devolvió ningún torrent${languages.length ? ` en ${languages.join('/')}` : ''} (fuentes: ${succeeded} respondieron, ${failed} fallaron).`);
   }
   const razones = [...new Set(rejected.map(item => item.reason))].slice(0, 4).join(' · ');
   throw sinAporte('sin_fuente', `Ningún torrent encaja (${torrents.length} encontrados): ${razones}.`);
+}
+
+/**
+ * El buscador acepta todo lo que contenga el título y el episodio. Para aportar
+ * hay que descartar otras series: «Dragon Ball Super» por «Dragon Ball», o la
+ * versión de 2023 de «One Piece». El año de un release es el de la serie o el del
+ * episodio; si alguno dice otro, hay dos series con ese nombre y los que no dicen
+ * año tampoco sirven.
+ */
+export function filtrarSerie(torrents, work, { season, episode, anioEpisodio = null }) {
+  if (work?.type !== 'series' || !work.name) return { validos: torrents, ajenos: [] };
+  // Sin fecha del episodio solo se sabe el año del estreno, el del 1x01.
+  const deEpisodio = anioEpisodio || (season === 1 && episode === 1 ? work.year : null);
+  const cerca = (a, b) => Boolean(b) && Math.abs(a - b) <= 1;
+  const otroAnio = item => {
+    const anios = work.year && deEpisodio ? aniosDe(item.name, work.name) : [];
+    return anios.length > 0 && !anios.some(anio => cerca(anio, work.year) || cerca(anio, deEpisodio));
+  };
+  const suyos = torrents.filter(item => !otraSerie(item.name, work.name));
+  const hayTocaya = suyos.some(otroAnio);
+  const validos = suyos.filter(item => !otroAnio(item) && !(hayTocaya && !aniosDe(item.name, work.name).length));
+  return { validos, ajenos: torrents.filter(item => !validos.includes(item)) };
+}
+
+/** `UMBRA_EPISODIO` admite el número, con `UMBRA_TEMPORADA` aparte, o `2x05` y `S02E05`. */
+function episodioPedido(env) {
+  const [junto] = episodesOf(cleanSpace(env.UMBRA_EPISODIO));
+  return junto || { season: intEnv(env, 'UMBRA_TEMPORADA', 1), episode: intEnv(env, 'UMBRA_EPISODIO', 1) };
 }
 
 /** De qué se pide el audio: la película o, en una serie, un episodio concreto. */
@@ -1844,7 +1880,7 @@ export async function runAportesEnLote({
             UMBRA_ANIO: anio,
             ...(job.imdb ? { UMBRA_IMDB: job.imdb, UMBRA_TIPO: job.tipo } : {}),
             ...(calidad ? { UMBRA_CALIDAD: calidad } : {}),
-            ...(job.episodio ? { UMBRA_TEMPORADA: String(job.episodio.season), UMBRA_EPISODIO: String(job.episodio.episode) } : {}),
+            ...(job.episodio ? { UMBRA_TEMPORADA: String(job.episodio.season), UMBRA_EPISODIO: String(job.episodio.episode), UMBRA_ANIO_EPISODIO: String(job.episodio.anio || '') } : {}),
             // El tope de versiones por obra es para el mismo contenido: otro
             // episodio de la serie no es otra versión.
             UMBRA_OBRAS_PREVIAS: job.episodio ? '' : serializeWorkQualities(porObra)

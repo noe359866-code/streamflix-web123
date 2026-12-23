@@ -239,8 +239,11 @@ Si nada dice el idioma, `publicar` omite el título (`sin_idioma`).
    `confidence: "candidate"`, sin `warnings` y con episodios del catálogo. Si el
    sitio avisa de una duda, ese archivo queda fuera.
 2. Lo que el sitio no resuelve se lee del nombre: `S01E02`, `1x02`, `T01XE01`,
-   `[Cap.102]`, `Temporada 2/05.mkv`, `S01E01E02` o `S01E01-E03`. Sin temporada,
-   por numeración absoluta.
+   `T01C02`, `[Cap.102]`, `2ª Temporada/05.mkv`, `S01E01E02` o `S01E01-E03`. Sin
+   temporada, por numeración absoluta (`One Piece 1085`, `2de4`): la de la ficha o,
+   si no la trae, contando sus episodios cuando van seguidos. Un número sin más
+   marca solo vale si cada archivo del pack tiene el suyo. «Capítulo 120» es el
+   120 si la temporada lo tiene; si no, el 1x20.
 3. Si falta algún episodio, se pide al sitio que actualice el catálogo de la
    ficha (`POST /api/aportes/obras/<id>/episodios/actualizar`). Un simulacro no.
 
