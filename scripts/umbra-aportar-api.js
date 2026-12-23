@@ -521,9 +521,11 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
     ...(permitirSinIdioma ? [{ requireLanguage: false, minSeeders: 0, allowUnknownSeeders: true, relajado: 'idioma sin confirmar' }] : [])
   ];
   // UMBRA no deja enviar un aporte sin origen ni idioma: se prefiere el que dice
-  // los dos y, si no lo hay, el que dice el origen.
+  // los dos y, si no lo hay, el que aclara el idioma: su origen aún puede salir en
+  // los archivos, y si no sale se prueba una alternativa que sí lo diga.
   const COMPLETO = 3;
-  const notaDe = item => (deducirOrigen([], item.name) ? 2 : 0) + (sinVariante(idsDeIdioma(item.languages)) ? 0 : 1);
+  const conOrigen = item => Boolean(deducirOrigen([], item.name));
+  const notaDe = item => (sinVariante(idsDeIdioma(item.languages)) ? 0 : 2) + (conOrigen(item) ? 1 : 0);
   const elegir = torrents => {
     let rejected = [];
     let mejor = null;
@@ -538,7 +540,7 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
         nota: orden[0].nota,
         eleccion: {
           torrent: orden[0].item,
-          alternativas: orden.slice(1, 1 + ALTERNATIVAS).map(({ item }) => item),
+          alternativas: orden.slice(1).map(({ item }) => item).sort((a, b) => conOrigen(b) - conOrigen(a)).slice(0, ALTERNATIVAS),
           candidates: ranked.chosen.length,
           ...(work ? { obra: { titulo: work.name, anio: work.year, tipo: work.type, imdb: work.imdbId, tmdb: work.tmdbId } } : {}),
           filters: {
@@ -1178,6 +1180,9 @@ export async function runAportarApi({
   let inspection;
   let plan;
   const candidatos = [torrent, ...alternativas];
+  const origenManual = normalizarOrigen(env.UMBRA_ORIGEN_TECNICO);
+  const origenDe = (inspeccionados, elegidos, release) => origenManual || technicalLabels(inspeccionados, elegidos).source
+    || deducirOrigen(elegidos.filter(file => !file.excluded).map(file => file.path), release);
   for (const [i, candidato] of candidatos.entries()) {
     const quedan = i < candidatos.length - 1;
     // Un release sin pares o sin vídeos (rar, iso) no agota el título.
@@ -1205,6 +1210,11 @@ export async function runAportarApi({
       return finish(1, `«${describir(torrent).nombre || torrent.infoHash}» es una grabación de cine (CAM, HDTS…): no se aporta.`, 'grabacion_cine');
     }
     if (quedan && ['vacio', 'partes'].includes(plan.modo)) { descartar(plan.modo === 'vacio' ? 'sin vídeos' : 'vídeo en partes'); continue; }
+    // Sin origen no se podría enviar: antes de omitir el título se prueba otro.
+    if (quedan && mode === 'publicar' && !origenDe(inspection.files, plan.grupos.flatMap(grupo => grupo.archivos || []).map(path => ({ path })), candidato.name) && deducirOrigen([], candidatos[i + 1].name)) {
+      descartar('sin origen');
+      continue;
+    }
     break;
   }
   report.inspeccion = {
@@ -1331,8 +1341,7 @@ export async function runAportarApi({
     // El sitio solo lee el nombre del archivo y no conoce todas las marcas (BRRip,
     // microHD…). Lo que calla se busca también en las carpetas y en el torrent.
     const incluidos = files.filter(file => !file.excluded).map(file => file.path);
-    const origenManual = normalizarOrigen(env.UMBRA_ORIGEN_TECNICO);
-    const origen = origenManual || etiquetas.source || deducirOrigen(incluidos, torrent.name);
+    const origen = origenDe(inspection.files, files, torrent.name);
     // Con la ficha deducida por el año no se envía: el origen se elige al revisarla.
     // Igual con el idioma: UMBRA rechaza el envío si no hay al menos uno.
     let ids = idsDeIdioma(torrent?.languages).filter(conocido);

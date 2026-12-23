@@ -289,8 +289,9 @@ El job sale con error (exit 1) si en `publicar` no se publicó ningún aporte.
   acepta un `.torrent` subido a mano (no hay almacenamiento de archivos).
 - La Action no puede sembrar el aporte: el ratio y la disponibilidad dependen de
   tu cliente torrent.
-- El idioma, la calidad y la reproducción no se verifican: son los que declara
-  el release y las etiquetas del addon.
+- La calidad y la reproducción no se verifican: son las que declara el release. El
+  idioma solo se comprueba con la API, y si alguna base conoce ese torrent
+  ([cómo](umbra-api.md#idioma-del-audio)).
 
 ## Problemas frecuentes
 

@@ -158,9 +158,8 @@ Reglas que aplica el propio asistente y que el aportador replica:
   las muestras y extras que la inspección ya marca con `excluded`.
 - **Idiomas**: `es` es español **latino** (lleva la bandera de México) y `es-ES`,
   **castellano**. Se declaran todos los que dice el release; si no dice ninguno,
-  `unknown`. «Español» a secas va como castellano, porque es como etiquetan las
-  webs de España y los latinos suelen decirlo; el registro avisa para que lo
-  compruebes.
+  `unknown`. «Español» a secas no dice cuál es: se mira el audio real y, si
+  tampoco lo aclara, va `unknown` y el aporte queda en borrador.
 - **Datos técnicos**: salen del nombre de cada vídeo, que el sitio ya lee en
   `technical_labels`, y solo si coinciden en todos los incluidos. El origen y el
   procesado que el sitio no reconoce se deducen como dice «Origen y procesado».
@@ -183,7 +182,7 @@ el texto exacto. `addon/umbra-release.js` los deduce del nombre.
 | `Blu-ray` | extraído del disco | `BluRay`, `BDRip`, `BRRip`, `BDRemux`, `BD25`/`BD50`, `[BD]` |
 | `HDTV` | grabado de la televisión | `HDTV`, `PDTV`, `DSR`, `SATRip`, `TVRip`, `DVB` |
 | `DVD` | extraído del disco | `DVDRip`, `DVD5`, `DVD9`, `DVD` |
-| `Other` | otra fuente | `CAM`, `TS`, `Telecine`, `Screener`, `VHSRip` |
+| `Other` | otra fuente | `CAM`, `TS`, `Telecine`, `Screener`, `VHSRip` (las grabaciones de cine no se aportan: `grabacion_cine`) |
 
 | `processing` | Marcas |
 | --- | --- |
@@ -195,8 +194,10 @@ del archivo, sus carpetas y el nombre del torrent. Si nadie lo dice, o unos
 archivos dicen Blu-ray y otros WEB-DL, **no se inventa**: `HDRip` o
 `1080p-dual-lat` no aclaran la fuente. Entonces:
 
-- entre los torrents que encajan, el buscador prefiere el que dice su origen;
-- con `publicar`, el título se omite (`sin_origen`), porque el sitio no lo
+- entre los torrents que encajan se prefiere el que dice origen e idioma y,
+  después, el que aclara el idioma; si sus archivos no dicen el origen, con
+  `publicar` se prueba otro torrent que sí lo diga;
+- si no lo hay, con `publicar` el título se omite (`sin_origen`), porque el sitio no lo
   aceptaría; con `borrador`, se guarda y el aviso pide elegirlo a mano.
 
 ### Idioma del audio
@@ -204,7 +205,30 @@ archivos dicen Blu-ray y otros WEB-DL, **no se inventa**: `HDRip` o
 El sitio rechaza un envío sin al menos un idioma. Si el buscador no lo sabe, se
 mira en los nombres de los archivos, **detrás** del año, la resolución o el
 episodio, o entre corchetes: antes está el título, y «The Italian Job» no está en
-italiano. Si tampoco lo dicen, `publicar` omite el título (`sin_idioma`).
+italiano. `Dual-Lat` es latino y `Dual-Cast`, castellano.
+
+Si los nombres no lo aclaran, `addon/umbra-audio.js` pregunta a bases que ya
+leyeron las pistas del archivo. No descarga vídeo.
+
+| Fuente | Cuándo | Qué se le envía |
+| --- | --- | --- |
+| [RemuxDB](https://remuxdb.1632022.xyz) | `UMBRA_REMUXDB=1` (los workflows lo activan; `0` lo apaga) | ID de IMDb, episodio y un identificador al azar |
+| [TorrentClaw](https://torrentclaw.com) | si existe el secreto `TORRENTCLAW_API_KEY` | ID de IMDb, temporada y tu clave |
+
+- Solo vale el dato del **mismo info-hash**. En español manda el título de la
+  pista («Latino», «Spanish (Spain)»…), porque el código `spa` sirve para los dos.
+- Si el audio no es ninguno de los pedidos, se busca otro torrent del título; si
+  no lo hay, se omite.
+- Si solo se sabe que es español, queda en **borrador** para que lo escuches.
+- Si falla una fuente se sigue con la otra. Con 401, 403, 429 o tres fallos
+  seguidos deja de consultarse en esa tanda. `idioma_segun` dice de dónde salió
+  cada idioma y `audio`, cómo respondió cada fuente.
+
+La clave gratuita de TorrentClaw es para uso personal no comercial y prohíbe
+copiar su catálogo ([condiciones](https://torrentclaw.com/terms)): por eso nada se
+guarda en disco. Pregúntales si tu uso está permitido antes de activarla.
+
+Si nada dice el idioma, `publicar` omite el título (`sin_idioma`).
 
 ### Episodios
 
@@ -228,13 +252,15 @@ se incluye ninguno.
 `auto-publicar` empieza por los atrasados, también si no hay títulos nuevos. De
 cada uno se lee el borrador (los datos están en `contribution.payload`) y, si le
 falta el origen, el idioma o los episodios, se completa **solo** lo que dicen los
-nombres de sus archivos, se guarda con `PUT` y se envía con la revisión nueva. Un
+nombres de sus archivos (y, para el idioma, su audio real), se guarda con `PUT` y se envía con la revisión nueva. Un
 episodio puesto a mano no se cambia.
 
 - Si queda algo por saber, no se envía: `borradores.enviados[].ayuda` dice qué
   elegir en `/aportes`.
-- Un borrador que no se pudo enviar no se repite hasta que lo edites o pasen 7
-  días (`bloqueados` en `.umbra-estado.json`).
+- Un borrador que no se pudo enviar no se repite hasta que lo edites, pasen 7
+  días o cambien las fuentes de audio (`bloqueados` en `.umbra-estado.json`).
+- Un `es-ES` que solo se apoya en «Español» se vuelve a comprobar, y una grabación
+  de cine no se envía. Si ya lo revisaste, envíalo tú o apúntalo en `.umbra-enviar`.
 - Si la ficha se dedujo solo por el año, no se envía nunca solo (`revisar`). Cuando
   lo compruebes, envíalo tú o apunta su número en `.umbra-enviar`.
 
@@ -357,6 +383,7 @@ automático. Cualquier ajuste fino se hace con **variables del repositorio**
 | `UMBRA_ANIO_MIN` / `UMBRA_ANIO_MAX` | `1913` / `2037` |
 | `UMBRA_IDIOMAS` | `castellano,latino,espanol` |
 | `UMBRA_PERMITIR_SIN_IDIOMA` | `0` (`1` acepta releases que no declaran idioma) |
+| `UMBRA_REMUXDB` | `1` (`0` = no consultar el audio real en RemuxDB) |
 | `UMBRA_MIN_SEEDERS` | `5` (`0` = sin mínimo) |
 | `UMBRA_MAX_APORTES` / `UMBRA_MAX_POR_OBRA` | `150` / `3` |
 | `UMBRA_COLA` | `aportes.txt` |
@@ -384,6 +411,8 @@ publican ese dato) y el informe lo dice en `torrent.filtros.relajado`.
 | --- | --- | --- |
 | `no devolvió ningún torrent en castellano/latino/espanol` | Ningún release declara español | Nada: se reintenta a los 7 días. Con `UMBRA_PERMITIR_SIN_IDIOMA=1` entran los que no dicen el idioma, pero solo se envían si lo dicen sus archivos |
 | `queda omitido: sin origen` / `sin idioma` | Ni los archivos ni el torrent lo dicen, y UMBRA lo exige | Nada: se reintenta a los 7 días, por si hay otro release |
+| `Solo hay grabaciones de cine` | Los releases son CAM, HDTS… | Nada: se reintenta a los 7 días |
+| `nada dice si es latino o castellano` | El audio es español, pero ni el nombre ni la pista dicen cuál | Escúchalo, elígelo en `/aportes` y envíalo |
 | `Ningún torrent encaja` | Los hay, pero fuera de `UMBRA_CALIDADES` o sin idioma declarado | El mensaje da los motivos |
 | `Varias obras se llaman «…»` | Homónimos | Indica el año; si también coincide, aporta el magnet en `aportes.txt` |
 | `No se encontró «…» con ese año exacto` | En `aportes.txt` y en el workflow manual se busca por nombre, y Cinemeta la indexa con otro | Usa el que propone el mensaje («Proxies» para «En nombre de otro») |

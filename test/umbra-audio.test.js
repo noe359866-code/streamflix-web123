@@ -153,6 +153,23 @@ test('«Español» a secas se concreta, se descarta o se queda como estaba', asy
   assert.equal((await findTorrent(null, ENV, buscador([esp, latino]).search)).torrent.infoHash, B);
 });
 
+test('latino sin origen va antes que un origen con idioma dudoso, que queda de reserva', async () => {
+  const latino = release(A, 'Peli 2020 1080p Latino', 'latino', 6);
+  const dudoso = release(B, 'Peli 2020 1080p BluRay', 'espanol', 900);
+  const { torrent, alternativas } = await findTorrent(null, ENV, buscador([dudoso, latino, release('c'.repeat(40), 'Peli 2020 1080p Latino x264', 'latino', 6), release('d'.repeat(40), 'Peli 2020 1080p Latino x265', 'latino', 6)]).search);
+  assert.equal(torrent.languages[0].id, 'latino');
+  assert.equal(alternativas[0].infoHash, B);
+
+  for (const [archivo, elegido, envios] of [['Peli.2020.WEB-DL.mkv', A, 1], ['peli.mkv', B, 0]]) {
+    const { fetcher, hecho } = red({ archivo });
+    const { report } = await runAportarApi({
+      fetcher, env: { ...COOKIE, UMBRA_MODO: 'publicar', UMBRA_TITULO: 'Peli', UMBRA_ANIO: '2020' }, writeFile: () => {}, log: () => {}, uuid: () => 'k',
+      findTorrentFn: async () => ({ torrent: latino, alternativas: [dudoso], candidates: 2, filters: {} })
+    });
+    assert.deepEqual([report.torrent.nombre, hecho.creados.length, hecho.envios], [(elegido === A ? latino : dudoso).name, 1, envios]);
+  }
+});
+
 test('las grabaciones de cine no se eligen', async () => {
   const cine = release(A, 'Peli 2020 1080p HDTS Latino', 'latino', 900);
   await assert.rejects(findTorrent(null, ENV, buscador([cine]).search), error => error.motivo === 'grabacion_cine');
