@@ -8,7 +8,8 @@
  * origen. Si las que coinciden no están casi todas de acuerdo, no se responde.
  *
  * Medido en diciembre de 2026 con unas 7.000 copias de origen conocido de 60 obras:
- * disco o streaming se acierta en el 98-99 %, y en un 15 % no se responde.
+ * disco o streaming se acierta en el 98-99 %, y en 1 de cada 5 no se responde. Entre
+ * WEB-DL y WEBRip se falla más: por eso `tipoDeWeb` se calla si no hay una señal clara.
  */
 import { comparableTitle } from './common.js';
 import { deducirOrigen } from './umbra-release.js';
@@ -25,9 +26,8 @@ const TAMANO_UNICO = 100 * 1024 * 1024;
 
 // Lo que puede variar el bitrate de una copia sin tocar respecto a otra igual.
 const MISMO_VIDEO = 0.01;
-// Por debajo de esto, comparada con el original más bajo o con el del medio, está recomprimida.
-const DEL_MINIMO = 0.7;
-const DEL_MEDIO = 0.5;
+// Por debajo de esto, comparada con el original que menos pesa, está recomprimida.
+const RECOMPRIMIDO = 0.7;
 // Programas que recodifican, o la profundidad de color que suelen elegir.
 const RECODIFICADO = /\b(?:x ?26[45]|svt ?av1|qsvenc\w*|nvenc\w*|10 ?bits?)\b/;
 
@@ -98,8 +98,7 @@ function tipoDeWeb(propia, otras) {
   const iguales = originales.filter(({ codec }) => codec === propia.codec);
   // `total`: el bitrate incluye el audio, así que no puede ser idéntico al de otro.
   if (!propia.total && iguales.some(({ bits }) => Math.abs(bits / propia.bits - 1) <= MISMO_VIDEO)) return 'WEB-DL';
-  const bits = iguales.map(original => original.bits).sort((a, b) => a - b);
-  const convertido = !bits.length || propia.bits < DEL_MINIMO * bits[0] || propia.bits < DEL_MEDIO * bits[bits.length >> 1]
+  const convertido = !iguales.length || propia.bits < RECOMPRIMIDO * Math.min(...iguales.map(({ bits }) => bits))
     || (propia.nombres || []).some(nombre => RECODIFICADO.test(nombre));
   return convertido ? 'WEBRip' : '';
 }

@@ -192,7 +192,21 @@ el texto exacto. `addon/umbra-release.js` los deduce del nombre.
 Se busca en este orden: `UMBRA_ORIGEN_TECNICO`, lo que leyó el sitio, el nombre
 del archivo, sus carpetas y el nombre del torrent. Si nadie lo dice, o unos
 archivos dicen Blu-ray y otros WEB-DL, **no se inventa**: `HDRip` o
-`1080p-dual-lat` no aclaran la fuente. Entonces:
+`1080p-dual-lat` no aclaran la fuente. Con el ID de IMDb se pregunta a RemuxDB y a
+TorrentClaw (`addon/umbra-origen.js`), sin descargar vídeo:
+
+1. **Otro nombre del mismo archivo** (mismo info-hash o mismo tamaño exacto) que sí lo diga.
+2. **La duración.** Recodificar no la cambia, y el disco y el streaming casi nunca duran
+   igual. Se compara con las copias de la misma obra que dicen su origen: tienen que
+   coincidir al menos 3 (0,06 s; si hay pocas, 0,25 s) y estar de acuerdo el 90 %. Los
+   capítulos no deciden, pero si apuntan a otra cosa no se responde.
+3. Si sale de streaming, es `WEB-DL` cuando su vídeo tiene el bitrate de otro WEB-DL, y
+   `WEBRip` si usa un códec que ningún original usa, pesa menos del 70 % que el más ligero
+   o lleva la marca de un codificador (`x265`, `10bit`, `QSVEnc`…). Si no, queda sin decidir.
+
+Con unas 7.000 copias de origen conocido, disco o streaming se acertó en el 98-99 % y no
+se respondió en 1 de cada 5. `WEB-DL` acertó en torno al 96 %; `WEBRip` es lo menos seguro
+(4 de cada 5). `origen_segun` y el resumen dicen de dónde salió. Si nada lo aclara:
 
 - entre los torrents que encajan se prefiere el que dice origen e idioma y,
   después, el que aclara el idioma; si sus archivos no dicen el origen, con
@@ -255,8 +269,9 @@ se incluye ninguno.
 `auto-publicar` empieza por los atrasados, también si no hay títulos nuevos. De
 cada uno se lee el borrador (los datos están en `contribution.payload`) y, si le
 falta el origen, el idioma o los episodios, se completa **solo** lo que dicen los
-nombres de sus archivos (y, para el idioma, su audio real), se guarda con `PUT` y se envía con la revisión nueva. Un
-episodio puesto a mano no se cambia.
+nombres de sus archivos (y, para el idioma y el origen, lo que saben RemuxDB y
+TorrentClaw), se guarda con `PUT` y se envía con la revisión nueva. Un episodio puesto
+a mano no se cambia.
 
 - Si queda algo por saber, no se envía: `borradores.enviados[].ayuda` dice qué
   elegir en `/aportes`.
@@ -274,7 +289,7 @@ episodio puesto a mano no se cambia.
 qué español lleva, no tiene español, es de otra serie o es de mala calidad), la
 misma tanda busca otro del mismo título o episodio antes de seguir con lo nuevo:
 
-- Solo vale uno que diga a la vez origen, latino o castellano, y que no sea el que ya
+- Solo vale uno del que se sepa a la vez el origen y si es latino o castellano, y que no sea el que ya
   tenía. Se guarda en el **mismo borrador** con `PUT` y se envía. Si el sitio no deja
   cambiar la fuente, se crea otro aporte y el viejo se puede borrar.
 - La ficha tiene que ser segura: su ID de IMDb, el mismo título en Cinemeta o que el
@@ -431,7 +446,7 @@ publican ese dato) y el informe lo dice en `torrent.filtros.relajado`.
 | Mensaje | Qué pasa | Qué hacer |
 | --- | --- | --- |
 | `no devolvió ningún torrent en castellano/latino/espanol` | Ningún release declara español | Nada: se reintenta a los 7 días. Con `UMBRA_PERMITIR_SIN_IDIOMA=1` entran los que no dicen el idioma, pero solo se envían si lo dicen sus archivos |
-| `queda omitido: sin origen` / `sin idioma` | Ni los archivos ni el torrent lo dicen, y UMBRA lo exige | Nada: se reintenta a los 7 días, por si hay otro release |
+| `queda omitido: sin origen` / `sin idioma` | No lo dicen los nombres ni lo sabe ninguna base, y UMBRA lo exige | Nada: se reintenta a los 7 días, por si hay otro release |
 | `Solo hay copias de mala calidad` | Los releases son CAM, HDTS, screeners, falsos 1080p… | Nada: se reintenta a los 7 días |
 | `nada dice si es latino o castellano` | El audio es español, pero ni el nombre ni la pista dicen cuál | Escúchalo, elígelo en `/aportes` y envíalo |
 | `Ningún torrent encaja` | Los hay, pero fuera de `UMBRA_CALIDADES` o sin idioma declarado | El mensaje da los motivos |
@@ -572,6 +587,7 @@ Si la ficha no coincide con seguridad, **no se aporta**: se informa y se pide
 ## Qué implementa el repositorio
 
 - `addon/umbra-release.js` — origen, procesado y episodios que dice un nombre.
+- `addon/umbra-origen.js` — origen de lo que no lo dice, por sus medidas.
 - `addon/umbra-api.js` — cliente: rutas, `mapSeriesFiles`, `searchWorks`, `selectWork`, `buildFiles`,
   `buildTrack`, `technicalLabels`, `buildTechnical`, `buildContributionPayload`,
   `inspectSource`, `checkDuplicate`, `createDraft`, `updateDraft`, `submitDraft`,
