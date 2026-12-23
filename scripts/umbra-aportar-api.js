@@ -128,9 +128,6 @@ export function idiomasEn(rutas) {
     if (corte >= 0) for (const id of languagesOf(parte.slice(corte))) hallados.add(id);
     // «Castellano» no aparece en los títulos: vale en cualquier sitio.
     if (/castellano/i.test(parte)) hallados.add('castellano');
-    // Así etiqueta Cinecalidad sus dos doblajes: «1080p-dual-lat» y «dual-cast».
-    if (/(?<![a-z])dual[\s._-]*lat(?![a-z])/i.test(parte)) hallados.add('latino');
-    if (/(?<![a-z])dual[\s._-]*cast(?![a-z])/i.test(parte)) hallados.add('castellano');
   }
   return [...hallados].filter(conocido);
 }
