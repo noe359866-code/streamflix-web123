@@ -266,6 +266,7 @@ test('un borrador atrasado de cine no se envía, y uno rechazado se repasa al ha
   const cine = await barrer({ path: 'Peli.2020.HDTS.Latino.mkv', audio: 'es' });
   assert.deepEqual([cine.envios, cine.resultado.bloqueado], [0, true]);
   const bloqueo = extra => ({ bloqueados: { 90: { revision: 2, fecha: new Date().toISOString(), ...extra } } });
-  assert.equal((await barrer({ path: 'x.mkv', audio: 'es', barrido: bloqueo({ fuentes: 'RemuxDB' }) })).en_espera, 1);
+  assert.equal((await barrer({ path: 'x.mkv', audio: 'es', barrido: bloqueo({ fuentes: 'v2+RemuxDB' }) })).en_espera, 1);
+  assert.equal((await barrer({ path: 'x.mkv', audio: 'es', barrido: bloqueo({ fuentes: 'RemuxDB' }) })).envios, 1, 'el bot sabe más que cuando se rechazó');
   assert.equal((await barrer({ path: 'x.mkv', audio: 'es', barrido: bloqueo({}) })).envios, 1);
 });

@@ -1,7 +1,3 @@
 # Borradores que quieres mandar a revisión, uno por línea:  id [revision]
-# Los de las tandas de esta tarde (informe del PR #80):
-24020 1
-24021 1
-24024 1
-24025 1
-# Cuando se envíen, borra esas líneas: el bot ya recuerda sus propios borradores.
+# Apuntarlo aquí es decir que ya lo comprobaste: se envía sin discutir su idioma ni
+# su origen. Bórralo cuando se envíe; el bot ya recuerda sus propios borradores.

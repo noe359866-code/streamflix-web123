@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aniosDe, otroAnio, pareceOtraSerie } from '../addon/series-title.js';
+import { aniosDe, otraSerie, otroAnio, pareceOtraSerie } from '../addon/series-title.js';
 import { selectStreams } from '../addon/stream-results.js';
 import { loadTitleCandidates, parseWikidataSpanishTitles, queryBySpanishTitle } from '../addon/spanish.js';
 
@@ -72,4 +72,10 @@ test('busca con el título en español y solo acepta ese episodio', async () => 
   assert.deepEqual(peliculas.map(item => item.name), ['El Padrino 1972 1080p']);
   // Si el título es el mismo no se repite la búsqueda.
   await queryBySpanishTitle(fetcher, { type: 'series', imdb: 'tt6468322', meta: { name: 'La casa de papel' }, season: 2, episode: 4 }, async () => assert.fail('búsqueda de más'));
+});
+
+test('detrás de «web» solo vale un dato técnico', () => {
+  for (const nombre of ['Dark.WEB.S01.1080p', 'Dark WEB-DL 1080p S01E01', 'Dark Web S01E01']) assert.equal(otraSerie(nombre, 'Dark'), false, nombre);
+  assert.equal(otraSerie('Dark Web Exposed S02E01 1080p', 'Dark'), true);
+  assert.equal(pareceOtraSerie('Dark Web Exposed S02E01 1080p', 'Dark'), true);
 });

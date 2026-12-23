@@ -1754,3 +1754,130 @@ test('sin idioma no se publica; si lo dicen los archivos, se usa', async () => {
   assert.deepEqual(await publicar('Peli.2000.1080p.English.mkv'), { motivo: 'sin_idioma', audio: undefined }, 'no es un idioma pedido');
   assert.deepEqual(await publicar('Peli.2000.1080p.Latino.mkv'), { motivo: undefined, audio: ['es'] });
 });
+
+/**
+ * Tanda con un borrador (#90) cuyo torrent no dice su origen. `guardar` es lo que
+ * responde el sitio al cambiarle la fuente.
+ */
+const VIEJO = 'c'.repeat(40);
+async function tandaConBorrador({ path = 'Peli.Rota.2020.1080p-dual-lat.mp4', work = { id: 7, title: 'Peli Rota', year: 2020, kind: 'movie', external_id: 'tt0000090' }, borrador = {}, guardar = null, verificar = null, disco = {}, episodes = [], ...extra } = {}) {
+  const guardado = {
+    id: 90, revision: 2, state: 'draft',
+    payload: { work_id: 7, kind: 'version', source: { kind: 'torrent', identifier: VIEJO }, files: [{ path, mapping_confirmed: true }], technical: { resolution: '1080p', audio: [{ language: 'es' }] } }, ...borrador
+  };
+  const puts = [];
+  const envios = [];
+  const busquedas = [];
+  const red = ({ pathname }, options) => {
+    const body = options.body ? JSON.parse(options.body) : null;
+    if (pathname === '/api/aportes/opciones') return respuesta(200, { work, episodes });
+    if (pathname === '/api/aportes/fuente/verificar' && verificar) return verificar();
+    if (pathname === '/api/mapeo/sugerir') return respuesta(200, { files: [] });
+    if (pathname === '/api/aportes/90' && options.method === 'PUT') {
+      const fallo = guardar?.(body);
+      if (fallo) return fallo;
+      puts.push(body);
+      Object.assign(guardado, { payload: body.payload, revision: guardado.revision + 1 });
+      return respuesta(200, { contribution: guardado });
+    }
+    if (pathname === '/api/aportes/90') return respuesta(200, { contribution: guardado });
+    if (/\/submit$/.test(pathname)) {
+      envios.push([pathname, body.revision]);
+      if (pathname.includes('/90/')) guardado.state = 'submitted';
+      return respuesta(200, { contribution: { id: Number(pathname.split('/')[3]), state: 'submitted' } });
+    }
+    if (pathname === '/api/aportes' && (options.method || 'GET') === 'GET') return respuesta(200, { contributions: [{ id: 90, revision: guardado.revision, state: guardado.state }] });
+    return null;
+  };
+  const tanda = await tandaPublicada({
+    red, disco, titulos: [],
+    findTorrentFn: async (_fetcher, env) => {
+      busquedas.push(env);
+      return { ...TORRENT, torrent: { name: 'Peli Rota 2020 1080p WEB-DL Latino', infoHash: BTIH, quality: '1080p', languages: [{ id: 'latino', label: 'Latino' }] } };
+    }, ...extra
+  });
+  return { ...tanda, puts, envios, busquedas, disco, guardado };
+}
+
+test('un borrador sin arreglo cambia de torrent y se envía', async () => {
+  const { resumenMarkdown } = await import('../scripts/umbra-resumen.js');
+  const { result, puts, envios, busquedas, creates, estado, disco } = await tandaConBorrador();
+  assert.equal(result.exitCode, 0, result.error);
+  const [env] = busquedas;
+  assert.deepEqual([env.UMBRA_IMDB, env.UMBRA_WORK_ID, env.UMBRA_EXCLUIR, env.UMBRA_SUSTITUYE], ['tt0000090', '7', VIEJO, '90']);
+  assert.equal(puts.length, 1);
+  assert.deepEqual([puts[0].revision, puts[0].payload.source.identifier, puts[0].payload.technical.source, puts[0].payload.work_id], [2, BTIH, 'WEB-DL', 7]);
+  assert.deepEqual(envios, [['/api/aportes/90/submit', 3]]);
+  assert.deepEqual(creates, [], 'no se crea otro aporte');
+  assert.deepEqual([estado.sustituir, estado.bloqueados], [[], {}]);
+  const texto = resumenMarkdown(JSON.parse(disco['tanda.json']));
+  assert.match(texto, /\*\*1 enviados a revisión\*\* · 0 por completar a mano/);
+  assert.match(texto, /con otro torrent/);
+});
+
+test('sin cupo, el cambio de torrent queda para la tanda siguiente', async () => {
+  const { resumenMarkdown } = await import('../scripts/umbra-resumen.js');
+  const disco = {};
+  const seis = 6 * 3600;
+  const corte = await tandaConBorrador({ disco, verificar: () => respuesta(429, { message: 'Has alcanzado el límite.', retry_after_seconds: seis }) });
+  assert.deepEqual([corte.puts, corte.envios, corte.estado.sustituir.map(item => item.id)], [[], [], [90]]);
+  assert.equal(corte.result.report.cupo.espera_min, 360);
+  assert.ok(corte.result.report.avisos.some(aviso => /pide esperar 6 h/.test(aviso)));
+  assert.match(resumenMarkdown(corte.result.report), /1 esperando otro torrent[\s\S]*queda para la próxima tanda/);
+  const luego = await tandaConBorrador({ disco });
+  assert.deepEqual([luego.envios.length, luego.estado.sustituir], [1, []]);
+});
+
+test('si el sitio no deja cambiar la fuente, el torrent bueno va en un aporte nuevo', async () => {
+  const { creates, envios, estado } = await tandaConBorrador({ guardar: () => respuesta(422, { error: 'No se puede cambiar la fuente.' }) });
+  assert.equal(creates.length, 1);
+  assert.deepEqual(envios, [['/api/aportes/1/submit', 1]]);
+  assert.equal(estado.bloqueados[90].fin, true, 'el viejo no se vuelve a intentar');
+});
+
+test('no se cambia el torrent sin una ficha segura ni si una persona lo editó o lo confirmó', async () => {
+  const sinId = { id: 7, title: 'Nadie La Conoce', year: 2020, kind: 'movie' };
+  const dudosa = await tandaConBorrador({ work: sinId });
+  assert.deepEqual([dudosa.busquedas.length, dudosa.result.report.borradores.enviados[0].sustituir], [0, undefined]);
+  const disco = { 'estado.json': JSON.stringify({ bloqueados: { 90: { revision: 1, fecha: new Date().toISOString() } } }) };
+  assert.equal((await tandaConBorrador({ disco })).busquedas.length, 0, 'la revisión cambió: lo está arreglando una persona');
+  assert.equal((await tandaConBorrador({ disco: { '.umbra-enviar': '90' } })).busquedas.length, 0, 'confirmado a mano');
+});
+
+test('un borrador con el torrent de otra serie se detecta y se cambia', async () => {
+  const work = { id: 7, title: 'Perdidos', original_title: 'Lost', year: 2004, kind: 'series', external_id: 'tt0411008' };
+  const busquedas = [];
+  const { result, puts } = await tandaConBorrador({
+    work, path: 'Dan.Browns.The.Lost.Symbol.S01E01.1080p.WEB-DL.Latino.mkv', episodes: [{ id: 11, season: 1, episode: 1 }],
+    verificar: () => respuesta(200, { job: { id: 9, state: 'complete', inspection: { id: 31, files: [{ path: 'Lost.S01E01.mkv', size_bytes: 9 }] } } }),
+    findTorrentFn: async (_f, env) => { busquedas.push(env); return { ...TORRENT, torrent: { name: 'Lost S01E01 1080p WEB-DL Latino', infoHash: BTIH, quality: '1080p', languages: [{ id: 'latino', label: 'Latino' }] } }; }
+  });
+  assert.match(result.report.borradores.enviados[0].ayuda, /no es de «Perdidos»/);
+  assert.deepEqual([busquedas[0].UMBRA_TITULO, busquedas[0].UMBRA_TEMPORADA, busquedas[0].UMBRA_EPISODIO], ['Lost', '1', '1']);
+  assert.equal(puts[0].payload.files[0].episodes[0].episode_id, 11);
+});
+
+test('un duplicado se da por terminado', async () => {
+  let intentos = 0;
+  const disco = {};
+  const red = ({ pathname }) => {
+    if (pathname === '/api/aportes') return respuesta(200, { contributions: [{ id: 90, state: 'draft', revision: 2 }] });
+    if (pathname === '/api/aportes/90') return respuesta(200, { contribution: { id: 90, revision: 2, state: 'draft' } });
+    if (pathname === '/api/aportes/90/submit') { intentos += 1; return respuesta(422, { error: 'Este aporte (#24024) ya existe o está pendiente de revisión.' }); }
+    return null;
+  };
+  const { result } = await tandaPublicada({ red, disco, titulos: [] });
+  assert.equal(result.report.borradores.enviados[0].fin, true);
+  await tandaPublicada({ red, disco, titulos: [] });
+  assert.equal(intentos, 1);
+});
+
+test('para cambiar un torrent se exige otro que diga origen y variante', async () => {
+  const { findTorrent } = await import('../scripts/umbra-aportar-api.js');
+  const release = (name, letra, id = 'latino') => ({ name, infoHash: letra.repeat(40), quality: '1080p', seeders: 50, languages: [{ id, label: id }] });
+  const buscar = torrents => findTorrent(null, { UMBRA_TITULO: 'Peli', UMBRA_IDIOMAS: 'latino,castellano,espanol', UMBRA_CALIDADES: '1080p', UMBRA_SUSTITUYE: '90', UMBRA_EXCLUIR: 'a'.repeat(40) },
+    async () => ({ body: JSON.stringify({ ok: true, torrents }) }));
+  const mismo = release('Peli 2020 1080p WEB-DL latino', 'a');
+  assert.equal((await buscar([mismo, release('Peli 2020 1080p BluRay latino', 'b')])).torrent.infoHash, 'b'.repeat(40));
+  await assert.rejects(buscar([mismo, release('Peli 2020 1080p latino', 'b'), release('Peli 2020 1080p WEB-DL Spanish', 'd', 'espanol')]), error => error.motivo === 'sin_fuente');
+});

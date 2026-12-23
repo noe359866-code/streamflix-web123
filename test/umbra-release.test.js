@@ -65,3 +65,8 @@ test('no asigna un episodio cuando la temporada es dudosa', () => {
     assert.deepEqual(episodesOf(ruta), [], ruta);
   }
 });
+
+test('el audio sin pérdida y el REMUX delatan el disco, salvo con audio de streaming', () => {
+  for (const nombre of ['Peli.2020.1080p.DTS-HD.MA.5.1.Latino.mkv', 'Peli 2020 2160p TrueHD Atmos', 'Peli.2020.1080p.REMUX.AVC.mkv']) assert.equal(deducirOrigen([nombre]), 'Blu-ray', nombre);
+  for (const nombre of ['Peli.2020.1080p.REMUX.DDP5.1.mkv', 'Peli.2020.1080p.AAC.x264.mkv', 'Peli.2020.DTS-HD.MA.mkv']) assert.equal(deducirOrigen([nombre]) || '', '', nombre);
+});

@@ -261,11 +261,28 @@ episodio puesto a mano no se cambia.
 - Si queda algo por saber, no se envía: `borradores.enviados[].ayuda` dice qué
   elegir en `/aportes`.
 - Un borrador que no se pudo enviar no se repite hasta que lo edites, pasen 7
-  días o cambien las fuentes de audio (`bloqueados` en `.umbra-estado.json`).
+  días, cambien las fuentes de audio o el bot aprenda a resolver algo más
+  (`bloqueados` en `.umbra-estado.json`).
+- Un aporte que UMBRA ya tiene (`Este aporte (#…) ya existe`) se da por terminado:
+  sale en el resumen para que lo borres. El bot no borra nada por su cuenta.
 - Un `es-ES` que solo se apoya en «Español» se vuelve a comprobar, y una grabación
   de cine no se envía. Si ya lo revisaste, envíalo tú o apúntalo en `.umbra-enviar`.
 - Si la ficha se dedujo solo por el año, no se envía nunca solo (`revisar`). Cuando
   lo compruebes, envíalo tú o apunta su número en `.umbra-enviar`.
+
+**Cambiar el torrent.** Si el que tiene el borrador no sirve (nada dice su origen o
+qué español lleva, no tiene español, es de otra serie o una grabación de cine), la
+misma tanda busca otro del mismo título o episodio antes de seguir con lo nuevo:
+
+- Solo vale uno que diga a la vez origen, latino o castellano, y que no sea el que ya
+  tenía. Se guarda en el **mismo borrador** con `PUT` y se envía. Si el sitio no deja
+  cambiar la fuente, se crea otro aporte y el viejo se puede borrar.
+- La ficha tiene que ser segura: su ID de IMDb, el mismo título en Cinemeta o que el
+  archivo empiece por ese título. Si no, el borrador queda para ti.
+- No se toca si lo has editado desde el último rechazo ni si está en `.umbra-enviar`.
+- Cada cambio gasta una comprobación. Si se acaba el cupo, lo que falta se guarda en
+  `sustituir` y va primero en la tanda siguiente. Si no hay otro torrent que sirva,
+  se vuelve a buscar a los 7 días.
 
 ## Comprobado en el runner
 
@@ -422,7 +439,7 @@ publican ese dato) y el informe lo dice en `torrent.filtros.relajado`.
 | `No se encontró «…» con ese año exacto` | En `aportes.txt` y en el workflow manual se busca por nombre, y Cinemeta la indexa con otro | Usa el que propone el mensaje («Proxies» para «En nombre de otro») |
 | `No hay una ficha de UMBRA que coincida` | El sitio no la encuentra con ese nombre | Usa el workflow manual con el título de UMBRA y el magnet |
 | `La cookie no tiene sesión activa` | UMBRA cerró la sesión | [Copia la cookie otra vez](umbra-aportar.md#cómo-copiar-la-cookie-tres-formatos-válidos) |
-| `UMBRA pide esperar antes de seguir` | Cupo del sitio agotado | Nada: ya se esperó lo que pedía el sitio; lo que falta entra en la tanda siguiente |
+| `UMBRA no deja comprobar más torrents por ahora` | Cupo del sitio agotado. Dice cuánto pide esperar (`cupo` en el informe) | Nada: si cabía en la tanda ya se esperó; lo que falta entra en la siguiente |
 
 **Re-run jobs** repite el código del commit original. Para probar un cambio recién
 fusionado, usa **Run workflow**.

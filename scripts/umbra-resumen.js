@@ -38,10 +38,16 @@ export function resumenMarkdown(report) {
 
   const enviados = resultados.filter(item => item.enviado);
   const aMano = resultados.filter(item => item.borrador && !item.enviado);
-  const omitidos = resultados.filter(item => !item.borrador && !item.enviado && (item.omitido || item.exitCode === 0));
-  const errores = resultados.filter(item => !item.borrador && !item.enviado && !omitidos.includes(item) && item.error);
+  const omitidos = resultados.filter(item => !item.sustituye && !item.borrador && !item.enviado && (item.omitido || item.exitCode === 0));
+  const errores = resultados.filter(item => !item.borrador && !item.enviado && !omitidos.includes(item) && !(item.sustituye && item.omitido) && item.error);
   const previosOk = previos.filter(item => !item.error);
-  const previosMal = previos.filter(item => item.error && !item.borrado);
+  // Cada borrador sale una vez: si se le cambió el torrent, ya está en «Enviados».
+  const cambios = new Map(resultados.filter(item => item.sustituye).map(item => [item.sustituye, item]));
+  const previosMal = previos.filter(item => item.error && !item.borrado && !cambios.get(item.id)?.borrador);
+  const yaEstan = previosMal.filter(item => item.fin);
+  const buscando = previosMal.filter(item => item.sustituir);
+  const manuales = previosMal.filter(item => !item.fin && !item.sustituir);
+  const previo = item => `Borrador ${item.id}${item.titulo ? ` **${limpio(item.titulo, 90)}**` : ''}`;
 
   const grupos = new Map();
   for (const item of omitidos) {
@@ -51,7 +57,7 @@ export function resumenMarkdown(report) {
   const sinIntentar = report.pedidos > resultados.length ? Math.min(report.pedidos, report.maximo || Infinity) - resultados.length : 0;
   const lineas = [
     `## Aportador UMBRA · ${limpio(String(report.generado || '').slice(0, 16).replace('T', ' '))} UTC`, '',
-    `**${enviados.length + previosOk.length} enviados a revisión** · ${aMano.length + previosMal.length} por completar a mano · ${omitidos.length} omitidos · ${errores.length} con error`,
+    `**${enviados.length + previosOk.length} enviados a revisión** · ${aMano.length + manuales.length} por completar a mano${buscando.length ? ` · ${buscando.length} esperando otro torrent` : ''} · ${omitidos.length} omitidos · ${errores.length} con error`,
     ...(sinIntentar > 0 ? [`${sinIntentar} título(s) quedaron sin intentar.`] : []),
     ...(report.esperas_cupo ? [`Se esperó ${report.esperas_cupo.minutos} min a que UMBRA repusiera el cupo.`] : []),
     ...(report.episodios?.pedidos ? [`Series: ${report.episodios.pedidos} episodio(s) de ${report.episodios.series} serie(s) en esta tanda.`] : []),
@@ -59,13 +65,19 @@ export function resumenMarkdown(report) {
     ...(report.error ? [`> **${limpio(report.error, 600)}**`, ''] : []),
     ...[...new Set(report.avisos || [])].flatMap(aviso => [`> ${limpio(aviso, 400)}`, '']),
     ...lista('Enviados a revisión', [
-      ...enviados.map(item => `${nombre(item)} — ${[`borrador ${item.enviado.id}`, ficha(item)].filter(Boolean).join(' · ')}`),
+      ...enviados.map(item => `${nombre(item)} — ${[`borrador ${item.enviado.id}`, item.sustituye ? 'con otro torrent' : '', ficha(item)].filter(Boolean).join(' · ')}`),
       ...previosOk.map(item => `Borrador atrasado ${item.id}${item.reparado ? ` — completado: ${limpio(['origen', 'idioma', 'episodios'].filter(campo => item[campo]).map(campo => `${campo} ${item[campo]}`).join(', '))}` : ''}`)
     ]),
     ...lista('Por completar en [tus aportes](https://umbra-lat.org/aportes)', [
       ...aMano.map(item => `${nombre(item)} — borrador ${item.borrador.id}: ${limpio(item.error || item.avisos?.at(-1) || 'guardado sin enviar', 260)}`),
-      ...previosMal.map(item => `Borrador ${item.id}: ${limpio(item.ayuda || item.error, 260)}`)
+      ...manuales.map(item => `${previo(item)}: ${limpio(item.ayuda || item.error, 260)}`)
     ]),
+    ...lista('El torrent no sirve: el bot busca otro', buscando.map(item => {
+      const intento = cambios.get(item.id);
+      const estado = !intento || intento.motivo === 'limite' ? 'queda para la próxima tanda' : `aún no hay otro que sirva (${limpio(intento.omitido || intento.error, 160)}); se vuelve a buscar en una semana`;
+      return `${previo(item)}: ${limpio(item.ayuda || item.error, 200)} → ${estado}`;
+    })),
+    ...lista('Ya están en UMBRA: estos borradores se pueden borrar', yaEstan.map(item => `${previo(item)}: ${limpio(item.error, 160)}`)),
     ...(en_espera ? [`${en_espera} borrador(es) siguen igual que cuando se rechazaron: no se reintentan hasta que los edites.`, ''] : []),
     ...lista('Con error', errores.map(item => `${nombre(item)} — ${limpio(item.error)}`)),
     ...(grupos.size ? [

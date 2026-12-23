@@ -10,6 +10,9 @@ const TRAS_TITULO = /^(?:\d{2,4}[pi]?|\d{1,2}x\d+|[st]\d{1,3}(?:[ec]\d+)?|(?:tem
 // En el buscador hay releases de todo el mundo: temporada en otros idiomas, el
 // idioma antes del episodio y el país que distingue dos versiones de una serie.
 const TRAS_TITULO_MUNDO = /^(?:us|usa|uk|gb|au|ca|nz|saison|staffel|stagione|sezon|sezona|seizoen|serija|seria|sasong|kausi|integrale|vol|volume|part|parte|partie|book|libro|disc|batch|tv|ova|uncut|uncensored|extended|remastered|dubbed|subbed|vostfr|truefrench|french|vff|german|deutsch|italian|ita|eng|english|rus|russian|hindi|tamil|telugu|korean|japanese|polish|pl|portuguese|dublado|legendado|nordic|swedish|danish|norwegian|dutch|flemish|sub|subs|amzn|nf|dsnp|hulu|hmax|max|atvp|pcok|10bit|avc|av1|internal|limited|custom|swesub|nordicsubs)$/;
+// «Dark WEB-DL» es «Dark»; «Dark Web Exposed» es otra serie. Detrás de «web» solo
+// puede ir otro dato técnico.
+const TRAS_WEB = /^(?:dl|dlrip|rip|cap|h|x|hdr\d*|dv|aac|ac3|eac3|ddp|dd|atmos|amzn|nf|dsnp|hulu|hmax|max|atvp|pcok|avc|av1|vp9|internal|[a-z]{0,4}\d.*)$/;
 const ARTICULOS = new Set(['the', 'a', 'an', 'el', 'la', 'los', 'las', 'marvel', 'marvels', 'marvel s']);
 const ARTICULOS_MUNDO = new Set([...ARTICULOS, 'serie', 'series', 'tv', 'anime', 'le', 'les', 'il', 'die', 'der', 'das', 'dc', 'dc s', 'dcs', 'bbc', 'star wars']);
 // «Www UIndex org The Simpsons»: la web que lo publicó, sin sus puntos.
@@ -27,7 +30,8 @@ function sobra(texto, buscado, siguientes, previos) {
   if (donde < 0) return null;
   while (acolchado.startsWith(` ${buscado} `, donde + buscado.length + 1)) donde += buscado.length + 1;
   const antes = nombre.slice(0, donde).trim();
-  const despues = nombre.slice(donde + buscado.length).trim().split(' ')[0];
+  const [despues, luego] = nombre.slice(donde + buscado.length).trim().split(' ');
+  if (despues === 'web' && luego && !TRAS_WEB.test(luego) && !siguientes(luego)) return true;
   return Boolean((antes && !previos(antes)) || (despues && !siguientes(despues)));
 }
 

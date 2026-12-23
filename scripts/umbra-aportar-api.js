@@ -29,6 +29,7 @@ import {
   setTechnical, submitDraft, technicalLabels, updateDraft
 } from '../addon/umbra-api.js';
 import { deducirOrigen, deducirProcesado, episodesOf, esGrabacionDeCine, normalizarOrigen } from '../addon/umbra-release.js';
+import { comparableTitle } from '../addon/common.js';
 import { aniosDe, otraSerie, otroAnio } from '../addon/series-title.js';
 import { ESPANOL, crearConsultorAudio, sinVariante } from '../addon/umbra-audio.js';
 import {
@@ -375,7 +376,17 @@ export function readDraftMemory(text) {
   }
 }
 
-export function writeAutoState(hechas, aplazadas = new Map(), pendientes = [], { revisar = new Set(), bloqueados = {}, series = new Map() } = {}) {
+/** Borradores a los que falta buscarles otro torrent (ver `enviarBorradoresPendientes`). */
+export function readReplacements(text) {
+  try {
+    const lista = JSON.parse(String(text || '{}'))?.sustituir;
+    return (Array.isArray(lista) ? lista : []).filter(item => Number(item?.id) > 0 && Number(item.work_id) > 0 && item.titulo);
+  } catch {
+    return [];
+  }
+}
+
+export function writeAutoState(hechas, aplazadas = new Map(), pendientes = [], { revisar = new Set(), bloqueados = {}, series = new Map(), sustituir = [] } = {}) {
   return JSON.stringify({
     actualizado: new Date().toISOString(),
     hechas: [...hechas].slice(-4000),
@@ -385,6 +396,7 @@ export function writeAutoState(hechas, aplazadas = new Map(), pendientes = [], {
     pendientes: pendientes.filter(item => Number(item?.id) > 0).slice(-200),
     revisar: [...revisar].slice(-500),
     bloqueados: Object.fromEntries(Object.entries(bloqueados).slice(-500)),
+    sustituir: sustituir.slice(-200),
     series: Object.fromEntries([...series].slice(-2000).map(([clave, serie]) => [clave, { ...serie, hechos: [...serie.hechos].join(' ') }]))
   }, null, 1);
 }
@@ -552,7 +564,12 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
   const { work } = payload;
   const lista = respuesta => (Array.isArray(respuesta?.torrents) ? respuesta.torrents : []);
   const deOtraObra = [];
-  const soloEsta = torrents => {
+  // Al cambiar el torrent de un borrador, el que ya tiene no cuenta y el nuevo ha de
+  // decir origen e idioma: si no, se quedaría a medias otra vez.
+  const excluidos = new Set(listEnv(env, 'UMBRA_EXCLUIR'));
+  const exigente = Boolean(intEnv(env, 'UMBRA_SUSTITUYE', null));
+  const soloEsta = todos => {
+    const torrents = todos.filter(item => !excluidos.has(String(item.infoHash || '').toLowerCase()));
     const { validos, ajenos } = filtrarSerie(torrents, work, { ...input, anioEpisodio: intEnv(env, 'UMBRA_ANIO_EPISODIO', null) });
     deOtraObra.push(...ajenos);
     return validos;
@@ -577,7 +594,7 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
       if (mejor && !filtro.requireLanguage) break;
       const ranked = rankTorrents(torrents, { languages, qualities, ...filtro, max: 20 });
       rejected = ranked.rejected;
-      const orden = ranked.chosen.map(item => ({ item, nota: notaDe(item) })).sort((a, b) => b.nota - a.nota);
+      const orden = ranked.chosen.map(item => ({ item, nota: notaDe(item) })).filter(({ nota }) => !exigente || nota === COMPLETO).sort((a, b) => b.nota - a.nota);
       if (!orden.length || mejor?.nota >= orden[0].nota) continue;
       mejor = {
         nota: orden[0].nota,
@@ -630,6 +647,7 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
     const { succeeded = 0, failed = 0 } = payload.stats || {};
     throw sinAporte('sin_fuente', `El buscador no devolvió ningún torrent${languages.length ? ` en ${languages.join('/')}` : ''} (fuentes: ${succeeded} respondieron, ${failed} fallaron).`);
   }
+  if (exigente) throw sinAporte('sin_fuente', `Ninguno de los ${torrents.length} torrents encontrados dice a la vez su origen y qué español lleva.`);
   const razones = [...new Set(rejected.map(item => item.reason))].slice(0, 4).join(' · ');
   throw sinAporte('sin_fuente', `Ningún torrent encaja (${torrents.length} encontrados): ${razones}.`);
 }
@@ -713,27 +731,61 @@ export function cantidadDeTanda(env, readFile) {
 }
 
 /**
- * ID de IMDb de una ficha de UMBRA. Si el sitio no lo da, sale del título en
- * Cinemeta: equivocarse no engaña a nadie, porque el dato solo se acepta con el
- * mismo info-hash. `publico` es el `fetcher` sin la cookie.
+ * Títulos, año e ID de IMDb de una ficha de UMBRA. Si el sitio no da el ID, salen
+ * de Cinemeta las obras posibles (`halladas`). Para preguntar por el audio basta: ese
+ * dato solo se acepta con el mismo info-hash. Para lo demás, ver `obraSegura`. `publico` es el `fetcher` sin la cookie.
  */
-async function imdbDeFicha(umbra, publico, context, workId, env) {
+async function obraDeFicha(umbra, publico, context, workId, env) {
   try {
     const { work } = await loadWork(umbra, context, workId);
-    const propio = [work.external_id, work.imdb_id, work.imdb].find(id => /^tt\d+$/.test(String(id || '')));
-    if (propio) return [propio];
     const tipo = tipoDe(work.kind || work.media_type) || 'auto';
-    const hallados = new Set();
-    for (const titulo of new Set([work.original_title, work.title].filter(Boolean))) {
+    const obra = { titulos: [...new Set([work.original_title, work.title].filter(Boolean))], titulo: work.title || work.original_title || '', anio: Number(work.year) || null, tipo, propio: null, halladas: [] };
+    obra.propio = [work.external_id, work.imdb_id, work.imdb].find(id => /^tt\d+$/.test(String(id || ''))) || null;
+    if (obra.propio) return obra;
+    const hallados = new Map();
+    for (const titulo of obra.titulos) {
       const { titles = [] } = JSON.parse((await lookupWebTitles(new URLSearchParams({ q: titulo, type: tipo }), publico, env)).body);
-      for (const item of titles) if (!work.year || Math.abs(Number(item.year) - Number(work.year)) <= 1) hallados.add(item.imdbId || item.id);
+      for (const item of titles) if (!work.year || Math.abs(Number(item.year) - Number(work.year)) <= 1) hallados.set(item.imdbId || item.id, { imdb: item.imdbId || item.id, titulo: item.name, anio: Number(item.year) || null });
     }
-    return [...hallados].filter(id => /^tt\d+$/.test(String(id || ''))).slice(0, 3);
+    obra.halladas = [...hallados.values()].filter(({ imdb }) => /^tt\d+$/.test(String(imdb || ''))).slice(0, 3);
+    return obra;
   } catch (error) {
     if (motivoDelSitio(error)) throw error;
-    return [];
+    return null;
   }
 }
+
+/**
+ * La obra de Cinemeta con la que buscarle otro torrent a un borrador, o `null` si
+ * no es segura. Aquí sí importa acertar: un torrent de otra película en la ficha es
+ * peor que un borrador sin enviar. Vale el ID de la ficha o el mismo título; con el
+ * título traducido, que el archivo del borrador lleve el que da Cinemeta.
+ */
+function obraSegura(obra, rutas) {
+  if (!obra) return null;
+  if (obra.propio) return { imdb: obra.propio, titulo: obra.titulos[0], anio: obra.anio };
+  const nombres = rutas.map(ruta => ` ${comparableTitle(String(ruta).split('/').pop())} `);
+  const seguras = obra.halladas.filter(({ titulo }) => obra.titulos.some(propio => mismoTitulo(titulo, propio))
+    || (comparableTitle(titulo).split(' ').length > 1 && nombres.some(nombre => nombre.startsWith(` ${comparableTitle(titulo)} `))));
+  const exactas = seguras.filter(({ anio }) => anio === obra.anio);
+  const [elegida, otra] = exactas.length ? exactas : seguras;
+  return elegida && !otra ? elegida : null;
+}
+
+/** El título de la ficha está en el archivo, pero el archivo es de otra serie que lo contiene. */
+function deOtraSerie(obra, rutas) {
+  if (obra?.tipo !== 'series') return '';
+  return rutas.map(ruta => String(ruta).split('/').pop()).find(nombre => {
+    const suyos = obra.titulos.filter(titulo => comparableTitle(titulo) && ` ${comparableTitle(nombre)} `.includes(` ${comparableTitle(titulo)} `));
+    return suyos.length > 0 && suyos.every(titulo => otraSerie(nombre, titulo));
+  }) || '';
+}
+
+/** ¿Este audio declarado es de los que se piden? Sin filtro de idiomas, todos valen. */
+const audioPedido = (audio, pedidos) => {
+  const codigos = new Set(pedidos.flatMap(id => (id === 'espanol' ? ['es', 'es-ES'] : [AUDIO_CODES[id]])));
+  return !pedidos.length || (audio || []).some(pista => codigos.has(pista?.language));
+};
 
 const NOMBRE_FALTA = { origen: 'el origen (WEB-DL, Blu-ray…)', idioma: 'el idioma del audio', episodios: 'los episodios' };
 const vacio = valor => valor == null || valor === '' || valor === 'unknown';
@@ -747,6 +799,12 @@ function faltaEn(payload) {
     (payload.files || []).some(file => !file.excluded && file.mapping_confirmed === false) && 'episodios'
   ].filter(Boolean);
 }
+
+/**
+ * Con qué se miró un borrador. Si cambia (otra fuente de audio, o el bot aprende a
+ * resolver algo más: súbase el número), los que se quedaron parados se miran otra vez.
+ */
+const firmaDe = consultor => ['v2', ...consultor.activas].join('+');
 
 /** Lo que pide el mensaje de rechazo del sitio. */
 const faltaSegun = mensaje => [
@@ -775,17 +833,19 @@ async function completarBorrador(fetcher, context, falta, payload, workId, { con
   if (falta === 'idioma') {
     let ids = idiomasEn(rutas);
     let segun = '';
-    if (!idiomaClaro(ids)) {
+    const sirve = lista => !pedidos.length || lista.some(id => pedidos.includes(id) || (pedidos.includes('espanol') && ESPANOL.includes(id)));
+    if (!idiomaClaro(ids) || !sirve(ids)) {
       const dato = await consultar?.(payload, workId);
       if (dato?.idiomas.length) {
         // Un audio que no es el pedido no se envía solo, aunque se sepa cuál es.
-        if (dato.completo && pedidos.length && !dato.idiomas.some(id => pedidos.includes(id))) {
+        if (dato.completo && !sirve(dato.idiomas)) {
           return { ayuda: `${dato.fuente} dice que el audio es ${dato.idiomas.map(id => LANGUAGE_BADGES[id] || id).join(', ')}, sin español: elígelo a mano si aun así quieres enviarlo` };
         }
         if (dato.completo || dato.idiomas.some(id => ESPANOL.includes(id))) { ids = dato.idiomas; segun = ` (${dato.fuente})`; }
       }
     }
     if (sinVariante(ids)) return { ayuda: 'el audio es español, pero nada dice si es latino o castellano: escúchalo, elígelo a mano y envíalo, o apúntalo en .umbra-enviar' };
+    if (ids.length && !sirve(ids)) return { ayuda: `los archivos dicen que el audio es ${ids.map(id => LANGUAGE_BADGES[id] || id).join(', ')}, sin español` };
     const audio = audioTracksFrom(ids.map(id => ({ id })));
     if (!conIdioma(audio)) return { ayuda: 'los nombres de los archivos no dicen el idioma del audio: elígelo a mano' };
     return { valor: audio.map(pista => pista.language).join(', ') + segun, payload: { ...payload, technical: { ...payload.technical, audio } } };
@@ -795,7 +855,7 @@ async function completarBorrador(fetcher, context, falta, payload, workId, { con
   const claves = lista => (lista || []).map(item => `${Number(item.season)}:${Number(item.episode)}`).join(',');
   const listo = file => file.episodes?.length && file.mapping_confirmed;
   const ajeno = incluidos.find(file => file.episodes?.length && !listo(file) && claves(file.episodes) !== claves(mapa.episodios.get(file.path)));
-  if (ajeno) return { ayuda: `«${ajeno.path}» tiene un episodio puesto a mano que no coincide con el deducido: revísalo` };
+  if (ajeno) return { ayuda: `«${ajeno.path}» tiene un episodio puesto a mano que no coincide con el deducido: revísalo`, aMano: true };
   const nuevos = incluidos.filter(file => !listo(file) && mapa.episodios.has(file.path));
   if (!nuevos.length) return { ayuda: `no se pudo asignar el episodio (${mapa.fuera[0]?.motivo || 'el nombre no lo dice'}): asígnalo a mano` };
   const files = payload.files.map(file => {
@@ -818,25 +878,33 @@ async function completarBorrador(fetcher, context, falta, payload, workId, { con
  * otra fuente de audio (`firma`) a la que preguntar. `confirmados` son los que una
  * persona pidió enviar: su idioma y su origen no se discuten.
  *
- * `consultar(payload, workId)` devuelve el idioma real de las pistas, si se sabe.
+ * `consultar(payload, workId)` devuelve el idioma real de las pistas, si se sabe, y
+ * `obraDe(workId)`, la obra de la ficha.
+ *
+ * Lo que no se puede completar porque el torrent no sirve (no dice su origen, no
+ * tiene español, es de otra serie…) queda en `report.borradores.sustituir`, para que
+ * la tanda le busque otro. No si alguien ha editado el borrador.
  *
  * Devuelve `{ encontrados, enviados, fallos, motivo }`; `motivo` solo se rellena
  * cuando no hubo forma de listar o se cortó (con el `error` del sitio).
  */
 export async function enviarBorradoresPendientes(fetcher, context, report, {
   log = () => {}, ids = [], paginas = 5, omitir = new Set(), bloqueados = {}, ahora = Date.now(),
-  confirmados = new Set(), consultar = null, pedidos = [], firma = ''
+  confirmados = new Set(), consultar = null, obraDe = async () => null, pedidos = [], firma = ''
 } = {}) {
   const conocidos = Array.isArray(ids) ? ids.filter(item => Number.isSafeInteger(Number(item?.id)) && Number(item.id) > 0) : [];
   const enviados = [];
   const cerrados = [];
   const vistos = new Set();
-  report.borradores = { encontrados: 0, enviados, cerrados, en_espera: 0 };
+  const sustituir = [];
+  report.borradores = { encontrados: 0, enviados, cerrados, en_espera: 0, sustituir };
 
   const saltar = (id, revision) => {
     if (omitir.has(id)) return true;
     const previo = bloqueados[id];
-    if (!previo || ahora - Date.parse(previo.fecha) >= REINTENTO_MS || (previo.fuentes || '') !== firma) return false;
+    if (!previo) return false;
+    // `fin`: UMBRA ya tiene ese aporte. No hay nada que reintentar si no se edita.
+    if (!previo.fin && (ahora - Date.parse(previo.fecha) >= REINTENTO_MS || (previo.fuentes || '') !== firma)) return false;
     return !revision || Number(revision) === Number(previo.revision);
   };
 
@@ -861,30 +929,54 @@ export async function enviarBorradoresPendientes(fetcher, context, report, {
       if (motivoDelSitio(error)) throw error;
       /* sin lectura por id se usa la revisión guardada */
     }
-    const anotar = (error, extra = {}) => {
-      enviados.push({ id, revision, error, ...extra });
-      log(`· borrador #${id}: error — ${error}${extra.ayuda ? ` (${extra.ayuda})` : ''}`);
+    const editado = Boolean(bloqueados[id]) && Number(bloqueados[id].revision) !== revision;
+    const rutas = (payload?.files || []).filter(file => !file.excluded).map(file => file.path);
+    let obra;
+    const ficha = async () => (obra === undefined ? (obra = workId ? await obraDe(workId) : null) : obra);
+    const anotar = async (error, { cambiar = false, ...extra } = {}) => {
+      const titulo = (await ficha())?.titulo;
+      const segura = cambiar && !editado && !confirmados.has(id) && payload?.source?.identifier ? obraSegura(obra, rutas) : null;
+      if (segura) {
+        const episodios = (payload.files || []).filter(file => !file.excluded).flatMap(file => file.episodes || []).map(({ season, episode }) => ({ season: Number(season), episode: Number(episode) }));
+        const [episodio = { season: 1, episode: 1 }] = [...episodios, ...episodesOf(rutas[0] || '')];
+        sustituir.push({
+          id, revision, work_id: Number(workId), hash: String(payload.source.identifier).toLowerCase(), titulo: segura.titulo, anio: segura.anio, imdb: segura.imdb, tipo: obra.tipo === 'series' ? 'series' : 'movie',
+          ...(obra.tipo === 'series' ? { episodio, episodios: episodios.map(({ season, episode }) => `${season}x${episode}`) } : {}), falta: extra.ayuda || error
+        });
+      }
+      enviados.push({ id, revision, ...(titulo ? { titulo } : {}), error, ...extra, ...(segura ? { sustituir: true } : {}) });
+      log(`· borrador #${id}${titulo ? ` «${titulo}»` : ''}: ${extra.fin ? '' : 'pendiente — '}${error}${extra.ayuda ? ` (${extra.ayuda})` : ''}${segura ? '; se le buscará otro torrent' : ''}`);
     };
     const arreglos = {};
     let faltas = payload ? faltaEn(payload) : [];
     if (payload && !confirmados.has(id)) {
-      const rutas = (payload.files || []).filter(file => !file.excluded).map(file => file.path);
       if (esGrabacionDeCine(rutas)) {
-        anotar('es una grabación de cine', { ayuda: 'es una grabación de cine (CAM, HDTS…): no se envía; bórralo o apúntalo en .umbra-enviar', bloqueado: true });
+        await anotar('es una grabación de cine', { ayuda: 'es una grabación de cine (CAM, HDTS…): no se envía; bórralo o apúntalo en .umbra-enviar', bloqueado: true, cambiar: true });
+        return;
+      }
+      const ajeno = rutas.some(ruta => episodesOf(ruta).length) ? deOtraSerie(await ficha(), rutas) : '';
+      if (ajeno) {
+        await anotar('es de otra serie', { ayuda: `el archivo «${ajeno}» no es de «${obra.titulo}»`, bloqueado: true, cambiar: true });
         return;
       }
       // Antes «Español» a secas se guardaba como castellano: hay que comprobarlo.
       const declarado = (payload.technical?.audio || []).map(pista => pista?.language);
       if (declarado.includes('es-ES') && sinVariante(idiomasEn(rutas)) && !faltas.includes('idioma')) faltas.push('idioma');
+      // Y se leían como audio los subtítulos («Ita Eng SubS SPA») o un título en otro
+      // idioma: sin español declarado, o con los archivos diciendo otra cosa, se mira.
+      const dicen = idiomasEn(rutas);
+      const sinEspanol = pedidos.length > 0 && dicen.length > 0 && !dicen.some(item => ESPANOL.includes(item) || pedidos.includes(item));
+      if (!faltas.includes('idioma') && (sinEspanol || !audioPedido(payload.technical?.audio, pedidos))) faltas.push('idioma');
     }
     for (;;) {
       if (faltas.length) {
         const ayudas = [];
+        let aMano = false;
         let nuevo = payload;
         try {
           for (const falta of faltas) {
             const arreglo = await completarBorrador(fetcher, context, falta, nuevo, workId, { consultar, pedidos });
-            if (arreglo.payload) { nuevo = arreglo.payload; arreglos[falta] = arreglo.valor; } else ayudas.push(arreglo.ayuda);
+            if (arreglo.payload) { nuevo = arreglo.payload; arreglos[falta] = arreglo.valor; } else { ayudas.push(arreglo.ayuda); aMano ||= Boolean(arreglo.aMano); }
           }
           // Lo que sí se sabe se guarda, aunque el resto quede para una persona.
           if (nuevo !== payload) {
@@ -895,12 +987,12 @@ export async function enviarBorradoresPendientes(fetcher, context, report, {
           }
         } catch (error) {
           if (motivoDelSitio(error)) throw error;
-          anotar(`no se pudo completar: ${scrub(error?.message || 'error')}`);
+          await anotar(`no se pudo completar: ${scrub(error?.message || 'error')}`);
           return;
         }
         if (ayudas.length) {
           const pendientes = faltas.filter(falta => !(falta in arreglos));
-          anotar(`falta ${pendientes.map(falta => NOMBRE_FALTA[falta]).join(' y ')}`, { ayuda: ayudas.join('; '), bloqueado: true });
+          await anotar(`falta ${pendientes.map(falta => NOMBRE_FALTA[falta]).join(' y ')}`, { ayuda: ayudas.join('; '), bloqueado: true, cambiar: !aMano });
           return;
         }
       }
@@ -918,8 +1010,13 @@ export async function enviarBorradoresPendientes(fetcher, context, report, {
           enviados.push({ id, revision, borrado: true, error: 'borrado: el sitio ya tiene ese aporte' });
           return;
         }
+        const [, otro] = detalle.match(/#(\d{2,})\)? ya existe/i) || [];
+        if (otro && Number(otro) !== id) {
+          await anotar(`UMBRA ya tiene este mismo torrent (aporte #${otro}): no hace falta enviarlo, puedes borrarlo`, { bloqueado: true, fin: true });
+          return;
+        }
         // Un rechazo del contenido se repetiría igual; una avería del sitio, no.
-        anotar(detalle, error?.status >= 400 && error.status < 500 ? { bloqueado: true } : {});
+        await anotar(detalle, error?.status >= 400 && error.status < 500 ? { bloqueado: true } : {});
         return;
       }
     }
@@ -1125,8 +1222,14 @@ export async function runAportarApi({
 
   // 1-bis. `borradores`: no aporta nada nuevo; envía los que quedaron a medias.
   if (mode === 'borradores') {
+    const obras = new Map();
+    const obraDe = async id => {
+      if (!obras.has(id)) obras.set(id, await obraDeFicha(umbra, fetcher, context, id, env));
+      return obras.get(id);
+    };
     const consultar = consultor.activas.length ? async (payload, id) => {
-      for (const imdb of await imdbDeFicha(umbra, fetcher, context, id, env)) {
+      const obra = await obraDe(id);
+      for (const imdb of obra ? [obra.propio, ...obra.halladas.map(item => item.imdb)].filter(Boolean) : []) {
         const [episodio] = (payload.files || []).flatMap(file => (file.excluded ? [] : file.episodes || []));
         const dato = await consultor.deTorrent(payload.source?.identifier, obraDeAudio(imdb, Boolean(episodio), episodio?.season, episodio?.episode));
         if (dato) return dato;
@@ -1134,11 +1237,25 @@ export async function runAportarApi({
       return null;
     } : null;
     const barrido = await enviarBorradoresPendientes(umbra, context, report, {
-      ...opcionesBarrido, log, consultar, pedidos: listEnv(env, 'UMBRA_IDIOMAS'), firma: consultor.activas.join('+')
+      ...opcionesBarrido, log, consultar, obraDe, pedidos: listEnv(env, 'UMBRA_IDIOMAS'), firma: firmaDe(consultor)
     });
     if (barrido.motivo) return finish(1, barrido.motivo, barrido.error ? motivoDe(barrido.error) : '');
     step('fin', { estado: `${barrido.enviados.length} borrador(es) enviados` });
     return finish(barrido.fallos ? 1 : 0, barrido.fallos ? `${barrido.fallos} borrador(es) no se pudieron enviar` : undefined);
+  }
+
+  // 1-ter. Cambiar el torrent de un borrador que no se podía enviar: es el mismo
+  // aporte con otra fuente. Si alguien lo ha tocado entretanto, no se cambia.
+  const sustituye = mode === 'publicar' ? intEnv(env, 'UMBRA_SUSTITUYE', null) : null;
+  const revisionPrevia = intEnv(env, 'UMBRA_SUSTITUYE_REVISION', null);
+  if (sustituye) {
+    try {
+      const { data } = await apiRequest(umbra, { ...context, path: `/api/aportes/${sustituye}` });
+      const { state, revision } = data?.contribution || {};
+      if (state !== 'draft' || Number(revision) !== revisionPrevia) return finish(1, `El borrador ${sustituye} ha cambiado: no se toca.`, 'borrador_cambiado');
+    } catch (error) {
+      return finish(1, `No se pudo leer el borrador ${sustituye}: ${error?.message || 'error'}`, error?.status === 404 ? 'borrador_cambiado' : motivoDe(error));
+    }
   }
 
   // 2. Torrent y ficha del catálogo.
@@ -1182,7 +1299,7 @@ export async function runAportarApi({
       step('ficha', { estado: 'pendiente: lote por dividir' });
     } else if (workId) {
       const detail = await loadWork(umbra, context, workId);
-      report.ficha = { work_id: workId, titulo: detail.work.title, anio: detail.work.year, tipo: detail.work.kind, origen: 'UMBRA_WORK_ID' };
+      report.ficha = { work_id: workId, titulo: detail.work.title, anio: detail.work.year, tipo: tipoDe(detail.work.kind) || detail.work.kind, origen: 'UMBRA_WORK_ID' };
       if (!yearInRange(detail.work.year, env)) {
         const { min, max } = yearRange(env);
         return finish(1, `La ficha ${workId} es de ${detail.work.year}, fuera de ${min}-${max}.`);
@@ -1440,7 +1557,7 @@ export async function runAportarApi({
     const audio = audioTracksFrom(ids.map(id => ({ id })));
     // Hay español, pero no se sabe cuál: se guarda para que alguien lo escuche.
     const porConfirmar = sinVariante(ids);
-    const falta = [!origen && 'origen', !conIdioma(audio) && !porConfirmar && 'idioma'].filter(Boolean);
+    const falta = [!origen && 'origen', !conIdioma(audio) && (sustituye || !porConfirmar) && 'idioma'].filter(Boolean);
     // Con la ficha deducida por el año no se envía: se completa al revisarla.
     if (falta.length && mode === 'publicar' && report.ficha?.coincidencia !== 'anio') {
       report.aportes.push({ work_id: target.workId, titulo: target.titulo || null, resultado: `omitido: sin ${falta.join(' ni ')} (no lo dicen los archivos ni el torrent)`, falta });
@@ -1513,7 +1630,18 @@ export async function runAportarApi({
     if (mode === 'simulacro' || mode === 'descubrir') continue;
 
     try {
-      const created = await createDraft(umbra, context, payload, { requestKey: uuid() });
+      let created = null;
+      if (sustituye) {
+        try {
+          created = { contribution: { id: sustituye, ...await updateDraft(umbra, context, sustituye, payload, revisionPrevia) } };
+          entry.sustituye = sustituye;
+        } catch (error) {
+          if (motivoDelSitio(error) || [404, 409].includes(error?.status) || !(error?.status >= 400 && error.status < 500)) throw error;
+          // Si el sitio no deja cambiar la fuente, el torrent bueno va en un aporte nuevo.
+          report.avisos = [...(report.avisos || []), `UMBRA no dejó cambiar el torrent del borrador ${sustituye} (${redact(error.message)}): se crea uno nuevo y ese se puede borrar.`];
+        }
+      }
+      created ||= await createDraft(umbra, context, payload, { requestKey: uuid() });
       entry.borrador = { id: created.contribution.id, revision: created.contribution.revision };
       report.borrador = entry.borrador;
       step('borrador', { estado: `#${created.contribution.id} · revisión ${created.contribution.revision}` });
@@ -1677,14 +1805,16 @@ export async function runAportesEnLote({
   const aplazadas = readDeferred(estado, now());
   const { revisar, bloqueados } = readDraftMemory(estado);
   const series = readSeries(estado);
+  // Se guardan entre tandas: buscarles otro torrent gasta cupo de comprobaciones.
+  const sustituir = new Map(readReplacements(estado).map(item => [Number(item.id), item]));
   const guardarEstado = () => {
     try {
       report.pendientes = pendientes.length;
-      writeFile(estadoPath, writeAutoState(hechas, aplazadas, pendientes, { revisar, bloqueados, series }));
+      writeFile(estadoPath, writeAutoState(hechas, aplazadas, pendientes, { revisar, bloqueados, series, sustituir: [...sustituir.values()] }));
     } catch { /* el estado es una ayuda, no un requisito */ }
   };
   const claveTitulo = job => `${String(job.titulo || '').toLowerCase()}|${job.anio || ''}`;
-  const claveDe = job => (job.magnet ? `btih:${describeMagnet(job.magnet).btih}` : claveTitulo(job) + (job.episodio ? `|${job.episodio.season}x${job.episodio.episode}` : ''));
+  const claveDe = job => (job.sustituye ? `sustituye:${job.sustituye.id}` : job.magnet ? `btih:${describeMagnet(job.magnet).btih}` : claveTitulo(job) + (job.episodio ? `|${job.episodio.season}x${job.episodio.episode}` : ''));
 
   // Lo que falta de las series empezadas. Van por turno, primero la que hace más
   // que no se toca: una corta se acaba en pocas tandas y una larga no las bloquea.
@@ -1709,7 +1839,7 @@ export async function runAportesEnLote({
   let sinSesion = '';
   if (modoEnv === 'auto-publicar') {
     // Apuntar un borrador en `.umbra-enviar` es decir que ya está comprobado.
-    for (const { id } of pedidosAMano) { revisar.delete(id); delete bloqueados[id]; }
+    for (const { id } of pedidosAMano) { revisar.delete(id); delete bloqueados[id]; sustituir.delete(Number(id)); }
     const { report: barrido } = await runAportarApi({
       ...deps,
       env: { ...env, UMBRA_MODO: 'borradores' }, writeFile: () => {}, log: linea => /borrador #/.test(linea) && log?.(linea),
@@ -1722,9 +1852,13 @@ export async function runAportesEnLote({
         const indice = pendientes.findIndex(item => item.id === id);
         if (indice >= 0) pendientes.splice(indice, 1);
         delete bloqueados[id];
+        sustituir.delete(Number(id));
       }
+      // Lo que se acaba de mirar manda sobre lo apuntado en otra tanda.
+      for (const { id } of enviados) sustituir.delete(Number(id));
+      for (const item of barrido.borradores.sustituir) sustituir.set(Number(item.id), item);
       for (const item of enviados) if (item.bloqueado) {
-        bloqueados[item.id] = { revision: item.revision, fecha: new Date(now()).toISOString(), ...(audio.activas.length ? { fuentes: audio.activas.join('+') } : {}) };
+        bloqueados[item.id] = { revision: item.revision, fecha: new Date(now()).toISOString(), fuentes: firmaDe(audio), ...(item.fin ? { fin: true } : {}) };
       }
       log?.(`\n· borradores previos: ${enviados.filter(item => !item.error).length} enviado(s), ${enviados.filter(item => item.error).length} por completar, ${barrido.borradores.en_espera} sin cambios`);
       guardarEstado();
@@ -1760,6 +1894,10 @@ export async function runAportesEnLote({
       }
       jobs.push(job);
     }
+  }
+  // Antes que títulos nuevos: los borradores que solo tienen arreglo con otro torrent.
+  if (modoEnv === 'auto-publicar') for (const item of sustituir.values()) {
+    jobs.push({ origen: 'sustituir', titulo: item.titulo, anio: item.anio, tipo: item.tipo, imdb: item.imdb, episodio: item.episodio || null, magnet: null, calidad: null, sustituye: item });
   }
   const magnets = magnetList(env.UMBRA_MAGNETS || env.UMBRA_MAGNET || '');
   for (const magnet of magnets) {
@@ -1837,7 +1975,7 @@ export async function runAportesEnLote({
   let esperas = 0;
   const sinFuente = new Map();
   for (const [indice, job] of tanda.entries()) {
-    const serie = job.episodio ? series.get(claveTitulo(job)) : null;
+    const serie = job.episodio && !job.sustituye ? series.get(claveTitulo(job)) : null;
     if (serie) {
       // Un pack anterior ya lo trajo, o la serie no tiene más en español por ahora.
       if (serie.hechos.has(`${job.episodio.season}x${job.episodio.episode}`) || sinFuente.get(serie) >= MAX_SIN_FUENTE) { report.episodios.saltados = (report.episodios.saltados || 0) + 1; continue; }
@@ -1878,6 +2016,10 @@ export async function runAportesEnLote({
             ...(job.imdb ? { UMBRA_IMDB: job.imdb, UMBRA_TIPO: job.tipo } : {}),
             ...(calidad ? { UMBRA_CALIDAD: calidad } : {}),
             ...(job.episodio ? { UMBRA_TEMPORADA: String(job.episodio.season), UMBRA_EPISODIO: String(job.episodio.episode), UMBRA_ANIO_EPISODIO: String(job.episodio.anio || '') } : {}),
+            ...(job.sustituye ? {
+              UMBRA_SUSTITUYE: String(job.sustituye.id), UMBRA_SUSTITUYE_REVISION: String(job.sustituye.revision),
+              UMBRA_WORK_ID: String(job.sustituye.work_id), UMBRA_EXCLUIR: job.sustituye.hash, UMBRA_PACK: 'informar'
+            } : {}),
             // El tope de versiones por obra es para el mismo contenido: otro
             // episodio de la serie no es otra versión.
             UMBRA_OBRAS_PREVIAS: job.episodio ? '' : serializeWorkQualities(porObra)
@@ -1907,7 +2049,7 @@ export async function runAportesEnLote({
       if (interno.ficha?.coincidencia === 'anio') revisar.add(Number(interno.borrador.id));
       else anotarPendiente({ ...interno.borrador, titulo: job.titulo || '' });
     }
-    if (job.episodio) sinFuente.set(serie, interno.motivo === 'sin_fuente' ? (sinFuente.get(serie) || 0) + 1 : 0);
+    if (serie) sinFuente.set(serie, interno.motivo === 'sin_fuente' ? (sinFuente.get(serie) || 0) + 1 : 0);
     else for (const item of interno.aportes || []) {
       const clave = String(item?.imagen?.resolucion || '').toLowerCase();
       if (!clave || String(item?.resultado || '').startsWith('error')) continue;
@@ -1915,7 +2057,7 @@ export async function runAportesEnLote({
       porObra.get(item.work_id).add(clave);
     }
     // Solo se salta lo que nadie pidió y no es una avería (ver `finish`).
-    const saltado = job.origen === 'auto' && result.exitCode !== 0 && Boolean(interno.motivo) && !['sesion', 'cf'].includes(interno.motivo);
+    const saltado = ['auto', 'sustituir'].includes(job.origen) && result.exitCode !== 0 && Boolean(interno.motivo) && !['sesion', 'cf'].includes(interno.motivo);
     let parar = result.exitCode !== 0 && !repuesto && ['sesion', 'limite', 'cf'].includes(interno.motivo);
     // Un 401 suelto no cierra la tanda: se confirma con la API antes de parar.
     if (parar && interno.motivo === 'sesion') {
@@ -1931,6 +2073,7 @@ export async function runAportesEnLote({
     const omitido = saltado ? error : (interno.aportes || []).map(item => item?.resultado || '').find(texto => texto.startsWith('omitido')) || null;
     const resultado = {
       origen: job.origen || null,
+      ...(job.sustituye ? { sustituye: job.sustituye.id } : {}),
       linea: job.linea ?? null,
       magnet: job.magnet ? etiqueta : null,
       titulo_pedido: titulo || null,
@@ -1959,7 +2102,21 @@ export async function runAportesEnLote({
     // El estado se guarda título a título: si el job se corta a la mitad, la
     // siguiente tanda no vuelve a crear los borradores que ya existen.
     // También con el envío rechazado: el borrador existe y lo retoma el barrido.
-    if (auto && !parar && (resultado.exitCode === 0 || resultado.borrador)) {
+    if (job.sustituye && !parar) {
+      const { id, episodios = [] } = job.sustituye;
+      sustituir.delete(Number(id));
+      if (resultado.borrador) {
+        const traidos = new Set((interno.aportes || []).flatMap(item => item?.episodios || []));
+        // Con un aporte nuevo, el borrador viejo ya no hace falta.
+        if (Number(resultado.borrador.id) === Number(id)) delete bloqueados[id];
+        else bloqueados[id] = { ...bloqueados[id], revision: job.sustituye.revision, fecha: new Date(now()).toISOString(), fin: true };
+        // Los episodios que traía el torrent anterior y no trae el nuevo siguen faltando.
+        const hechos = series.get(claveTitulo(job))?.hechos;
+        for (const clave of episodios) if (!traidos.has(clave)) hechos?.delete(clave);
+        for (const clave of traidos) hechos?.add(clave);
+      }
+      guardarEstado();
+    } else if (auto && !parar && (resultado.exitCode === 0 || resultado.borrador)) {
       const traidos = (interno.aportes || []).flatMap(item => item?.episodios || []);
       if (serie && (resultado.borrador || interno.motivo === 'duplicado')) {
         // Con un pack se dan por hechos todos los que trae.
@@ -1979,7 +2136,9 @@ export async function runAportesEnLote({
         report.detenido_por_el_sitio = { motivo: interno.motivo, aportes_intentados: report.resultados.length, pendientes: faltan };
         return finish(1, `${error}${faltan ? ` Quedan ${faltan} título(s) sin intentar; se reanudan en la próxima tanda.` : ''}`);
       }
-      report.avisos = [...(report.avisos || []), `UMBRA pide esperar antes de seguir: la tanda se detiene en «${titulo}» y quedan ${faltan} título(s) sin intentar.`];
+      const pide = Number(interno.espera_ms) || 0;
+      report.cupo = { espera_min: Math.ceil(pide / 60000), vuelve: pide ? new Date(now() + pide).toISOString() : null };
+      report.avisos = [...(report.avisos || []), `UMBRA no deja comprobar más torrents por ahora${pide ? ` (pide esperar ${pide >= 5_400_000 ? `${Math.round(pide / 3_600_000)} h` : `${Math.ceil(pide / 60000)} min`})` : ''}: la tanda se detiene en «${titulo}» y quedan ${faltan} título(s) sin intentar, que siguen en la próxima.`];
       break;
     }
     if (espera && indice < tanda.length - 1) await dormir(espera);
@@ -1993,7 +2152,7 @@ export async function runAportesEnLote({
   const resumenErrores = `${errores.length} de ${report.resultados.length} aportes fallaron`;
   // Títulos que eligió el bot: un fallo suelto se reintenta solo y no es una avería
   // de la tanda. En rojo, lo que pidió alguien o cuando falla la mitad o más.
-  if (errores.length && errores.every(item => item.origen === 'auto') && errores.length * 2 < report.resultados.length) {
+  if (errores.length && errores.every(item => ['auto', 'sustituir'].includes(item.origen)) && errores.length * 2 < report.resultados.length) {
     report.avisos = [...(report.avisos || []), `${resumenErrores}: ${errores.slice(0, 6).map(item => `«${[item.titulo_pedido, item.episodio].filter(Boolean).join(' ')}»`).join(', ')}${errores.length > 6 ? '…' : ''}. El resto de la tanda siguió bien.`];
     return finish(0);
   }

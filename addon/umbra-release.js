@@ -36,6 +36,14 @@ const PATRONES_ORIGEN = [
 // pegado a la resolución o al códec, para no confundirlo con «Charlotte's Web».
 const WEB_SUELTO = /(?<=(?:2160|1080|720|576|480)[pi][\s._-]+(?:[A-Z0-9]{2,5}[\s._-]+)?)WEB(?![A-Za-z0-9])|(?<![A-Za-z0-9])WEB(?=[\s._-]+(?:[hx][\s._]?26[45]|HEVC|AVC)(?![a-z0-9]))|(?<=[[(])WEB(?=[\s._\-\])])/i;
 
+// Sin otra marca, el audio sin pérdida (DTS-HD MA, TrueHD) en alta definición solo
+// está en los discos: ningún servicio de streaming lo da. Un REMUX también sale del
+// disco, salvo que lleve el audio de streaming (DDP, AAC) o se haya recodificado.
+const ALTA_DEFINICION = token('2160p|1080p|4k|uhd');
+const SIN_PERDIDA = token(`dts${SEP}hd(?:${SEP}(?:ma|master))|true${SEP}hd|dts${SEP}x`);
+const REMUX = token(`remux`);
+const DE_STREAMING = token(`dd[p+]\\d?|e${SEP}ac3|eac3|aac\\d?|x26[45]|for${SEP}lgtvs?`);
+
 const sinExtension = nombre => String(nombre || '').replace(/\.[a-z0-9]{2,4}$/i, match => (/^\.(?:mkv|mp4|m4v|avi|mov|wmv|webm|ts|m2ts|mts|mpg|mpeg|ogv|flv|vob|3gp|iso)$/i.test(match) ? '' : match));
 
 // Grabado en una sala de cine, con cámara o con el audio de la sala.
@@ -57,6 +65,7 @@ function origenesEn(texto) {
   const hallados = new Set(PATRONES_ORIGEN.filter(([, patron]) => patron.test(nombre)).map(([origen]) => origen));
   const web = nombre.match(WEB_SUELTO);
   if (!hallados.size && web?.[0] === 'WEB') hallados.add('WEB-DL');
+  if (!hallados.size && !web && ALTA_DEFINICION.test(nombre) && (SIN_PERDIDA.test(nombre) || (REMUX.test(nombre) && !DE_STREAMING.test(nombre)))) hallados.add('Blu-ray');
   return hallados;
 }
 
