@@ -122,6 +122,8 @@ export const xrelGate = registerGate('xrel', { ttlMs: 6 * 60 * 60_000, emptyTtlM
 // con imágenes inmutables: caché larga, ritmo moderado y cupo amplio por hora.
 export const tvmazeGate = registerGate('tvmaze', { ttlMs: 24 * 60 * 60_000, emptyTtlMs: 6 * 60 * 60_000, minIntervalMs: 600, hourlyCap: 1800 });
 export const wikipediaGate = registerGate('wikipedia', { ttlMs: 24 * 60 * 60_000, emptyTtlMs: 6 * 60 * 60_000, minIntervalMs: 350, hourlyCap: 1800 });
+// Búsqueda en Knaben por el título en español; aparte de la del título de la ficha.
+export const knabenSpanishGate = registerGate('knaben-es', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 800 });
 
 // Estas APIs también comparten consultas idénticas y moderan su ritmo de búsqueda.
 export const basicProviderGates = Object.fromEntries(['knaben', 'blackhole', 'torrentscsv', 'apibay', ...Object.keys(TORZNAB_PROVIDERS)]

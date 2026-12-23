@@ -406,3 +406,24 @@ test('refresca el catálogo solo si se pide y falta el episodio', async () => {
   assert.equal(refresca(await mapear(['S03E01.mkv'], { nuevos })), false, 'un simulacro no toca la ficha');
   assert.equal(refresca(await mapear(['S01E01.mkv'], { actualizar: true })), false);
 });
+
+// ── Series largas ───────────────────────────────────────────────────────────
+
+const temporada = (season, total, id = season * 1000) => Array.from({ length: total }, (_, i) => ({ id: id + i + 1, season, episode: i + 1 }));
+
+test('el catálogo decide si «Capítulo 120» es el 120 o el 1x20', async () => {
+  const ruta = 'Novela/Temporada 1/Capitulo 120.mkv';
+  assert.deepEqual((await mapear([ruta], { catalogo: temporada(1, 150) })).ids, { [ruta]: [1120] });
+  assert.deepEqual((await mapear([ruta], { catalogo: temporada(1, 24) })).ids, { [ruta]: [1020] });
+  // Entre corchetes las webs españolas escriben temporada y episodio: con los dos posibles, nadie adivina.
+  const corchetes = 'Novela/Temporada 1/Novela [Cap.120].mkv';
+  assert.deepEqual((await mapear([corchetes], { catalogo: temporada(1, 150) })).ids, {});
+});
+
+test('sin numeración absoluta en la ficha, se cuenta por temporadas si van seguidas', async () => {
+  const rutas = ['Naruto 012.mkv', 'Naruto 035.mkv'];
+  const catalogo = [...temporada(1, 20), ...temporada(2, 30)];
+  assert.deepEqual((await mapear(rutas, { catalogo })).ids, { 'Naruto 012.mkv': [1012], 'Naruto 035.mkv': [2015] });
+  // Con un hueco la cuenta saldría corrida: solo queda la primera temporada.
+  assert.deepEqual((await mapear(rutas, { catalogo: catalogo.filter(item => item.id !== 1005) })).ids, { 'Naruto 012.mkv': [1012] });
+});

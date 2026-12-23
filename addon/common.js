@@ -213,8 +213,9 @@ export function comparableTitle(value) {
 }
 const comparable = comparableTitle;
 
-// Acepta S01E02, S01.E02, S01 E02, S01-E02 y 1x02.
-const EPISODE_TAG = /\bS(\d{1,2})[\s._-]*E(\d{1,3})(?!\d)|\b(\d{1,2})x(\d{1,3})(?!\d)/i;
+// Acepta S01E02, S01.E02, S01 E02, S01-E02, T01E02, T01C02, 1x02 y «Cap. 102».
+// Qué temporada y episodio son lo decide `episodeMatches`.
+const EPISODE_TAG = /\b[ST]\d{1,2}[\s._-]*[EC]\d{1,4}(?!\d)|\b\d{1,2}x\d{1,4}(?!\d|p\b)|\bcap(?:[ií]tulo)?[\s._-]*\d{1,4}(?!\d)/i;
 const QUALITY_START = /^(?:(?:2160|1080|720|576|480)p?(?!\d)|4k|uhd|hdr|dv|bluray|blu-ray|bdremux|remux|web(?:-?dl|-?rip)?|hdtv|hdrip|dvdrip|dvd|brrip|x26[45]|h\.?26[45]|hevc|avc|10bit|8bit|aac|ac3|dts|atmos|proper|repack|extended|unrated|directors?|theatrical|remastered|multi|dual|vostfr|truefrench|french|spanish|latino|castellano|english|ita|ger|rus|jpn|sub|subs|dubbed|mkv|mp4|avi|mov|webm)\b/i;
 const SEQUEL_PREFIX = /^(?:part|pt|chapter)\s*[._-]*(?:[2-9]|i{2,3}|iv|v|two|three|four|five)\b/i;
 

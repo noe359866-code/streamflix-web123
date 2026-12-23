@@ -11,7 +11,8 @@ import { readFileSync } from 'node:fs';
 const MOTIVOS = {
   sin_fuente: 'Sin release que sirva', sin_obra: 'Título no identificado', sin_ficha: 'Sin ficha segura en UMBRA', sin_metadatos: 'Sin metadatos del torrent',
   fuente_no_valida: 'Torrent no aprovechable', duplicado: 'UMBRA ya lo tiene', sin_origen: 'El release no dice su origen',
-  sin_idioma: 'El release no dice su idioma', limite: 'Cupo de UMBRA agotado'
+  sin_idioma: 'El release no dice su idioma', limite: 'Cupo de UMBRA agotado',
+  grabacion_cine: 'Solo hay grabaciones de cine'
 };
 const MAX_FILAS = 60;
 const MAX_TEXTO = 25_000;
@@ -28,12 +29,12 @@ export function resumenMarkdown(report) {
   // Un título suelto (workflow manual) no es una tanda: se trata como una de uno.
   const suelto = {
     ...report, titulo_pedido: report.ficha?.titulo || report.torrent?.nombre || 'Aporte',
-    aporte: report.aporte ? { ...report.aporte.imagen, audio: report.aporte.audio } : null
+    aporte: report.aporte ? { ...report.aporte.imagen, audio: report.aporte.audio, idioma_segun: report.aportes?.[0]?.idioma_segun } : null
   };
   const resultados = Array.isArray(report.resultados) ? report.resultados : (report.torrent || report.error ? [suelto] : []);
   const { enviados: previos = [], en_espera = 0 } = report.borradores || {};
-  const nombre = item => `**${limpio(item.titulo_pedido || item.titulo || item.magnet?.nombre || 'Sin título', 90)}**${item.anio_pedido ? ` (${limpio(item.anio_pedido, 4)})` : ''}`;
-  const ficha = ({ aporte }) => (aporte ? [aporte.resolucion, aporte.origen, (aporte.audio || []).join(', ')].filter(valor => valor && valor !== 'unknown').map(valor => limpio(valor, 60)).join(' · ') : '');
+  const nombre = item => `**${limpio(item.titulo_pedido || item.titulo || item.magnet?.nombre || 'Sin título', 90)}${item.episodio ? ` ${limpio(item.episodio, 10)}` : ''}**${item.anio_pedido ? ` (${limpio(item.anio_pedido, 4)})` : ''}`;
+  const ficha = ({ aporte }) => (aporte ? [aporte.resolucion, aporte.origen, (aporte.audio || []).join(', '), aporte.idioma_segun && aporte.idioma_segun !== 'nombre' ? `idioma según ${aporte.idioma_segun}` : ''].filter(valor => valor && valor !== 'unknown').map(valor => limpio(valor, 60)).join(' · ') : '');
 
   const enviados = resultados.filter(item => item.enviado);
   const aMano = resultados.filter(item => item.borrador && !item.enviado);
@@ -45,14 +46,16 @@ export function resumenMarkdown(report) {
   const grupos = new Map();
   for (const item of omitidos) {
     const clave = MOTIVOS[item.motivo] || 'Otros';
-    grupos.set(clave, [...(grupos.get(clave) || []), limpio(item.titulo_pedido || item.titulo || 'Sin título', 60)]);
+    grupos.set(clave, [...(grupos.get(clave) || []), limpio(`${item.titulo_pedido || item.titulo || 'Sin título'}${item.episodio ? ` ${item.episodio}` : ''}`, 70)]);
   }
   const sinIntentar = report.pedidos > resultados.length ? Math.min(report.pedidos, report.maximo || Infinity) - resultados.length : 0;
   const lineas = [
     `## Aportador UMBRA · ${limpio(String(report.generado || '').slice(0, 16).replace('T', ' '))} UTC`, '',
     `**${enviados.length + previosOk.length} enviados a revisión** · ${aMano.length + previosMal.length} por completar a mano · ${omitidos.length} omitidos · ${errores.length} con error`,
     ...(sinIntentar > 0 ? [`${sinIntentar} título(s) quedaron sin intentar.`] : []),
-    ...(report.esperas_cupo ? [`Se esperó ${report.esperas_cupo.minutos} min a que UMBRA repusiera el cupo.`] : []), '',
+    ...(report.esperas_cupo ? [`Se esperó ${report.esperas_cupo.minutos} min a que UMBRA repusiera el cupo.`] : []),
+    ...(report.episodios?.pedidos ? [`Series: ${report.episodios.pedidos} episodio(s) de ${report.episodios.series} serie(s) en esta tanda.`] : []),
+    ...(report.audio || []).filter(item => item.consultas || item.apagada).map(({ fuente, consultas, fallos, apagada }) => `${limpio(fuente, 20)}: ${consultas} título(s) consultados${fallos ? `, ${fallos} sin respuesta` : ''}${apagada ? `; se dejó de usar (${limpio(apagada, 60)})` : ''}.`), '',
     ...(report.error ? [`> **${limpio(report.error, 600)}**`, ''] : []),
     ...[...new Set(report.avisos || [])].flatMap(aviso => [`> ${limpio(aviso, 400)}`, '']),
     ...lista('Enviados a revisión', [

@@ -156,6 +156,21 @@ episodio de cada release y descarta las obras que solo se parecen. Después:
 Si el nombre coincide con varias obras, el job **no elige una en silencio**:
 falla, lista las candidatas y pide `UMBRA_ANIO` o `UMBRA_IMDB`.
 
+### Series cortas y largas
+
+De una serie nueva se aporta primero el 1x01. En las tandas siguientes sigue con
+los episodios ya estrenados que faltan, según Cinemeta: hasta 10 por serie
+(`UMBRA_EPISODIOS`), alternados con los títulos nuevos y hasta la mitad de la tanda
+si hay suficientes. Primero va la serie que hace más que no se toca.
+
+- Con un pack se dan por hechos todos los episodios que trae.
+- Tres episodios seguidos sin release en español dejan la serie hasta la tanda
+  siguiente; esos episodios se reintentan pasados unos días.
+- Lo aportado se apunta en `series`, dentro de `.umbra-estado.json`. Las series de
+  antes de esta cuenta se retoman en el 1x02.
+- Se descartan los releases de otra serie: un título más largo («Dragon Ball Super»
+  por «Dragon Ball») o un año que no es el de la serie ni el del episodio.
+
 ## Qué se envía
 
 | Campo del sitio | Origen |
@@ -190,7 +205,8 @@ torrent).
 | `UMBRA_ANIO` | — | Año exacto para desambiguar |
 | `UMBRA_TIPO` | `auto` | `movie`, `series` o `auto` |
 | `UMBRA_IMDB` / `UMBRA_TMDB` | — | IDs para resolver la obra sin ambigüedad |
-| `UMBRA_TEMPORADA` / `UMBRA_EPISODIO` | `1` | Solo series |
+| `UMBRA_TEMPORADA` / `UMBRA_EPISODIO` | `1` | Solo series; `UMBRA_EPISODIO` admite también `2x05` |
+| `UMBRA_EPISODIOS` | `10` en el workflow | Episodios por serie empezada y tanda; `0` se queda en el 1x01 |
 | `UMBRA_CALIDADES` | `2160p,1080p,720p,other` | Calidades aceptadas (`other` = 480p/SD/DVD/HDTV) |
 | `UMBRA_IDIOMAS` | `castellano,latino,espanol` | Audio exigido; se pasa al buscador del addon |
 | `UMBRA_PERMITIR_SIN_IDIOMA` | `0` | `1` acepta releases que no declaran idioma |
@@ -289,8 +305,9 @@ El job sale con error (exit 1) si en `publicar` no se publicó ningún aporte.
   acepta un `.torrent` subido a mano (no hay almacenamiento de archivos).
 - La Action no puede sembrar el aporte: el ratio y la disponibilidad dependen de
   tu cliente torrent.
-- El idioma, la calidad y la reproducción no se verifican: son los que declara
-  el release y las etiquetas del addon.
+- La calidad y la reproducción no se verifican: son las que declara el release. El
+  idioma solo se comprueba con la API, y si alguna base conoce ese torrent
+  ([cómo](umbra-api.md#idioma-del-audio)).
 
 ## Problemas frecuentes
 

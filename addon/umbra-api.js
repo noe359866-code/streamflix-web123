@@ -18,7 +18,7 @@
  * envoltorio fino sobre `fetch`: no hay estado global ni efectos ocultos.
  */
 import { hashOf } from './common.js';
-import { absoluteEpisodeOf, episodeOf, episodesOf } from './umbra-release.js';
+import { absoluteEpisodeOf, bareEpisodesOf, episodeOf, episodesOf } from './umbra-release.js';
 
 export { absoluteEpisodeOf, episodeOf, episodesOf };
 
@@ -257,9 +257,10 @@ export function planPack(files, { series = false, maxGroups = 40 } = {}) {
     plan.grupos = [{ titulo: baseName(videos[0].path), archivos: [videos[0].path], episodios: [] }];
     return plan;
   }
+  const numerados = series ? bareEpisodesOf(videos.map(video => video.path)) : new Map();
   const episodes = videos.map(video => {
     const episodios = episodesOf(video.path);
-    return { path: video.path, episodios, absolute: episodios.length ? null : absoluteEpisodeOf(video.path) };
+    return { path: video.path, episodios, absolute: episodios.length ? null : absoluteEpisodeOf(video.path) ?? numerados.get(video.path) ?? null };
   });
   const withEpisode = episodes.filter(item => item.episodios.length || item.absolute);
   if (series || withEpisode.length > 1) {
@@ -502,6 +503,23 @@ export async function suggestEpisodes(fetcher, context, workId, files) {
   return new Map((Array.isArray(data?.files) ? data.files : []).map(item => [String(item?.path), item]));
 }
 
+/**
+ * `Map{ número absoluto => episodio }`. Si la ficha no los trae, se cuentan: en
+ * una serie larga, «Naruto 345» es el 345.º de sus temporadas. Solo si van
+ * seguidas y sin huecos; con uno, la cuenta saldría corrida.
+ */
+function numeracionAbsoluta(catalogo) {
+  const declarados = catalogo.filter(item => item.absolute_number != null);
+  if (declarados.length) return new Map(declarados.map(item => [Number(item.absolute_number), item]));
+  const orden = catalogo.filter(item => Number(item.season) > 0).sort((a, b) => a.season - b.season || a.episode - b.episode);
+  const seguido = orden.every((item, i) => {
+    const previo = orden[i - 1];
+    if (previo && Number(previo.season) === Number(item.season)) return Number(item.episode) === Number(previo.episode) + 1;
+    return Number(item.episode) === 1 && Number(item.season) === (previo ? Number(previo.season) + 1 : 1);
+  });
+  return new Map(seguido ? orden.map((item, i) => [i + 1, item]) : []);
+}
+
 const etiquetaEpisodio = ({ season, episode }) => `S${season}E${episode}`;
 // Sin sesión o sin cupo no hay plan B: seguir solo repetiría el fallo.
 const esFatal = error => Boolean(error?.session) || error?.status === 429;
@@ -523,11 +541,17 @@ const esFatal = error => Boolean(error?.session) || error?.status === 429;
 export async function mapSeriesFiles(fetcher, context, { workId, files, nombre = '', actualizar = false }) {
   const videos = files.filter(file => isVideoPath(file?.path) && !file.excluded);
   let catalogo = (await loadWork(fetcher, context, workId)).episodes;
-  const leidos = new Map(videos.map(video => {
-    const propios = episodesOf(video.path);
-    return [video.path, propios.length || videos.length > 1 ? propios : episodesOf(nombre)];
-  }));
   const clave = ({ season, episode }) => `${Number(season)}:${Number(episode)}`;
+  const leer = () => {
+    const claves = new Set(catalogo.map(clave));
+    const existe = (season, episode) => claves.has(clave({ season, episode }));
+    return new Map(videos.map(video => {
+      const propios = episodesOf(video.path, { existe });
+      return [video.path, propios.length || videos.length > 1 ? propios : episodesOf(nombre, { existe })];
+    }));
+  };
+  let leidos = leer();
+  const numerados = bareEpisodesOf(videos.map(video => video.path));
   const enCatalogo = lista => {
     const claves = new Set(catalogo.map(clave));
     return lista.every(item => claves.has(clave(item)));
@@ -536,7 +560,7 @@ export async function mapSeriesFiles(fetcher, context, { workId, files, nombre =
   if (actualizar && (!catalogo.length || [...leidos.values()].some(lista => !enCatalogo(lista)))) {
     try {
       const nuevos = await refreshEpisodes(fetcher, context, workId);
-      if (nuevos.length) catalogo = nuevos;
+      if (nuevos.length) { catalogo = nuevos; leidos = leer(); }
     } catch (error) { if (esFatal(error)) throw error; }
   }
   let propuestas = new Map();
@@ -548,7 +572,7 @@ export async function mapSeriesFiles(fetcher, context, { workId, files, nombre =
   }
 
   const porClave = new Map(catalogo.map(item => [clave(item), item]));
-  const porAbsoluto = new Map(catalogo.filter(item => item.absolute_number != null).map(item => [Number(item.absolute_number), item]));
+  const porAbsoluto = numeracionAbsoluta(catalogo);
   const canonicos = lista => {
     const hallados = lista.map(item => porClave.get(clave(item)));
     return lista.length && hallados.every(Boolean) ? hallados : null;
@@ -563,7 +587,7 @@ export async function mapSeriesFiles(fetcher, context, { workId, files, nombre =
     const delSitio = propuesta?.confidence === 'candidate' && !propuesta.excluded ? canonicos(propuesta.episodes || []) : null;
     if (delSitio) { elegidos.set(path, { episodios: delSitio, por: 'sitio', propuesta }); continue; }
     const lista = leidos.get(path);
-    const absoluto = absoluteEpisodeOf(path);
+    const absoluto = absoluteEpisodeOf(path) ?? numerados.get(path);
     let episodios = canonicos(lista);
     // `Anime - 12`: numeración absoluta; sin ella en la ficha, la temporada 1.
     if (!episodios && absoluto) {

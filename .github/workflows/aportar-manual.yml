@@ -21,6 +21,11 @@ on:
         required: false
         default: ''
         type: string
+      episodio:
+        description: 'Solo series: temporada y episodio (ej. 2x05). Vacío = 1x01'
+        required: false
+        default: ''
+        type: string
       magnet:
         description: 'Magnet o BTIH (vacío = que lo busque el aportador)'
         required: false
@@ -71,6 +76,7 @@ jobs:
           UMBRA_MODO: ${{ inputs.modo }}
           UMBRA_TITULO: ${{ inputs.titulo }}
           UMBRA_ANIO: ${{ inputs.anio }}
+          UMBRA_EPISODIO: ${{ inputs.episodio }}
           UMBRA_MAGNET: ${{ inputs.magnet }}
           UMBRA_COLA: ''
           UMBRA_ANIO_MIN: ${{ vars.UMBRA_ANIO_MIN || '1913' }}
@@ -78,6 +84,10 @@ jobs:
           UMBRA_CALIDADES: ${{ vars.UMBRA_CALIDADES || '2160p,1080p,720p' }}
           UMBRA_IDIOMAS: ${{ vars.UMBRA_IDIOMAS || 'castellano,latino,espanol' }}
           UMBRA_PERMITIR_SIN_IDIOMA: ${{ vars.UMBRA_PERMITIR_SIN_IDIOMA || '0' }}
+          # Bases que ya leyeron las pistas de audio de cada torrent. RemuxDB no pide
+          # clave; TorrentClaw solo se usa si existe el secreto.
+          UMBRA_REMUXDB: ${{ vars.UMBRA_REMUXDB || '1' }}
+          TORRENTCLAW_API_KEY: ${{ secrets.TORRENTCLAW_API_KEY }}
           UMBRA_MIN_SEEDERS: ${{ vars.UMBRA_MIN_SEEDERS || '5' }}
           UMBRA_MAX_POR_OBRA: ${{ vars.UMBRA_MAX_POR_OBRA || '3' }}
           UMBRA_ORIGEN_TECNICO: ${{ vars.UMBRA_ORIGEN_TECNICO }}

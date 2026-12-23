@@ -92,7 +92,7 @@ test('lo ya aportado se guarda aunque el trabajo acabe en rojo', () => {
 test('los dos aportadores filtran igual', () => {
   const [auto, manual] = ['aportar-umbra.yml', 'aportar-manual.yml'].map(name => Object.values(datos(name).doc.jobs)[0].steps
     .find(paso => paso.name === 'Ejecutar el aportador').env);
-  for (const clave of ['UMBRA_IDIOMAS', 'UMBRA_PERMITIR_SIN_IDIOMA', 'UMBRA_CALIDADES', 'UMBRA_MIN_SEEDERS', 'UMBRA_ANIO_MIN', 'UMBRA_ANIO_MAX', 'UMBRA_BASE_URL']) {
+  for (const clave of ['UMBRA_IDIOMAS', 'UMBRA_PERMITIR_SIN_IDIOMA', 'UMBRA_CALIDADES', 'UMBRA_MIN_SEEDERS', 'UMBRA_ANIO_MIN', 'UMBRA_ANIO_MAX', 'UMBRA_BASE_URL', 'UMBRA_REMUXDB', 'TORRENTCLAW_API_KEY']) {
     assert.ok(auto[clave], `falta ${clave}`);
     assert.equal(manual[clave], auto[clave], clave);
   }
