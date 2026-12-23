@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 
 const MOTIVOS = {
   sin_fuente: 'Sin release que sirva', sin_obra: 'Título no identificado', sin_ficha: 'Sin ficha segura en UMBRA', sin_metadatos: 'Sin metadatos del torrent',
-  fuente_no_valida: 'Torrent no aprovechable', duplicado: 'UMBRA ya lo tiene', sin_origen: 'El release no dice su origen',
+  fuente_no_valida: 'Torrent no aprovechable', duplicado: 'UMBRA ya lo tiene', sin_origen: 'No se pudo saber el origen (WEB-DL, Blu-ray…)',
   sin_idioma: 'El release no dice su idioma', limite: 'Cupo de UMBRA agotado',
   grabacion_cine: 'Solo hay grabaciones de cine', mala_calidad: 'Solo hay copias de mala calidad'
 };
@@ -29,12 +29,13 @@ export function resumenMarkdown(report) {
   // Un título suelto (workflow manual) no es una tanda: se trata como una de uno.
   const suelto = {
     ...report, titulo_pedido: report.ficha?.titulo || report.torrent?.nombre || 'Aporte',
-    aporte: report.aporte ? { ...report.aporte.imagen, audio: report.aporte.audio, idioma_segun: report.aportes?.[0]?.idioma_segun } : null
+    aporte: report.aporte ? { ...report.aporte.imagen, audio: report.aporte.audio, idioma_segun: report.aportes?.[0]?.idioma_segun, origen_segun: report.aportes?.[0]?.origen_segun } : null
   };
   const resultados = Array.isArray(report.resultados) ? report.resultados : (report.torrent || report.error ? [suelto] : []);
   const { enviados: previos = [], en_espera = 0 } = report.borradores || {};
   const nombre = item => `**${limpio(item.titulo_pedido || item.titulo || item.magnet?.nombre || 'Sin título', 90)}${item.episodio ? ` ${limpio(item.episodio, 10)}` : ''}**${item.anio_pedido ? ` (${limpio(item.anio_pedido, 4)})` : ''}`;
-  const ficha = ({ aporte }) => (aporte ? [aporte.resolucion, aporte.origen, (aporte.audio || []).join(', '), aporte.idioma_segun && aporte.idioma_segun !== 'nombre' ? `idioma según ${aporte.idioma_segun}` : ''].filter(valor => valor && valor !== 'unknown').map(valor => limpio(valor, 60)).join(' · ') : '');
+  const ficha = ({ aporte }) => (aporte ? [aporte.resolucion, aporte.origen, (aporte.audio || []).join(', '), aporte.idioma_segun && aporte.idioma_segun !== 'nombre' ? `idioma según ${aporte.idioma_segun}` : '',
+    aporte.origen_segun && !['nombre', 'sitio', 'UMBRA_ORIGEN_TECNICO'].includes(aporte.origen_segun) ? `origen: ${aporte.origen_segun}` : ''].filter(valor => valor && valor !== 'unknown').map(valor => limpio(valor, 60)).join(' · ') : '');
 
   const enviados = resultados.filter(item => item.enviado);
   const aMano = resultados.filter(item => item.borrador && !item.enviado);

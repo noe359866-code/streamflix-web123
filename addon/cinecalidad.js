@@ -42,7 +42,6 @@ function detectQualityTag(raw) {
     const hdr = /\bhdr10\+?\b/i.test(sample) ? ' HDR10' : (/\bhdr\b/i.test(sample) ? ' HDR' : '');
     return `2160p 4K UHD${hdr}`;
   }
-  if (/\b1080p\b/i.test(sample)) return '1080p BluRay';
   if (/\b720p\b/i.test(sample)) return '720p';
   return '1080p';
 }

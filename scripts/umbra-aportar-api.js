@@ -513,8 +513,8 @@ export function torrentFromMagnet(env) {
  * se relaja queda dicho en `filters`.
  *
  * Con `audio` (ver `crearConsultorAudio`), si ningún release deja claro su origen
- * y su idioma se mira qué pistas llevan de verdad: así entra el que no lo dice en
- * el nombre y sale el que dice «Español» y no lo es. Las grabaciones de cine no
+ * y su idioma se mira qué pistas llevan de verdad y de dónde salen: así entra el que
+ * no lo dice en el nombre y sale el que dice «Español» y no lo es. Las grabaciones de cine no
  * se aportan.
  */
 export async function findTorrent(fetcher, env, search = searchWebTorrents, audio = null) {
@@ -593,13 +593,13 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
   // los dos y, si no lo hay, el que aclara el idioma: su origen aún puede salir en
   // los archivos, y si no sale se prueba una alternativa que sí lo diga.
   const COMPLETO = 3;
-  const conOrigen = item => Boolean(deducirOrigen([], item.name));
+  const conOrigen = item => Boolean(origenDeRelease(item));
   const notaDe = item => (sinVariante(idsDeIdioma(item.languages)) ? 0 : 2) + (conOrigen(item) ? 1 : 0);
   // Con 20 seeders ya baja bien: a partir de ahí pesa más de dónde sale la copia.
   const SANO = 20;
   const ORIGENES = { 'Blu-ray': 2, 'WEB-DL': 2, WEBRip: 1 };
   const semillas = item => Math.min(Number(item.seeders) || 0, SANO);
-  const origenDe = item => ORIGENES[deducirOrigen([], item.name)] || 0;
+  const origenDe = item => ORIGENES[origenDeRelease(item)] || 0;
   const elegir = torrents => {
     let rejected = [];
     let mejor = null;
@@ -638,7 +638,8 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
   let torrents = sinMalas(encontrados);
   let { mejor, rejected } = elegir(torrents);
   if (audio?.activas.length && work?.imdbId && (mejor?.nota || 0) < COMPLETO) {
-    const pistas = await audio.deObra(obraDeAudio(work.imdbId, work.type === 'series', work.season || input.season, work.episode || input.episode));
+    const obra = obraDeAudio(work.imdbId, work.type === 'series', work.season || input.season, work.episode || input.episode);
+    const pistas = await audio.deObra(obra);
     const tieneEspanol = [...pistas.values()].some(dato => dato.idiomas.some(id => ESPANOL.includes(id)));
     // El buscador descarta los que no dicen idioma. Se piden aparte, y solo si
     // alguno puede servir, para que no les quiten sitio a los que sí lo dicen.
@@ -649,7 +650,12 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
         torrents = [...torrents, ...sinMalas(soloEsta(lista(callados))).filter(item => !vistos.has(item.infoHash))];
       } catch { /* se sigue con los que ya hay */ }
     }
-    torrents = torrents.map(item => conAudioReal(item, pistas.get(String(item.infoHash || '').toLowerCase())));
+    torrents = await Promise.all(torrents.map(async item => {
+      const real = conAudioReal(item, pistas.get(String(item.infoHash || '').toLowerCase()));
+      // Ya está todo en memoria: no son más peticiones.
+      const hallado = conOrigen(item) ? null : await audio.origenDe(item.infoHash, obra);
+      return hallado?.origen ? { ...real, origen: hallado.origen, origenSegun: hallado.segun } : real;
+    }));
     ({ mejor, rejected } = elegir(torrents));
   }
   if (mejor) return mejor.eleccion;
@@ -692,6 +698,15 @@ function episodioPedido(env) {
   const [junto] = episodesOf(cleanSpace(env.UMBRA_EPISODIO));
   return junto || { season: intEnv(env, 'UMBRA_TEMPORADA', 1), episode: intEnv(env, 'UMBRA_EPISODIO', 1) };
 }
+
+/** El origen que dice el nombre de un release o, si calla, el que se le ha averiguado. */
+const origenDeRelease = item => deducirOrigen([], item.name) || item.origen || '';
+
+/** Tamaño del vídeo, si es uno solo: sirve para reconocer el mismo archivo en otro torrent. */
+const bytesDelVideo = files => {
+  const videos = (files || []).filter(file => !file.excluded);
+  return videos.length === 1 ? Number(videos[0].size_bytes) || 0 : 0;
+};
 
 /** De qué se pide el audio: la película o, en una serie, un episodio concreto. */
 const obraDeAudio = (imdb, serie, season = null, episode = null) => (serie ? { imdb, season: season || 1, episode: episode || 1 } : { imdb });
@@ -821,7 +836,7 @@ function faltaEn(payload) {
  * Con qué se miró un borrador. Si cambia (otra fuente de audio, o el bot aprende a
  * resolver algo más: súbase el número), los que se quedaron parados se miran otra vez.
  */
-const firmaDe = consultor => ['v2', ...consultor.activas].join('+');
+const firmaDe = consultor => ['v3', ...consultor.activas].join('+');
 
 /** Lo que pide el mensaje de rechazo del sitio. */
 const faltaSegun = mensaje => [
@@ -834,18 +849,20 @@ const faltaSegun = mensaje => [
  * Lo que le falta a un borrador para poder enviarlo, deducido de sus archivos.
  * Devuelve el `payload` corregido y su `valor` o, si no se puede saber, la `ayuda`
  * con lo que hay que hacer a mano: no se prueba un origen al azar ni se confirma
- * un mapeo dudoso.
+ * un mapeo dudoso. `consultar` y `buscarOrigen` preguntan a quien ha leído el archivo.
  */
-async function completarBorrador(fetcher, context, falta, payload, workId, { consultar = null, pedidos = [] } = {}) {
+async function completarBorrador(fetcher, context, falta, payload, workId, { consultar = null, buscarOrigen = null, pedidos = [] } = {}) {
   const incluidos = (payload.files || []).filter(file => !file.excluded);
   if (!incluidos.length) return { ayuda: 'el sitio no devolvió los archivos del borrador' };
   const rutas = incluidos.map(file => file.path);
   if (falta === 'origen') {
-    const valor = deducirOrigen(rutas);
-    if (!valor) return { ayuda: 'los nombres de los archivos no dicen el origen: elígelo a mano' };
+    const dicho = deducirOrigen(rutas);
+    const hallado = dicho ? null : await buscarOrigen?.(payload, workId);
+    const valor = dicho || hallado?.origen;
+    if (!valor) return { ayuda: hallado?.familia === 'web' ? 'el vídeo sale de streaming, pero no se sabe si es WEB-DL o WEBRip: elígelo a mano' : 'los archivos no dicen el origen y nadie lo conoce: elígelo a mano' };
     const procesado = deducirProcesado(rutas);
     const conOrigen = setTechnical(payload, 'source', valor);
-    return { valor, payload: procesado && vacio(payload.technical?.processing) ? setTechnical(conOrigen, 'processing', procesado) : conOrigen };
+    return { valor: hallado ? `${valor} (${hallado.segun})` : valor, payload: procesado && vacio(payload.technical?.processing) ? setTechnical(conOrigen, 'processing', procesado) : conOrigen };
   }
   if (falta === 'idioma') {
     let ids = idiomasEn(rutas);
@@ -896,8 +913,9 @@ async function completarBorrador(fetcher, context, falta, payload, workId, { con
  * resolución tampoco se envían. `confirmados` son los que una
  * persona pidió enviar: su idioma y su origen no se discuten.
  *
- * `consultar(payload, workId)` devuelve el idioma real de las pistas, si se sabe, y
- * `obraDe(workId)`, la obra de la ficha.
+ * `consultar(payload, workId)` devuelve el idioma real de las pistas, si se sabe;
+ * `buscarOrigen(payload, workId)`, de dónde sale el vídeo, y `obraDe(workId)`, la obra
+ * de la ficha.
  *
  * Lo que no se puede completar porque el torrent no sirve (no dice su origen, no
  * tiene español, es de otra serie…) queda en `report.borradores.sustituir`, para que
@@ -908,7 +926,7 @@ async function completarBorrador(fetcher, context, falta, payload, workId, { con
  */
 export async function enviarBorradoresPendientes(fetcher, context, report, {
   log = () => {}, ids = [], paginas = 5, omitir = new Set(), bloqueados = {}, ahora = Date.now(),
-  confirmados = new Set(), consultar = null, obraDe = async () => null, pedidos = [], calidades = [], firma = ''
+  confirmados = new Set(), consultar = null, buscarOrigen = null, obraDe = async () => null, pedidos = [], calidades = [], firma = ''
 } = {}) {
   const conocidos = Array.isArray(ids) ? ids.filter(item => Number.isSafeInteger(Number(item?.id)) && Number(item.id) > 0) : [];
   const enviados = [];
@@ -997,7 +1015,7 @@ export async function enviarBorradoresPendientes(fetcher, context, report, {
         let nuevo = payload;
         try {
           for (const falta of faltas) {
-            const arreglo = await completarBorrador(fetcher, context, falta, nuevo, workId, { consultar, pedidos });
+            const arreglo = await completarBorrador(fetcher, context, falta, nuevo, workId, { consultar, buscarOrigen, pedidos });
             if (arreglo.payload) { nuevo = arreglo.payload; arreglos[falta] = arreglo.valor; } else { ayudas.push(arreglo.ayuda); aMano ||= Boolean(arreglo.aMano); }
           }
           // Lo que sí se sabe se guarda, aunque el resto quede para una persona.
@@ -1258,17 +1276,20 @@ export async function runAportarApi({
       if (!obras.has(id)) obras.set(id, await obraDeFicha(umbra, fetcher, context, id, env));
       return obras.get(id);
     };
-    const consultar = consultor.activas.length ? async (payload, id) => {
+    // Pregunta por cada obra posible de la ficha hasta que alguna conozca el torrent.
+    const preguntar = pregunta => (consultor.activas.length ? async (payload, id) => {
       const obra = await obraDe(id);
       for (const imdb of obra ? [obra.propio, ...obra.halladas.map(item => item.imdb)].filter(Boolean) : []) {
         const [episodio] = (payload.files || []).flatMap(file => (file.excluded ? [] : file.episodes || []));
-        const dato = await consultor.deTorrent(payload.source?.identifier, obraDeAudio(imdb, Boolean(episodio), episodio?.season, episodio?.episode));
+        const dato = await pregunta(payload, obraDeAudio(imdb, Boolean(episodio), episodio?.season, episodio?.episode));
         if (dato) return dato;
       }
       return null;
-    } : null;
+    } : null);
+    const consultar = preguntar((payload, obra) => consultor.deTorrent(payload.source?.identifier, obra));
+    const buscarOrigen = preguntar((payload, obra) => consultor.origenDe(payload.source?.identifier, obra, { bytes: bytesDelVideo(payload.files) }));
     const barrido = await enviarBorradoresPendientes(umbra, context, report, {
-      ...opcionesBarrido, log, consultar, obraDe, pedidos: listEnv(env, 'UMBRA_IDIOMAS'), calidades: qualitiesEnv(env), firma: firmaDe(consultor)
+      ...opcionesBarrido, log, consultar, buscarOrigen, obraDe, pedidos: listEnv(env, 'UMBRA_IDIOMAS'), calidades: qualitiesEnv(env), firma: firmaDe(consultor)
     });
     if (barrido.motivo) return finish(1, barrido.motivo, barrido.error ? motivoDe(barrido.error) : '');
     step('fin', { estado: `${barrido.enviados.length} borrador(es) enviados` });
@@ -1401,6 +1422,21 @@ export async function runAportarApi({
   const origenManual = normalizarOrigen(env.UMBRA_ORIGEN_TECNICO);
   const origenDe = (inspeccionados, elegidos, release) => origenManual || technicalLabels(inspeccionados, elegidos).source
     || deducirOrigen(elegidos.filter(file => !file.excluded).map(file => file.path), release);
+  // Un magnet a mano no pasa por el buscador, y la ficha no siempre trae el id de IMDb
+  // con el que se pregunta por el audio y el origen. En un lote, cada ficha tiene el suyo.
+  const imdbs = new Map();
+  const imdbDe = async (ficha, rutas) => {
+    if (imdb && policy !== 'dividir') return imdb;
+    if (!ficha || !consultor.activas.length) return null;
+    if (!imdbs.has(ficha)) imdbs.set(ficha, obraSegura(await obraDeFicha(umbra, fetcher, context, ficha, env), rutas)?.imdb || null);
+    return imdbs.get(ficha);
+  };
+  // Si no lo dice ningún nombre se pregunta a quien ha leído el archivo.
+  const averiguar = async (elegidos, episodio, ficha) => {
+    if (torrent.origen) return { origen: torrent.origen, segun: torrent.origenSegun };
+    const id = await imdbDe(ficha, elegidos.map(file => file.path));
+    return id ? consultor.origenDe(torrent.infoHash, obraDeAudio(id, isSeries, episodio?.season, episodio?.episode), { bytes: bytesDelVideo(elegidos) }) : null;
+  };
   for (const [i, candidato] of candidatos.entries()) {
     const quedan = i < candidatos.length - 1;
     // Un release sin pares o sin vídeos (rar, iso) no agota el título.
@@ -1434,7 +1470,9 @@ export async function runAportarApi({
     }
     if (quedan && ['vacio', 'partes'].includes(plan.modo)) { descartar(plan.modo === 'vacio' ? 'sin vídeos' : 'vídeo en partes'); continue; }
     // Sin origen no se podría enviar: antes de omitir el título se prueba otro.
-    if (quedan && mode === 'publicar' && !origenDe(inspection.files, plan.grupos.flatMap(grupo => grupo.archivos || []).map(path => ({ path })), candidato.name) && deducirOrigen([], candidatos[i + 1].name)) {
+    const videos = inspection.files.filter(file => rutas.has(file.path));
+    if (quedan && mode === 'publicar' && origenDeRelease(candidatos[i + 1]) && !origenDe(inspection.files, videos, candidato.name)
+      && !(await averiguar(videos, episodesOf(videos[0]?.path || '')[0], workId))?.origen) {
       descartar('sin origen');
       continue;
     }
@@ -1564,7 +1602,10 @@ export async function runAportarApi({
     // El sitio solo lee el nombre del archivo y no conoce todas las marcas (BRRip,
     // microHD…). Lo que calla se busca también en las carpetas y en el torrent.
     const incluidos = files.filter(file => !file.excluded).map(file => file.path);
-    const origen = origenDe(inspection.files, files, torrent.name);
+    const [episodio] = [...(target.episodios?.values() || [])].flat();
+    const dicho = origenDe(inspection.files, files, torrent.name);
+    const hallado = dicho ? null : await averiguar(files, episodio, target.workId);
+    const origen = dicho || hallado?.origen || '';
     // Con la ficha deducida por el año no se envía: el origen se elige al revisarla.
     // Igual con el idioma: UMBRA rechaza el envío si no hay al menos uno.
     let ids = idsDeIdioma(torrent?.languages).filter(conocido);
@@ -1580,8 +1621,7 @@ export async function runAportarApi({
       if (!ids.length && hallados.length && omitir(hallados, 'los archivos dicen')) continue;
       ids = [...new Set([...ids, ...hallados])];
       if (!idiomaClaro(ids)) {
-        const [episodio] = [...(target.episodios?.values() || [])].flat();
-        const dato = await consultor.deTorrent(torrent.infoHash, obraDeAudio(imdb, isSeries, episodio?.season, episodio?.episode));
+        const dato = await consultor.deTorrent(torrent.infoHash, obraDeAudio(await imdbDe(target.workId, incluidos), isSeries, episodio?.season, episodio?.episode));
         const espanol = dato?.idiomas.some(id => ESPANOL.includes(id));
         if (dato && (espanol || dato.completo)) {
           if (omitir(dato.idiomas.length ? dato.idiomas : ['otro idioma'], `${dato.fuente} dice que el audio es`)) continue;
@@ -1596,7 +1636,7 @@ export async function runAportarApi({
     const falta = [!origen && 'origen', !conIdioma(audio) && (sustituye || !porConfirmar) && 'idioma'].filter(Boolean);
     // Con la ficha deducida por el año no se envía: se completa al revisarla.
     if (falta.length && mode === 'publicar' && report.ficha?.coincidencia !== 'anio') {
-      report.aportes.push({ work_id: target.workId, titulo: target.titulo || null, resultado: `omitido: sin ${falta.join(' ni ')} (no lo dicen los archivos ni el torrent)`, falta });
+      report.aportes.push({ work_id: target.workId, titulo: target.titulo || null, resultado: `omitido: sin ${falta.join(' ni ')} (${!origen && hallado?.familia === 'web' ? 'sale de streaming, pero no se sabe si es WEB-DL o WEBRip' : 'no lo dicen los archivos ni el torrent'})`, falta });
       continue;
     }
     if (falta.length) report.avisos = [...(report.avisos || []), `Ningún nombre dice ${falta.map(campo => NOMBRE_FALTA[campo]).join(' ni ')}: elígelo en el borrador antes de enviarlo.`];
@@ -1627,7 +1667,7 @@ export async function runAportarApi({
     const entry = { work_id: target.workId, titulo: target.titulo || null, ...describePayload(payload) };
     entry.idioma_segun = conIdioma(audio) ? segun : null;
     if (isSeries) entry.episodios = payload.files.filter(file => !file.excluded).flatMap(file => file.episodes || []).map(({ season, episode }) => `${season}x${episode}`);
-    entry.origen_segun = !origen ? null : origenManual ? 'UMBRA_ORIGEN_TECNICO' : etiquetas.source ? 'sitio' : 'nombre';
+    entry.origen_segun = !origen ? null : origenManual ? 'UMBRA_ORIGEN_TECNICO' : etiquetas.source ? 'sitio' : hallado ? hallado.segun : 'nombre';
     // Una versión por obra y calidad: dos magnets del mismo 1080p no se aportan.
     const calidad = String(payload.technical?.resolution || 'other');
     // El sitio lee la resolución de cada archivo: manda sobre el nombre del torrent.
@@ -2128,7 +2168,7 @@ export async function runAportesEnLote({
       torrent: interno.torrent || null,
       ficha: interno.ficha || null,
       pack: interno.pack ? { modo: interno.pack.modo, videos: interno.pack.videos, grupos: interno.pack.grupos } : null,
-      aporte: interno.aporte ? { ...interno.aporte.imagen, audio: interno.aporte.audio, archivos: interno.aporte.archivos?.incluidos, idioma_segun: interno.aportes?.[0]?.idioma_segun } : null,
+      aporte: interno.aporte ? { ...interno.aporte.imagen, audio: interno.aporte.audio, archivos: interno.aporte.archivos?.incluidos, idioma_segun: interno.aportes?.[0]?.idioma_segun, origen_segun: interno.aportes?.[0]?.origen_segun } : null,
       borrador: interno.borrador || null,
       enviado: interno.enviado || null,
       motivo: interno.motivo || null,
