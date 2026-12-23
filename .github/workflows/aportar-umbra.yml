@@ -16,7 +16,7 @@ permissions:
   pull-requests: write
 
 on:
-  # Solo: dos veces al día elige títulos por su cuenta y crea borradores.
+  # Solo: dos veces al día elige títulos por su cuenta y los envía a revisión.
   schedule:
     - cron: '0 5,17 * * *'
   # Al guardar la cola (aportes.txt) en main se ejecuta solo: no hay que pulsar nada.
@@ -35,7 +35,7 @@ jobs:
   aportar:
     name: Aportador UMBRA
     runs-on: ubuntu-latest
-    # Hasta 15 inspecciones de 180 s; lo normal son unos minutos.
+    # Hasta 150 títulos, y las esperas que pida el sitio si se agota el cupo.
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@v5
@@ -88,10 +88,9 @@ jobs:
           UMBRA_ANIO_MAX: ${{ vars.UMBRA_ANIO_MAX || '2037' }}
           UMBRA_CALIDADES: ${{ vars.UMBRA_CALIDADES || '2160p,1080p,720p' }}
           UMBRA_IDIOMAS: ${{ vars.UMBRA_IDIOMAS || 'castellano,latino,espanol' }}
-          # El motor del buscador descarta lo que no declara idioma; con esto se
-          # incluye como `unknown` y decide el ranking del aportador (que lo pone
-          # en último lugar y lo marca en el informe).
-          UMBRA_PERMITIR_SIN_IDIOMA: ${{ vars.UMBRA_PERMITIR_SIN_IDIOMA || '1' }}
+          # UMBRA no deja enviar un aporte sin idioma de audio: los releases que no
+          # lo dicen gastaban cupo para acabar rechazados. Con `1` se admiten.
+          UMBRA_PERMITIR_SIN_IDIOMA: ${{ vars.UMBRA_PERMITIR_SIN_IDIOMA || '0' }}
           UMBRA_MIN_SEEDERS: ${{ vars.UMBRA_MIN_SEEDERS || '5' }}
           UMBRA_MAX_APORTES: ${{ vars.UMBRA_MAX_APORTES || '150' }}
           UMBRA_TIEMPO_MAX_MIN: ${{ vars.UMBRA_TIEMPO_MAX_MIN || '300' }}
@@ -155,14 +154,18 @@ jobs:
             exit 0
           fi
           {
-            echo "<details><summary>Informe del aportador · $(date -u +%Y-%m-%dT%H:%M:%SZ)</summary>"
+            node scripts/umbra-resumen.js umbra-aportar-report.json
+            echo
+            echo "<details><summary>Informe completo · $(date -u +%Y-%m-%dT%H:%M:%SZ)</summary>"
             echo
             echo '```json'
-            head -c 60000 umbra-aportar-report.json
+            head -c 35000 umbra-aportar-report.json
             echo
             echo '```'
             echo
             echo "</details>"
           } > umbra-aportar-comentario.md
+          # Lo mismo en la página de la ejecución, sin buscar el comentario.
+          node scripts/umbra-resumen.js umbra-aportar-report.json >> "$GITHUB_STEP_SUMMARY"
           gh pr comment "$UMBRA_PR" --body-file umbra-aportar-comentario.md --repo "$GITHUB_REPOSITORY" || \
             echo "::warning::No se pudo comentar el informe en el PR #$UMBRA_PR." 

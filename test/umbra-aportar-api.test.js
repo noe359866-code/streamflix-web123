@@ -19,7 +19,7 @@ const PAGE = `<!doctype html><html lang="es"><head><meta name="csrf-token" conte
 </body></html>`;
 
 const TORRENT = {
-  torrent: { name: 'El.Protegido.2000.1080p.Castellano.mkv', infoHash: BTIH, quality: '1080p', languages: [{ label: 'Castellano' }] },
+  torrent: { name: 'El.Protegido.2000.1080p.WEB-DL.Castellano.mkv', infoHash: BTIH, quality: '1080p', languages: [{ label: 'Castellano' }] },
   candidates: 3,
   filters: { languages: ['castellano'], qualities: ['1080p'] }
 };
@@ -254,7 +254,9 @@ test('un pack de temporada se aporta con sus episodios mapeados', async () => {
   });
   assert.equal(result.exitCode, 0, result.error);
   assert.equal(result.report.pack.modo, 'serie');
-  assert.deepEqual(result.report.pack.episodios, { en_catalogo: 2, fuera: 1, muestra_fuera: ['S1E9'] });
+  assert.deepEqual(result.report.pack.episodios, {
+    en_catalogo: 2, por_sitio: 0, por_nombre: 2, fuera: 1, muestra_fuera: ['S01E09.mkv: S1E9 no está en el catálogo']
+  });
   assert.equal(creates.length, 1);
   const body = creates[0];
   const included = body.files.filter(file => !file.excluded);
@@ -1172,7 +1174,7 @@ test('un fallo pasajero de UMBRA no se achaca a la cookie ni detiene la tanda', 
   assert.equal(creates.length, 2);
 });
 
-test('con el cupo de comprobaciones agotado el resto queda para otra tanda', async () => {
+test('con el cupo agotado se espera lo que pide el sitio, y si no se repone el resto queda para otra tanda', async () => {
   const { clearCatalogCache } = await import('../addon/catalog.js');
   clearCatalogCache();
   const { fetcher: base, creates } = autoRed(['Uno', 'Dos', 'Tres']);
@@ -1184,7 +1186,8 @@ test('con el cupo de comprobaciones agotado el resto queda para otra tanda', asy
   // No es una avería ni culpa del título: ni error ni aplazamiento de 7 días.
   assert.equal(result.exitCode, 0, result.error);
   assert.equal(creates.length, 1);
-  assert.equal(comprobaciones, 2);
+  assert.equal(comprobaciones, 6, 'el segundo título se repite tras cada espera');
+  assert.deepEqual(result.report.esperas_cupo, { veces: 4, minutos: 240 });
   assert.match(result.report.avisos.join(), /«Dos» y quedan 1/);
   assert.deepEqual(JSON.parse(disco['estado.json']).aplazadas, {});
   // Lo que alguien pidió en la cola sí queda en rojo.
@@ -1403,7 +1406,7 @@ test('si un borrador no se puede enviar, el barrido lo anota y no revienta la ta
     if (parsed.pathname === '/api/aportes' && (options.method || 'GET') === 'GET') return r(200, { items: [{ id: 31, state: 'draft', revision: 2 }] });
     return r(500, { error: 'boom' });
   };
-  const barrido = await enviarBorradoresPendientes(fetcher, { base: 'https://umbra.test', csrf: 't', userAgent: 'ua' }, report, { tolerante: true });
+  const barrido = await enviarBorradoresPendientes(fetcher, { base: 'https://umbra.test', csrf: 't', userAgent: 'ua' }, report);
   assert.equal(barrido.fallos, 1);
   assert.equal(barrido.enviados.length, 0);
   assert.equal(typeof report.borradores.enviados[0].error, 'string');
@@ -1444,7 +1447,7 @@ test('manda por id los borradores anotados, sin depender de listarlos', async ()
     return { status: 404, headers: { get: () => null }, text: async () => '{}' };
   };
   const report = {};
-  const barrido = await enviarBorradoresPendientes(fetcher, { base: 'https://umbra.test', csrf: 't', userAgent: 'ua' }, report, { tolerante: true, ids: [{ id: 24020, revision: 1 }] });
+  const barrido = await enviarBorradoresPendientes(fetcher, { base: 'https://umbra.test', csrf: 't', userAgent: 'ua' }, report, { ids: [{ id: 24020, revision: 1 }] });
   assert.deepEqual(enviados, ['/api/aportes/24020/submit']);
   assert.equal(barrido.enviados.length, 1);
   assert.equal(report.borradores.origen, 'ids conocidos');
@@ -1469,7 +1472,7 @@ test('el barrido pagina /api/aportes y lee la revisión antes de enviar', async 
     return r(404, {});
   };
   const report = {};
-  const barrido = await enviarBorradoresPendientes(fetcher, { base: 'https://umbra.test', csrf: 't', userAgent: 'ua' }, report, { tolerante: true });
+  const barrido = await enviarBorradoresPendientes(fetcher, { base: 'https://umbra.test', csrf: 't', userAgent: 'ua' }, report);
   // Una sola página (<50) y solo el borrador; la revisión sale de la lectura por id.
   assert.deepEqual(paginas, ['1']);
   assert.equal(enviados.length, 1);
@@ -1478,67 +1481,275 @@ test('el barrido pagina /api/aportes y lee la revisión antes de enviar', async 
   assert.equal(barrido.enviados.length, 1);
 });
 
-test('deduce el origen técnico del nombre y lo completa antes de reintentar el envío', async () => {
-  const { origenDeArchivos, enviarBorradoresPendientes } = await import('../scripts/umbra-aportar-api.js');
-  assert.equal(origenDeArchivos(['Peli.2020.WEB-DL.1080p.mkv']), 'WEB-DL');
-  assert.equal(origenDeArchivos(['Peli.2020.BluRay.1080p.mkv']), 'Blu-ray');
-  assert.equal(origenDeArchivos(['Peli.2020.HDTV.mkv']), 'HDTV');
-  assert.equal(origenDeArchivos(['Peli.2020.mkv']), '');
-
+/**
+ * Un borrador guardado, con la forma y las reglas del sitio: los datos van en
+ * `payload`, el `PUT` pide `{ revision, payload }` y sube la revisión, y el envío
+ * rechaza el aporte sin origen o sin mapeo.
+ */
+async function barrer({ files, technical = {}, sugeridos = [], episodes = [], opciones = {} }) {
+  const { enviarBorradoresPendientes } = await import('../scripts/umbra-aportar-api.js');
+  const guardado = { id: 90, revision: 2, state: 'draft', payload: { work_id: 7, kind: 'version', files, technical: { audio: [{ language: 'es' }], ...technical }, status_label: 'Borrador' } };
   const puts = [];
-  let intentos = 0;
+  let envios = 0;
   const fetcher = async (url, options = {}) => {
-    const parsed = new URL(String(url));
-    const r = (status, body) => ({ status, headers: { get: () => null }, text: async () => JSON.stringify(body) });
-    if (/^\/api\/aportes\/\d+$/.test(parsed.pathname) && (options.method || 'GET') === 'GET') {
-      return r(200, { contribution: { id: 90, revision: 2, files: [{ path: 'Peli.2020.WEB-DL.1080p.mkv' }], technical: {} } });
+    const { pathname } = new URL(String(url));
+    const method = options.method || 'GET';
+    const body = options.body ? JSON.parse(options.body) : null;
+    if (pathname === '/api/aportes/90' && method === 'GET') return respuesta(200, JSON.stringify({ contribution: guardado }));
+    if (pathname === '/api/aportes/90' && method === 'PUT') {
+      puts.push(body);
+      if (body.revision !== guardado.revision || !body.payload) return respuesta(409, JSON.stringify({ error: 'revisión antigua' }));
+      guardado.payload = body.payload;
+      guardado.revision += 1;
+      return respuesta(200, JSON.stringify({ contribution: guardado }));
     }
-    if (/^\/api\/aportes\/\d+$/.test(parsed.pathname) && options.method === 'PUT') {
-      puts.push(JSON.parse(options.body));
-      return r(200, { contribution: { id: 90, revision: 3 } });
+    if (pathname === '/api/aportes/90/submit') {
+      envios += 1;
+      const { payload } = guardado;
+      if (body.revision !== guardado.revision) return respuesta(409, JSON.stringify({ error: 'revisión antigua' }));
+      if (!payload.technical.source) return respuesta(422, JSON.stringify({ error: 'Antes de enviar el aporte, elige su origen, por ejemplo WEB-DL o Blu-ray.' }));
+      if (payload.files.some(file => !file.excluded && !file.mapping_confirmed)) {
+        return respuesta(422, JSON.stringify({ error: 'Asigna los episodios y confirma manualmente el mapeo.' }));
+      }
+      return respuesta(200, JSON.stringify({ contribution: { id: 90, state: 'submitted' } }));
     }
-    if (/\/submit$/.test(parsed.pathname)) {
-      intentos += 1;
-      if (intentos === 1) return r(422, { error: 'Antes de enviar el aporte, elige su origen, por ejemplo WEB-DL o Blu-ray.' });
-      return r(200, { contribution: { id: 90, revision: 3, state: 'submitted' } });
-    }
-    if (parsed.pathname === '/api/aportes') return r(200, { contributions: [] });
-    return r(404, {});
+    if (pathname === '/api/aportes') return respuesta(200, JSON.stringify({ contributions: [{ id: 90, state: 'draft', revision: guardado.revision }] }));
+    if (pathname === '/api/aportes/opciones') return respuesta(200, JSON.stringify({ work: { id: 7, kind: 'series' }, episodes }));
+    if (pathname === '/api/mapeo/sugerir') return respuesta(200, JSON.stringify({ files: sugeridos }));
+    return respuesta(404, '{}');
   };
   const report = {};
-  const barrido = await enviarBorradoresPendientes(fetcher, { base: 'https://umbra.test', csrf: 't', userAgent: 'ua' }, report, { tolerante: true, ids: [{ id: 90, revision: 2 }] });
+  await enviarBorradoresPendientes(fetcher, { base: 'https://umbra.test', csrf: 't', userAgent: 'ua' }, report, { ids: [{ id: 90, revision: 1 }], ...opciones });
+  return { puts, envios, resultado: report.borradores.enviados, borradores: report.borradores };
+}
+
+test('el barrido completa el origen que dicen los archivos y envía la revisión nueva', async () => {
+  const { puts, resultado } = await barrer({ files: [{ path: 'Peli.2020.1080p.BRRip.mkv', mapping_confirmed: true }], technical: { resolution: '1080p' } });
   assert.equal(puts.length, 1);
-  assert.equal(puts[0].technical.source, 'WEB-DL');
-  assert.deepEqual(barrido.enviados, [{ id: 90, revision: 2, estado: 'submitted', reparado: true, origen: 'WEB-DL' }]);
+  assert.equal(puts[0].revision, 2);
+  assert.deepEqual(puts[0].payload.technical, { audio: [{ language: 'es' }], resolution: '1080p', source: 'Blu-ray', processing: 'Encode' });
+  assert.deepEqual(puts[0].payload.technical_editing.manual, ['processing', 'source']);
+  assert.equal('status_label' in puts[0].payload, false, 'solo vuelven los campos del asistente');
+  assert.deepEqual(resultado, [{ id: 90, revision: 3, estado: 'submitted', reparado: true, origen: 'Blu-ray' }]);
 });
 
-test('si el sitio no acepta el origen con guion, prueba las variantes', async () => {
-  const { enviarBorradoresPendientes } = await import('../scripts/umbra-aportar-api.js');
-  const probados = [];
-  let intentos = 0;
-  const fetcher = async (url, options = {}) => {
-    const parsed = new URL(String(url));
-    const r = (status, body) => ({ status, headers: { get: () => null }, text: async () => JSON.stringify(body) });
-    if (/^\/api\/aportes\/\d+$/.test(parsed.pathname) && (options.method || 'GET') === 'GET') {
-      return r(200, { contribution: { id: 91, revision: 1, files: [{ path: 'Peli.2020.WEB-DL.1080p.mkv' }], technical: {} } });
-    }
-    if (/^\/api\/aportes\/\d+$/.test(parsed.pathname) && options.method === 'PUT') {
-      const cuerpo = JSON.parse(options.body);
-      probados.push(cuerpo.technical.source);
-      // El sitio real solo admite la forma con guion bajo: así se comprueba el bucle.
-      return cuerpo.technical.source === 'web_dl' ? r(200, { contribution: { id: 91, revision: 2 } }) : r(422, { error: 'origen inválido' });
-    }
-    if (/\/submit$/.test(parsed.pathname)) {
-      intentos += 1;
-      if (intentos === 1) return r(422, { error: 'Antes de enviar el aporte, elige su origen, por ejemplo WEB-DL o Blu-ray.' });
-      return r(200, { contribution: { id: 91, revision: 2, state: 'submitted' } });
-    }
-    if (parsed.pathname === '/api/aportes') return r(200, { contributions: [] });
-    return r(404, {});
+test('el barrido no inventa el origen que el nombre no dice', async () => {
+  const { puts, envios, resultado } = await barrer({ files: [{ path: 'peli-1080p-dual-lat.mkv', mapping_confirmed: true }] });
+  assert.deepEqual(puts, []);
+  assert.equal(envios, 0, 'no se gasta un envío que el sitio va a rechazar');
+  assert.match(resultado[0].error, /falta el origen/);
+  assert.match(resultado[0].ayuda, /a mano/);
+});
+
+test('el barrido completa origen y episodio de un borrador de serie', async () => {
+  const { puts, resultado } = await barrer({
+    files: [{ path: 'Serie T01XE01 1080p WEB-DL.mkv', episodes: [], mapping_confirmed: false }, { path: 'info.nfo', excluded: true }],
+    episodes: [{ id: 11, season: 1, episode: 1 }]
+  });
+  assert.equal(puts.length, 1, 'todo lo que falta se guarda de una vez');
+  assert.deepEqual(puts[0].payload.files[0].episodes, [{ season: 1, episode: 1, episode_id: 11, absolute_number: null }]);
+  assert.equal(puts[0].payload.technical.source, 'WEB-DL');
+  assert.deepEqual(resultado, [{ id: 90, revision: 3, estado: 'submitted', reparado: true, origen: 'WEB-DL', episodios: 1 }]);
+});
+
+test('el barrido no cambia un episodio puesto a mano ni confirma uno desconocido', async () => {
+  const technical = { source: 'WEB-DL' };
+  const episodes = [{ id: 11, season: 1, episode: 1 }, { id: 12, season: 1, episode: 2 }];
+  const manual = await barrer({ technical, episodes, files: [{ path: 'S01E01.mkv', episodes: [{ season: 1, episode: 2, episode_id: 12 }], mapping_confirmed: false }] });
+  assert.deepEqual(manual.puts, []);
+  assert.match(manual.resultado[0].ayuda, /puesto a mano/);
+  const perdido = await barrer({ technical, episodes, files: [{ path: 'S01E09.mkv', episodes: [], mapping_confirmed: false }] });
+  assert.deepEqual(perdido.puts, []);
+  assert.match(perdido.resultado[0].ayuda, /S1E9 no está en el catálogo/);
+});
+
+test('un episodio suelto se publica con su mapeo y el origen del torrent', async () => {
+  const creates = [];
+  const fetcher = packFetcher({
+    files: [{ path: 'Loki 1x01.mkv', size_bytes: 900 }],
+    work: { id: 77, work_id: 77, title: 'Loki', year: 2021, kind: 'series' },
+    episodes: [{ id: 11, season: 1, episode: 1 }], creates
+  });
+  const result = await runAportarApi({
+    fetcher, env: { ...baseEnv, UMBRA_MODO: 'publicar', UMBRA_TITULO: 'Loki', UMBRA_ANIO: '2021', UMBRA_TIPO: 'series' },
+    writeFile: silent, log: silent, uuid: () => 'k',
+    findTorrentFn: async () => ({ torrent: { name: 'Loki.S01E01.1080p.BRRip', infoHash: BTIH, quality: '1080p', languages: [{ label: 'Latino' }] }, candidates: 1, filters: {} })
+  });
+  assert.equal(result.exitCode, 0, result.error);
+  assert.equal(result.report.aportes[0].resultado, 'enviado a revisión');
+  assert.equal(result.report.aportes[0].origen_segun, 'nombre');
+  assert.deepEqual(creates[0].files[0].episodes.map(item => item.episode_id), [11]);
+  assert.equal(creates[0].files[0].mapping_confirmed, true);
+  assert.deepEqual([creates[0].technical.source, creates[0].technical.processing], ['Blu-ray', 'Encode']);
+  assert.ok(creates[0].technical_editing.manual.includes('source'));
+});
+
+test('sin origen no se publica: se omite sin crear el borrador', async () => {
+  const torrent = { ...TORRENT.torrent, name: 'El protegido 1080p-dual-lat' };
+  const publicar = async extra => {
+    const red = makeFetcher();
+    const result = await runAportarApi({
+      fetcher: red.fetcher, env: { ...baseEnv, UMBRA_MODO: 'publicar', ...extra }, writeFile: silent, log: silent,
+      uuid: () => 'k', findTorrentFn: async () => ({ ...TORRENT, torrent })
+    });
+    return { result, creado: red.writes.find(call => call.url.endsWith('/api/aportes')) };
   };
+  const { result, creado } = await publicar();
+  assert.equal(result.report.motivo, 'sin_origen');
+  assert.equal(creado, undefined);
+  // Lo que escribe una persona manda, con la forma que admite el sitio.
+  const manual = await publicar({ UMBRA_ORIGEN_TECNICO: 'bluray' });
+  assert.equal(manual.result.exitCode, 0, manual.result.error);
+  assert.equal(JSON.parse(manual.creado.body).technical.source, 'Blu-ray');
+});
+
+test('el buscador prefiere el release que dice su origen', async () => {
+  const { findTorrent } = await import('../scripts/umbra-aportar-api.js');
+  const release = (name, letra, seeders) => ({
+    name, infoHash: letra.repeat(40), quality: '1080p', seeders, languages: [{ id: 'latino', label: 'Latino' }]
+  });
+  const buscar = async torrents => (await findTorrent(null, { UMBRA_TITULO: 'Peli', UMBRA_IDIOMAS: 'latino', UMBRA_CALIDADES: '1080p' },
+    async () => ({ body: JSON.stringify({ ok: true, torrents }) }))).torrent.name;
+  const mudo = release('Peli 2020 1080p latino', 'a', 90);
+  assert.equal(await buscar([mudo, release('Peli 2020 1080p WEB-DL latino', 'b', 40)]), 'Peli 2020 1080p WEB-DL latino');
+  assert.equal(await buscar([mudo]), mudo.name, 'si ninguno lo dice, se mira en los archivos');
+});
+
+test('el barrido completa el idioma y no toma el del título', async () => {
+  const { idiomasEn } = await import('../scripts/umbra-aportar-api.js');
+  for (const titulo of ['The.Italian.Job.2003.1080p.BluRay.mkv', 'The Spanish Prisoner (1997) 1080p/The Spanish Prisoner.mkv', 'The.French.Dispatch.2021.1080p.mkv']) {
+    assert.deepEqual(idiomasEn([titulo]), [], titulo);
+  }
+  assert.deepEqual(idiomasEn(['Peli.2020.1080p.Latino.English.mkv']).sort(), ['ingles', 'latino']);
+  assert.deepEqual(idiomasEn(['Pelicula castellano 1080p.mkv']), ['castellano']);
+
+  const { puts, resultado } = await barrer({ files: [{ path: 'Peli.2020.1080p.WEB-DL.Latino.mkv', mapping_confirmed: true }], technical: { audio: [{ language: 'unknown' }] } });
+  assert.deepEqual(puts[0].payload.technical.audio, [{ language: 'es' }]);
+  assert.deepEqual([resultado[0].estado, resultado[0].idioma], ['submitted', 'es']);
+});
+
+test('el barrido respeta los que revisa una persona y no repite un rechazo hasta que se edita', async () => {
+  const files = [{ path: 'peli-1080p.mkv', mapping_confirmed: true }];
+  const nada = await barrer({ files, opciones: { omitir: new Set([90]) } });
+  assert.deepEqual([nada.resultado, nada.borradores.en_espera], [[], 1]);
+
+  const ahora = Date.now();
+  const bloqueo = revision => ({ ahora, bloqueados: { 90: { revision, fecha: new Date(ahora - 3_600_000).toISOString() } } });
+  assert.deepEqual((await barrer({ files, opciones: bloqueo(2) })).resultado, [], 'sigue igual que cuando se rechazó');
+  assert.equal((await barrer({ files, opciones: bloqueo(1) })).resultado.length, 1, 'editado: se vuelve a mirar');
+  assert.equal((await barrer({ files, opciones: { ...bloqueo(2), ahora: ahora + 8 * 86_400_000 } })).resultado.length, 1, 'a los 7 días también');
+});
+
+test('sin cupo el barrido se corta en vez de esperar con cada borrador', async () => {
+  const { enviarBorradoresPendientes } = await import('../scripts/umbra-aportar-api.js');
+  let peticiones = 0;
   const report = {};
-  const barrido = await enviarBorradoresPendientes(fetcher, { base: 'https://umbra.test', csrf: 't', userAgent: 'ua' }, report, { tolerante: true, ids: [{ id: 91, revision: 1 }] });
-  assert.deepEqual(probados, ['WEB-DL', 'web-dl', 'web_dl']);
-  assert.equal(barrido.enviados[0].origen, 'web_dl');
-  assert.equal(barrido.enviados[0].estado, 'submitted');
+  const barrido = await enviarBorradoresPendientes(async () => { peticiones += 1; return respuesta(429, { retry_after_seconds: 3600 }); },
+    { base: 'https://umbra.test', csrf: 't', userAgent: 'ua' }, report, { ids: [{ id: 1 }, { id: 2 }, { id: 3 }] });
+  assert.equal(peticiones, 1);
+  assert.match(barrido.motivo, /pide esperar/);
+});
+
+/** Una tanda `auto-publicar` con un solo título y el disco dado. */
+async function tandaPublicada({ red, torrent = TORRENT.torrent, disco = {}, env = {}, titulos = ['Uno'], ...extra }) {
+  const { clearCatalogCache } = await import('../addon/catalog.js');
+  const { runAportesEnLote } = await import('../scripts/umbra-aportar-api.js');
+  clearCatalogCache();
+  const catalogo = autoRed(titulos);
+  const fetcher = async (url, options = {}) => (new URL(String(url)).hostname === 'umbra-lat.org' && await red?.(new URL(String(url)), options)) || catalogo.fetcher(url, options);
+  const result = await runAportesEnLote({
+    fetcher, env: { ...baseEnv, UMBRA_MODO: 'auto-publicar', UMBRA_TITULO: '', UMBRA_ANIO: '', UMBRA_COLA: '', UMBRA_REPORTE: 'tanda.json', UMBRA_ESTADO: 'estado.json', UMBRA_ESPERA_MS: '0', ...env },
+    writeFile: (path, content) => { disco[path] = content; }, readFile: path => disco[path] || '', log: silent, sleep: async () => {}, uuid: () => 'k',
+    findTorrentFn: async () => ({ ...TORRENT, torrent }), ...extra
+  });
+  return { result, creates: catalogo.creates, estado: JSON.parse(disco['estado.json'] || '{}') };
+}
+
+test('los borradores atrasados se envían, con la cookie, aunque no haya títulos nuevos', async () => {
+  const pedidos = [];
+  const red = ({ pathname }, options) => {
+    if (!pathname.startsWith('/api/aportes/77')) return null;
+    pedidos.push([options.method || 'GET', pathname, Boolean(options.headers?.Cookie)]);
+    return respuesta(200, { contribution: { id: 77, revision: 2, state: pathname.endsWith('/submit') ? 'submitted' : 'draft' } });
+  };
+  const disco = { 'estado.json': JSON.stringify({ hechas: [], pendientes: [{ id: 77, revision: 1 }] }) };
+  const { result, estado } = await tandaPublicada({ red, disco, titulos: [] });
+  assert.equal(result.exitCode, 0, result.error);
+  assert.deepEqual(pedidos, [['GET', '/api/aportes/77', true], ['POST', '/api/aportes/77/submit', true]]);
+  assert.equal(result.report.vacio, true);
+  assert.deepEqual(estado.pendientes, [], 'enviado: ya no se vuelve a mirar');
+});
+
+test('un envío rechazado no hace que la tanda siguiente repita el título', async () => {
+  const red = ({ pathname }) => (/\/submit$/.test(pathname) ? respuesta(422, { error: 'Falta algo.' }) : null);
+  const disco = {};
+  const primera = await tandaPublicada({ red, disco });
+  assert.equal(primera.creates.length, 1);
+  assert.equal(primera.estado.pendientes.length, 1);
+  assert.equal((await tandaPublicada({ red, disco })).creates.length, 0);
+});
+
+test('una ficha deducida por el año no se envía en la tanda siguiente, salvo que lo pidas', async () => {
+  const envios = [];
+  let guardado = false;
+  const red = ({ pathname }, options) => {
+    if (pathname === '/api/aportes/obras/buscar') return respuesta(200, { results: [{ work_id: 10, title: 'Otro nombre', year: 2020, kind: 'movie' }] });
+    if (/\/submit$/.test(pathname)) envios.push(pathname);
+    if (/^\/api\/aportes\/\d+$/.test(pathname)) return respuesta(200, { contribution: { id: 1, revision: 1, state: 'draft' } });
+    if (pathname === '/api/aportes' && (options.method || 'GET') === 'GET') return respuesta(200, { contributions: guardado ? [{ id: 1, revision: 1, state: 'draft' }] : [] });
+    return null;
+  };
+  const disco = {};
+  const { estado } = await tandaPublicada({ red, disco });
+  assert.deepEqual([estado.revisar, estado.pendientes], [[1], []]);
+  guardado = true;
+  await tandaPublicada({ red, disco });
+  assert.deepEqual(envios, []);
+  disco['.umbra-enviar'] = '1';
+  await tandaPublicada({ red, disco });
+  assert.deepEqual(envios, ['/api/aportes/1/submit']);
+});
+
+test('una verificación de Cloudflare para la tanda sin aplazar ningún título', async () => {
+  const red = ({ pathname }) => (pathname === '/aportar' ? respuesta(200, '<title>Just a moment...</title>') : null);
+  const { result, estado } = await tandaPublicada({ red, titulos: ['Uno', 'Dos'] });
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.report.resultados.length, 1);
+  assert.deepEqual(estado.aplazadas || {}, {});
+});
+
+test('si el release elegido no se puede inspeccionar o no trae vídeos, prueba otro', async () => {
+  const hashes = ['c', 'd', 'e'].map(letra => letra.repeat(40));
+  const [torrent, ...alternativas] = hashes.map(infoHash => ({ ...TORRENT.torrent, infoHash }));
+  const { fetcher: base, writes } = makeFetcher();
+  const inspeccion = {
+    [hashes[0]]: { job: { id: 1, state: 'unavailable' } },
+    [hashes[1]]: { inspection: { id: 2, files: [{ path: 'peli.rar', size_bytes: 9 }] } },
+    [hashes[2]]: { inspection: { id: 3, files: [{ path: 'peli.mkv', size_bytes: 9 }] } }
+  };
+  const fetcher = async (url, options) => (String(url).endsWith('/fuente/verificar') ? respuesta(200, inspeccion[JSON.parse(options.body).identifier]) : base(url, options));
+  const aportar = items => runAportarApi({
+    fetcher, env: { ...baseEnv, UMBRA_MODO: 'publicar' }, writeFile: silent, log: silent, uuid: () => 'k', findTorrentFn: async () => ({ ...TORRENT, torrent, alternativas: items })
+  });
+  const { exitCode, report, error } = await aportar(alternativas);
+  assert.equal(exitCode, 0, error);
+  assert.deepEqual(report.torrent.descartados.map(item => item.razon), ['sin metadatos', 'sin vídeos']);
+  assert.equal(report.torrent.info_hash, hashes[2]);
+  assert.equal(JSON.parse(writes.find(call => call.url.endsWith('/api/aportes')).body).source.identifier, hashes[2]);
+  assert.equal((await aportar([])).report.motivo, 'sin_metadatos');
+});
+
+test('sin idioma no se publica; si lo dicen los archivos, se usa', async () => {
+  const publicar = async path => {
+    const { fetcher, writes } = makeFetcher({ files: [{ path, size_bytes: 1000 }] });
+    const result = await runAportarApi({
+      fetcher, env: { ...baseEnv, UMBRA_MODO: 'publicar', UMBRA_IDIOMAS: 'latino' }, writeFile: silent, log: silent, uuid: () => 'k',
+      findTorrentFn: async () => ({ ...TORRENT, torrent: { name: 'Peli 2000 1080p WEB-DL', infoHash: BTIH, quality: '1080p', languages: [{ id: 'unknown' }] } })
+    });
+    const creado = writes.find(call => call.url.endsWith('/api/aportes'));
+    return { motivo: result.report.motivo, audio: creado && JSON.parse(creado.body).technical.audio.map(pista => pista.language) };
+  };
+  assert.deepEqual(await publicar('Peli.2000.1080p.mkv'), { motivo: 'sin_idioma', audio: undefined });
+  assert.deepEqual(await publicar('Peli.2000.1080p.English.mkv'), { motivo: 'sin_idioma', audio: undefined }, 'no es un idioma pedido');
+  assert.deepEqual(await publicar('Peli.2000.1080p.Latino.mkv'), { motivo: undefined, audio: ['es'] });
 });

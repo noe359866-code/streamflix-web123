@@ -77,7 +77,7 @@ jobs:
           UMBRA_ANIO_MAX: ${{ vars.UMBRA_ANIO_MAX || '2037' }}
           UMBRA_CALIDADES: ${{ vars.UMBRA_CALIDADES || '2160p,1080p,720p' }}
           UMBRA_IDIOMAS: ${{ vars.UMBRA_IDIOMAS || 'castellano,latino,espanol' }}
-          UMBRA_PERMITIR_SIN_IDIOMA: ${{ vars.UMBRA_PERMITIR_SIN_IDIOMA || '1' }}
+          UMBRA_PERMITIR_SIN_IDIOMA: ${{ vars.UMBRA_PERMITIR_SIN_IDIOMA || '0' }}
           UMBRA_MIN_SEEDERS: ${{ vars.UMBRA_MIN_SEEDERS || '5' }}
           UMBRA_MAX_POR_OBRA: ${{ vars.UMBRA_MAX_POR_OBRA || '3' }}
           UMBRA_ORIGEN_TECNICO: ${{ vars.UMBRA_ORIGEN_TECNICO }}
@@ -108,14 +108,18 @@ jobs:
             exit 0
           fi
           {
-            echo "<details><summary>Informe del aportador (manual) · $(date -u +%Y-%m-%dT%H:%M:%SZ)</summary>"
+            node scripts/umbra-resumen.js umbra-aportar-report.json
+            echo
+            echo "<details><summary>Informe completo (manual) · $(date -u +%Y-%m-%dT%H:%M:%SZ)</summary>"
             echo
             echo '```json'
-            head -c 60000 umbra-aportar-report.json
+            head -c 35000 umbra-aportar-report.json
             echo
             echo '```'
             echo
             echo "</details>"
           } > umbra-aportar-comentario.md
+          # Lo mismo en la página de la ejecución, sin buscar el comentario.
+          node scripts/umbra-resumen.js umbra-aportar-report.json >> "$GITHUB_STEP_SUMMARY"
           gh pr comment "$UMBRA_PR" --body-file umbra-aportar-comentario.md --repo "$GITHUB_REPOSITORY" || \
             echo "::warning::No se pudo comentar el informe en el PR #$UMBRA_PR."
