@@ -129,3 +129,24 @@ test('srrDB: rescata el release en inglés cuando el título localizado no encaj
   assert.deepEqual(disabled, []);
   assert.equal(requested.some(url => url.includes('api.srrdb.com')), false);
 });
+
+test('srrDB: que un release sea de la serie no lo hace del episodio pedido', async () => {
+  const release = (season, episode, extra = '') => `The.Simpsons.S${season}E${episode}.1080p.WEB.H264-CAKES${extra}`;
+  const fetcher = async url => {
+    const value = String(url);
+    if (value.includes('cinemeta')) return jsonResponse({ meta: { name: 'Los Simpson', releaseInfo: '1989-' } });
+    if (value.startsWith('https://api.srrdb.com/')) {
+      return jsonResponse({ results: [release('38', '11'), release('38', '10'), release('10', '05')].map(name => ({ release: name, imdbId: '0096697' })) });
+    }
+    if (value.startsWith('https://torrents-csv.com/')) {
+      return jsonResponse({ torrents: [release('38', '11'), release('38', '10', '[EZTVx.to]'), release('10', '05', '[TGx]')]
+        .map((name, i) => ({ name, infohash: String(i).repeat(40), size_bytes: 700_000_000, seeders: 3000 - i })) });
+    }
+    throw new Error(`unexpected URL: ${value}`);
+  };
+  const config = { providers: ['torrentscsv'], qualities: ['1080p'], languages: ['unknown'], sort: 'seeders', limit: 10 };
+  const diagnostics = {};
+  const streams = await getStreams('series', 'tt0096697:10:5', fetcher, config, diagnostics);
+  assert.deepEqual(streams.map(stream => stream.infoHash), ['2'.repeat(40)]);
+  assert.equal(diagnostics.srrdb.matched, 1);
+});

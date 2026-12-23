@@ -1,0 +1,32 @@
+name: Sonda temporal del buscador
+
+on:
+  push:
+    branches: ['arena/76e3a489-streamflix-web123']
+    paths: ['.github/workflows/sonda-buscador.yml', 'scripts/buscador-sonda.js']
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  sonda:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: '.nvmrc'
+      - run: npm ci --omit=dev --ignore-scripts
+      - name: Leer
+        run: node scripts/buscador-sonda.js
+      - name: Comentar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 10); do
+            pr=$(gh pr list --head "$GITHUB_REF_NAME" --state open --json number --jq '.[0].number')
+            [ -n "$pr" ] && break; sleep 15
+          done
+          gh pr comment "$pr" --body-file sonda.md

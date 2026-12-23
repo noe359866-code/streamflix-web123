@@ -4,6 +4,7 @@ import { TORZNAB_PROVIDERS, TPB_PROVIDER, CPASBIEN_PROVIDER, validTorznabUrl, va
 import { classifyError, withDeadline } from './errors.js';
 import { normalize, urlWith } from './common.js';
 import { SPANISH_PROVIDERS, queryBySpanishTitle, querySpanish } from './spanish.js';
+import { episodeMatches } from './episodes.js';
 import { selectStreams } from './stream-results.js';
 import { endpoints, json } from './providers/support.js';
 import {
@@ -529,8 +530,11 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
         validate(srrdbDigits, srrdbGate, () => querySrrdbReleases(fetcher, imdb)),
         validate(`${srrdbDigits}:${normalize(meta.name)}`, xrelGate, () => queryXrelReleases(fetcher, { name: meta.name, year: meta.year, imdb }))
       ]);
-      const matched = srrdbResult.length ? markSrrdbVerified(candidates, srrdbResult) : 0;
-      const xrelMatched = xrelResult.length ? markSrrdbVerified(candidates, xrelResult) : 0;
+      // Las dos responden por serie, no por episodio: sin este filtro, pedir el 10x05 de
+      // «Los Simpson» daba por buenos los últimos estrenos de la temporada 38.
+      const delPedido = names => (type === 'series' ? names.filter(name => episodeMatches(name, season, episode)) : names);
+      const matched = markSrrdbVerified(candidates, delPedido(srrdbResult));
+      const xrelMatched = markSrrdbVerified(candidates, delPedido(xrelResult));
       if (diagnostics && typeof diagnostics === 'object') {
         diagnostics.srrdb = { releases: srrdbResult.length, matched };
         diagnostics.xrel = { releases: xrelResult.length, matched: xrelMatched };
