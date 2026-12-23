@@ -5,6 +5,7 @@ import { classifyError, withDeadline } from './errors.js';
 import { normalize, urlWith } from './common.js';
 import { SPANISH_PROVIDERS, queryBySpanishTitle, querySpanish } from './spanish.js';
 import { episodeMatches } from './episodes.js';
+import { queryPacksEnEspanol } from './packs.js';
 import { selectStreams } from './stream-results.js';
 import { endpoints, json } from './providers/support.js';
 import {
@@ -18,7 +19,7 @@ import {
   torrentGalaxyGate, extraTorrentGate, hdrTorrentGate, torrenttipGate,
   bangumiMoeGate, anilibriaGate, anibtGate, shanaProjectGate, seadexGate,
   zamundaLifeGate, fileMoodGate, skTorrentGate, btDirectoryGate,
-  bigFanGroupGate, comandoGate, knabenSpanishGate, bt1LouGate, nnmClubGate, srrdbGate, xrelGate
+  bigFanGroupGate, comandoGate, knabenSpanishGate, knabenPacksGate, bt1LouGate, nnmClubGate, srrdbGate, xrelGate
 } from './provider-gates.js';
 import { queryYgg } from './ygg.js';
 import { queryTorrent9 } from './torrent9.js';
@@ -74,6 +75,10 @@ const ANIME_ONLY_PROVIDERS = new Set([
 ]);
 const TORZNAB_PROVIDER_IDS = Object.freeze(Object.keys(TORZNAB_PROVIDERS));
 
+// Knaben copia algunos títulos con las entidades del HTML: «Espa&ntilde;ol», «3&ordf;».
+const ENTIDADES = { ntilde: 'ñ', Ntilde: 'Ñ', aacute: 'á', eacute: 'é', iacute: 'í', oacute: 'ó', uacute: 'ú', Aacute: 'Á', Eacute: 'É', Iacute: 'Í', Oacute: 'Ó', Uacute: 'Ú', uuml: 'ü', ordf: 'ª', ordm: 'º', iquest: '¿', iexcl: '¡', amp: '&', quot: '"', nbsp: ' ' };
+const tildes = value => value.replace(/&([a-z]{3,6});/gi, (token, name) => ENTIDADES[name] ?? token);
+
 export async function sources(fetcher, type, imdb, meta, season, episode, config, report = () => {}, diagnostics = null) {
   const query = type === 'series' ? `${meta.name} S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}` : meta.name;
   const cleanName = String(meta.name || '').replace(/['’ʼ`´]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -88,7 +93,7 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
   const spanishItems = providerKey => querySpanish(fetcher, { type, imdb, meta, season, episode, providers: [providerKey] });
   const buscarKnaben = async query => {
     const data = await json(fetcher, endpoints.knaben, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, search_type: '100%', search_field: 'title', order_by: 'seeders', order_direction: 'desc', size: 100, hide_unsafe: true, hide_xxx: true }) });
-    return objectRows(data.hits).map(t => ({ source: 'Knaben', name: t.title, hash: t.hash, magnet: t.magnetUrl, size: t.bytes, seeders: t.liveSeeders ?? t.seeders }));
+    return objectRows(data.hits).map(t => ({ source: 'Knaben', name: typeof t.title === 'string' ? tildes(t.title) : t.title, hash: t.hash, magnet: t.magnetUrl, size: t.bytes, seeders: t.liveSeeders ?? t.seeders }));
   };
   const providers = {
     knaben: () => buscarKnaben(query),
@@ -500,7 +505,16 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
       return await (isLiveFetcher(fetcher) ? knabenSpanishGate(`${type}:${imdb}:${season}:${episode}`, task) : task());
     } catch { return []; }
   };
-  const extra = porTituloEspanol();
+  // Los packs de temporada no salen al pedir un episodio suelto.
+  const enPacks = async () => {
+    if (type !== 'series' || !requested.includes('knaben') || !requested.some(provider => SPANISH_PROVIDERS.includes(provider))) return [];
+    // La búsqueda es la misma para toda la serie: solo cambia el archivo elegido.
+    const buscar = query => (isLiveFetcher(fetcher) ? knabenPacksGate(normalize(query), () => buscarKnaben(query)) : buscarKnaben(query));
+    try {
+      return await withDeadline(() => queryPacksEnEspanol(fetcher, { imdb, meta, season, episode }, buscar), 8000);
+    } catch { return []; }
+  };
+  const extra = Promise.all([porTituloEspanol(), enPacks()]).then(listas => listas.flat());
   const results = await Promise.allSettled(requested.filter(provider => applicability.get(provider)).map(async p => {
     try {
       const task = providers[p];
