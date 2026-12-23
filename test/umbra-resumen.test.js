@@ -25,6 +25,24 @@ test('el resumen separa lo enviado, lo que hay que completar y lo omitido', () =
   assert.doesNotMatch(texto, /#2691/, 'en un comentario enlazaría con otro PR');
 });
 
+test('el resumen separa los borradores que arregla el bot, los terminados y los tuyos', () => {
+  const texto = resumenMarkdown({
+    resultados: [
+      { origen: 'sustituir', sustituye: 1, titulo_pedido: 'Cambiada', borrador: { id: 1 }, enviado: { id: 1 }, exitCode: 0 },
+      { origen: 'sustituir', sustituye: 2, titulo_pedido: 'Sin otro', motivo: 'sin_fuente', omitido: 'Ninguno dice su origen', exitCode: 0 }
+    ],
+    borradores: { enviados: [
+      { id: 1, titulo: 'Cambiada', error: 'falta el origen', sustituir: true }, { id: 2, titulo: 'Sin otro', error: 'falta el origen', sustituir: true },
+      { id: 3, titulo: 'Repetida', error: 'UMBRA ya tiene este mismo torrent (aporte #24024)', fin: true }, { id: 4, titulo: 'Tuya', error: 'falta el origen', ayuda: 'elígelo a mano' }
+    ] }
+  });
+  assert.match(texto, /1 enviados a revisión\*\* · 1 por completar a mano · 1 esperando otro torrent · 0 omitidos · 0 con error/);
+  assert.match(texto, /Borrador 2 \*\*Sin otro\*\*: .*se vuelve a buscar en una semana/);
+  assert.match(texto, /se pueden borrar \(1\)\n- Borrador 3 \*\*Repetida/);
+  assert.match(texto, /Borrador 4 \*\*Tuya\*\*: elígelo a mano/);
+  assert.doesNotMatch(texto, /Borrador 1 /);
+});
+
 test('el resumen neutraliza lo que venga en los nombres y cabe en un comentario', () => {
   const malo = resumenMarkdown({ resultados: [titulo('<img src=x> @alguien [web](https://x.example) `a`', { exitCode: 1, error: 'fallo' })] });
   assert.doesNotMatch(malo, /<img|@alguien|\[web\]\(/);

@@ -34,7 +34,7 @@ function montar(series, releases, { maximo = '20', porSerie = '3', disco = {} } 
       return r({ work: { id: Number(searchParams.get('work_id')), title: nombre, kind: 'series' }, episodes: series[nombre].map((item, i) => ({ id: i + 1, ...item })) });
     }
     if (pathname === '/api/mapeo/sugerir') return r({ files: [] });
-    if (pathname === '/api/aportes/fuente/verificar') return r({ job: { id: 9, state: 'complete', inspection: { id: 31, files: archivos.map(path => ({ path, size_bytes: 9 })) } } });
+    if (pathname === '/api/aportes/fuente/verificar') return r({ job: { id: 9, state: 'complete', inspection: { id: 31, files: archivos.map(path => ({ path, size_bytes: 9e9 })) } } });
     if (pathname === '/api/aportes/duplicados/comprobar') return r({});
     if (pathname === '/api/aportes' && options.method === 'POST') { creados += 1; return r({ contribution: { id: creados, revision: 1 } }); }
     return r({}, 404);

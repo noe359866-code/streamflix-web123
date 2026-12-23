@@ -17,6 +17,7 @@
 import { createHash } from 'node:crypto';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { runtimeFetch } from '../addon/compat.js';
+import { conSesion, crearSesionGuardada } from '../addon/umbra-sesion.js';
 import {
   DEFAULT_USER_AGENT, findCsrfToken, looksLikeLogin, parseHtmlForms, redactSecrets, safeUrlForReport, sanitizeCookie
 } from '../addon/umbra-aportar.js';
@@ -59,6 +60,15 @@ const MAX_BODY = 2 * 1024 * 1024;
 const MAX_HOPS = 6;
 const USER_AGENT = String(process.env.UMBRA_USER_AGENT || DEFAULT_USER_AGENT).trim().slice(0, 250) || DEFAULT_USER_AGENT;
 const secrets = [];
+// La sesión que el sitio renueve se guarda, igual que en el aportador: si se
+// perdiera aquí, la tanda siguiente no podría entrar.
+const galletas = new Map();
+const sesion = crearSesionGuardada();
+const ocultar = () => secrets.push(...[...galletas.values()].filter(valor => valor.length >= 6));
+const conGalletas = conSesion(runtimeFetch, galletas, () => {
+  ocultar();
+  sesion.guardar(galletas);
+});
 
 function log(message = '') {
   console.log(redactSecrets(message, ...secrets));
@@ -76,7 +86,7 @@ async function fetchWithHops(url, cookieHeader) {
     };
     // La cookie solo acompaña al origen de partida: la sonda no la reparte.
     if (cookieHeader && new URL(current).origin === new URL(url).origin) headers.Cookie = cookieHeader;
-    response = await runtimeFetch(current, { method: 'GET', headers, redirect: 'manual', signal: AbortSignal.timeout(30_000) });
+    response = await (headers.Cookie ? conGalletas : runtimeFetch)(current, { method: 'GET', headers, redirect: 'manual', signal: AbortSignal.timeout(30_000) });
     hops.push({
       url: safeUrlForReport(current),
       status: response.status,
@@ -159,6 +169,8 @@ const report = {
 const cookie = sanitizeCookie(process.env.UMBRA_COOKIE || '', { host: new URL(URL_TARGET).hostname });
 if (cookie.header) {
   secrets.push(cookie.header, String(process.env.UMBRA_COOKIE || ''));
+  for (const { name, value } of cookie.pairs) galletas.set(name, value);
+  if (sesion.recuperar(galletas)) ocultar();
   for (const pair of cookie.pairs) if (pair.value.length >= 6) secrets.push(pair.value);
   report.cookie = {
     enviada: true,
@@ -244,13 +256,12 @@ try {
     const csrf = html ? findCsrfToken(html) : '';
     const probe = async (name, path) => {
       try {
-        const response = await runtimeFetch(new URL(path, new URL(URL_TARGET).origin).href, {
+        const response = await conGalletas(new URL(path, new URL(URL_TARGET).origin).href, {
           method: 'GET',
           headers: {
             Accept: 'application/json',
             'Accept-Language': 'es-MX,es;q=0.9,en;q=0.5',
             'User-Agent': USER_AGENT,
-            Cookie: cookie.header,
             ...(csrf ? { 'X-CSRF-Token': csrf } : {})
           },
           redirect: 'manual',

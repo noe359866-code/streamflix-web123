@@ -67,7 +67,7 @@ test('los modos por defecto son los seguros', () => {
   const env = ejecuta.env || {};
   assert.match(String(env.UMBRA_MODO), /auto/, 'el modo por defecto debe elegir títulos solo');
   assert.match(String(env.UMBRA_MODO), /auto-publicar/, 'el modo por defecto debe publicar');
-  assert.match(String(env.UMBRA_CALIDADES), /2160p,1080p,720p/);
+  assert.equal(env.UMBRA_CALIDADES, '2160p,1080p', 'fijo: nada por debajo de 1080p');
   assert.match(String(env.UMBRA_ANIO_MIN), /1913/);
   assert.match(String(env.UMBRA_ANIO_MAX), /2037/);
   // Publicar nunca puede ser el valor por defecto.
@@ -118,4 +118,19 @@ test('el aportador publica la huella de la cookie y nunca deja el informe vacío
   assert.match(texto, /sha256sum \| cut -c1-12/);
   // Si el script muere, se escribe un informe mínimo para el artefacto.
   assert.match(texto, /terminó sin escribir informe/);
+});
+
+test('la sesión que UMBRA renueva pasa a la ejecución siguiente', () => {
+  for (const name of ['aportar-umbra.yml', 'aportar-manual.yml', 'sonda-umbra.yml']) {
+    const { steps } = Object.values(datos(name).doc.jobs)[0];
+    const usa = steps.findIndex(paso => paso.env?.UMBRA_SESION);
+    const ruta = steps[usa]?.env.UMBRA_SESION;
+    const cache = tipo => steps.findIndex(paso => String(paso.uses || '').startsWith(`actions/cache/${tipo}@`) && paso.with.path === ruta);
+    assert.ok(ruta && cache('restore') !== -1 && cache('restore') < usa && usa < cache('save'), `${name}: recuperar → usar → guardar`);
+    assert.match(steps[cache('save')].if, /always\(\)/, name);
+    assert.equal(steps[cache('restore')].with['restore-keys'].trim(), 'umbra-sesion-', name);
+  }
+  // Una rama no puede devolverle la sesión al aportador: ahí la sonda va sin cookie.
+  const { steps } = Object.values(datos('sonda-umbra.yml').doc.jobs)[0];
+  assert.match(steps.find(paso => paso.env?.UMBRA_SESION).env.UMBRA_COOKIE, /default_branch/);
 });

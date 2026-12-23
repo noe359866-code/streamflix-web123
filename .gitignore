@@ -35,3 +35,5 @@ Thumbs.db
 
 # Estado local del modo automático (se rellena al aportar)
 .umbra-estado.json
+# Sesión de UMBRA cifrada entre ejecuciones
+.umbra-sesion.json

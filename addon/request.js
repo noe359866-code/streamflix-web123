@@ -201,15 +201,15 @@ export function isMissingTlsTransportError(error) {
  * Solo Torznab, configurado por el administrador, puede permitir una red privada.
  */
 export async function fetchUpstream(fetcher = runtimeFetch, url, options = {}) {
-  const { allowPrivate = false, maxBytes = MAX_UPSTREAM_BYTES, priority = 'high', ...init } = options;
+  const { allowPrivate = false, maxBytes = MAX_UPSTREAM_BYTES, priority = 'high', hopMs = 8000, ...init } = options;
   const remaining = remainingRequestMs();
   if (remaining <= 0) {
     getRequestSignal()?.throwIfAborted();
     throw new AddonError('UPSTREAM_TIMEOUT', 'La fuente tardó demasiado en responder.', 504);
   }
   const hopTimeout = Number.isFinite(remaining)
-    ? Math.max(1, Math.min(budgetMs(8000), Math.floor(remaining)))
-    : budgetMs(8000);
+    ? Math.max(1, Math.min(budgetMs(hopMs), Math.floor(remaining)))
+    : budgetMs(hopMs);
   const signal = AbortSignal.any([getRequestSignal(), init.signal, AbortSignal.timeout(hopTimeout)].filter(Boolean));
   let destination = new URL(String(url));
   let method = String(init.method || 'GET').toUpperCase();

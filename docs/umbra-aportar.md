@@ -14,8 +14,9 @@ sigue siendo útil porque genera un informe con lo que encontró y con lo que no
 supo mapear.
 
 El addon desplegado **no participa**: no hay endpoint web, no se guarda ninguna
-cookie en el servidor y el único lugar donde vive la sesión es el secreto
-`UMBRA_COOKIE` de GitHub Actions.
+cookie en el servidor. La sesión vive en el secreto `UMBRA_COOKIE` de GitHub
+Actions y, si UMBRA cambia su identificador, en la caché de Actions, cifrada con
+una clave que sale de ese secreto.
 
 > Publica únicamente contenido del que tengas derecho a compartir y respeta las
 > normas del tracker (categorías, títulos, duplicados, ratio). El aporte queda a
@@ -51,9 +52,12 @@ cuyo `domain` corresponde a `umbra-lat.org` y se descartan las caducadas
 (fecha de expiración pasada). El informe indica el formato, cuántas cookies se
 usaron y cuántas se descartaron, con el nombre de cada una (nunca el valor).
 
-La cookie deja de valer si cierras sesión, a los **7 días** como máximo o cuando el
-sitio cambia su identificador, cosa que también puede pasar mientras la usas en el
-navegador ([página de cookies de UMBRA](https://umbra-lat.org/legal/cookies)). Si el
+La cookie deja de valer si cierras sesión o a los **7 días** como máximo. El
+informe avisa cuando lleva unos cinco días y medio en uso. El sitio
+cambia además su identificador cada cierto tiempo ([página de cookies de
+UMBRA](https://umbra-lat.org/legal/cookies)): si pasa durante una tanda, el bot
+guarda el nuevo para la siguiente (`addon/umbra-sesion.js`); si pasa mientras la
+usas en el navegador, el bot se queda fuera, y por eso conviene la ventana aparte. Si el
 job responde «la cookie no tiene sesión activa», vuelve a copiarla y actualiza el
 secreto. Para invalidarla, cierra sesión en el sitio.
 
@@ -198,6 +202,7 @@ torrent).
 | Variable | Defecto | Efecto |
 | --- | --- | --- |
 | `UMBRA_COOKIE` | — | **Obligatoria.** Sesión del sitio en formato cabecera, JSON o Netscape (secreto del workflow) |
+| `UMBRA_SESION` | — | Archivo donde se guarda, cifrada, la sesión que UMBRA renueva; sin él no se guarda |
 | `UMBRA_MODO` | `descubrir` | `descubrir`, `simulacro` o `publicar` |
 | `UMBRA_BASE_URL` | `https://umbra-lat.org` | Origen HTTPS, sin credenciales, rutas ni parámetros |
 | `UMBRA_APORTAR_PATH` | rutas candidatas | Ruta de la página de aporte (p. ej. `/aportar`) |
@@ -238,8 +243,9 @@ estructura como comentario en el PR de la rama y como artefacto (1 día):
 
 Nunca guarda la cookie, los valores de CSRF ni datos de la cuenta: de cada
 cookie solo publica **nombre, longitud y una huella truncada** (SHA-256) para
-comparar ejecuciones. Se lanza a mano (`workflow_dispatch`) y, mientras la rama
-no esté fusionada, con cualquier push que toque el workflow o su script.
+comparar ejecuciones. Se lanza a mano (`workflow_dispatch`) y con cualquier push
+que toque el workflow o su script. Fuera de la rama principal va **sin cookie**: si
+el sitio renovara ahí la sesión, el aportador no podría recuperarla.
 
 Equivalente local, útil para comprobar si la sesión funciona desde tu red:
 

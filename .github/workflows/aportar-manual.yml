@@ -70,8 +70,19 @@ jobs:
           fi
           echo "::add-mask::$COOKIE"
 
+      # UMBRA cambia el identificador de la sesión: aquí viaja el último, cifrado con
+      # una clave que sale del secreto (addon/umbra-sesion.js).
+      - name: Recuperar la sesión renovada
+        uses: actions/cache/restore@v4
+        with:
+          path: .umbra-sesion.json
+          key: umbra-sesion-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            umbra-sesion-
+
       - name: Ejecutar el aportador
         env:
+          UMBRA_SESION: .umbra-sesion.json
           UMBRA_COOKIE: ${{ secrets.UMBRA_COOKIE }}
           UMBRA_MODO: ${{ inputs.modo }}
           UMBRA_TITULO: ${{ inputs.titulo }}
@@ -81,7 +92,8 @@ jobs:
           UMBRA_COLA: ''
           UMBRA_ANIO_MIN: ${{ vars.UMBRA_ANIO_MIN || '1913' }}
           UMBRA_ANIO_MAX: ${{ vars.UMBRA_ANIO_MAX || '2037' }}
-          UMBRA_CALIDADES: ${{ vars.UMBRA_CALIDADES || '2160p,1080p,720p' }}
+          # Fijo, sin variable del repositorio: una antigua volvería a dejar pasar 720p.
+          UMBRA_CALIDADES: '2160p,1080p'
           UMBRA_IDIOMAS: ${{ vars.UMBRA_IDIOMAS || 'castellano,latino,espanol' }}
           UMBRA_PERMITIR_SIN_IDIOMA: ${{ vars.UMBRA_PERMITIR_SIN_IDIOMA || '0' }}
           # Bases que ya leyeron las pistas de audio de cada torrent. RemuxDB no pide
@@ -96,6 +108,13 @@ jobs:
           UMBRA_BASE_URL: ${{ vars.UMBRA_BASE_URL }}
           UMBRA_REPORTE: umbra-aportar-report.json
         run: node scripts/umbra-aportar-api.js
+
+      - name: Guardar la sesión renovada
+        if: always() && hashFiles('.umbra-sesion.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .umbra-sesion.json
+          key: umbra-sesion-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Publicar el informe del aporte
         if: always()

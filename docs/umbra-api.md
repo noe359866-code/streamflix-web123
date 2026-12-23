@@ -17,8 +17,8 @@ Todas las peticiones llevan:
 Una **redirección** o un **401** significan sesión cerrada: nada de lo demás
 importa hasta arreglarlo. Según [su página de cookies](https://umbra-lat.org/legal/cookies),
 la sesión dura **7 días como máximo** y su identificador cambia cada cierto
-tiempo: el aportador adopta el nuevo mientras se ejecuta, pero no puede
-guardarlo en el secreto, así que avisa. Cómo copiar la cookie para que dure:
+tiempo: el aportador adopta el nuevo y lo guarda cifrado en la caché de Actions
+para la ejecución siguiente; si no puede, avisa. Cómo copiar la cookie para que dure:
 [docs/umbra-aportar.md](umbra-aportar.md#cómo-copiar-la-cookie-tres-formatos-válidos).
 
 Un **429** trae la espera en `Retry-After` o `retry_after_seconds`. El aportador
@@ -27,6 +27,10 @@ automático espera ese tiempo y sigue con el mismo título, hasta 4 veces y sin
 pasar de `UMBRA_TIEMPO_MAX_MIN` (`esperas_cupo` en el informe). Si aun así no se
 repone, la tanda se detiene y lo que falta queda para la siguiente. Una
 verificación de Cloudflare la detiene siempre: no se intenta resolver.
+
+Un corte de red o un **502/503/504** se repite hasta dos veces en las lecturas, las
+comprobaciones y la creación del borrador (con el mismo `request_key`). Guardar
+cambios y enviar no se repiten: la primera petición pudo haber llegado.
 
 ## Flujo
 
@@ -192,7 +196,21 @@ el texto exacto. `addon/umbra-release.js` los deduce del nombre.
 Se busca en este orden: `UMBRA_ORIGEN_TECNICO`, lo que leyó el sitio, el nombre
 del archivo, sus carpetas y el nombre del torrent. Si nadie lo dice, o unos
 archivos dicen Blu-ray y otros WEB-DL, **no se inventa**: `HDRip` o
-`1080p-dual-lat` no aclaran la fuente. Entonces:
+`1080p-dual-lat` no aclaran la fuente. Con el ID de IMDb se pregunta a RemuxDB y a
+TorrentClaw (`addon/umbra-origen.js`), sin descargar vídeo:
+
+1. **Otro nombre del mismo archivo** (mismo info-hash o mismo tamaño exacto) que sí lo diga.
+2. **La duración.** Recodificar no la cambia, y el disco y el streaming casi nunca duran
+   igual. Se compara con las copias de la misma obra que dicen su origen: tienen que
+   coincidir al menos 3 (0,06 s; si hay pocas, 0,25 s) y estar de acuerdo el 90 %. Los
+   capítulos no deciden, pero si apuntan a otra cosa no se responde.
+3. Si sale de streaming, es `WEB-DL` cuando su vídeo tiene el bitrate de otro WEB-DL, y
+   `WEBRip` si usa un códec que ningún original usa, pesa menos del 70 % que el más ligero
+   o lleva la marca de un codificador (`x265`, `10bit`, `QSVEnc`…). Si no, queda sin decidir.
+
+Con unas 7.000 copias de origen conocido, disco o streaming se acertó en el 98-99 % y no
+se respondió en 1 de cada 5. `WEB-DL` acertó en torno al 96 %; `WEBRip` es lo menos seguro
+(4 de cada 5). `origen_segun` y el resumen dicen de dónde salió. Si nada lo aclara:
 
 - entre los torrents que encajan se prefiere el que dice origen e idioma y,
   después, el que aclara el idioma; si sus archivos no dicen el origen, con
@@ -255,21 +273,39 @@ se incluye ninguno.
 `auto-publicar` empieza por los atrasados, también si no hay títulos nuevos. De
 cada uno se lee el borrador (los datos están en `contribution.payload`) y, si le
 falta el origen, el idioma o los episodios, se completa **solo** lo que dicen los
-nombres de sus archivos (y, para el idioma, su audio real), se guarda con `PUT` y se envía con la revisión nueva. Un
-episodio puesto a mano no se cambia.
+nombres de sus archivos (y, para el idioma y el origen, lo que saben RemuxDB y
+TorrentClaw), se guarda con `PUT` y se envía con la revisión nueva. Un episodio puesto
+a mano no se cambia.
 
 - Si queda algo por saber, no se envía: `borradores.enviados[].ayuda` dice qué
   elegir en `/aportes`.
 - Un borrador que no se pudo enviar no se repite hasta que lo edites, pasen 7
-  días o cambien las fuentes de audio (`bloqueados` en `.umbra-estado.json`).
+  días, cambien las fuentes de audio o el bot aprenda a resolver algo más
+  (`bloqueados` en `.umbra-estado.json`).
+- Un aporte que UMBRA ya tiene (`Este aporte (#…) ya existe`) se da por terminado:
+  sale en el resumen para que lo borres. El bot no borra nada por su cuenta.
 - Un `es-ES` que solo se apoya en «Español» se vuelve a comprobar, y una grabación
   de cine no se envía. Si ya lo revisaste, envíalo tú o apúntalo en `.umbra-enviar`.
 - Si la ficha se dedujo solo por el año, no se envía nunca solo (`revisar`). Cuando
   lo compruebes, envíalo tú o apunta su número en `.umbra-enviar`.
 
+**Cambiar el torrent.** Si el que tiene el borrador no sirve (nada dice su origen o
+qué español lleva, no tiene español, es de otra serie o es de mala calidad), la
+misma tanda busca otro del mismo título o episodio antes de seguir con lo nuevo:
+
+- Solo vale uno del que se sepa a la vez el origen y si es latino o castellano, y que no sea el que ya
+  tenía. Se guarda en el **mismo borrador** con `PUT` y se envía. Si el sitio no deja
+  cambiar la fuente, se crea otro aporte y el viejo se puede borrar.
+- La ficha tiene que ser segura: su ID de IMDb, el mismo título en Cinemeta o que el
+  archivo empiece por ese título. Si no, el borrador queda para ti.
+- No se toca si lo has editado desde el último rechazo ni si está en `.umbra-enviar`.
+- Cada cambio gasta una comprobación. Si se acaba el cupo, lo que falta se guarda en
+  `sustituir` y va primero en la tanda siguiente. Si no hay otro torrent que sirva,
+  se vuelve a buscar a los 7 días.
+
 ## Comprobado en el runner
 
-Con el secreto `UMBRA_COOKIE` actualizado, la sonda (que corre en cada push a los
+Con el secreto `UMBRA_COOKIE` actualizado, la sonda (que en la rama principal corre en cada push a los
 archivos que vigila) confirma el circuito completo desde GitHub Actions:
 
 - `GET /aportar` → `200` con sesión iniciada (sin redirección al acceso).
@@ -317,7 +353,7 @@ excluido con su motivo.
 | `unico` | un solo vídeo en una ficha de película | una versión, ese archivo |
 | `serie` | ficha de serie (aunque traiga un solo episodio) o varios nombres con `S01E02` / `1x02` / `Temporada 2 Episodio 5` | un aporte con todos los archivos, cada uno con su episodio del catálogo |
 | `partes` | `CD1/CD2`, `Disc1/2`, `Parte 1/2` | **no** se aporta: UMBRA espera un archivo por versión |
-| `lote-peliculas` | cada vídeo en su propia carpeta | un aporte **por película**, buscando su ficha por el nombre de la carpeta |
+| `lote-peliculas` | cada vídeo en su propia carpeta, o de años distintos | un aporte **por película**, buscando su ficha por el nombre de la carpeta |
 | `multiples-versiones` | varios vídeos del mismo título | se aporta el mejor (calidad, códec, tamaño) y se excluyen los demás |
 
 Detalles que importan:
@@ -328,6 +364,10 @@ Detalles que importan:
 - En `lote-peliculas` con `UMBRA_PACK=dividir`, cada película busca su ficha con
   el nombre de la carpeta (sin el año en el texto de búsqueda) y necesita una
   coincidencia razonable; si no la hay, ese archivo se informa y no se aporta.
+  Entran hasta `UMBRA_MAX_APORTES` películas del lote. Solo afecta a los magnets:
+  los títulos buscados y las fuentes que no son un lote siguen el camino normal.
+- El año sale del nombre: el que va entre paréntesis o, si no, el último. Así
+  «Blade Runner 2049 2017» es *Blade Runner 2049*, de 2017.
 - Los extras, samples y tráilers nunca ganan la elección del vídeo principal.
 - Si el release elegido no da metadatos, no trae vídeos (rar, iso) o viene en
   partes, se prueban hasta **2** más de la misma búsqueda
@@ -344,7 +384,7 @@ UMBRA lo aprueba. Si prefieres revisarlos antes, pon la variable del repositorio
 
 No hay nada que configurar ni lista que mantener: dos veces al día
 (**05:00 y 17:00 UTC**) el aportador se despierta, mira los catálogos populares
-(películas y series de Cinemeta), busca una fuente **de 720p a 4K** en
+(películas y series de Cinemeta), busca una fuente **en 1080p o 4K** en
 castellano/latino, localiza la ficha en UMBRA, crea el borrador y lo envía a
 revisión.
 
@@ -383,7 +423,7 @@ automático. Cualquier ajuste fino se hace con **variables del repositorio**
 | Variable | Por defecto |
 | --- | --- |
 | `UMBRA_MODO` | `auto-publicar` (`auto` = solo borradores) |
-| `UMBRA_CALIDADES` | `2160p,1080p,720p` |
+| `UMBRA_CALIDADES` | `2160p,1080p` |
 | `UMBRA_ANIO_MIN` / `UMBRA_ANIO_MAX` | `1913` / `2037` |
 | `UMBRA_IDIOMAS` | `castellano,latino,espanol` |
 | `UMBRA_PERMITIR_SIN_IDIOMA` | `0` (`1` acepta releases que no declaran idioma) |
@@ -414,15 +454,15 @@ publican ese dato) y el informe lo dice en `torrent.filtros.relajado`.
 | Mensaje | Qué pasa | Qué hacer |
 | --- | --- | --- |
 | `no devolvió ningún torrent en castellano/latino/espanol` | Ningún release declara español | Nada: se reintenta a los 7 días. Con `UMBRA_PERMITIR_SIN_IDIOMA=1` entran los que no dicen el idioma, pero solo se envían si lo dicen sus archivos |
-| `queda omitido: sin origen` / `sin idioma` | Ni los archivos ni el torrent lo dicen, y UMBRA lo exige | Nada: se reintenta a los 7 días, por si hay otro release |
-| `Solo hay grabaciones de cine` | Los releases son CAM, HDTS… | Nada: se reintenta a los 7 días |
+| `queda omitido: sin origen` / `sin idioma` | No lo dicen los nombres ni lo sabe ninguna base, y UMBRA lo exige | Nada: se reintenta a los 7 días, por si hay otro release |
+| `Solo hay copias de mala calidad` | Los releases son CAM, HDTS, screeners, falsos 1080p… | Nada: se reintenta a los 7 días |
 | `nada dice si es latino o castellano` | El audio es español, pero ni el nombre ni la pista dicen cuál | Escúchalo, elígelo en `/aportes` y envíalo |
 | `Ningún torrent encaja` | Los hay, pero fuera de `UMBRA_CALIDADES` o sin idioma declarado | El mensaje da los motivos |
 | `Varias obras se llaman «…»` | Homónimos | Indica el año; si también coincide, aporta el magnet en `aportes.txt` |
 | `No se encontró «…» con ese año exacto` | En `aportes.txt` y en el workflow manual se busca por nombre, y Cinemeta la indexa con otro | Usa el que propone el mensaje («Proxies» para «En nombre de otro») |
 | `No hay una ficha de UMBRA que coincida` | El sitio no la encuentra con ese nombre | Usa el workflow manual con el título de UMBRA y el magnet |
 | `La cookie no tiene sesión activa` | UMBRA cerró la sesión | [Copia la cookie otra vez](umbra-aportar.md#cómo-copiar-la-cookie-tres-formatos-válidos) |
-| `UMBRA pide esperar antes de seguir` | Cupo del sitio agotado | Nada: ya se esperó lo que pedía el sitio; lo que falta entra en la tanda siguiente |
+| `UMBRA no deja comprobar más torrents por ahora` | Cupo del sitio agotado. Dice cuánto pide esperar (`cupo` en el informe) | Nada: si cabía en la tanda ya se esperó; lo que falta entra en la siguiente |
 
 **Re-run jobs** repite el código del commit original. Para probar un cambio recién
 fusionado, usa **Run workflow**.
@@ -443,8 +483,10 @@ Dune | 2021 | magnet:?xt=urn:btih:…
   nada: todos los campos tienen valor por defecto.
 - También se envía a revisión, salvo con `UMBRA_MODO=auto`.
 - Una cola vacía termina en verde y lo dice, sin fallar el workflow.
+- En automático, una línea que UMBRA ya tenía no se vuelve a intentar, y una que no
+  se pudo aportar espera 7 días. Con un magnet en la línea se prueba ya.
 
-Valores por defecto de una ejecución en blanco: `auto-publicar`, de **720p a 4K**,
+Valores por defecto de una ejecución en blanco: `auto-publicar`, en **1080p o 4K**,
 años **1913–2037**, hasta **150** aportes y **3** versiones por título,
 `aportes.txt` como cola.
 
@@ -477,7 +519,7 @@ esperar a que se reponga el cupo.
 ## Versiones por título y calidad
 
 El sitio admite **varias versiones de una misma ficha**: cada versión es un
-magnet distinto con su calidad (`2160p`, `1080p`, `720p`). No hay un número fijo
+magnet distinto con su calidad (`2160p`, `1080p`). No hay un número fijo
 publicado; el aportador aplica esta regla:
 
 | Situación | Qué hace |
@@ -487,11 +529,21 @@ publicado; el aportador aplica esta regla:
 | misma ficha, calidad distinta | se aporta, hasta `UMBRA_MAX_POR_OBRA` (3) por tanda |
 | más de 3 calidades de la misma ficha | se omiten con su motivo en el informe |
 
-**Rango de calidad: de 720p a 4K.** `UMBRA_CALIDADES` vale por defecto
-`2160p,1080p,720p`: un 480p/DVD, o una fuente cuya calidad no se puede deducir
-del nombre, **no se aporta** (ni por búsqueda ni a mano), y el informe lo dice.
-Se puede abrir el rango a mano —por ejemplo `UMBRA_CALIDADES=2160p,1080p` para
-solo alta calidad, o añadiendo `other`— pero nunca por descuido.
+**Solo 1080p y 4K.** `UMBRA_CALIDADES` vale `2160p,1080p` y los workflows lo llevan
+fijo. Lo que no llega, o no dice su calidad, **no se aporta**: ni por búsqueda, ni a
+mano, ni si ya estaba en un borrador. Tampoco, aunque el nombre diga 1080p:
+
+- grabaciones de cine (CAM, HQCAM, HDTS, TS, telesync, telecine, PreDVD);
+- screeners, y vídeo bueno con el audio grabado en el cine (`LiNE`, «audio de cine»);
+- vídeo estirado desde menos resolución (DVDRip, VHSRip, `upscaled`);
+- copias con anuncios de casas de apuestas (`1XBET`…);
+- archivos cuyo nombre dice otra resolución que el torrent;
+- archivos que pesan demasiado poco: menos de 0,8 Mbps en 1080p o 2,5 en 4K. Si la
+  ficha no da la duración se supone corta (80 min; 20 en series), para no descartar
+  uno bueno.
+
+Son `grabacion_cine` y `mala_calidad` en el informe. Se prueba antes otro torrent del
+título; una copia de cine que no lo dice y pesa lo normal no se puede detectar.
 
 El informe cierra con `obras: [{work_id, calidades: [...]}]`, así que ves de un
 vistazo cuántas versiones quedaron por título.
@@ -545,6 +597,7 @@ Si la ficha no coincide con seguridad, **no se aporta**: se informa y se pide
 ## Qué implementa el repositorio
 
 - `addon/umbra-release.js` — origen, procesado y episodios que dice un nombre.
+- `addon/umbra-origen.js` — origen de lo que no lo dice, por sus medidas.
 - `addon/umbra-api.js` — cliente: rutas, `mapSeriesFiles`, `searchWorks`, `selectWork`, `buildFiles`,
   `buildTrack`, `technicalLabels`, `buildTechnical`, `buildContributionPayload`,
   `inspectSource`, `checkDuplicate`, `createDraft`, `updateDraft`, `submitDraft`,

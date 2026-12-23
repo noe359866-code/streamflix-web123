@@ -133,7 +133,7 @@ export function parseTorrent(input) {
 
 export function isVideoPath(path) {
   const clean = String(path || '').replace(/\\/g, '/');
-  if (!/\.(?:mkv|mp4|m4v|avi|ts|wmv|mov|webm|mpg|mpeg)$/i.test(clean)) return false;
+  if (!/\.(?:mkv|mp4|m4v|avi|m?ts|m2ts|wmv|mov|webm|mpg|mpeg)$/i.test(clean)) return false;
   const base = clean.split('/').pop();
   return !/(?:^|[.\s_-])sample[.\s_-]/i.test(base) && !/(?:^|\/)samples?\//i.test(clean);
 }
@@ -148,8 +148,24 @@ function fileMatchesEpisode(filePath, season, episode, torrentName = '') {
   return episodeMatches(base, season, episode, context);
 }
 
+// Años del nombre del archivo; «1920x1080» es una resolución.
+const aniosDelArchivo = path => (path.split('/').pop().match(/(?<!\d)(?:19|20)\d{2}(?![\dx])/gi) || []);
+
+/**
+ * En una saga cada película dice su año. Se queda la del año pedido y, si no se
+ * sabe cuál es, ninguna: la mayor suele ser otra.
+ */
+function sinOtrasPeliculas(videos, year) {
+  const mayor = Math.max(...videos.map(file => file.length));
+  const fechados = videos.filter(file => file.length >= mayor / 5).map(file => ({ file, anios: aniosDelArchivo(file.path) })).filter(({ anios }) => anios.length);
+  const saga = fechados.some(({ anios }) => anios.every(anio => !fechados[0].anios.includes(anio)));
+  if (!saga) return videos;
+  const pedido = String(year || '').match(/(?:19|20)\d{2}/)?.[0];
+  return pedido ? fechados.filter(({ anios }) => anios.includes(pedido)).map(({ file }) => file) : [];
+}
+
 // Devuelve fileIdx y tamaño del vídeo concreto; rechaza packs ambiguos o releases solo en RAR/ZIP.
-export function selectVideoFile(torrent, { type, season, episode }) {
+export function selectVideoFile(torrent, { type, season, episode, year }) {
   const singleWithoutExt = !torrent.isMultiFile && torrent.files.length === 1
     && !/\.[a-z0-9]{2,5}$/i.test(torrent.files[0].path)
     && !/\b(?:rar|zip|7z|iso|img|exe|txt|nfo|srt|sub|jpg|png)\b/i.test(torrent.files[0].path)
@@ -168,7 +184,8 @@ export function selectVideoFile(torrent, { type, season, episode }) {
     return { fileIdx: torrent.isMultiFile ? chosen.index : undefined, size: chosen.length, fileName: chosen.path.split('/').pop() };
   }
   // Varias pistas de vídeo (p. ej. versión extendida + cine): fijamos explícitamente la mayor, igual que haría Stremio.
-  const chosen = [...videos].sort((a, b) => b.length - a.length)[0];
+  const chosen = sinOtrasPeliculas(videos, year).sort((a, b) => b.length - a.length)[0];
+  if (!chosen) return null;
   return { fileIdx: torrent.isMultiFile ? chosen.index : undefined, size: chosen.length, fileName: chosen.path.split('/').pop() };
 }
 
@@ -176,6 +193,7 @@ async function downloadTorrent(fetcher, url, timeoutMs) {
   const response = await fetchUpstream(fetcher, url, {
     maxBytes: MAX_TORRENT_BYTES,
     priority: 'low',
+    hopMs: Math.max(8000, timeoutMs),
     signal: AbortSignal.timeout(budgetMs(timeoutMs)),
     headers: { Accept: 'application/x-bittorrent, application/octet-stream;q=0.9, */*;q=0.5' }
   });

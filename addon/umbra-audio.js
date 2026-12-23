@@ -1,16 +1,18 @@
 /**
- * Idioma real del audio de un torrent, preguntando a quien ya ha leído las
- * pistas del archivo. No se descarga vídeo:
+ * Idioma real del audio de un torrent, y su origen (Blu-ray, WEB-DL…) cuando el
+ * nombre no lo dice, preguntando a quien ya ha leído el archivo. No se descarga vídeo:
  *
  *  - RemuxDB: base comunitaria, sin clave. Se consulta por el ID de IMDb.
  *  - TorrentClaw: solo si hay `TORRENTCLAW_API_KEY`, porque sin clave no da el
  *    info-hash. Su uso está limitado al personal: https://torrentclaw.com/terms
  *
- * Un dato solo vale para el mismo info-hash: nunca se deduce por el parecido del
- * nombre. Lo que ninguna sabe queda sin respuesta; aquí no se supone nada.
+ * Un idioma solo vale para el mismo info-hash: nunca se deduce por el parecido del
+ * nombre. Lo que ninguna sabe queda sin respuesta; aquí no se supone nada. El origen
+ * se averigua en `umbra-origen.js`.
  */
 import { randomUUID } from 'node:crypto';
 import { audioLanguageLabel } from './language-codes.js';
+import { averiguarOrigen, leerVersiones } from './umbra-origen.js';
 
 export const REMUXDB_BASE = 'https://remuxdb.1632022.xyz';
 export const TORRENTCLAW_BASE = 'https://torrentclaw.com';
@@ -107,6 +109,26 @@ export function leerTorrentclaw(datos, imdb) {
 }
 
 /**
+ * Lo que TorrentClaw sabe del origen de cada torrent: `Map{ info-hash => { nombre,
+ * tipo, medidas } }`. Un pack de temporada no trae la duración de un episodio concreto.
+ */
+export function leerFichas(datos, { imdb, episode = null }) {
+  const mapa = new Map();
+  for (const obra of Array.isArray(datos?.results) ? datos.results : []) {
+    if (obra?.imdbId !== imdb) continue;
+    for (const torrent of obra.torrents || []) {
+      const hash = hashDe(torrent?.infoHash);
+      if (!hash) continue;
+      const video = torrent.scanStatus === 'success' && (!episode || Number(torrent.episode) === Number(episode)) ? torrent.videoInfo : null;
+      const duracion = Number(video?.duration) || 0;
+      const [medidas] = duracion ? leerVersiones([{ duration: duracion, bitrate: Number(torrent.sizeBytes) * 8 / duracion, tracks: [{ kind: 'video', codec: video.codec, width: video.width }], sources: [{ filename: torrent.rawTitle }] }]) : [];
+      mapa.set(hash, { nombre: String(torrent.rawTitle || ''), tipo: torrent.sourceType || '', medidas: medidas ? { ...medidas, total: true } : null });
+    }
+  }
+  return mapa;
+}
+
+/**
  * Consultor para una tanda. Guarda cada título en memoria (una petición por
  * título y fuente, nada en disco) y deja de insistir a una fuente caída.
  *
@@ -120,19 +142,19 @@ export function crearConsultorAudio({ fetcher, env = {} }) {
       nombre: 'RemuxDB',
       url: ({ imdb, season, episode }) => `${REMUXDB_BASE}/api/media/${encodeURIComponent(season && episode ? `${imdb}:${season}:${episode}` : imdb)}/versions`,
       headers: { 'X-Client-Id': cliente },
-      leer: leerRemuxdb
+      leer: datos => ({ idiomas: leerRemuxdb(datos), versiones: leerVersiones(datos) })
     },
     clave && {
       nombre: 'TorrentClaw',
       url: ({ imdb, season }) => `${TORRENTCLAW_BASE}/api/v1/search?imdbid=${encodeURIComponent(imdb)}&limit=1${season ? `&season=${season}` : ''}`,
       headers: { Authorization: `Bearer ${clave}` },
-      leer: (datos, { imdb }) => leerTorrentclaw(datos, imdb)
+      leer: (datos, obra) => ({ idiomas: leerTorrentclaw(datos, obra.imdb), fichas: leerFichas(datos, obra) })
     }
   ].filter(Boolean).map(fuente => ({ ...fuente, consultas: 0, fallos: 0, seguidos: 0, apagada: '' }));
   const cache = new Map();
 
   async function pedir(fuente, obra) {
-    if (fuente.apagada) return new Map();
+    if (fuente.apagada) return {};
     fuente.consultas += 1;
     let detalle = '';
     // Un corte suelto se repite una vez: el título se quedaría siete días sin mirar.
@@ -142,19 +164,19 @@ export function crearConsultorAudio({ fetcher, env = {} }) {
           method: 'GET', headers: { Accept: 'application/json', 'User-Agent': USER_AGENT, ...fuente.headers }, signal: AbortSignal.timeout(TIMEOUT_MS)
         });
         const status = Number(respuesta?.status) || 0;
-        if (status === 404) { fuente.seguidos = 0; return new Map(); }
+        if (status === 404) { fuente.seguidos = 0; return {}; }
         if ([401, 403, 429].includes(status)) {
           // Clave no válida o cupo agotado: los demás títulos acabarían igual.
           fuente.fallos += 1;
           fuente.apagada = status === 429 ? 'cupo agotado' : `acceso rechazado (${status})`;
-          return new Map();
+          return {};
         }
         if (status !== 200) { detalle = `HTTP ${status}`; continue; }
         const texto = await respuesta.text();
         if (texto.length > MAX_BYTES) { detalle = 'respuesta demasiado grande'; break; }
-        const mapa = fuente.leer(JSON.parse(texto), obra);
+        const leido = fuente.leer(JSON.parse(texto), obra);
         fuente.seguidos = 0;
-        return mapa;
+        return leido;
       } catch (error) {
         detalle = error?.name === 'TimeoutError' ? 'no respondió a tiempo' : error instanceof SyntaxError ? 'respuesta ilegible' : 'error de red';
       }
@@ -162,22 +184,25 @@ export function crearConsultorAudio({ fetcher, env = {} }) {
     fuente.fallos += 1;
     fuente.seguidos += 1;
     if (fuente.seguidos >= MAX_FALLOS) fuente.apagada = detalle;
-    return new Map();
+    return {};
   }
 
-  /** Lo que se sabe de los torrents de una obra: `Map{ hash => { idiomas, completo, fuente } }`. */
-  async function deObra({ imdb, season = null, episode = null } = {}) {
-    if (!/^tt\d+$/.test(String(imdb || '')) || !fuentes.length) return new Map();
+  /** Todo lo que las fuentes saben de una obra: `{ idiomas, versiones, fichas }`. */
+  async function saber({ imdb, season = null, episode = null } = {}) {
+    const total = { idiomas: new Map(), versiones: [], fichas: new Map() };
+    if (!/^tt\d+$/.test(String(imdb || '')) || !fuentes.length) return total;
     const obra = { imdb, season, episode };
     const id = `${imdb}:${season || ''}:${episode || ''}`;
     if (cache.has(id)) return cache.get(id);
-    const total = new Map();
     for (const fuente of fuentes) {
-      for (const [hash, dato] of await pedir(fuente, obra)) {
-        const previo = total.get(hash);
+      const { idiomas = [], versiones, fichas } = await pedir(fuente, obra);
+      if (versiones) total.versiones = versiones;
+      if (fichas) total.fichas = fichas;
+      for (const [hash, dato] of idiomas) {
+        const previo = total.idiomas.get(hash);
         // La segunda fuente solo corrige a la primera si concreta más.
         if (previo && (!sinVariante(previo.idiomas) || sinVariante(dato.idiomas) || !dato.idiomas.some(idioma => ESPANOL.includes(idioma)))) continue;
-        total.set(hash, { ...dato, fuente: fuente.nombre });
+        total.idiomas.set(hash, { ...dato, fuente: fuente.nombre });
       }
     }
     if (cache.size >= MAX_CACHE) cache.delete(cache.keys().next().value);
@@ -185,10 +210,18 @@ export function crearConsultorAudio({ fetcher, env = {} }) {
     return total;
   }
 
+  /** Idiomas de los torrents de una obra: `Map{ hash => { idiomas, completo, fuente } }`. */
+  const deObra = async obra => (await saber(obra)).idiomas;
+
   return {
     activas: fuentes.map(fuente => fuente.nombre),
     deObra,
     deTorrent: async (hash, obra) => (await deObra(obra)).get(String(hash || '').toLowerCase()) || null,
+    /** Origen de un torrent que no lo dice (ver `averiguarOrigen`), o `null`. */
+    origenDe: async (hash, obra, { bytes = 0 } = {}) => {
+      const { versiones, fichas } = await saber(obra);
+      return averiguarOrigen(versiones, { hash, bytes, ficha: fichas.get(String(hash || '').toLowerCase()) });
+    },
     resumen: () => fuentes.map(({ nombre, consultas, fallos, apagada }) => ({ fuente: nombre, consultas, fallos, ...(apagada ? { apagada } : {}) }))
   };
 }

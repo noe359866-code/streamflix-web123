@@ -66,7 +66,7 @@ Desde GitHub no hay nada que rellenar: el workflow se ejecuta **solo** (cron dos
 veces al día) y, al pulsar *Run workflow*, tampoco pregunta nada.
 
 - `auto` (por defecto): toma los títulos populares de Cinemeta, busca fuente de
-  720p a 4K en castellano/latino, localiza la ficha en UMBRA (o la propone si aún
+  1080p o 4K en castellano/latino, localiza la ficha en UMBRA (o la propone si aún
   no la tiene) y **crea borradores**. Nunca publica. Lo que no tiene release en
   español se salta y se reintenta a los 7 días. Si lo más popular ya está hecho o
   en espera, sigue con las páginas siguientes del catálogo hasta llenar la tanda.

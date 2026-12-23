@@ -6,6 +6,12 @@ import { languagesOf } from '../addon/languages.js';
 // una palabra del título no son una pista de audio.
 const CASOS = [
   ['Peli.2023.1080p.WEB-DL.LAT', 'latino'],
+  // Los de delante de «SubS» son el audio; el de detrás, los subtítulos.
+  ['Peli 2023 1080p Ita Eng SubS SPA', 'italiano,ingles'],
+  ['Peli 2023 [1080p Ita Eng SubS SPA]', 'italiano,ingles'],
+  // «De» de un apellido no es el código del alemán.
+  ['Peli 2023 [De Gaulle Resistance] 1080p', 'unknown'],
+  ['Peli 2023 [DE] 1080p', 'aleman'],
   ['Peli.2023.1080p.WEB-DL.LAT-ENG', 'latino,ingles'],
   ['Peli 2023 1080p Lat', 'latino'],
   ['Peli (2023) 1080p-lat.mp4', 'latino'],

@@ -73,8 +73,19 @@ jobs:
           restore-keys: |
             umbra-estado-
 
+      # UMBRA cambia el identificador de la sesión: aquí viaja el último, cifrado con
+      # una clave que sale del secreto (addon/umbra-sesion.js).
+      - name: Recuperar la sesión renovada
+        uses: actions/cache/restore@v4
+        with:
+          path: .umbra-sesion.json
+          key: umbra-sesion-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            umbra-sesion-
+
       - name: Ejecutar el aportador
         env:
+          UMBRA_SESION: .umbra-sesion.json
           UMBRA_COOKIE: ${{ secrets.UMBRA_COOKIE }}
           # Todo tiene un valor sensato; si algún día quieres cambiarlo, se hace
           # con una variable del repositorio (Settings → Variables), sin tocar
@@ -86,7 +97,8 @@ jobs:
           UMBRA_COLA: ${{ vars.UMBRA_COLA || 'aportes.txt' }}
           UMBRA_ANIO_MIN: ${{ vars.UMBRA_ANIO_MIN || '1913' }}
           UMBRA_ANIO_MAX: ${{ vars.UMBRA_ANIO_MAX || '2037' }}
-          UMBRA_CALIDADES: ${{ vars.UMBRA_CALIDADES || '2160p,1080p,720p' }}
+          # Fijo, sin variable del repositorio: una antigua volvería a dejar pasar 720p.
+          UMBRA_CALIDADES: '2160p,1080p'
           UMBRA_IDIOMAS: ${{ vars.UMBRA_IDIOMAS || 'castellano,latino,espanol' }}
           # UMBRA no deja enviar un aporte sin idioma de audio: los releases que no
           # lo dicen gastaban cupo para acabar rechazados. Con `1` se admiten.
@@ -136,6 +148,13 @@ jobs:
         with:
           path: .umbra-estado.json
           key: umbra-estado-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Guardar la sesión renovada
+        if: always() && hashFiles('.umbra-sesion.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .umbra-sesion.json
+          key: umbra-sesion-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Publicar el informe del aporte
         if: always()

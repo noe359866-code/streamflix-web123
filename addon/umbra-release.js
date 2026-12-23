@@ -36,19 +36,56 @@ const PATRONES_ORIGEN = [
 // pegado a la resolución o al códec, para no confundirlo con «Charlotte's Web».
 const WEB_SUELTO = /(?<=(?:2160|1080|720|576|480)[pi][\s._-]+(?:[A-Z0-9]{2,5}[\s._-]+)?)WEB(?![A-Za-z0-9])|(?<![A-Za-z0-9])WEB(?=[\s._-]+(?:[hx][\s._]?26[45]|HEVC|AVC)(?![a-z0-9]))|(?<=[[(])WEB(?=[\s._\-\])])/i;
 
+// Sin otra marca, el audio sin pérdida (DTS-HD MA, TrueHD) en alta definición solo
+// está en los discos: ningún servicio de streaming lo da. Un REMUX también sale del
+// disco, salvo que lleve el audio de streaming (DDP, AAC) o se haya recodificado.
+const ALTA_DEFINICION = token('2160p|1080p|4k|uhd');
+const SIN_PERDIDA = token(`dts${SEP}hd(?:${SEP}(?:ma|master))|true${SEP}hd|dts${SEP}x`);
+const REMUX = token(`remux`);
+const DE_STREAMING = token(`dd[p+]\\d?|e${SEP}ac3|eac3|aac\\d?|x26[45]|for${SEP}lgtvs?`);
+
 const sinExtension = nombre => String(nombre || '').replace(/\.[a-z0-9]{2,4}$/i, match => (/^\.(?:mkv|mp4|m4v|avi|mov|wmv|webm|ts|m2ts|mts|mpg|mpeg|ogv|flv|vob|3gp|iso)$/i.test(match) ? '' : match));
 
 // Grabado en una sala de cine, con cámara o con el audio de la sala.
 const CINE = [
-  token(`(?:hd${SEP})?cam${SEP}rip|hd${SEP}cam|hd${SEP}ts|tele${SEP}sync|hd${SEP}tc|tele${SEP}cine|(?:ts|cam)${SEP}scr(?:eener)?`),
+  token(`(?:h[dq]${SEP})?cam${SEP}rip|h[dq]${SEP}cam|h[dq]${SEP}ts(?:${SEP}rip)?|ts${SEP}rip|tele${SEP}sync|hd${SEP}tc|tele${SEP}cine|(?:ts|cam)${SEP}scr(?:eener)?|p(?:re)?${SEP}dvd(?:${SEP}rip)?`),
   /(?<=[\s._\-[(])CAM(?![A-Za-z0-9])/,
-  // «TS» a secas solo detrás del año o la resolución: también es una extensión.
-  /(?<=(?:(?:19|20)\d{2}|\d{3,4}p)[\s._)\]-]{1,3}\[?)(?:TS|TC)(?![A-Za-z0-9])/
+  // «TS» o «cam» a secas solo detrás del año o la resolución: «ts» es también una
+  // extensión y «Cam», una película.
+  /(?<=(?:(?:19|20)\d{2}|\d{3,4}p)[\s._)\]-]{1,3}\[?)(?:TS|TC|cam)(?![A-Za-z0-9])/
+];
+
+// Lo demás que no se aporta aunque diga 1080p. Un DVD o un VHS no llegan a esa
+// resolución: el archivo está estirado. Los de casas de apuestas llevan anuncios.
+const MALOS = [
+  ['un screener', token(`(?:dvd|bd|br|web|bluray|hd)?${SEP}(?:scr|screener)|workprint`)],
+  ['un vídeo con audio de cine', token(`(?:cam|ts)${SEP}(?:audio|dub(?:bed)?)|audio${SEP}(?:cam|ts|de${SEP}cine)`)],
+  // «Line» también acaba títulos («The Thin Red Line»): solo detrás del año o la resolución.
+  ['un vídeo con audio de cine', /(?:(?:19|20)\d{2}|\d{3,4}p)(?![a-z0-9]).*[\s._\-[(](?:line[\s._-]?audio|audio[\s._-]?line|line(?=[\s._\-\])]*$))/i],
+  ['un vídeo estirado desde menos resolución', token(`(?:ai${SEP})?up${SEP}?scal(?:ed?|ing)|re${SEP}?escalado|dvd${SEP}(?:rip|r|5|9)|vhs${SEP}rip|laser${SEP}disc`)],
+  ['una copia con anuncios de apuestas', token(`1${SEP}?x${SEP}?bet|melbet|mostbet|1win`)]
 ];
 
 /** ¿Algún archivo o el nombre del torrent dicen que es una grabación de cine? */
 export function esGrabacionDeCine(archivos = [], release = '') {
   return [release, ...archivos.flatMap(ruta => String(ruta || '').split('/'))].map(sinExtension).some(nombre => CINE.some(patron => patron.test(nombre)));
+}
+
+/** Por qué no se aporta algo que lo dice en su nombre (`una grabación de cine…`), o vacío. */
+export function malaCalidad(archivos = [], release = '') {
+  if (esGrabacionDeCine(archivos, release)) return 'una grabación de cine (CAM, HDTS…)';
+  const nombres = [release, ...archivos.flatMap(ruta => String(ruta || '').split('/'))].map(sinExtension);
+  return MALOS.find(([, patron]) => nombres.some(nombre => patron.test(nombre)))?.[0] || '';
+}
+
+// Megabits por segundo por debajo de los que una resolución es solo una etiqueta.
+// Van muy por debajo de una copia pequeña normal (un 1080p de YTS ronda los 2).
+const MINIMO_MBPS = { '2160p': 2.5, '1080p': 0.8 };
+
+/** ¿Pesa tan poco que no puede ser de esa calidad? Sin tamaño no se sabe: `false`. */
+export function pesaPoco(bytes, calidad, minutos) {
+  const minimo = MINIMO_MBPS[calidad];
+  return Boolean(minimo && Number(bytes) > 0 && minutos > 0 && Number(bytes) * 8 / (minutos * 60) < minimo * 1e6);
 }
 
 /** Orígenes que menciona un texto, sin repetir. */
@@ -57,6 +94,7 @@ function origenesEn(texto) {
   const hallados = new Set(PATRONES_ORIGEN.filter(([, patron]) => patron.test(nombre)).map(([origen]) => origen));
   const web = nombre.match(WEB_SUELTO);
   if (!hallados.size && web?.[0] === 'WEB') hallados.add('WEB-DL');
+  if (!hallados.size && !web && ALTA_DEFINICION.test(nombre) && (SIN_PERDIDA.test(nombre) || (REMUX.test(nombre) && !DE_STREAMING.test(nombre)))) hallados.add('Blu-ray');
   return hallados;
 }
 

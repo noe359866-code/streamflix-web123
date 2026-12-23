@@ -254,7 +254,12 @@ STRIP_SUBTITLE_AFTER_RE = new RegExp(`\\b${SUBTITLE_MARKER}\\b(?:\\s+(?:in|en|la
 // delante y el subtítulo detrás. En «Spanish subs English audio» es al revés.
 const ROMANCE_TERM = '(?:latino|lat|latam|castellano|cast|espanol|esp|ingles|ing|frances|aleman|italiano|portugues|japones|coreano|chino|ruso)';
 const ROMANCE_SUBTITLE_RE = new RegExp(`(?:(${UNICODE_WORD_START}${SUBTITLE_LANGUAGE_TERM})\\s+(?:sub|subtitulos?|subtitulad[oa])|(${UNICODE_WORD_START}${ROMANCE_TERM})\\s+(?:subs|subtitles))(?:\\s+(?:in|en))?\\s+${SUBTITLE_LANGUAGE_LIST}${UNICODE_WORD_END}(?!\\s+${AUDIO_MARKER}\\b)`, 'gu');
+// «Ita Eng SubS SPA»: con dos o más idiomas delante, esos son el audio y el de
+// detrás, los subtítulos. Con uno solo («Eng Subs Spa») no se puede saber.
+const LISTED_AUDIO_SUBTITLE_RE = new RegExp(`(${UNICODE_WORD_START}${SUBTITLE_LANGUAGE_TERM}(?:\\s+${SUBTITLE_LANGUAGE_TERM})+)\\s+(?:subs?|subtitles)\\s+${SUBTITLE_LANGUAGE_LIST}${UNICODE_WORD_END}(?!\\s+${AUDIO_MARKER}\\b)`, 'gu');
 const SUBTITLE_KIND_RE = new RegExp(`\\b(${SUBTITLE_MARKER})\\s+(?:forzad[oa]s?|forced|completos?|full)\\b`, 'g');
+
+const esReparto = (tokens, i) => tokens[i] === 'cast' && (CAST_BEFORE.has(tokens[i - 1]) || CAST_AFTER.has(tokens[i + 1]));
 
 function scanText(value, { names = false, codes = false } = {}) {
   if (!value) return 0;
@@ -272,7 +277,8 @@ function scanText(value, { names = false, codes = false } = {}) {
         }
       }
     }
-    if (codes) {
+    // «(Full-Cast Edition)» es el reparto de un audiolibro, no el castellano.
+    if (codes && !esReparto(tokens, i)) {
       flags |= CODE_TOKEN_MAP.get(token) || 0;
       if (CODE_PHRASE_STARTS.has(token)) {
         let phrase = token;
@@ -344,7 +350,7 @@ function scanReleaseCodes(value, titleRemoved) {
     if (token === 'lat' && episode >= 0 && i > episode) flags |= LANGUAGE_BIT.latino;
     if (i < start) continue;
     if (RELEASE_CODES[token]) {
-      if (token === 'cast' && (CAST_BEFORE.has(tokens[i - 1]) || CAST_AFTER.has(tokens[i + 1]))) continue;
+      if (esReparto(tokens, i)) continue;
       flags |= LANGUAGE_BIT[RELEASE_CODES[token]];
     } else if (LISTED_CODES[token]) {
       // «es de noche» también son dos códigos: hace falta estar tras la resolución.
@@ -427,6 +433,7 @@ function stripSubtitleLanguages(value) {
   if (!value || !HAS_SUBTITLE_MARKER_RE.test(value)) return value;
   return value
     .replace(SUBTITLE_KIND_RE, '$1')
+    .replace(LISTED_AUDIO_SUBTITLE_RE, '$1 ')
     .replace(ROMANCE_SUBTITLE_RE, (_match, first, second) => `${first || second} `)
     .replace(STRIP_SUBTITLE_BEFORE_RE, ' ')
     .replace(STRIP_SUBTITLE_AFTER_RE, ' ')
@@ -507,6 +514,14 @@ function bracketHasExternalSubtitle(value, match, markers) {
   return false;
 }
 
+// «[De Gaulle Résistance]» es un título: «De» delante de un nombre propio no es el
+// código del alemán. «[DE]» y «[Es English]» sí lo son.
+const PARTICLE_RE = /(?<![\p{L}\p{N}])(?!\p{Lu}{2})\p{L}\p{Ll}\s+(?=(\p{Lu}\p{Ll}{3,}))/gu;
+const dropParticles = value => value.replace(PARTICLE_RE, (match, next) => (LANGUAGE_TOKENS.has(normalize(next)) ? match : ''));
+
+// Un bloque «[720p Ita Eng SubS SPA]» habla de los subtítulos, pero también del audio.
+const LISTED_AUDIO_IN_BLOCK_RE = new RegExp(LISTED_AUDIO_SUBTITLE_RE.source, 'u');
+
 // Detecta etiquetas habituales sin confundir el idioma de subtítulos con el del audio.
 function detectLanguages(name, mediaTitle = '') {
   if (!name) return ['unknown'];
@@ -518,7 +533,7 @@ function detectLanguages(name, mediaTitle = '') {
   const withoutSubtitleBlocks = raw.includes('[') || raw.includes('(') || raw.includes('{')
     ? raw.replace(BRACKET_BLOCK_RE, (block, a, b, c) => {
         const contents = a ?? b ?? c;
-        return SUBTITLE_IN_BLOCK_RE.test(contents) && !AUDIO_IN_BLOCK_RE.test(contents) ? ' ' : block;
+        return SUBTITLE_IN_BLOCK_RE.test(contents) && !AUDIO_IN_BLOCK_RE.test(contents) && !LISTED_AUDIO_IN_BLOCK_RE.test(normalize(contents)) ? ' ' : block;
       })
     : raw;
 
@@ -548,7 +563,7 @@ function detectLanguages(name, mediaTitle = '') {
     const bracketParts = [];
     for (const match of normalizedRaw.matchAll(BRACKET_BLOCK_RE)) {
       const contents = match[1] ?? match[2] ?? match[3];
-      const tag = normalize(contents.replace(SLASH_AMP_RE, ' and '));
+      const tag = normalize(dropParticles(contents).replace(SLASH_AMP_RE, ' and '));
       const hasAudio = AUDIO_IN_BLOCK_RE.test(contents);
       const subtitleOutside = externalMarkers.length > 0 && !hasAudio
         && bracketHasExternalSubtitle(normalizedRaw, match, externalMarkers);

@@ -194,7 +194,7 @@ function red({ archivo = 'peli.mkv', versiones = [], borrador = null } = {}) {
     if (pathname === '/aportar') return json(PAGE);
     if (pathname === '/api/aportes/obras/buscar') return json({ results: [{ work_id: 7, title: 'Peli', year: '2020', kind: 'movie' }] });
     if (pathname === '/api/aportes/opciones') return json({ work: { id: 7, title: 'Peli', year: '2020', kind: 'movie', external_id: 'tt1' } });
-    if (pathname === '/api/aportes/fuente/verificar') return json({ job: { id: 9, state: 'complete', inspection: { id: 31, files: [{ path: archivo, size_bytes: 1000 }], metadata_verified: true } } });
+    if (pathname === '/api/aportes/fuente/verificar') return json({ job: { id: 9, state: 'complete', inspection: { id: 31, files: [{ path: archivo, size_bytes: 1000e9 }], metadata_verified: true } } });
     if (pathname === '/api/aportes/duplicados/comprobar') return json({});
     if (/\/submit$/.test(pathname)) { hecho.envios += 1; return json({ contribution: { id: 5, state: 'submitted' } }); }
     if (pathname === '/api/aportes/90') {
@@ -266,6 +266,7 @@ test('un borrador atrasado de cine no se envía, y uno rechazado se repasa al ha
   const cine = await barrer({ path: 'Peli.2020.HDTS.Latino.mkv', audio: 'es' });
   assert.deepEqual([cine.envios, cine.resultado.bloqueado], [0, true]);
   const bloqueo = extra => ({ bloqueados: { 90: { revision: 2, fecha: new Date().toISOString(), ...extra } } });
-  assert.equal((await barrer({ path: 'x.mkv', audio: 'es', barrido: bloqueo({ fuentes: 'RemuxDB' }) })).en_espera, 1);
+  assert.equal((await barrer({ path: 'x.mkv', audio: 'es', barrido: bloqueo({ fuentes: 'v3+RemuxDB' }) })).en_espera, 1);
+  assert.equal((await barrer({ path: 'x.mkv', audio: 'es', barrido: bloqueo({ fuentes: 'v2+RemuxDB' }) })).envios, 1, 'el bot sabe más que cuando se rechazó');
   assert.equal((await barrer({ path: 'x.mkv', audio: 'es', barrido: bloqueo({}) })).envios, 1);
 });

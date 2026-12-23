@@ -14,7 +14,9 @@ import {
 import { magnetTrackerList } from './providers/support.js';
 import { LANGUAGE_BADGES, SPANISH_AUDIO, languageTrackFeatures, languagesOf } from './languages.js';
 import { defaults } from './config.js';
-import { otroAnio, pareceOtraSerie } from './series-title.js';
+import { otroAnio, otroPais, pareceOtraSerie } from './series-title.js';
+import { copiasFalsas, esPackDePeliculas, noEsLaPelicula } from './release-sanity.js';
+import { esOtraPelicula } from './otras-peliculas.js';
 
 const QUALITY_2160_RE = /\b(2160[pi]?|4k|uhd)\b/i;
 const QUALITY_1080_RE = /\b1080[pi]?\b/i;
@@ -41,9 +43,12 @@ function itemLanguages(item, mediaTitle, cache = null) {
   const rawLangs = typeof item.languages === 'string' ? item.languages.trim() : '';
   // mediaTitle es constante dentro de selectStreams. La caché local evita
   // repetir todo el detector cuando varias fuentes publican el mismo release.
-  const key = `${rawName.length}:${rawName}\u0000${rawLangs.length}:${rawLangs}`;
+  // Si se encontró por su título en español, ese es el que hay que apartar: sin él,
+  // «Juego de Tronos» parecía alemán por el «de».
+  const titulo = item.titulo || mediaTitle;
+  const key = `${rawName.length}:${rawName}\u0000${rawLangs.length}:${rawLangs}\u0000${titulo}`;
   if (cache?.has(key)) return cache.get(key);
-  const fromName = languagesOf(rawName, mediaTitle);
+  const fromName = languagesOf(rawName, titulo);
   let result = fromName;
   if (rawLangs) {
     const fromField = languagesOf(rawLangs);
@@ -224,10 +229,11 @@ function quality(item) {
   const name = item.name || '';
   // 1080i, 1080 y HD sin sufijo son Full HD igual que 1080p: antes caían en «otra» y se perdían
   // cuando el usuario marcaba solo las resoluciones concretas.
-  if (QUALITY_2160_RE.test(name)) return '2160p';
+  // «UHD BDRip 1080p» o «4K Remastered 1080p» se copiaron de un 4K, pero no lo son.
+  if (/\b2160[pi]?\b/i.test(name)) return '2160p';
   if (QUALITY_1080_RE.test(name)) return '1080p';
   if (QUALITY_720_RE.test(name)) return '720p';
-  return 'other';
+  return QUALITY_2160_RE.test(name) ? '2160p' : 'other';
 }
 
 function subtitleBadges(raw) {
@@ -333,7 +339,7 @@ function pickQuotaEntries(entries, limit) {
 
 const firstYear = value => Number(String(value ?? '').match(/(?:19|20)\d{2}/)?.[0]) || 0;
 
-export function selectStreams(candidates, { meta, type, season, episode, config, collect = null, extraLimit = 0, extraOut = null }) {
+export function selectStreams(candidates, { meta, type, season, episode, config, collect = null, extraLimit = 0, extraOut = null, otrasPeliculas = [] }) {
   const allowedLanguages = config.languages || defaults.languages;
   const allowedLangSet = new Set(allowedLanguages);
   const allowedQualities = new Set(config.qualities);
@@ -349,7 +355,7 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
   const anioSerie = type === 'series' ? firstYear(mediaYear ?? meta?.releaseInfo) : 0;
   const anioEpisodio = anioSerie && Array.isArray(meta?.videos)
     ? firstYear(meta.videos.find(video => Number(video?.season) === Number(season) && Number(video?.episode ?? video?.number) === Number(episode))?.released) : 0;
-  const esAjeno = name => type === 'series' && (pareceOtraSerie(name, mediaTitle) || otroAnio(name, mediaTitle, anioSerie, anioEpisodio));
+  const esAjeno = name => type === 'series' && (pareceOtraSerie(name, mediaTitle) || otroPais(name, mediaTitle, meta?.country) || otroAnio(name, mediaTitle, anioSerie, anioEpisodio));
 
   // 1) Validar candidatos, extraer infoHash y fusionar de forma conmutativa todos los metadatos del enjambre.
   const fusedByHash = new Map();
@@ -363,6 +369,9 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
     if (!infoHash) continue;
     if (!(item.verified || matchesWithPreparedTitle(compMediaTitle, paddedMediaTitle, item.name, type, season, episode, yearStr))) continue;
     if (!item.verified && esAjeno(item.name)) continue;
+    if (!item.verified && type === 'movie' && noEsLaPelicula(item.name, safeBytes(item.totalSize) || safeBytes(item.size), mediaTitle, meta?.runtime, item.languages)) continue;
+    if (!item.verified && type === 'movie' && (esOtraPelicula(item.name, otrasPeliculas)
+      || (!Number.isInteger(item.fileIdx) && esPackDePeliculas(item.name, mediaTitle)))) continue;
 
     const detected = itemLanguages(item, mediaTitle, languageCache);
     const tracks = itemTrackFeatures(item);
@@ -403,6 +412,7 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
         effectiveTotalSize: totalSize,
         lowSource,
         spanishAudio: false,
+        verificado: Boolean(item.verified),
         sourceNames,
         allNames: [item.name],
         magnets: typeof item.magnet === 'string' && item.magnet ? [item.magnet] : EMPTY_LIST,
@@ -424,6 +434,7 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
     }
 
     existing.detected = mergeLanguages(existing.detected, detected);
+    existing.verificado ||= Boolean(item.verified);
     existing.multiAudio ||= tracks.multiAudio;
     existing.multiSubtitles ||= tracks.multiSubtitles;
     existing.multiLanguage ||= tracks.multiLanguage;
@@ -468,8 +479,11 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
   }
 
   // 2) Filtrar por resolución e idioma tras la fusión por infoHash.
+  const falsas = copiasFalsas([...fusedByHash.values()].filter(entry => !entry.verificado)
+    .map(entry => ({ infoHash: entry.infoHash, bytes: entry.effectiveSize, idiomas: entry.detected })));
   const entries = [];
   for (const entry of fusedByHash.values()) {
+    if (falsas.has(entry.infoHash)) continue;
     if (!allowedQualities.has(entry.resolution)) continue;
     if (!entry.detected.some(language => allowedLangSet.has(language))) continue;
     entry.spanishAudio = entry.detected.some(l => SPANISH_AUDIO.has(l));

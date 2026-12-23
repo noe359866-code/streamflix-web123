@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aniosDe, otroAnio, pareceOtraSerie } from '../addon/series-title.js';
+import { aniosDe, otraSerie, otroAnio, pareceOtraSerie, otroPais } from '../addon/series-title.js';
 import { selectStreams } from '../addon/stream-results.js';
 import { loadTitleCandidates, parseWikidataSpanishTitles, queryBySpanishTitle } from '../addon/spanish.js';
 
@@ -66,10 +66,31 @@ test('busca con el título en español y solo acepta ese episodio', async () => 
     return ['La casa de papel S02E04 1080p', 'La casa de papel S02E05 1080p', 'La casa de papel Corea S02E04', 'Otra S02E04'].map(name => ({ name }));
   });
   assert.deepEqual(consultas, ['La casa de papel S02E04']);
-  assert.deepEqual(items, [{ name: 'La casa de papel S02E04 1080p', verified: true }]);
+  assert.deepEqual(items, [{ name: 'La casa de papel S02E04 1080p', titulo: 'La casa de papel', verified: true }]);
   const peliculas = await queryBySpanishTitle(async url => (String(url).includes('wikidata') ? Response.json({ results: { bindings: [{ titulo: { value: 'El padrino' } }] } }) : new Response('', { status: 202 })),
     { type: 'movie', imdb: 'tt0068646', meta: { name: 'The Godfather', year: 1972 } }, async () => ['El Padrino 1972 1080p', 'Saga completa El Padrino (1972-1990)', 'El Padrino II 1974'].map(name => ({ name })));
   assert.deepEqual(peliculas.map(item => item.name), ['El Padrino 1972 1080p']);
   // Si el título es el mismo no se repite la búsqueda.
   await queryBySpanishTitle(fetcher, { type: 'series', imdb: 'tt6468322', meta: { name: 'La casa de papel' }, season: 2, episode: 4 }, async () => assert.fail('búsqueda de más'));
+});
+
+test('detrás de «web» solo vale un dato técnico', () => {
+  for (const nombre of ['Dark.WEB.S01.1080p', 'Dark WEB-DL 1080p S01E01', 'Dark Web S01E01']) assert.equal(otraSerie(nombre, 'Dark'), false, nombre);
+  assert.equal(otraSerie('Dark Web Exposed S02E01 1080p', 'Dark'), true);
+  assert.equal(pareceOtraSerie('Dark Web Exposed S02E01 1080p', 'Dark'), true);
+});
+
+test('House M.D. y Dr. House son House', () => {
+  for (const nombre of ['House M.D. S02E03 1080p', 'House.MD.S02E03', 'Dr. House S02E03 Castellano']) assert.equal(pareceOtraSerie(nombre, 'House'), false, nombre);
+  for (const nombre of ['House of cards S02E03', 'Alpha house S02E03', 'House of lies S02E03']) assert.equal(pareceOtraSerie(nombre, 'House'), true, nombre);
+});
+
+test('el país pegado al título distingue dos versiones de una serie', () => {
+  const EEUU = 'United States';
+  assert.equal(otroPais('The.Office.UK.S01E01.1080p', 'The Office', EEUU), true);
+  assert.equal(otroPais('The Office (US) S01E01', 'The Office', 'United Kingdom'), true);
+  for (const [nombre, pais] of [['The.Office.US.S01E01', EEUU], ['The.Office.U.S.S01E01', EEUU], ['The.Office.S01E01.UK.BluRay', EEUU], ['The.Office.UK.S01E01', ''], ['The.Office.UK.S01E01', 'United Kingdom, United States']]) {
+    assert.equal(otroPais(nombre, 'The Office', pais), false, nombre);
+  }
+  assert.equal(otroPais('The.Last.of.Us.S01E01', 'The Last of Us', 'Canada, United States'), false);
 });

@@ -125,6 +125,11 @@ const RELEASES = [
   ['Serie S01E05-720p', 1, 5, true],
   ['Serie S01E05-2160p', 1, 5, true],
   ['Serie S01E05.10bit', 1, 5, true],
+  // El código de producción no es un rango de episodios.
+  ['The Simpsons - s10e05 - 5F19 Cuando se anhela una estrella.avi', 10, 5, true],
+  ['The Simpsons - s01e05 - 7G05 El General Bart.avi', 1, 5, true],
+  ['Serie S01E05 - 08', 1, 5, false],
+  ['Serie S01E05-08v2', 1, 5, false],
   ['Serie S01E05 [2x05]', 1, 5, false],
   ['Serie S02E05', 1, 5, false],
   ['Serie S01E15', 1, 5, false],

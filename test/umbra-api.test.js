@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   API, buildContributionPayload, buildFiles, buildTechnical, buildTrack, checkDuplicate, createDraft,
-  describePayload, inspectSource, isBtih, loadWork, normalizeSource, planPack, searchWorks, submitDraft, technicalLabels,
+  describePayload, inspectSource, isBtih, loadWork, normalizeSource, planPack, qualityFromName, searchWorks, submitDraft, technicalLabels,
   updateDraft, apiRequest
 } from '../addon/umbra-api.js';
 
@@ -426,4 +426,82 @@ test('sin numeración absoluta en la ficha, se cuenta por temporadas si van segu
   assert.deepEqual((await mapear(rutas, { catalogo })).ids, { 'Naruto 012.mkv': [1012], 'Naruto 035.mkv': [2015] });
   // Con un hueco la cuenta saldría corrida: solo queda la primera temporada.
   assert.deepEqual((await mapear(rutas, { catalogo: catalogo.filter(item => item.id !== 1005) })).ids, { 'Naruto 012.mkv': [1012] });
+});
+
+test('«4K» y «UHD» no cambian la resolución que dice el nombre', () => {
+  const casos = { 'Peli UHD BDRip 1080p': '1080p', 'Peli 4K Remastered 1080p': '1080p', 'Peli 4K HDR': '2160p', 'Peli 2160p': '2160p', 'Peli 4K 480p': 'other' };
+  for (const [nombre, esperado] of Object.entries(casos)) assert.equal(qualityFromName(nombre), esperado, nombre);
+});
+
+test('inspectSource aguanta un corte suelto, pero no una avería', async () => {
+  const inspeccionar = fallos => {
+    let sondeos = 0;
+    const { fetcher } = fakeFetch(url => {
+      if (url.includes('/fuente/verificar')) return { body: { job: { id: 9, state: 'queued' } } };
+      if (sondeos++ < fallos) { if (sondeos === 1) throw new TypeError('fetch failed'); return { status: 502 }; }
+      return { body: { job: { id: 9, state: 'complete', inspection: { id: 31, files: [{ path: 'peli.mkv', size_bytes: 10 }] } } } };
+    });
+    return inspectSource(fetcher, context, BTIH, { sleep: async () => {}, pollMs: 0 });
+  };
+  assert.equal((await inspeccionar(3)).inspectionId, 31);
+  await assert.rejects(inspeccionar(4));
+});
+
+test('planPack ve una saga aunque las películas estén en la misma carpeta', () => {
+  const saga = planPack([{ path: 'Matrix/Matrix.1999.1080p.mkv', size_bytes: 8 }, { path: 'Matrix/Matrix.Reloaded.2003.1080p.mkv', size_bytes: 12 }]);
+  assert.equal(saga.modo, 'lote-peliculas');
+  assert.equal(saga.grupos.length, 2);
+  assert.match(saga.grupos[1].titulo, /Reloaded \(2003\)/);
+  assert.equal(planPack([{ path: 'M/Matrix.1999.1080p.mkv', size_bytes: 8 }, { path: 'M/Matrix.1999.2160p.mkv', size_bytes: 12 }]).modo, 'multiples-versiones');
+});
+
+test('releaseTitle no confunde un número del título con el año', async () => {
+  const { releaseTitle, planPack } = await import('../addon/umbra-api.js');
+  const leer = nombre => Object.values(releaseTitle(nombre));
+  assert.deepEqual(leer('Blade.Runner.2049.2017.1080p.BluRay'), ['Blade Runner 2049', 2017]);
+  assert.deepEqual(leer('Blade Runner 2049 (2017) 2160p'), ['Blade Runner 2049', 2017]);
+  assert.deepEqual(leer('Blade Runner 2049 1080p'), ['Blade Runner 2049', null], 'aún no ha llegado 2049');
+  assert.deepEqual(leer('2001 A Space Odyssey 1968 1080p'), ['2001 A Space Odyssey', 1968]);
+  assert.deepEqual(leer('1917.2019.1080p.WEB-DL'), ['1917', 2019]);
+  assert.deepEqual(leer('2012 1080p BluRay'), ['2012', null]);
+  assert.deepEqual(leer('Wonder Woman 1984 2020 1080p'), ['Wonder Woman 1984', 2020]);
+  assert.deepEqual(leer('Serie (2010-2014) 1080p'), ['Serie', 2010]);
+  // Dos copias de la misma película no son un lote.
+  const copias = ['Blade Runner 2049 (2017) 1080p.mkv', 'Blade Runner 2049 2017 2160p.mkv'].map(path => ({ path, size_bytes: 9e9 }));
+  assert.equal(planPack(copias).modo, 'multiples-versiones');
+});
+
+test('un corte suelto se repite, pero nunca una escritura que pudo llegar', async () => {
+  const con = async (fallos, opciones) => {
+    const { fetcher, calls } = fakeFetch(() => {
+      const fallo = fallos.shift();
+      if (fallo === 'red') throw new TypeError('fetch failed');
+      return fallo ? { status: fallo } : { body: { ok: true } };
+    });
+    const esperas = [];
+    const result = await apiRequest(fetcher, { ...context, path: API.contributions, sleep: async ms => { esperas.push(ms); }, ...opciones }).catch(error => error);
+    return [result.data?.ok === true, calls.length, esperas.length];
+  };
+  assert.deepEqual(await con(['red', 502]), [true, 3, 2]);
+  assert.deepEqual(await con([503, 503, 503]), [false, 3, 2]);
+  assert.deepEqual(await con([500]), [false, 1, 0]);
+  assert.deepEqual(await con(['red'], { method: 'POST', body: {} }), [false, 1, 0]);
+  assert.deepEqual(await con([502], { method: 'PUT', body: {} }), [false, 1, 0]);
+});
+
+test('un corte al crear el borrador se repite con la misma clave', async () => {
+  const { createDraft } = await import('../addon/umbra-api.js');
+  let veces = 0;
+  const { fetcher, calls } = fakeFetch(() => (++veces === 1 ? { status: 504 } : { body: { contribution: { id: 5, revision: 1 }, replayed: true } }));
+  const { contribution } = await createDraft(fetcher, { ...context, sleep: async () => {} }, { work_id: 1 }, { requestKey: 'k' });
+  assert.equal(contribution.id, 5);
+  assert.deepEqual(calls.map(call => JSON.parse(call.options.body).request_key), ['k', 'k']);
+});
+
+test('solo un reto de Cloudflare cuenta como tal, no cualquier página de error', async () => {
+  const pedir = respuesta => apiRequest(fakeFetch(() => respuesta).fetcher, { ...context, path: API.contributions, sleep: async () => {} }).catch(error => error);
+  assert.equal((await pedir({ status: 403, body: '<!doctype html><title>Just a moment...</title>' })).cf, true);
+  assert.equal((await pedir({ status: 403, headers: { 'cf-mitigated': 'challenge' }, body: '' })).cf, true);
+  assert.equal((await pedir({ status: 404, body: '<html><script src="/cdn-cgi/challenge-platform/x.js"></script></html>' })).cf, undefined);
+  assert.equal((await pedir({ status: 403, body: { error: 'Attention required: no puedes editarlo.' } })).cf, undefined);
 });

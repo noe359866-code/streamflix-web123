@@ -521,6 +521,7 @@ export async function searchWebTorrents(input, fetcher, {
         retryAfter: Number(retryAfterSeconds(diagnostics.retryAfterMs))
       };
     }
+    const parcial = degraded || diagnostics.pendiente === true;
     return {
       status: 200,
       body: JSON.stringify({
@@ -539,8 +540,8 @@ export async function searchWebTorrents(input, fetcher, {
           byCode
         }
       }),
-      ttlMs: degraded ? 0 : torrents.length ? STREAM_CACHE_TTL_MS : EMPTY_CACHE_TTL_MS,
-      cacheControl: degraded ? 'no-store' : torrents.length ? STREAM_CACHE_CONTROL : EMPTY_CACHE_CONTROL
+      ttlMs: parcial ? 0 : torrents.length ? STREAM_CACHE_TTL_MS : EMPTY_CACHE_TTL_MS,
+      cacheControl: parcial ? 'no-store' : torrents.length ? STREAM_CACHE_CONTROL : EMPTY_CACHE_CONTROL
     };
   };
 
