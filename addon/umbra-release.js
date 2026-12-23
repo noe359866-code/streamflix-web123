@@ -37,6 +37,19 @@ const WEB_SUELTO = /(?<=(?:2160|1080|720|576|480)[pi][\s._-]+(?:[A-Z0-9]{2,5}[\s
 
 const sinExtension = nombre => String(nombre || '').replace(/\.[a-z0-9]{2,4}$/i, match => (/^\.(?:mkv|mp4|m4v|avi|mov|wmv|webm|ts|m2ts|mts|mpg|mpeg|ogv|flv|vob|3gp|iso)$/i.test(match) ? '' : match));
 
+// Grabado en una sala de cine, con cámara o con el audio de la sala.
+const CINE = [
+  token(`(?:hd${SEP})?cam${SEP}rip|hd${SEP}cam|hd${SEP}ts|tele${SEP}sync|hd${SEP}tc|tele${SEP}cine|(?:ts|cam)${SEP}scr(?:eener)?`),
+  /(?<=[\s._\-[(])CAM(?![A-Za-z0-9])/,
+  // «TS» a secas solo detrás del año o la resolución: también es una extensión.
+  /(?<=(?:(?:19|20)\d{2}|\d{3,4}p)[\s._)\]-]{1,3}\[?)(?:TS|TC)(?![A-Za-z0-9])/
+];
+
+/** ¿Algún archivo o el nombre del torrent dicen que es una grabación de cine? */
+export function esGrabacionDeCine(archivos = [], release = '') {
+  return [release, ...archivos.flatMap(ruta => String(ruta || '').split('/'))].map(sinExtension).some(nombre => CINE.some(patron => patron.test(nombre)));
+}
+
 /** Orígenes que menciona un texto, sin repetir. */
 function origenesEn(texto) {
   const nombre = sinExtension(texto);

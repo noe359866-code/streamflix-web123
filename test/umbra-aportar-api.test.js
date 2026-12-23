@@ -70,7 +70,8 @@ test('audioTracksFrom usa los códigos de UMBRA, donde `es` es latino', () => {
   const codigos = (...ids) => audioTracksFrom(ids.map(id => ({ id, label: LANGUAGE_BADGES[id] }))).map(pista => pista.language);
   assert.deepEqual(codigos('castellano'), ['es-ES']);
   assert.deepEqual(codigos('latino', 'castellano', 'ingles'), ['es', 'es-ES', 'en'], 'se declaran todos los idiomas');
-  assert.deepEqual(codigos('espanol'), ['es-ES'], '«[Esp]» es como etiquetan las webs de España');
+  assert.deepEqual(codigos('espanol'), ['unknown'], '«Español» no dice cuál de los dos es');
+  assert.deepEqual(codigos('espanol', 'ingles'), ['unknown'], 'declarar solo el inglés sería falso');
   assert.deepEqual(codigos('espanol', 'castellano'), ['es-ES']);
   assert.deepEqual(codigos('espanol', 'latino'), ['es'], 'no se añade un castellano que nadie declara');
   assert.deepEqual(audioTracksFrom([{ label: 'Castellano' }]), [{ language: 'es-ES' }]);
@@ -1201,12 +1202,12 @@ test('lo que hay que comprobar antes de enviar un borrador sale en el registro',
     const lineas = [];
     const torrent = { ...TORRENT.torrent, languages: [{ id: idioma, label: LANGUAGE_BADGES[idioma] }] };
     await tandaDeCola(fetcher, {}, { log: linea => lineas.push(linea), findTorrentFn: async () => ({ ...TORRENT, torrent }) });
-    assert.deepEqual(creates[0].technical.audio.map(pista => pista.language), ['es-ES']);
+    assert.deepEqual(creates[0].technical.audio.map(pista => pista.language), [idioma === 'espanol' ? 'unknown' : 'es-ES']);
     return lineas;
   };
   const [titulo, aviso] = await registroDe('espanol');
   assert.match(titulo, /Uno: borrador #1/);
-  assert.match(aviso, /solo dice «Español».*Compruébalo/);
+  assert.match(aviso, /nada dice si es latino o castellano: escúchalo/);
   assert.equal((await registroDe('castellano')).join().includes('↳'), false, 'sin nada que comprobar no hay aviso');
 });
 
