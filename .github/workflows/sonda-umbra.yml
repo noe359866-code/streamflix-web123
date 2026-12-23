@@ -60,10 +60,23 @@ jobs:
             echo "::add-mask::$COOKIE"
           fi
 
+      # UMBRA cambia el identificador de la sesión: aquí viaja el último, cifrado con
+      # una clave que sale del secreto (addon/umbra-sesion.js).
+      - name: Recuperar la sesión renovada
+        uses: actions/cache/restore@v4
+        with:
+          path: .umbra-sesion.json
+          key: umbra-sesion-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            umbra-sesion-
+
       - name: Sondear /aportar
         env:
           UMBRA_URL: ${{ inputs.url || 'https://umbra-lat.org/aportar' }}
-          UMBRA_COOKIE: ${{ secrets.UMBRA_COOKIE }}
+          UMBRA_SESION: .umbra-sesion.json
+          # Solo en la rama principal: la caché de otra rama no la ve el aportador, y
+          # si el sitio renovara la sesión desde aquí el bot se quedaría fuera.
+          UMBRA_COOKIE: ${{ github.ref_name == github.event.repository.default_branch && secrets.UMBRA_COOKIE || '' }}
           UMBRA_JSON_PATH: umbra-sonda.json
           UMBRA_GUARDAR_HTML: '0'
           UMBRA_CONTEXTO: '1'
@@ -74,6 +87,13 @@ jobs:
           UMBRA_API_SONDA: '1'
           UMBRA_API_Q: 'El protegido'
         run: node scripts/umbra-sonda.js
+
+      - name: Guardar la sesión renovada
+        if: always() && hashFiles('.umbra-sesion.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .umbra-sesion.json
+          key: umbra-sesion-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Publicar la estructura encontrada (artefacto)
         if: always()

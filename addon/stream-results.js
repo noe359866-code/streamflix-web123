@@ -15,6 +15,7 @@ import { magnetTrackerList } from './providers/support.js';
 import { LANGUAGE_BADGES, SPANISH_AUDIO, languageTrackFeatures, languagesOf } from './languages.js';
 import { defaults } from './config.js';
 import { otroAnio, pareceOtraSerie } from './series-title.js';
+import { copiasFalsas, noEsLaPelicula } from './release-sanity.js';
 
 const QUALITY_2160_RE = /\b(2160[pi]?|4k|uhd)\b/i;
 const QUALITY_1080_RE = /\b1080[pi]?\b/i;
@@ -364,6 +365,7 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
     if (!infoHash) continue;
     if (!(item.verified || matchesWithPreparedTitle(compMediaTitle, paddedMediaTitle, item.name, type, season, episode, yearStr))) continue;
     if (!item.verified && esAjeno(item.name)) continue;
+    if (!item.verified && type === 'movie' && noEsLaPelicula(item.name, safeBytes(item.totalSize) || safeBytes(item.size), mediaTitle, meta?.runtime, item.languages)) continue;
 
     const detected = itemLanguages(item, mediaTitle, languageCache);
     const tracks = itemTrackFeatures(item);
@@ -404,6 +406,7 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
         effectiveTotalSize: totalSize,
         lowSource,
         spanishAudio: false,
+        verificado: Boolean(item.verified),
         sourceNames,
         allNames: [item.name],
         magnets: typeof item.magnet === 'string' && item.magnet ? [item.magnet] : EMPTY_LIST,
@@ -425,6 +428,7 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
     }
 
     existing.detected = mergeLanguages(existing.detected, detected);
+    existing.verificado ||= Boolean(item.verified);
     existing.multiAudio ||= tracks.multiAudio;
     existing.multiSubtitles ||= tracks.multiSubtitles;
     existing.multiLanguage ||= tracks.multiLanguage;
@@ -469,8 +473,11 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
   }
 
   // 2) Filtrar por resolución e idioma tras la fusión por infoHash.
+  const falsas = copiasFalsas([...fusedByHash.values()].filter(entry => !entry.verificado)
+    .map(entry => ({ infoHash: entry.infoHash, bytes: entry.effectiveSize, idiomas: entry.detected })));
   const entries = [];
   for (const entry of fusedByHash.values()) {
+    if (falsas.has(entry.infoHash)) continue;
     if (!allowedQualities.has(entry.resolution)) continue;
     if (!entry.detected.some(language => allowedLangSet.has(language))) continue;
     entry.spanishAudio = entry.detected.some(l => SPANISH_AUDIO.has(l));

@@ -70,8 +70,19 @@ jobs:
           fi
           echo "::add-mask::$COOKIE"
 
+      # UMBRA cambia el identificador de la sesión: aquí viaja el último, cifrado con
+      # una clave que sale del secreto (addon/umbra-sesion.js).
+      - name: Recuperar la sesión renovada
+        uses: actions/cache/restore@v4
+        with:
+          path: .umbra-sesion.json
+          key: umbra-sesion-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            umbra-sesion-
+
       - name: Ejecutar el aportador
         env:
+          UMBRA_SESION: .umbra-sesion.json
           UMBRA_COOKIE: ${{ secrets.UMBRA_COOKIE }}
           UMBRA_MODO: ${{ inputs.modo }}
           UMBRA_TITULO: ${{ inputs.titulo }}
@@ -97,6 +108,13 @@ jobs:
           UMBRA_BASE_URL: ${{ vars.UMBRA_BASE_URL }}
           UMBRA_REPORTE: umbra-aportar-report.json
         run: node scripts/umbra-aportar-api.js
+
+      - name: Guardar la sesión renovada
+        if: always() && hashFiles('.umbra-sesion.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .umbra-sesion.json
+          key: umbra-sesion-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Publicar el informe del aporte
         if: always()

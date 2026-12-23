@@ -656,6 +656,16 @@ test('findTorrent elige el primer torrent válido (rankTorrents devuelve un obje
   assert.equal(found.filters.relajado, null);
 });
 
+test('entre copias que bajan bien se elige la de mejor origen, no la de más seeders', async () => {
+  const { findTorrent } = await import('../scripts/umbra-aportar-api.js');
+  const de = (letra, origen, seeders) => ({ infoHash: letra.repeat(40), name: `Peli 2020 1080p ${origen} Castellano`, quality: '1080p', seeders, languages: [{ id: 'castellano' }] });
+  const elegida = async torrents => (await findTorrent(null, { UMBRA_TITULO: 'Peli', UMBRA_IDIOMAS: 'castellano', UMBRA_MIN_SEEDERS: '5' },
+    async () => ({ status: 200, body: JSON.stringify({ ok: true, torrents }) }))).torrent.infoHash[0];
+  assert.equal(await elegida([de('a', 'WEBRip', 300), de('b', 'BluRay', 40)]), 'b');
+  assert.equal(await elegida([de('a', 'WEBRip', 300), de('b', 'BluRay', 7)]), 'a', 'con pocos seeders manda que se pueda descargar');
+  assert.equal(await elegida([de('a', 'WEB-DL', 30), de('b', 'BluRay', 90)]), 'b', 'a igual origen, más seeders');
+});
+
 test('findTorrent relaja los seeders y lo dice; el idioma solo con permiso', async () => {
   const { findTorrent } = await import('../scripts/umbra-aportar-api.js');
   const env = { UMBRA_TITULO: 'Peli', UMBRA_IDIOMAS: 'castellano', UMBRA_MIN_SEEDERS: '5' };
@@ -1128,6 +1138,36 @@ test('si UMBRA cambia la cookie a mitad de la tanda se sigue con la nueva', asyn
   assert.equal(result.report.avisos.filter(aviso => /cookie/.test(aviso)).length, 1);
   assert.match(disco['tanda.json'], /No se pudo comprobar duplicados: Fallo con/);
   assert.equal(disco['tanda.json'].includes(vigente), false);
+});
+
+test('la tanda guarda la sesión renovada y la siguiente entra con ella', async () => {
+  const { crearSesionGuardada } = await import('../addon/umbra-sesion.js');
+  const env = { UMBRA_COOKIE: '__Host-umbra=identificador-original-0001', UMBRA_SESION: 'sesion.json' };
+  const guardado = {};
+  let vigente = 'identificador-original-0001';
+  let rotar = true;
+  const correr = async () => {
+    const { fetcher: base, creates } = autoRed(['Uno', 'Dos', 'Tres']);
+    const fetcher = async (url, options = {}) => {
+      if (new URL(url).hostname !== 'umbra-lat.org') return base(url, options);
+      if (options.headers?.Cookie !== `__Host-umbra=${vigente}`) return respuesta(302, '', { location: '/acceso?expired=1' });
+      const response = await base(url, options);
+      if (!rotar) return response;
+      rotar = false;
+      vigente = 'identificador-renovado-0002';
+      return { ...response, headers: { ...response.headers, getSetCookie: () => [`__Host-umbra=${vigente}; Path=/`] } };
+    };
+    const sesion = crearSesionGuardada({ env, leer: ruta => guardado[ruta] || '', escribir: (ruta, texto) => { guardado[ruta] = texto; } });
+    return { ...await tandaDeCola(fetcher, env, { sesion }), creates };
+  };
+  for (const vuelta of [1, 2]) {
+    const { result, disco, creates } = await correr();
+    assert.equal(result.exitCode, 0, `${vuelta}: ${result.error}`);
+    assert.equal(creates.length, 3);
+    assert.equal((result.report.avisos || []).some(aviso => /cookie/.test(aviso)), false, 'guardada: no hay nada que copiar');
+    assert.equal(disco['tanda.json'].includes(vigente), false);
+  }
+  assert.equal(guardado['sesion.json'].includes(vigente), false);
 });
 
 test('sin sesión la tanda se detiene en el primer título y dice qué hacer', async () => {

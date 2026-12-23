@@ -17,8 +17,8 @@ Todas las peticiones llevan:
 Una **redirección** o un **401** significan sesión cerrada: nada de lo demás
 importa hasta arreglarlo. Según [su página de cookies](https://umbra-lat.org/legal/cookies),
 la sesión dura **7 días como máximo** y su identificador cambia cada cierto
-tiempo: el aportador adopta el nuevo mientras se ejecuta, pero no puede
-guardarlo en el secreto, así que avisa. Cómo copiar la cookie para que dure:
+tiempo: el aportador adopta el nuevo y lo guarda cifrado en la caché de Actions
+para la ejecución siguiente; si no puede, avisa. Cómo copiar la cookie para que dure:
 [docs/umbra-aportar.md](umbra-aportar.md#cómo-copiar-la-cookie-tres-formatos-válidos).
 
 Un **429** trae la espera en `Retry-After` o `retry_after_seconds`. El aportador
@@ -286,7 +286,7 @@ misma tanda busca otro del mismo título o episodio antes de seguir con lo nuevo
 
 ## Comprobado en el runner
 
-Con el secreto `UMBRA_COOKIE` actualizado, la sonda (que corre en cada push a los
+Con el secreto `UMBRA_COOKIE` actualizado, la sonda (que en la rama principal corre en cada push a los
 archivos que vigila) confirma el circuito completo desde GitHub Actions:
 
 - `GET /aportar` → `200` con sesión iniciada (sin redirección al acceso).

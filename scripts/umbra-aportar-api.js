@@ -36,6 +36,7 @@ import {
   DEFAULT_UMBRA_BASE, DEFAULT_USER_AGENT, detectSession, findCsrfToken, looksLikeLogin, normalizeUmbraBase,
   redactSecrets, safeUrlForReport, sanitizeCookie
 } from '../addon/umbra-aportar.js';
+import { conSesion, crearSesionGuardada } from '../addon/umbra-sesion.js';
 import { getCinemetaCatalog } from '../addon/catalog.js';
 import { LANGUAGE_BADGES, languagesOf } from '../addon/languages.js';
 import { lookupWebTitles, sameWorkTitle, searchWebTorrents, splitNameYear } from '../addon/web-torrents.js';
@@ -93,7 +94,7 @@ const AUDIO_CODES = {
   portugues: 'pt', 'portugues-br': 'pt-BR', japones: 'ja', coreano: 'ko', chino: 'zh', ruso: 'ru', arabe: 'ar',
   hindi: 'hi', turco: 'tr', polaco: 'pl', tailandes: 'th', sueco: 'sv', danes: 'da', noruego: 'no', finlandes: 'fi'
 };
-const SESION_RENOVADA = 'UMBRA ha cambiado el identificador de la sesión durante la ejecución: la cookie guardada en UMBRA_COOKIE puede no valer en la próxima. Cópiala de nuevo.';
+const SESION_RENOVADA = 'UMBRA ha cambiado el identificador de la sesión durante la ejecución y no se pudo guardar el nuevo. La cookie de UMBRA_COOKIE puede no valer en la próxima: cópiala de nuevo.';
 // Lo de los 7 días y el cambio de identificador lo dice https://umbra-lat.org/legal/cookies
 const SESION_CADUCADA = 'La cookie no tiene sesión activa. UMBRA cierra cada sesión a los 7 días como máximo y cambia su identificador cada cierto tiempo, también cuando la usas en tu navegador. Entra en una ventana de incógnito, copia la cookie en UMBRA_COOKIE y cierra la ventana sin cerrar sesión.';
 
@@ -150,27 +151,6 @@ const sinAporte = (motivo, mensaje) => Object.assign(new Error(mensaje), { motiv
 const CF_CHALLENGE = /just a moment|attention required|cf-mitigated|challenge-platform|__cf_chl|cf_chl_|Verifica(?:ndo|ción) (?:que|de) (?:eres|navegador)/i;
 
 const motivoDelSitio = error => (error?.session ? 'sesion' : error?.status === 429 ? 'limite' : '');
-
-/**
- * Peticiones a UMBRA con la cookie al día. El sitio cambia cada cierto tiempo el
- * identificador de sesión y lo entrega en `Set-Cookie`: como un navegador, se
- * adopta el nuevo. Solo para UMBRA: el buscador usa el `fetcher` sin cookie.
- */
-function conSesion(fetcher, cookies, alCambiar) {
-  return async (url, options = {}) => {
-    const Cookie = [...cookies].map(([name, value]) => `${name}=${value}`).join('; ');
-    const response = await fetcher(url, { ...options, headers: { ...options.headers, Cookie } });
-    // Sin sesión también manda una, pero es la de un visitante.
-    if (response?.status === 401 || (response?.status >= 300 && response?.status < 400)) return response;
-    for (const linea of response?.headers?.getSetCookie?.() || []) {
-      const [, name, value] = linea.match(/^\s*([^=;\s]+)=([^;]+)/) || [];
-      if (!cookies.has(name) || cookies.get(name) === value) continue;
-      cookies.set(name, value);
-      alCambiar();
-    }
-    return response;
-  };
-}
 
 /** Mismo título, admitiendo el año pegado («Dune (2021)») o propio («Blade Runner 2049»). */
 const mismoTitulo = (titulo, buscado) => [buscado, splitNameYear(buscado).title].some(nombre => sameWorkTitle(titulo, nombre));
@@ -615,6 +595,11 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
   const COMPLETO = 3;
   const conOrigen = item => Boolean(deducirOrigen([], item.name));
   const notaDe = item => (sinVariante(idsDeIdioma(item.languages)) ? 0 : 2) + (conOrigen(item) ? 1 : 0);
+  // Con 20 seeders ya baja bien: a partir de ahí pesa más de dónde sale la copia.
+  const SANO = 20;
+  const ORIGENES = { 'Blu-ray': 2, 'WEB-DL': 2, WEBRip: 1 };
+  const semillas = item => Math.min(Number(item.seeders) || 0, SANO);
+  const origenDe = item => ORIGENES[deducirOrigen([], item.name)] || 0;
   const elegir = torrents => {
     let rejected = [];
     let mejor = null;
@@ -623,7 +608,8 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
       if (mejor && !filtro.requireLanguage) break;
       const ranked = rankTorrents(torrents, { languages, qualities, ...filtro, max: 20 });
       rejected = ranked.rejected;
-      const orden = ranked.chosen.map(item => ({ item, nota: notaDe(item) })).filter(({ nota }) => !exigente || nota === COMPLETO).sort((a, b) => b.nota - a.nota);
+      const orden = ranked.chosen.map(item => ({ item, nota: notaDe(item) })).filter(({ nota }) => !exigente || nota === COMPLETO).sort((a, b) => b.nota - a.nota
+        || semillas(b.item) - semillas(a.item) || origenDe(b.item) - origenDe(a.item));
       if (!orden.length || mejor?.nota >= orden[0].nota) continue;
       mejor = {
         nota: orden[0].nota,
@@ -1130,7 +1116,7 @@ export async function enviarBorradoresPendientes(fetcher, context, report, {
 export async function runAportarApi({
   fetcher = runtimeFetch, env = process.env, writeFile = writeFileSync, log = console.log,
   findTorrentFn = findTorrent, uuid = randomUUID, sleep, cookies = new Map(), barrido: opcionesBarrido = {},
-  audio: consultor = crearConsultorAudio({ fetcher, env })
+  audio: consultor = crearConsultorAudio({ fetcher, env }), sesion = crearSesionGuardada({ env })
 } = {}) {
   const base = normalizeUmbraBase(String(env.UMBRA_BASE_URL || DEFAULT_UMBRA_BASE).trim());
   if (!base) throw new Error('UMBRA_BASE_URL debe ser un origen HTTPS público, sin credenciales ni rutas (p. ej. https://umbra-lat.org).');
@@ -1180,8 +1166,15 @@ export async function runAportarApi({
 
   if (!cookie.pairs.length) return finish(1, 'UMBRA_COOKIE está vacío o no tiene pares válidos.', 'sesion');
   // Los títulos de una tanda comparten `cookies`: puede haber cambiado en el anterior.
-  if (!cookies.size) for (const { name, value } of cookie.pairs) cookies.set(name, value);
-  const umbra = conSesion(fetcher, cookies, () => { report.avisos = [...(report.avisos || []), SESION_RENOVADA]; });
+  if (!cookies.size) {
+    for (const { name, value } of cookie.pairs) cookies.set(name, value);
+    // UMBRA pudo cambiar el identificador en una tanda anterior: vale el último.
+    if (sesion.recuperar(cookies)) report.cookie.renovada = true;
+  }
+  const umbra = conSesion(fetcher, cookies, () => {
+    if (sesion.guardar(cookies)) report.cookie.renovada = true;
+    else report.avisos = [...(report.avisos || []), SESION_RENOVADA];
+  });
 
   // 1. Sesión y token CSRF de la página de aportes.
   //
@@ -1794,10 +1787,10 @@ export function describeMagnet(magnet) {
  * repetiría el mismo fallo. Lo que falta queda para la siguiente.
  */
 export async function runAportesEnLote({
-  fetcher, env = process.env, writeFile = writeFileSync, log, findTorrentFn, uuid, sleep, now = Date.now, readFile
+  fetcher, env = process.env, writeFile = writeFileSync, log, findTorrentFn, uuid, sleep, now = Date.now, readFile, sesion
 } = {}) {
   const audio = crearConsultorAudio({ fetcher: fetcher || runtimeFetch, env });
-  const deps = { fetcher, findTorrentFn, uuid, sleep, cookies: new Map(), audio };
+  const deps = { fetcher, findTorrentFn, uuid, sleep, cookies: new Map(), audio, sesion: sesion || crearSesionGuardada({ env }) };
   const modoEnv = String(env.UMBRA_MODO || '').toLowerCase();
   const auto = String(env.UMBRA_AUTO || '') === '1' || modoEnv === 'auto' || modoEnv === 'auto-publicar';
   // Por defecto el automático deja borradores; `auto-publicar` los envía.
