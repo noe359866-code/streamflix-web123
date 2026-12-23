@@ -3,7 +3,7 @@ import { isKnownNonAnimationMeta, objectRows } from './provider-support.js';
 import { TORZNAB_PROVIDERS, TPB_PROVIDER, CPASBIEN_PROVIDER, validTorznabUrl, validTpbApiUrl, validCpasbienBaseUrl } from './config.js';
 import { classifyError, withDeadline } from './errors.js';
 import { normalize, urlWith } from './common.js';
-import { querySpanish } from './spanish.js';
+import { SPANISH_PROVIDERS, queryBySpanishTitle, querySpanish } from './spanish.js';
 import { selectStreams } from './stream-results.js';
 import { endpoints, json } from './providers/support.js';
 import {
@@ -17,7 +17,7 @@ import {
   torrentGalaxyGate, extraTorrentGate, hdrTorrentGate, torrenttipGate,
   bangumiMoeGate, anilibriaGate, anibtGate, shanaProjectGate, seadexGate,
   zamundaLifeGate, fileMoodGate, skTorrentGate, btDirectoryGate,
-  bigFanGroupGate, comandoGate, bt1LouGate, nnmClubGate, srrdbGate, xrelGate
+  bigFanGroupGate, comandoGate, knabenSpanishGate, bt1LouGate, nnmClubGate, srrdbGate, xrelGate
 } from './provider-gates.js';
 import { queryYgg } from './ygg.js';
 import { queryTorrent9 } from './torrent9.js';
@@ -85,11 +85,12 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
   const detailContext = { type, meta, season, episode };
   const activeProviders = Array.isArray(config.providers) ? config.providers : [];
   const spanishItems = providerKey => querySpanish(fetcher, { type, imdb, meta, season, episode, providers: [providerKey] });
+  const buscarKnaben = async query => {
+    const data = await json(fetcher, endpoints.knaben, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, search_type: '100%', search_field: 'title', order_by: 'seeders', order_direction: 'desc', size: 100, hide_unsafe: true, hide_xxx: true }) });
+    return objectRows(data.hits).map(t => ({ source: 'Knaben', name: t.title, hash: t.hash, magnet: t.magnetUrl, size: t.bytes, seeders: t.liveSeeders ?? t.seeders }));
+  };
   const providers = {
-    knaben: async () => {
-      const data = await json(fetcher, endpoints.knaben, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, search_type: '100%', search_field: 'title', order_by: 'seeders', order_direction: 'desc', size: 100, hide_unsafe: true, hide_xxx: true }) });
-      return objectRows(data.hits).map(t => ({ source: 'Knaben', name: t.title, hash: t.hash, magnet: t.magnetUrl, size: t.bytes, seeders: t.liveSeeders ?? t.seeders }));
-    },
+    knaben: () => buscarKnaben(query),
     blackhole: async () => {
       const data = await json(fetcher, urlWith(endpoints.blackhole, { q: query, category: '200' }));
       return objectRows(data.results).map(t => ({ source: 'Black Hole Bay', name: t.name, hash: t.info_hash, magnet: t.magnet, size: t.size, seeders: t.seeders }));
@@ -489,6 +490,16 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
   if (diagnostics && typeof diagnostics === 'object') {
     diagnostics.skipped = requested.filter(provider => !applicability.get(provider));
   }
+  // El título en español ya lo resuelven las webs españolas: si están activas, se
+  // busca también en Knaben. Es un extra: ni cuenta como fuente ni como fallo.
+  const porTituloEspanol = async () => {
+    if (!requested.includes('knaben') || !requested.some(provider => SPANISH_PROVIDERS.includes(provider))) return [];
+    const task = () => withDeadline(() => queryBySpanishTitle(fetcher, { type, imdb, meta, season, episode }, buscarKnaben), 7500);
+    try {
+      return await (isLiveFetcher(fetcher) ? knabenSpanishGate(`${type}:${imdb}:${season}:${episode}`, task) : task());
+    } catch { return []; }
+  };
+  const extra = porTituloEspanol();
   const results = await Promise.allSettled(requested.filter(provider => applicability.get(provider)).map(async p => {
     try {
       const task = providers[p];
@@ -501,7 +512,7 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
   if (diagnostics && typeof diagnostics === 'object') {
     diagnostics.successes = (diagnostics.successes ?? 0) + results.filter(result => result.status === 'fulfilled').length;
   }
-  const candidates = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
+  const candidates = [...results.flatMap(result => result.status === 'fulfilled' ? result.value : []), ...await extra];
   // Validación de releases opcional (desactivable con `srrdb: false` en el token): sólo
   // se consulta si ya hay candidatos que validar. srrDB indexa la escena por IMDb; xREL
   // busca por título y se filtra por el IMDb de cada release (scene y P2P). Ambos van

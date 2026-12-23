@@ -15,8 +15,13 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
       - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
-      - run: node scripts/titulos-sonda.js
+      - run: git worktree add "$RUNNER_TEMP/viejo" origin/main && ln -s "$PWD/node_modules" "$RUNNER_TEMP/viejo/node_modules"
+      - run: |
+          sed -i 's/if (!item.verified \&\& esAjeno(item.name)) continue;/if (!item.verified \&\& esAjeno(item.name)) { globalThis.AJENOS?.add(item.name); continue; }/' addon/stream-results.js
+          VIEJO="$RUNNER_TEMP/viejo" node scripts/titulos-sonda.js

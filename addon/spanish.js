@@ -4,13 +4,14 @@ import { getRequestSignal, waitForAbort } from './errors.js';
 import { createDecipheriv, createHash } from 'node:crypto';
 import {
   PUBLIC_TRACKERS, comparableTitle, decodeXml, hashOf, htmlHref, htmlText, impliesAnotherMovie,
-  magnetUri, normalize, parseSize, sanitizeTrackers, text, urlWith
+  magnetUri, matches, normalize, parseSize, sanitizeTrackers, text, urlWith
 } from './common.js';
 import { registerGate } from './provider-gates.js';
 import { withMirrorFailover } from './providers/support.js';
 import { readTorrent, selectVideoFile } from './torrent-file.js';
 import { queryCineCalidad } from './cinecalidad.js';
 import { languagesOf } from './languages.js';
+import { pareceOtraSerie } from './series-title.js';
 
 const MEJORTORRENT_BASES = [
   'https://www48.mejortorrent.eu',
@@ -147,14 +148,38 @@ export function parseImdbSpanishTitles(html) {
   return { originalTitle, spanishTitles };
 }
 
+const WIKIDATA_SPARQL = 'https://query.wikidata.org/sparql';
+
+/** Título original y nombre en español de Wikidata; sin alias, que son muy laxos («Amigos» por «Friends»). */
+export function parseWikidataSpanishTitles(data) {
+  const filas = Array.isArray(data?.results?.bindings) ? data.results.bindings : [];
+  const limpio = valor => String(valor || '').replace(/\s*\((?:serie|pel[ií]cula|programa|telenovela|anime|miniserie)[^)]*\)\s*$/i, '').replace(/\s+/g, ' ').trim();
+  const unicos = campo => [...new Map(filas.map(fila => limpio(fila?.[campo]?.value))
+    .filter(titulo => titulo.length >= 2 && titulo.length <= 140 && !/^Q\d+$/.test(titulo)).map(titulo => [normalize(titulo), titulo])).values()];
+  const [originalTitle = ''] = unicos('original');
+  return { originalTitle, spanishTitles: unicos('titulo').filter(titulo => normalize(titulo) !== normalize(originalTitle)).slice(0, 3) };
+}
+
+async function fetchWikidataTitles(fetcher, imdb) {
+  if (!/^tt\d{5,12}$/.test(String(imdb || ''))) return null;
+  const sparql = `SELECT ?original ?titulo WHERE { ?obra wdt:P345 "${imdb}". OPTIONAL { ?obra wdt:P1476 ?original } OPTIONAL { ?obra rdfs:label ?titulo FILTER(LANG(?titulo) IN ("es", "es-419", "es-mx")) } } LIMIT 12`;
+  const cuerpo = await text(fetcher, `${WIKIDATA_SPARQL}?format=json&query=${encodeURIComponent(sparql)}`, 'application/sparql-results+json', 3500, { 'User-Agent': 'torrent-pro/1.0 (+https://github.com/noe359866-code/streamflix-web123)' }, 200_000);
+  return parseWikidataSpanishTitles(JSON.parse(cuerpo));
+}
+
+const conTitulos = parsed => Boolean(parsed?.originalTitle || parsed?.spanishTitles?.length);
+
 function fetchImdbAkasCoalesced(fetcher, imdb) {
   const url = `https://www.imdb.com/title/${imdb}/releaseinfo/`;
   const task = async () => {
-    const html = await text(fetcher, url, 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8', 3500, {
+    const imdbTitles = await text(fetcher, url, 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8', 3500, {
       'Accept-Language': 'es-ES,es;q=0.9,en;q=0.8',
       'User-Agent': BROWSER_UA
-    });
-    return parseImdbSpanishTitles(html);
+    }).then(parseImdbSpanishTitles).catch(() => null);
+    if (conTitulos(imdbTitles)) return imdbTitles;
+    // IMDb responde a los servidores con una comprobación (202) y sin títulos: sin
+    // Wikidata, «La casa de papel» solo se buscaba como «Money Heist».
+    return fetchWikidataTitles(fetcher, imdb);
   };
   if (isLiveFetcher(fetcher)) {
     return waitForAbort(akaCache(imdb, 24 * 3_600_000, 30 * 60_000, task).catch(() => null), getRequestSignal());
@@ -188,6 +213,26 @@ export async function loadTitleCandidates(fetcher, imdb, meta) {
     if (titles.length >= 4) break;
   }
   return titles;
+}
+
+/**
+ * Busca también con el título en español: «Juego de Tronos S08E06 Audio Español»
+ * no aparece pidiendo «Game of Thrones». Lo que devuelve ya está comprobado
+ * contra ese título, porque el de la ficha no figura en el nombre.
+ */
+export async function queryBySpanishTitle(fetcher, { type, imdb, meta, season, episode }, search) {
+  const propio = ` ${comparableTitle(meta.name)} `;
+  const titulos = (await loadTitleCandidates(fetcher, imdb, meta))
+    // Una sola palabra corta («Élite», «Amigos») casa con demasiadas cosas.
+    .filter(titulo => { const otro = comparableTitle(titulo); return otro.length >= 6 && !` ${otro} `.includes(propio) && !propio.includes(` ${otro} `) && /[a-z]/.test(otro); })
+    .slice(0, 2);
+  const cola = type === 'series' ? ` S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}` : '';
+  const listas = await Promise.all(titulos.map(async titulo => {
+    const items = await search(`${titulo}${cola}`).catch(() => []);
+    return items.filter(item => typeof item?.name === 'string' && matches(titulo, item.name, type, season, episode, meta.year)
+      && (type !== 'series' || !pareceOtraSerie(item.name, titulo))).map(item => ({ ...item, verified: true }));
+  }));
+  return listas.flat();
 }
 
 function resolveSameSite(rawHref, base, { torrentOnly = false } = {}) {
