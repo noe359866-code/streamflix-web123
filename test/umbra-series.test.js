@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { clearCatalogCache } from '../addon/catalog.js';
-import { otraSerie } from '../addon/umbra-release.js';
+import { otraSerie } from '../addon/series-title.js';
 import { episodiosEstrenados, filtrarSerie, findTorrent, readSeries, runAportesEnLote } from '../scripts/umbra-aportar-api.js';
 import { resumenMarkdown } from '../scripts/umbra-resumen.js';
 

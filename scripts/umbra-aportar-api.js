@@ -28,7 +28,8 @@ import {
   draftPayload, inspectSource, loadWork, mapSeriesFiles, normalizeSource, planPack, qualityFromName, releaseTitle, searchWorks, selectWork,
   setTechnical, submitDraft, technicalLabels, updateDraft
 } from '../addon/umbra-api.js';
-import { aniosDe, deducirOrigen, deducirProcesado, episodesOf, esGrabacionDeCine, normalizarOrigen, otraSerie } from '../addon/umbra-release.js';
+import { deducirOrigen, deducirProcesado, episodesOf, esGrabacionDeCine, normalizarOrigen } from '../addon/umbra-release.js';
+import { aniosDe, otraSerie, otroAnio } from '../addon/series-title.js';
 import { ESPANOL, crearConsultorAudio, sinVariante } from '../addon/umbra-audio.js';
 import {
   DEFAULT_UMBRA_BASE, DEFAULT_USER_AGENT, detectSession, findCsrfToken, looksLikeLogin, normalizeUmbraBase,
@@ -644,14 +645,10 @@ export function filtrarSerie(torrents, work, { season, episode, anioEpisodio = n
   if (work?.type !== 'series' || !work.name) return { validos: torrents, ajenos: [] };
   // Sin fecha del episodio solo se sabe el año del estreno, el del 1x01.
   const deEpisodio = anioEpisodio || (season === 1 && episode === 1 ? work.year : null);
-  const cerca = (a, b) => Boolean(b) && Math.abs(a - b) <= 1;
-  const otroAnio = item => {
-    const anios = work.year && deEpisodio ? aniosDe(item.name, work.name) : [];
-    return anios.length > 0 && !anios.some(anio => cerca(anio, work.year) || cerca(anio, deEpisodio));
-  };
+  const ajeno = item => otroAnio(item.name, work.name, work.year, deEpisodio);
   const suyos = torrents.filter(item => !otraSerie(item.name, work.name));
-  const hayTocaya = suyos.some(otroAnio);
-  const validos = suyos.filter(item => !otroAnio(item) && !(hayTocaya && !aniosDe(item.name, work.name).length));
+  const hayTocaya = suyos.some(ajeno);
+  const validos = suyos.filter(item => !ajeno(item) && !(hayTocaya && !aniosDe(item.name, work.name).length));
   return { validos, ajenos: torrents.filter(item => !validos.includes(item)) };
 }
 
@@ -1933,6 +1930,7 @@ export async function runAportesEnLote({
     const error = result.error ? scrub(result.error) : null;
     const omitido = saltado ? error : (interno.aportes || []).map(item => item?.resultado || '').find(texto => texto.startsWith('omitido')) || null;
     const resultado = {
+      origen: job.origen || null,
       linea: job.linea ?? null,
       magnet: job.magnet ? etiqueta : null,
       titulo_pedido: titulo || null,
@@ -1992,7 +1990,14 @@ export async function runAportesEnLote({
     report.avisos = [...(report.avisos || []), 'La tanda no creó ningún borrador: el motivo de cada título está en el registro y en el informe.'];
   }
   const errores = report.resultados.filter(item => item.exitCode !== 0);
-  return finish(errores.length ? 1 : 0, errores.length ? `${errores.length} de ${report.resultados.length} aportes fallaron` : undefined);
+  const resumenErrores = `${errores.length} de ${report.resultados.length} aportes fallaron`;
+  // Títulos que eligió el bot: un fallo suelto se reintenta solo y no es una avería
+  // de la tanda. En rojo, lo que pidió alguien o cuando falla la mitad o más.
+  if (errores.length && errores.every(item => item.origen === 'auto') && errores.length * 2 < report.resultados.length) {
+    report.avisos = [...(report.avisos || []), `${resumenErrores}: ${errores.slice(0, 6).map(item => `«${[item.titulo_pedido, item.episodio].filter(Boolean).join(' ')}»`).join(', ')}${errores.length > 6 ? '…' : ''}. El resto de la tanda siguió bien.`];
+    return finish(0);
+  }
+  return finish(errores.length ? 1 : 0, errores.length ? resumenErrores : undefined);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

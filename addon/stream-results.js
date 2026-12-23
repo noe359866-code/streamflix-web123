@@ -14,6 +14,7 @@ import {
 import { magnetTrackerList } from './providers/support.js';
 import { LANGUAGE_BADGES, SPANISH_AUDIO, languageTrackFeatures, languagesOf } from './languages.js';
 import { defaults } from './config.js';
+import { otroAnio, pareceOtraSerie } from './series-title.js';
 
 const QUALITY_2160_RE = /\b(2160[pi]?|4k|uhd)\b/i;
 const QUALITY_1080_RE = /\b1080[pi]?\b/i;
@@ -330,6 +331,8 @@ function pickQuotaEntries(entries, limit) {
   return picked;
 }
 
+const firstYear = value => Number(String(value ?? '').match(/(?:19|20)\d{2}/)?.[0]) || 0;
+
 export function selectStreams(candidates, { meta, type, season, episode, config, collect = null, extraLimit = 0, extraOut = null }) {
   const allowedLanguages = config.languages || defaults.languages;
   const allowedLangSet = new Set(allowedLanguages);
@@ -340,6 +343,13 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
   const compMediaTitle = comparableTitle(mediaTitle);
   const paddedMediaTitle = compMediaTitle ? ` ${compMediaTitle} ` : '';
   const yearStr = mediaYear ? String(mediaYear) : '';
+
+  // Contener el título no basta en una serie: «Dragon Ball Super» no es «Dragon Ball».
+  // Lo que un proveedor ya comprobó (por IMDb, por ejemplo) no se discute.
+  const anioSerie = type === 'series' ? firstYear(mediaYear ?? meta?.releaseInfo) : 0;
+  const anioEpisodio = anioSerie && Array.isArray(meta?.videos)
+    ? firstYear(meta.videos.find(video => Number(video?.season) === Number(season) && Number(video?.episode ?? video?.number) === Number(episode))?.released) : 0;
+  const esAjeno = name => type === 'series' && (pareceOtraSerie(name, mediaTitle) || otroAnio(name, mediaTitle, anioSerie, anioEpisodio));
 
   // 1) Validar candidatos, extraer infoHash y fusionar de forma conmutativa todos los metadatos del enjambre.
   const fusedByHash = new Map();
@@ -352,6 +362,7 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
     const infoHash = resolveCandidateHash(item);
     if (!infoHash) continue;
     if (!(item.verified || matchesWithPreparedTitle(compMediaTitle, paddedMediaTitle, item.name, type, season, episode, yearStr))) continue;
+    if (!item.verified && esAjeno(item.name)) continue;
 
     const detected = itemLanguages(item, mediaTitle, languageCache);
     const tracks = itemTrackFeatures(item);
