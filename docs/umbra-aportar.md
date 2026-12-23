@@ -156,7 +156,6 @@ episodio de cada release y descarta las obras que solo se parecen. Después:
 Si el nombre coincide con varias obras, el job **no elige una en silencio**:
 falla, lista las candidatas y pide `UMBRA_ANIO` o `UMBRA_IMDB`.
 
-
 ### Series cortas y largas
 
 De una serie nueva se aporta primero el 1x01. En las tandas siguientes sigue con
