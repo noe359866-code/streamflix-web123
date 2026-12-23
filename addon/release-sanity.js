@@ -8,7 +8,7 @@
 import { comparableTitle } from './common.js';
 
 const VIDEO = /(?<![a-z0-9])(?:\d{3,4}[pi]|4k|uhd|hdr|web(?:[\s._-]?(?:dl|rip))?|blu[\s._-]?ray|b[dr][\s._-]?(?:rip|remux)|remux|(?:p|full)?dvd(?:[\s._-]?(?:rip|scr|r|5|9))?|full[\s._-]?hd|hd(?:tv|rip|cam|ts)?|(?:tv|vhs)[\s._-]?rip|cam(?:rip)?|telesync|[xh][\s.]?26[45]|hevc|avc|xvid|divx|mkv|avi|mp4|m4v|m2ts|wmv|latino|castellano|español|espanol|spanish|dual|vose?|dublado|legendado|ita|french|vostfr|truefrench|german|sub(?:s|bed|titulad[ao])?)(?![a-z0-9])/i;
-const OTRA_COSA = /(?<![a-z0-9])(?:audio[\s._-]?(?:book|libro)s?|e[\s._-]?books?|unabridged|epub|mobi|azw3?|m4b|pdf|cb[rz]|mp3|flac|soundtrack|ost|original[\s._-]score|discography|fitgirl|ps[345]|xbox|nsw)(?![a-z0-9])/i;
+const OTRA_COSA = /(?<![a-z0-9])(?:audio[\s._-]?(?:book|libro)s?|e[\s._-]?books?|full[\s._-]?cast|unabridged|epub|mobi|azw3?|m4b|pdf|cb[rz]|mp3|flac|soundtrack|ost|original[\s._-]score|discography|fitgirl|ps[345]|xbox|nsw)(?![a-z0-9])/i;
 const ANIO = /(?<!\d)(?:19|20)\d{2}(?!\d)/;
 const FASCICULO = /(?<![a-z0-9])\d{1,2}\s?of\s?\d{1,2}(?![a-z0-9])/i;
 // Lo que sí puede ir delante: un artículo («La vida es bella - …» también es el
@@ -47,6 +47,27 @@ export function noEsLaPelicula(nombre, bytes, titulo, duracion, idiomas = '') {
   if (OTRA_COSA.test(resto)) return true;
   // «San Agustín - La ciudad de Dios»: un nombre delante y nada que hable de vídeo ni de año.
   return Boolean(antes) && !PROPIO.test(antes) && !ANIO.test(resto);
+}
+
+// Detrás del título, estas palabras dicen que el torrent trae varias películas.
+// «Criterion Collection» no: la palabra tiene que ir pegada al título.
+const LOTE = /^(?:(?:the|la|el|complete|completa|full|ultimate|movies?|films?|peliculas?|\d{1,2}) )*(?:trilog|tetralog|quadrilog|quadrolog|pentalog|hexalog|heptalog|octalog|duolog|dilog|antholog|antolog|collection|coleccion|saga|box ?set|pack)[a-z]*(?: |$)/;
+const NUMERADAS = /^(?:(?:parts?|movies?|films?|peliculas?) )?1 (?:(?:to|al?|and|y|e) )?[2-9](?: |$)/;
+const RANGO = /(?<!\d)((?:19|20)\d{2})\s*[-–~]\s*((?:19|20)\d{2})(?!\d)/;
+
+/**
+ * ¿Trae varias películas («The Matrix 1-4 Pack 1999-2021»)? Sin saber cuál es el
+ * archivo, Stremio abre el mayor, que suele ser otra.
+ */
+export function esPackDePeliculas(nombre, titulo) {
+  const [rango, desde, hasta] = String(nombre || '').match(RANGO) || [];
+  if (rango && Number(desde) < Number(hasta) && !String(titulo || '').includes(rango)) return true;
+  const limpio = comparableTitle(nombre);
+  const buscado = comparableTitle(titulo);
+  const donde = ` ${limpio} `.indexOf(` ${buscado} `);
+  if (!buscado || donde < 0) return false;
+  const resto = limpio.slice(donde + buscado.length).trim();
+  return LOTE.test(resto) || NUMERADAS.test(resto);
 }
 
 /**

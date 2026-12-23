@@ -69,3 +69,11 @@ test('se avisa antes de que la cookie cumpla los 7 días', () => {
   assert.match(tras('identificador-original-0001', 3).aviso(), /lleva 6 días.*UMBRA_COOKIE/);
   assert.equal(tras('identificador-del-usuario-0003', 0).aviso(), '', 'con la nueva se empieza de cero');
 });
+
+test('una cookie que UMBRA borra no sustituye a la sesión', async () => {
+  for (const linea of ['__Host-umbra=borrada; Max-Age=0; Path=/', '__Host-umbra=borrada; Expires=Thu, 01 Jan 1970 00:00:00 GMT']) {
+    const mias = cookies('identificador-original-0001');
+    await conSesion(async () => ({ status: 200, headers: { getSetCookie: () => [linea] } }), mias, () => assert.fail('no se guarda'))('https://umbra-lat.org/');
+    assert.equal(mias.get('__Host-umbra'), 'identificador-original-0001');
+  }
+});

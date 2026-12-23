@@ -61,6 +61,22 @@ export function pareceOtraSerie(release, titulo) {
   return partes.length > 0 && partes.every(Boolean);
 }
 
+const PAISES = { us: 'united states', usa: 'united states', uk: 'united kingdom', gb: 'united kingdom', au: 'australia', nz: 'new zealand' };
+
+/**
+ * ¿El país pegado al título es el de otra versión? «The Office UK» no es la
+ * estadounidense. Solo entre estos países, que es donde los releases lo ponen.
+ */
+export function otroPais(release, titulo, pais) {
+  const suyo = String(pais || '').toLowerCase().replace(/\busa\b/, 'united states').replace(/\buk\b/, 'united kingdom');
+  const buscado = comparableTitle(titulo);
+  if (!buscado || !Object.values(PAISES).some(nombre => suyo.includes(nombre))) return false;
+  const nombre = ` ${comparableTitle(String(release || '').replace(/\bU[. ]([SK])\b/g, 'U$1'))} `;
+  const donde = nombre.indexOf(` ${buscado} `);
+  const dicho = donde < 0 ? null : PAISES[nombre.slice(donde + buscado.length + 2).split(' ')[0]];
+  return Boolean(dicho) && !suyo.includes(dicho);
+}
+
 /** Años que dice el nombre fuera del título. */
 export function aniosDe(release, titulo) {
   const deTitulo = new Set(comparableTitle(titulo).split(' '));

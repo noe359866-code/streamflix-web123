@@ -52,14 +52,14 @@ export function packTraeTemporada(nombre, temporada) {
 const SIN_LEER = Symbol('sin leer');
 const lectores = new WeakMap();
 
-/** El torrent del pack, o `null` si la caché no lo tiene. Sigue leyendo aunque nadie espere. */
+/** El torrent del pack, `null` si la caché no lo tiene o `SIN_LEER` si hay demasiada cola. Sigue leyendo aunque nadie espere. */
 function leerPack(fetcher, hash) {
   let lector = lectores.get(fetcher);
   if (!lector) lectores.set(fetcher, lector = { guardados: new Map(), cola: Promise.resolve(), pendientes: 0 });
   const { guardados } = lector;
   const previa = guardados.get(hash);
   if (previa && previa.caduca > Date.now()) return previa.lectura;
-  if (lector.pendientes >= MAX_COLA) return Promise.resolve(null);
+  if (lector.pendientes >= MAX_COLA) return Promise.resolve(SIN_LEER);
   guardados.delete(hash);
   if (guardados.size >= MAX_GUARDADOS) guardados.delete(guardados.keys().next().value);
   const entrada = { caduca: Infinity };

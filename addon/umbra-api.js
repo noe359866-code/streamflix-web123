@@ -244,7 +244,7 @@ const baseName = path => String(path || '').split('/').at(-1) || '';
  * - `unico`: un vídeo → una versión.
  * - `serie`: ficha de serie (aunque traiga un solo episodio) o pack de temporada.
  * - `partes`: el mismo vídeo partido en CD1/CD2 (no es un pack de películas).
- * - `lote-peliculas`: cada vídeo en su carpeta → varias películas distintas.
+ * - `lote-peliculas`: cada vídeo en su carpeta, o de años distintos → varias películas.
  * - `multiples-versiones`: varios vídeos del mismo título (calidades/cortes).
  */
 export function planPack(files, { series = false, maxGroups = 40 } = {}) {
@@ -297,6 +297,15 @@ export function planPack(files, { series = false, maxGroups = 40 } = {}) {
       episodios: []
     }));
     plan.avisos.push('Cada vídeo está en su propia carpeta: parece un lote de películas distintas (un aporte y una ficha por película).');
+    return plan;
+  }
+  // Años distintos en la misma carpeta: es una saga. Quedarse con el vídeo mayor
+  // pondría «Matrix Reloaded» en la ficha de «Matrix».
+  const obras = videos.map(video => ({ path: video.path, ...releaseTitle(video.path) }));
+  if (new Set(obras.map(obra => obra.anio).filter(Boolean)).size > 1) {
+    plan.modo = 'lote-peliculas';
+    plan.grupos = obras.filter(obra => obra.anio && obra.titulo).slice(0, maxGroups).map(obra => ({ titulo: `${obra.titulo} (${obra.anio})`, archivos: [obra.path], episodios: [] }));
+    plan.avisos.push('Los vídeos son de años distintos: parece un lote de películas (un aporte y una ficha por película).');
     return plan;
   }
   plan.modo = 'multiples-versiones';
@@ -658,6 +667,7 @@ export async function inspectSource(fetcher, context, source, {
   const started = now();
   let current = job;
   const states = [];
+  let fallos = 0;
   while (['queued', 'running'].includes(current?.state)) {
     if (now() - started > timeoutMs) {
       const error = new Error('La inspección no terminó a tiempo: puedes reintentarla más tarde.');
@@ -666,7 +676,15 @@ export async function inspectSource(fetcher, context, source, {
       throw error;
     }
     await sleep(pollMs);
-    const poll = await apiRequest(fetcher, { ...context, path: API.torrentJob(job.id) });
+    let poll;
+    try {
+      poll = await apiRequest(fetcher, { sleep, ...context, path: API.torrentJob(job.id) });
+    } catch (error) {
+      // La inspección ya gastó cupo y sigue en el sitio: un corte suelto no la tira.
+      if ((error?.status && error.status < 500) || ++fallos > 3) throw error;
+      continue;
+    }
+    fallos = 0;
     current = poll.data?.job;
     states.push(current?.state || 'desconocido');
     if (!current || String(current.id) !== String(job.id)) throw new Error('El trabajo de inspección cambió de identidad.');

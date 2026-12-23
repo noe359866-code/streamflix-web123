@@ -432,3 +432,25 @@ test('«4K» y «UHD» no cambian la resolución que dice el nombre', () => {
   const casos = { 'Peli UHD BDRip 1080p': '1080p', 'Peli 4K Remastered 1080p': '1080p', 'Peli 4K HDR': '2160p', 'Peli 2160p': '2160p', 'Peli 4K 480p': 'other' };
   for (const [nombre, esperado] of Object.entries(casos)) assert.equal(qualityFromName(nombre), esperado, nombre);
 });
+
+test('inspectSource aguanta un corte suelto, pero no una avería', async () => {
+  const inspeccionar = fallos => {
+    let sondeos = 0;
+    const { fetcher } = fakeFetch(url => {
+      if (url.includes('/fuente/verificar')) return { body: { job: { id: 9, state: 'queued' } } };
+      if (sondeos++ < fallos) { if (sondeos === 1) throw new TypeError('fetch failed'); return { status: 502 }; }
+      return { body: { job: { id: 9, state: 'complete', inspection: { id: 31, files: [{ path: 'peli.mkv', size_bytes: 10 }] } } } };
+    });
+    return inspectSource(fetcher, context, BTIH, { sleep: async () => {}, pollMs: 0 });
+  };
+  assert.equal((await inspeccionar(3)).inspectionId, 31);
+  await assert.rejects(inspeccionar(4));
+});
+
+test('planPack ve una saga aunque las películas estén en la misma carpeta', () => {
+  const saga = planPack([{ path: 'Matrix/Matrix.1999.1080p.mkv', size_bytes: 8 }, { path: 'Matrix/Matrix.Reloaded.2003.1080p.mkv', size_bytes: 12 }]);
+  assert.equal(saga.modo, 'lote-peliculas');
+  assert.equal(saga.grupos.length, 2);
+  assert.match(saga.grupos[1].titulo, /Reloaded \(2003\)/);
+  assert.equal(planPack([{ path: 'M/Matrix.1999.1080p.mkv', size_bytes: 8 }, { path: 'M/Matrix.1999.2160p.mkv', size_bytes: 12 }]).modo, 'multiples-versiones');
+});

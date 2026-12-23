@@ -1375,6 +1375,9 @@ test('auto-publicar envía lo que crea; auto solo deja borradores', async () => 
   assert.equal(submits.length, 1);
 });
 
+// Un borrador al que no le falta nada.
+const LISTO = { work_id: 7, kind: 'version', technical: { resolution: '1080p', source: 'WEB-DL', audio: [{ language: 'es' }] }, files: [{ path: 'Peli.2020.1080p.WEB-DL.Latino.mkv', mapping_confirmed: true }] };
+
 test('el modo borradores lista los pendientes y los envía', async () => {
   const { runAportarApi } = await import('../scripts/umbra-aportar-api.js');
   const enviados = [];
@@ -1390,6 +1393,7 @@ test('el modo borradores lista los pendientes y los envía', async () => {
       enviados.push({ path: parsed.pathname, body: options.body });
       return r(200, { contribution: { id: 11, revision: 4, state: 'submitted' } });
     }
+    if (parsed.pathname === '/api/aportes/11') return r(200, { contribution: { id: 11, revision: 3, state: 'draft', payload: LISTO } });
     return r(404, { error: 'not_found' });
   };
   const result = await runAportarApi({
@@ -1413,9 +1417,10 @@ test('auto-publicar envía primero los borradores atrasados y luego crea aportes
     const r = (status, body) => ({ status, headers: { get: () => null }, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) });
     if (parsed.pathname === '/api/aportes' && (options.method || 'GET') === 'GET') {
       orden.push('lista');
-      return r(200, { items: [{ id: 77, state: 'draft', revision: 2 }] });
+      return r(200, { items: parsed.searchParams.get('page') === '2' ? [] : [{ id: 77, state: 'draft', revision: 2 }] });
     }
     if (/\/submit$/.test(parsed.pathname)) { orden.push(`submit:${parsed.pathname.split('/')[3]}`); return r(200, { contribution: { id: 77, state: 'submitted' } }); }
+    if (parsed.pathname === '/api/aportes/77') return r(200, { contribution: { id: 77, revision: 2, state: 'draft', payload: LISTO } });
     if (parsed.pathname === '/api/aportes' && options.method === 'POST') orden.push('crear');
     return fetcher(url, options);
   };
@@ -1427,7 +1432,7 @@ test('auto-publicar envía primero los borradores atrasados y luego crea aportes
   assert.equal(result.exitCode, 0, result.error);
   // El atasco de tandas anteriores se manda a revisión antes de crear nada;
   // después se crea el aporte nuevo y se envía (auto-publicar).
-  assert.deepEqual(orden, ['lista', 'submit:77', 'crear', 'submit:5']);
+  assert.deepEqual(orden, ['lista', 'submit:77', 'lista', 'crear', 'submit:5']);
   assert.deepEqual(result.report.borradores.enviados, [{ id: 77, revision: 2, estado: 'submitted' }]);
 });
 
@@ -1487,6 +1492,7 @@ test('manda por id los borradores anotados, sin depender de listarlos', async ()
       enviados.push(parsed.pathname);
       return { status: 200, headers: { get: () => null }, text: async () => JSON.stringify({ contribution: { id: 24020, state: 'submitted' } }) };
     }
+    if (parsed.pathname === '/api/aportes/24020') return respuesta(200, { contribution: { id: 24020, revision: 1, state: 'draft', payload: LISTO } });
     return { status: 404, headers: { get: () => null }, text: async () => '{}' };
   };
   const report = {};
@@ -1503,7 +1509,7 @@ test('el barrido pagina /api/aportes y lee la revisión antes de enviar', async 
   const fetcher = async (url, options = {}) => {
     const parsed = new URL(String(url));
     const r = (status, body) => ({ status, headers: { get: () => null }, text: async () => JSON.stringify(body) });
-    if (/^\/api\/aportes\/\d+$/.test(parsed.pathname)) return r(200, { contribution: { id: 55, revision: 4, state: 'draft' } });
+    if (/^\/api\/aportes\/\d+$/.test(parsed.pathname)) return r(200, { contribution: { id: 55, revision: 4, state: 'draft', payload: LISTO } });
     if (parsed.pathname === '/api/aportes') {
       paginas.push(parsed.searchParams.get('page'));
       return r(200, { contributions: [{ id: 55, state: 'draft', revision: 1 }, { id: 56, state: 'submitted', revision: 1 }] });
@@ -1516,8 +1522,8 @@ test('el barrido pagina /api/aportes y lee la revisión antes de enviar', async 
   };
   const report = {};
   const barrido = await enviarBorradoresPendientes(fetcher, { base: 'https://umbra.test', csrf: 't', userAgent: 'ua' }, report);
-  // Una sola página (<50) y solo el borrador; la revisión sale de la lectura por id.
-  assert.deepEqual(paginas, ['1']);
+  // Para cuando la página repite lo visto; la revisión sale de la lectura por id.
+  assert.deepEqual(paginas, ['1', '2']);
   assert.equal(enviados.length, 1);
   assert.match(enviados[0].path, /\/api\/aportes\/55\/submit/);
   assert.deepEqual(JSON.parse(enviados[0].body), { revision: 4 });
@@ -1713,7 +1719,7 @@ test('los borradores atrasados se envían, con la cookie, aunque no haya título
   const red = ({ pathname }, options) => {
     if (!pathname.startsWith('/api/aportes/77')) return null;
     pedidos.push([options.method || 'GET', pathname, Boolean(options.headers?.Cookie)]);
-    return respuesta(200, { contribution: { id: 77, revision: 2, state: pathname.endsWith('/submit') ? 'submitted' : 'draft' } });
+    return respuesta(200, { contribution: { id: 77, revision: 2, state: pathname.endsWith('/submit') ? 'submitted' : 'draft', payload: LISTO } });
   };
   const disco = { 'estado.json': JSON.stringify({ hechas: [], pendientes: [{ id: 77, revision: 1 }] }) };
   const { result, estado } = await tandaPublicada({ red, disco, titulos: [] });
@@ -1904,7 +1910,7 @@ test('un duplicado se da por terminado', async () => {
   const disco = {};
   const red = ({ pathname }) => {
     if (pathname === '/api/aportes') return respuesta(200, { contributions: [{ id: 90, state: 'draft', revision: 2 }] });
-    if (pathname === '/api/aportes/90') return respuesta(200, { contribution: { id: 90, revision: 2, state: 'draft' } });
+    if (pathname === '/api/aportes/90') return respuesta(200, { contribution: { id: 90, revision: 2, state: 'draft', payload: LISTO } });
     if (pathname === '/api/aportes/90/submit') { intentos += 1; return respuesta(422, { error: 'Este aporte (#24024) ya existe o está pendiente de revisión.' }); }
     return null;
   };
@@ -1956,4 +1962,55 @@ test('un borrador en 720p no se envía: se le busca otro en 1080p', async () => 
   assert.match(result.report.borradores.enviados[0].ayuda, /es de 720p/);
   assert.deepEqual([puts[0].payload.source.identifier, puts[0].payload.technical.resolution, envios.length], [BTIH, '1080p', 1]);
   assert.equal((await tandaConBorrador({ borrador: structuredClone(borrador), disco: { '.umbra-enviar': '90' } })).envios.length, 1, 'si lo confirmas, se envía');
+});
+
+/** Barre los borradores `ids`; `red` responde a cada petición. */
+async function barrerIds(ids, red, opciones = {}) {
+  const { enviarBorradoresPendientes } = await import('../scripts/umbra-aportar-api.js');
+  const report = {};
+  const envios = [];
+  const fetcher = async (url, options = {}) => {
+    const { pathname, searchParams } = new URL(String(url));
+    if (/\/submit$/.test(pathname)) envios.push(Number(pathname.split('/')[3]));
+    const propia = red(pathname, searchParams);
+    if (propia) return propia;
+    if (/^\/api\/aportes\/\d+$/.test(pathname)) return respuesta(200, { contribution: { id: Number(pathname.split('/')[3]), revision: 1, state: 'draft', payload: LISTO } });
+    if (/\/submit$/.test(pathname)) return respuesta(200, { contribution: { state: 'submitted' } });
+    return respuesta(200, { contributions: [] });
+  };
+  const barrido = await enviarBorradoresPendientes(fetcher, { base: 'https://umbra.test', csrf: 't', userAgent: 'ua' }, report, { ids: ids.map(id => ({ id, revision: 1 })), ...opciones });
+  return { envios, barrido, ...report.borradores };
+}
+
+test('un borrador que no se puede leer no se envía a ciegas, y uno borrado se olvida', async () => {
+  const red = pathname => (pathname === '/api/aportes/1' ? respuesta(404, { error: 'no existe' }) : pathname === '/api/aportes/2' ? respuesta(503, {}) : null);
+  const { envios, cerrados, enviados } = await barrerIds([1, 2, 3], red);
+  assert.deepEqual([envios, cerrados], [[3], [1]]);
+  assert.match(enviados[0].error, /no se pudo leer/);
+  assert.equal(enviados[0].bloqueado, undefined, 'se vuelve a mirar');
+  // Si lo pides tú, se envía aunque no se pueda leer.
+  assert.deepEqual((await barrerIds([2], red, { confirmados: new Set([2]) })).envios, [2]);
+});
+
+test('un 403 suelto es de ese borrador; dos seguidos paran el barrido', async () => {
+  const con = malos => barrerIds([1, 2, 3, 4], pathname => (malos.some(id => pathname === `/api/aportes/${id}/submit`) ? respuesta(403, { error: 'No puedes editarlo.' }) : null));
+  const suelto = await con([1, 3]);
+  assert.deepEqual(suelto.envios, [1, 2, 3, 4]);
+  assert.equal(suelto.enviados.find(item => item.id === 1).bloqueado, undefined);
+  const seguidos = await con([1, 2]);
+  assert.deepEqual(seguidos.envios, [1, 2]);
+  assert.match(seguidos.motivo, /sesión/);
+});
+
+test('el barrido llega a los borradores de las últimas páginas', async () => {
+  const pagina = n => (n <= 7 ? Array.from({ length: 50 }, (_, i) => ({ id: n * 100 + i, revision: 1, state: n === 7 && i === 0 ? 'draft' : 'approved' })) : []);
+  const { envios, encontrados } = await barrerIds([], (pathname, query) => (pathname === '/api/aportes' ? respuesta(200, { contributions: pagina(Number(query.get('page'))) }) : null));
+  assert.deepEqual([envios, encontrados], [[700], 350]);
+});
+
+test('una serie que Cinemeta no da pasa al final del turno', async () => {
+  const vieja = '2026-01-01T00:00:00.000Z';
+  const disco = { 'estado.json': JSON.stringify({ hechas: ['rota|2020'], series: { 'rota|2020': { titulo: 'Rota', anio: 2020, imdb: 'tt7000001', fecha: vieja, hechos: '1x1' } } }) };
+  const { estado } = await tandaPublicada({ disco, titulos: [], env: { UMBRA_EPISODIOS: '3' } });
+  assert.notEqual(estado.series['rota|2020'].fecha, vieja);
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aniosDe, otraSerie, otroAnio, pareceOtraSerie } from '../addon/series-title.js';
+import { aniosDe, otraSerie, otroAnio, pareceOtraSerie, otroPais } from '../addon/series-title.js';
 import { selectStreams } from '../addon/stream-results.js';
 import { loadTitleCandidates, parseWikidataSpanishTitles, queryBySpanishTitle } from '../addon/spanish.js';
 
@@ -83,4 +83,14 @@ test('detrás de «web» solo vale un dato técnico', () => {
 test('House M.D. y Dr. House son House', () => {
   for (const nombre of ['House M.D. S02E03 1080p', 'House.MD.S02E03', 'Dr. House S02E03 Castellano']) assert.equal(pareceOtraSerie(nombre, 'House'), false, nombre);
   for (const nombre of ['House of cards S02E03', 'Alpha house S02E03', 'House of lies S02E03']) assert.equal(pareceOtraSerie(nombre, 'House'), true, nombre);
+});
+
+test('el país pegado al título distingue dos versiones de una serie', () => {
+  const EEUU = 'United States';
+  assert.equal(otroPais('The.Office.UK.S01E01.1080p', 'The Office', EEUU), true);
+  assert.equal(otroPais('The Office (US) S01E01', 'The Office', 'United Kingdom'), true);
+  for (const [nombre, pais] of [['The.Office.US.S01E01', EEUU], ['The.Office.U.S.S01E01', EEUU], ['The.Office.S01E01.UK.BluRay', EEUU], ['The.Office.UK.S01E01', ''], ['The.Office.UK.S01E01', 'United Kingdom, United States']]) {
+    assert.equal(otroPais(nombre, 'The Office', pais), false, nombre);
+  }
+  assert.equal(otroPais('The.Last.of.Us.S01E01', 'The Last of Us', 'Canada, United States'), false);
 });

@@ -5,6 +5,7 @@ import { classifyError, withDeadline } from './errors.js';
 import { normalize, urlWith } from './common.js';
 import { SPANISH_PROVIDERS, queryBySpanishTitle, querySpanish } from './spanish.js';
 import { episodeMatches } from './episodes.js';
+import { otrasPeliculasDe, puedeSerOtra } from './otras-peliculas.js';
 import { queryPacksEnEspanol } from './packs.js';
 import { selectStreams } from './stream-results.js';
 import { endpoints, json } from './providers/support.js';
@@ -515,12 +516,20 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
       return await withDeadline(() => queryPacksEnEspanol(fetcher, { imdb, meta, season, episode }, buscar, { alQuedarPendiente: pendiente }), 9000);
     } catch { pendiente(); return []; }
   };
+  // Se pregunta en cuanto una fuente trae un nombre dudoso, sin esperar a las demás.
+  let hermanas = null;
+  const mirarHermanas = items => {
+    if (type === 'movie' && !hermanas && Array.isArray(items) && items.some(item => !item?.verified && puedeSerOtra(item?.name, meta?.name))) {
+      hermanas = otrasPeliculasDe(fetcher, meta, imdb);
+    }
+    return items;
+  };
   const extra = Promise.all([porTituloEspanol(), enPacks()]).then(listas => listas.flat());
   const results = await Promise.allSettled(requested.filter(provider => applicability.get(provider)).map(async p => {
     try {
       const task = providers[p];
       const gate = isLiveFetcher(fetcher) && basicProviderGates[p];
-      return await withDeadline(() => gate ? gate(`${type}:${imdb}:${season}:${episode}`, task) : task());
+      return mirarHermanas(await withDeadline(() => gate ? gate(`${type}:${imdb}:${season}:${episode}`, task) : task()));
     } catch (error) { report(p, error); throw error; }
   }));
   // `successes` permite distinguir un vacío real (alguna fuente respondió) de un fallo total:
@@ -560,7 +569,7 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
   const hasDebrid = Array.isArray(config.debrid) && config.debrid.length > 0;
   const extraOut = hasDebrid ? [] : null;
   const extraLimit = hasDebrid ? debridSearchCandidateLimit(Number.isInteger(config.limit) ? config.limit : 1) : 0;
-  const selected = selectStreams(candidates, { meta, type, season, episode, config, collect, extraLimit, extraOut });
+  const selected = selectStreams(candidates, { meta, type, season, episode, config, collect, extraLimit, extraOut, otrasPeliculas: await hermanas || [] });
   if (!hasDebrid || !selected.length) return selected;
   const searchStreams = extraOut.length > selected.length ? extraOut : selected;
   try {

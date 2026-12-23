@@ -14,8 +14,9 @@ import {
 import { magnetTrackerList } from './providers/support.js';
 import { LANGUAGE_BADGES, SPANISH_AUDIO, languageTrackFeatures, languagesOf } from './languages.js';
 import { defaults } from './config.js';
-import { otroAnio, pareceOtraSerie } from './series-title.js';
-import { copiasFalsas, noEsLaPelicula } from './release-sanity.js';
+import { otroAnio, otroPais, pareceOtraSerie } from './series-title.js';
+import { copiasFalsas, esPackDePeliculas, noEsLaPelicula } from './release-sanity.js';
+import { esOtraPelicula } from './otras-peliculas.js';
 
 const QUALITY_2160_RE = /\b(2160[pi]?|4k|uhd)\b/i;
 const QUALITY_1080_RE = /\b1080[pi]?\b/i;
@@ -338,7 +339,7 @@ function pickQuotaEntries(entries, limit) {
 
 const firstYear = value => Number(String(value ?? '').match(/(?:19|20)\d{2}/)?.[0]) || 0;
 
-export function selectStreams(candidates, { meta, type, season, episode, config, collect = null, extraLimit = 0, extraOut = null }) {
+export function selectStreams(candidates, { meta, type, season, episode, config, collect = null, extraLimit = 0, extraOut = null, otrasPeliculas = [] }) {
   const allowedLanguages = config.languages || defaults.languages;
   const allowedLangSet = new Set(allowedLanguages);
   const allowedQualities = new Set(config.qualities);
@@ -354,7 +355,7 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
   const anioSerie = type === 'series' ? firstYear(mediaYear ?? meta?.releaseInfo) : 0;
   const anioEpisodio = anioSerie && Array.isArray(meta?.videos)
     ? firstYear(meta.videos.find(video => Number(video?.season) === Number(season) && Number(video?.episode ?? video?.number) === Number(episode))?.released) : 0;
-  const esAjeno = name => type === 'series' && (pareceOtraSerie(name, mediaTitle) || otroAnio(name, mediaTitle, anioSerie, anioEpisodio));
+  const esAjeno = name => type === 'series' && (pareceOtraSerie(name, mediaTitle) || otroPais(name, mediaTitle, meta?.country) || otroAnio(name, mediaTitle, anioSerie, anioEpisodio));
 
   // 1) Validar candidatos, extraer infoHash y fusionar de forma conmutativa todos los metadatos del enjambre.
   const fusedByHash = new Map();
@@ -369,6 +370,8 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
     if (!(item.verified || matchesWithPreparedTitle(compMediaTitle, paddedMediaTitle, item.name, type, season, episode, yearStr))) continue;
     if (!item.verified && esAjeno(item.name)) continue;
     if (!item.verified && type === 'movie' && noEsLaPelicula(item.name, safeBytes(item.totalSize) || safeBytes(item.size), mediaTitle, meta?.runtime, item.languages)) continue;
+    if (!item.verified && type === 'movie' && (esOtraPelicula(item.name, otrasPeliculas)
+      || (!Number.isInteger(item.fileIdx) && esPackDePeliculas(item.name, mediaTitle)))) continue;
 
     const detected = itemLanguages(item, mediaTitle, languageCache);
     const tracks = itemTrackFeatures(item);

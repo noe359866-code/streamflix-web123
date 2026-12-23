@@ -115,6 +115,8 @@ export function conSesion(fetcher, cookies, alCambiar = () => {}) {
     for (const linea of response?.headers?.getSetCookie?.() || []) {
       const [, name, value] = linea.match(/^\s*([^=;\s]+)=([^;]+)/) || [];
       if (!cookies.has(name) || cookies.get(name) === value) continue;
+      // Una cookie que se borra no es la nueva: guardarla dejaría al bot fuera.
+      if (/;\s*max-age=(?:0|-\d+)\s*(?:;|$)|;\s*expires=[^;]*\b1970\b/i.test(linea)) continue;
       cookies.set(name, value);
       cambio = true;
     }

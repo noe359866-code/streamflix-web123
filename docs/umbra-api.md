@@ -349,7 +349,7 @@ excluido con su motivo.
 | `unico` | un solo vídeo en una ficha de película | una versión, ese archivo |
 | `serie` | ficha de serie (aunque traiga un solo episodio) o varios nombres con `S01E02` / `1x02` / `Temporada 2 Episodio 5` | un aporte con todos los archivos, cada uno con su episodio del catálogo |
 | `partes` | `CD1/CD2`, `Disc1/2`, `Parte 1/2` | **no** se aporta: UMBRA espera un archivo por versión |
-| `lote-peliculas` | cada vídeo en su propia carpeta | un aporte **por película**, buscando su ficha por el nombre de la carpeta |
+| `lote-peliculas` | cada vídeo en su propia carpeta, o de años distintos | un aporte **por película**, buscando su ficha por el nombre de la carpeta |
 | `multiples-versiones` | varios vídeos del mismo título | se aporta el mejor (calidad, códec, tamaño) y se excluyen los demás |
 
 Detalles que importan:

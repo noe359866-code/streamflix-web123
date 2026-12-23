@@ -11,6 +11,7 @@ import { withMirrorFailover } from './providers/support.js';
 import { readTorrent, selectVideoFile } from './torrent-file.js';
 import { queryCineCalidad } from './cinecalidad.js';
 import { languagesOf } from './languages.js';
+import { esPackDePeliculas } from './release-sanity.js';
 import { pareceOtraSerie } from './series-title.js';
 
 const MEJORTORRENT_BASES = [
@@ -233,7 +234,7 @@ export async function queryBySpanishTitle(fetcher, { type, imdb, meta, season, e
   const listas = await Promise.all(titulos.map(async titulo => {
     const items = await search(`${titulo}${cola}`).catch(() => []);
     return items.filter(item => typeof item?.name === 'string' && matches(titulo, item.name, type, season, episode, meta.year)
-      && (type === 'series' ? !pareceOtraSerie(item.name, titulo) : !SAGA.test(item.name))).map(item => ({ ...item, titulo, verified: true }));
+      && (type === 'series' ? !pareceOtraSerie(item.name, titulo) : !SAGA.test(item.name) && !esPackDePeliculas(item.name, titulo))).map(item => ({ ...item, titulo, verified: true }));
   }));
   return listas.flat();
 }
@@ -903,7 +904,7 @@ async function queryEliteTorrent({ fetcher, live, configured, cooldowns, type, s
       if (detail.torrentUrl) {
         const torrent = await loadTorrent(fetcher, detail.torrentUrl, live);
         if (!torrent) return null;
-        const selection = selectVideoFile(torrent, { type, season, episode });
+        const selection = selectVideoFile(torrent, { type, season, episode, year: meta?.year });
         if (!selection) return null;
         return buildItem({
           providerName: 'EliteTorrent',
@@ -1062,7 +1063,7 @@ async function queryPasateaTorrent({ fetcher, live, configured, cooldowns, type,
     const torrents = await collectTorrentResults(details.flat(), async ({ row, detail, download }) => {
       const torrent = await loadTorrent(fetcher, download.torrentUrl, live);
       if (!torrent) return null;
-      const selection = selectVideoFile(torrent, { type, season, episode });
+      const selection = selectVideoFile(torrent, { type, season, episode, year: meta?.year });
       if (!selection) return null;
       return buildItem({
         providerName: 'PasateaTorrent',
@@ -1220,7 +1221,7 @@ async function querySite({ fetcher, live, configured, fallbacks, cooldowns, prov
     const torrents = await collectTorrentResults(details.flat(), async ({ row, detail, download }) => {
       const torrent = await loadTorrent(fetcher, download.torrentUrl, live);
       if (!torrent) return null;
-      const selection = selectVideoFile(torrent, { type, season, episode });
+      const selection = selectVideoFile(torrent, { type, season, episode, year: meta?.year });
       if (!selection) return null;
       return buildItem({ providerName, providerKey, row, detail, torrent, selection, type, season, episode, meta, acceptedTitles });
     });

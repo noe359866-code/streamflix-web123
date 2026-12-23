@@ -259,6 +259,8 @@ const ROMANCE_SUBTITLE_RE = new RegExp(`(?:(${UNICODE_WORD_START}${SUBTITLE_LANG
 const LISTED_AUDIO_SUBTITLE_RE = new RegExp(`(${UNICODE_WORD_START}${SUBTITLE_LANGUAGE_TERM}(?:\\s+${SUBTITLE_LANGUAGE_TERM})+)\\s+(?:subs?|subtitles)\\s+${SUBTITLE_LANGUAGE_LIST}${UNICODE_WORD_END}(?!\\s+${AUDIO_MARKER}\\b)`, 'gu');
 const SUBTITLE_KIND_RE = new RegExp(`\\b(${SUBTITLE_MARKER})\\s+(?:forzad[oa]s?|forced|completos?|full)\\b`, 'g');
 
+const esReparto = (tokens, i) => tokens[i] === 'cast' && (CAST_BEFORE.has(tokens[i - 1]) || CAST_AFTER.has(tokens[i + 1]));
+
 function scanText(value, { names = false, codes = false } = {}) {
   if (!value) return 0;
   const tokens = value.split(' ');
@@ -275,7 +277,8 @@ function scanText(value, { names = false, codes = false } = {}) {
         }
       }
     }
-    if (codes) {
+    // «(Full-Cast Edition)» es el reparto de un audiolibro, no el castellano.
+    if (codes && !esReparto(tokens, i)) {
       flags |= CODE_TOKEN_MAP.get(token) || 0;
       if (CODE_PHRASE_STARTS.has(token)) {
         let phrase = token;
@@ -347,7 +350,7 @@ function scanReleaseCodes(value, titleRemoved) {
     if (token === 'lat' && episode >= 0 && i > episode) flags |= LANGUAGE_BIT.latino;
     if (i < start) continue;
     if (RELEASE_CODES[token]) {
-      if (token === 'cast' && (CAST_BEFORE.has(tokens[i - 1]) || CAST_AFTER.has(tokens[i + 1]))) continue;
+      if (esReparto(tokens, i)) continue;
       flags |= LANGUAGE_BIT[RELEASE_CODES[token]];
     } else if (LISTED_CODES[token]) {
       // «es de noche» también son dos códigos: hace falta estar tras la resolución.
