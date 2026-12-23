@@ -75,11 +75,13 @@ const LANGUAGE_NAMES = {
   latino: [
     'latino', 'latina', 'latam', 'latinoamericano', 'latinoamericana',
     'spanish latin', 'spanish latam', 'latin spanish', 'latin american spanish',
-    'spanish latin america', 'espanol latino', 'espanol latina', 'espanol latam'
+    'spanish latin america', 'espanol latino', 'espanol latina', 'espanol latam',
+    'latinoamerica', 'espanol hispanoamerica', 'espanol de hispanoamerica', 'dual latin', 'espanol neutro',
+    'espanol mexico', 'espanol de mexico', 'espanol mexicano', 'spanish mexico', 'mexican spanish', 'doblaje mexicano'
   ],
   castellano: [
     'castellano', 'castilian', 'spanish spain', 'spain spanish',
-    'espanol espana', 'espanol de espana', 'espana spanish'
+    'espanol espana', 'espanol de espana', 'espana spanish', 'european spanish', 'spanish european'
   ],
   espanol: ['spanish', 'espanol', 'espanola'],
   ingles: ['english', 'ingles'],
@@ -95,26 +97,26 @@ const LANGUAGE_NAMES = {
     'portugues portugal', 'portugues from portugal', 'portugues europeu', 'portugues europeia'
   ],
   aleman: ['german', 'deutsch', 'aleman', 'alemao'],
-  italiano: ['italian', 'italiano', 'italiana'],
-  japones: ['japanese', 'japones', 'japonesa', '日本語', 'にほんご', 'にっぽんご', 'ニホンゴ', 'ニッポンゴ'],
-  coreano: ['korean', 'coreano', 'coreana', '한국어', '조선말'],
-  ruso: ['russian', 'ruso', 'rusa', 'русский', 'ру́сский'],
-  chino: ['chinese', 'chino', 'china', 'mandarin', 'cantonese', '中文', '汉语', '漢語', '普通话', '國語'],
-  turco: ['turkish', 'turco', 'turca', 'turkce', 'yerli'],
+  italiano: ['italian', 'italiano'],
+  japones: ['japanese', 'japones', '日本語', 'にほんご', 'にっぽんご', 'ニホンゴ', 'ニッポンゴ'],
+  coreano: ['korean', 'coreano', '한국어', '조선말'],
+  ruso: ['russian', 'ruso', 'русский', 'ру́сский'],
+  chino: ['chinese', 'chino', 'mandarin', 'cantonese', '中文', '汉语', '漢語', '普通话', '國語'],
+  turco: ['turkish', 'turco', 'turkce', 'yerli'],
   arabe: ['arabic', 'arabe', 'arab', 'العربية', 'عربي'],
   polaco: ['polish', 'polski', 'polaco', 'polska'],
-  hungaro: ['hungarian', 'magyar', 'hungaro', 'hungara'],
-  tailandes: ['thai', 'tailandes', 'tailandesa', 'phasa thai', 'ไทย'],
-  holandes: ['dutch', 'nederlands', 'holandes', 'holandesa', 'flemish'],
-  sueco: ['swedish', 'svenska', 'sueco', 'sueca'],
-  danes: ['danish', 'dansk', 'danes', 'danesa'],
-  noruego: ['norwegian', 'norsk', 'noruego', 'noruega', 'bokmal'],
-  finlandes: ['finnish', 'suomi', 'finlandes', 'finlandesa'],
-  griego: ['greek', 'ellinika', 'griego', 'griega', 'ελληνικά'],
-  hebreo: ['hebrew', 'ivrit', 'hebreo', 'hebrea', 'עברית'],
-  ucraniano: ['ukrainian', 'ukrayinska', 'ucraniano', 'ucraniana', 'ukrajinska', 'українська', 'украинский'],
-  rumano: ['romanian', 'romana', 'rumano', 'rumana'],
-  checo: ['czech', 'cestina', 'checo', 'checa'],
+  hungaro: ['hungarian', 'magyar', 'hungaro'],
+  tailandes: ['thai', 'tailandes', 'phasa thai', 'ไทย'],
+  holandes: ['dutch', 'nederlands', 'holandes', 'flemish'],
+  sueco: ['swedish', 'svenska', 'sueco'],
+  danes: ['danish', 'dansk', 'danes'],
+  noruego: ['norwegian', 'norsk', 'noruego', 'bokmal'],
+  finlandes: ['finnish', 'suomi', 'finlandes'],
+  griego: ['greek', 'ellinika', 'griego', 'ελληνικά'],
+  hebreo: ['hebrew', 'ivrit', 'hebreo', 'עברית'],
+  ucraniano: ['ukrainian', 'ukrayinska', 'ucraniano', 'ukrajinska', 'українська', 'украинский'],
+  rumano: ['romanian', 'romana', 'rumano'],
+  checo: ['czech', 'cestina', 'checo'],
   tamil: ['tamil'],
   hindi: ['hindi']
 };
@@ -122,8 +124,9 @@ const LANGUAGE_NAMES = {
 // Códigos adicionales que no pertenecen a la tabla ISO del adaptador Torznab.
 const LANGUAGE_CODES = {
   latino: ['lat', 'latam', 'esla', 'esmx', 'es419'],
-  castellano: ['cast'],
+  castellano: ['cast', 'cas'],
   espanol: ['sp'],
+  ingles: ['ing'],
   'portugues-br': ['ptbr', 'porbr', 'br', 'bra'],
   portuguesPt: ['ptpt', 'porpt'],
   japones: ['jap'],
@@ -131,10 +134,18 @@ const LANGUAGE_CODES = {
   hebreo: ['iw']
 };
 
+// En femenino casi siempre hablan de la obra («La chica danesa») o del país
+// («China»), no de la pista: solo valen en una etiqueta o junto a «audio».
+const FEMININE_NAMES = {
+  italiano: ['italiana'], japones: ['japonesa'], coreano: ['coreana'], ruso: ['rusa'], chino: ['china'], turco: ['turca'],
+  hungaro: ['hungara'], tailandes: ['tailandesa'], holandes: ['holandesa'], sueco: ['sueca'], danes: ['danesa'], noruego: ['noruega'],
+  finlandes: ['finlandesa'], griego: ['griega'], hebreo: ['hebrea'], ucraniano: ['ucraniana'], rumano: ['rumana'], checo: ['checa']
+};
+
 // Estas variantes regionales ya se aceptaban fuera de corchetes en releases
 // reales; se conservan como nombres para no perder compatibilidad.
 const REGIONAL_NAME_CODES = {
-  latino: ['dual lat', 'es la', 'es mx', 'es 419', 'esp la', 'spa la', 'es lat', 'spa lat', 'esla', 'esmx', 'es419'],
+  latino: ['dual lat', 'es la', 'es mx', 'es 419', 'esp la', 'spa la', 'es lat', 'spa lat', 'esp lat', 'spalat', 'esplat', 'esla', 'esmx', 'es419'],
   castellano: ['dual cast', 'es es', 'esp es', 'spa es', 'eses'],
   'portugues-br': ['pt br', 'por br', 'ptbr', 'porbr'],
   portuguesPt: ['pt pt', 'por pt', 'ptpt', 'porpt'],
@@ -181,6 +192,9 @@ for (const [id, aliases] of Object.entries(LANGUAGE_NAMES)) {
   for (const alias of aliases) addName(alias, id);
 }
 for (const [id, aliases] of Object.entries(LANGUAGE_CODES)) {
+  for (const alias of aliases) addCode(alias, id);
+}
+for (const [id, aliases] of Object.entries(FEMININE_NAMES)) {
   for (const alias of aliases) addCode(alias, id);
 }
 for (const [id, aliases] of Object.entries(REGIONAL_NAME_CODES)) {
@@ -236,6 +250,11 @@ STRIP_SUBTITLE_BEFORE_RE = new RegExp(`${UNICODE_WORD_START}${SUBTITLE_LANGUAGE_
 // Si una lista termina en «audio», esa última pista es audio, no subtítulo;
 // el regex puede retroceder y dejar esa pista fuera de la eliminación.
 STRIP_SUBTITLE_AFTER_RE = new RegExp(`\\b${SUBTITLE_MARKER}\\b(?:\\s+(?:in|en|language))?\\s+${SUBTITLE_LANGUAGE_LIST}${UNICODE_WORD_END}(?!\\s+${AUDIO_MARKER}\\b)`, 'gu');
+// «Inglés Sub Español» y «Latino Subs Eng» van en el orden del español: el audio
+// delante y el subtítulo detrás. En «Spanish subs English audio» es al revés.
+const ROMANCE_TERM = '(?:latino|lat|latam|castellano|cast|espanol|esp|ingles|ing|frances|aleman|italiano|portugues|japones|coreano|chino|ruso)';
+const ROMANCE_SUBTITLE_RE = new RegExp(`(?:(${UNICODE_WORD_START}${SUBTITLE_LANGUAGE_TERM})\\s+(?:sub|subtitulos?|subtitulad[oa])|(${UNICODE_WORD_START}${ROMANCE_TERM})\\s+(?:subs|subtitles))(?:\\s+(?:in|en))?\\s+${SUBTITLE_LANGUAGE_LIST}${UNICODE_WORD_END}(?!\\s+${AUDIO_MARKER}\\b)`, 'gu');
+const SUBTITLE_KIND_RE = new RegExp(`\\b(${SUBTITLE_MARKER})\\s+(?:forzad[oa]s?|forced|completos?|full)\\b`, 'g');
 
 function scanText(value, { names = false, codes = false } = {}) {
   if (!value) return 0;
@@ -266,6 +285,99 @@ function scanText(value, { names = false, codes = false } = {}) {
   }
   return flags;
 }
+
+// ── Cómo escriben los releases lo que no es una palabra completa ────────────
+
+// Banderas: las de las etiquetas del addon y las de más países hispanohablantes.
+const FLAG_WORDS = new Map([
+  ...Object.entries(LANGUAGE_BADGES).map(([id, label]) => [label.match(/^\p{RI}{2}/u)?.[0], (LANGUAGE_NAMES[id] || [])[0]]),
+  ...['🇦🇷', '🇨🇴', '🇨🇱', '🇵🇪', '🇻🇪'].map(flag => [flag, 'latino']), ['🇪🇸', 'castellano'], ['🇺🇸', 'english'], ['🇬🇧', 'english'], ['🇧🇷', 'brazilian']
+].filter(([flag, word]) => flag && word));
+const FLAG_RE = /\p{RI}{2}/gu;
+const HTML_ACCENT_RE = /&([a-z])(?:acute|grave|circ|tilde|uml|cedil);/gi;
+const VOS_RE = /(?<![\p{L}\p{N}])V[._ -]?O[._ -]?S(?![._ -]?E(?![\p{L}\p{N}])|[\p{L}\p{N}])/gu;
+
+/** Deja en palabras lo que el resto del detector no ve: banderas, entidades HTML, «Latino5.1»… */
+function expandNotation(raw) {
+  return raw
+    .replace(HTML_ACCENT_RE, '$1')
+    // UTF-8 leído como Latin-1: «EspaÃ±ol», «InglÃ©s».
+    .replace(/Ã[±‘\u0091]/g, 'n').replace(/Ã©/g, 'e')
+    .replace(FLAG_RE, flag => ` ${FLAG_WORDS.get(flag) || ''} `)
+    .replace(/(\p{L}{3,})(?=[1257]\.[01](?!\d))/gu, '$1 ')
+    // Solo en mayúsculas: «vos» es también una palabra.
+    .replace(VOS_RE, 'VOSE');
+}
+
+const YEAR_TOKEN_RE = /^(?:19|20)\d{2}$/;
+const EPISODE_TOKEN_RE = /^(?:s\d{1,2}(?:e\d{1,3})*|\d{1,2}x\d{2,3})$/;
+const TECH_TOKEN_RE = /^(?:\d{3,4}[pi]|4k|uhd|f?hd|hdr\d*|hdrip|web|webdl|web-?rip|bluray|bdrip|brrip|bdremux|remux|dvdrip|dvd|hdtv|microhd|[xh]26[45]|hevc|avc|xvid|dual)$/;
+// Abreviaturas que en un título son otra cosa; detrás de los datos técnicos, no.
+const RELEASE_CODES = { lat: 'latino', cast: 'castellano', ing: 'ingles' };
+// Estas, además, solo junto a otro idioma: «ES-EN», «Lat-Cas-Ing».
+const LISTED_CODES = {
+  cas: 'castellano', es: 'espanol', en: 'ingles', fr: 'frances', it: 'italiano', de: 'aleman', pt: 'portugues', ja: 'japones', ko: 'coreano'
+};
+const CAST_BEFORE = new Set(['full', 'original', 'the', 'all', 'voice', 'main', 'with']);
+const CAST_AFTER = new Set(['away', 'commentary', 'commentaries', 'crew', 'interview', 'interviews', 'reunion', 'intro']);
+const GLUED = { latino: 'latino', lat: 'latino', castellano: 'castellano', cast: 'castellano', espanol: 'espanol', esp: 'espanol', spa: 'espanol', ingles: 'ingles', ing: 'ingles', eng: 'ingles', jap: 'japones', fra: 'frances', ita: 'italiano' };
+const GLUED_PART = Object.keys(GLUED).sort((a, b) => b.length - a.length).join('|');
+const GLUED_RE = new RegExp(`^(?:${GLUED_PART}){2,}$`);
+const GLUED_PART_RE = new RegExp(GLUED_PART, 'g');
+
+/**
+ * Abreviaturas de la parte técnica del nombre. `titleRemoved` indica que el título
+ * ya no está en el texto; si no, se empieza detrás del año o de la resolución.
+ */
+function scanReleaseCodes(value, titleRemoved) {
+  const tokens = value.split(' ').filter(token => token !== 'and');
+  const tech = tokens.findIndex(token => TECH_TOKEN_RE.test(token));
+  const episode = tokens.findIndex(token => EPISODE_TOKEN_RE.test(token));
+  const year = tokens.findIndex((token, i) => i > 0 && YEAR_TOKEN_RE.test(token));
+  // Detrás del episodio puede ir su título: ahí se espera a los datos técnicos.
+  const marks = (episode >= 0 ? [tech] : [tech, year]).filter(i => i >= 0);
+  const start = episode < 0 && titleRemoved ? 0 : marks.length ? Math.min(...marks) : tokens.length;
+  const isLanguage = token => token && (NAME_TOKEN_MAP.has(token) || RELEASE_CODES[token] || LISTED_CODES[token]);
+  let flags = 0;
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (token === 'lat' && episode >= 0 && i > episode) flags |= LANGUAGE_BIT.latino;
+    if (i < start) continue;
+    if (RELEASE_CODES[token]) {
+      if (token === 'cast' && (CAST_BEFORE.has(tokens[i - 1]) || CAST_AFTER.has(tokens[i + 1]))) continue;
+      flags |= LANGUAGE_BIT[RELEASE_CODES[token]];
+    } else if (LISTED_CODES[token]) {
+      // «es de noche» también son dos códigos: hace falta estar tras la resolución.
+      if (tech >= 0 && i > tech && (isLanguage(tokens[i - 1]) || isLanguage(tokens[i + 1]))) flags |= LANGUAGE_BIT[LISTED_CODES[token]];
+    } else if (token !== 'casting' && GLUED_RE.test(token)) {
+      for (const part of token.match(GLUED_PART_RE)) flags |= LANGUAGE_BIT[GLUED[part]];
+    }
+  }
+  return flags;
+}
+
+const RUN_WORD_RE = new RegExp(`^(?:${AUDIO_MARKER}|${SUBTITLE_MARKER}|vose|dual|multi|and|y|in|en|version|of|de)$`);
+const LANGUAGE_TOKENS = new Set(subtitleAliases.flatMap(alias => alias.split(' ')));
+
+/**
+ * Quita el título cuando no se sabe cuál es: «The Italian Job 2003» no está en
+ * italiano. Lo que va pegado al año o a la resolución («Peli Latino 2023») sí es
+ * una etiqueta.
+ */
+function dropUnknownTitle(value) {
+  const tokens = value.split(' ');
+  const end = tokens.findIndex((token, i) => i > 0 && (YEAR_TOKEN_RE.test(token) || EPISODE_TOKEN_RE.test(token) || TECH_TOKEN_RE.test(token)));
+  if (end < 0) return value;
+  let from = end;
+  while (from > 0 && (LANGUAGE_TOKENS.has(tokens[from - 1]) || RUN_WORD_RE.test(tokens[from - 1]))) from -= 1;
+  if (tokens.slice(0, from).some(token => AUDIO_CONTEXT_RE.test(token) || HAS_SUBTITLE_MARKER_RE.test(token))) return value;
+  return tokens.slice(from).join(' ');
+}
+
+// Con artículo es parte de un título, también del de un episodio: «The Spanish
+// Princess», «Un italiano en Noruega». `es-la` es el código, no el artículo.
+const ARTICLE_LANGUAGE_RE = new RegExp(`${UNICODE_WORD_START}(?<!(?:es|esp|spa|espanol|spanish)\\s+)(?:the|an?|el|la|los|las|una?|le|il|der|die|das)\\s+(?:${[...NAME_TOKEN_MAP.keys()].filter(name => name.length > 3).join('|')})${UNICODE_WORD_END}(?!\\s+${AUDIO_MARKER}\\b)`, 'gu');
+const NEGATED_LANGUAGE_RE = new RegExp(`${UNICODE_WORD_START}(?:no|sin)\\s+(?:audio\\s+)?(?:latino|castellano|espanol|spanish)${UNICODE_WORD_END}`, 'gu');
 
 const OTHER_LANGUAGE_IDS = LANGUAGE_IDS.filter(id => !['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'portuguesPt'].includes(id));
 function flagsToLanguages(flags) {
@@ -314,6 +426,8 @@ function getTitlePattern(mediaTitle) {
 function stripSubtitleLanguages(value) {
   if (!value || !HAS_SUBTITLE_MARKER_RE.test(value)) return value;
   return value
+    .replace(SUBTITLE_KIND_RE, '$1')
+    .replace(ROMANCE_SUBTITLE_RE, (_match, first, second) => `${first || second} `)
     .replace(STRIP_SUBTITLE_BEFORE_RE, ' ')
     .replace(STRIP_SUBTITLE_AFTER_RE, ' ')
     .replace(/\s+/g, ' ')
@@ -396,7 +510,7 @@ function bracketHasExternalSubtitle(value, match, markers) {
 // Detecta etiquetas habituales sin confundir el idioma de subtítulos con el del audio.
 function detectLanguages(name, mediaTitle = '') {
   if (!name) return ['unknown'];
-  const raw = String(name);
+  const raw = expandNotation(String(name));
   if (!raw.trim()) return ['unknown'];
 
   // Un bloque dedicado a subtítulos no aporta pistas de audio, incluso si
@@ -414,6 +528,7 @@ function detectLanguages(name, mediaTitle = '') {
 
   let text = normalize(normalizedRaw.replace(SLASH_AMP_RE, ' and '));
   const titleInfo = getTitlePattern(mediaTitle);
+  const titleKnown = Boolean(titleInfo && text.search(titleInfo.pattern) >= 0);
   if (titleInfo) {
     text = text.replace(titleInfo.pattern, ' ').replace(/\s+/g, ' ').trim();
   }
@@ -444,6 +559,7 @@ function detectLanguages(name, mediaTitle = '') {
     bracketText = bracketParts.join(' ');
   }
 
+  text = text.replace(NEGATED_LANGUAGE_RE, ' ').replace(ARTICLE_LANGUAGE_RE, ' ').replace(/\s+/g, ' ').trim();
   text = stripVoseSubtitleLanguages(text);
   freeText = stripVoseSubtitleLanguages(freeText);
   bracketText = stripVoseSubtitleLanguages(bracketText);
@@ -454,9 +570,13 @@ function detectLanguages(name, mediaTitle = '') {
 
   // Los nombres completos se leen del release completo; los códigos ambiguos
   // sólo del texto fuera de etiquetas o de las etiquetas propiamente dichas.
-  let flags = scanText(text, { names: true });
+  // `text` conserva las frases partidas por un paréntesis: «Portuguese (Brazil)».
+  let flags = scanText(titleKnown ? text : dropUnknownTitle(text), { names: true });
+  flags |= scanReleaseCodes(freeText, titleKnown);
   flags |= scanText(freeText, { codes: AUDIO_CONTEXT_RE.test(freeText) });
   flags |= scanText(tags, { names: true, codes: true });
+  // «Dublado» solo lo dicen los releases brasileños.
+  if (!flags && /\bdublado\b/.test(text)) flags = LANGUAGE_BIT['portugues-br'];
   return flagsToLanguages(flags);
 }
 
