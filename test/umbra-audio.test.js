@@ -232,6 +232,16 @@ test('publicar: con el idioma comprobado se envía; sin saber qué español es, 
   assert.match(ingles.report.aportes[0].resultado, /RemuxDB dice que el audio es ingles/);
 });
 
+test('aunque el nombre diga español, si la base de audio ve solo otro idioma no se aporta', async () => {
+  const r = await publicar('Peli 2020 1080p WEB-DL Latino', 'latino', { versiones: [version(A, [pista('eng')])] });
+  assert.deepEqual([r.creados.length, r.report.motivo], [0, 'sin_idioma'], 'un «Latino» que lleva solo inglés no se aporta');
+  assert.match(r.report.aportes[0].resultado, /RemuxDB dice que el audio es ingles/);
+  assert.equal(r.envios, 0);
+  // Y un dual con español sí: el inglés no lo impide.
+  const dual = await publicar('Peli 2020 1080p WEB-DL Latino', 'latino', { versiones: [version(A, [pista('eng'), pista('spa', 'Latino')])] });
+  assert.deepEqual([dual.creados.length, dual.envios], [1, 1]);
+});
+
 test('publicar: si el archivo es una grabación de cine no se crea nada', async () => {
   const { creados, report } = await publicar('Peli 2020 1080p Latino', 'latino', { archivo: 'Peli.2020.HDTS.mkv' });
   assert.deepEqual([creados.length, report.motivo], [0, 'grabacion_cine']);

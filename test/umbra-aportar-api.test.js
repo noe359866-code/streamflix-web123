@@ -1539,12 +1539,18 @@ async function barrer({ files, technical = {}, sugeridos = [], episodes = [], op
   const { enviarBorradoresPendientes } = await import('../scripts/umbra-aportar-api.js');
   const guardado = { id: 90, revision: 2, state: 'draft', payload: { work_id: 7, kind: 'version', files, technical: { audio: [{ language: 'es' }], ...technical }, status_label: 'Borrador' } };
   const puts = [];
+  const borrados = [];
   let envios = 0;
   const fetcher = async (url, options = {}) => {
     const { pathname } = new URL(String(url));
     const method = options.method || 'GET';
     const body = options.body ? JSON.parse(options.body) : null;
     if (pathname === '/api/aportes/90' && method === 'GET') return respuesta(200, JSON.stringify({ contribution: guardado }));
+    if (pathname === '/api/aportes/90' && method === 'DELETE') {
+      borrados.push({ id: 90, revision: guardado.revision });
+      guardado.state = 'deleted';
+      return respuesta(200, '{}');
+    }
     if (pathname === '/api/aportes/90' && method === 'PUT') {
       puts.push(body);
       if (body.revision !== guardado.revision || !body.payload) return respuesta(409, JSON.stringify({ error: 'revisión antigua' }));
@@ -1569,7 +1575,7 @@ async function barrer({ files, technical = {}, sugeridos = [], episodes = [], op
   };
   const report = {};
   await enviarBorradoresPendientes(fetcher, { base: 'https://umbra.test', csrf: 't', userAgent: 'ua' }, report, { ids: [{ id: 90, revision: 1 }], ...opciones });
-  return { puts, envios, resultado: report.borradores.enviados, borradores: report.borradores };
+  return { puts, envios, borrados, resultado: report.borradores.enviados, borradores: report.borradores };
 }
 
 test('el barrido completa el origen que dicen los archivos y envía la revisión nueva', async () => {
@@ -1599,6 +1605,36 @@ test('el barrido completa origen y episodio de un borrador de serie', async () =
   assert.deepEqual(puts[0].payload.files[0].episodes, [{ season: 1, episode: 1, episode_id: 11, absolute_number: null }]);
   assert.equal(puts[0].payload.technical.source, 'WEB-DL');
   assert.deepEqual(resultado, [{ id: 90, revision: 3, estado: 'submitted', reparado: true, origen: 'WEB-DL', episodios: 1 }]);
+});
+
+test('la purga borra los borradores con audio confirmado no español', async () => {
+  const { borrados, envios, puts, borradores } = await barrer({
+    files: [{ path: 'Peli.2020.1080p.WEB-DL.mkv', mapping_confirmed: true }],
+    technical: { audio: [{ language: 'en' }], resolution: '1080p', source: 'WEB-DL' },
+    opciones: { purgar: true }
+  });
+  assert.deepEqual(borrados, [{ id: 90, revision: 2 }]);
+  assert.deepEqual([envios, puts.length], [0, 0], 'no se envía ni se edita: se borra');
+  assert.deepEqual(borradores.purgados, [{ id: 90, revision: 2, idioma: 'en' }]);
+});
+
+test('la purga no toca lo que puede ser español o lo que no está confirmado', async () => {
+  const files = [{ path: 'Peli.2020.1080p.WEB-DL.mkv', mapping_confirmed: true }];
+  for (const audio of [[{ language: 'es-ES' }], [{ language: 'es' }], [{ language: 'unknown' }], [{ language: 'en' }, { language: 'unknown' }], []]) {
+    const { borrados, borradores } = await barrer({
+      files, technical: { audio, resolution: '1080p', source: 'WEB-DL' },
+      opciones: { purgar: true, pedidos: ['castellano', 'latino', 'espanol'] }
+    });
+    assert.deepEqual(borrados, [], JSON.stringify(audio));
+    assert.deepEqual(borradores.purgados, [], JSON.stringify(audio));
+  }
+  // Sin purga activa (por defecto), lo no español no se borra: solo no se envía.
+  const sin = await barrer({
+    files, technical: { audio: [{ language: 'en' }], resolution: '1080p', source: 'WEB-DL' },
+    opciones: { pedidos: ['castellano', 'latino', 'espanol'] }
+  });
+  assert.deepEqual([sin.borrados, sin.borradores.purgados], [[], []]);
+  assert.equal(sin.envios, 0, 'con el filtro de idioma, el inglés no se envía');
 });
 
 test('el barrido no cambia un episodio puesto a mano ni confirma uno desconocido', async () => {
@@ -1801,6 +1837,21 @@ test('sin idioma no se publica; si lo dicen los archivos, se usa', async () => {
   assert.deepEqual(await publicar('Peli.2000.1080p.mkv'), { motivo: 'sin_idioma', audio: undefined });
   assert.deepEqual(await publicar('Peli.2000.1080p.English.mkv'), { motivo: 'sin_idioma', audio: undefined }, 'no es un idioma pedido');
   assert.deepEqual(await publicar('Peli.2000.1080p.Latino.mkv'), { motivo: undefined, audio: ['es'] });
+});
+
+test('un aporte con audio confirmado no español no llega a crearse', async () => {
+  const { fetcher, writes } = makeFetcher();
+  const result = await runAportarApi({
+    fetcher, env: { ...baseEnv, UMBRA_MODO: 'publicar' }, writeFile: silent, log: silent, uuid: () => 'k',
+    findTorrentFn: async () => ({ ...TORRENT, torrent: { name: 'Peli 2000 1080p WEB-DL', infoHash: BTIH, quality: '1080p', languages: [{ id: 'ingles' }] } })
+  });
+  const creados = writes.filter(call => call.method === 'POST' && new URL(call.url).pathname === '/api/aportes');
+  assert.deepEqual(creados, [], 'no se crea el borrador');
+  assert.equal(result.report.borrador, undefined);
+  assert.equal(result.report.enviado, undefined);
+  assert.equal(result.report.motivo, 'sin_idioma');
+  assert.match(result.report.aportes[0].resultado, /audio no es español \(ingles\)/);
+  assert.equal(result.exitCode, 1);
 });
 
 /**

@@ -835,3 +835,19 @@ export async function readDraft(fetcher, context, id) {
   if (!data?.contribution) throw new Error('El sitio no devolvió el borrador.');
   return data.contribution;
 }
+
+/**
+ * Borra un borrador propio. Devuelve `true` si se borró (o ya no existía) y
+ * `false` si el sitio lo rechazó por otro motivo. Los fallos de toda la tanda
+ * (sesión, cupo, Cloudflare) se propagan para que el llamante pueda parar.
+ */
+export async function deleteDraft(fetcher, context, id) {
+  try {
+    await apiRequest(fetcher, { ...context, path: API.contribution(id), method: 'DELETE' });
+    return true;
+  } catch (error) {
+    if (error?.status === 404) return true;
+    if (error?.cf || error?.session || error?.status === 429) throw error;
+    return false;
+  }
+}

@@ -14,6 +14,8 @@
 #
 #  Reglas que aplica solo:
 #    · solo 1080p y 4K (nada de 720p, CAM, HDTS, screeners ni calidad desconocida)
+#    · solo audio castellano, español latino o español: lo que declare otro
+#      idioma sin español se descarta y lo sin idioma confirmado no se envía
 #    · fichas de 1913 a 2037
 #    · una versión por título y calidad, máximo 3 calidades por título
 #    · los capítulos se cruzan con el catálogo real de la serie

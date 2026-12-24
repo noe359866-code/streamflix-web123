@@ -143,7 +143,11 @@ episodio de cada release y descarta las obras que solo se parecen. Después:
   salvo `UMBRA_PERMITIR_SIN_IDIOMA=1`. Las marcas genéricas (`Multi Audio`,
   `Multi idioma`) cuentan como idioma no declarado, no como extranjero. Los
   idiomas pedidos se pasan al buscador, así que un release solo en inglés nunca
-  llega al ranking.
+  llega al ranking. Con el **modo estricto** (`UMBRA_SOLO_ESPANOL=1`, por
+  defecto) ni siquiera un `UMBRA_IDIOMAS` vacío deja pasar audio que declare
+  otro idioma sin español: se descarta con motivo `audio no español (…)`, y
+  antes de enviar se comprueba el audio real con RemuxDB/TorrentClaw cuando
+  están activos.
 - **Calidades**: `UMBRA_CALIDADES` (por defecto **todas**: `2160p,1080p,720p,other`,
   donde `other` incluye 480p, SD, DVD/HDTV, etc.).
 - **Semillas**: `UMBRA_MIN_SEEDERS` (5 por defecto). Los resultados sin dato de
@@ -215,6 +219,8 @@ torrent).
 | `UMBRA_CALIDADES` | `2160p,1080p,720p,other` | Calidades aceptadas (`other` = 480p/SD/DVD/HDTV) |
 | `UMBRA_IDIOMAS` | `castellano,latino,espanol` | Audio exigido; se pasa al buscador del addon |
 | `UMBRA_PERMITIR_SIN_IDIOMA` | `0` | `1` acepta releases que no declaran idioma |
+| `UMBRA_SOLO_ESPANOL` | `1` | Modo estricto: nada con audio no español se aporta (`0` lo relaja) |
+| `UMBRA_PURGAR_NO_ESPANOL` | `0` | `1` **borra** borradores existentes con audio confirmado no español (solo en el aportador de la API) |
 | `UMBRA_MIN_SEEDERS` | `5` | Semillas mínimas |
 | `UMBRA_PERMITIR_SIN_SEEDERS` | `0` | `1` acepta releases sin dato de semillas |
 | `UMBRA_MAX_APORTES` | `1` | 1–3 aportes por ejecución |

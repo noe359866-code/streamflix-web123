@@ -24,7 +24,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { runtimeFetch } from '../addon/compat.js';
 import {
-  API, QUALITY_VALUES, RETO_CLOUDFLARE, apiRequest, buildContributionPayload, buildFiles, buildTechnical, checkDuplicate, createDraft, describePayload,
+  API, QUALITY_VALUES, RETO_CLOUDFLARE, apiRequest, buildContributionPayload, buildFiles, buildTechnical, checkDuplicate, createDraft, deleteDraft, describePayload,
   draftPayload, esRetoCloudflare, inspectSource, loadWork, mapSeriesFiles, normalizeSource, planPack, qualityFromName, releaseTitle, searchWorks, selectWork,
   setTechnical, submitDraft, technicalLabels, updateDraft
 } from '../addon/umbra-api.js';
@@ -38,7 +38,7 @@ import {
 } from '../addon/umbra-aportar.js';
 import { conSesion, crearSesionGuardada } from '../addon/umbra-sesion.js';
 import { getCinemetaCatalog } from '../addon/catalog.js';
-import { LANGUAGE_BADGES, languagesOf } from '../addon/languages.js';
+import { LANGUAGE_BADGES, clasificaIdiomas, languagesOf } from '../addon/languages.js';
 import { lookupWebTitles, sameWorkTitle, searchWebTorrents, splitNameYear } from '../addon/web-torrents.js';
 import { rankTorrents } from '../addon/umbra-aportar.js';
 
@@ -100,6 +100,14 @@ const SESION_CADUCADA = 'La cookie no tiene sesión activa. UMBRA cierra cada se
 
 const cleanSpace = value => String(value ?? '').replace(/\s+/g, ' ').trim();
 const listEnv = (env, name) => String(env[name] || '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
+/**
+ * Modo estricto de UMBRA: solo castellano, latino o español. Activo por
+ * defecto; con `UMBRA_SOLO_ESPANOL=0` vuelve el comportamiento anterior (el
+ * filtro de `UMBRA_IDIOMAS` manda y lo no español puede pasar si se pide).
+ */
+const soloEspanol = env => String(env.UMBRA_SOLO_ESPANOL ?? '1').trim() !== '0';
+/** ¿Se borran los borradores con audio confirmado no español? Opt-in: es destructivo. */
+const purgarNoEspanol = env => String(env.UMBRA_PURGAR_NO_ESPANOL ?? '0').trim() === '1';
 const intEnv = (env, name, fallback = null, min = 1) => {
   const raw = String(env[name] ?? '').trim();
   if (!raw) return fallback;
@@ -602,7 +610,7 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
     for (const { relajado = null, ...filtro } of pasadas) {
       // Un release sin idioma confirmado no le gana a otro que sí lo declara.
       if (mejor && !filtro.requireLanguage) break;
-      const ranked = rankTorrents(torrents, { languages, qualities, ...filtro, max: 20 });
+      const ranked = rankTorrents(torrents, { languages, qualities, spanishOnly: soloEspanol(env), ...filtro, max: 20 });
       rejected = ranked.rejected;
       const orden = ranked.chosen.map(item => ({ item, nota: notaDe(item) })).filter(({ nota }) => !exigente || nota === COMPLETO).sort((a, b) => b.nota - a.nota
         || semillas(b.item) - semillas(a.item) || origenDe(b.item) - origenDe(a.item));
@@ -708,13 +716,18 @@ const bytesDelVideo = files => {
 const obraDeAudio = (imdb, serie, season = null, episode = null) => (serie ? { imdb, season: season || 1, episode: episode || 1 } : { imdb });
 
 /**
- * El release con el idioma de sus pistas, si su nombre no lo dejaba claro. Cuando
- * alguna pista no dice el suyo, no se puede afirmar que falte el español.
+ * El release con el idioma de sus pistas. Si el nombre no lo dejaba claro, se
+ * completa con lo leído. Y si lo leído es completo y NO es español, manda
+ * sobre el nombre: un release que dice «Latino» y lleva solo inglés no se
+ * aporta como español. Cuando alguna pista no dice el suyo, no se puede
+ * afirmar que falte el español y el nombre se conserva.
  */
 function conAudioReal(torrent, dato) {
+  if (!dato) return torrent;
   const ids = idsDeIdioma(torrent.languages).filter(conocido);
-  if (!dato || idiomaClaro(ids)) return torrent;
   const espanol = dato.idiomas.some(id => ESPANOL.includes(id));
+  if (dato.completo && !espanol) return { ...torrent, languages: enPistas(dato.idiomas), audioSegun: dato.fuente };
+  if (idiomaClaro(ids)) return torrent;
   if (!espanol && !dato.completo) return torrent;
   return { ...torrent, languages: enPistas(dato.idiomas), audioSegun: dato.fuente };
 }
@@ -922,18 +935,22 @@ async function completarBorrador(fetcher, context, falta, payload, workId, { con
  */
 export async function enviarBorradoresPendientes(fetcher, context, report, {
   log = () => {}, ids = [], paginas = 40, omitir = new Set(), bloqueados = {}, ahora = Date.now(),
-  confirmados = new Set(), consultar = null, buscarOrigen = null, obraDe = async () => null, pedidos = [], calidades = [], firma = ''
+  confirmados = new Set(), consultar = null, buscarOrigen = null, obraDe = async () => null, pedidos = [], calidades = [], firma = '', purgar = false
 } = {}) {
   const conocidos = Array.isArray(ids) ? ids.filter(item => Number.isSafeInteger(Number(item?.id)) && Number(item.id) > 0) : [];
   const enviados = [];
   const cerrados = [];
+  const purgados = [];
   const vistos = new Set();
   const sustituir = [];
-  report.borradores = { encontrados: 0, enviados, cerrados, en_espera: 0, sustituir };
+  report.borradores = { encontrados: 0, enviados, cerrados, en_espera: 0, sustituir, purgados };
 
   let prohibidos = 0;
   const saltar = (id, revision) => {
     if (omitir.has(id)) return true;
+    // Con la purga activa se relee todo: un bloqueo previo no puede esconder
+    // un borrador que ya se sabe que no es español.
+    if (purgar) return false;
     const previo = bloqueados[id];
     if (!previo) return false;
     // `fin`: UMBRA ya tiene ese aporte. No hay nada que reintentar si no se edita.
@@ -990,6 +1007,28 @@ export async function enviarBorradoresPendientes(fetcher, context, report, {
       enviados.push({ id, revision, ...(titulo ? { titulo } : {}), error, ...extra, ...(segura ? { sustituir: true } : {}) });
       log(`· borrador #${id}${titulo ? ` «${titulo}»` : ''}: ${extra.fin ? '' : 'pendiente — '}${error}${extra.ayuda ? ` (${extra.ayuda})` : ''}${segura ? '; se le buscará otro torrent' : ''}`);
     };
+    // Purga (opt-in con UMBRA_PURGAR_NO_ESPANOL=1): un borrador cuyo audio está
+    // confirmado en otro idioma no sirve para este tracker: se borra. Solo se
+    // afirma «no es español» si TODAS las pistas dicen un idioma conocido y
+    // ninguno es español; un «unknown» o un idioma sin declarar se deja para
+    // que una persona lo revise (y mientras tanto no se envía: `falta idioma`).
+    if (purgar && payload) {
+      const declarado = (payload.technical?.audio || []).map(pista => String(pista?.language || '').trim().toLowerCase()).filter(Boolean);
+      const completo = declarado.length > 0 && declarado.every(code => code !== 'unknown');
+      if (completo && declarado.every(code => !code.startsWith('es'))) {
+        try {
+          if (await deleteDraft(fetcher, context, id)) {
+            purgados.push({ id, revision, idioma: declarado.join(', ') });
+            log(`· borrador #${id}: audio ${declarado.join(', ')} — borrado, no es español`);
+            return;
+          }
+        } catch (error) {
+          if (motivoDelSitio(error)) throw error;
+        }
+        await anotar('audio no español', { ayuda: `declara ${declarado.join(', ')} y el sitio no lo dejó borrar: bórralo a mano`, bloqueado: true });
+        return;
+      }
+    }
     const arreglos = {};
     let faltas = payload ? faltaEn(payload) : [];
     if (payload && !confirmados.has(id)) {
@@ -1302,7 +1341,8 @@ export async function runAportarApi({
     const consultar = preguntar((payload, obra) => consultor.deTorrent(payload.source?.identifier, obra));
     const buscarOrigen = preguntar((payload, obra) => consultor.origenDe(payload.source?.identifier, obra, { bytes: bytesDelVideo(payload.files) }));
     const barrido = await enviarBorradoresPendientes(umbra, context, report, {
-      ...opcionesBarrido, log, consultar, buscarOrigen, obraDe, pedidos: listEnv(env, 'UMBRA_IDIOMAS'), calidades: qualitiesEnv(env), firma: firmaDe(consultor)
+      ...opcionesBarrido, log, consultar, buscarOrigen, obraDe, pedidos: listEnv(env, 'UMBRA_IDIOMAS'), calidades: qualitiesEnv(env), firma: firmaDe(consultor),
+      purgar: purgarNoEspanol(env)
     });
     if (barrido.motivo) return finish(1, barrido.motivo, barrido.error ? motivoDe(barrido.error) : '');
     step('fin', { estado: `${barrido.enviados.length} borrador(es) enviados` });
@@ -1630,30 +1670,43 @@ export async function runAportarApi({
     // Igual con el idioma: UMBRA rechaza el envío si no hay al menos uno.
     let ids = idsDeIdioma(torrent?.languages).filter(conocido);
     let segun = torrent?.audioSegun || 'nombre';
-    if (!idiomaClaro(ids)) {
-      const pedidos = report.torrent.filtros?.manual ? [] : listEnv(env, 'UMBRA_IDIOMAS');
-      const omitir = (hallados, quien) => {
-        if (!pedidos.length || hallados.some(id => pedidos.includes(id))) return false;
-        report.aportes.push({ work_id: target.workId, titulo: target.titulo || null, resultado: `omitido: ${quien} ${hallados.join(', ')}, no ${pedidos.join('/')}`, falta: ['idioma'] });
-        return true;
-      };
-      const hallados = idiomasEn(incluidos);
-      if (!ids.length && hallados.length && omitir(hallados, 'los archivos dicen')) continue;
-      ids = [...new Set([...ids, ...hallados])];
-      if (!idiomaClaro(ids)) {
-        const dato = await consultor.deTorrent(torrent.infoHash, obraDeAudio(await imdbDe(target.workId, incluidos), isSeries, episodio?.season, episodio?.episode));
-        const espanol = dato?.idiomas.some(id => ESPANOL.includes(id));
-        if (dato && (espanol || dato.completo)) {
-          if (omitir(dato.idiomas.length ? dato.idiomas : ['otro idioma'], `${dato.fuente} dice que el audio es`)) continue;
-          ids = dato.idiomas;
-          segun = dato.fuente;
-        }
+    // También los magnets a mano: lo que dicen sus archivos se contrasta con
+    // lo pedido, y lo no español no se aporta aunque lo pida la cola.
+    const pedidos = listEnv(env, 'UMBRA_IDIOMAS');
+    const omitir = (hallados, quien) => {
+      if (!pedidos.length || hallados.some(id => pedidos.includes(id))) return false;
+      report.aportes.push({ work_id: target.workId, titulo: target.titulo || null, resultado: `omitido: ${quien} ${hallados.join(', ')}, no ${pedidos.join('/')}`, falta: ['idioma'] });
+      return true;
+    };
+    const hallados = idiomasEn(incluidos);
+    if (!ids.length && hallados.length && omitir(hallados, 'los archivos dicen')) continue;
+    ids = [...new Set([...ids, ...hallados])];
+    // En modo estricto también se verifica lo que ya dice el nombre: un
+    // release que dice «Latino» y lleva solo inglés no se aporta. Una sola
+    // pregunta por título (el consultor la guarda en memoria).
+    const verificar = !idiomaClaro(ids) || (soloEspanol(env) && consultor.activas.length > 0);
+    if (verificar) {
+      const dato = await consultor.deTorrent(torrent.infoHash, obraDeAudio(await imdbDe(target.workId, incluidos), isSeries, episodio?.season, episodio?.episode));
+      const espanol = dato?.idiomas.some(id => ESPANOL.includes(id));
+      if (dato && (espanol || dato.completo)) {
+        if (omitir(dato.idiomas.length ? dato.idiomas : ['otro idioma'], `${dato.fuente} dice que el audio es`)) continue;
+        ids = dato.idiomas;
+        segun = dato.fuente;
       }
     }
     const audio = audioTracksFrom(ids.map(id => ({ id })));
     // Hay español, pero no se sabe cuál: se guarda para que alguien lo escuche.
     const porConfirmar = sinVariante(ids);
     const falta = [!origen && 'origen', !conIdioma(audio) && (sustituye || !porConfirmar) && 'idioma'].filter(Boolean);
+    // Puerta final: lo que declara otro idioma sin español no se aporta, venga
+    // del buscador, de un magnet a mano o de un nombre que miente. `ids` ya no
+    // trae desconocidos: si todos los conocidos no son español, no hay español
+    // confirmado. Sin idioma declarado se sigue como antes (borrador para
+    // revisión, nunca envío).
+    if (soloEspanol(env) && clasificaIdiomas(ids, { completo: true }) === 'no_espanol') {
+      report.aportes.push({ work_id: target.workId, titulo: target.titulo || null, resultado: `omitido: el audio no es español (${ids.join(', ')})`, falta: ['idioma'] });
+      continue;
+    }
     // Con la ficha deducida por el año no se envía: se completa al revisarla.
     if (falta.length && mode === 'publicar' && report.ficha?.coincidencia !== 'anio') {
       report.aportes.push({ work_id: target.workId, titulo: target.titulo || null, resultado: `omitido: sin ${falta.join(' ni ')} (${!origen && hallado?.familia === 'web' ? 'sale de streaming, pero no se sabe si es WEB-DL o WEBRip' : 'no lo dicen los archivos ni el torrent'})`, falta });
