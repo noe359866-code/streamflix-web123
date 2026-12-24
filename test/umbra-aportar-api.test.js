@@ -1535,7 +1535,7 @@ test('el barrido pagina /api/aportes y lee la revisión antes de enviar', async 
  * `payload`, el `PUT` pide `{ revision, payload }` y sube la revisión, y el envío
  * rechaza el aporte sin origen o sin mapeo.
  */
-async function barrer({ files, technical = {}, sugeridos = [], episodes = [], opciones = {} }) {
+async function barrer({ files, technical = {}, sugeridos = [], episodes = [], opciones = {}, enviarError = null }) {
   const { enviarBorradoresPendientes } = await import('../scripts/umbra-aportar-api.js');
   const guardado = { id: 90, revision: 2, state: 'draft', payload: { work_id: 7, kind: 'version', files, technical: { audio: [{ language: 'es' }], ...technical }, status_label: 'Borrador' } };
   const puts = [];
@@ -1560,6 +1560,7 @@ async function barrer({ files, technical = {}, sugeridos = [], episodes = [], op
     }
     if (pathname === '/api/aportes/90/submit') {
       envios += 1;
+      if (enviarError) return respuesta(enviarError.status, JSON.stringify(enviarError.body));
       const { payload } = guardado;
       if (body.revision !== guardado.revision) return respuesta(409, JSON.stringify({ error: 'revisión antigua' }));
       if (!payload.technical.source) return respuesta(422, JSON.stringify({ error: 'Antes de enviar el aporte, elige su origen, por ejemplo WEB-DL o Blu-ray.' }));
@@ -1635,6 +1636,34 @@ test('la purga no toca lo que puede ser español o lo que no está confirmado', 
   });
   assert.deepEqual([sin.borrados, sin.borradores.purgados], [[], []]);
   assert.equal(sin.envios, 0, 'con el filtro de idioma, el inglés no se envía');
+});
+
+test('el modo solo-purga borra lo no español y no toca ni envía nada más', async () => {
+  const files = [{ path: 'Peli.2020.1080p.WEB-DL.mkv', mapping_confirmed: true }];
+  const español = await barrer({
+    files, technical: { audio: [{ language: 'es' }], resolution: '1080p', source: 'WEB-DL' },
+    opciones: { purgar: true, soloPurga: true, pedidos: ['castellano', 'latino', 'espanol'] }
+  });
+  assert.deepEqual([español.borrados, español.envios, español.puts.length, español.resultado], [[], 0, 0, []], 'el español se queda exactamente como está');
+  const inglés = await barrer({
+    files, technical: { audio: [{ language: 'en' }], resolution: '1080p', source: 'WEB-DL' },
+    opciones: { purgar: true, soloPurga: true, pedidos: ['castellano', 'latino', 'espanol'] }
+  });
+  assert.deepEqual(inglés.borrados.map(item => item.id), [90]);
+  assert.deepEqual([inglés.envios, inglés.puts.length], [0, 0], 'solo-purga: ni envíos ni ediciones');
+});
+
+test('UMBRA_BORRAR_DUPLICADOS borra el borrador que el sitio señala como duplicado', async () => {
+  const files = [{ path: 'Peli.2020.1080p.WEB-DL.mkv', mapping_confirmed: true }];
+  const technical = { resolution: '1080p' };
+  const enviarError = { status: 422, body: { error: 'Este aporte (#24024) ya existe en UMBRA.' } };
+  const con = await barrer({ files, technical, enviarError, opciones: { borrarDuplicados: true } });
+  assert.deepEqual(con.borrados.map(item => item.id), [90]);
+  assert.equal(con.envios, 1, 'el envío se intentó y el sitio respondió duplicado');
+  // Sin la opción destructiva, el duplicado solo queda anotado.
+  const sin = await barrer({ files, technical, enviarError });
+  assert.deepEqual(sin.borrados, []);
+  assert.match(sin.resultado[0].error, /ya tiene este mismo torrent/);
 });
 
 test('el barrido no cambia un episodio puesto a mano ni confirma uno desconocido', async () => {
@@ -1763,6 +1792,24 @@ test('los borradores atrasados se envían, con la cookie, aunque no haya título
   assert.deepEqual(pedidos, [['GET', '/api/aportes/77', true], ['POST', '/api/aportes/77/submit', true]]);
   assert.equal(result.report.vacio, true);
   assert.deepEqual(estado.pendientes, [], 'enviado: ya no se vuelve a mirar');
+});
+
+test('en modo solo-borradores la purga corre sin enviar nada', async () => {
+  const metodos = [];
+  const red = ({ pathname }, options) => {
+    if (!pathname.startsWith('/api/aportes/77')) return null;
+    const method = options.method || 'GET';
+    metodos.push(method);
+    if (method === 'DELETE') return respuesta(200, {});
+    return respuesta(200, { contribution: { id: 77, revision: 2, state: 'draft', payload: { ...LISTO, technical: { ...LISTO.technical, audio: [{ language: 'en' }] } } } });
+  };
+  const disco = { 'estado.json': JSON.stringify({ hechas: [], pendientes: [{ id: 77, revision: 1 }] }) };
+  const { result, estado } = await tandaPublicada({ red, disco, titulos: [], env: { UMBRA_MODO: 'auto', UMBRA_PURGAR_NO_ESPANOL: '1' } });
+  assert.equal(result.exitCode, 0, result.error);
+  assert.ok(metodos.includes('DELETE'), `métodos: ${metodos.join(', ')}`);
+  assert.equal(metodos.includes('POST'), false, 'en modo auto no se envía nada');
+  assert.deepEqual(result.report.borradores.purgados.map(item => item.id), [77]);
+  assert.deepEqual(estado.pendientes, [], 'el borrador borrado sale de la cola');
 });
 
 test('un envío rechazado no hace que la tanda siguiente repita el título', async () => {

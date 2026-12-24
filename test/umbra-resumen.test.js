@@ -51,6 +51,21 @@ test('el resumen neutraliza lo que venga en los nombres y cabe en un comentario'
   assert.equal(largo.split('<details>').length, largo.split('</details>').length);
 });
 
+test('el resumen cuenta los borradores borrados por no ser español', () => {
+  const texto = resumenMarkdown({
+    generado: '2026-12-24T10:00:00.000Z',
+    borradores: { enviados: [], purgados: [{ id: 90, revision: 2, idioma: 'en' }, { id: 91, revision: 1, idioma: 'pt-BR' }] },
+    resultados: []
+  });
+  assert.match(texto, /· 2 borrados por no ser español/);
+  assert.match(texto, /### Borrados por no ser español \(2\)/);
+  assert.match(texto, /Borrador 90: audio en/);
+  assert.match(texto, /Borrador 91: audio pt-BR/);
+  // Sin purga, la sección ni aparece.
+  const limpio = resumenMarkdown({ borradores: { enviados: [] }, resultados: [] });
+  assert.doesNotMatch(limpio, /borrados por no ser español/);
+});
+
 test('el resumen vale para un título suelto y para un informe mínimo', () => {
   assert.match(resumenMarkdown({ modo: 'publicar', ficha: { titulo: 'Dune' }, torrent: { nombre: 'x' }, borrador: { id: 5 }, enviado: { id: 5 } }), /\*\*Dune\*\* — borrador 5/);
   assert.match(resumenMarkdown({ error: 'La cookie no tiene sesión activa.', resultados: [] }), /La cookie no tiene sesión/);

@@ -242,6 +242,16 @@ test('aunque el nombre diga español, si la base de audio ve solo otro idioma no
   assert.deepEqual([dual.creados.length, dual.envios], [1, 1]);
 });
 
+test('el informe guarda por qué se descartó cada torrent', async () => {
+  const { search } = buscador([
+    release('a'.repeat(40), 'Peli 2020 1080p WEB-DL Ingles', 'ingles', 900),
+    release('b'.repeat(40), 'Peli 2020 1080p WEB-DL Latino', 'latino', 6)
+  ]);
+  const { torrent, filters } = await findTorrent(null, ENV, search);
+  assert.equal(torrent.infoHash, 'b'.repeat(40));
+  assert.ok(filters.rechazados.some(item => item.reason === 'audio no español (ingles)'), JSON.stringify(filters.rechazados));
+});
+
 test('publicar: si el archivo es una grabación de cine no se crea nada', async () => {
   const { creados, report } = await publicar('Peli 2020 1080p Latino', 'latino', { archivo: 'Peli.2020.HDTS.mkv' });
   assert.deepEqual([creados.length, report.motivo], [0, 'grabacion_cine']);

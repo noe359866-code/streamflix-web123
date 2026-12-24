@@ -103,6 +103,9 @@ jobs:
           # Borra los borradores existentes con audio confirmado no español
           # (destructivo, opt-in): solo con `1`.
           UMBRA_PURGAR_NO_ESPANOL: ${{ vars.UMBRA_PURGAR_NO_ESPANOL || '0' }}
+          # Cuando el envío choca con un aporte que UMBRA ya tiene, borra el
+          # borrador duplicado (destructivo, opt-in): solo con `1`.
+          UMBRA_BORRAR_DUPLICADOS: ${{ vars.UMBRA_BORRAR_DUPLICADOS || '0' }}
           # Bases que ya leyeron las pistas de audio de cada torrent. RemuxDB no pide
           # clave; TorrentClaw solo se usa si existe el secreto.
           UMBRA_REMUXDB: ${{ vars.UMBRA_REMUXDB || '1' }}

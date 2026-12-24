@@ -628,7 +628,10 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
             minSeeders: filtro.minSeeders,
             idioma_exigido: filtro.requireLanguage,
             relajado,
-            idioma_confirmado: filtro.requireLanguage && languages.length > 0
+            idioma_confirmado: filtro.requireLanguage && languages.length > 0,
+            // Por qué se descartaron los demás («audio no español (…)»,
+            // «idioma no pedido», seeders…): queda en el informe.
+            rechazados: ranked.rejected.slice(0, 30)
           }
         }
       };
@@ -935,7 +938,8 @@ async function completarBorrador(fetcher, context, falta, payload, workId, { con
  */
 export async function enviarBorradoresPendientes(fetcher, context, report, {
   log = () => {}, ids = [], paginas = 40, omitir = new Set(), bloqueados = {}, ahora = Date.now(),
-  confirmados = new Set(), consultar = null, buscarOrigen = null, obraDe = async () => null, pedidos = [], calidades = [], firma = '', purgar = false
+  confirmados = new Set(), consultar = null, buscarOrigen = null, obraDe = async () => null, pedidos = [], calidades = [], firma = '', purgar = false,
+  soloPurga = false, borrarDuplicados = String(process.env.UMBRA_BORRAR_DUPLICADOS || '') === '1'
 } = {}) {
   const conocidos = Array.isArray(ids) ? ids.filter(item => Number.isSafeInteger(Number(item?.id)) && Number(item.id) > 0) : [];
   const enviados = [];
@@ -983,6 +987,9 @@ export async function enviarBorradoresPendientes(fetcher, context, report, {
         return;
       }
     }
+    // En modo solo-purga un borrador ilegible se ignora en silencio: no hay
+    // nada que enviar ni que comprobar.
+    if (soloPurga && !payload) return;
     // Sin verlo no se puede saber su calidad ni su idioma: enviarlo sería a ciegas.
     if (!payload && !confirmados.has(id)) {
       enviados.push({ id, revision, error: 'no se pudo leer: se vuelve a mirar en la próxima tanda' });
@@ -1019,6 +1026,7 @@ export async function enviarBorradoresPendientes(fetcher, context, report, {
         try {
           if (await deleteDraft(fetcher, context, id)) {
             purgados.push({ id, revision, idioma: declarado.join(', ') });
+            cerrados.push(id);
             log(`· borrador #${id}: audio ${declarado.join(', ')} — borrado, no es español`);
             return;
           }
@@ -1029,6 +1037,8 @@ export async function enviarBorradoresPendientes(fetcher, context, report, {
         return;
       }
     }
+    // Solo-purga: lo que no se borra se deja exactamente como está.
+    if (soloPurga) return;
     const arreglos = {};
     let faltas = payload ? faltaEn(payload) : [];
     if (payload && !confirmados.has(id)) {
@@ -1112,9 +1122,10 @@ export async function enviarBorradoresPendientes(fetcher, context, report, {
 
   // Borrar un duplicado que el sitio señala: el mensaje trae el id del aporte
   // que ya existe («Este aporte (#24024) ya existe…»). Destructivo, así que solo
-  // se hace si UMBRA_BORRAR_DUPLICADOS=1 y se informa de cada borrado.
+  // se hace si UMBRA_BORRAR_DUPLICADOS=1 (opción `borrarDuplicados`) y se
+  // informa de cada borrado.
   const borrarDuplicado = async (id, mensaje) => {
-    if (String(process.env.UMBRA_BORRAR_DUPLICADOS || '') !== '1') return false;
+    if (!borrarDuplicados) return false;
     const otro = Number(String(mensaje).match(/#(\d{2,})/)?.[1]);
     if (!otro || otro === id) return false;
     try {
@@ -1342,7 +1353,7 @@ export async function runAportarApi({
     const buscarOrigen = preguntar((payload, obra) => consultor.origenDe(payload.source?.identifier, obra, { bytes: bytesDelVideo(payload.files) }));
     const barrido = await enviarBorradoresPendientes(umbra, context, report, {
       ...opcionesBarrido, log, consultar, buscarOrigen, obraDe, pedidos: listEnv(env, 'UMBRA_IDIOMAS'), calidades: qualitiesEnv(env), firma: firmaDe(consultor),
-      purgar: purgarNoEspanol(env)
+      purgar: purgarNoEspanol(env), borrarDuplicados: String(env.UMBRA_BORRAR_DUPLICADOS || '') === '1'
     });
     if (barrido.motivo) return finish(1, barrido.motivo, barrido.error ? motivoDe(barrido.error) : '');
     step('fin', { estado: `${barrido.enviados.length} borrador(es) enviados` });
@@ -2004,6 +2015,28 @@ export async function runAportesEnLote({
   // Primero lo que ya existe: los borradores atrasados se mandan a revisión antes
   // de crear nada, y también cuando no quedan títulos nuevos.
   let sinSesion = '';
+  // En modo solo-borradores la purga también corre: no completa ni envía nada,
+  // solo borra los borradores con audio confirmado no español. En
+  // `auto-publicar` la purga ya va en el barrido previo de arriba.
+  if (auto && modoEnv !== 'auto-publicar' && purgarNoEspanol(env)) {
+    const { report: purga } = await runAportarApi({
+      ...deps,
+      env: { ...env, UMBRA_MODO: 'borradores' }, writeFile: () => {},
+      log: linea => /borrador #/.test(linea) && log?.(linea),
+      barrido: { ids: pendientes, omitir: revisar, bloqueados, ahora: now(), soloPurga: true }
+    });
+    if (purga.borradores?.purgados?.length) {
+      for (const { id } of purga.borradores.purgados) {
+        const indice = pendientes.findIndex(item => item.id === id);
+        if (indice >= 0) pendientes.splice(indice, 1);
+        delete bloqueados[id];
+        sustituir.delete(Number(id));
+      }
+      guardarEstado();
+      report.borradores = purga.borradores;
+      log?.(`· ${purga.borradores.purgados.length} borrador(es) borrados por no ser español`);
+    }
+  }
   if (modoEnv === 'auto-publicar') {
     // Apuntar un borrador en `.umbra-enviar` es decir que ya está comprobado.
     for (const { id } of pedidosAMano) { revisar.delete(id); delete bloqueados[id]; sustituir.delete(Number(id)); }

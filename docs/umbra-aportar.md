@@ -221,6 +221,7 @@ torrent).
 | `UMBRA_PERMITIR_SIN_IDIOMA` | `0` | `1` acepta releases que no declaran idioma |
 | `UMBRA_SOLO_ESPANOL` | `1` | Modo estricto: nada con audio no español se aporta (`0` lo relaja) |
 | `UMBRA_PURGAR_NO_ESPANOL` | `0` | `1` **borra** borradores existentes con audio confirmado no español (solo en el aportador de la API) |
+| `UMBRA_BORRAR_DUPLICADOS` | `0` | `1` **borra** el borrador cuando UMBRA responde que ya tiene ese aporte (solo en el aportador de la API) |
 | `UMBRA_MIN_SEEDERS` | `5` | Semillas mínimas |
 | `UMBRA_PERMITIR_SIN_SEEDERS` | `0` | `1` acepta releases sin dato de semillas |
 | `UMBRA_MAX_APORTES` | `1` | 1–3 aportes por ejecución |
