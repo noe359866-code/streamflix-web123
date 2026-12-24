@@ -418,6 +418,29 @@ test('rankTorrents trata «multi audio» como idioma no declarado, no como extra
   assert.deepEqual(permisivo.chosen.map(item => item.infoHash), ['a'.repeat(40)]);
 });
 
+test('rankTorrents en modo estricto no deja pasar audio que no sea español', () => {
+  const torrents = [
+    { infoHash: 'a'.repeat(40), name: 'A 1080p Portugues', quality: '1080p', seeders: 90, languages: [{ id: 'portugues' }] },
+    { infoHash: 'b'.repeat(40), name: 'B 1080p Dual', quality: '1080p', seeders: 10, languages: [{ id: 'latino' }, { id: 'ingles' }] },
+    { infoHash: 'c'.repeat(40), name: 'C 1080p sin idioma', quality: '1080p', seeders: 50, languages: [] },
+    { infoHash: 'd'.repeat(40), name: 'D 1080p Multi', quality: '1080p', seeders: 40, languages: [{ id: 'multi-audio' }] }
+  ];
+  // Sin filtro de idioma pedido, el modo estricto igual descarta lo no español:
+  // un UMBRA_IDIOMAS vacío no lo desactiva. Lo que no declara idioma sigue
+  // entrando aquí (lo decide la publicación: sin idioma no se envía).
+  const solo = rankTorrents(torrents, { spanishOnly: true, max: 5 });
+  assert.deepEqual(solo.chosen.map(item => item.infoHash), ['c'.repeat(40), 'd'.repeat(40), 'b'.repeat(40)]);
+  assert.equal(solo.rejected.find(item => item.name.includes('Portugues')).reason, 'audio no español (portugues)');
+  // Con idioma exigido, lo que no declara también queda fuera (el dual pasa:
+  // tiene español).
+  const exigente = rankTorrents(torrents, { spanishOnly: true, requireLanguage: true, max: 5 });
+  assert.deepEqual(exigente.chosen.map(item => item.infoHash), ['b'.repeat(40)]);
+  assert.ok(exigente.rejected.some(item => /sin idioma declarado/.test(item.reason)));
+  // Sin el modo estricto, lo no español pasa si nadie pide idioma (como antes).
+  const permisivo = rankTorrents(torrents, { max: 5 });
+  assert.ok(permisivo.chosen.some(item => item.infoHash === 'a'.repeat(40)), 'sin spanishOnly lo no español entra');
+});
+
 test('runAportar solo aporta audio español y en cualquier calidad por defecto', async () => {
   const hits = [
     { title: 'Example.2020.2160p.WEB-DL.Ingles', hash: 'e'.repeat(40), magnetUrl: `magnet:?xt=urn:btih:${'e'.repeat(40)}`, bytes: 900_000_000, liveSeeders: 80 },

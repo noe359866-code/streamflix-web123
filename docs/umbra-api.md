@@ -427,6 +427,9 @@ automático. Cualquier ajuste fino se hace con **variables del repositorio**
 | `UMBRA_ANIO_MIN` / `UMBRA_ANIO_MAX` | `1913` / `2037` |
 | `UMBRA_IDIOMAS` | `castellano,latino,espanol` |
 | `UMBRA_PERMITIR_SIN_IDIOMA` | `0` (`1` acepta releases que no declaran idioma) |
+| `UMBRA_SOLO_ESPANOL` | `1` (modo estricto: nada con audio no español se aporta; `0` lo relaja) |
+| `UMBRA_PURGAR_NO_ESPANOL` | `0` (`1` **borra** los borradores existentes con audio confirmado no español; también en modo `auto`) |
+| `UMBRA_BORRAR_DUPLICADOS` | `0` (`1` **borra** el borrador cuando el sitio responde que ese aporte ya existe) |
 | `UMBRA_REMUXDB` | `1` (`0` = no consultar el audio real en RemuxDB) |
 | `UMBRA_MIN_SEEDERS` | `5` (`0` = sin mínimo) |
 | `UMBRA_MAX_APORTES` / `UMBRA_MAX_POR_OBRA` | `150` / `3` |
@@ -450,6 +453,19 @@ solo esos tres idiomas en `/configure`.
 Los seeders no descartan por sí solos: si ningún release llega a
 `UMBRA_MIN_SEEDERS`, se usa el mejor de los que hay (las webs en español no
 publican ese dato) y el informe lo dice en `torrent.filtros.relajado`.
+
+**Modo estricto (`UMBRA_SOLO_ESPANOL=1`, por defecto)**: aunque un magnet o un
+nombre diga «Latino», si RemuxDB/TorrentClaw ve que el audio real no es
+español, el aporte se omite antes de crear el borrador (mensaje
+`omitido: el audio no es español (…)`). Lo que **no declara idioma** sigue
+quedando en borrador para revisión, nunca se envía sin confirmar. Para limpiar
+los borradores que ya existen con audio confirmado en otro idioma, ejecuta el
+modo `borradores` con `UMBRA_PURGAR_NO_ESPANOL=1` (en `auto-publicar` corre
+solo antes de la tanda; en modo `auto` también, sin enviar nada): se borran y
+quedan anotados en `report.borradores.purgados` y en la sección «Borrados por
+no ser español» del resumen (los que tienen `unknown` o sin idioma no se
+tocan). Qué torrents descartó el ranking y por qué queda en
+`report.torrent.filtros.rechazados`.
 
 | Mensaje | Qué pasa | Qué hacer |
 | --- | --- | --- |

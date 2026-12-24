@@ -35,6 +35,35 @@ export const LANGUAGE_BADGES = {
 };
 export const SPANISH_AUDIO = new Set(['latino', 'castellano', 'espanol']);
 
+/**
+ * Clasificación estricta para UMBRA: solo castellano, latino o español.
+ *
+ * - `'espanol'`: alguna pista es español (latino, castellano o español).
+ * - `'no_espanol'`: se sabe el idioma de todas las pistas (`completo`) y
+ *   ninguna es español. Solo así se puede afirmar que NO es español.
+ * - `'desconocido'`: no se sabe (vacío, con `unknown`, o incompleto sin español).
+ *
+ * `ids` son los ids internos (`latino`, `ingles`, `otro`…). Un `unknown` deja
+ * todo en `desconocido`: lo que no se sabe no se rechaza ni se borra por
+ * español. `no_espanol` es la única señal para omitir o purgar.
+ */
+export function clasificaIdiomas(ids, { completo = false } = {}) {
+  const lista = (Array.isArray(ids) ? ids : [])
+    .map(id => String(id || '').toLowerCase())
+    .filter(Boolean);
+  if (lista.some(id => SPANISH_AUDIO.has(id))) return 'espanol';
+  // Un «unknown» en la lista la deja incompleta: sin saber todas las pistas no
+  // se puede afirmar que falte el español.
+  if (!lista.length || lista.some(id => id === 'unknown')) return 'desconocido';
+  // «otro» es un idioma conocido que no es nuestro: con la lista completa (o
+  // siendo todo «otro»), no hay español.
+  if (completo || lista.every(id => id === 'otro')) return 'no_espanol';
+  return 'desconocido';
+}
+
+/** ¿Se puede afirmar que el audio NO es español? (ver `clasificaIdiomas`). */
+export const esNoEspanolConfirmado = (ids, opciones) => clasificaIdiomas(ids, opciones) === 'no_espanol';
+
 const BRACKET_BLOCK_RE = /\[([^\]]+)\]|\(([^)]+)\)|\{([^}]+)\}/g;
 const SUBTITLE_IN_BLOCK_RE = /\b(?:sub|subs|subbed|subtitles?|softsubs?|hardsubs?|subtitulos?|subtitulad[oa]|chs|cht)\b/i;
 const AUDIO_IN_BLOCK_RE = /\b(?:audio|dub|dubbed|dublado|doblado|doblaje|dublaj)\b/i;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { languagesOf } from '../addon/languages.js';
+import { clasificaIdiomas, esNoEspanolConfirmado, languagesOf } from '../addon/languages.js';
 import { AUDIO_LANGUAGE_LABELS } from '../addon/language-codes.js';
 import { selectStreams } from '../addon/stream-results.js';
 
@@ -76,4 +76,20 @@ test('todos los códigos ISO de la tabla se leen como audio en etiquetas, nunca 
     assert.notDeepEqual(languagesOf(`Example [${code}] 1080p`, 'Example'), ['unknown'], code);
     assert.deepEqual(languagesOf(`Example [${code}] subtitles 1080p`, 'Example'), ['unknown'], code);
   }
+});
+
+test('clasificaIdiomas solo afirma «no es español» con todo el audio conocido', () => {
+  assert.equal(clasificaIdiomas(['latino']), 'espanol');
+  assert.equal(clasificaIdiomas(['castellano', 'ingles']), 'espanol', 'un dual con español sí es español');
+  assert.equal(clasificaIdiomas(['ingles'], { completo: true }), 'no_espanol');
+  assert.equal(clasificaIdiomas(['portugues', 'frances'], { completo: true }), 'no_espanol');
+  assert.equal(clasificaIdiomas(['ingles']), 'desconocido', 'sin la lista completa no se afirma nada');
+  assert.equal(clasificaIdiomas(['ingles', 'unknown'], { completo: true }), 'desconocido', 'un «unknown» deja la lista incompleta');
+  assert.equal(clasificaIdiomas([], { completo: true }), 'desconocido', 'sin idioma no se afirma nada');
+  assert.equal(clasificaIdiomas(['unknown'], { completo: true }), 'desconocido');
+  assert.equal(clasificaIdiomas(['otro']), 'no_espanol', '«otro» es un idioma conocido que no es el nuestro');
+  assert.equal(clasificaIdiomas(['espanol', 'unknown']), 'espanol', 'el español se reconoce aunque falte una pista');
+  assert.equal(esNoEspanolConfirmado(['ingles'], { completo: true }), true);
+  assert.equal(esNoEspanolConfirmado(['ingles']), false);
+  assert.equal(esNoEspanolConfirmado(['latino'], { completo: true }), false);
 });

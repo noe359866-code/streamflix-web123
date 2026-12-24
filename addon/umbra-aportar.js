@@ -16,6 +16,7 @@
  *   en `submitAporte()`, que el script solo invoca en modo «publicar».
  */
 import { decodeXml } from './common.js';
+import { SPANISH_AUDIO } from './languages.js';
 import { parseTorrent } from './torrent-file.js';
 
 export const DEFAULT_UMBRA_BASE = 'https://umbra-lat.org';
@@ -686,11 +687,15 @@ export function classifyResult({ status, url = '', text = '' }) {
 const QUALITY_ORDER = ['2160p', '1080p', '720p', 'other'];
 // Etiquetas que no identifican un idioma: «multi audio» puede incluir español,
 // así que se tratan como idioma no declarado, no como idioma extranjero.
-const NON_LANGUAGE_BADGES = new Set(['unknown', 'multi-audio', 'multi-language']);
+export const NON_LANGUAGE_BADGES = new Set(['unknown', 'multi-audio', 'multi-language']);
 
 /**
  * Ordena los torrents que devuelve el buscador del addon para elegir el aporte:
  * idioma declarado, calidad pedida, seeders reales y nada duplicado por hash.
+ *
+ * Con `spanishOnly` (modo estricto de UMBRA) nada que declare otro idioma sin
+ * español pasa, aunque no se haya pedido filtro de idiomas: sin esa guarda, un
+ * `UMBRA_IDIOMAS` vacío dejaba entrar cualquier audio.
  */
 export function rankTorrents(torrents, {
   qualities = QUALITY_ORDER,
@@ -698,6 +703,7 @@ export function rankTorrents(torrents, {
   // Con idioma pedido, `requireLanguage` exige que el release lo declare: los
   // que no traen etiqueta (o solo «desconocido») quedan fuera.
   requireLanguage = false,
+  spanishOnly = false,
   minSeeders = 0,
   allowUnknownSeeders = false,
   max = 1
@@ -719,6 +725,12 @@ export function rankTorrents(torrents, {
     const badgeIds = (Array.isArray(torrent?.languages) ? torrent.languages : [])
       .map(item => String(item?.id || '').toLowerCase())
       .filter(id => id && !NON_LANGUAGE_BADGES.has(id));
+    // Modo estricto: lo que declara otro idioma sin español no entra, pida lo
+    // que pida el filtro. Un dual (latino + inglés) sí tiene español y pasa.
+    if (spanishOnly && badgeIds.length && !badgeIds.some(id => SPANISH_AUDIO.has(id))) {
+      rejected.push({ name: torrent?.name, reason: `audio no español (${badgeIds.join(', ')})` });
+      continue;
+    }
     if (wantedLanguages.size) {
       if (badgeIds.length) {
         if (!badgeIds.some(id => wantedLanguages.has(id))) {
@@ -729,6 +741,9 @@ export function rankTorrents(torrents, {
         rejected.push({ name: torrent?.name, reason: 'sin idioma declarado' });
         continue;
       }
+    } else if (spanishOnly && requireLanguage && !badgeIds.length) {
+      rejected.push({ name: torrent?.name, reason: 'sin idioma declarado' });
+      continue;
     }
     seen.add(hash);
     accepted.push({ ...torrent, quality, seeders, sortSeeders: seeders ?? -1 });

@@ -19,10 +19,11 @@ import { appendFileSync, writeFileSync } from 'node:fs';
 import { runtimeFetch } from '../addon/compat.js';
 import { getCinemetaMetadata } from '../addon/cinemeta-meta.js';
 import { parseImdbInput, parseTmdbInput, searchWebTorrents } from '../addon/web-torrents.js';
+import { SPANISH_AUDIO } from '../addon/languages.js';
 import {
   DEFAULT_TORRENT_CACHES, DEFAULT_UMBRA_BASE, DEFAULT_USER_AGENT, classifyResult, chooseAportarForm, describePlan, fetchTorrentFile,
   detectSession, findAportarLink, findCsrfToken, findWorkLinks, looksLikeLogin, normalizeUmbraBase, parseHtmlForms, planAporte,
-  rankTorrents, redactSecrets,
+  rankTorrents, redactSecrets, NON_LANGUAGE_BADGES,
   safeUrlForReport, sanitizeCookie, submitAporte, DEFAULT_APORTAR_PATHS, MAX_HTML_BYTES
 } from '../addon/umbra-aportar.js';
 
@@ -351,6 +352,9 @@ export async function runAportar({
   const languages = listEnv(env, 'UMBRA_IDIOMAS');
   const wantedLanguages = languages.length ? languages : DEFAULT_LANGUAGES;
   const requireLanguage = String(env.UMBRA_PERMITIR_SIN_IDIOMA || '0').trim() !== '1';
+  // Modo estricto: nada que declare otro idioma sin español se aporta, aunque
+  // no se haya pedido filtro (un `UMBRA_IDIOMAS` vacío no lo desactiva).
+  const soloEspanol = String(env.UMBRA_SOLO_ESPANOL ?? '1').trim() !== '0';
   const wantedQualities = listEnv(env, 'UMBRA_CALIDADES').length ? listEnv(env, 'UMBRA_CALIDADES') : DEFAULT_QUALITIES;
   let search;
   try {
@@ -391,6 +395,7 @@ export async function runAportar({
     qualities: wantedQualities,
     languages: wantedLanguages,
     requireLanguage,
+    spanishOnly: soloEspanol,
     minSeeders: intEnv(env, 'UMBRA_MIN_SEEDERS', 0, { min: 0, max: 100_000 }),
     allowUnknownSeeders: String(env.UMBRA_PERMITIR_SIN_SEEDERS || '').trim() === '1',
     max
@@ -444,6 +449,17 @@ export async function runAportar({
       infoHash: torrent.infoHash,
       type: work.type || ''
     };
+    // Modo estricto: un torrent que declara idiomas y ninguno es español no se
+    // aporta. Defensa tras el filtro de `rankTorrents` (magnets a mano, por
+    // ejemplo): el formulario no es el sitio donde se decide esto.
+    const dichos = (Array.isArray(torrent.languages) ? torrent.languages : [])
+      .map(item => String(item?.id || '').toLowerCase())
+      .filter(id => id && !NON_LANGUAGE_BADGES.has(id));
+    if (soloEspanol && dichos.length && !dichos.some(id => SPANISH_AUDIO.has(id))) {
+      report.aportes.push({ hash: torrent.infoHash, nombre: torrent.name, estado: 'omitido', motivo: `audio no español (${dichos.join(', ')})` });
+      log(`No se envía: el audio es ${dichos.join(', ')} y solo se aportan castellano, latino o español.`);
+      continue;
+    }
     const plan = planAporte(form, datos);
     const entry = { hash: torrent.infoHash, nombre: torrent.name, plan: planFieldsReport(plan) };
 
