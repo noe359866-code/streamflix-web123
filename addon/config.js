@@ -63,7 +63,8 @@ export const defaults = {
     'bangumimoe', 'anilibria', 'anibt', 'shanaproject', 'seadex',
     'zamundalife', 'filemood', 'sktorrent', 'btdirectory',
     'bigfangroup', 'comando', 'bt1lou', 'nnmclub',
-    'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent', 'cinecalidad'
+    'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent', 'cinecalidad',
+    'torrentio', 'peerflix'
   ],
   languages: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino',
     'turco', 'arabe', 'polaco', 'hungaro', 'tailandes', 'holandes', 'sueco', 'danes', 'noruego',
@@ -73,7 +74,7 @@ export const defaults = {
   sort: 'seeders',
   limit: 50
 };
-export const LEGACY_PROVIDERS = ['btdig', 'bt52', 'dontorrent', 'tamilmv', 'rutrackerru', 'torrentby', 'torrentsdb', 'peerflix', 'torz', 'pipe', 'comet'];
+export const LEGACY_PROVIDERS = ['btdig', 'bt52', 'dontorrent', 'tamilmv', 'rutrackerru', 'torrentby', 'torrentsdb', 'torz', 'pipe', 'comet'];
 const KNOWN_PROVIDERS = [...defaults.providers, ...LEGACY_PROVIDERS, ...Object.keys(TORZNAB_PROVIDERS), TPB_PROVIDER.id, CPASBIEN_PROVIDER.id];
 
 export function validTorznabUrl(raw) {

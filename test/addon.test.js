@@ -13,7 +13,8 @@ const allPublicProviders = [
   'bangumimoe', 'anilibria', 'anibt', 'shanaproject', 'seadex',
   'zamundalife', 'filemood', 'sktorrent', 'btdirectory',
   'bigfangroup', 'comando', 'bt1lou', 'nnmclub',
-  'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent', 'cinecalidad'
+  'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent', 'cinecalidad',
+  'torrentio', 'peerflix'
 ];
 const allLanguages = [
   'latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano',

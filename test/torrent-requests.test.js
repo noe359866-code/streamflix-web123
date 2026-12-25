@@ -10,6 +10,8 @@ const torrentProviders = defaults.providers.filter(p => !['archive', 'loc', 'nas
 const sampleType = provider => ['eztv', 'subsplease', 'showrss'].includes(provider) ? 'series' : 'movie';
 const sampleId = type => type === 'series' ? 'tt123:1:2' : 'tt123';
 const routeContracts = {
+  torrentio: ['torrentio.strem.fun', '/stream/movie/tt123.json', {}],
+  peerflix: ['peerflix.mov', '/stream/movie/tt123.json', {}],
   knaben: ['api.knaben.org', '/v1', {}, 'POST'],
   blackhole: ['theblackholebay.lol', '/api/search', { q: metadata.name, category: '200' }],
   torrentscsv: ['torrents-csv.com', '/service/search', { q: metadata.name, size: '100' }],

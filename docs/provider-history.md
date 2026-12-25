@@ -237,3 +237,9 @@ TPB.run se añadió como adaptador HTML predeterminado separado: `GET /search?q=
 - **OxTorrent**: se mantiene fuera por dominios contradictorios y la retirada de su indexador de Jackett. No se integró basándose en plugins o anuncios de una supuesta dirección oficial.
 
 Estas decisiones no certifican disponibilidad, reproducción ni ausencia de publicidad. Las fuentes autoalojadas requieren que el operador configure y valide su propia instancia; no se evaden desafíos anti-bot.
+
+### Torrentio y Peerflix como fuentes directas (25 de diciembre de 2026)
+
+A petición expresa del propietario del proyecto, que anula la «regla estricta sin addons anidados» de 13 de diciembre, se añadieron **Torrentio** (`https://torrentio.strem.fun`) y **Peerflix** (`https://peerflix.mov`) como fuentes torrent por defecto (registro en 74 fuentes directas: 70 adaptadores torrent + 4 abiertas). Ambas se consultan con `GET {base}/stream/{movie|series}/{imdb}[:temporada:episodio].json` mediante `addon/providers/stremio-addon.js`: solo se aceptan streams con `infoHash` de 40 caracteres, el nombre sale de `behaviorHints.filename` o de la primera línea del título, y el tamaño, los seeders y los trackers se leen de la ficha (`💾`, `👤`, `tracker:`). Cada origen puede cambiarse con `TORRENTIO_BASE_URL` o `PEERFLIX_BASE_URL` (solo HTTPS); no se aceptan rutas con consulta ni credenciales. Pasan por los mismos gates de ritmo, validación de título/año/episodio y caché que el resto de fuentes.
+
+Limitación: en el entorno de desarrollo no hay acceso a estos dominios, así que **el contrato no se comprobó en vivo**; las pruebas usan respuestas simuladas. El origen de Peerflix (`peerflix.mov`) es el que figuraba en el repositorio antes de la regla y debe verificarse antes de confiar en él. Si uno no responde, el fallo queda aislado y se registra como cualquier otra fuente.

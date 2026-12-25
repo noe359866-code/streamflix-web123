@@ -1,0 +1,86 @@
+import { objectRows } from '../provider-support.js';
+import { ADULT_RELEASE_TITLE, PUBLIC_TRACKERS, magnetUri, parseSize, safeSeeders, sanitizeTrackers } from '../common.js';
+import { json } from './support.js';
+
+/**
+ * Addons de Stremio de terceros que devuelven torrents por info-hash.
+ * Solo se consulta `/stream/{type}/{id}.json` con IMDb; la respuesta se
+ * convierte en magnets y se valida igual que el resto de fuentes torrent.
+ * Cada origen puede cambiarse con su variable `*_BASE_URL` (solo HTTPS).
+ */
+export const STREMIO_ADDON_PROVIDERS = Object.freeze({
+  torrentio: Object.freeze({ id: 'torrentio', source: 'Torrentio', urlEnv: 'TORRENTIO_BASE_URL', defaultBase: 'https://torrentio.strem.fun' }),
+  peerflix: Object.freeze({ id: 'peerflix', source: 'Peerflix', urlEnv: 'PEERFLIX_BASE_URL', defaultBase: 'https://peerflix.mov' })
+});
+
+const MAX_STREAMS = 100;
+
+export function validStremioBase(raw) {
+  const value = String(raw ?? '').trim();
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) return null;
+    return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
+  } catch {
+    return null;
+  }
+}
+
+export function stremioBase(spec, env = process.env) {
+  const configured = String(env?.[spec.urlEnv] ?? '').trim();
+  if (configured) return validStremioBase(configured);
+  return validStremioBase(spec.defaultBase);
+}
+
+function cleanText(value, max = 250) {
+  return String(value ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+/** Convierte `streams[]` de un addon de Stremio en filas de torrent con BTIH válido. */
+export function parseStremioStreams(data, source) {
+  if (!data || !Array.isArray(data.streams)) throw new SyntaxError(`Formato de respuesta ${source} inválido`);
+  const items = [];
+  const seen = new Set();
+  for (const entry of objectRows(data.streams)) {
+    const hash = typeof entry?.infoHash === 'string' && /^[a-f0-9]{40}$/i.test(entry.infoHash.trim())
+      ? entry.infoHash.trim().toLowerCase()
+      : null;
+    if (!hash || seen.has(hash)) continue;
+    const lines = String(entry.title || '').split('\n').map(line => cleanText(line)).filter(Boolean);
+    const name = cleanText(entry?.behaviorHints?.filename || lines[0] || '', 250);
+    if (!name || ADULT_RELEASE_TITLE.test(name)) continue;
+    seen.add(hash);
+    const stats = lines.join(' ');
+    const seeders = safeSeeders(stats.match(/👤\s*([\d.,]+)/u)?.[1]?.replace(/[.,]/g, ''));
+    const size = parseSize(stats.match(/💾\s*([\d.,]+\s*[KMGT]i?B)/iu)?.[1] ?? '');
+    const trackers = (Array.isArray(entry.sources) ? entry.sources : [])
+      .filter(value => typeof value === 'string' && value.startsWith('tracker:'))
+      .map(value => value.slice('tracker:'.length));
+    items.push({
+      source,
+      name,
+      hash,
+      magnet: magnetUri(hash, name, sanitizeTrackers([...trackers, ...PUBLIC_TRACKERS])),
+      ...(size > 0 ? { size } : {}),
+      ...(seeders !== undefined ? { seeders } : {})
+    });
+    if (items.length >= MAX_STREAMS) break;
+  }
+  return items;
+}
+
+export async function queryStremioAddon(fetcher, spec, { type, imdb, season, episode }, env = process.env) {
+  const base = stremioBase(spec, env);
+  if (!base || !['movie', 'series'].includes(type)) return [];
+  if (typeof imdb !== 'string' || !/^tt\d{1,10}$/.test(imdb)) return [];
+  let id = imdb;
+  if (type === 'series') {
+    const s = Number(season);
+    const e = Number(episode);
+    if (!Number.isInteger(s) || !Number.isInteger(e) || s < 1 || e < 1 || s > 999 || e > 999) return [];
+    id = `${imdb}:${s}:${e}`;
+  }
+  const data = await json(fetcher, `${base}/stream/${type}/${id}.json`);
+  return parseStremioStreams(data, spec.source);
+}
