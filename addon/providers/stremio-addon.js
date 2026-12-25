@@ -1,5 +1,5 @@
 import { objectRows } from '../provider-support.js';
-import { ADULT_RELEASE_TITLE, PUBLIC_TRACKERS, magnetUri, parseSize, safeSeeders, sanitizeTrackers } from '../common.js';
+import { ADULT_RELEASE_TITLE, PUBLIC_TRACKERS, magnetUri, parseSize, safeBytes, safeSeeders, sanitizeTrackers } from '../common.js';
 import { json } from './support.js';
 
 /**
@@ -12,7 +12,8 @@ export const STREMIO_ADDON_PROVIDERS = Object.freeze({
   torrentio: Object.freeze({ id: 'torrentio', source: 'Torrentio', urlEnv: 'TORRENTIO_BASE_URL', defaultBase: 'https://torrentio.strem.fun' }),
   peerflix: Object.freeze({ id: 'peerflix', source: 'Peerflix', urlEnv: 'PEERFLIX_BASE_URL', defaultBase: 'https://peerflix.mov' }),
   torrentsdb: Object.freeze({ id: 'torrentsdb', source: 'TorrentsDB', urlEnv: 'TORRENTSDB_BASE_URL', defaultBase: 'https://torrentsdb.com' }),
-  freeclaw: Object.freeze({ id: 'freeclaw', source: 'FreeClaw', urlEnv: 'FREECLAW_BASE_URL', defaultBase: 'https://freeclaw.duckbuck812.workers.dev' })
+  freeclaw: Object.freeze({ id: 'freeclaw', source: 'FreeClaw', urlEnv: 'FREECLAW_BASE_URL', defaultBase: 'https://freeclaw.duckbuck812.workers.dev' }),
+  magnetio: Object.freeze({ id: 'magnetio', source: 'Magnetio', urlEnv: 'MAGNETIO_BASE_URL', defaultBase: 'https://magnetio.peterdsp.dev/sort=qualityseeders|limit=10|prewarm=1|prewarmLimit=3|languages=es|subtitleLanguages=es' })
 });
 
 const MAX_STREAMS = 100;
@@ -54,8 +55,11 @@ export function parseStremioStreams(data, source) {
     if (!name || ADULT_RELEASE_TITLE.test(name)) continue;
     seen.add(hash);
     const stats = lines.join(' ');
-    const seeders = safeSeeders(stats.match(/👤\s*([\d.,]+)/u)?.[1]?.replace(/[.,]/g, ''));
-    const size = parseSize(stats.match(/💾\s*([\d.,]+\s*[KMGT]i?B)/iu)?.[1] ?? '');
+    const seeders = safeSeeders(stats.match(/(?:👤|👥)\s*([\d.,]+)/u)?.[1]?.replace(/[.,]/g, ''));
+    const declaredSize = parseSize(stats.match(/💾\s*([\d.,]+\s*[KMGT]i?B)/iu)?.[1] ?? '');
+    // Algunos addons solo informan el tamaño del archivo en behaviorHints.videoSize.
+    const videoSize = safeBytes(entry?.behaviorHints?.videoSize);
+    const size = declaredSize || videoSize;
     const trackers = (Array.isArray(entry.sources) ? entry.sources : [])
       .filter(value => typeof value === 'string' && value.startsWith('tracker:'))
       .map(value => value.slice('tracker:'.length).replace(/[\u0000-\u0020\u007f\u200b-\u200d\ufeff]+/g, ''));

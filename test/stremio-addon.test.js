@@ -101,3 +101,17 @@ test('FreeClaw: el formato de seeders y tamaño con texto extra se lee bien', ()
   assert.equal(items[0].name, 'The.Shawshank.Redemption.1994.2160p.Remux.mp4');
   assert.equal(stremioBase(STREMIO_ADDON_PROVIDERS.freeclaw, {}), 'https://freeclaw.duckbuck812.workers.dev');
 });
+
+test('Magnetio: lee seeders con 👥 y usa videoSize si el título no trae tamaño', () => {
+  const items = parseStremioStreams({
+    streams: [{
+      title: 'The Shawshank Redemption 1994 Spanish [BDRip] 480p FTW\nBluRay\n👥 0 ⚙️ LimeTorrents',
+      infoHash: '93b1adc7bf8795e62c51e6f0bc18359962911f67',
+      behaviorHints: { filename: 'The Shawshank Redemption 1994 (Spanish) [BDRip] [480p] FTW', videoSize: 792230625 }
+    }]
+  }, 'Magnetio');
+  assert.equal(items.length, 1);
+  assert.equal(items[0].seeders, 0);
+  assert.equal(items[0].size, 792230625);
+  assert.equal(stremioBase(STREMIO_ADDON_PROVIDERS.magnetio, {}), 'https://magnetio.peterdsp.dev/sort=qualityseeders|limit=10|prewarm=1|prewarmLimit=3|languages=es|subtitleLanguages=es');
+});

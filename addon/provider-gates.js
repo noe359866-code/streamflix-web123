@@ -85,6 +85,7 @@ export const torrentioGate = registerGate('torrentio', { ttlMs: 15 * 60_000, emp
 export const peerflixGate = registerGate('peerflix', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
 export const torrentsdbGate = registerGate('torrentsdb', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
 export const freeclawGate = registerGate('freeclaw', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
+export const magnetioGate = registerGate('magnetio', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
 // CPASBIEN limita las peticiones consecutivas con HTTP 429: ritmo conservador
 // y cooldown adaptativo, sin convertir el límite en un vacío cacheable.
 export const cpasbienGate = registerGate('cpasbien', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });

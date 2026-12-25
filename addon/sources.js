@@ -16,7 +16,7 @@ import {
   tokyoToshoGate, torlockGate, torrent9Gate, torrentDownloadGate,
   torrentDownloadsGate, torrentFunkGate, torrentelaGate, tsukihimeGate,
   uindexGate, youplexGate, yourBittorrentGate, troveGate, ytsGate,
-  kickassGate, x1337xGate, tpbGate, tpbrunGate, cpasbienGate, torrentioGate, peerflixGate, torrentsdbGate, freeclawGate, btsowGate, torrentkittyGate, mikanGate,
+  kickassGate, x1337xGate, tpbGate, tpbrunGate, cpasbienGate, torrentioGate, peerflixGate, torrentsdbGate, freeclawGate, magnetioGate, btsowGate, torrentkittyGate, mikanGate,
   torrentGalaxyGate, extraTorrentGate, hdrTorrentGate, torrenttipGate,
   bangumiMoeGate, anilibriaGate, anibtGate, shanaProjectGate, seadexGate,
   zamundaLifeGate, fileMoodGate, skTorrentGate, btDirectoryGate,
@@ -185,6 +185,11 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
       const live = isLiveFetcher(fetcher);
       const task = () => queryStremioAddon(fetcher, STREMIO_ADDON_PROVIDERS.freeclaw, { type, imdb, season, episode });
       return live ? freeclawGate(`${type}:${imdb}:${season || 0}:${episode || 0}`, task) : task();
+    },
+    magnetio: () => {
+      const live = isLiveFetcher(fetcher);
+      const task = () => queryStremioAddon(fetcher, STREMIO_ADDON_PROVIDERS.magnetio, { type, imdb, season, episode });
+      return live ? magnetioGate(`${type}:${imdb}:${season || 0}:${episode || 0}`, task) : task();
     },
     tpb: () => {
       const live = isLiveFetcher(fetcher);

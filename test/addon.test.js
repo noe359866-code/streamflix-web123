@@ -14,7 +14,7 @@ const allPublicProviders = [
   'zamundalife', 'filemood', 'sktorrent', 'btdirectory',
   'bigfangroup', 'comando', 'bt1lou', 'nnmclub',
   'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent', 'cinecalidad',
-  'torrentio', 'peerflix', 'torrentsdb', 'freeclaw'
+  'torrentio', 'peerflix', 'torrentsdb', 'freeclaw', 'magnetio'
 ];
 const allLanguages = [
   'latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano',
