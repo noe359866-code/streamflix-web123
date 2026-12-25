@@ -83,6 +83,17 @@ jobs:
           restore-keys: |
             umbra-sesion-
 
+      - name: Diagnóstico rápido del entorno
+        continue-on-error: true
+        env:
+          UMBRA_SESION: .umbra-sesion.json
+          UMBRA_ESTADO: .umbra-estado.json
+          UMBRA_COOKIE: ${{ secrets.UMBRA_COOKIE }}
+          UMBRA_BASE_URL: ${{ vars.UMBRA_BASE_URL }}
+          UMBRA_REMUXDB: ${{ vars.UMBRA_REMUXDB || '1' }}
+          TORRENTCLAW_API_KEY: ${{ secrets.TORRENTCLAW_API_KEY }}
+        run: node scripts/umbra-doctor.js --sin-red
+
       - name: Ejecutar el aportador
         env:
           UMBRA_SESION: .umbra-sesion.json
@@ -107,12 +118,17 @@ jobs:
           # español. Lo que declare otro idioma sin español se descarta antes de
           # publicar; lo que no declare idioma queda en borrador para revisión.
           UMBRA_SOLO_ESPANOL: ${{ vars.UMBRA_SOLO_ESPANOL || '1' }}
-          # Borra los borradores existentes con audio confirmado no español
-          # (destructivo, opt-in): solo con `1`.
-          UMBRA_PURGAR_NO_ESPANOL: ${{ vars.UMBRA_PURGAR_NO_ESPANOL || '0' }}
+          # Borra los borradores existentes con audio confirmado no español.
+          UMBRA_PURGAR_NO_ESPANOL: ${{ vars.UMBRA_PURGAR_NO_ESPANOL || '1' }}
           # Cuando el envío choca con un aporte que UMBRA ya tiene, borra el
-          # borrador duplicado (destructivo, opt-in): solo con `1`.
-          UMBRA_BORRAR_DUPLICADOS: ${{ vars.UMBRA_BORRAR_DUPLICADOS || '0' }}
+          # borrador duplicado automáticamente.
+          UMBRA_BORRAR_DUPLICADOS: ${{ vars.UMBRA_BORRAR_DUPLICADOS || '1' }}
+          # Respeta el tiempo de espera (Retry-After) si UMBRA responde 429 en la tanda anterior.
+          UMBRA_RESPETAR_CUPO: ${{ vars.UMBRA_RESPETAR_CUPO || '1' }}
+          # Descubrimiento inteligente (torrent-first + fuentes hispanas + cursores) y protección de cupo.
+          UMBRA_DESCUBRIR: ${{ vars.UMBRA_DESCUBRIR || 'smart' }}
+          UMBRA_MAX_LLAMADAS_API: ${{ vars.UMBRA_MAX_LLAMADAS_API || '220' }}
+          UMBRA_CORTE_BORRADORES: ${{ vars.UMBRA_CORTE_BORRADORES || '1' }}
           # Bases que ya leyeron las pistas de audio de cada torrent. RemuxDB no pide
           # clave; TorrentClaw solo se usa si existe el secreto.
           UMBRA_REMUXDB: ${{ vars.UMBRA_REMUXDB || '1' }}
@@ -203,5 +219,9 @@ jobs:
           } > umbra-aportar-comentario.md
           # Lo mismo en la página de la ejecución, sin buscar el comentario.
           node scripts/umbra-resumen.js umbra-aportar-report.json >> "$GITHUB_STEP_SUMMARY"
+          if [ -s .umbra-estado.json ]; then
+            echo >> "$GITHUB_STEP_SUMMARY"
+            node scripts/umbra-estado.js >> "$GITHUB_STEP_SUMMARY" || true
+          fi
           gh pr comment "$UMBRA_PR" --body-file umbra-aportar-comentario.md --repo "$GITHUB_REPOSITORY" || \
             echo "::warning::No se pudo comentar el informe en el PR #$UMBRA_PR." 

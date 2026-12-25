@@ -54,13 +54,35 @@ export function abrirSesion(secreto, texto) {
   }
 }
 
+/**
+ * Resuelve el valor de la cookie desde `UMBRA_COOKIE` o, si está vacío, desde
+ * el archivo indicado en `UMBRA_COOKIE_FILE` (útil en local sin pegarla en el entorno).
+ */
+export function resolverCookieEnv(env = process.env, leer = ruta => (existsSync(ruta) ? readFileSync(ruta, 'utf8') : '')) {
+  return resolverCookieDetallada(env, leer).cookie;
+}
+
+/** Igual que `resolverCookieEnv`, pero indica de dónde salió sin exponer nunca el valor. */
+export function resolverCookieDetallada(env = process.env, leer = ruta => (existsSync(ruta) ? readFileSync(ruta, 'utf8') : '')) {
+  const directa = String(env?.UMBRA_COOKIE || '').trim();
+  if (directa) return { cookie: directa, fuente: 'UMBRA_COOKIE' };
+  const archivo = String(env?.UMBRA_COOKIE_FILE || '').trim();
+  if (!archivo) return { cookie: '', fuente: '' };
+  try {
+    const desdeArchivo = String(leer(archivo) || '').trim();
+    return desdeArchivo ? { cookie: desdeArchivo, fuente: 'UMBRA_COOKIE_FILE' } : { cookie: '', fuente: '' };
+  } catch {
+    return { cookie: '', fuente: '' };
+  }
+}
+
 /** `UMBRA_SESION` es la ruta del archivo; sin ella no se lee ni se guarda nada. */
 export function crearSesionGuardada({
   env = process.env, leer = ruta => (existsSync(ruta) ? readFileSync(ruta, 'utf8') : ''),
   escribir = (ruta, texto) => writeFileSync(ruta, texto, { mode: 0o600 }), ahora = Date.now
 } = {}) {
   const ruta = String(env.UMBRA_SESION || '').trim();
-  const secreto = String(env.UMBRA_COOKIE || '');
+  const secreto = resolverCookieEnv(env, leer);
   let desde = 0;
   return {
     /** Pone en `cookies` los valores guardados y dice si cambió alguno. */
@@ -91,6 +113,22 @@ export function crearSesionGuardada({
       } catch {
         return false;
       }
+    },
+    /** Estado sin secretos de la sesión guardada: edad, caducidad y aviso. */
+    estado() {
+      const dias = desde ? Math.max(0, (ahora() - desde) / DIA_MS) : 0;
+      const diasRestantes = desde ? Math.max(0, DIAS_MAXIMOS - dias) : null;
+      return {
+        configurada: Boolean(ruta),
+        ruta: ruta || null,
+        sellada: Boolean(desde),
+        desde: desde ? new Date(desde).toISOString() : null,
+        dias: desde ? Number(dias.toFixed(2)) : null,
+        diasRestantes: diasRestantes !== null ? Number(diasRestantes.toFixed(2)) : null,
+        porCaducar: Boolean(desde && dias >= DIAS_AVISO),
+        caducada: Boolean(desde && dias >= DIAS_MAXIMOS),
+        aviso: this.aviso()
+      };
     },
     /** Aviso cuando a la sesión le queda poco: UMBRA la cierra a los 7 días. */
     aviso() {

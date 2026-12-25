@@ -18,7 +18,8 @@
  * envoltorio fino sobre `fetch`: no hay estado global ni efectos ocultos.
  */
 import { hashOf } from './common.js';
-import { absoluteEpisodeOf, bareEpisodesOf, episodeOf, episodesOf } from './umbra-release.js';
+import { sameWorkTitle, splitNameYear } from './web-torrents.js';
+import { absoluteEpisodeOf, bareEpisodesOf, episodeOf, episodesOf, extraerTecnicaDeNombre } from './umbra-release.js';
 
 export { absoluteEpisodeOf, episodeOf, episodesOf };
 
@@ -160,6 +161,62 @@ export function buildTechnical({
     audio: audio.map(track => buildTrack(track)),
     subtitles: subtitles.map(track => buildTrack(track, 'subtitles'))
   };
+}
+
+/**
+ * Combina las etiquetas leídas por UMBRA con las marcas objetivas del nombre
+ * (códec, HDR, contenedor, profundidad de bits, formato/canales de audio,
+ * grupo de release y edición). Solo rellena lo que está confirmado.
+ */
+export function construirTecnicaCompleta({
+  labels = {}, resolution = '', source = '', processing = '', incluidos = [], releaseName = '',
+  audio = [], evidence = '', edition = '', releaseGroup = ''
+} = {}) {
+  const extra = extraerTecnicaDeNombre(incluidos, releaseName);
+  const pick = (a, b) => (known(a) ? a : known(b) ? b : 'unknown');
+  const audioConFormato = audio.map((track, idx) => (idx === 0 ? {
+    ...track,
+    format: known(track?.format) ? track.format : extra.audio_format,
+    channels: known(track?.channels) ? track.channels : extra.audio_channels
+  } : track));
+  return buildTechnical({
+    labels,
+    resolution: pick(resolution, labels.resolution),
+    source: pick(source, labels.source),
+    processing: pick(processing, labels.processing),
+    videoCodec: pick(labels.video_codec, extra.video_codec),
+    dynamicRange: pick(labels.dynamic_range, extra.dynamic_range),
+    container: pick(labels.container, extra.container),
+    bitDepth: labels.bit_depth ?? extra.bit_depth,
+    edition: String(edition || extra.edition || '').trim(),
+    releaseGroup: String(releaseGroup || extra.release_group || '').trim(),
+    evidence,
+    audio: audioConFormato
+  });
+}
+
+/**
+ * Extrae coberturas ya presentes en una ficha cargada de UMBRA (calidades y
+ * audios en español) para priorizar huecos reales y evitar duplicados seguros.
+ */
+export function workExistingCoverage(workDetail) {
+  const work = workDetail?.work || workDetail || {};
+  const versions = [
+    ...(Array.isArray(work.versions) ? work.versions : []),
+    ...(Array.isArray(work.files) ? work.files : []),
+    ...(Array.isArray(work.available_versions) ? work.available_versions : [])
+  ];
+  const calidades = new Set();
+  const audios = new Set();
+  for (const version of versions) {
+    const res = String(version?.resolution || version?.technical?.resolution || '').toLowerCase();
+    if (/^(?:2160p|1080p|720p)$/.test(res)) calidades.add(res);
+    for (const pista of version?.audio || version?.technical?.audio || []) {
+      const lang = String(pista?.language || pista?.lang || '').toLowerCase();
+      if (lang.startsWith('es')) audios.add(lang);
+    }
+  }
+  return { calidades: [...calidades].sort(), audios: [...audios].sort(), tieneVersiones: versions.length > 0 };
 }
 
 const LABEL_METHOD = 'filename-labels-v1';
@@ -405,6 +462,37 @@ function errorOf(status, data, fallback) {
   return error;
 }
 
+/** Lee cabeceras estándar de límite de peticiones (`Retry-After`, `X-RateLimit-*`). */
+export function extraerRateLimit(headers) {
+  if (!headers || typeof headers.get !== 'function') return null;
+  const get = name => headers.get(name);
+  const rawRetry = get('retry-after');
+  let retryAfterMs = null;
+  if (rawRetry != null && String(rawRetry).trim() !== '') {
+    const seconds = Number(rawRetry);
+    if (Number.isFinite(seconds) && seconds >= 0) retryAfterMs = Math.ceil(seconds * 1000);
+    else {
+      const dateMs = Date.parse(rawRetry);
+      if (Number.isFinite(dateMs)) retryAfterMs = Math.max(0, dateMs - Date.now());
+    }
+  }
+  const parseIntHeader = name => {
+    const value = Number(get(name));
+    return Number.isFinite(value) && value >= 0 ? Math.floor(value) : null;
+  };
+  const limit = parseIntHeader('x-ratelimit-limit') ?? parseIntHeader('ratelimit-limit');
+  const remaining = parseIntHeader('x-ratelimit-remaining') ?? parseIntHeader('ratelimit-remaining');
+  const rawReset = get('x-ratelimit-reset') ?? get('ratelimit-reset');
+  const reset = rawReset != null && String(rawReset).trim() !== '' ? Number(rawReset) : null;
+  if (retryAfterMs === null && limit === null && remaining === null && !Number.isFinite(reset)) return null;
+  return {
+    ...(retryAfterMs !== null ? { retryAfterMs } : {}),
+    ...(limit !== null ? { limit } : {}),
+    ...(remaining !== null ? { remaining } : {}),
+    ...(Number.isFinite(reset) ? { reset } : {})
+  };
+}
+
 /**
  * Una petición a la API con lo que exige el sitio: mismo origen, `Accept:
  * application/json`, `X-CSRF-Token` en las escrituras y cookie de sesión.
@@ -459,7 +547,8 @@ export async function apiRequest(fetcher, options = {}) {
   if (CAIDO.has(status) && reintentos > 0) return repetir();
   let data = {};
   try { data = text ? JSON.parse(text) : {}; } catch { data = {}; }
-  const esperaPedida = Math.max(1, Number(response?.headers?.get?.('retry-after') || data?.retry_after_seconds) || 30) * 1000;
+  const rateLimit = extraerRateLimit(response?.headers);
+  const esperaPedida = Math.max(1, rateLimit?.retryAfterMs != null ? rateLimit.retryAfterMs / 1000 : Number(data?.retry_after_seconds) || 30) * 1000;
   if (status === 429 && esperaPedida <= esperaMaxMs) {
     await sleep(esperaPedida);
     return apiRequest(fetcher, { ...options, esperaMaxMs: esperaMaxMs - esperaPedida });
@@ -467,12 +556,14 @@ export async function apiRequest(fetcher, options = {}) {
   if (status === 401) {
     const error = errorOf(401, data, 'Sesión no válida');
     error.session = true;
+    if (rateLimit) error.rateLimit = rateLimit;
     error.message = 'La sesión no es válida: el sitio respondió 401. Actualiza el secreto con una cookie recién copiada.';
     throw error;
   }
   if (status >= 300 && status < 400) {
     const error = errorOf(status, data, 'Redirección');
     error.session = true;
+    if (rateLimit) error.rateLimit = rateLimit;
     error.redirect = String(response?.headers?.get?.('location') || '');
     error.message = `El sitio redirigió (${status}) a ${error.redirect || 'otra ruta'}: lo más probable es que la sesión haya caducado.`;
     throw error;
@@ -480,10 +571,11 @@ export async function apiRequest(fetcher, options = {}) {
   if (status < 200 || status >= 300) {
     const error = errorOf(status, data, `Respuesta ${status}`);
     if (status === 429) error.retryAfterMs = esperaPedida;
+    if (rateLimit) error.rateLimit = rateLimit;
     if (error.serverMessage) error.message = error.serverMessage;
     throw error;
   }
-  return { status, data };
+  return { status, data, ...(rateLimit ? { rateLimit } : {}) };
 }
 
 /** Busca fichas del catálogo por título (`work_id` incluido). */
@@ -506,6 +598,59 @@ export async function searchWorks(fetcher, context, { query, page = 1, locale = 
     more: data?.has_more === true,
     pending: data?.pending_enrichment === true,
     warnings: (Array.isArray(data?.warnings) ? data.warnings : []).map(item => (typeof item === 'string' ? item : item?.message || '')).filter(Boolean)
+  };
+}
+
+const tipoDeObra = kind => ({ movie: 'movie', series: 'series', tv: 'series' })[String(kind || '').toLowerCase()] || null;
+const mismoTituloObra = (titulo, buscado) => [buscado, splitNameYear(buscado).title].some(nombre => sameWorkTitle(titulo, nombre));
+const listarObras = obras => obras.slice(0, 4)
+  .map(({ titulo, datos }) => `«${titulo}» (${datos.filter(Boolean).join(', ')})`).join(' · ');
+
+/**
+ * Ficha de UMBRA que corresponde a la obra. Un aporte en la ficha equivocada es
+ * peor que ninguno: un ID o un tipo distintos, o más de un año de diferencia,
+ * descartan. El catálogo titula en español, así que también cuenta el título
+ * original («Home Alone» → «Mi pobre angelito»). Si tampoco coincide, vale la
+ * única obra de ese mismo año.
+ *
+ * Devuelve `{ work, por, nueva }` con el criterio usado (`id`, `titulo` o `anio`),
+ * o `{ work: null, error }`. `nueva`: UMBRA aún no la tiene y hay que elegirla
+ * con `selectWork`; por el año solo, nunca.
+ */
+export function pickWork(results, { titulo, tituloOriginal = null, anio = null, tipo = null, imdb = null, tmdb = null }) {
+  const mismoId = work => {
+    const id = String(work.external_id || work.imdb_id || work.imdb || '').toLowerCase();
+    if (/^tt\d+$/.test(id)) return imdb ? id === String(imdb).toLowerCase() : null;
+    if (/^\d+$/.test(id)) return tmdb ? id === String(tmdb) : null;
+    return null;
+  };
+  const distancia = work => (anio && Number(work.year) ? Math.abs(Number(work.year) - Number(anio)) : null);
+  const posible = work => mismoId(work) !== false
+    && !(tipo && tipoDeObra(work.kind || work.media_type) && tipoDeObra(work.kind || work.media_type) !== tipo)
+    && !(distancia(work) > 1);
+  const mismoNombre = work => [work.title, work.original_title].some(nombre => nombre && (mismoTituloObra(nombre, titulo) || (tituloOriginal && mismoTituloObra(nombre, tituloOriginal))));
+  const criterios = [
+    ['id', work => mismoId(work) === true],
+    ['titulo', work => posible(work) && mismoNombre(work) && distancia(work) === 0],
+    ['titulo', work => posible(work) && mismoNombre(work)],
+    ['anio', work => posible(work) && distancia(work) === 0]
+  ];
+  const nombrar = works => listarObras(works.map(work => ({ titulo: work.title, datos: [work.year, work.external_id] })));
+  for (const [por, coincide] of criterios) {
+    const grupo = results.filter(coincide);
+    if (!grupo.length) continue;
+    // Las propuestas externas (TMDB/Cinemeta) llegan sin `work_id`.
+    const fichas = grupo.filter(work => Number(work.work_id) > 0);
+    const nueva = !fichas.length;
+    if (por === 'anio' && (nueva || grupo.length > 1)) continue;
+    const posibles = nueva ? grupo : fichas;
+    // El mismo ID en TMDB y en Cinemeta es la misma obra.
+    if (posibles.length === 1 || (nueva && por === 'id')) return { work: posibles[0], por, nueva };
+    return { work: null, error: `Varias ${nueva ? 'obras' : 'fichas de UMBRA'} encajan con «${titulo}»: ${nombrar(posibles)}. Indica el año o fija UMBRA_WORK_ID.` };
+  }
+  return {
+    work: null,
+    error: `No hay una ficha de UMBRA que coincida con «${titulo}»${anio ? ` (${anio})` : ''}.${results.length ? ` La búsqueda devuelve: ${nombrar(results)}.` : ''}`
   };
 }
 
@@ -591,9 +736,10 @@ const esFatal = error => Boolean(error?.session || error?.cf) || error?.status =
  * Devuelve `episodios` (`Map` ruta → episodios), `evidencias`, `fuera`
  * (`[{ archivo, motivo }]`) y cuántos salieron de cada método.
  */
-export async function mapSeriesFiles(fetcher, context, { workId, files, nombre = '', actualizar = false }) {
+export async function mapSeriesFiles(fetcher, context, { workId, files, nombre = '', actualizar = false, catalogo = null } = {}) {
   const videos = files.filter(file => isVideoPath(file?.path) && !file.excluded);
-  let catalogo = (await loadWork(fetcher, context, workId)).episodes;
+  let listaCatalogo = Array.isArray(catalogo) ? catalogo : (await loadWork(fetcher, context, workId)).episodes;
+  catalogo = listaCatalogo;
   const clave = ({ season, episode }) => `${Number(season)}:${Number(episode)}`;
   const leer = () => {
     const claves = new Set(catalogo.map(clave));

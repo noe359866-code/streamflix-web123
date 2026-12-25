@@ -35,14 +35,18 @@ const PATRONES_ORIGEN = [
 // En los nombres de la scene, «WEB» a secas es un WEB-DL. Solo en mayúsculas y
 // pegado a la resolución o al códec, para no confundirlo con «Charlotte's Web».
 const WEB_SUELTO = /(?<=(?:2160|1080|720|576|480)[pi][\s._-]+(?:[A-Z0-9]{2,5}[\s._-]+)?)WEB(?![A-Za-z0-9])|(?<![A-Za-z0-9])WEB(?=[\s._-]+(?:[hx][\s._]?26[45]|HEVC|AVC)(?![a-z0-9]))|(?<=[[(])WEB(?=[\s._\-\])])/i;
+// Etiquetas de plataformas de streaming (AMZN, DSNP, NF, ATVP, HMAX…): en la
+// escena indican WEB-DL cuando van tras el año, la resolución o el episodio, o
+// entre corchetes. No se buscan palabras sueltas para no confundir «It» o «Cam».
+const STREAMING_TAG = /(?<=(?:(?:19|20)\d{2}|\d{3,4}[pi]|s\d{1,2}e\d{1,3}|t\d{1,2}x?e?\d{1,3})[\s._\-\])]+(?:[a-z0-9]{2,6}[\s._-]+)?\[?)(?:AMZN|DSNP|ATVP|HMAX|HULU|PMTP|PCOK|DMZ|DSNY|STARZ|CRAV|MUBI|NF)(?![A-Za-z0-9])|(?<=[\[(])(?:AMZN|DSNP|ATVP|HMAX|HULU|PMTP|PCOK|DMZ|DSNY|STARZ|CRAV|NF)(?=[\s._\-\])])/i;
 
 // Sin otra marca, el audio sin pérdida (DTS-HD MA, TrueHD) en alta definición solo
 // está en los discos: ningún servicio de streaming lo da. Un REMUX también sale del
 // disco, salvo que lleve el audio de streaming (DDP, AAC) o se haya recodificado.
 const ALTA_DEFINICION = token('2160p|1080p|4k|uhd');
 const SIN_PERDIDA = token(`dts${SEP}hd(?:${SEP}(?:ma|master))|true${SEP}hd|dts${SEP}x`);
-const REMUX = token(`remux`);
-const DE_STREAMING = token(`dd[p+]\\d?|e${SEP}ac3|eac3|aac\\d?|x26[45]|for${SEP}lgtvs?`);
+const REMUX = token(`(?:bd|uhd|br)?${SEP}remux`);
+const DE_STREAMING = token(`dd[p+]\\d?|e${SEP}ac3|eac3|aac\\d?|x26[45]|for${SEP}lgtvs?|amzn|dsnp|atvp|hmax|nf`);
 
 const sinExtension = nombre => String(nombre || '').replace(/\.[a-z0-9]{2,4}$/i, match => (/^\.(?:mkv|mp4|m4v|avi|mov|wmv|webm|ts|m2ts|mts|mpg|mpeg|ogv|flv|vob|3gp|iso)$/i.test(match) ? '' : match));
 
@@ -93,7 +97,7 @@ function origenesEn(texto) {
   const nombre = sinExtension(texto);
   const hallados = new Set(PATRONES_ORIGEN.filter(([, patron]) => patron.test(nombre)).map(([origen]) => origen));
   const web = nombre.match(WEB_SUELTO);
-  if (!hallados.size && web?.[0] === 'WEB') hallados.add('WEB-DL');
+  if (!hallados.size && (web?.[0] === 'WEB' || STREAMING_TAG.test(nombre))) hallados.add('WEB-DL');
   if (!hallados.size && !web && ALTA_DEFINICION.test(nombre) && (SIN_PERDIDA.test(nombre) || (REMUX.test(nombre) && !DE_STREAMING.test(nombre)))) hallados.add('Blu-ray');
   return hallados;
 }
@@ -136,13 +140,100 @@ export function normalizarOrigen(valor) {
 export function deducirProcesado(archivos = [], release = '') {
   const de = texto => {
     const nombre = sinExtension(texto);
-    if (token(`(?:bd|dvd|web)?${SEP}remux`).test(nombre)) return 'REMUX';
+    if (token(`(?:bd|uhd|br|dvd|web)?${SEP}remux`).test(nombre)) return 'REMUX';
     if (token(`(?:b[dr]|web|web${SEP}dl|dvd|hd|hdtv|tv|sat|dvb|blu${SEP}ray)${SEP}rip|micro${SEP}hd`).test(nombre)) return 'Encode';
-    // x264/x265 son codificadores: un Blu-ray con esa marca está recodificado.
-    return origenesEn(nombre).has('Blu-ray') && token('x26[45]').test(nombre) ? 'Encode' : '';
+    // x264/x265/AV1 son codificadores: un Blu-ray con esa marca está recodificado.
+    return origenesEn(nombre).has('Blu-ray') && token('x26[45]|hevc|avc|av1').test(nombre) ? 'Encode' : '';
   };
-  const valores = archivos.map(ruta => String(ruta || '').split('/').reverse().map(de).find(Boolean) || de(release));
+  const valores = archivos.length
+    ? archivos.map(ruta => String(ruta || '').split('/').reverse().map(de).find(Boolean) || de(release))
+    : [de(release)];
   return valores.length && valores.every(valor => valor && valor === valores[0]) ? valores[0] : '';
+}
+
+// — Metadatos técnicos deducibles del nombre (sin inventar nada) —
+
+const CODEC_PATTERNS = [
+  ['HEVC', token(`(?:x265|h\\.?265|hevc)`)],
+  ['AVC', token(`(?:x264|h\\.?264|avc)`)],
+  ['AV1', token(`(?:av1)`)],
+  ['VP9', token(`(?:vp9)`)],
+  ['XviD', token(`(?:xvid)`)]
+];
+const HDR_PATTERNS = [
+  ['DV.HDR10+', token(`(?:dv${SEP}hdr10${SEP}\\+|dovi${SEP}hdr10${SEP}\\+)`)],
+  ['HDR10+', token(`hdr10${SEP}\\+`)],
+  ['HDR10', token(`hdr10(?!${SEP}\\+)`)],
+  ['HDR', token(`hdr`)],
+  ['HLG', token(`hlg`)],
+  ['Dolby Vision', token(`(?:dolby${SEP}vision|dovi|dv)`)]
+];
+const AUDIO_FORMAT_PATTERNS = [
+  ['TrueHD', token(`true${SEP}hd(?:${SEP}atmos)?`)],
+  ['DTS-HD MA', token(`dts${SEP}hd${SEP}(?:ma|master)`)],
+  ['DTS-HD', token(`dts${SEP}hd(?!${SEP}(?:ma|master))`)],
+  ['DTS:X', token(`dts${SEP}x`)],
+  ['DDP', token(`(?:ddp|dolby${SEP}digital${SEP}plus|e${SEP}ac3)`)],
+  ['DD+', token(`dd${SEP}\\+`)],
+  ['AC3', token(`(?:ac3|dolby${SEP}digital(?!${SEP}plus))`)],
+  ['DTS', token(`dts(?![\\s._-]*(?:hd|x))`)],
+  ['AAC', token(`aac\\d*`)],
+  ['FLAC', token(`flac`)],
+  ['Opus', token(`opus`)]
+];
+const AUDIO_CHANNELS_RE = /(?<![0-9])([1257]\.[01])(?![0-9])/;
+const BIT_DEPTH_RE = /(?<![0-9])(8|10|12)[\s._-]*bits?(?![a-z0-9])|(?<![0-9])(10|12)bit(?![a-z0-9])/i;
+const RELEASE_GROUP_RE = /-([A-Za-z0-9]{2,25})$/;
+const EDITION_RE = token(`(?:director'?s${SEP}cut|extended(?:${SEP}cut)?|unrated|remastered|theatrical(?:${SEP}cut)?|criterion|imax|final${SEP}cut)`);
+
+/** Primer valor que comparten todos los archivos, o el del release si callan. */
+function comunDeTextos(archivos, release, extractor) {
+  const lista = archivos.map(ruta => String(ruta || '').split('/').reverse().map(parte => extractor(sinExtension(parte))).find(Boolean));
+  const base = lista.length && lista.every(valor => valor && valor === lista[0]) ? lista[0] : (!lista.length || lista.every(valor => !valor) ? extractor(sinExtension(release)) : '');
+  return base || '';
+}
+
+/**
+ * Extrae datos técnicos objetivos del nombre de los archivos o del release.
+ * Devuelve `'unknown'` / `null` / `''` en todo lo que el nombre no declara con certeza.
+ */
+export function extraerTecnicaDeNombre(archivos = [], release = '') {
+  const nombres = (archivos.length ? archivos : [release]).map(ruta => String(ruta || '').split('/').at(-1) || '');
+  const buscar = patrones => comunDeTextos(archivos, release, texto => patrones.find(([, patron]) => patron.test(texto))?.[0] || '');
+  const video_codec = buscar(CODEC_PATTERNS) || 'unknown';
+  const dynamic_range = buscar(HDR_PATTERNS) || 'unknown';
+  const audio_format = buscar(AUDIO_FORMAT_PATTERNS) || 'unknown';
+  const audio_channels = comunDeTextos(archivos, release, texto => texto.match(AUDIO_CHANNELS_RE)?.[1] || '') || 'unknown';
+  const bitRaw = comunDeTextos(archivos, release, texto => {
+    const m = texto.match(BIT_DEPTH_RE);
+    return m ? String(Number(m[1] || m[2])) : '';
+  });
+  const bit_depth = bitRaw ? Number(bitRaw) : null;
+  const containerSet = new Set(nombres.map(ruta => String(ruta).match(/\.([a-z0-9]{2,4})$/i)?.[1]?.toLowerCase() || '').filter(ext => /^(?:mkv|mp4|m4v|avi|ts|m2ts|webm|mov)$/.test(ext)));
+  const container = containerSet.size === 1 ? [...containerSet][0] : 'unknown';
+  const groupMatch = sinExtension(String(nombres[0] || '')).match(RELEASE_GROUP_RE);
+  const release_group = nombres.length === 1 && groupMatch && !/^(?:lat|cast|esp|spa|eng|dual|x26[45]|hevc|avc|ddp5|aac)$/i.test(groupMatch[1]) ? groupMatch[1] : '';
+  const edition = comunDeTextos(archivos, release, texto => {
+    const m = texto.match(EDITION_RE);
+    return m ? m[0].replace(/[._-]+/g, ' ').trim() : '';
+  });
+  return { video_codec, dynamic_range, container, bit_depth, audio_format, audio_channels, release_group, edition };
+}
+
+/** ¿Una fecha de estreno o año está claramente en el futuro (aún sin estrenar)? */
+export function esFechaFutura(released, ahora = Date.now()) {
+  const raw = String(released || '').trim();
+  if (!raw) return false;
+  const year = Number(raw.match(/^(?:19|20)\d{2}/)?.[0] || raw.match(/(?:^|[\s.(\[_])((?:19|20)\d{2})(?=$|[\s.)\]_-])/)?.[1]);
+  if (!Number.isFinite(year) || year < 1900) return false;
+  const tsBase = typeof ahora === 'number' && ahora < 10_000_000_000 ? Date.UTC(ahora, 0, 1) : Number(ahora);
+  const currentYear = new Date(tsBase).getUTCFullYear();
+  if (year > currentYear) return true;
+  if (year === currentYear && /^\d{4}-\d{2}-\d{2}/.test(raw)) {
+    const ts = Date.parse(raw);
+    return Number.isFinite(ts) && ts > tsBase + 86_400_000;
+  }
+  return false;
 }
 
 // — Episodios —
