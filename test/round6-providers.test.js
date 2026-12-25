@@ -33,10 +33,10 @@ function encodeWin1251(text) {
   return Uint8Array.from(bytes);
 }
 
-test('configuración: 74 fuentes directas más la excepción HLS explícita de FanPelis', () => {
-  assert.equal(defaults.providers.length, 74);
+test('configuración: 75 fuentes directas más la excepción HLS explícita de FanPelis', () => {
+  assert.equal(defaults.providers.length, 75);
   const torrents = defaults.providers.filter(id => !['archive', 'loc', 'nasa', 'europeana'].includes(id));
-  assert.equal(torrents.length, 70);
+  assert.equal(torrents.length, 71);
   assert.ok(defaults.providers.includes('1337x'));
   assert.ok(defaults.providers.includes('tpbrun'));
   assert.equal(defaults.providers.includes('tpb'), false, 'TPB requiere una URL compatible configurada');
@@ -47,13 +47,14 @@ test('configuración: 74 fuentes directas más la excepción HLS explícita de F
   }
   // Las APIs de torrents siguen siendo directas; FanPelis es la única excepción HLS autorizada.
   // Torrentio y Peerflix se añadieron por decisión expresa del dueño del proyecto; el resto sigue excluido.
-  const nestedAddonIds = ['torrentsdb', 'torz', 'pipe', 'comet', 'mediafusion', 'knightcrawler', 'jackettio', 'annatar', 'aiostreams', 'stremthru'];
+  const nestedAddonIds = ['torz', 'pipe', 'comet', 'mediafusion', 'knightcrawler', 'jackettio', 'annatar', 'aiostreams', 'stremthru'];
   for (const nested of nestedAddonIds) {
     assert.equal(defaults.providers.includes(nested), false, `no debe anidarse el addon ${nested}`);
     assert.equal(nested in endpoints, false, `no debe existir endpoint hacia el addon ${nested}`);
   }
   assert.ok(defaults.providers.includes('torrentio'), 'Torrentio debe estar activo por defecto');
   assert.ok(defaults.providers.includes('peerflix'), 'Peerflix debe estar activo por defecto');
+  assert.ok(defaults.providers.includes('torrentsdb'), 'TorrentsDB debe estar activo por defecto');
   // El registro `endpoints` contiene únicamente APIs directas; FanPelis se integra por su adaptador HLS separado.
   const allEndpointUrls = Object.values(endpoints).flatMap(v => Array.isArray(v) ? v : [v]);
   for (const url of allEndpointUrls) {

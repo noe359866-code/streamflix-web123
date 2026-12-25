@@ -16,7 +16,7 @@ import {
   tokyoToshoGate, torlockGate, torrent9Gate, torrentDownloadGate,
   torrentDownloadsGate, torrentFunkGate, torrentelaGate, tsukihimeGate,
   uindexGate, youplexGate, yourBittorrentGate, troveGate, ytsGate,
-  kickassGate, x1337xGate, tpbGate, tpbrunGate, cpasbienGate, torrentioGate, peerflixGate, btsowGate, torrentkittyGate, mikanGate,
+  kickassGate, x1337xGate, tpbGate, tpbrunGate, cpasbienGate, torrentioGate, peerflixGate, torrentsdbGate, btsowGate, torrentkittyGate, mikanGate,
   torrentGalaxyGate, extraTorrentGate, hdrTorrentGate, torrenttipGate,
   bangumiMoeGate, anilibriaGate, anibtGate, shanaProjectGate, seadexGate,
   zamundaLifeGate, fileMoodGate, skTorrentGate, btDirectoryGate,
@@ -175,6 +175,11 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
       const live = isLiveFetcher(fetcher);
       const task = () => queryStremioAddon(fetcher, STREMIO_ADDON_PROVIDERS.peerflix, { type, imdb, season, episode });
       return live ? peerflixGate(`${type}:${imdb}:${season || 0}:${episode || 0}`, task) : task();
+    },
+    torrentsdb: () => {
+      const live = isLiveFetcher(fetcher);
+      const task = () => queryStremioAddon(fetcher, STREMIO_ADDON_PROVIDERS.torrentsdb, { type, imdb, season, episode });
+      return live ? torrentsdbGate(`${type}:${imdb}:${season || 0}:${episode || 0}`, task) : task();
     },
     tpb: () => {
       const live = isLiveFetcher(fetcher);

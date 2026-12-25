@@ -12,6 +12,7 @@ const sampleId = type => type === 'series' ? 'tt123:1:2' : 'tt123';
 const routeContracts = {
   torrentio: ['torrentio.strem.fun', '/stream/movie/tt123.json', {}],
   peerflix: ['peerflix.mov', '/stream/movie/tt123.json', {}],
+  torrentsdb: ['torrentsdb.com', '/stream/movie/tt123.json', {}],
   knaben: ['api.knaben.org', '/v1', {}, 'POST'],
   blackhole: ['theblackholebay.lol', '/api/search', { q: metadata.name, category: '200' }],
   torrentscsv: ['torrents-csv.com', '/service/search', { q: metadata.name, size: '100' }],

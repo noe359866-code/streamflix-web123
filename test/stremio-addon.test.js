@@ -66,3 +66,23 @@ test('queryStremioAddon no consulta IDs que no sean IMDb válidos', async () => 
   assert.deepEqual(await queryStremioAddon(fetcher, STREMIO_ADDON_PROVIDERS.torrentio, { type: 'series', imdb: 'tt1', season: 0, episode: 1 }, {}), []);
   assert.equal(called, false);
 });
+
+test('TorrentsDB: trackers con caracteres de ancho cero se limpian y los hashes en mayúsculas se deduplican', () => {
+  const data = {
+    streams: [
+      {
+        title: 'The.Shawshank.Redemption.1994.2160p\n👤 93 💾 57.98 GB ⚙️ rargb',
+        infoHash: 'F59295CAC3294014F6F2C60FFE2606FD1DDC0459',
+        sources: ['tracker:udp://opentracker.io:6969/announ\u200bce', 'dht:f59295cac3294014f6f2c60ffe2606fd1ddc0459']
+      },
+      { title: 'Duplicado 720p', infoHash: 'f59295cac3294014f6f2c60ffe2606fd1ddc0459' }
+    ]
+  };
+  const items = parseStremioStreams(data, 'TorrentsDB');
+  assert.equal(items.length, 1);
+  assert.equal(items[0].hash, 'f59295cac3294014f6f2c60ffe2606fd1ddc0459');
+  assert.equal(items[0].seeders, 93);
+  assert.doesNotMatch(items[0].magnet, /\u200b/);
+  assert.match(items[0].magnet, /tr=udp%3A%2F%2Fopentracker\.io%3A6969%2Fannounce/);
+  assert.equal(stremioBase(STREMIO_ADDON_PROVIDERS.torrentsdb, {}), 'https://torrentsdb.com');
+});

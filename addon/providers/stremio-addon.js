@@ -10,7 +10,8 @@ import { json } from './support.js';
  */
 export const STREMIO_ADDON_PROVIDERS = Object.freeze({
   torrentio: Object.freeze({ id: 'torrentio', source: 'Torrentio', urlEnv: 'TORRENTIO_BASE_URL', defaultBase: 'https://torrentio.strem.fun' }),
-  peerflix: Object.freeze({ id: 'peerflix', source: 'Peerflix', urlEnv: 'PEERFLIX_BASE_URL', defaultBase: 'https://peerflix.mov' })
+  peerflix: Object.freeze({ id: 'peerflix', source: 'Peerflix', urlEnv: 'PEERFLIX_BASE_URL', defaultBase: 'https://peerflix.mov' }),
+  torrentsdb: Object.freeze({ id: 'torrentsdb', source: 'TorrentsDB', urlEnv: 'TORRENTSDB_BASE_URL', defaultBase: 'https://torrentsdb.com' })
 });
 
 const MAX_STREAMS = 100;
@@ -34,7 +35,7 @@ export function stremioBase(spec, env = process.env) {
 }
 
 function cleanText(value, max = 250) {
-  return String(value ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+  return String(value ?? '').replace(/[\u0000-\u001f\u007f\u200b-\u200d\ufeff]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
 /** Convierte `streams[]` de un addon de Stremio en filas de torrent con BTIH válido. */
@@ -56,7 +57,7 @@ export function parseStremioStreams(data, source) {
     const size = parseSize(stats.match(/💾\s*([\d.,]+\s*[KMGT]i?B)/iu)?.[1] ?? '');
     const trackers = (Array.isArray(entry.sources) ? entry.sources : [])
       .filter(value => typeof value === 'string' && value.startsWith('tracker:'))
-      .map(value => value.slice('tracker:'.length));
+      .map(value => value.slice('tracker:'.length).replace(/[\u0000-\u0020\u007f\u200b-\u200d\ufeff]+/g, ''));
     items.push({
       source,
       name,
