@@ -33,7 +33,7 @@ export const LANGUAGE_BADGES = {
   tamil: '🇮🇳 Tamil',
   hindi: '🇮🇳 Hindi'
 };
-export const SPANISH_AUDIO = new Set(['latino', 'castellano', 'espanol']);
+export const SPANISH_AUDIO = new Set(['latino', 'castellano', 'espanol', 'spa']);
 
 /**
  * Clasificación estricta para UMBRA: solo castellano, latino o español.
@@ -106,11 +106,15 @@ const LANGUAGE_NAMES = {
     'spanish latin', 'spanish latam', 'latin spanish', 'latin american spanish',
     'spanish latin america', 'espanol latino', 'espanol latina', 'espanol latam',
     'latinoamerica', 'espanol hispanoamerica', 'espanol de hispanoamerica', 'dual latin', 'espanol neutro',
-    'espanol mexico', 'espanol de mexico', 'espanol mexicano', 'spanish mexico', 'mexican spanish', 'doblaje mexicano'
+    'espanol mexico', 'espanol de mexico', 'espanol mexicano', 'spanish mexico', 'mexican spanish', 'doblaje mexicano',
+    'dual latino', 'dual latam', 'latino ingles', 'latino english', 'ingles latino', 'english latino',
+    'true latino', 'true latin'
   ],
   castellano: [
-    'castellano', 'castilian', 'spanish spain', 'spain spanish',
-    'espanol espana', 'espanol de espana', 'espana spanish', 'european spanish', 'spanish european'
+    'castellano', 'castilian', 'castiliano', 'castizo', 'iberico', 'iberico castellano',
+    'spanish spain', 'spain spanish', 'espanol espana', 'espanol de espana',
+    'espana spanish', 'european spanish', 'spanish european', 'espanol peninsular',
+    'spanish castilian', 'castilian spanish', 'dual castellano', 'dual castilian'
   ],
   espanol: ['spanish', 'espanol', 'espanola'],
   ingles: ['english', 'ingles'],
@@ -152,8 +156,8 @@ const LANGUAGE_NAMES = {
 
 // Códigos adicionales que no pertenecen a la tabla ISO del adaptador Torznab.
 const LANGUAGE_CODES = {
-  latino: ['lat', 'latam', 'esla', 'esmx', 'es419'],
-  castellano: ['cast', 'cas'],
+  latino: ['lat', 'latam', 'esla', 'esmx', 'es419', 'lati'],
+  castellano: ['cast', 'cas', 'castilian', 'castiliano'],
   espanol: ['sp'],
   ingles: ['ing'],
   'portugues-br': ['ptbr', 'porbr', 'br', 'bra'],
@@ -174,8 +178,16 @@ const FEMININE_NAMES = {
 // Estas variantes regionales ya se aceptaban fuera de corchetes en releases
 // reales; se conservan como nombres para no perder compatibilidad.
 const REGIONAL_NAME_CODES = {
-  latino: ['dual lat', 'es la', 'es mx', 'es 419', 'esp la', 'spa la', 'es lat', 'spa lat', 'esp lat', 'spalat', 'esplat', 'esla', 'esmx', 'es419'],
-  castellano: ['dual cast', 'es es', 'esp es', 'spa es', 'eses'],
+  latino: [
+    'dual lat', 'dual latino', 'dual latam', 'es la', 'es mx', 'es 419', 'esp la', 'spa la', 'es lat', 'spa lat', 'esp lat',
+    'spalat', 'esplat', 'esla', 'esmx', 'es419', 'lat ing', 'lat eng', 'ing lat', 'eng lat', 'lat cast', 'cast lat',
+    'dual es la', 'dual es lat', 'espanol latino'
+  ],
+  castellano: [
+    'dual cast', 'dual castellano', 'dual castilian', 'es es', 'esp es', 'spa es', 'eses', 'cast ing', 'cast eng', 'ing cast', 'eng cast',
+    'lat cast', 'cast lat', 'dual es es', 'dual es cast', 'spa cast', 'esp cast', 'es cast', 'spa cas', 'esp cas', 'es cas',
+    'espanol castellano'
+  ],
   'portugues-br': ['pt br', 'por br', 'ptbr', 'porbr'],
   portuguesPt: ['pt pt', 'por pt', 'ptpt', 'porpt'],
   frances: ['vff', 'vfq', 'vfi', 'vf2'],
@@ -346,7 +358,7 @@ function expandNotation(raw) {
 
 const YEAR_TOKEN_RE = /^(?:19|20)\d{2}$/;
 const EPISODE_TOKEN_RE = /^(?:[st]\d{1,2}(?:e\d{1,4})*|\d{1,2}x\d{2,4})$/;
-const TECH_TOKEN_RE = /^(?:\d{3,4}[pi]|4k|uhd|f?hd|hdr\d*|hdrip|web|webdl|web-?rip|bluray|bdrip|brrip|bdremux|remux|dvdrip|dvd|hdtv|microhd|[xh]26[45]|hevc|avc|xvid|dual)$/;
+const TECH_TOKEN_RE = /^(?:\d{3,4}[pi]|4k|uhd|f?hd|hdr\d*|hdrip|web|webdl|web-?rip|bluray|bdrip|brrip|bdremux|remux|dvdrip|dvd|hdtv|microhd|[xh]26[45]|hevc|avc|xvid|dual|amzn|dsnp|atvp|hmax|hulu|pmtp|pcok|nf|ddp|ddp\+|ac3|eac3|aac|dts)$/;
 // Abreviaturas que en un título son otra cosa; detrás de los datos técnicos, no.
 const RELEASE_CODES = { lat: 'latino', cast: 'castellano', ing: 'ingles' };
 // Estas, además, solo junto a otro idioma: «ES-EN», «Lat-Cas-Ing».

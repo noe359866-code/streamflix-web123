@@ -21,12 +21,7 @@ tiempo: el aportador adopta el nuevo y lo guarda cifrado en la caché de Actions
 para la ejecución siguiente; si no puede, avisa. Cómo copiar la cookie para que dure:
 [docs/umbra-aportar.md](umbra-aportar.md#cómo-copiar-la-cookie-tres-formatos-válidos).
 
-Un **429** trae la espera en `Retry-After` o `retry_after_seconds`. El aportador
-la respeta y repite, hasta 180 s en total por petición. Si el sitio pide más, el
-automático espera ese tiempo y sigue con el mismo título, hasta 4 veces y sin
-pasar de `UMBRA_TIEMPO_MAX_MIN` (`esperas_cupo` en el informe). Si aun así no se
-repone, la tanda se detiene y lo que falta queda para la siguiente. Una
-verificación de Cloudflare la detiene siempre: no se intenta resolver.
+Un **429** trae la espera en `Retry-After`, `retry_after_seconds` o las cabeceras `X-RateLimit-Reset` / `X-RateLimit-Remaining` (`extraerRateLimit`). El gobernador de cupo (`addon/umbra-cuota.js`) lee esas cabeceras, aplica ritmo adaptativo entre llamadas (`UMBRA_PACING_MS`, 250 ms por defecto) y limita el presupuesto por tanda (`UMBRA_MAX_LLAMADAS_API`, 220 por defecto) para cortar limpio antes de disparar un 429. Si el sitio responde `429`, respeta y persiste `cupo_hasta` en `.umbra-estado.json`, y la siguiente tanda salta automáticamente sin gastar peticiones mientras la espera siga vigente (`UMBRA_RESPETAR_CUPO=1`; se puede forzar con `UMBRA_FORZAR_TANDA=1`). Dentro de una tanda, el aportador repite hasta 180 s en total por petición y, si el sitio pide más en modo automático, espera ese tiempo y sigue con el mismo título, hasta 4 veces y sin pasar de `UMBRA_TIEMPO_MAX_MIN` (`esperas_cupo` en el informe). Si aun así no se repone, la tanda se detiene y lo que falta queda para la siguiente. Una verificación de Cloudflare la detiene siempre: no se intenta resolver.
 
 Un corte de red o un **502/503/504** se repite hasta dos veces en las lecturas, las
 comprobaciones y la creación del borrador (con el mismo `request_key`). Guardar
@@ -282,8 +277,9 @@ a mano no se cambia.
 - Un borrador que no se pudo enviar no se repite hasta que lo edites, pasen 7
   días, cambien las fuentes de audio o el bot aprenda a resolver algo más
   (`bloqueados` en `.umbra-estado.json`).
-- Un aporte que UMBRA ya tiene (`Este aporte (#…) ya existe`) se da por terminado:
-  sale en el resumen para que lo borres. El bot no borra nada por su cuenta.
+- Un aporte que UMBRA ya tiene (`Este aporte (#…) ya existe` o `409` duplicado) se da por terminado y, con `UMBRA_BORRAR_DUPLICADOS=1` (activo por defecto en los workflows), el bot borra ese borrador duplicado de forma automática; con `0`, sale en el resumen para que lo borres a mano.
+- Un borrador cuyo audio real está confirmado como no español (inglés, portugués, francés, etc.) se purga automáticamente cuando `UMBRA_PURGAR_NO_ESPANOL=1` (activo por defecto en los workflows; los que tienen idioma `unknown` o dudoso nunca se borran).
+- Además de completar el origen a partir del nombre de los archivos, `addon/umbra-borradores.js` intenta rescatar borradores sin origen preguntando a RemuxDB y TorrentClaw por duración y pistas del mismo info-hash (`intentarCompletarOrigen`), y puede cortar pronto la paginación de `/api/aportes` cuando la página ya no trae borradores antiguos (`UMBRA_CORTE_BORRADORES=1`).
 - Un `es-ES` que solo se apoya en «Español» se vuelve a comprobar, y una grabación
   de cine no se envía. Si ya lo revisaste, envíalo tú o apúntalo en `.umbra-enviar`.
 - Si la ficha se dedujo solo por el año, no se envía nunca solo (`revisar`). Cuando
@@ -380,35 +376,49 @@ revisión con `POST /api/aportes/:id/submit`. No aparece en el catálogo hasta q
 UMBRA lo aprueba. Si prefieres revisarlos antes, pon la variable del repositorio
 **`UMBRA_MODO=auto`**: deja los borradores en `/aportes` y no envía nada.
 
-## Funciona solo
+## Funciona solo (Umbra Pro)
 
 No hay nada que configurar ni lista que mantener: dos veces al día
-(**05:00 y 17:00 UTC**) el aportador se despierta, mira los catálogos populares
-(películas y series de Cinemeta), busca una fuente **en 1080p o 4K** en
-castellano/latino, localiza la ficha en UMBRA, crea el borrador y lo envía a
-revisión.
+(**05:00 y 17:00 UTC**) el aportador se despierta y ejecuta el ciclo completo de
+**Umbra Aportador Pro**:
 
-- Busca cada título por el **ID de IMDb** del catálogo, no por el nombre: Cinemeta
-  lista «En nombre de otro» pero la indexa como «Proxies», y hay varias «The
-  Odyssey» de 2026.
-- No repite: guarda en `.umbra-estado.json` (caché de Actions) lo ya aportado,
-  título a título y aunque el trabajo acabe en rojo. Además, el sitio rechaza
-  duplicados.
-- Si UMBRA aún no tiene la obra, la propone como hace el asistente: el registro
-  dice `obra nueva`. No elige entre homónimas ni propone nada solo por el año.
-- Lo que hoy no se puede aportar (sin release en español, sin ficha, duplicado…)
-  cuenta como **omitido**, no como error, y se aplaza **7 días** para que los
-  mismos títulos no ocupen todas las tandas. Una avería (cookie caducada, reto del
-  sitio) sí deja el trabajo en rojo. Si solo fallan títulos sueltos que eligió el
-  bot, menos de la mitad, acaba en verde con un aviso que los nombra.
-- Respeta los límites de siempre: años 1913–2037, 150 aportes por tanda y una
-  versión por título y calidad.
-- `aportes.txt` sigue valiendo: se ejecuta **antes** que lo automático, para que
-  tus títulos tengan prioridad. Una línea ya aportada no se repite.
-- Cada tanda deja un **resumen** en la página de la ejecución y como comentario en
-  el PR que diga `UMBRA_PR` (80 por defecto): qué se envió, qué tienes que
-  completar a mano y por qué se saltó lo demás. El informe entero queda en el
-  artefacto `umbra-aportar-report`.
+1. **Respeta el cupo y diagnostica el entorno**: si en la tanda anterior UMBRA
+   respondió `429` con una espera aún vigente, salta la ejecución sin desperdiciar
+   peticiones (`UMBRA_RESPETAR_CUPO=1`). Antes de aportar, corre un diagnóstico
+   rápido (`scripts/umbra-doctor.js --sin-red`).
+2. **Auto-saneamiento previo de borradores**: purga borradores con audio
+   confirmado no español (`UMBRA_PURGAR_NO_ESPANOL=1`), rescata borradores
+   antiguos a los que solo les faltaba el origen, repara los pendientes y borra
+   duplicados confirmados (`UMBRA_BORRAR_DUPLICADOS=1`).
+3. **Cola prioritaria y descubrimiento inteligente (`UMBRA_DESCUBRIR=smart`)**:
+   procesa primero `aportes.txt` y los borradores que necesitan sustitución de
+   torrent. Después, completa la tanda con descubrimiento inteligente:
+   - mezcla catálogos de estrenos/recientes con **cursores persistentes** en
+     `.umbra-estado.json` para no quedarse atascado en las mismas primeras páginas;
+   - prioriza **fuentes hispanas** (CineCalidad, DonTorrent) y listas
+     *torrent-first* que ya tienen releases en español antes de gastar búsquedas;
+   - filtra años futuros (`> año actual + 1`) y evita títulos en backoff de «sin
+     torrent» con espera escalonada (2 días para estrenos recientes, hasta 7 días
+     o más para catálogo antiguo).
+4. **Caché persistente y bilingüe (`addon/umbra-cache.js` + `addon/umbra-torrent.js`)**:
+   - consulta las fichas de UMBRA por **IMDb/TMDb** y título tanto en español
+     como en inglés (`buscarFichaUmbraBilingue`), recordando el `work_id` entre
+     tandas;
+   - reutiliza inspecciones de torrents, comprobaciones de duplicados y pistas de
+     audio sin repetir llamadas innecesarias a la API de UMBRA;
+   - veta de forma temprana torrents cuyo audio real ya consta no español en
+     RemuxDB/TorrentClaw y enriquece los datos técnicos (HDR/DV, códec, contenedor,
+     grupo de release) desde el nombre del torrent.
+   - permite aportar un `.torrent` local sin pasar por inspección de red mediante
+     `UMBRA_TORRENT_ARCHIVO=/ruta/al/archivo.torrent` (`leerTorrentLocal` +
+     `inspeccionDesdeTorrentLocal`).
+5. **Gobernador de cupo y telemetría continua (`addon/umbra-cuota.js` + `addon/umbra-telemetria.js`)**:
+   - espacia llamadas con ritmo adaptativo, lee `X-RateLimit-*` y corta limpio al
+     alcanzar `UMBRA_MAX_LLAMADAS_API`;
+   - guarda el historial de las últimas 20 tandas, ranking de proveedores, fuentes
+     débiles y diagnóstico del cuello de botella en `.umbra-estado.json`;
+   - escribe un resumen enriquecido en el PR y en `GITHUB_STEP_SUMMARY` junto al
+     estado acumulado (`scripts/umbra-estado.js`).
 
 Si un día quieres pararlo: `Actions → «Aportar torrents a UMBRA» → ⋯ → Disable
 workflow`.
@@ -428,12 +438,24 @@ automático. Cualquier ajuste fino se hace con **variables del repositorio**
 | `UMBRA_IDIOMAS` | `castellano,latino,espanol` |
 | `UMBRA_PERMITIR_SIN_IDIOMA` | `0` (`1` acepta releases que no declaran idioma) |
 | `UMBRA_SOLO_ESPANOL` | `1` (modo estricto: nada con audio no español se aporta; `0` lo relaja) |
-| `UMBRA_PURGAR_NO_ESPANOL` | `0` (`1` **borra** los borradores existentes con audio confirmado no español; también en modo `auto`) |
-| `UMBRA_BORRAR_DUPLICADOS` | `0` (`1` **borra** el borrador cuando el sitio responde que ese aporte ya existe) |
+| `UMBRA_PURGAR_NO_ESPANOL` | `1` (**borra** borradores existentes con audio confirmado no español; `0` lo desactiva) |
+| `UMBRA_BORRAR_DUPLICADOS` | `1` (**borra** el borrador cuando el sitio responde que ese aporte ya existe; `0` lo desactiva) |
+| `UMBRA_RESPETAR_CUPO` | `1` (salta la tanda si sigue vigente el `Retry-After` de un `429` previo) |
+| `UMBRA_DESCUBRIR` | `smart` (torrent-first + fuentes hispanas + cursores; `clasico` usa solo catálogos populares) |
+| `UMBRA_MAX_LLAMADAS_API` | `220` (presupuesto máximo de llamadas a UMBRA por tanda para evitar 429) |
+| `UMBRA_CORTE_BORRADORES` | `1` (corta la paginación de `/api/aportes` cuando ya no hay borradores antiguos) |
 | `UMBRA_REMUXDB` | `1` (`0` = no consultar el audio real en RemuxDB) |
 | `UMBRA_MIN_SEEDERS` | `5` (`0` = sin mínimo) |
 | `UMBRA_MAX_APORTES` / `UMBRA_MAX_POR_OBRA` | `150` / `3` |
 | `UMBRA_COLA` | `aportes.txt` |
+
+Variables locales adicionales: `UMBRA_COOKIE_FILE` (ruta a un archivo local de
+cookies con permisos `0600`, como alternativa a `UMBRA_COOKIE`),
+`UMBRA_TORRENT_ARCHIVO` (archivo `.torrent` local cuyo metainfo se lee
+directamente sin esperar a `/api/aportes/fuente/verificar`), `UMBRA_PACING_MS`
+(250 ms entre llamadas a UMBRA), `UMBRA_FORZAR_TANDA=1` (ignora una pausa de
+cupo guardada) y `UMBRA_PRO=1` (activa las funciones Pro en pruebas o entornos
+con `fetcher` propio).
 
 Para un título puntual existe el workflow aparte **«Aportar un título concreto
 (manual)»**, que sí pregunta título, año, magnet y modo. Si no lo abres, no
@@ -612,18 +634,49 @@ Si la ficha no coincide con seguridad, **no se aporta**: se informa y se pide
 
 ## Qué implementa el repositorio
 
-- `addon/umbra-release.js` — origen, procesado y episodios que dice un nombre.
-- `addon/umbra-origen.js` — origen de lo que no lo dice, por sus medidas.
-- `addon/umbra-api.js` — cliente: rutas, `mapSeriesFiles`, `searchWorks`, `selectWork`, `buildFiles`,
-  `buildTrack`, `technicalLabels`, `buildTechnical`, `buildContributionPayload`,
-  `inspectSource`, `checkDuplicate`, `createDraft`, `updateDraft`, `submitDraft`,
-  `readDraft`.
-- `scripts/umbra-resumen.js` — resumen en Markdown del informe.
+- `addon/umbra-release.js` — origen, procesado (`REMUX`, `Encode`), detección de
+  fechas futuras, metadatos técnicos enriquecidos y episodios en nombres de archivo.
+- `addon/umbra-origen.js` — origen de lo que no lo dice, por duración, tamaño y códec.
+- `addon/umbra-audio.js` — consulta de pistas reales en RemuxDB y TorrentClaw con
+  caché opcional persistente y detección de variantes de español.
+- `addon/umbra-api.js` — cliente: rutas, `mapSeriesFiles`, `searchWorks`, `selectWork`,
+  `pickWork`, `workExistingCoverage`, `buildFiles`, `buildTrack`, `technicalLabels`,
+  `buildTechnical`, `construirTecnicaCompleta`, `buildContributionPayload`,
+  `extraerRateLimit`, `inspectSource`, `checkDuplicate`, `createDraft`, `updateDraft`,
+  `deleteDraft`, `submitDraft`, `readDraft`.
+- `addon/umbra-sesion.js` — sellado y recuperación cifrada de sesión renovada,
+  resolución de `UMBRA_COOKIE`/`UMBRA_COOKIE_FILE` y avisos de caducidad.
+- `addon/umbra-cuota.js` — gobernador de cupo, lectura de `X-RateLimit-*`, ritmo
+  adaptativo y persistencia del cooldown `429`.
+- `addon/umbra-cache.js` — caché persistente en `.umbra-estado.json` para obras,
+  inspecciones, duplicados, pistas de audio, rescates y backoff escalonado de «sin torrent».
+- `addon/umbra-telemetria.js` — historial de tandas, ranking de proveedores,
+  detección de fuentes débiles y diagnóstico del cuello de botella.
+- `addon/umbra-descubrir.js` — descubrimiento inteligente (torrent-first, fuentes
+  hispanas, cursores persistentes y descarte de años futuros).
+- `addon/umbra-torrent.js` — búsqueda bilingüe en UMBRA, puntuación Pro, veto
+  temprano por audio no español y lectura de archivos `.torrent` locales.
+- `addon/umbra-borradores.js` — clasificación y rescate automático de borradores
+  sin origen, detección de campos faltantes y corte temprano de paginación.
+- `scripts/umbra-resumen.js` — resumen en Markdown del informe con diagnósticos Pro.
+- `scripts/umbra-doctor.js` — diagnóstico operativo local y de red (`npm run umbra:doctor`).
+- `scripts/umbra-estado.js` — panel y mantenimiento de `.umbra-estado.json` (`npm run umbra:estado`).
 - `scripts/umbra-aportar-api.js` — flujo completo (`descubrir`, `simulacro`,
-  `publicar`) con la cookie del secreto `UMBRA_COOKIE`.
+  `publicar`, `auto`, `auto-publicar`, `borradores`) con `--help`.
 - La sonda (`scripts/umbra-sonda.js`) publica la lista de rutas `/api/…` y el
   contexto de las llamadas de escritura en cada ejecución, así que este
   documento se puede volver a comprobar sin sesión.
+
+## Diagnóstico y estado desde la terminal
+
+```bash
+npm run umbra:doctor -- --sin-red           # revisión local (Node, cookie, cupo, caché, telemetría)
+npm run umbra:doctor                        # añade sonda real a UMBRA, RemuxDB, CineCalidad y DonTorrent
+npm run umbra:estado                        # panel completo de .umbra-estado.json
+npm run umbra:estado -- --json              # salida estructurada para scripts
+npm run umbra:estado -- --limpiar-sin-torrent  # resetea la lista de espera de «sin torrent»
+npm run umbra:estado -- --reanudar-cupo    # levanta una pausa de 429 guardada
+```
 
 ## Pendiente de confirmar con una sesión válida
 

@@ -1,0 +1,357 @@
+/**
+ * Motor de descubrimiento inteligente de contenido para UMBRA.
+ *
+ * Combina tres estrategias complementarias (todas compatibles con `.umbra-estado.json`):
+ *   1. Descubrimiento inverso desde fuentes españolas (Torrent-First): lee los últimos
+ *      estrenos/auditados en español de CineCalidad (con IMDb y año) y los resuelve a
+ *      fichas canónicas, garantizando que exista torrent español 1080p/4K real.
+ *   2. Catálogos Cinemeta ampliados con cursores persistentes: además de `cm_top` y
+ *      `cm_featured`, recorre `cm_year` (año actual y anterior) y animación, guardando
+ *      el desplazamiento (`skip`) en disco para avanzar siempre hacia títulos nuevos.
+ *   3. Filtrado de estrenos futuros y puntuación por prioridad: descarta películas/series
+ *      aún no estrenadas (evita perder cupo en títulos de 2027 sin torrent) y ordena
+ *      por frescura, nota IMDb, disponibilidad real y potencial de series.
+ */
+import { getCinemetaCatalog } from './catalog.js';
+import { cineCalidadBases, parseCineCalidadPosts } from './cinecalidad.js';
+import { endpoints, json } from './providers/support.js';
+import { lookupWebTitles } from './web-torrents.js';
+import { esFechaFutura } from './umbra-release.js';
+
+const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+const ANIOS_RE = /(?:19|20)\d{2}/;
+
+const limpio = valor => String(valor ?? '').replace(/\s+/g, ' ').trim();
+
+const intEnv = (env, name, fallback = null, min = 1) => {
+  const raw = String(env?.[name] ?? '').trim();
+  if (!raw) return fallback;
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value >= min ? value : fallback;
+};
+
+export function yearInRangeSmart(year, env, ahora = Date.now()) {
+  const min = intEnv(env, 'UMBRA_ANIO_MIN', 1913) ?? 1913;
+  const rawMax = intEnv(env, 'UMBRA_ANIO_MAX', 2037) ?? 2037;
+  const tsBase = typeof ahora === 'number' && ahora < 10_000_000_000 ? Date.UTC(ahora, 0, 1) : Number(ahora);
+  const currentYear = new Date(tsBase).getUTCFullYear();
+  // Si el usuario deja el tope amplio por defecto (2037), no se cuelan años futuros irreales.
+  const effectiveMax = rawMax >= 2037 && Number.isFinite(currentYear) ? Math.min(rawMax, currentYear + 1) : rawMax;
+  const value = Number(year);
+  if (!Number.isFinite(value) || value <= 0) return true;
+  return value >= Math.min(min, effectiveMax) && value <= Math.max(min, effectiveMax);
+}
+
+/**
+ * Puntuación de prioridad de un candidato (mayor = más probabilidades de aportarse
+ * bien y más valor para UMBRA).
+ */
+export function puntuarCandidato(item, { ahora = Date.now() } = {}) {
+  const currentYear = new Date(ahora).getUTCFullYear();
+  const anio = Number(item?.anio) || null;
+  const rating = Number(item?.imdbRating) || null;
+  const tipo = String(item?.tipo || '').toLowerCase();
+  const generos = Array.isArray(item?.generos) ? item.generos.map(g => String(g).toLowerCase()) : [];
+  let score = Number(item?.baseScore) || 0;
+
+  // Disponibilidad real demostrada (Torrent-First desde webs en español)
+  if (item?.origen === 'torrent-first') score += 55;
+  else if (item?.origen === 'reciente') score += 25;
+
+  // Frescura: lo reciente tiene mucho mejor disponibilidad de doblaje y huecos en UMBRA
+  if (anio) {
+    if (anio === currentYear) score += 24;
+    else if (anio === currentYear - 1) score += 18;
+    else if (anio >= currentYear - 3) score += 10;
+    else if (anio < 1980) score -= 4;
+    score += 8;
+  }
+
+  // Nota IMDb: prioriza cine y series que la gente quiere ver y aportar
+  if (rating !== null && Number.isFinite(rating)) {
+    if (rating >= 7.5) score += 24;
+    else if (rating >= 6.5) score += 18;
+    else if (rating >= 5.5) score += 8;
+    else if (rating < 4.0) score -= 12;
+  }
+
+  // Las series permiten packs completos de temporada y varios episodios por aporte
+  if (tipo === 'series') score += 14;
+
+  // Animación / Anime / géneros con alta demanda en español
+  if (generos.includes('animation')) score += 12;
+  if (generos.includes('sci-fi') || generos.includes('fantasy') || generos.includes('thriller') || generos.includes('crime')) score += 5;
+  if (item?.imdb && /^tt\d+$/.test(item.imdb)) score += 8;
+
+  return score;
+}
+
+/** Construye la lista de catálogos Cinemeta para modo `smart` (amplia, fresca y diversa). */
+export function construirListasSmart(env, { ahora = Date.now(), modo = 'smart' } = {}) {
+  const currentYear = new Date(ahora).getUTCFullYear();
+  const { min, max } = (() => {
+    const a = intEnv(env, 'UMBRA_ANIO_MIN', 1913) ?? 1913;
+    const b = intEnv(env, 'UMBRA_ANIO_MAX', 2037) ?? 2037;
+    return { min: Math.min(a, b), max: Math.max(a, b) };
+  })();
+  const modoRaw = String(env?.UMBRA_FUENTES || modo || 'smart').trim().toLowerCase();
+  const incluirYear = modoRaw !== 'clasico';
+  const incluirAnime = modoRaw === 'smart' || modoRaw === 'smart-full';
+  const incluirGeneros = modoRaw === 'smart-full';
+
+  const fuentes = [];
+  // 1. Estrenos recientes del año en curso y anterior (máxima probabilidad de torrent español 1080p/4K)
+  if (incluirYear) {
+    for (const anio of [currentYear, currentYear - 1]) {
+      if (anio >= min && anio <= max) {
+        fuentes.push({ type: 'movie', id: 'cm_year', genre: String(anio), origen: 'reciente' });
+        fuentes.push({ type: 'series', id: 'cm_year', genre: String(anio), origen: 'reciente' });
+      }
+    }
+  }
+  // 2. Populares y destacados base
+  fuentes.push(
+    { type: 'movie', id: 'cm_top', genre: null, origen: 'popular' },
+    { type: 'series', id: 'cm_top', genre: null, origen: 'popular' },
+    { type: 'movie', id: 'cm_featured', genre: null, origen: 'destacado' },
+    { type: 'series', id: 'cm_featured', genre: null, origen: 'destacado' }
+  );
+  // 3. Animación (doblajes en español muy frecuentes y alto valor en UMBRA)
+  if (incluirAnime) {
+    fuentes.push(
+      { type: 'movie', id: 'cm_top', genre: 'Animation', origen: 'anime' },
+      { type: 'series', id: 'cm_top', genre: 'Animation', origen: 'anime' }
+    );
+  }
+  // 4. Géneros adicionales en modo `smart-full`
+  if (incluirGeneros) {
+    for (const genre of ['Action', 'Sci-Fi', 'Thriller', 'Crime', 'Comedy']) {
+      fuentes.push({ type: 'movie', id: 'cm_top', genre, origen: 'genero' });
+      fuentes.push({ type: 'series', id: 'cm_top', genre, origen: 'genero' });
+    }
+  }
+  return fuentes;
+}
+
+/** Clave única del cursor de un catálogo para persistir `skip` entre tandas. */
+export function claveCursor({ type, id, genre = null }) {
+  return `${type}:${id}:${genre || ''}`;
+}
+
+export function leerCursores(raw) {
+  const out = new Map();
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [k, v] of Object.entries(raw)) {
+    if (!v || typeof v !== 'object') continue;
+    const skip = Number(v.skip);
+    if (Number.isInteger(skip) && skip >= 0) {
+      out.set(k, { skip, ciclos: Number(v.ciclos) || 0, actualizado: String(v.actualizado || '') });
+    }
+  }
+  return out;
+}
+
+export function serializarCursores(cursores) {
+  const obj = {};
+  for (const [k, v] of cursoorsEntries(cursores)) {
+    obj[k] = { skip: Number(v.skip) || 0, ciclos: Number(v.ciclos) || 0, actualizado: String(v.actualizado || '') };
+  }
+  return obj;
+}
+
+const cursoorsEntries = map => (map instanceof Map ? map.entries() : Object.entries(map || {}));
+
+/**
+ * Descubrimiento inverso (Torrent-First): consulta los últimos estrenos auditados en
+ * CineCalidad (que ya publica títulos en español con IMDb y año) para alimentar la
+ * cola automática con títulos donde EXISTE un torrent español real en 1080p/4K.
+ */
+export async function descubrirDesdeFuentesEspanolas(fetcher, env, { exclude = new Set(), limit = 12, ahora = Date.now() } = {}) {
+  if (String(env?.UMBRA_TORRENT_FIRST ?? '1').trim() === '0') return [];
+  const bases = cineCalidadBases(env);
+  const base = bases[0] || endpoints.cinecalidad;
+  if (!base) return [];
+  const vistos = new Set(exclude);
+  const candidatos = [];
+  try {
+    const url = new URL(`${base}/wp-json/wp/v2/posts?per_page=30&orderby=date&order=desc&_fields=id,slug,link,title,content`);
+    const data = await json(fetcher, url.href, { headers: { 'User-Agent': UA } });
+    const posts = parseCineCalidadPosts(data, base);
+    for (const post of posts) {
+      if (candidatos.length >= limit) break;
+      const titulo = limpio(post.title);
+      const anio = Number(post.year) || null;
+      if (!titulo || !yearInRangeSmart(anio, env) || esFechaFutura(anio, ahora)) continue;
+      const clave = `${titulo.toLowerCase()}|${anio || ''}`;
+      if (vistos.has(clave)) continue;
+      vistos.add(clave);
+      let imdb = /^tt\d+$/.test(String(post.imdbId || '')) ? post.imdbId : null;
+      if (!imdb) {
+        try {
+          const lookup = JSON.parse((await lookupWebTitles(new URLSearchParams({ q: titulo, type: 'movie' }), fetcher, env)).body);
+          const match = (lookup?.titles || []).find(item => /^tt\d+$/.test(String(item?.imdbId || item?.id || ''))
+            && (!anio || !item?.year || Math.abs(Number(item.year) - anio) <= 1));
+          if (match) imdb = String(match.imdbId || match.id);
+        } catch { /* se mantiene sin imdb; el buscador lo resolverá después */ }
+      }
+      const item = {
+        titulo,
+        anio,
+        clave,
+        tipo: 'movie',
+        imdb,
+        released: anio ? String(anio) : '',
+        imdbRating: null,
+        generos: [],
+        fuente: 'cinecalidad',
+        origen: 'torrent-first',
+        baseScore: 0
+      };
+      item.score = puntuarCandidato(item, { ahora });
+      candidatos.push(item);
+    }
+  } catch {
+    // Si CineCalidad no responde en este turno, el resto de catálogos sigue sin interrumpirse.
+  }
+  return candidatos;
+}
+
+/**
+ * Descubrimiento inteligente combinado:
+ *  - Torrent-First desde webs en español (si `UMBRA_TORRENT_FIRST != 0`)
+ *  - Catálogos Cinemeta ampliados (`cm_year`, `cm_top`, `cm_featured`, `Animation`)
+ *    con cursores persistentes (`cursores`) y filtro de no estrenados (`esFechaFutura`).
+ *  - Intercalado equilibrado entre películas y series, ordenado por puntuación.
+ */
+export async function descubrirCandidatosSmart(fetcher, env, {
+  exclude = new Set(),
+  limit = 20,
+  paginas = 8,
+  cursores = new Map(),
+  alVer = () => {},
+  ahora = Date.now(),
+  incluirTorrentFirst = String(env?.UMBRA_TORRENT_FIRST ?? '1').trim() !== '0'
+} = {}) {
+  const vistos = new Set(exclude);
+  const torrentFirst = [];
+  if (incluirTorrentFirst && limit > 0) {
+    const cupoTf = Math.max(2, Math.ceil(limit * 0.3));
+    const hallados = await descubrirDesdeFuentesEspanolas(fetcher, env, { exclude: vistos, limit: cupoTf, ahora });
+    for (const item of hallados) {
+      if (vistos.has(item.clave)) continue;
+      vistos.add(item.clave);
+      alVer({ titulo: item.titulo, anio: item.anio, clave: item.clave, tipo: item.tipo, imdb: item.imdb });
+      torrentFirst.push(item);
+    }
+  }
+
+  // Si Torrent-First ya llenó el cupo, devolvemos de inmediato sin pedir páginas extra.
+  if (torrentFirst.length >= limit) {
+    return { candidatos: torrentFirst.slice(0, limit), torrentFirst: torrentFirst.length, cursoresLeidos: 0, descartadosFuturos: 0 };
+  }
+
+  const faltan = limit - torrentFirst.length;
+  // Pide un colchón (2.5x) para poder ordenar por calidad/nota/frescura y elegir lo mejor.
+  const objetivoPool = Math.min(Math.max(faltan * 3, faltan + 12), 120);
+  const defs = construirListasSmart(env, { ahora });
+  let listas = defs.map(def => {
+    const ck = claveCursor(def);
+    const cur = cursores.get(ck) || { skip: 0, ciclos: 0, actualizado: '' };
+    return { ...def, ck, skip: cur.skip, ciclos: cur.ciclos, fallos: 0, ids: new Set(), recorridas: 0 };
+  });
+
+  const poolPeliculas = [];
+  const poolSeries = [];
+  let descartadosFuturos = 0;
+  let paginasLeidas = 0;
+
+  for (let ronda = 0; ronda < paginas && listas.length && (poolPeliculas.length + poolSeries.length) < objetivoPool; ronda++) {
+    const siguen = [];
+    for (const lista of listas) {
+      if ((poolPeliculas.length + poolSeries.length) >= objetivoPool) {
+        siguen.push(lista);
+        continue;
+      }
+      let items;
+      try {
+        items = await getCinemetaCatalog(lista.type, lista.id, lista.skip, fetcher, lista.genre);
+        paginasLeidas += 1;
+      } catch {
+        lista.fallos += 1;
+        lista.skip += 50;
+        if (lista.fallos < 2) siguen.push(lista);
+        continue;
+      }
+      lista.fallos = 0;
+      const nuevos = items.filter(item => item?.id && !lista.ids.has(item.id));
+      if (!nuevos.length) {
+        // Fin de la lista: reinicia el cursor a 0 con un ciclo más para la siguiente tanda.
+        if (lista.skip > 0) {
+          cursores.set(lista.ck, { skip: 0, ciclos: lista.ciclos + 1, actualizado: new Date(ahora).toISOString() });
+        }
+        continue;
+      }
+      for (const item of items) if (item?.id) lista.ids.add(item.id);
+      lista.skip += items.length;
+      lista.recorridas += 1;
+      cursores.set(lista.ck, { skip: lista.skip, ciclos: lista.ciclos, actualizado: new Date(ahora).toISOString() });
+      siguen.push(lista);
+
+      for (const item of items) {
+        const titulo = limpio(item?.name);
+        const released = limpio(item?.releaseInfo || item?.released || item?.year || '');
+        const anio = Number(released.match(ANIOS_RE)?.[0]) || null;
+        if (!titulo || !yearInRangeSmart(anio, env)) continue;
+        const clave = `${titulo.toLowerCase()}|${anio || ''}`;
+        alVer({ titulo, anio, clave, tipo: lista.type, imdb: item.id });
+        if (vistos.has(clave)) continue;
+        if (esFechaFutura(released, ahora)) {
+          descartadosFuturos += 1;
+          continue;
+        }
+        vistos.add(clave);
+        const candidato = {
+          titulo,
+          anio,
+          clave,
+          tipo: lista.type,
+          imdb: item.id,
+          released,
+          imdbRating: item.imdbRating ? Number(item.imdbRating) : null,
+          generos: Array.isArray(item.genres) ? item.genres : (lista.genre && !/^\d{4}$/.test(lista.genre) ? [lista.genre] : []),
+          fuente: `${lista.type}:${lista.id}${lista.genre ? `:${lista.genre}` : ''}`,
+          origen: lista.origen,
+          baseScore: 0
+        };
+        candidato.score = puntuarCandidato(candidato, { ahora });
+        if (lista.type === 'series') poolSeries.push(candidato);
+        else poolPeliculas.push(candidato);
+      }
+    }
+    listas = siguen;
+  }
+
+  poolPeliculas.sort((a, b) => b.score - a.score);
+  poolSeries.sort((a, b) => b.score - a.score);
+
+  // Mezcla equilibrada películas / series + Torrent-First al frente
+  const resto = [];
+  let pi = 0;
+  let si = 0;
+  let turnos = 0;
+  while (resto.length < faltan && (pi < poolPeliculas.length || si < poolSeries.length)) {
+    const prefiereSerie = turnos % 2 === 1 && si < poolSeries.length;
+    if (!prefiereSerie && pi < poolPeliculas.length) resto.push(poolPeliculas[pi++]);
+    else if (si < poolSeries.length) resto.push(poolSeries[si++]);
+    else if (pi < poolPeliculas.length) resto.push(poolPeliculas[pi++]);
+    turnos += 1;
+  }
+
+  const combinados = [...torrentFirst, ...resto].slice(0, limit);
+  return {
+    candidatos: combinados,
+    torrentFirst: torrentFirst.length,
+    cursoresLeidos: paginasLeidas,
+    descartadosFuturos
+  };
+}

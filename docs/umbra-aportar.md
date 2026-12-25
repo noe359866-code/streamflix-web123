@@ -205,7 +205,7 @@ torrent).
 
 | Variable | Defecto | Efecto |
 | --- | --- | --- |
-| `UMBRA_COOKIE` | — | **Obligatoria.** Sesión del sitio en formato cabecera, JSON o Netscape (secreto del workflow) |
+| `UMBRA_COOKIE` / `UMBRA_COOKIE_FILE` | — | **Obligatoria.** Sesión del sitio en formato cabecera, JSON o Netscape (secreto del workflow o archivo local con permisos `0600`) |
 | `UMBRA_SESION` | — | Archivo donde se guarda, cifrada, la sesión que UMBRA renueva; sin él no se guarda |
 | `UMBRA_MODO` | `descubrir` | `descubrir`, `simulacro` o `publicar` |
 | `UMBRA_BASE_URL` | `https://umbra-lat.org` | Origen HTTPS, sin credenciales, rutas ni parámetros |
@@ -220,8 +220,9 @@ torrent).
 | `UMBRA_IDIOMAS` | `castellano,latino,espanol` | Audio exigido; se pasa al buscador del addon |
 | `UMBRA_PERMITIR_SIN_IDIOMA` | `0` | `1` acepta releases que no declaran idioma |
 | `UMBRA_SOLO_ESPANOL` | `1` | Modo estricto: nada con audio no español se aporta (`0` lo relaja) |
-| `UMBRA_PURGAR_NO_ESPANOL` | `0` | `1` **borra** borradores existentes con audio confirmado no español (solo en el aportador de la API) |
-| `UMBRA_BORRAR_DUPLICADOS` | `0` | `1` **borra** el borrador cuando UMBRA responde que ya tiene ese aporte (solo en el aportador de la API) |
+| `UMBRA_PURGAR_NO_ESPANOL` | `1` en workflows (`0` suelto) | `1` **borra** borradores existentes con audio confirmado no español (solo en el aportador de la API) |
+| `UMBRA_BORRAR_DUPLICADOS` | `1` en workflows (`0` suelto) | `1` **borra** el borrador cuando UMBRA responde que ya tiene ese aporte (solo en el aportador de la API) |
+| `UMBRA_RESPETAR_CUPO` | `1` | Salta la tanda si sigue vigente la espera `Retry-After` de un `429` previo |
 | `UMBRA_MIN_SEEDERS` | `5` | Semillas mínimas |
 | `UMBRA_PERMITIR_SIN_SEEDERS` | `0` | `1` acepta releases sin dato de semillas |
 | `UMBRA_MAX_APORTES` | `1` | 1–3 aportes por ejecución |

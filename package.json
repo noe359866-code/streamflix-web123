@@ -8,7 +8,11 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "umbra:aportar": "node scripts/umbra-aportar-api.js",
+    "umbra:doctor": "node scripts/umbra-doctor.js",
+    "umbra:estado": "node scripts/umbra-estado.js",
+    "umbra:resumen": "node scripts/umbra-resumen.js"
   },
   "engines": {
     "node": ">=18.17.0"

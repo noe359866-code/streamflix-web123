@@ -56,13 +56,32 @@ export function resumenMarkdown(report) {
     grupos.set(clave, [...(grupos.get(clave) || []), limpio(`${item.titulo_pedido || item.titulo || 'Sin título'}${item.episodio ? ` ${item.episodio}` : ''}`, 70)]);
   }
   const sinIntentar = report.pedidos > resultados.length ? Math.min(report.pedidos, report.maximo || Infinity) - resultados.length : 0;
+  const rescatados = Number(report.borradores?.rescatados || report.borradores?.enviados?.filter(item => item.rescatado).length || 0);
+  const detenidoMsg = report.detenido_por_tiempo
+    ? `La tanda se detuvo por tiempo (${report.detenido_por_tiempo.aportes_hechos} aportes en ${report.detenido_por_tiempo.minutos} min; quedan ${report.detenido_por_tiempo.pendientes} pendientes para la próxima).`
+    : report.detenido_por_presupuesto
+      ? `La tanda se detuvo al llegar al presupuesto de llamadas a la API (${report.detenido_por_presupuesto.llamadas_api}/${report.detenido_por_presupuesto.limite}; quedan ${report.detenido_por_presupuesto.pendientes} pendientes para no provocar 429).`
+      : report.detenido_por_el_sitio
+        ? `Detenido por el sitio (${limpio(report.detenido_por_el_sitio.motivo, 30)}): ${report.detenido_por_el_sitio.pendientes} título(s) pasan a la próxima tanda.`
+        : '';
+  const ahorros = Number(report.cuota?.ahorrosCache ?? report.cuota?.ahorradasCache) || 0;
+  const cuotaLinea = report.cupo?.saltada
+    ? `Cupo de UMBRA en pausa hasta ${limpio(report.cupo.pausado_hasta, 30)} (${report.cupo.espera_min} min restantes): tanda saltada sin gastar peticiones.`
+    : report.cuota?.llamadas
+      ? `API UMBRA: ${report.cuota.llamadas} llamada(s)${ahorros ? ` · ${ahorros} ahorrada(s) por caché` : ''}${report.cuota.pausasRitmo ? ` · ${report.cuota.pausasRitmo} pausa(s) de ritmo` : ''}.`
+      : '';
+  const cuello = report.telemetria?.cuello_de_botella;
+  const topProv = Array.isArray(report.telemetria?.proveedores_top) ? report.telemetria.proveedores_top.slice(0, 3) : [];
   const lineas = [
     `## Aportador UMBRA · ${limpio(String(report.generado || '').slice(0, 16).replace('T', ' '))} UTC`, '',
-    `**${enviados.length + previosOk.length} enviados a revisión** · ${aMano.length + manuales.length} por completar a mano${buscando.length ? ` · ${buscando.length} esperando otro torrent` : ''} · ${omitidos.length} omitidos · ${errores.length} con error${purgados.length ? ` · ${purgados.length} borrados por no ser español` : ''}`,
+    `**${enviados.length + previosOk.length} enviados a revisión** · ${aMano.length + manuales.length} por completar a mano${buscando.length ? ` · ${buscando.length} esperando otro torrent` : ''} · ${omitidos.length} omitidos · ${errores.length} con error${purgados.length ? ` · ${purgados.length} borrados por no ser español` : ''}${rescatados ? ` · ${rescatados} rescatado(s) de falta de origen` : ''}`,
     ...(sinIntentar > 0 ? [`${sinIntentar} título(s) quedaron sin intentar.`] : []),
+    ...(detenidoMsg ? [detenidoMsg] : []),
     ...(report.esperas_cupo ? [`Se esperó ${report.esperas_cupo.minutos} min a que UMBRA repusiera el cupo.`] : []),
+    ...(cuotaLinea ? [cuotaLinea] : []),
     ...(report.episodios?.pedidos ? [`Series: ${report.episodios.pedidos} episodio(s) de ${report.episodios.series} serie(s) en esta tanda.`] : []),
-    ...(report.audio || []).filter(item => item.consultas || item.apagada).map(({ fuente, consultas, fallos, apagada }) => `${limpio(fuente, 20)}: ${consultas} título(s) consultados${fallos ? `, ${fallos} sin respuesta` : ''}${apagada ? `; se dejó de usar (${limpio(apagada, 60)})` : ''}.`), '',
+    ...(report.audio || []).filter(item => item.consultas || item.apagada).map(({ fuente, consultas, fallos, apagada }) => `${limpio(fuente, 20)}: ${consultas} título(s) consultados${fallos ? `, ${fallos} sin respuesta` : ''}${apagada ? `; se dejó de usar (${limpio(apagada, 60)})` : ''}.`),
+    ...(cuello?.consejo || cuello?.detalle || topProv.length ? [`Diagnóstico Pro: ${[cuello?.motivo ? `cuello de botella (${limpio(cuello.motivo, 40)}): ${limpio(cuello.consejo || cuello.detalle, 120)}` : (cuello?.consejo || cuello?.detalle ? limpio(cuello.consejo || cuello.detalle, 120) : ''), topProv.length ? `mejores fuentes = ${topProv.map(p => `${limpio(p.nombre || p.proveedor, 24)} (${Math.round((p.tasaEspanol ?? p.tasa ?? 0) * (p.tasaEspanol <= 1 ? 100 : 1))}% español)`).join(', ')}` : ''].filter(Boolean).join(' · ')}.`] : []), '',
     ...(report.error ? [`> **${limpio(report.error, 600)}**`, ''] : []),
     ...[...new Set(report.avisos || [])].flatMap(aviso => [`> ${limpio(aviso, 400)}`, '']),
     ...lista('Enviados a revisión', [

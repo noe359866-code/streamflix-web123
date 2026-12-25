@@ -32,13 +32,16 @@ const IDS = {
 };
 export const ESPANOL = ['latino', 'castellano', 'espanol'];
 const SIN_IDIOMA = new Set(['', 'und', 'unk', 'unknown', 'mul', 'mis', 'zxx', 'qaa']);
-const LATINO = /(?<![a-z])(?:latin[oa]?s?|latinoam[eé]rica\w*|latinoamerican\w*|hispanoam[eé]rica|m[eé]xico|mexican[oa]?|lat|es-?(?:419|mx|la|lat))(?![a-z])/i;
-const CASTELLANO = /(?<![a-z])(?:castellano|castilian|castill?ian|spain|espa[nñ]a|european|es-?es)(?![a-z])/i;
+const LATINO = /(?<![a-z])(?:latin[oa]?s?|latam|latinoam[eé]rica\w*|latinoamerican\w*|hispanoam[eé]rica|m[eé]xico|mexican[oa]?|lat|es-?(?:419|mx|la|lat)|dual[\s._-]*lat(?:ino)?)(?![a-z])/i;
+const CASTELLANO = /(?<![a-z])(?:castellano|castilian\w*|castiliano|castizo|ib[eé]ric\w*|peninsular|spain|espa[nñ]a|european|es-?es|dual[\s._-]*cast(?:ellano)?)(?![a-z])/i;
 // La pista de comentarios o la audiodescripción no es el doblaje de la película.
 const SECUNDARIA = /coment|comment|audio\s*desc|descriptive|description|descripci[oó]n|narrat/i;
 
 /** El release o la pista dicen que hay español, pero no si es latino o castellano. */
 export const sinVariante = ids => ids.includes('espanol') && !ids.includes('latino') && !ids.includes('castellano');
+
+/** ¿Se conoce la variante exacta de español (latino o castellano)? */
+export const tieneVarianteExplicita = ids => Array.isArray(ids) && (ids.includes('latino') || ids.includes('castellano'));
 
 /**
  * Idioma de una pista, `'otro'` si es uno que UMBRA no lista o `null` si no lo
@@ -134,7 +137,7 @@ export function leerFichas(datos, { imdb, episode = null }) {
  *
  * `activas` es la lista de fuentes: vacía si `UMBRA_REMUXDB` no es `1` ni hay clave.
  */
-export function crearConsultorAudio({ fetcher, env = {} }) {
+export function crearConsultorAudio({ fetcher, env = {}, cachePersistente = null } = {}) {
   const cliente = randomUUID();
   const clave = String(env.TORRENTCLAW_API_KEY || '').trim();
   const fuentes = [
@@ -152,6 +155,7 @@ export function crearConsultorAudio({ fetcher, env = {} }) {
     }
   ].filter(Boolean).map(fuente => ({ ...fuente, consultas: 0, fallos: 0, seguidos: 0, apagada: '' }));
   const cache = new Map();
+  let ahorrosCache = 0;
 
   async function pedir(fuente, obra) {
     if (fuente.apagada) return {};
@@ -194,6 +198,16 @@ export function crearConsultorAudio({ fetcher, env = {} }) {
     const obra = { imdb, season, episode };
     const id = `${imdb}:${season || ''}:${episode || ''}`;
     if (cache.has(id)) return cache.get(id);
+    if (cachePersistente?.getAudio) {
+      const guardado = cachePersistente.getAudio(id);
+      if (guardado && Array.isArray(guardado.pares)) {
+        ahorrosCache += 1;
+        total.idiomas = new Map(guardado.pares);
+        if (cache.size >= MAX_CACHE) cache.delete(cache.keys().next().value);
+        cache.set(id, total);
+        return total;
+      }
+    }
     for (const fuente of fuentes) {
       const { idiomas = [], versiones, fichas } = await pedir(fuente, obra);
       if (versiones) total.versiones = versiones;
@@ -204,6 +218,9 @@ export function crearConsultorAudio({ fetcher, env = {} }) {
         if (previo && (!sinVariante(previo.idiomas) || sinVariante(dato.idiomas) || !dato.idiomas.some(idioma => ESPANOL.includes(idioma)))) continue;
         total.idiomas.set(hash, { ...dato, fuente: fuente.nombre });
       }
+    }
+    if (cachePersistente?.setAudio && fuentes.some(f => !f.apagada)) {
+      cachePersistente.setAudio(id, { pares: [...total.idiomas] });
     }
     if (cache.size >= MAX_CACHE) cache.delete(cache.keys().next().value);
     cache.set(id, total);
@@ -222,6 +239,7 @@ export function crearConsultorAudio({ fetcher, env = {} }) {
       const { versiones, fichas } = await saber(obra);
       return averiguarOrigen(versiones, { hash, bytes, ficha: fichas.get(String(hash || '').toLowerCase()) });
     },
+    ahorrosCache: () => ahorrosCache,
     resumen: () => fuentes.map(({ nombre, consultas, fallos, apagada }) => ({ fuente: nombre, consultas, fallos, ...(apagada ? { apagada } : {}) }))
   };
 }
