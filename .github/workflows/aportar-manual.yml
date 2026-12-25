@@ -110,7 +110,7 @@ jobs:
           # clave; TorrentClaw solo se usa si existe el secreto.
           UMBRA_REMUXDB: ${{ vars.UMBRA_REMUXDB || '1' }}
           TORRENTCLAW_API_KEY: ${{ secrets.TORRENTCLAW_API_KEY }}
-          UMBRA_MIN_SEEDERS: ${{ vars.UMBRA_MIN_SEEDERS || '5' }}
+          UMBRA_MIN_SEEDERS: ${{ vars.UMBRA_MIN_SEEDERS || '3' }}
           UMBRA_MAX_POR_OBRA: ${{ vars.UMBRA_MAX_POR_OBRA || '3' }}
           UMBRA_ORIGEN_TECNICO: ${{ vars.UMBRA_ORIGEN_TECNICO }}
           UMBRA_PROCESADO: ${{ vars.UMBRA_PROCESADO }}

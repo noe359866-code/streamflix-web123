@@ -150,7 +150,7 @@ episodio de cada release y descarta las obras que solo se parecen. Después:
   están activos.
 - **Calidades**: `UMBRA_CALIDADES` (por defecto **todas**: `2160p,1080p,720p,other`,
   donde `other` incluye 480p, SD, DVD/HDTV, etc.).
-- **Semillas**: `UMBRA_MIN_SEEDERS` (5 por defecto). Los resultados sin dato de
+- **Semillas**: `UMBRA_MIN_SEEDERS` (3 por defecto). Los resultados sin dato de
   semillas se descartan salvo `UMBRA_PERMITIR_SIN_SEEDERS=1`.
 - **Duplicados**: un solo torrent por info-hash dentro de la misma búsqueda.
 - **Solo español por defecto**: si al buscar no queda ningún release en
@@ -223,7 +223,7 @@ torrent).
 | `UMBRA_PURGAR_NO_ESPANOL` | `1` en workflows (`0` suelto) | `1` **borra** borradores existentes con audio confirmado no español (solo en el aportador de la API) |
 | `UMBRA_BORRAR_DUPLICADOS` | `1` en workflows (`0` suelto) | `1` **borra** el borrador cuando UMBRA responde que ya tiene ese aporte (solo en el aportador de la API) |
 | `UMBRA_RESPETAR_CUPO` | `1` | Salta la tanda si sigue vigente la espera `Retry-After` de un `429` previo |
-| `UMBRA_MIN_SEEDERS` | `5` | Semillas mínimas |
+| `UMBRA_MIN_SEEDERS` | `3` | Semillas mínimas |
 | `UMBRA_PERMITIR_SIN_SEEDERS` | `0` | `1` acepta releases sin dato de semillas |
 | `UMBRA_MAX_APORTES` | `1` | 1–3 aportes por ejecución |
 | `UMBRA_CATEGORIA` | vacío | Valor de la categoría del sitio |
