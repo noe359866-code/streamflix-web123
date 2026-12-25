@@ -12,7 +12,7 @@
  *     aportes ya enviados cuando los borradores están al principio).
  */
 import { ESPANOL, sinVariante } from './umbra-audio.js';
-import { clasificaIdiomas } from './languages.js';
+import { clasificaIdiomas, normalizarIdiomaUmbra } from './languages.js';
 import { deducirOrigen, deducirProcesado, episodesOf, malaCalidad } from './umbra-release.js';
 import { QUALITY_VALUES, setTechnical } from './umbra-api.js';
 
@@ -20,6 +20,28 @@ const AUDIO_CODES = {
   latino: 'es', castellano: 'es-ES', ingles: 'en', frances: 'fr', aleman: 'de', italiano: 'it',
   portugues: 'pt', 'portugues-br': 'pt-BR', japones: 'ja', coreano: 'ko', chino: 'zh', ruso: 'ru', arabe: 'ar',
   hindi: 'hi', turco: 'tr', polaco: 'pl', tailandes: 'th', sueco: 'sv', danes: 'da', noruego: 'no', finlandes: 'fi'
+};
+
+function normalizarCodigoAudio(code) {
+  const c = String(code || '').trim().toLowerCase();
+  if (!c || c === 'unknown') return '';
+  if (c === 'es' || c === 'es-419' || c === 'es419' || c === 'es-la' || c === 'esla' || c === 'es-mx' || c === 'esmx'
+    || c === 'es-lat' || c === 'eslat' || c === 'spl' || c === 'snl'
+    || /^es-(?:ar|co|cl|pe|ve|uy|ec|cr|pa|do|pr|bo|py|gt|hn|sv|ni|cu)$/i.test(c)
+    || /^(?:spa|esp|espa)-(?:419|la|mx|lat)$/i.test(c)) return 'es';
+  if (c === 'es-es' || c === 'eses' || c === 'sca'
+    || /^(?:spa|esp|espa)-(?:es|cas|cast)$/i.test(c) || /^es-(?:cas|cast)$/i.test(c)) return 'es-ES';
+  if (c === 'spa' || c === 'esp' || c === 'espa' || c === 'spn') return 'es-variante';
+  const alias = normalizarIdiomaUmbra(c);
+  if (alias === 'latino') return 'es';
+  if (alias === 'castellano') return 'es-ES';
+  if (alias === 'espanol') return 'es-variante';
+  return c;
+}
+
+const esCodigoEspanol = code => {
+  const norm = normalizarCodigoAudio(code);
+  return norm === 'es' || norm === 'es-ES' || norm === 'es-variante';
 };
 
 const vacio = valor => valor == null || valor === '' || valor === 'unknown';
@@ -44,7 +66,7 @@ export function clasificarBorrador(payload, { calidades = [], pedidos = [], purg
   if (!payload) return { categoria: 'ilegible', faltas: [], motivo: 'sin payload legible' };
   const declarado = (payload.technical?.audio || []).map(p => String(p?.language || '').trim().toLowerCase()).filter(Boolean);
   const completo = declarado.length > 0 && declarado.every(code => code !== 'unknown');
-  if (purgar && completo && declarado.every(code => !code.startsWith('es'))) {
+  if (purgar && completo && declarado.every(code => !esCodigoEspanol(code))) {
     return { categoria: 'no_espanol', faltas: [], motivo: `audio ${declarado.join(', ')}` };
   }
   const incluidos = (payload.files || []).filter(file => !file.excluded);
@@ -61,9 +83,14 @@ export function clasificarBorrador(payload, { calidades = [], pedidos = [], purg
   if (mala) return { categoria: 'mala_calidad', faltas: [], motivo: mala };
   const faltas = faltantesEnPayload(payload);
   if (pedidos.length && declarado.length && !declarado.includes('unknown')) {
-    const codigos = new Set(pedidos.flatMap(id => (id === 'espanol' ? ['es', 'es-ES'] : [AUDIO_CODES[id]])));
-    if (!declarado.some(c => codigos.has(c))) {
-      return { categoria: 'no_espanol', faltas: [], motivo: `audio ${declarado.join(', ')} fuera de ${pedidos.join('/')}` };
+    const normPedidos = pedidos.map(id => normalizarIdiomaUmbra(id) || String(id || '').toLowerCase()).filter(Boolean);
+    const codigos = new Set(normPedidos.flatMap(id => {
+      const mapped = AUDIO_CODES[id];
+      return Array.isArray(mapped) ? mapped : (mapped ? [mapped] : [id]);
+    }));
+    const pedidoEspanol = normPedidos.includes('espanol');
+    if (!declarado.some(c => codigos.has(normalizarCodigoAudio(c)) || (pedidoEspanol && esCodigoEspanol(c)))) {
+      return { categoria: 'no_espanol', faltas: [], motivo: `audio ${declarado.join(', ')} fuera de ${normPedidos.join('/')}` };
     }
   }
   return faltas.length

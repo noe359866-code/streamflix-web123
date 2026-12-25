@@ -12,10 +12,17 @@ const MAX_ITEMS = 75;
 
 function languageTag(name) {
   // El índice rota poco y publica copias en varios idiomas: solo se etiqueta lo que dice el título.
+  const value = String(name || '');
+  const esSub = /\b(?:vose|subtitul\w*|subs?)\b/i.test(value) && !/\b(?:audio|doblaje|doblado|dublado)\b/i.test(value);
+  const esCast = !esSub && /\b(?:castellano|castiliano|castizo|iberic[oa]?|peninsular|castilian|dual[\s._-]*(?:cast(?:ellano|iliano|izo)?|cas)|es[\s._-]+(?:es|cas|cast)|(?:esp|spa)[\s._-]+(?:es|cas|cast)|sca)\b/i.test(value)
+    && !/\b(?:full[\s._-]+cast|cast[\s._-]+away|cast[\s._-]+commentary|no[\s._-]+(?:cast|cas)|sin[\s._-]+(?:cast|cas))\b/i.test(value);
+  const esLat = !esSub && /\b(?:latino|latina|latam|dual[\s._-]*(?:lat(?:ino|am|in)?|la|mx|419|neutro)|(?:es|esp|spa)[\s._-]+(?:419|la|mx|lat)|spl|snl)\b/i.test(value)
+    && !/\b(?:no[\s._-]+latino|sin[\s._-]+latino)\b/i.test(value);
   const tags = [];
-  if (/\b(?:castellano|espanol|spanish)\b/i.test(name)) tags.push('[Spanish]');
-  if (/\b(?:latino|latam|esp\s*lat)\b/i.test(name)) tags.push('[Latin Spanish]');
-  return mergeLanguageTags(tags.join(' '), bracketLanguageTags(name));
+  if (esCast) tags.push('[Castilian Spanish]');
+  else if (!esSub && !esLat && /\b(?:espanol|español|spanish)\b/i.test(value)) tags.push('[Spanish]');
+  if (esLat) tags.push('[Latin Spanish]');
+  return mergeLanguageTags(tags.join(' '), bracketLanguageTags(value));
 }
 
 export function parseUindexHtml(html) {

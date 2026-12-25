@@ -326,28 +326,48 @@ function qualityLabel(rowTitle, rowQuality = '') {
 function spanishLanguageTag(rowTitle, detailHint = '', torrentName = '') {
   const raw = `${rowTitle} ${detailHint} ${torrentName}`;
   const norm = normalize(raw);
-  const latino = /\b(?:latino|latina|latam)\b/.test(norm);
-  const cast = /\b(?:castellano|es es|espanol|spanish|es png)\b/.test(norm)
-    || /\[\s*(?:es|spa|esp)\s*\]/i.test(raw)
-    || /\b(?:audio|idioma)\s+(?:es|spa|esp)\b/.test(norm)
-    || /\b(?:es|spa|esp)\s+(?:audio|idioma)\b/.test(norm);
+  const dualLat = /\bdual\s+(?:lat(?:ino|am|in)?|la|mx|419|neutro|hispano)\b/.test(norm) || /\bdual(?:latino|latam|lat)\b/i.test(raw);
+  const dualCast = /\bdual\s+(?:cast(?:ellano|ilian|iliano|izo)?|cas|iberico|peninsular|espana)\b/.test(norm) || /\bdual(?:castellano|castilian|castiliano|castizo|cast|cas)\b/i.test(raw);
+  const dualLatCast = /\bdual\s+(?:lat(?:ino|am)?|cast(?:ellano|ilian)?|cas)\s+(?:y\s+)?(?:lat(?:ino|am)?|cast(?:ellano|ilian)?|cas)\b/.test(norm);
+  const negatedLat = /\b(?:no|sin)\s+(?:audio\s+)?(?:latino|lat|latam)\b/.test(norm);
+  const negatedCast = /\b(?:no|sin)\s+(?:audio\s+)?(?:castellano|cast|cas)\b/.test(norm);
+  const esNeutro = /\b(?:espanol|spanish|latino)\s+neutro\b/.test(norm);
+  const latino = !negatedLat && !dualLatCast && (dualLat || esNeutro
+    || /\b(?:latino|latina|latam|latinoamericano|latinoamerica|hispanoamericano|hispanoamerica|latin\s+american(?:\s+spanish)?|espanol\s+(?:latino(?:america)?|de\s+latinoamerica|neutro|(?:de\s+)?mexico|mexicano)|spanish\s+(?:latin(?:\s+america)?|latam|mexico|neutro)|doblaje\s+(?:latino|mexicano)|es\s+(?:419|la|mx|lat)|esp\s+(?:la|mx|lat)|spa\s+(?:la|mx|419|lat)|espa\s+(?:la|mx|lat)|spl|snl)\b/.test(norm)
+    || /\bdual\s+(?:espanol|spanish|esp|spa|espa|es)\s+(?:lat(?:ino)?|la|mx|419)\b/.test(norm)
+    || /\[\s*(?:es[-_](?:419|la|mx|lat)|esp[-_](?:la|mx|lat)|spa[-_](?:419|la|mx|lat)|spl|snl|lat|latam)\s*\]/i.test(raw)
+    || /\b(?:audio|idioma)\s+(?:lat|latam|es[-_](?:419|la|mx))\b/.test(norm)
+    || /\b(?:lat|latam|es[-_](?:419|la|mx))\s+(?:audio|idioma)\b/.test(norm)
+    || /(?:^|[\s._\-[(])lat(?=$|[\s._\-\])])/.test(String(torrentName || rowTitle).replace(/\.(?:mkv|mp4|avi)$/i, '')));
+  const cast = !negatedCast && !esNeutro && !dualLatCast && (dualCast
+    || /\b(?:castellano|castiliano|castizo|iberico|peninsular|castilian(?:\s+spanish)?|iberian\s+spanish|european\s+spanish|spanish\s+(?:spain|european|castizo|castilian)|espana\s+spanish|espanol\s+(?:castellano|iberico|peninsular|europeo|(?:de\s+)?espana|castizo)|castellano\s+(?:iberico|peninsular|castizo|neutro|europeo|(?:de\s+)?espana)|doblaje\s+(?:castellano|espanol|espana|iberico)|es\s+es|esp\s+(?:es|cast|cas)|spa\s+(?:es|cast|cas)|espa\s+(?:es|cast|cas)|sca)\b/.test(norm)
+    || /\bespanol\b/.test(norm)
+    || (/\bspanish\b/.test(norm) && !/\bthe\s+spanish\b/.test(norm))
+    || /\bes\s+png\b/.test(norm)
+    || /\[\s*(?:es[-_](?:es|cas|cast)|esp[-_](?:es|cas|cast)|spa[-_](?:es|cas|cast)|sca|es|spa|esp|espa|spn|cast|cas)\s*\]/i.test(raw)
+    || /\b(?:audio|idioma)\s+(?:es|spa|esp|espa|cast|cas|sca)\b/.test(norm)
+    || /\b(?:es|spa|esp|espa|cast|cas|sca)\s+(?:audio|idioma)\b/.test(norm)
+    || /(?:^|[\s._\-[(])(?:cast|cas)(?=$|[\s._\-\])])/.test(String(torrentName || rowTitle).replace(/\.(?:mkv|mp4|avi)$/i, '')));
+  const bothLatCast = dualLatCast || (latino && cast);
   const english = /\b(?:ingles|english|eng|en png)\b/.test(norm);
   const japanese = /\b(?:japones|japanese|jpn|ja)\b/.test(norm);
   const dual = /\bdual\b/.test(norm);
   const explicitDub = /\b(?:dual|trial|doblado|doblaje)\b/.test(norm);
   const subtitleOnly = /\b(?:vose|v o s e|subtitulado|subtitulada|v o)\b/.test(norm);
   if (/\btrial\b/.test(norm)) return '[Castellano] [Latino] [English]';
-  // VOSE y «subtitulado» describem pistas, no doblaje. Una etiqueta de español
-  // junto a ellos puede ser el subtítulo; sólo conserva audio inglés explícito.
+  // VOSE y «subtitulado» describen pistas, no doblaje. Una etiqueta de español
+  // junto a ellos puede ser el subtítulo; sólo conserva audio inglés explícito
+  // o un «Dual-Lat» / «Dual-Cast» explícito.
   if (subtitleOnly && !explicitDub) {
     const detected = languagesOf(`${rowTitle} ${detailHint} ${torrentName}`);
     return detected.includes('ingles') ? '[English]' : '';
   }
+  if (bothLatCast) return english ? '[Castellano] [Latino] [English]' : '[Castellano] [Latino]';
   if (latino && japanese && !cast) return '[Latino] [Japanese]';
   if (latino && (dual || english) && !cast) return '[Latino] [English]';
+  if (cast && japanese && !latino) return '[Castellano] [Japanese]';
   if (cast && (dual || english) && !latino) return '[Castellano] [English]';
   if (dual) return '[Castellano] [English]';
-  if (latino && cast) return '[Castellano] [Latino]';
   if (latino) return '[Latino]';
   if (cast) return '[Castellano]';
   if (english && japanese) return '[English] [Japanese]';
@@ -486,12 +506,12 @@ export function parseDivxTotalDetail(html, base = 'https://divxtotal.foo') {
   const head = raw.slice(0, 40_000);
   const originalTitle = decodeXml(head.match(/T[íi]tulo original\s*(?:<[^>]+>\s*)*([^<\n]{2,160})/i)?.[1] || '').trim();
   const year = Number(head.match(/\bA[ñn]o\s*(?:<[^>]+>\s*)*((?:19|20)\d{2})\b/i)?.[1]) || undefined;
-  const flags = [...new Set([...raw.matchAll(/\/images\/(ES|LA|LAT|MX|EN|US|GB)\.png/gi)].map(m => m[1].toUpperCase()))];
+  const flags = [...new Set([...raw.matchAll(/\/images\/(ES|ES-ES|ES-CAS|ES-CAST|SCA|LA|LAT|LATAM|MX|EN|US|GB)\.png/gi)].map(m => m[1].toUpperCase()))];
   const idioma = head.match(/\bIdioma:\s*(?:<[^>]+>\s*)*([^<\n]{1,80})/i)?.[1]?.trim() || '';
   const languageHint = [
     idioma,
-    flags.includes('ES') ? 'Castellano' : '',
-    flags.some(f => ['LA', 'LAT', 'MX'].includes(f)) ? 'Latino' : '',
+    flags.some(f => ['ES', 'ES-ES', 'ES-CAS', 'ES-CAST', 'SCA'].includes(f)) ? 'Castellano' : '',
+    flags.some(f => ['LA', 'LAT', 'LATAM', 'MX'].includes(f)) ? 'Latino' : '',
     flags.some(f => ['EN', 'US', 'GB'].includes(f)) ? 'English' : ''
   ].filter(Boolean).join(' ');
   const downloads = [];
@@ -732,10 +752,10 @@ async function queryWpReactSite({
 
 function eliteLanguageHint(rawHtml) {
   const src = String(rawHtml || '');
-  if (/latino\.png|idioma\/espanol-latino|espa[ñn]ol\s+latino/i.test(src)) return 'Latino';
-  if (/vose\.png|idioma\/vose|\bvose\b|subtitulad/i.test(src)) return 'VOSE';
+  if (/latino\.png|idioma\/espanol-latino|espa[ñn]ol\s+(?:latino|neutro|de\s+m[eé]xico)|\b(?:dual[-_ ]lat(?:ino)?|latam|latino\s+neutro|es[-_]?(?:419|la|mx)|spl)\b/i.test(src)) return 'Latino';
+  if (/vose\.png|idioma\/vose|\bvose\b|subtitulad/i.test(src) && !/\bdual[-_ ](?:lat|cast)/i.test(src)) return 'VOSE';
   if (/ingles\.png|idioma\/ingles|original\s+ingles/i.test(src)) return 'English';
-  if (/espanol\.png|idioma\/espanol|\bcastellano\b|\bespa[ñn]ol\b/i.test(src)) return 'Castellano';
+  if (/espanol\.png|idioma\/espanol|\b(?:castellano|castizo|ib[eé]rico|peninsular|dual[-_ ]cast(?:ellano)?|es[-_]?es|sca)\b|\bespa[ñn]ol\b/i.test(src)) return 'Castellano';
   return '';
 }
 

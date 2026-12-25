@@ -23,13 +23,14 @@ function cleanMovieTitle(raw) {
 
 function detectSpanishAudioTags(raw) {
   const sample = String(raw || '');
-  const hasLatino = /\blatino\b/i.test(sample);
-  const hasCastellano = /\bcastellano\b/i.test(sample);
-  const hasEnglish = /\b(?:ingl[eé]s|english|dual)\b/i.test(sample);
+  const hasDualLatCast = /\bdual[-_\s]+(?:lat(?:ino|am)?|cast(?:ellano|ilian)?|cas)[-_\s]+(?:lat(?:ino|am)?|cast(?:ellano|ilian)?|cas)\b/i.test(sample);
+  const hasLatino = !hasDualLatCast && /\b(?:latino|latina|latam|latino\s+neutro|espa[ñn]ol\s+(?:latino|neutro|de\s+m[eé]xico)|dual[-_\s]+lat(?:ino|am)?|es[-_](?:419|la|mx|lat)|spl|snl)\b/i.test(sample);
+  const hasCastellano = !hasDualLatCast && /\b(?:castellano|castiliano|castizo|ib[eé]rico|peninsular|espa[ñn]ol\s+(?:de\s+)?(?:espa[ñn]a|ib[eé]rico|peninsular|europeo|castizo)|dual[-_\s]+cast(?:ellano|ilian|izo)?|dual[-_\s]+cas|es[-_](?:es|cas|cast)|sca)\b/i.test(sample);
+  const hasEnglish = /\b(?:ingl[eé]s|english|eng)\b/i.test(sample) || (!hasDualLatCast && /\bdual\b/i.test(sample));
   const hasSub = /\bsubtitulad[oa]s?\b/i.test(sample);
   const tags = [];
-  if (hasLatino) tags.push('[Latino]');
-  if (hasCastellano) tags.push('[Spanish]');
+  if (hasLatino || hasDualLatCast) tags.push('[Latino]');
+  if (hasCastellano || hasDualLatCast) tags.push('[Castellano]');
   if (hasEnglish) tags.push('[English]');
   if (!tags.length) tags.push('[Latino]');
   if (hasSub) tags.push('[Sub Spanish]');

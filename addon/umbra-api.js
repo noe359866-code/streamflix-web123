@@ -247,7 +247,7 @@ function technicalEditing(technical, labels) {
   };
 }
 
-const RELEASE_CUT = /\b(?:2160p|1080[pi]|720p|480p|4k|uhd|web-?dl|web-?rip|blu-?ray|bdrip|brrip|hdtv|dvdrip|hdrip|x264|x265|h\.?264|h\.?265|hevc|avc|ddp?\d?\s?\d\.\d|ac3|dts|aac|proper|repack|extended|unrated|remux|multi|castellano|latino|espanol|español|spanish|subbed|dubbed)\b/i;
+const RELEASE_CUT = /\b(?:2160p|1080[pi]|720p|480p|4k|uhd|web-?dl|web-?rip|blu-?ray|bdrip|brrip|hdtv|dvdrip|hdrip|x264|x265|h\.?264|h\.?265|hevc|avc|ddp?\d?\s?\d\.\d|ac3|dts|aac|proper|repack|extended|unrated|remux|multi|dual(?:[.\s-](?:lat(?:ino|am)?|cast(?:ellano|ilian)?|cas|esp(?:anol)?|spa|es|la|mx|419))?|castellano|castiliano|castizo|castilian|latino|latam|latinoamericano|iberico|ibérico|peninsular|neutro|espanol|español|spanish|subbed|dubbed)\b|\b(?:cast|cas|lat)(?=[.\s_-]*(?:\d{3,4}[pi]|web|blu|mkv|mp4|dual|lat|cast|cas|eng|ing|$))/i;
 
 const ANIO_SUELTO = /(?<![^\s([-])[([]?((?:19|20)\d{2})(?:[)\]]|(?=[\s-]|$))/g;
 const RANGO_ANIOS = /\b((?:19|20)\d{2})\s?[-–]\s?(?:19|20)\d{2}\b/;

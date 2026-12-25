@@ -19,7 +19,7 @@ import { appendFileSync, writeFileSync } from 'node:fs';
 import { runtimeFetch } from '../addon/compat.js';
 import { getCinemetaMetadata } from '../addon/cinemeta-meta.js';
 import { parseImdbInput, parseTmdbInput, searchWebTorrents } from '../addon/web-torrents.js';
-import { SPANISH_AUDIO } from '../addon/languages.js';
+import { SPANISH_AUDIO, normalizarIdiomaUmbra } from '../addon/languages.js';
 import {
   DEFAULT_TORRENT_CACHES, DEFAULT_UMBRA_BASE, DEFAULT_USER_AGENT, classifyResult, chooseAportarForm, describePlan, fetchTorrentFile,
   detectSession, findAportarLink, findCsrfToken, findWorkLinks, looksLikeLogin, normalizeUmbraBase, parseHtmlForms, planAporte,
@@ -58,7 +58,7 @@ function intEnv(env, name, fallback, { min = 0, max = 100 } = {}) {
 function listEnv(env, name) {
   return String(env[name] ?? '')
     .split(',')
-    .map(value => value.trim().toLowerCase())
+    .map(value => (name === 'UMBRA_IDIOMAS' ? (normalizarIdiomaUmbra(value) || value.trim().toLowerCase()) : value.trim().toLowerCase()))
     .filter(Boolean);
 }
 

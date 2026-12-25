@@ -16,7 +16,7 @@
  *   en `submitAporte()`, que el script solo invoca en modo «publicar».
  */
 import { decodeXml } from './common.js';
-import { SPANISH_AUDIO } from './languages.js';
+import { SPANISH_AUDIO, normalizarIdiomaUmbra } from './languages.js';
 import { parseTorrent } from './torrent-file.js';
 
 export const DEFAULT_UMBRA_BASE = 'https://umbra-lat.org';
@@ -709,7 +709,7 @@ export function rankTorrents(torrents, {
   max = 1
 } = {}) {
   const wantedQualities = new Set((qualities.length ? qualities : QUALITY_ORDER).map(value => String(value).toLowerCase()));
-  const wantedLanguages = new Set(languages.map(value => String(value).toLowerCase()));
+  const wantedLanguages = new Set(languages.map(value => normalizarIdiomaUmbra(value)));
   const rejected = [];
   const seen = new Set();
   const accepted = [];

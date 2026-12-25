@@ -13,6 +13,7 @@
  *   - Soporte de archivos `.torrent` locales (en `aportes.txt` o `UMBRA_TORRENT_ARCHIVO`).
  */
 import { existsSync, readFileSync } from 'node:fs';
+import { LANGUAGE_BADGES, languagesOf, normalizarIdiomaUmbra } from './languages.js';
 import { loadTitleCandidates } from './spanish.js';
 import { loadWork, pickWork, searchWorks, selectWork } from './umbra-api.js';
 import { ESPANOL, tieneVarianteExplicita } from './umbra-audio.js';
@@ -179,7 +180,11 @@ export function debeVetarPorAudioPrevio(item, datoAudio, { soloEspanol = true } 
  * salud de seeders y completitud para envío directo sin dejar borradores cojos.
  */
 export function puntuarTorrentPro(item, { exigente = false } = {}) {
-  const langs = (item?.languages || []).map(l => String(l?.id || l?.label || l).toLowerCase());
+  const langsDeclarados = (item?.languages || [])
+    .map(l => normalizarIdiomaUmbra(l?.id) || normalizarIdiomaUmbra(l?.label) || String(l?.id || l?.label || l).toLowerCase())
+    .filter(Boolean);
+  const langsNombre = item?.name ? languagesOf(item.name).filter(id => id !== 'unknown') : [];
+  const langs = [...new Set([...langsDeclarados, ...langsNombre])];
   const origen = deducirOrigen([], item?.name) || item?.origen || '';
   const tieneOrigenBueno = origen === 'WEB-DL' || origen === 'Blu-ray';
   const resolucion = String(item?.quality || '').toLowerCase();
@@ -222,6 +227,8 @@ export function leerTorrentLocal(ruta, readBuf = p => readFileSync(p)) {
     if (/\b720p\b/i.test(n)) return '720p';
     return '';
   }).find(Boolean) || 'other';
+  const idiomas = [...new Set([parsed.name, ...rutas].flatMap(n => languagesOf(n).filter(id => id !== 'unknown')))]
+    .map(id => ({ id, label: LANGUAGE_BADGES[id] || id }));
   return {
     parsed,
     magnet: parsed.magnet,
@@ -229,7 +236,7 @@ export function leerTorrentLocal(ruta, readBuf = p => readFileSync(p)) {
       name: parsed.name,
       infoHash: parsed.infoHash,
       quality: calidad,
-      languages: [],
+      languages: idiomas,
       sizeBytes: parsed.size,
       seeders: null,
       local: true
