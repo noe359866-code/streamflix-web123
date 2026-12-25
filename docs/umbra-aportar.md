@@ -150,7 +150,7 @@ episodio de cada release y descarta las obras que solo se parecen. Después:
   están activos.
 - **Calidades**: `UMBRA_CALIDADES` (por defecto **todas**: `2160p,1080p,720p,other`,
   donde `other` incluye 480p, SD, DVD/HDTV, etc.).
-- **Semillas**: `UMBRA_MIN_SEEDERS` (5 por defecto). Los resultados sin dato de
+- **Semillas**: `UMBRA_MIN_SEEDERS` (3 por defecto). Los resultados sin dato de
   semillas se descartan salvo `UMBRA_PERMITIR_SIN_SEEDERS=1`.
 - **Duplicados**: un solo torrent por info-hash dentro de la misma búsqueda.
 - **Solo español por defecto**: si al buscar no queda ningún release en
@@ -223,7 +223,7 @@ torrent).
 | `UMBRA_PURGAR_NO_ESPANOL` | `1` en workflows (`0` suelto) | `1` **borra** borradores existentes con audio confirmado no español (solo en el aportador de la API) |
 | `UMBRA_BORRAR_DUPLICADOS` | `1` en workflows (`0` suelto) | `1` **borra** el borrador cuando UMBRA responde que ya tiene ese aporte (solo en el aportador de la API) |
 | `UMBRA_RESPETAR_CUPO` | `1` | Salta la tanda si sigue vigente la espera `Retry-After` de un `429` previo |
-| `UMBRA_MIN_SEEDERS` | `5` | Semillas mínimas |
+| `UMBRA_MIN_SEEDERS` | `3` | Semillas mínimas |
 | `UMBRA_PERMITIR_SIN_SEEDERS` | `0` | `1` acepta releases sin dato de semillas |
 | `UMBRA_MAX_APORTES` | `1` | 1–3 aportes por ejecución |
 | `UMBRA_CATEGORIA` | vacío | Valor de la categoría del sitio |
@@ -351,3 +351,12 @@ redacción de la cookie, el multipart, la clasificación de respuestas, el ranki
 de torrents y los tres modos con un `fetch` simulado. **No** acreditan que el
 sitio acepte un aporte hoy: eso solo lo confirma una ejecución real en modo
 `descubrir` y luego `simulacro`.
+
+## Fuentes de títulos del modo automático (25 de diciembre de 2026)
+
+En `UMBRA_DESCUBRIR=smart` (el valor por defecto) los candidatos salen de dos orígenes, sin lista manual:
+
+- **Cinemeta**: estrenos del año en curso y del anterior, `cm_top`, `cm_featured` y animación.
+- **Nuvio** (`catalog.nuvio.tv`): catálogos de tendencias, populares, aclamados y de plataformas (Netflix, Disney+, Prime Video) para películas y series, con el mismo cursor por `skip` que Cinemeta. Solo se usan los títulos con ID de IMDb (`tt…`). Los catálogos se buscan por su ID de origen, porque Nuvio los expone con un ID local derivado.
+
+El modo `clasico` sigue usando solo Cinemeta. Los títulos de Nuvio pasan por las mismas comprobaciones de año, idioma, calidad y seeders que el resto.

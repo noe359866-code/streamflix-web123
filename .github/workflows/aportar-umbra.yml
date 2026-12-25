@@ -136,7 +136,7 @@ jobs:
           # Episodios que se piden de cada serie ya empezada en una tanda. Con `0`,
           # cada serie se queda en el 1x01.
           UMBRA_EPISODIOS: ${{ vars.UMBRA_EPISODIOS || '10' }}
-          UMBRA_MIN_SEEDERS: ${{ vars.UMBRA_MIN_SEEDERS || '5' }}
+          UMBRA_MIN_SEEDERS: ${{ vars.UMBRA_MIN_SEEDERS || '3' }}
           UMBRA_MAX_APORTES: ${{ vars.UMBRA_MAX_APORTES || '150' }}
           UMBRA_TIEMPO_MAX_MIN: ${{ vars.UMBRA_TIEMPO_MAX_MIN || '300' }}
           UMBRA_MAX_POR_OBRA: ${{ vars.UMBRA_MAX_POR_OBRA || '3' }}

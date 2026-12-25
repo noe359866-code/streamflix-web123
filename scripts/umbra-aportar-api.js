@@ -584,7 +584,7 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
     ? idiomasPedido
     : (soloEspanol(env) && !permitirSinIdioma ? ['castellano', 'latino', 'espanol'] : []);
   const qualities = qualitiesEnv(env);
-  const minSeeders = intEnv(env, 'UMBRA_MIN_SEEDERS', 5, 0);
+  const minSeeders = intEnv(env, 'UMBRA_MIN_SEEDERS', 3, 0);
   const input = {
     name: cleanSpace(env.UMBRA_TITULO),
     type: String(env.UMBRA_TIPO || 'auto').trim().toLowerCase(),

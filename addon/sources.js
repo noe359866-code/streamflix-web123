@@ -16,7 +16,7 @@ import {
   tokyoToshoGate, torlockGate, torrent9Gate, torrentDownloadGate,
   torrentDownloadsGate, torrentFunkGate, torrentelaGate, tsukihimeGate,
   uindexGate, youplexGate, yourBittorrentGate, troveGate, ytsGate,
-  kickassGate, x1337xGate, tpbGate, tpbrunGate, cpasbienGate, btsowGate, torrentkittyGate, mikanGate,
+  kickassGate, x1337xGate, tpbGate, tpbrunGate, cpasbienGate, torrentioGate, peerflixGate, torrentsdbGate, freeclawGate, magnetioGate, btsowGate, torrentkittyGate, mikanGate,
   torrentGalaxyGate, extraTorrentGate, hdrTorrentGate, torrenttipGate,
   bangumiMoeGate, anilibriaGate, anibtGate, shanaProjectGate, seadexGate,
   zamundaLifeGate, fileMoodGate, skTorrentGate, btDirectoryGate,
@@ -44,6 +44,7 @@ import { queryX1337x } from './providers/1337x.js';
 import { queryTpb } from './providers/tpb.js';
 import { queryTpbRun } from './providers/tpbrun.js';
 import { queryCpasbien } from './providers/cpasbien.js';
+import { STREMIO_ADDON_PROVIDERS, queryStremioAddon, stremioBase } from './providers/stremio-addon.js';
 import { queryBtsow } from './btsow.js';
 import { queryTorrentkitty } from './torrentkitty.js';
 import { queryMikan } from './providers/mikan.js';
@@ -164,6 +165,31 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
       const task = () => queryX1337x(fetcher, type, searchQ, detailContext);
       return live ? x1337xGate(`${type}:${searchQ}`, task) : task();
+    },
+    torrentio: () => {
+      const live = isLiveFetcher(fetcher);
+      const task = () => queryStremioAddon(fetcher, STREMIO_ADDON_PROVIDERS.torrentio, { type, imdb, season, episode });
+      return live ? torrentioGate(`${type}:${imdb}:${season || 0}:${episode || 0}`, task) : task();
+    },
+    peerflix: () => {
+      const live = isLiveFetcher(fetcher);
+      const task = () => queryStremioAddon(fetcher, STREMIO_ADDON_PROVIDERS.peerflix, { type, imdb, season, episode });
+      return live ? peerflixGate(`${type}:${imdb}:${season || 0}:${episode || 0}`, task) : task();
+    },
+    torrentsdb: () => {
+      const live = isLiveFetcher(fetcher);
+      const task = () => queryStremioAddon(fetcher, STREMIO_ADDON_PROVIDERS.torrentsdb, { type, imdb, season, episode });
+      return live ? torrentsdbGate(`${type}:${imdb}:${season || 0}:${episode || 0}`, task) : task();
+    },
+    freeclaw: () => {
+      const live = isLiveFetcher(fetcher);
+      const task = () => queryStremioAddon(fetcher, STREMIO_ADDON_PROVIDERS.freeclaw, { type, imdb, season, episode });
+      return live ? freeclawGate(`${type}:${imdb}:${season || 0}:${episode || 0}`, task) : task();
+    },
+    magnetio: () => {
+      const live = isLiveFetcher(fetcher);
+      const task = () => queryStremioAddon(fetcher, STREMIO_ADDON_PROVIDERS.magnetio, { type, imdb, season, episode });
+      return live ? magnetioGate(`${type}:${imdb}:${season || 0}:${episode || 0}`, task) : task();
     },
     tpb: () => {
       const live = isLiveFetcher(fetcher);
@@ -484,6 +510,7 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
     if (provider === 'newstudio' && type !== 'series') return false;
     if (provider === TPB_PROVIDER.id) return !!validTpbApiUrl(process.env[TPB_PROVIDER.urlEnv]);
     if (provider === CPASBIEN_PROVIDER.id) return !!validCpasbienBaseUrl(process.env[CPASBIEN_PROVIDER.urlEnv]);
+    if (STREMIO_ADDON_PROVIDERS[provider]) return !!stremioBase(STREMIO_ADDON_PROVIDERS[provider], process.env);
     if (TORZNAB_PROVIDERS[provider]) {
       const settings = TORZNAB_PROVIDERS[provider];
       return !!validTorznabUrl(process.env[settings.urlEnv]);

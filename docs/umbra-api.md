@@ -445,7 +445,7 @@ automático. Cualquier ajuste fino se hace con **variables del repositorio**
 | `UMBRA_MAX_LLAMADAS_API` | `220` (presupuesto máximo de llamadas a UMBRA por tanda para evitar 429) |
 | `UMBRA_CORTE_BORRADORES` | `1` (corta la paginación de `/api/aportes` cuando ya no hay borradores antiguos) |
 | `UMBRA_REMUXDB` | `1` (`0` = no consultar el audio real en RemuxDB) |
-| `UMBRA_MIN_SEEDERS` | `5` (`0` = sin mínimo) |
+| `UMBRA_MIN_SEEDERS` | `3` (`0` = sin mínimo) |
 | `UMBRA_MAX_APORTES` / `UMBRA_MAX_POR_OBRA` | `150` / `3` |
 | `UMBRA_COLA` | `aportes.txt` |
 

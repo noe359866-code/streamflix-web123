@@ -13,6 +13,7 @@
  *      por frescura, nota IMDb, disponibilidad real y potencial de series.
  */
 import { getCinemetaCatalog } from './catalog.js';
+import { getNuvioCatalog, getNuvioCatalogs } from './nuvio-catalogs.js';
 import { cineCalidadBases, parseCineCalidadPosts } from './cinecalidad.js';
 import { endpoints, json } from './providers/support.js';
 import { lookupWebTitles } from './web-torrents.js';
@@ -86,6 +87,33 @@ export function puntuarCandidato(item, { ahora = Date.now() } = {}) {
   return score;
 }
 
+// Catálogos de Nuvio (TMDB) que aportan títulos con IMDb. Se piden como `nuvio:<id>`
+// y se mezclan con los de Cinemeta en el modo `smart`.
+export const NUVIO_SMART_CATALOGS = Object.freeze([
+  ['movie', 'trending-movies'], ['series', 'trending-series'],
+  ['movie', 'popular-movies'], ['series', 'popular-series'],
+  ['movie', 'critically-acclaimed-movies'], ['series', 'critically-acclaimed-series'],
+  ['movie', 'netflix-movies'], ['series', 'netflix-series'],
+  ['movie', 'disney-plus-movies'], ['series', 'disney-plus-series'],
+  ['movie', 'prime-video-movies'], ['series', 'prime-video-series']
+]);
+const NUVIO_PREFIX = 'nuvio:';
+
+/** Una página de un catálogo, sea de Cinemeta o de Nuvio. */
+export async function paginaDeCatalogo(lista, fetcher) {
+  if (String(lista.id).startsWith(NUVIO_PREFIX)) {
+    // Nuvio expone sus catálogos con un ID local (hash), así que se busca por el ID de origen.
+    const sourceId = lista.id.slice(NUVIO_PREFIX.length);
+    const catalogos = await getNuvioCatalogs(fetcher);
+    const catalogo = catalogos.find(item => item.type === lista.type && item.sourceId === sourceId);
+    if (!catalogo) return [];
+    const searchParams = new URLSearchParams({ skip: String(lista.skip) });
+    const metas = await getNuvioCatalog(lista.type, catalogo.id, '', searchParams, fetcher);
+    return Array.isArray(metas) ? metas : [];
+  }
+  return getCinemetaCatalog(lista.type, lista.id, lista.skip, fetcher, lista.genre);
+}
+
 /** Construye la lista de catálogos Cinemeta para modo `smart` (amplia, fresca y diversa). */
 export function construirListasSmart(env, { ahora = Date.now(), modo = 'smart' } = {}) {
   const currentYear = new Date(ahora).getUTCFullYear();
@@ -116,6 +144,10 @@ export function construirListasSmart(env, { ahora = Date.now(), modo = 'smart' }
     { type: 'movie', id: 'cm_featured', genre: null, origen: 'destacado' },
     { type: 'series', id: 'cm_featured', genre: null, origen: 'destacado' }
   );
+  // 2b. Catálogos de Nuvio (no aplican al modo `clasico`, que solo usa Cinemeta).
+  if (incluirYear) {
+    for (const [type, id] of NUVIO_SMART_CATALOGS) fuentes.push({ type, id: `${NUVIO_PREFIX}${id}`, genre: null, origen: 'nuvio' });
+  }
   // 3. Animación (doblajes en español muy frecuentes y alto valor en UMBRA)
   if (incluirAnime) {
     fuentes.push(
@@ -274,7 +306,7 @@ export async function descubrirCandidatosSmart(fetcher, env, {
       }
       let items;
       try {
-        items = await getCinemetaCatalog(lista.type, lista.id, lista.skip, fetcher, lista.genre);
+        items = await paginaDeCatalogo(lista, fetcher);
         paginasLeidas += 1;
       } catch {
         lista.fallos += 1;
