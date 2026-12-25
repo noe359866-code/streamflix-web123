@@ -351,3 +351,12 @@ redacción de la cookie, el multipart, la clasificación de respuestas, el ranki
 de torrents y los tres modos con un `fetch` simulado. **No** acreditan que el
 sitio acepte un aporte hoy: eso solo lo confirma una ejecución real en modo
 `descubrir` y luego `simulacro`.
+
+## Fuentes de títulos del modo automático (25 de diciembre de 2026)
+
+En `UMBRA_DESCUBRIR=smart` (el valor por defecto) los candidatos salen de dos orígenes, sin lista manual:
+
+- **Cinemeta**: estrenos del año en curso y del anterior, `cm_top`, `cm_featured` y animación.
+- **Nuvio** (`catalog.nuvio.tv`): catálogos de tendencias, populares, aclamados y de plataformas (Netflix, Disney+, Prime Video) para películas y series, con el mismo cursor por `skip` que Cinemeta. Solo se usan los títulos con ID de IMDb (`tt…`). Los catálogos se buscan por su ID de origen, porque Nuvio los expone con un ID local derivado.
+
+El modo `clasico` sigue usando solo Cinemeta. Los títulos de Nuvio pasan por las mismas comprobaciones de año, idioma, calidad y seeders que el resto.
