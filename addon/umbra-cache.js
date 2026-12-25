@@ -15,7 +15,8 @@ export const TTL_CACHE = {
   obras: 14 * DIA_MS,
   inspecciones: 7 * DIA_MS,
   duplicados: 2 * DIA_MS,
-  audio: 14 * DIA_MS
+  audio: 14 * DIA_MS,
+  fuentesNoDisponibles: 3 * DIA_MS
 };
 
 export const MAX_CACHE = {
@@ -24,8 +25,11 @@ export const MAX_CACHE = {
   duplicados: 800,
   audio: 600,
   sinTorrent: 1500,
-  rescates: 400
+  rescates: 400,
+  fuentesNoDisponibles: 800
 };
+
+const AUDIO_CACHE_VERSION = 2;
 
 const cuboObj = (obj, clave) => (obj && typeof obj[clave] === 'object' && obj[clave] && !Array.isArray(obj[clave]) ? obj[clave] : {});
 
@@ -47,7 +51,8 @@ export function crearCacheUmbra({ raw = {}, now = Date.now } = {}) {
     duplicados: { ...cuboObj(raw, 'duplicados') },
     audio: { ...cuboObj(raw, 'audio') },
     sinTorrent: { ...cuboObj(raw, 'sinTorrent') },
-    rescates: { ...cuboObj(raw, 'rescates') }
+    rescates: { ...cuboObj(raw, 'rescates') },
+    fuentesNoDisponibles: { ...cuboObj(raw, 'fuentesNoDisponibles') }
   };
   const stats = { aciertos: 0, fallos: 0 };
 
@@ -95,7 +100,30 @@ export function crearCacheUmbra({ raw = {}, now = Date.now } = {}) {
       const h = String(infoHash || '').toLowerCase();
       if (/^[a-f0-9]{40}$/.test(h) && dato && Array.isArray(dato.files) && dato.files.length) {
         escribir('inspecciones', h, { dato }, ttlMs);
+        delete datos.fuentesNoDisponibles[h];
       }
+    },
+
+    // Fuentes cuyo magnet no devolvió metadatos en UMBRA (evita repetir el mismo hash muerto)
+    esFuenteNoDisponible(infoHash) {
+      const h = String(infoHash || '').toLowerCase();
+      if (!/^[a-f0-9]{40}$/.test(h)) return false;
+      const e = datos.fuentesNoDisponibles[h];
+      if (!e) return false;
+      if (e.hasta && Date.parse(e.hasta) <= now()) {
+        delete datos.fuentesNoDisponibles[h];
+        return false;
+      }
+      return true;
+    },
+    marcarFuenteNoDisponible(infoHash, { motivo = 'sin_metadatos', ttlMs = TTL_CACHE.fuentesNoDisponibles } = {}) {
+      const h = String(infoHash || '').toLowerCase();
+      if (/^[a-f0-9]{40}$/.test(h)) {
+        escribir('fuentesNoDisponibles', h, { motivo: String(motivo || 'sin_metadatos') }, ttlMs);
+      }
+    },
+    limpiarFuenteNoDisponible(infoHash) {
+      delete datos.fuentesNoDisponibles[String(infoHash || '').toLowerCase()];
     },
 
     // Comprobaciones de duplicados (por workId:hash:res)
@@ -109,10 +137,12 @@ export function crearCacheUmbra({ raw = {}, now = Date.now } = {}) {
 
     // Audio real de RemuxDB/TorrentClaw (por imdb:season:episode)
     getAudio(clave) {
-      return leer('audio', clave) || null;
+      const entrada = leer('audio', clave);
+      if (!entrada || entrada.v !== AUDIO_CACHE_VERSION) return null;
+      return entrada;
     },
     setAudio(clave, dato, ttlMs = TTL_CACHE.audio) {
-      if (dato && Array.isArray(dato.pares)) escribir('audio', clave, dato, ttlMs);
+      if (dato && Array.isArray(dato.pares)) escribir('audio', clave, { ...dato, v: AUDIO_CACHE_VERSION }, ttlMs);
     },
 
     // Títulos sin torrent aprovechable (backoff adaptativo)
@@ -168,7 +198,8 @@ export function crearCacheUmbra({ raw = {}, now = Date.now } = {}) {
         inspecciones: Object.keys(datos.inspecciones).length,
         duplicados: Object.keys(datos.duplicados).length,
         audio: Object.keys(datos.audio).length,
-        sinTorrent: Object.keys(datos.sinTorrent).length
+        sinTorrent: Object.keys(datos.sinTorrent).length,
+        fuentesNoDisponibles: Object.keys(datos.fuentesNoDisponibles).length
       };
     },
 
@@ -180,7 +211,8 @@ export function crearCacheUmbra({ raw = {}, now = Date.now } = {}) {
         duplicados: podarLru(datos.duplicados, MAX_CACHE.duplicados, t),
         audio: podarLru(datos.audio, MAX_CACHE.audio, t),
         sinTorrent: podarLru(datos.sinTorrent, MAX_CACHE.sinTorrent, t),
-        rescates: podarLru(datos.rescates, MAX_CACHE.rescates, t)
+        rescates: podarLru(datos.rescates, MAX_CACHE.rescates, t),
+        fuentesNoDisponibles: podarLru(datos.fuentesNoDisponibles, MAX_CACHE.fuentesNoDisponibles, t)
       };
     }
   };

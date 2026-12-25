@@ -224,7 +224,10 @@ export function idiomasEn(rutas) {
       if (RE_PEGADO_CASTELLANO.test(parte)) hallados.add('castellano');
     }
   }
-  return [...hallados].filter(conocido);
+  const limpios = [...hallados].filter(conocido);
+  return (limpios.includes('latino') || limpios.includes('castellano'))
+    ? limpios.filter(id => id !== 'espanol')
+    : limpios;
 }
 const conIdioma = pistas => (pistas || []).some(pista => pista?.language && pista.language !== 'unknown');
 
@@ -810,6 +813,26 @@ const obraDeAudio = (imdb, serie, season = null, episode = null) => (serie ? { i
  * aporta como español. Cuando alguna pista no dice el suyo, no se puede
  * afirmar que falte el español y el nombre se conserva.
  */
+/**
+ * Qué idiomas quedan tras contrastar lo que dice el torrent (`ids`) con lo que
+ * dice una base de audio (`dato`). Si la base solo sabe «español» y el torrent
+ * sí dice latino o castellano, se conserva esa variante: no se pierde por una
+ * fuente más vaga. Devuelve `null` si la base no aporta nada útil.
+ */
+export function combinarAudioVerificado(ids, dato) {
+  if (!dato) return null;
+  const idiomas = dato.idiomas || [];
+  const espanol = idiomas.some(id => ESPANOL.includes(id));
+  if (espanol && tieneVarianteExplicita(idiomas)) return { ids: idiomas, segun: dato.fuente };
+  if (espanol && !tieneVarianteExplicita(idiomas) && tieneVarianteExplicita(ids)) {
+    const explicitas = ids.filter(id => id === 'latino' || id === 'castellano');
+    const otros = idiomas.filter(id => !ESPANOL.includes(id));
+    return { ids: [...new Set([...explicitas, ...otros])], segun: dato.fuente };
+  }
+  if (espanol || dato.completo) return { ids: idiomas, segun: dato.fuente };
+  return null;
+}
+
 function conAudioReal(torrent, dato) {
   if (!dato) return torrent;
   const ids = idsDeIdioma(torrent.languages).filter(conocido);
@@ -981,7 +1004,8 @@ async function completarBorrador(fetcher, context, falta, payload, workId, { con
         if (dato.completo && !sirve(dato.idiomas)) {
           return { ayuda: `${dato.fuente} dice que el audio es ${dato.idiomas.map(id => LANGUAGE_BADGES[id] || id).join(', ')}, sin español: elígelo a mano si aun así quieres enviarlo` };
         }
-        if (dato.completo || dato.idiomas.some(id => ESPANOL.includes(id))) { ids = dato.idiomas; segun = ` (${dato.fuente})`; }
+        const combinado = combinarAudioVerificado(ids, dato);
+        if (combinado) { ids = combinado.ids; segun = ` (${combinado.segun})`; }
       }
     }
     if (sinVariante(ids)) return { ayuda: 'el audio es español, pero nada dice si es latino o castellano: escúchalo, elígelo a mano y envíalo, o apúntalo en .umbra-enviar' };
@@ -1705,13 +1729,20 @@ export async function runAportarApi({
     const resultado = await inspectSource(umbra, context, `magnet:?xt=urn:btih:${candidato.infoHash}`, {
       ...(sleep ? { sleep } : {}),
       pollMs: intEnv(env, 'UMBRA_SONDEO_MS', 1500),
-      timeoutMs: intEnv(env, 'UMBRA_INSPECCION_MS', 180_000)
+      timeoutMs: intEnv(env, 'UMBRA_INSPECCION_MS', 180_000),
+      // «Sin metadatos ahora mismo» no es que la fuente sea mala: se reintenta una vez.
+      reintentosUnavailable: 1
     });
     cache?.setInspeccion?.(candidato.infoHash, resultado);
     return resultado;
   };
   for (const [i, candidato] of candidatos.entries()) {
     const quedan = i < candidatos.length - 1;
+    // Una fuente que UMBRA no pudo leer hace poco no se vuelve a probar en la misma tanda.
+    if (quedan && !torrentLocal && candidato !== torrentLocal?.torrent && cache?.esFuenteNoDisponible?.(candidato.infoHash)) {
+      report.torrent.descartados = [...(report.torrent.descartados || []), { nombre: describir(candidato).nombre, razon: 'sin metadatos (reciente)' }];
+      continue;
+    }
     // Un release sin pares o sin vídeos (rar, iso) no agota el título.
     const descartar = razon => {
       report.torrent.descartados = [...(report.torrent.descartados || []), { nombre: describir(candidato).nombre, razon }];
@@ -1722,6 +1753,7 @@ export async function runAportarApi({
     try {
       inspection = await inspeccionarCandidato(candidato);
     } catch (error) {
+      if (error?.unavailable && !torrentLocal) cache?.marcarFuenteNoDisponible?.(candidato.infoHash);
       if (quedan && (error?.unavailable || error?.status === 422)) { descartar(error.unavailable ? 'sin metadatos' : 'no válida'); continue; }
       const motivo = error?.unavailable || error?.timeout ? 'sin_metadatos' : error?.status === 422 ? 'fuente_no_valida' : motivoDe(error);
       return finish(1, `La inspección de la fuente falló: ${error?.message || 'error'}`, motivo);
@@ -1915,12 +1947,18 @@ export async function runAportarApi({
     // pregunta por título (el consultor la guarda en memoria).
     const verificar = !idiomaClaro(ids) || (soloEspanol(env) && consultor.activas.length > 0);
     if (verificar) {
+      // Antes de preguntar a las bases: si el nombre del torrent ya dice la variante
+      // (latino/castellano) con su título, no se pierde por una fuente más vaga.
+      if (!tieneVarianteExplicita(ids) && torrent?.name) {
+        const delNombre = languagesOf(torrent.name, report.ficha?.titulo).filter(id => id === 'latino' || id === 'castellano');
+        if (delNombre.length) ids = [...new Set([...ids, ...delNombre])];
+      }
       const dato = await consultor.deTorrent(torrent.infoHash, obraDeAudio(await imdbDe(target.workId, incluidos), isSeries, episodio?.season, episodio?.episode));
-      const espanol = dato?.idiomas.some(id => ESPANOL.includes(id));
-      if (dato && (espanol || dato.completo)) {
-        if (omitir(dato.idiomas.length ? dato.idiomas : ['otro idioma'], `${dato.fuente} dice que el audio es`)) continue;
-        ids = dato.idiomas;
-        segun = dato.fuente;
+      const combinado = combinarAudioVerificado(ids, dato);
+      if (combinado) {
+        if (omitir(combinado.ids.length ? combinado.ids : ['otro idioma'], `${combinado.segun} dice que el audio es`)) continue;
+        ids = combinado.ids;
+        segun = combinado.segun;
       }
     }
     const audio = audioTracksFrom(ids.map(id => ({ id })));

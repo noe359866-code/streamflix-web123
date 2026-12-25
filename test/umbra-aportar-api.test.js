@@ -1242,7 +1242,8 @@ test('lo que hay que comprobar antes de enviar un borrador sale en el registro',
   const registroDe = async idioma => {
     const { fetcher, creates } = autoRed(['Uno', 'Dos', 'Tres']);
     const lineas = [];
-    const torrent = { ...TORRENT.torrent, languages: [{ id: idioma, label: LANGUAGE_BADGES[idioma] }] };
+    // Sin variante en el nombre: lo único que dice el torrent es la etiqueta de idioma.
+    const torrent = { ...TORRENT.torrent, name: 'Uno.2020.1080p.WEB-DL.mkv', languages: [{ id: idioma, label: LANGUAGE_BADGES[idioma] }] };
     await tandaDeCola(fetcher, {}, { log: linea => lineas.push(linea), findTorrentFn: async () => ({ ...TORRENT, torrent }) });
     assert.deepEqual(creates[0].technical.audio.map(pista => pista.language), [idioma === 'espanol' ? 'unknown' : 'es-ES']);
     return lineas;

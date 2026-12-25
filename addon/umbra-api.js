@@ -843,37 +843,53 @@ export async function mapSeriesFiles(fetcher, context, { workId, files, nombre =
  */
 export async function inspectSource(fetcher, context, source, {
   sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
-  pollMs = 1500, timeoutMs = 180_000, now = () => Date.now()
+  pollMs = 1500, timeoutMs = 180_000, now = () => Date.now(), reintentosUnavailable = 0
 } = {}) {
   const parsed = normalizeSource(source);
   if (!parsed) throw new Error('La fuente debe ser un magnet o un BTIH de 40 caracteres.');
-  const { data } = await apiRequest(fetcher, { sleep, ...context, path: API.verifySource, method: 'POST', body: parsed });
-  // El asistente también acepta el resultado directo, sin trabajo que esperar.
-  const job = data?.job || { state: 'complete', inspection: data?.inspection };
-  const started = now();
-  let current = job;
-  const states = [];
-  let fallos = 0;
-  while (['queued', 'running'].includes(current?.state)) {
-    if (now() - started > timeoutMs) {
-      const error = new Error('La inspección no terminó a tiempo: puedes reintentarla más tarde.');
-      error.timeout = true;
-      error.job = current;
-      throw error;
+  let reintentosHechos = 0;
+  let job;
+  let current;
+  let states = [];
+  for (;;) {
+    const { data } = await apiRequest(fetcher, { sleep, ...context, path: API.verifySource, method: 'POST', body: parsed });
+    // El asistente también acepta el resultado directo, sin trabajo que esperar.
+    job = data?.job || { state: 'complete', inspection: data?.inspection };
+    const started = now();
+    current = job;
+    states = [];
+    let fallos = 0;
+    while (['queued', 'running'].includes(current?.state)) {
+      if (now() - started > timeoutMs) {
+        const error = new Error('La inspección no terminó a tiempo: puedes reintentarla más tarde.');
+        error.timeout = true;
+        error.job = current;
+        throw error;
+      }
+      await sleep(pollMs);
+      let poll;
+      try {
+        poll = await apiRequest(fetcher, { sleep, ...context, path: API.torrentJob(job.id), reintentos: 0 });
+      } catch (error) {
+        // La inspección ya gastó cupo y sigue en el sitio: un corte suelto no la tira.
+        if (error?.cf || (error?.status && error.status < 500) || ++fallos > 3) throw error;
+        continue;
+      }
+      fallos = 0;
+      current = poll.data?.job;
+      states.push(current?.state || 'desconocido');
+      if (!current || String(current.id) !== String(job.id)) throw new Error('El trabajo de inspección cambió de identidad.');
     }
-    await sleep(pollMs);
-    let poll;
-    try {
-      poll = await apiRequest(fetcher, { sleep, ...context, path: API.torrentJob(job.id), reintentos: 0 });
-    } catch (error) {
-      // La inspección ya gastó cupo y sigue en el sitio: un corte suelto no la tira.
-      if (error?.cf || (error?.status && error.status < 500) || ++fallos > 3) throw error;
+    if (current?.state === 'unavailable' && reintentosHechos < Math.max(0, Number(reintentosUnavailable) || 0)) {
+      reintentosHechos += 1;
+      const retrySec = Number(current.retry_after_seconds);
+      const esperaMs = Number.isFinite(retrySec) && retrySec > 0
+        ? Math.min(retrySec * 1000, 5000)
+        : Math.min(Math.max(Number(pollMs) || 1500, 0), 4000);
+      if (esperaMs > 0) await sleep(esperaMs);
       continue;
     }
-    fallos = 0;
-    current = poll.data?.job;
-    states.push(current?.state || 'desconocido');
-    if (!current || String(current.id) !== String(job.id)) throw new Error('El trabajo de inspección cambió de identidad.');
+    break;
   }
   if (current?.state === 'unavailable') {
     const error = new Error('El sitio no consiguió metadatos de la fuente ahora mismo; no significa que sea inválida. Reinténtalo más tarde.');
