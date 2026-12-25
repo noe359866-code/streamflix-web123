@@ -213,9 +213,10 @@ export function comparableTitle(value) {
 }
 const comparable = comparableTitle;
 
-// Acepta S01E02, S01.E02, S01 E02, S01-E02, T01E02, T01C02, 1x02 y «Cap. 102».
+// Acepta S01E02, S01.E02, S01 E02, S01-E02, T01E02, T01C02, T1x01, 1x02, «Cap. 102» y «Ep 01».
 // Qué temporada y episodio son lo decide `episodeMatches`.
-const EPISODE_TAG = /\b[ST]\d{1,2}[\s._-]*[EC]\d{1,4}(?!\d)|\b\d{1,2}x\d{1,4}(?!\d|p\b)|\bcap(?:[ií]tulo)?[\s._-]*\d{1,4}(?!\d)/i;
+const EPISODE_TAG = /\b[ST]\d{1,3}[\s._-]*[EC]\d{1,4}(?!\d)|\b[ST]\d{1,3}x\d{1,4}(?!\d|p\b)|\b\d{1,3}x\d{1,4}(?!\d|p\b)|\b(?:cap(?:[ií]tulo)?|episodio|episode|ep|e)[.\s_-]*\d{1,4}(?!\d)|\b[ST]\d{1,3}[\s._-]+(?:ep(?:isodio|isode)?[.\s_-]*|[-–]\s*)\d{1,3}(?!\d)/i;
+const EXPLICIT_ANIME_EPISODE = /^\s*(?:[-–]\s*\d{1,3}(?:v\d+)?(?=$|[\s._\[\]()])|[\[(]\d{1,3}(?:v\d+)?[\])]|#\d{1,3}(?!\d)|(?:ep|episode|episodio|cap(?:[ií]tulo?)?)[.\s_-]*\d{1,4}(?!\d)|(?:^|[\s._\[(-])\d{1,2}\s?de\s?\d{1,2}(?![\da-z])|第\s*(?:\d{1,3}|[零〇一二两三四五六七八九十]{1,3})\s*[集话話]|제\s*\d{1,3}\s*화)/i;
 const QUALITY_START = /^(?:(?:2160|1080|720|576|480)p?(?!\d)|4k|uhd|hdr|dv|bluray|blu-ray|bdremux|remux|web(?:-?dl|-?rip)?|hdtv|hdrip|dvdrip|dvd|brrip|x26[45]|h\.?26[45]|hevc|avc|10bit|8bit|aac|ac3|dts|atmos|proper|repack|extended|unrated|directors?|theatrical|remastered|multi|dual|vostfr|truefrench|french|spanish|espa[nñ]ol|latino|latam|latin|lat|castellano|castilian|castiliano|castizo|cast|cas|iberico|peninsular|neutro|english|ita|ger|rus|jpn|sub|subs|dubbed|mkv|mp4|avi|mov|webm)\b/i;
 const SEQUEL_PREFIX = /^(?:part|pt|chapter)\s*[._-]*(?:[2-9]|i{2,3}|iv|v|two|three|four|five)\b/i;
 
@@ -249,7 +250,36 @@ export function matchesWithPreparedTitle(normalizedTitle, paddedTitle, name, typ
   const normRelease = comparable(release);
   if (!(` ${normRelease} `.includes(paddedTitle))) return false;
   if (type === 'series') {
-    return EPISODE_TAG.test(release) && episodeMatches(release, season, episode);
+    if (!episodeMatches(release, season, episode)) return false;
+    if (EPISODE_TAG.test(release)) return true;
+    if (Number(season) === 1) {
+      // Solo se acepta cuando el título pedido abre el segmento (tras etiquetas [Grupo] o alias «/»)
+      // y le sigue directamente el marcador de episodio anime (« - 01», «[01]», «#01»).
+      const stripped = release.replace(/^(?:\s*(?:\[[^\]]*\]|\([^)]*\)))+\s*/u, '');
+      const segments = [stripped, ...stripped.split('/')].map(part => part.trim()).filter(Boolean);
+      const escaped = normalizedTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '[\\s._-]+');
+      const titleRe = new RegExp(`^${escaped}(?![\\p{L}\\p{N}])`, 'iu');
+      const titleWords = normalizedTitle.split(' ').length;
+      for (const segment of segments) {
+        const normSeg = comparableTitle(segment);
+        if (normSeg !== normalizedTitle && !normSeg.startsWith(`${normalizedTitle} `)) continue;
+        const direct = segment.match(titleRe);
+        let tail = direct ? segment.slice(direct[0].length) : '';
+        if (!tail && normSeg.startsWith(`${normalizedTitle} `)) {
+          const words = segment.trim().split(/[\s._]+/).filter(Boolean);
+          let consumed = 0;
+          let idx = 0;
+          for (; idx < words.length && consumed < titleWords; idx++) {
+            const w = comparableTitle(words[idx]);
+            if (w) consumed += w.split(' ').length;
+          }
+          tail = words.slice(idx).join(' ');
+        }
+        if (tail && EXPLICIT_ANIME_EPISODE.test(tail)) return true;
+      }
+      return false;
+    }
+    return false;
   }
   if (/\bS\d{1,2}(?:[\s._-]*E\d{1,3})?\b/i.test(release)) return false;
   const years = release.match(/\b(?:19|20)\d{2}\b/g);

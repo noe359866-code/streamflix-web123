@@ -34,7 +34,7 @@ const RANGOS = [
   /(?<!\d)(\d{1,2})\s*[ªº]?\s*(?:-|–|al?)\s*(\d{1,2})\s*[ªº]?\s*temporadas?(?![\p{L}])/iu
 ];
 const LISTA = /(?<!\d)((?:\d{1,2}\s*[ªº]?\s*(?:,|y|&|\s)\s*)+\d{1,2})\s*[ªº]?\s*temporadas(?![\p{L}])/iu;
-const EPISODIO = /\b[ST]\d{1,2}[\s._-]*[EC]\d{1,4}|\b\d{1,2}x\d{1,3}(?!\d)|(?<![\p{L}])cap(?:[ií]tul)?/iu;
+const EPISODIO = /\b[ST]\d{1,3}[\s._-]*[EC]\d{1,4}|\b[ST]\d{1,3}x\d{1,4}(?!\d)|\b\d{1,2}x\d{1,3}(?!\d)|(?<![\p{L}])(?:cap(?:[ií]tulo?)?|episodio|episode|ep)[.\s_-]*\d{1,4}(?!\d)/iu;
 
 /** ¿Un pack con ese nombre trae la temporada? */
 export function packTraeTemporada(nombre, temporada) {

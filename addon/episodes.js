@@ -1,6 +1,6 @@
 // Una coincidencia explícita nunca se corrige con un número suelto del título.
 // Cuatro cifras: hay series con más de mil episodios seguidos («S01E1085»).
-const EXPLICIT = /\b[ST](\d{1,3})[\s._-]*E(\d{1,4})(?!\d)|\b(\d{1,3})x(\d{1,4})(?!\d|p\b)/gi;
+const EXPLICIT = /\b[ST](\d{1,3})[\s._-]*[EX](\d{1,4})(?!\d)|\b(\d{1,3})x(\d{1,4})(?!\d|p\b)/gi;
 const SEASON_PATTERNS = [
   /\b(\d{1,3})(?:st|nd|rd|th)\s+season\b/gi,
   /\b(\d{1,3})[ªº]?\s*temporada\b/gi,
