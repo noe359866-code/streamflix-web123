@@ -33,10 +33,10 @@ function encodeWin1251(text) {
   return Uint8Array.from(bytes);
 }
 
-test('configuración: 75 fuentes directas más la excepción HLS explícita de FanPelis', () => {
-  assert.equal(defaults.providers.length, 75);
+test('configuración: 76 fuentes directas más la excepción HLS explícita de FanPelis', () => {
+  assert.equal(defaults.providers.length, 76);
   const torrents = defaults.providers.filter(id => !['archive', 'loc', 'nasa', 'europeana'].includes(id));
-  assert.equal(torrents.length, 71);
+  assert.equal(torrents.length, 72);
   assert.ok(defaults.providers.includes('1337x'));
   assert.ok(defaults.providers.includes('tpbrun'));
   assert.equal(defaults.providers.includes('tpb'), false, 'TPB requiere una URL compatible configurada');
@@ -55,6 +55,7 @@ test('configuración: 75 fuentes directas más la excepción HLS explícita de F
   assert.ok(defaults.providers.includes('torrentio'), 'Torrentio debe estar activo por defecto');
   assert.ok(defaults.providers.includes('peerflix'), 'Peerflix debe estar activo por defecto');
   assert.ok(defaults.providers.includes('torrentsdb'), 'TorrentsDB debe estar activo por defecto');
+  assert.ok(defaults.providers.includes('freeclaw'), 'FreeClaw debe estar activo por defecto');
   // El registro `endpoints` contiene únicamente APIs directas; FanPelis se integra por su adaptador HLS separado.
   const allEndpointUrls = Object.values(endpoints).flatMap(v => Array.isArray(v) ? v : [v]);
   for (const url of allEndpointUrls) {

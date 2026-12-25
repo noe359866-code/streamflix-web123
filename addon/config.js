@@ -64,7 +64,7 @@ export const defaults = {
     'zamundalife', 'filemood', 'sktorrent', 'btdirectory',
     'bigfangroup', 'comando', 'bt1lou', 'nnmclub',
     'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent', 'cinecalidad',
-    'torrentio', 'peerflix', 'torrentsdb'
+    'torrentio', 'peerflix', 'torrentsdb', 'freeclaw'
   ],
   languages: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino',
     'turco', 'arabe', 'polaco', 'hungaro', 'tailandes', 'holandes', 'sueco', 'danes', 'noruego',

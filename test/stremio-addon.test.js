@@ -86,3 +86,18 @@ test('TorrentsDB: trackers con caracteres de ancho cero se limpian y los hashes 
   assert.match(items[0].magnet, /tr=udp%3A%2F%2Fopentracker\.io%3A6969%2Fannounce/);
   assert.equal(stremioBase(STREMIO_ADDON_PROVIDERS.torrentsdb, {}), 'https://torrentsdb.com');
 });
+
+test('FreeClaw: el formato de seeders y tamaño con texto extra se lee bien', () => {
+  const items = parseStremioStreams({
+    streams: [{
+      title: 'The.Shawshank.Redemption.1994.2160p.Remux\n🏆 91/100 · 👤 3 seeders · 💾 50.03 GB · 📡 TorrentGalaxy\n🇬🇧 ⭐',
+      infoHash: 'c3da9a3dc2ce14d0d4fc0e87d1b2023502f8dcd6',
+      behaviorHints: { filename: 'The.Shawshank.Redemption.1994.2160p.Remux.mp4' }
+    }]
+  }, 'FreeClaw');
+  assert.equal(items.length, 1);
+  assert.equal(items[0].seeders, 3);
+  assert.equal(items[0].size, Math.round(50.03 * 1024 ** 3));
+  assert.equal(items[0].name, 'The.Shawshank.Redemption.1994.2160p.Remux.mp4');
+  assert.equal(stremioBase(STREMIO_ADDON_PROVIDERS.freeclaw, {}), 'https://freeclaw.duckbuck812.workers.dev');
+});

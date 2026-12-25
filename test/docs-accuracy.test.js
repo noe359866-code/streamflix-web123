@@ -64,16 +64,16 @@ test('las cifras y el alcance de la documentación coinciden con el código', as
   const manifest = await import('../addon/index.js');
   const torrents = defaults.providers.filter(id => !['archive', 'loc', 'nasa', 'europeana'].includes(id)).length;
 
-  // Conteo de proveedores: 75 fuentes directas (incluye Torrentio, Peerflix y TorrentsDB); FanPelis HLS es una excepción separada.
-  assert.equal(torrents, 71);
-  assert.equal(defaults.providers.length, 75);
+  // Conteo de proveedores: 76 fuentes directas (incluye Torrentio, Peerflix, TorrentsDB y FreeClaw); FanPelis HLS es una excepción separada.
+  assert.equal(torrents, 72);
+  assert.equal(defaults.providers.length, 76);
   assert.deepEqual(DEFAULT_HLS_PROVIDERS, ['fanpelis']);
   assert.equal(DEFAULT_LINK_MODE, 'both');
   assert.deepEqual(LINK_MODES, ['both', 'torrents', 'hls']);
   assert.deepEqual(OPEN_MEDIA_PROVIDERS, ['archive', 'loc', 'nasa', 'europeana']);
   const readme = await read('README.md');
-  assert.match(readme, /71 adaptadores/);
-  assert.match(readme, /75 fuentes/);
+  assert.match(readme, /72 adaptadores/);
+  assert.match(readme, /76 fuentes/);
   assert.match(readme, /FanPelis[^\n]*HLS/i);
   assert.match(readme, /tokens anteriores sin `linkMode` se leen como `both`/);
   for (const docFile of DOCS) {
