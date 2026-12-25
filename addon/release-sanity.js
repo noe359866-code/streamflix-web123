@@ -7,7 +7,7 @@
  */
 import { comparableTitle } from './common.js';
 
-const VIDEO = /(?<![a-z0-9])(?:\d{3,4}[pi]|4k|uhd|hdr|web(?:[\s._-]?(?:dl|rip))?|blu[\s._-]?ray|b[dr][\s._-]?(?:rip|remux)|remux|(?:p|full)?dvd(?:[\s._-]?(?:rip|scr|r|5|9))?|full[\s._-]?hd|hd(?:tv|rip|cam|ts)?|(?:tv|vhs)[\s._-]?rip|cam(?:rip)?|telesync|[xh][\s.]?26[45]|hevc|avc|xvid|divx|mkv|avi|mp4|m4v|m2ts|wmv|latino|castellano|español|espanol|spanish|dual|vose?|dublado|legendado|ita|french|vostfr|truefrench|german|sub(?:s|bed|titulad[ao])?)(?![a-z0-9])/i;
+const VIDEO = /(?<![a-z0-9])(?:\d{3,4}[pi]|4k|uhd|hdr|web(?:[\s._-]?(?:dl|rip))?|blu[\s._-]?ray|b[dr][\s._-]?(?:rip|remux)|remux|(?:p|full)?dvd(?:[\s._-]?(?:rip|scr|r|5|9))?|full[\s._-]?hd|hd(?:tv|rip|cam|ts)?|(?:tv|vhs)[\s._-]?rip|cam(?:rip)?|telesync|[xh][\s.]?26[45]|hevc|avc|xvid|divx|mkv|avi|mp4|m4v|m2ts|wmv|latino|latam|latin|castellano|castilian|castiliano|castizo|ib[eé]rico|peninsular|neutro|español|espanol|spanish|dual(?:[\s._-]*(?:lat(?:ino|am|in)?|la|mx|419|neutro|cast(?:ellano|iliano|izo)?|cas|esp(?:a|anol)?|spa|es))?|esp|spa|es[\s._-]+(?:419|es|mx|la)|vose?|dublado|legendado|ita|french|vostfr|truefrench|german|sub(?:s|bed|titulad[ao])?)(?![a-z0-9])/i;
 const OTRA_COSA = /(?<![a-z0-9])(?:audio[\s._-]?(?:book|libro)s?|e[\s._-]?books?|full[\s._-]?cast|unabridged|epub|mobi|azw3?|m4b|pdf|cb[rz]|mp3|flac|soundtrack|ost|original[\s._-]score|discography|fitgirl|ps[345]|xbox|nsw)(?![a-z0-9])/i;
 const ANIO = /(?<!\d)(?:19|20)\d{2}(?!\d)/;
 const FASCICULO = /(?<![a-z0-9])\d{1,2}\s?of\s?\d{1,2}(?![a-z0-9])/i;

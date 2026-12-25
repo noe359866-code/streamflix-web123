@@ -36,11 +36,23 @@ const COMPOUND_SUBTITLE_MARKERS = [
 const RESOLUTION_RANK = { '2160p': 3, '1080p': 2, '720p': 1, other: 0 };
 const EMPTY_LIST = Object.freeze([]);
 
+function normalizeRawLangsField(languages) {
+  if (typeof languages === 'string') return languages.trim();
+  if (Array.isArray(languages)) {
+    return languages
+      .map(entry => (typeof entry === 'string' ? entry : (entry?.label || entry?.id || '')))
+      .filter(Boolean)
+      .join(' ')
+      .trim();
+  }
+  return '';
+}
+
 // El campo del proveedor se analiza por separado para que una etiqueta de
 // subtítulos al final del título no absorba una declaración de audio posterior.
 function itemLanguages(item, mediaTitle, cache = null) {
   const rawName = item.name || '';
-  const rawLangs = typeof item.languages === 'string' ? item.languages.trim() : '';
+  const rawLangs = normalizeRawLangsField(item.languages);
   // mediaTitle es constante dentro de selectStreams. La caché local evita
   // repetir todo el detector cuando varias fuentes publican el mismo release.
   // Si se encontró por su título en español, ese es el que hay que apartar: sin él,
@@ -59,7 +71,9 @@ function itemLanguages(item, mediaTitle, cache = null) {
     for (const lang of fromField) {
       if (lang !== 'unknown' && !merged.includes(lang)) merged.push(lang);
     }
-    result = merged.length ? merged : ['unknown'];
+    const hasSpecificSpanish = merged.includes('latino') || merged.includes('castellano');
+    const clean = hasSpecificSpanish ? merged.filter(lang => lang !== 'espanol') : merged;
+    result = clean.length ? clean : ['unknown'];
   }
   // La caché es privada de la selección: los consumidores no reciben este
   // arreglo y no pueden mutarlo desde fuera.
@@ -68,7 +82,7 @@ function itemLanguages(item, mediaTitle, cache = null) {
 }
 
 function itemTrackFeatures(item) {
-  const rawLanguages = typeof item.languages === 'string' ? item.languages : '';
+  const rawLanguages = normalizeRawLangsField(item.languages);
   // La fusión de varias fuentes no prueba que una misma Torrent tenga varios
   // audios. Los flags ya muestran los idiomas detectados en cada release; sólo
   // una marca explícita «multi audio» añade este metadato genérico.
@@ -83,7 +97,9 @@ function mergeLanguages(first, second) {
   for (const lang of second) {
     if (lang !== 'unknown' && !merged.includes(lang)) merged.push(lang);
   }
-  return merged.length ? merged : ['unknown'];
+  const hasSpecificSpanish = merged.includes('latino') || merged.includes('castellano');
+  const clean = hasSpecificSpanish ? merged.filter(lang => lang !== 'espanol') : merged;
+  return clean.length ? clean : ['unknown'];
 }
 
 // Descarta spam adulto inyectado por indexadores genéricos sin bloquear obras legítimas

@@ -32,16 +32,22 @@ const IDS = {
 };
 export const ESPANOL = ['latino', 'castellano', 'espanol'];
 const SIN_IDIOMA = new Set(['', 'und', 'unk', 'unknown', 'mul', 'mis', 'zxx', 'qaa']);
-const LATINO = /(?<![a-z])(?:latin[oa]?s?|latam|latinoam[eé]rica\w*|latinoamerican\w*|hispanoam[eé]rica|m[eé]xico|mexican[oa]?|lat|es-?(?:419|mx|la|lat)|dual[\s._-]*lat(?:ino)?)(?![a-z])/i;
-const CASTELLANO = /(?<![a-z])(?:castellano|castilian\w*|castiliano|castizo|ib[eé]ric\w*|peninsular|spain|espa[nñ]a|european|es-?es|dual[\s._-]*cast(?:ellano)?)(?![a-z])/i;
+const LATINO = /(?<![a-z])(?:latin[oa]s?|latin\s+(?:america(?:n)?|spanish)|latam|latinoam[eé]rica\w*|latinoamerican\w*|hispanoam[eé]rica\w*|hispanoamerican\w*|hispano|neutro|m[eé]xico|mexican[oa]?|\blat\b|es[._\s-]+(?:419|mx|la|lat|latam|ar|co|cl|pe|ve|uy|ec|cr|pa|do|pr|bo|py|gt|hn|sv|ni|cu)|(?:esp|spa|espa)[._\s-]+(?:419|mx|la|lat|latam)|es(?:419|la|mx|lat(?:am)?)|(?:esp|spa|espa)(?:419|la|mx|lat(?:am)?)|dual[\s._-]*(?:lat(?:ino|am|in)?|la|mx|419|neutro)|spl|snl|doblaje\s*(?:latino|mexicano)|spanish\s*\(\s*(?:latin|latino|latam|neutro|mexico|mx|la|419)\s*\)|español\s*\(\s*(?:neutro|latino|latinoamérica|mexico|mx|la|419)\s*\))(?![a-z])/i;
+const CASTELLANO = /(?<![a-z])(?:castellano|castilian\w*|castiliano|castizo|ib[eé]ric\w*|peninsular|spain|espa[nñ]a|european|europe[oa]|es[._\s-]+(?:es|cas\w*|cast\w*)|(?:esp|spa|espa)[._\s-]+(?:es|cas\w*|cast\w*)|(?:es|esp|spa)(?:es|cas|cast)|dual[\s._-]*(?:cast(?:ellano|ilian|iliano|izo)?|cas|ib[eé]ric\w*|peninsular)|(?<!\b(?:full|voice|original|main|the)\s)cast(?![a-z]|\s*(?:away|comment|crew|interview|reunion|intro))|(?<!\bcasual\s)\bcas\b|sca|español\s*\(\s*(?:esp|spa|es)(?![a-z])\.?\s*\))(?![a-z])/i;
+const CASTELLANO_EXPLICITO = /(?<![a-z])(?:castellano|castilian\w*|castiliano|castizo|ib[eé]ric\w*|peninsular|spain|espa[nñ]a|european|europe[oa]|es[._\s-]+(?:es|cas\w*|cast\w*)|(?:esp|spa|espa)[._\s-]+(?:es|cas\w*|cast\w*)|(?:es|esp|spa)(?:es|cas|cast)|dual[\s._-]*(?:cast(?:ellano|ilian|iliano|izo)?|cas|ib[eé]ric\w*|peninsular)|(?<!\b(?:full|voice|original|main|the)\s)cast(?![a-z]|\s*(?:away|comment|crew|interview|reunion|intro))|(?<!\bcasual\s)\bcas\b|sca)(?![a-z])/i;
+const OTRO_IDIOMA_EXPLICITO = /(?<![a-z])(?:english|ingl[eé]s|french|franc[eé]s|german|alem[aá]n|italian|italiano|portugu[eê]s|japanese|japon[eé]s|korean|coreano|chinese|chino|russian|ruso)(?![a-z])/i;
 // La pista de comentarios o la audiodescripción no es el doblaje de la película.
 const SECUNDARIA = /coment|comment|audio\s*desc|descriptive|description|descripci[oó]n|narrat/i;
+const NEGADO_ESPANOL = /(?<![a-z])(?:no|sin)\s+(?:(?:audio|doblaje|doblado)\s+)?(?:dual[\s._-]+)?(?:lat(?:ino|ina|am)?|cast(?:ellano|iliano|izo)?|cas|espa[nñ]ol|spanish|esp|spa)(?![a-z])/i;
+const SOLO_SUB_PISTA = /(?<![a-z])(?:vose|v\.?o\.?s\.?e\.?|subt[ií]tul\w*|subs?)(?![a-z])/i;
+const CAST_INGLES_PISTA = /(?<![a-z])(?:full\s+cast|all[\s-]+star\s+cast|original\s+cast|ensemble\s+cast|voice\s+cast|cast\s+(?:away|comment\w*|crew|interview\w*|reunion|intro))(?![a-z])/i;
+const normIds = ids => (Array.isArray(ids) ? ids.map(item => (typeof item === 'string' ? item : String(item?.id || '').toLowerCase())) : []);
 
 /** El release o la pista dicen que hay español, pero no si es latino o castellano. */
-export const sinVariante = ids => ids.includes('espanol') && !ids.includes('latino') && !ids.includes('castellano');
+export const sinVariante = ids => { const list = normIds(ids); return list.includes('espanol') && !list.includes('latino') && !list.includes('castellano'); };
 
 /** ¿Se conoce la variante exacta de español (latino o castellano)? */
-export const tieneVarianteExplicita = ids => Array.isArray(ids) && (ids.includes('latino') || ids.includes('castellano'));
+export const tieneVarianteExplicita = ids => { const list = normIds(ids); return list.includes('latino') || list.includes('castellano'); };
 
 /**
  * Idioma de una pista, `'otro'` si es uno que UMBRA no lista o `null` si no lo
@@ -55,12 +61,29 @@ export function idiomaDePista({ language, title } = {}) {
   if (/\[detected:/i.test(titulo)) return null;
   const vacio = SIN_IDIOMA.has(codigo);
   const id = IDS[audioLanguageLabel(vacio ? titulo : codigo)] || null;
+  if (titulo && (NEGADO_ESPANOL.test(titulo) || (SOLO_SUB_PISTA.test(titulo) && !/(?:audio|doblaj|doblado)/i.test(titulo)) || (CAST_INGLES_PISTA.test(titulo) && !/(?:latino|castellano|espa[nñ]ol)/i.test(titulo)))) {
+    return vacio || codigo === 'lat' ? null : 'otro';
+  }
   // `lat` es el código del latín, y hay quien lo usa para «latino».
   if (ESPANOL.includes(id) || ((vacio || codigo === 'lat') && !id)) {
     const latino = LATINO.test(titulo);
     const castellano = CASTELLANO.test(titulo);
     if (latino !== castellano) return latino ? 'latino' : 'castellano';
+    if (latino && castellano && /\bneutro\b/i.test(titulo)) {
+      if (CASTELLANO_EXPLICITO.test(titulo)) return 'castellano';
+      if (/\blatin[oa]?\b/i.test(titulo)) return 'latino';
+    }
     if (id) return id;
+  }
+  // «und» + título «Cast», «Cas», «Lat», «Dual-Lat», «Dual-Cast»… sin otro idioma declarado.
+  if (vacio && !id && titulo && !OTRO_IDIOMA_EXPLICITO.test(titulo)) {
+    const latino = LATINO.test(titulo);
+    const castellano = CASTELLANO.test(titulo);
+    if (latino !== castellano) return latino ? 'latino' : 'castellano';
+    if (latino && castellano && /\bneutro\b/i.test(titulo)) {
+      if (CASTELLANO_EXPLICITO.test(titulo)) return 'castellano';
+      if (/\blatin[oa]?\b/i.test(titulo)) return 'latino';
+    }
   }
   return id || (vacio || codigo === 'lat' ? null : 'otro');
 }

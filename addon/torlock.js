@@ -7,9 +7,15 @@ import { bracketLanguageTags, mergeLanguageTags } from './language-codes.js';
 
 function torlockLanguageTag(name) {
   const value = String(name || '');
+  const esSub = /\b(?:vose|subtitul\w*|subs?)\b/i.test(value) && !/\b(?:audio|doblaje|doblado|dublado)\b/i.test(value);
+  const esCast = !esSub && /\b(?:castellano|castiliano|castizo|iberic[oa]?|peninsular|castilian|dual[\s._-]*(?:cast(?:ellano|iliano|izo)?|cas)|es[\s._-]+(?:es|cas|cast)|(?:esp|spa)[\s._-]+(?:es|cas|cast)|sca)\b/i.test(value)
+    && !/\b(?:full[\s._-]+cast|cast[\s._-]+away|cast[\s._-]+commentary|no[\s._-]+(?:cast|cas)|sin[\s._-]+(?:cast|cas))\b/i.test(value);
+  const esLat = !esSub && /\b(?:latino|latina|latam|dual[\s._-]*(?:lat(?:ino|am|in)?|la|mx|419|neutro)|(?:es|esp|spa)[\s._-]+(?:419|la|mx|lat)|spl|snl)\b/i.test(value)
+    && !/\b(?:no[\s._-]+latino|sin[\s._-]+latino)\b/i.test(value);
+  const esEsp = !esSub && !esLat && (esCast || (/\b(?:espanol|español|spanish|esp)\b/i.test(value) && !/\b(?:no|sin)[\s._-]+(?:espanol|español|spanish)\b/i.test(value)));
   const heuristics = [
-    /\b(?:castellano|espanol|spanish|esp)\b/i.test(value) && !/\b(?:lat|latino|latam|esp[\s._-]*lat)\b/i.test(value) ? '[Spanish]' : '',
-    /\b(?:latino|latam|esp[\s._-]*lat)\b/i.test(value) ? '[Latin Spanish]' : '',
+    esCast ? '[Castilian Spanish]' : esEsp ? '[Spanish]' : '',
+    esLat ? '[Latin Spanish]' : '',
     /\b(?:truefrench|french|vff)\b/i.test(value) && !/\bvostfr\b/i.test(value) ? '[French]' : '',
     /\b(?:ita|italian)\b/i.test(value) ? '[Italian]' : '',
     /\b(?:ger|german|deutsch)\b/i.test(value) ? '[German]' : '',

@@ -28,8 +28,14 @@ function languageTag(name) {
   if (/\bita\b|\biTALIAN\b/i.test(value)) tags.push('[Italian]');
   if (/\b(?:truefrench|french|vff|multi)\b/i.test(value) && !/\bvostfr\b/i.test(value)) tags.push('[French]');
   if (/\bpl\b|DEVIL-TORRENTS\.PL/i.test(value)) tags.push('[Polish]');
-  if (/\b(?:castellano|espanol|spanish)\b/i.test(value)) tags.push('[Spanish]');
-  if (/\b(?:latino|latam)\b/i.test(value)) tags.push('[Latin Spanish]');
+  if (/\b(?:castellano|castiliano|castizo|iberic[oa]?|peninsular|castilian|dual[\s._-]*(?:cast(?:ellano|iliano|izo)?|cas)|es[\s._-]+(?:es|cas|cast)|(?:esp|spa)[\s._-]+(?:es|cas|cast)|sca)\b/i.test(value) && !/\b(?:full[\s._-]+cast|cast[\s._-]+away|cast[\s._-]+commentary|no[\s._-]+(?:cast|cas)|sin[\s._-]+(?:cast|cas)|vose|subtitul\w*)\b/i.test(value)) {
+    tags.push('[Castilian Spanish]');
+  } else if (/\b(?:espanol|español|spanish)\b/i.test(value) && !/\b(?:vose|subtitul\w*|subs?)\b/i.test(value)) {
+    tags.push('[Spanish]');
+  }
+  if (/\b(?:latino|latina|latam|dual[\s._-]*(?:lat(?:ino|am|in)?|la|mx|419|neutro)|(?:es|esp|spa)[\s._-]+(?:419|la|mx|lat)|spl|snl)\b/i.test(value) && !/\b(?:no[\s._-]+latino|sin[\s._-]+latino|vose|subtitul\w*)\b/i.test(value)) {
+    tags.push('[Latin Spanish]');
+  }
   return mergeLanguageTags(tags.join(' '), bracketLanguageTags(value));
 }
 

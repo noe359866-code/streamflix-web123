@@ -38,7 +38,7 @@ import {
 } from '../addon/umbra-aportar.js';
 import { conSesion, crearSesionGuardada, resolverCookieEnv } from '../addon/umbra-sesion.js';
 import { getCinemetaCatalog } from '../addon/catalog.js';
-import { LANGUAGE_BADGES, clasificaIdiomas, languagesOf } from '../addon/languages.js';
+import { LANGUAGE_BADGES, clasificaIdiomas, languagesOf, normalizarIdiomaUmbra } from '../addon/languages.js';
 import { lookupWebTitles, sameWorkTitle, searchWebTorrents, splitNameYear } from '../addon/web-torrents.js';
 import { rankTorrents } from '../addon/umbra-aportar.js';
 import { crearGobernadorCuota, debeSaltarPorCooldown, formatearEspera } from '../addon/umbra-cuota.js';
@@ -111,6 +111,25 @@ const SESION_CADUCADA = 'La cookie no tiene sesión activa. UMBRA cierra cada se
 
 const cleanSpace = value => String(value ?? '').replace(/\s+/g, ' ').trim();
 const listEnv = (env, name) => String(env[name] || '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
+const listIdiomasEnv = (env, name = 'UMBRA_IDIOMAS') => [...new Set(
+  String(env[name] || '').split(',').map(value => normalizarIdiomaUmbra(value) || value.trim().toLowerCase()).filter(Boolean)
+)];
+const codigoAudioNorm = code => {
+  const c = String(code || '').trim().toLowerCase();
+  if (!c || c === 'unknown') return '';
+  if (c === 'es' || c === 'es-419' || c === 'es419' || c === 'es-la' || c === 'esla' || c === 'es-mx' || c === 'esmx'
+    || c === 'es-lat' || c === 'eslat' || c === 'spl' || c === 'snl'
+    || /^es-(?:ar|co|cl|pe|ve|uy|ec|cr|pa|do|pr|bo|py|gt|hn|sv|ni|cu)$/i.test(c)
+    || /^(?:spa|esp|espa)-(?:419|la|mx|lat)$/i.test(c)) return 'es';
+  if (c === 'es-es' || c === 'eses' || c === 'sca'
+    || /^(?:spa|esp|espa)-(?:es|cas|cast)$/i.test(c) || /^es-(?:cas|cast)$/i.test(c)) return 'es-ES';
+  if (c === 'spa' || c === 'esp' || c === 'espa' || c === 'spn') return 'es-variante';
+  return c;
+};
+const esCodigoEspanol = code => {
+  const norm = codigoAudioNorm(code);
+  return norm === 'es' || norm === 'es-ES' || norm === 'es-variante';
+};
 /**
  * Modo estricto de UMBRA: solo castellano, latino o español. Activo por
  * defecto; con `UMBRA_SOLO_ESPANOL=0` vuelve el comportamiento anterior (el
@@ -147,23 +166,63 @@ export function audioTracksFrom(languages) {
 
 /**
  * Idiomas de audio que dicen los nombres de los archivos, solo los que UMBRA
- * conoce. Cuentan detrás del año, la resolución o el episodio, entre corchetes,
- * o en carpetas con etiquetas claras de español/latino (sin falsos positivos
- * con títulos como «The Italian Job»).
+ * conoce. Detecta Dual-Lat, Dual-Cast, Castellano, Latino, Español y sus
+ * variantes (Cast, Cas, Lat, Latam, ES-419, ES-MX, ES-LA, ES-ES, Cast.5.1,
+ * [ESPA], DualLat, DualCast, Dual-Lat-VOSE…) sin falsos positivos con títulos
+ * comerciales como «The Italian Job», «The Spanish Prisoner», «The French
+ * Dispatch», «Cast Away» o subtítulos como «Subtitulado Esp».
  */
+const IDIOMA_INI = String.raw`(?:^|[\s._\-\[(])`;
+const IDIOMA_FIN = String.raw`(?=$|[\s._\-\)\]])`;
+const RE_CASTELLANO = new RegExp(`${IDIOMA_INI}(?:castellano|castiliano|castizo|ib[eé]rico|peninsular|castilian|sca|es[\\s._-]*es|esp[\\s._-]*es|spa[\\s._-]*es|espa[\\s._-]*es|es[\\s._-]*cast|esp[\\s._-]*cast|spa[\\s._-]*cast|espa[\\s._-]*cast|es[\\s._-]*cas|esp[\\s._-]*cas|spa[\\s._-]*cas|dual[\\s._-]*cast(?:ellano|iliano|ilian)?|dual[\\s._-]*cas|dual[\\s._-]*castizo|dual[\\s._-]*ib[eé]rico|dual[\\s._-]*peninsular)${IDIOMA_FIN}`, 'i');
+const RE_NO_CASTELLANO = new RegExp(`${IDIOMA_INI}(?:no|sin)[\\s._-]+(?:(?:audio|doblaje|doblado)[\\s._-]+)?(?:dual[\\s._-]+)?(?:castellano|castiliano|castizo|cast|cas)${IDIOMA_FIN}`, 'i');
+const RE_LATINO = new RegExp(`${IDIOMA_INI}(?:latino|latina|latam|latinoamerican[oa]|latinoam[eé]rica|hispanoamerican[oa]|hispanoam[eé]rica|latin[\\s._-]+american|es[\\s._-]*(?:419|la|mx|lat)|esp[\\s._-]*(?:419|la|mx|lat)|spa[\\s._-]*(?:419|la|mx|lat)|espa[\\s._-]*(?:419|la|mx|lat)|spl|snl|dual[\\s._-]*lat(?:ino|am|in)?|dual[\\s._-]*(?:la|mx|419|neutro)|doblaje[\\s._-]*mexicano|audio[\\s._-]*latin[oa])${IDIOMA_FIN}`, 'i');
+const RE_NO_LATINO = new RegExp(`${IDIOMA_INI}(?:no|sin)[\\s._-]+(?:(?:audio|doblaje|doblado)[\\s._-]+)?(?:dual[\\s._-]+)?(?:latino|latina|latam|lat)${IDIOMA_FIN}`, 'i');
+const RE_ESPANOL = new RegExp(`${IDIOMA_INI}(?:espa[nñ]ol|dual[\\s._-]*esp(?:a|anol)?|dual[\\s._-]*spa|spn)${IDIOMA_FIN}`, 'i');
+const RE_NO_ESPANOL = new RegExp(`${IDIOMA_INI}(?:no|sin)[\\s._-]+(?:(?:audio|doblaje|doblado)[\\s._-]+)?(?:dual[\\s._-]+)?(?:espa[nñ]ol|spanish|esp|spa)${IDIOMA_FIN}`, 'i');
+const RE_FALSO_CAST = new RegExp(`${IDIOMA_INI}(?:cast[\\s._-]+away|full[\\s._-]+cast|all[\\s._-]+star[\\s._-]+cast|original[\\s._-]+cast|ensemble[\\s._-]+cast|entire[\\s._-]+cast|voice[\\s._-]+cast|cast[\\s._-]+comment\\w*|cast[\\s._-]+crew|cast[\\s._-]+and[\\s._-]+crew|cast[\\s._-]+interview\\w*|cast[\\s._-]+reunion|cast[\\s._-]+intro|(?:no|sin)[\\s._-]+(?:dual[\\s._-]+)?(?:lat|cast|cas))${IDIOMA_FIN}`, 'i');
+const RE_PEGADO_LATINO = new RegExp(`${IDIOMA_INI}(?:dual(?:latino|latam|lat)|espa?lat|esla|esmx|es419|esplat|spalat|espalat|lat(?:eng|ing|cast|cas)|(?:eng|ing|cast|cas)lat|latinoneutro|espanolneutro)${IDIOMA_FIN}`, 'i');
+const RE_PEGADO_CASTELLANO = new RegExp(`${IDIOMA_INI}(?:dual(?:castellano|castilian|castiliano|castizo|cast|cas)|espa?cast|eses|escas|escast|spacas|spacast|espcas|espcast|cast(?:eng|ing|lat|cas)|cas(?:eng|ing|lat|cast)|(?:eng|ing|lat)cas|(?:eng|ing|lat)cast|castellanoneutro)${IDIOMA_FIN}`, 'i');
+const RE_TECH_COLA = /(?:[\s._\-)(]+(?:(?:\d{3,4}[pi]|4k|uhd|f?hd|hdr\d*\+?|dovi|10bit|8bit|h26[45]|av1|divx|web|web[\s._-]?dl|web[\s._-]?rip|bluray|blu[\s._-]?ray|bdrip|brrip|bdremux|remux|dvdrip|dvd|hdtv|microhd|multi|proper|repack|ddp\+?\d*|dd\+?\d*|ac3|eac3|aac\d*|dts|truehd|atmos|flac|opus|amzn|dsnp|atvp|hmax|hulu|nf|mkv|mp4|avi|m4v|m2ts|mov|webm|[1257]\.[01]|espa[nñ]ol|espanol|spanish|audio|doblaje|doblado|dual)))+$/i;
 export function idiomasEn(rutas) {
   const hallados = new Set();
-  for (const parte of rutas.flatMap(ruta => String(ruta || '').split('/'))) {
+  for (const cruda of (Array.isArray(rutas) ? rutas : [rutas]).flatMap(ruta => String(ruta || '').split('/'))) {
+    const parte = cruda.replace(/Ã[±‘\u0091]/g, 'ñ').replace(/ã[‘±]/g, 'ñ');
+    if (!parte.trim()) continue;
+    // 1) Nombre completo: `languagesOf` resuelve `Dune.2021.Cast.1080p.WEB-DL.mkv`,
+    //    `Dune.2021.Dual-Lat.1080p.mkv`, `Show.S01E01.Cast.mkv`, `[ESPA]`…
+    for (const id of languagesOf(parte)) hallados.add(id);
+    // 2) Desde año / resolución / episodio / corchetes: evita falsos positivos
+    //    cuando el título contiene otro idioma delante del año («Un italiano en Noruega 2020 1080p Castellano»).
     const corte = parte.search(/(?:19|20)\d{2}(?!\d)|\d{3,4}[pi]\b|s\d{1,2}[\s._-]*e\d|\d{1,2}x\d{2}|[[(]/i);
     if (corte >= 0) {
-      for (const id of languagesOf(parte.slice(corte))) hallados.add(id);
-    } else if (/(?:(?<![a-z0-9])(?:latino|castellano|castiliano|castizo|latinoamericano|latam|es[\s._-]*(?:la|mx|419|es)|dual[\s._-]*lat(?:ino)?|dual[\s._-]*cast(?:ellano)?)(?![a-z0-9]))/i.test(parte)) {
-      // Carpetas como «Loki Latino» o «Serie Castellano» llevan el doblaje en el nombre de la carpeta.
-      for (const id of languagesOf(parte)) if (ESPANOL.includes(id)) hallados.add(id);
+      const desdeCorte = parte.slice(corte);
+      for (const id of languagesOf(desdeCorte)) hallados.add(id);
+      // Quita el propio año/resolución inicial para que «2021.Cast.1080p» o «1080p.Dual-Lat» no tenga el año en índice 0.
+      const sinMarcaInicial = desdeCorte.replace(/^(?:(?:19|20)\d{2}|\d{3,4}[pi]|4k|uhd|s\d{1,2}[\s._-]*e\d{1,4}|\d{1,2}x\d{2,4})[\s._\-)\]]+/i, '');
+      if (sinMarcaInicial && sinMarcaInicial !== desdeCorte) {
+        for (const id of languagesOf(sinMarcaInicial)) hallados.add(id);
+      }
     }
-    // Palabras inequívocas de doblaje español que no forman parte de títulos comerciales.
-    if (/(?<![a-z0-9])(?:castellano|castiliano|castizo)(?![a-z0-9])/i.test(parte)) hallados.add('castellano');
-    if (/(?<![a-z0-9])(?:latinoamericano|doblaje[\s._-]*mexicano|audio[\s._-]*latino|dual[\s._-]*lat(?:ino)?)(?![a-z0-9])/i.test(parte)) hallados.add('latino');
+    // 3) Sin año ni resolución (carpetas o archivos como «Dune Dual-Lat.mkv», «Dune Dual-Cast.mkv»,
+    //    «Dune Cast.mkv», «DualCast.mkv», «DualLat.mkv», «Dual-Cas.mkv», «Cas.mkv», «Lat.mkv», «Serie Castellano»).
+    const esSub = /(?<![a-z0-9])(?:vose|v[._\s-]+o[._\s-]+s[._\s-]+e|subt[ií]tul\w*|subs?)(?![a-z0-9])/i.test(parte)
+      && !/(?:audio|doblaje|doblado|dublado)/i.test(parte);
+    if (!esSub) {
+      if (RE_CASTELLANO.test(parte) && !RE_NO_CASTELLANO.test(parte) && !RE_FALSO_CAST.test(parte)) hallados.add('castellano');
+      if (RE_LATINO.test(parte) && !RE_NO_LATINO.test(parte)) hallados.add('latino');
+      if (RE_ESPANOL.test(parte) && !RE_NO_ESPANOL.test(parte) && !/(?:the\s+spanish|spanish\s+prisoner|spanish\s+princess)/i.test(parte)) hallados.add('espanol');
+      // «Cast», «Cas», «Lat», «Esp», «Spa», «Espa» como sufijo de archivo o antes de datos técnicos («Dune.Cast.mkv», «Peli.Cast.1080p.mkv»).
+      const sinExt = parte.replace(/\.(?:mkv|mp4|avi|m4v|mov|ts|m2ts|webm|flv|wmv)$/i, '');
+      const sinTech = sinExt.replace(RE_TECH_COLA, '');
+      const esFalsoCast = RE_FALSO_CAST.test(sinTech) || RE_FALSO_CAST.test(sinExt);
+      if (!esFalsoCast && (/(?:^|[\s._\-])(cast|cas)$/i.test(sinTech) || /(?:^|[\s._\-])(cast|cas)$/i.test(sinExt))) hallados.add('castellano');
+      if (!esFalsoCast && (/(?:^|[\s._\-])(lat)$/i.test(sinTech) || /(?:^|[\s._\-])(lat)$/i.test(sinExt)) && !/(?:latin[\s._-]*lover|the[\s._-]*lat[\s._-]*)/i.test(sinTech)) hallados.add('latino');
+      if (!esSub && /(?:^|[\s._\-])(esp|spa|espa)$/i.test(sinTech)) hallados.add('espanol');
+      // Códigos pegados («DualLat», «DualCast», «DualCas», «CastIng», «LatIng», «EspaLat», «EspaCast»).
+      if (RE_PEGADO_LATINO.test(parte)) hallados.add('latino');
+      if (RE_PEGADO_CASTELLANO.test(parte)) hallados.add('castellano');
+    }
   }
   return [...hallados].filter(conocido);
 }
@@ -484,7 +543,7 @@ export function torrentFromMagnet(env) {
   if (!raw) return null;
   const parsed = normalizeSource(raw);
   if (!parsed) throw new Error('UMBRA_MAGNET debe ser un magnet o un BTIH de 40 caracteres.');
-  const languages = listEnv(env, 'UMBRA_IDIOMAS');
+  const languages = listIdiomasEnv(env, 'UMBRA_IDIOMAS');
   return {
     torrent: {
       name: cleanSpace(env.UMBRA_NOMBRE) || describeMagnet(raw).nombre || parsed.identifier,
@@ -516,10 +575,13 @@ export function torrentFromMagnet(env) {
 export async function findTorrent(fetcher, env, search = searchWebTorrents, audio = null) {
   const manual = torrentFromMagnet(env);
   if (manual) return manual;
-  const languages = listEnv(env, 'UMBRA_IDIOMAS');
+  const idiomasPedido = listIdiomasEnv(env, 'UMBRA_IDIOMAS');
+  const permitirSinIdioma = String(env.UMBRA_PERMITIR_SIN_IDIOMA || '').trim() === '1';
+  const languages = idiomasPedido.length
+    ? idiomasPedido
+    : (soloEspanol(env) && !permitirSinIdioma ? ['castellano', 'latino', 'espanol'] : []);
   const qualities = qualitiesEnv(env);
   const minSeeders = intEnv(env, 'UMBRA_MIN_SEEDERS', 5, 0);
-  const permitirSinIdioma = String(env.UMBRA_PERMITIR_SIN_IDIOMA || '').trim() === '1';
   const input = {
     name: cleanSpace(env.UMBRA_TITULO),
     type: String(env.UMBRA_TIPO || 'auto').trim().toLowerCase(),
@@ -850,8 +912,16 @@ function deOtraSerie(obra, rutas) {
 
 /** ¿Este audio declarado es de los que se piden? Sin filtro de idiomas, todos valen. */
 const audioPedido = (audio, pedidos) => {
-  const codigos = new Set(pedidos.flatMap(id => (id === 'espanol' ? ['es', 'es-ES'] : [AUDIO_CODES[id]])));
-  return !pedidos.length || (audio || []).some(pista => codigos.has(pista?.language));
+  const normPedidos = (pedidos || []).map(id => normalizarIdiomaUmbra(id) || String(id || '').toLowerCase()).filter(Boolean);
+  const codigos = new Set(normPedidos.flatMap(id => {
+    const mapped = AUDIO_CODES[id];
+    return Array.isArray(mapped) ? mapped : (mapped ? [mapped] : [id]);
+  }));
+  const pedidoEspanol = normPedidos.includes('espanol');
+  return !normPedidos.length || (audio || []).some(pista => {
+    const lang = String(pista?.language || '').trim().toLowerCase();
+    return codigos.has(codigoAudioNorm(lang)) || (pedidoEspanol && esCodigoEspanol(lang));
+  });
 };
 
 const NOMBRE_FALTA = { origen: 'el origen (WEB-DL, Blu-ray…)', idioma: 'el idioma del audio', episodios: 'los episodios' };
@@ -899,9 +969,11 @@ async function completarBorrador(fetcher, context, falta, payload, workId, { con
     return { valor: intento.valor, payload: intento.payload };
   }
   if (falta === 'idioma') {
-    let ids = idiomasEn(rutas);
+    const pistasTexto = releaseNombre ? [...rutas, releaseNombre] : rutas;
+    let ids = idiomasEn(pistasTexto);
     let segun = '';
-    const sirve = lista => !pedidos.length || lista.some(id => pedidos.includes(id) || (pedidos.includes('espanol') && ESPANOL.includes(id)));
+    const normPedidos = (pedidos || []).map(id => normalizarIdiomaUmbra(id) || String(id || '').toLowerCase()).filter(Boolean);
+    const sirve = lista => !normPedidos.length || lista.some(id => normPedidos.includes(id) || (normPedidos.includes('espanol') && ESPANOL.includes(id)));
     if (!idiomaClaro(ids) || !sirve(ids)) {
       const dato = await consultar?.(payload, workId);
       if (dato?.idiomas.length) {
@@ -970,6 +1042,7 @@ export async function enviarBorradoresPendientes(fetcher, context, report, {
   const purgados = [];
   const vistos = new Set();
   const sustituir = [];
+  const normPedidos = (pedidos || []).map(id => normalizarIdiomaUmbra(id) || String(id || '').toLowerCase()).filter(Boolean);
   const topeReparar = Number.isSafeInteger(Number(maxReparar)) && Number(maxReparar) > 0 ? Number(maxReparar) : null;
   let reparadosEnEstaTanda = 0;
   report.borradores = { encontrados: 0, enviados, cerrados, en_espera: 0, sustituir, purgados };
@@ -1050,7 +1123,7 @@ export async function enviarBorradoresPendientes(fetcher, context, report, {
     if (purgar && payload) {
       const declarado = (payload.technical?.audio || []).map(pista => String(pista?.language || '').trim().toLowerCase()).filter(Boolean);
       const completo = declarado.length > 0 && declarado.every(code => code !== 'unknown');
-      if (completo && declarado.every(code => !code.startsWith('es'))) {
+      if (completo && declarado.every(code => !esCodigoEspanol(code))) {
         try {
           if (await deleteDraft(fetcher, context, id)) {
             purgados.push({ id, revision, idioma: declarado.join(', ') });
@@ -1085,12 +1158,13 @@ export async function enviarBorradoresPendientes(fetcher, context, report, {
       }
       // Antes «Español» a secas se guardaba como castellano: hay que comprobarlo.
       const declarado = (payload.technical?.audio || []).map(pista => pista?.language);
-      if (declarado.includes('es-ES') && sinVariante(idiomasEn(rutas)) && !faltas.includes('idioma')) faltas.push('idioma');
+      const pistasTexto = releaseNombre ? [...rutas, releaseNombre] : rutas;
+      const dicen = idiomasEn(pistasTexto);
+      if (declarado.some(c => codigoAudioNorm(c) === 'es-ES') && sinVariante(dicen) && !faltas.includes('idioma')) faltas.push('idioma');
       // Y se leían como audio los subtítulos («Ita Eng SubS SPA») o un título en otro
       // idioma: sin español declarado, o con los archivos diciendo otra cosa, se mira.
-      const dicen = idiomasEn(rutas);
-      const sinEspanol = pedidos.length > 0 && dicen.length > 0 && !dicen.some(item => ESPANOL.includes(item) || pedidos.includes(item));
-      if (!faltas.includes('idioma') && (sinEspanol || !audioPedido(payload.technical?.audio, pedidos))) faltas.push('idioma');
+      const sinEspanol = normPedidos.length > 0 && dicen.length > 0 && !dicen.some(item => ESPANOL.includes(item) || normPedidos.includes(item));
+      if (!faltas.includes('idioma') && (sinEspanol || !audioPedido(payload.technical?.audio, normPedidos))) faltas.push('idioma');
     }
     for (;;) {
       if (faltas.length) {
@@ -1442,7 +1516,7 @@ export async function runAportarApi({
     const consultar = preguntar((payload, obra) => consultor.deTorrent(payload.source?.identifier, obra));
     const buscarOrigen = preguntar((payload, obra) => consultor.origenDe(payload.source?.identifier, obra, { bytes: bytesDelVideo(payload.files) }));
     const barrido = await enviarBorradoresPendientes(umbra, context, report, {
-      ...opcionesBarrido, log, consultar, buscarOrigen, obraDe, pedidos: listEnv(env, 'UMBRA_IDIOMAS'), calidades: qualitiesEnv(env), firma: firmaDe(consultor),
+      ...opcionesBarrido, log, consultar, buscarOrigen, obraDe, pedidos: listIdiomasEnv(env, 'UMBRA_IDIOMAS'), calidades: qualitiesEnv(env), firma: firmaDe(consultor),
       purgar: purgarNoEspanol(env), borrarDuplicados: String(env.UMBRA_BORRAR_DUPLICADOS || '') === '1',
       corteTemprano: opcionesBarrido.corteTemprano ?? (String(env.UMBRA_CORTE_BORRADORES || '') === '1')
     });
@@ -1826,13 +1900,14 @@ export async function runAportarApi({
     let segun = torrent?.audioSegun || 'nombre';
     // También los magnets a mano: lo que dicen sus archivos se contrasta con
     // lo pedido, y lo no español no se aporta aunque lo pida la cola.
-    const pedidos = listEnv(env, 'UMBRA_IDIOMAS');
+    const pedidos = listIdiomasEnv(env, 'UMBRA_IDIOMAS');
     const omitir = (hallados, quien) => {
-      if (!pedidos.length || hallados.some(id => pedidos.includes(id))) return false;
+      if (!pedidos.length || hallados.some(id => pedidos.includes(id) || (pedidos.includes('espanol') && ESPANOL.includes(id)))) return false;
       report.aportes.push({ work_id: target.workId, titulo: target.titulo || null, resultado: `omitido: ${quien} ${hallados.join(', ')}, no ${pedidos.join('/')}`, falta: ['idioma'] });
       return true;
     };
-    const hallados = idiomasEn(incluidos);
+    const nombresParaIdioma = (torrent?.name && !ids.some(id => ESPANOL.includes(id))) ? [...incluidos, torrent.name] : incluidos;
+    const hallados = idiomasEn(nombresParaIdioma);
     if (!ids.length && hallados.length && omitir(hallados, 'los archivos dicen')) continue;
     ids = [...new Set([...ids, ...hallados])];
     // En modo estricto también se verifica lo que ya dice el nombre: un

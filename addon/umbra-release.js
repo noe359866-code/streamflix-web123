@@ -212,7 +212,7 @@ export function extraerTecnicaDeNombre(archivos = [], release = '') {
   const containerSet = new Set(nombres.map(ruta => String(ruta).match(/\.([a-z0-9]{2,4})$/i)?.[1]?.toLowerCase() || '').filter(ext => /^(?:mkv|mp4|m4v|avi|ts|m2ts|webm|mov)$/.test(ext)));
   const container = containerSet.size === 1 ? [...containerSet][0] : 'unknown';
   const groupMatch = sinExtension(String(nombres[0] || '')).match(RELEASE_GROUP_RE);
-  const release_group = nombres.length === 1 && groupMatch && !/^(?:lat|cast|esp|spa|eng|dual|x26[45]|hevc|avc|ddp5|aac)$/i.test(groupMatch[1]) ? groupMatch[1] : '';
+  const release_group = nombres.length === 1 && groupMatch && !/^(?:lat|latin|latino|latam|cast|cas|castellano|castilian|castiliano|castizo|esp|espa|espanol|ing|ingles|eng|english|dual|vose|x26[45]|hevc|avc|av1|ddp5|dd5|aac)$/i.test(groupMatch[1]) ? groupMatch[1] : '';
   const edition = comunDeTextos(archivos, release, texto => {
     const m = texto.match(EDITION_RE);
     return m ? m[0].replace(/[._-]+/g, ' ').trim() : '';

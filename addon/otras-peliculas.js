@@ -31,7 +31,7 @@ export function titulosAjenos(metas, { imdb, titulo, anio }) {
   return [...ajenos];
 }
 
-const TRAS_EL_TITULO = /^(?:$|(?:19|20)\d{2}|\d{3,4}[pi]|4k|uhd|hdr|web|bluray|blu|bdrip|brrip|remux|dvd|hdtv|latino|castellano|espanol|spanish|dual)/;
+const TRAS_EL_TITULO = /^(?:$|(?:19|20)\d{2}|\d{3,4}[pi]|4k|uhd|hdr|web|bluray|blu|bdrip|brrip|remux|dvd|hdtv|dual(?:[ -](?:lat(?:ino|am)?|cast(?:ellano|ilian)?|cas|esp(?:anol)?|spa|es|la|mx|419))?|lat(?:ino|am)?|cast(?:ellano|ilian|izo)?|cas|latam|castizo|iberico|peninsular|esp(?:anol|a)?|spa|es\b|spanish|neutro|hispano)/;
 
 /** ¿Hay algo entre el título y el año o la calidad? Si no, no hace falta preguntar. */
 export function puedeSerOtra(nombre, titulo) {

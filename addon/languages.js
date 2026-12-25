@@ -35,6 +35,61 @@ export const LANGUAGE_BADGES = {
 };
 export const SPANISH_AUDIO = new Set(['latino', 'castellano', 'espanol', 'spa']);
 
+const SPANISH_UMBRA_ALIASES = new Map([
+  ['latino', 'latino'], ['latina', 'latino'], ['lat', 'latino'], ['latin', 'latino'], ['latam', 'latino'],
+  ['latinoamericano', 'latino'], ['latinoamericana', 'latino'], ['latinoamerica', 'latino'], ['latinoamérica', 'latino'],
+  ['hispano', 'latino'], ['hispanoamericano', 'latino'], ['hispanoamericano/a', 'latino'], ['doblaje mexicano', 'latino'],
+  ['latino neutro', 'latino'], ['latino neutral', 'latino'], ['espanol neutro', 'latino'], ['español neutro', 'latino'],
+  ['espanol (neutro)', 'latino'], ['español (neutro)', 'latino'], ['espanol (latinoamerica)', 'latino'], ['español (latinoamérica)', 'latino'],
+  ['espanol (latino)', 'latino'], ['español (latino)', 'latino'], ['espanol (la)', 'latino'], ['español (la)', 'latino'],
+  ['espanol (mx)', 'latino'], ['español (mx)', 'latino'], ['espanol (419)', 'latino'], ['español (419)', 'latino'],
+  ['espanol (lat)', 'latino'], ['español (lat)', 'latino'], ['espanol (mexico)', 'latino'], ['español (méxico)', 'latino'],
+  ['spanish (la)', 'latino'], ['spanish (mx)', 'latino'], ['spanish (419)', 'latino'], ['spanish (lat)', 'latino'],
+  ['spanish (latin america)', 'latino'], ['spanish (neutral)', 'latino'], ['latin american', 'latino'], ['latin spanish', 'latino'],
+  ['dual lat', 'latino'], ['dual-lat', 'latino'], ['dual_lat', 'latino'], ['dual latino', 'latino'], ['dual-latino', 'latino'],
+  ['dual latam', 'latino'], ['dual-latam', 'latino'], ['dual latin', 'latino'], ['dual-latin', 'latino'],
+  ['dual la', 'latino'], ['dual-la', 'latino'], ['dual mx', 'latino'], ['dual-mx', 'latino'],
+  ['dual 419', 'latino'], ['dual-419', 'latino'], ['dual neutro', 'latino'], ['dual-neutro', 'latino'],
+  ['es-419', 'latino'], ['es419', 'latino'], ['es-mx', 'latino'], ['esmx', 'latino'], ['es-la', 'latino'], ['esla', 'latino'],
+  ['es-lat', 'latino'], ['eslat', 'latino'], ['es-latam', 'latino'], ['eslatam', 'latino'],
+  ['espa-lat', 'latino'], ['spalat', 'latino'], ['spa-la', 'latino'], ['spala', 'latino'], ['spa-mx', 'latino'], ['spamx', 'latino'],
+  ['esp-lat', 'latino'], ['esplat', 'latino'], ['esp-la', 'latino'], ['espla', 'latino'], ['esp-mx', 'latino'], ['espmx', 'latino'],
+  ['espa-la', 'latino'], ['espala', 'latino'], ['espa-mx', 'latino'], ['espamx', 'latino'],
+  ['es-ar', 'latino'], ['esar', 'latino'], ['es-co', 'latino'], ['esco', 'latino'], ['es-cl', 'latino'], ['escl', 'latino'],
+  ['es-pe', 'latino'], ['espe', 'latino'], ['es-ve', 'latino'], ['esve', 'latino'], ['es-uy', 'latino'], ['esuy', 'latino'],
+  ['es-ec', 'latino'], ['esec', 'latino'], ['es-cr', 'latino'], ['escr', 'latino'], ['es-do', 'latino'], ['esdo', 'latino'],
+  ['es-pr', 'latino'], ['espr', 'latino'], ['mx', 'latino'], ['la', 'latino'], ['419', 'latino'], ['spl', 'latino'], ['snl', 'latino'], ['neutro', 'latino'], ['neutral', 'latino'],
+  ['castellano', 'castellano'], ['cast', 'castellano'], ['cas', 'castellano'], ['castilian', 'castellano'],
+  ['castiliano', 'castellano'], ['castizo', 'castellano'], ['iberico', 'castellano'], ['ibérico', 'castellano'],
+  ['iberian', 'castellano'], ['peninsular', 'castellano'], ['castellano neutro', 'castellano'], ['castilian spanish', 'castellano'],
+  ['espanol (espana)', 'castellano'], ['español (españa)', 'castellano'], ['espanol (esp)', 'castellano'], ['español (esp)', 'castellano'],
+  ['espanol (esp.)', 'castellano'], ['español (esp.)', 'castellano'], ['espanol (es)', 'castellano'], ['español (es)', 'castellano'],
+  ['espanol (castizo)', 'castellano'], ['español (castizo)', 'castellano'], ['espanol (iberico)', 'castellano'], ['español (ibérico)', 'castellano'],
+  ['spanish (spain)', 'castellano'], ['spanish (es)', 'castellano'], ['spanish (esp)', 'castellano'], ['spanish (castilian)', 'castellano'],
+  ['dual cast', 'castellano'], ['dual-cast', 'castellano'], ['dual_cast', 'castellano'],
+  ['dual cas', 'castellano'], ['dual-cas', 'castellano'], ['dual_cas', 'castellano'],
+  ['dual castellano', 'castellano'], ['dual-castellano', 'castellano'], ['dual_castellano', 'castellano'],
+  ['dual castilian', 'castellano'], ['dual-castilian', 'castellano'], ['dual castizo', 'castellano'],
+  ['es-es', 'castellano'], ['eses', 'castellano'], ['es-cas', 'castellano'], ['escas', 'castellano'],
+  ['es-cast', 'castellano'], ['escast', 'castellano'], ['spa-es', 'castellano'], ['spaes', 'castellano'],
+  ['esp-es', 'castellano'], ['espes', 'castellano'], ['spa-cas', 'castellano'], ['spacas', 'castellano'],
+  ['spa-cast', 'castellano'], ['spacast', 'castellano'], ['esp-cas', 'castellano'], ['espcas', 'castellano'],
+  ['esp-cast', 'castellano'], ['espcast', 'castellano'], ['espa-es', 'castellano'], ['espacas', 'castellano'], ['espacast', 'castellano'], ['sca', 'castellano'],
+  ['espanol', 'espanol'], ['español', 'espanol'], ['espanola', 'espanol'], ['española', 'espanol'],
+  ['spanish', 'espanol'], ['esp', 'espanol'], ['spa', 'espanol'], ['espa', 'espanol'], ['spn', 'espanol'], ['es', 'espanol'],
+  ['dual es', 'espanol'], ['dual-es', 'espanol'], ['dual_es', 'espanol'],
+  ['dual esp', 'espanol'], ['dual-esp', 'espanol'], ['dual spa', 'espanol'], ['dual-spa', 'espanol'],
+  ['dual espanol', 'espanol'], ['dual-espanol', 'espanol'], ['dual español', 'espanol'], ['dual-español', 'espanol'],
+  ['dual spanish', 'espanol'], ['dual-spanish', 'espanol']
+]);
+
+/** Normaliza cualquier alias de español (Dual-Lat, ES-419, Cast, Cas, ES-ES, Esp…) a `'latino' | 'castellano' | 'espanol'`. */
+export function normalizarIdiomaUmbra(valor) {
+  const key = String(valor || '').trim().toLowerCase().replace(/Ã[±‘\u0091]/g, 'n').replace(/ã[‘±]/g, 'n').replace(/\s+/g, ' ');
+  if (!key) return '';
+  return SPANISH_UMBRA_ALIASES.get(key) || '';
+}
+
 /**
  * Clasificación estricta para UMBRA: solo castellano, latino o español.
  *
@@ -102,21 +157,44 @@ let STRIP_SUBTITLE_AFTER_RE;
 // hay una marca explícita de audio, para no confundir palabras ordinarias con audio.
 const LANGUAGE_NAMES = {
   latino: [
-    'latino', 'latina', 'latam', 'latinoamericano', 'latinoamericana',
+    'latino', 'latina', 'latam', 'latinoamericano', 'latinoamericana', 'latino neutro',
+    'latin american', 'latin america', 'latino americano', 'latino american',
     'spanish latin', 'spanish latam', 'latin spanish', 'latin american spanish',
     'spanish latin america', 'espanol latino', 'espanol latina', 'espanol latam',
-    'latinoamerica', 'espanol hispanoamerica', 'espanol de hispanoamerica', 'dual latin', 'espanol neutro',
-    'espanol mexico', 'espanol de mexico', 'espanol mexicano', 'spanish mexico', 'mexican spanish', 'doblaje mexicano',
-    'dual latino', 'dual latam', 'latino ingles', 'latino english', 'ingles latino', 'english latino',
+    'espanol latinoamerica', 'espanol de latinoamerica', 'espanol latinoamericano', 'espanol neutro',
+    'latinoamerica', 'hispanoamericano', 'hispanoamerica', 'espanol hispanoamerica', 'espanol de hispanoamerica',
+    'espanol mexico', 'espanol de mexico', 'espanol mexicano', 'spanish mexico', 'mexican spanish',
+    'doblaje mexicano', 'doblado mexicano', 'doblaje latino', 'doblado latino',
+    'espanol la', 'espanol mx', 'espanol 419', 'espanol lat', 'espanol neutral',
+    'spanish la', 'spanish mx', 'spanish 419', 'spanish lat', 'spanish neutral',
+    'dual la', 'dual mx', 'dual 419', 'dual neutro', 'dual hispano', 'dual mexicano', 'dual lat',
+    'latino cast', 'latino cas', 'latino castellano', 'latino castilian', 'latino espanol', 'latino spanish',
+    'latino ingles', 'latino english', 'ingles latino', 'english latino',
     'true latino', 'true latin'
   ],
   castellano: [
     'castellano', 'castilian', 'castiliano', 'castizo', 'iberico', 'iberico castellano',
-    'spanish spain', 'spain spanish', 'espanol espana', 'espanol de espana',
-    'espana spanish', 'european spanish', 'spanish european', 'espanol peninsular',
-    'spanish castilian', 'castilian spanish', 'dual castellano', 'dual castilian'
+    'iberian spanish', 'castizo spanish', 'spanish castizo',
+    'castellano iberico', 'castellano peninsular', 'castellano castizo', 'castellano neutro',
+    'castellano europeo', 'castellano espana', 'castellano de espana', 'castellano castilla',
+    'spanish spain', 'spain spanish', 'espanol espana', 'espanol de espana', 'espanol castilla',
+    'spanish es', 'spanish esp', 'spanish spa', 'spanish cas', 'spanish cast',
+    'espana spanish', 'european spanish', 'spanish european', 'espanol peninsular', 'espanol europeo',
+    'espanol iberico', 'espanol castellano', 'espanol castizo',
+    'castilian peninsular', 'castilian iberico', 'castilian iberian', 'castilian spain',
+    'doblaje castellano', 'doblado castellano', 'doblado espanol', 'doblado espana', 'doblado iberico',
+    'spanish castilian', 'castilian spanish', 'dual cast', 'dual castellano', 'dual castilian',
+    'dual castizo', 'dual iberico', 'dual peninsular', 'dual espana', 'dual castilla',
+    'true castellano', 'true castilian', 'true castiliano', 'true castizo',
+    'castellano ingles', 'castellano english', 'castilian ingles', 'castilian english'
   ],
-  espanol: ['spanish', 'espanol', 'espanola'],
+  espanol: [
+    'spanish', 'espanol', 'espanola',
+    'idioma espanol', 'idioma esp', 'idioma spa', 'idioma es',
+    'doblaje espanol',
+    'dual espanol', 'dual spanish', 'dual esp', 'dual spa', 'dual espa', 'dual es',
+    'es dual', 'esp dual', 'spa dual', 'espa dual'
+  ],
   ingles: ['english', 'ingles'],
   frances: ['french', 'francais', 'frances', 'truefrench'],
   portugues: ['portuguese', 'portugues'],
@@ -156,9 +234,9 @@ const LANGUAGE_NAMES = {
 
 // Códigos adicionales que no pertenecen a la tabla ISO del adaptador Torznab.
 const LANGUAGE_CODES = {
-  latino: ['lat', 'latam', 'esla', 'esmx', 'es419', 'lati'],
-  castellano: ['cast', 'cas', 'castilian', 'castiliano'],
-  espanol: ['sp'],
+  latino: ['lat', 'latam', 'esla', 'esmx', 'es419', 'eslat', 'eslatam', 'lati', 'latin', 'spl', 'snl', 'neutro', 'hispano', 'hispanoamericano'],
+  castellano: ['cast', 'cas', 'castilian', 'castiliano', 'castizo', 'sca', 'iberico', 'peninsular'],
+  espanol: ['sp', 'espa', 'spn'],
   ingles: ['ing'],
   'portugues-br': ['ptbr', 'porbr', 'br', 'bra'],
   portuguesPt: ['ptpt', 'porpt'],
@@ -180,14 +258,22 @@ const FEMININE_NAMES = {
 const REGIONAL_NAME_CODES = {
   latino: [
     'dual lat', 'dual latino', 'dual latam', 'es la', 'es mx', 'es 419', 'esp la', 'spa la', 'es lat', 'spa lat', 'esp lat',
-    'spalat', 'esplat', 'esla', 'esmx', 'es419', 'lat ing', 'lat eng', 'ing lat', 'eng lat', 'lat cast', 'cast lat',
-    'dual es la', 'dual es lat', 'espanol latino'
+    'esp la', 'esp mx', 'esp 419', 'esp lat', 'spa mx', 'spa 419', 'spa latam', 'espa la', 'espa mx', 'espa lat', 'espa 419',
+    'spal', 'spalat', 'esplat', 'esla', 'esmx', 'es419', 'eslat', 'eslatam', 'spl', 'snl',
+    'lat ing', 'lat eng', 'ing lat', 'eng lat', 'latam ing', 'latam eng', 'ing latam', 'eng latam',
+    'lat cast', 'cast lat', 'lat cas',
+    'dual neutro', 'dual hispano',
+    'dual es la', 'dual es lat', 'dual spa lat', 'dual esp lat', 'espanol latino'
   ],
   castellano: [
-    'dual cast', 'dual castellano', 'dual castilian', 'es es', 'esp es', 'spa es', 'eses', 'cast ing', 'cast eng', 'ing cast', 'eng cast',
-    'lat cast', 'cast lat', 'dual es es', 'dual es cast', 'spa cast', 'esp cast', 'es cast', 'spa cas', 'esp cas', 'es cas',
-    'espanol castellano'
+    'dual cast', 'dual cas', 'dual castellano', 'dual castilian', 'dual castizo', 'dual iberico', 'dual peninsular',
+    'es es', 'esp es', 'spa es', 'espa es', 'eses', 'escas', 'escast', 'spacas', 'spacast', 'espcas', 'espcast', 'sca',
+    'cast ing', 'cast eng', 'ing cast', 'eng cast', 'cas ing', 'cas eng', 'ing cas', 'eng cas',
+    'lat cast', 'cast lat', 'lat cas', 'cas lat', 'cas cast', 'cast cas',
+    'dual es es', 'dual es cast', 'dual es cas', 'spa cast', 'esp cast', 'es cast', 'spa cas', 'esp cas', 'es cas',
+    'espa cas', 'espa cast', 'espanol castellano'
   ],
+  espanol: ['dual espanol', 'dual spanish', 'dual esp', 'dual spa', 'dual espa', 'espa ing', 'espa eng', 'ing espa', 'eng espa', 'spn', 'espa'],
   'portugues-br': ['pt br', 'por br', 'ptbr', 'porbr'],
   portuguesPt: ['pt pt', 'por pt', 'ptpt', 'porpt'],
   frances: ['vff', 'vfq', 'vfi', 'vf2'],
@@ -293,14 +379,19 @@ STRIP_SUBTITLE_BEFORE_RE = new RegExp(`${UNICODE_WORD_START}${SUBTITLE_LANGUAGE_
 STRIP_SUBTITLE_AFTER_RE = new RegExp(`\\b${SUBTITLE_MARKER}\\b(?:\\s+(?:in|en|language))?\\s+${SUBTITLE_LANGUAGE_LIST}${UNICODE_WORD_END}(?!\\s+${AUDIO_MARKER}\\b)`, 'gu');
 // «Inglés Sub Español» y «Latino Subs Eng» van en el orden del español: el audio
 // delante y el subtítulo detrás. En «Spanish subs English audio» es al revés.
-const ROMANCE_TERM = '(?:latino|lat|latam|castellano|cast|espanol|esp|ingles|ing|frances|aleman|italiano|portugues|japones|coreano|chino|ruso)';
+const ROMANCE_TERM = '(?:latino|lat|latam|castellano|cast|cas|castilian|castiliano|castizo|espanol|esp|spa|espa|ingles|ing|frances|aleman|italiano|portugues|japones|coreano|chino|ruso)';
 const ROMANCE_SUBTITLE_RE = new RegExp(`(?:(${UNICODE_WORD_START}${SUBTITLE_LANGUAGE_TERM})\\s+(?:sub|subtitulos?|subtitulad[oa])|(${UNICODE_WORD_START}${ROMANCE_TERM})\\s+(?:subs|subtitles))(?:\\s+(?:in|en))?\\s+${SUBTITLE_LANGUAGE_LIST}${UNICODE_WORD_END}(?!\\s+${AUDIO_MARKER}\\b)`, 'gu');
 // «Ita Eng SubS SPA»: con dos o más idiomas delante, esos son el audio y el de
 // detrás, los subtítulos. Con uno solo («Eng Subs Spa») no se puede saber.
 const LISTED_AUDIO_SUBTITLE_RE = new RegExp(`(${UNICODE_WORD_START}${SUBTITLE_LANGUAGE_TERM}(?:\\s+${SUBTITLE_LANGUAGE_TERM})+)\\s+(?:subs?|subtitles)\\s+${SUBTITLE_LANGUAGE_LIST}${UNICODE_WORD_END}(?!\\s+${AUDIO_MARKER}\\b)`, 'gu');
 const SUBTITLE_KIND_RE = new RegExp(`\\b(${SUBTITLE_MARKER})\\s+(?:forzad[oa]s?|forced|completos?|full)\\b`, 'g');
 
-const esReparto = (tokens, i) => tokens[i] === 'cast' && (CAST_BEFORE.has(tokens[i - 1]) || CAST_AFTER.has(tokens[i + 1]));
+const esReparto = (tokens, i) => tokens[i] === 'cast' && (
+  CAST_BEFORE.has(tokens[i - 1])
+  || CAST_AFTER.has(tokens[i + 1])
+  || (tokens[i - 2] === 'all' && tokens[i - 1] === 'star')
+  || (tokens[i - 1] === 'cast' && tokens[i + 1] === 'crew')
+);
 
 function scanText(value, { names = false, codes = false } = {}) {
   if (!value) return 0;
@@ -349,25 +440,32 @@ function expandNotation(raw) {
   return raw
     .replace(HTML_ACCENT_RE, '$1')
     // UTF-8 leído como Latin-1: «EspaÃ±ol», «InglÃ©s».
-    .replace(/Ã[±‘\u0091]/g, 'n').replace(/Ã©/g, 'e')
+    .replace(/Ã[±‘\u0091]/g, 'n').replace(/ã[‘±]/g, 'n').replace(/Ã©/g, 'e')
     .replace(FLAG_RE, flag => ` ${FLAG_WORDS.get(flag) || ''} `)
     .replace(/(\p{L}{3,})(?=[1257]\.[01](?!\d))/gu, '$1 ')
+    .replace(/(?<![\p{L}\p{N}])([1257])\.([01])(?![\p{N}])/gu, ' ch$1x$2 ')
     // Solo en mayúsculas: «vos» es también una palabra.
     .replace(VOS_RE, 'VOSE');
 }
 
 const YEAR_TOKEN_RE = /^(?:19|20)\d{2}$/;
 const EPISODE_TOKEN_RE = /^(?:[st]\d{1,2}(?:e\d{1,4})*|\d{1,2}x\d{2,4})$/;
-const TECH_TOKEN_RE = /^(?:\d{3,4}[pi]|4k|uhd|f?hd|hdr\d*|hdrip|web|webdl|web-?rip|bluray|bdrip|brrip|bdremux|remux|dvdrip|dvd|hdtv|microhd|[xh]26[45]|hevc|avc|xvid|dual|amzn|dsnp|atvp|hmax|hulu|pmtp|pcok|nf|ddp|ddp\+|ac3|eac3|aac|dts)$/;
+const TECH_TOKEN_RE = /^(?:\d{3,4}[pi]|4k|uhd|f?hd|hdr\d*\+?|dovi|10bit|8bit|10b|8b|h26[45]|av1|divx|web|webdl|web-?rip|bluray|blu-ray|bdrip|brrip|bdremux|remux|dvdrip|dvd|hdtv|microhd|multi|proper|repack|ch[1257]x[01]|ddp\+?\d*|dd\+?\d*|ac3|eac3|aac\d*|dts|truehd|atmos|flac|opus|amzn|dsnp|atvp|hmax|hulu|pmtp|pcok|nf|mkv|mp4|avi|m2ts|bd|rip)$/;
 // Abreviaturas que en un título son otra cosa; detrás de los datos técnicos, no.
-const RELEASE_CODES = { lat: 'latino', cast: 'castellano', ing: 'ingles' };
+const RELEASE_CODES = { lat: 'latino', latin: 'latino', latam: 'latino', mx: 'latino', neutro: 'latino', hispano: 'latino', cast: 'castellano', castizo: 'castellano', iberico: 'castellano', peninsular: 'castellano', ing: 'ingles' };
 // Estas, además, solo junto a otro idioma: «ES-EN», «Lat-Cas-Ing».
 const LISTED_CODES = {
-  cas: 'castellano', es: 'espanol', en: 'ingles', fr: 'frances', it: 'italiano', de: 'aleman', pt: 'portugues', ja: 'japones', ko: 'coreano'
+  cas: 'castellano', es: 'espanol', esp: 'espanol', spa: 'espanol', espa: 'espanol', en: 'ingles', eng: 'ingles', fr: 'frances', it: 'italiano', de: 'aleman', pt: 'portugues', ja: 'japones', ko: 'coreano'
 };
-const CAST_BEFORE = new Set(['full', 'original', 'the', 'all', 'voice', 'main', 'with']);
-const CAST_AFTER = new Set(['away', 'commentary', 'commentaries', 'crew', 'interview', 'interviews', 'reunion', 'intro']);
-const GLUED = { latino: 'latino', lat: 'latino', castellano: 'castellano', cast: 'castellano', espanol: 'espanol', esp: 'espanol', spa: 'espanol', ingles: 'ingles', ing: 'ingles', eng: 'ingles', jap: 'japones', fra: 'frances', ita: 'italiano' };
+const CAST_BEFORE = new Set(['full', 'original', 'the', 'all', 'star', 'ensemble', 'entire', 'featuring', 'supporting', 'voice', 'main', 'with']);
+const CAST_AFTER = new Set(['away', 'commentary', 'commentaries', 'crew', 'interview', 'interviews', 'reunion', 'intro', 'and']);
+const GLUED = {
+  dual: '', latino: 'latino', latina: 'latino', latam: 'latino', latin: 'latino', neutro: 'latino', hispano: 'latino',
+  latinoamericano: 'latino', latinoamerica: 'latino',
+  castellano: 'castellano', castilian: 'castellano', castiliano: 'castellano', castizo: 'castellano', cast: 'castellano', cas: 'castellano',
+  espanol: 'espanol', espana: 'espanol', espa: 'espanol', esp: 'espanol', spa: 'espanol', spn: 'espanol', es: 'espanol',
+  lat: 'latino', ingles: 'ingles', ing: 'ingles', eng: 'ingles', jap: 'japones', fra: 'frances', ita: 'italiano'
+};
 const GLUED_PART = Object.keys(GLUED).sort((a, b) => b.length - a.length).join('|');
 const GLUED_RE = new RegExp(`^(?:${GLUED_PART}){2,}$`);
 const GLUED_PART_RE = new RegExp(GLUED_PART, 'g');
@@ -376,28 +474,55 @@ const GLUED_PART_RE = new RegExp(GLUED_PART, 'g');
  * Abreviaturas de la parte técnica del nombre. `titleRemoved` indica que el título
  * ya no está en el texto; si no, se empieza detrás del año o de la resolución.
  */
-function scanReleaseCodes(value, titleRemoved) {
+function scanReleaseCodes(value, titleRemoved, titleKnown = false) {
   const tokens = value.split(' ').filter(token => token !== 'and');
   const tech = tokens.findIndex(token => TECH_TOKEN_RE.test(token));
   const episode = tokens.findIndex(token => EPISODE_TOKEN_RE.test(token));
   const year = tokens.findIndex((token, i) => i > 0 && YEAR_TOKEN_RE.test(token));
-  // Detrás del episodio puede ir su título: ahí se espera a los datos técnicos.
-  const marks = (episode >= 0 ? [tech] : [tech, year]).filter(i => i >= 0);
+  // Detrás del episodio puede ir su título; si no hay datos técnicos, empieza tras el episodio.
+  const marks = (episode >= 0 ? (tech >= 0 ? [tech] : [episode + 1]) : [tech, year]).filter(i => i >= 0);
   const start = episode < 0 && titleRemoved ? 0 : marks.length ? Math.min(...marks) : tokens.length;
   const isLanguage = token => token && (NAME_TOKEN_MAP.has(token) || RELEASE_CODES[token] || LISTED_CODES[token]);
   let flags = 0;
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];
     if (token === 'lat' && episode >= 0 && i > episode) flags |= LANGUAGE_BIT.latino;
-    if (i < start) continue;
+    if ((token === 'cast' || token === 'cas' || token === 'lat') && episode >= 0 && i === episode + 1 && !esReparto(tokens, i)) {
+      flags |= LANGUAGE_BIT[RELEASE_CODES[token] || 'castellano'];
+    }
+    // «Cas», «Cast», «Lat» a secas tras año/episodio/datos técnicos (p. ej. «Peli.1080p.Cas.mkv», «Peli.Cast.1080p.mkv», «Peli.Lat.1080p.mkv»).
+    if ((token === 'cas' || token === 'cast' || token === 'lat') && !esReparto(tokens, i)) {
+      const nextIsSub = Boolean(tokens[i + 1] && /^(?:sub|subs|subtitles?|subtitulos?|subtitulad[oa]|subbed|vose)$/.test(tokens[i + 1]));
+      if (!nextIsSub) {
+        const trasMarca = (tech >= 0 && i > tech) || (year >= 0 && i > year) || (episode >= 0 && i > episode) || titleRemoved || titleKnown;
+        const juntoATecnico = tech >= 0 && ((tokens[i + 1] && TECH_TOKEN_RE.test(tokens[i + 1])) || (tokens[i - 1] && TECH_TOKEN_RE.test(tokens[i - 1])));
+        if (trasMarca || juntoATecnico) flags |= LANGUAGE_BIT[RELEASE_CODES[token] || 'castellano'];
+      }
+    }
+    if (i < start) {
+      // Códigos pegados con «dual» o dos idiomas completos («DualLat», «DualCast», «CastIng»), incluso al principio.
+      if (token !== 'casting' && token !== 'casing' && GLUED_RE.test(token)) {
+        const parts = token.match(GLUED_PART_RE) || [];
+        const hasDual = parts.includes('dual');
+        const matchedLangs = parts.map(p => GLUED[p]).filter(Boolean);
+        if (hasDual ? matchedLangs.length >= 1 : matchedLangs.length >= 2) {
+          for (const part of matchedLangs) flags |= LANGUAGE_BIT[part];
+        }
+      }
+      continue;
+    }
     if (RELEASE_CODES[token]) {
       if (esReparto(tokens, i)) continue;
       flags |= LANGUAGE_BIT[RELEASE_CODES[token]];
     } else if (LISTED_CODES[token]) {
       // «es de noche» también son dos códigos: hace falta estar tras la resolución.
       if (tech >= 0 && i > tech && (isLanguage(tokens[i - 1]) || isLanguage(tokens[i + 1]))) flags |= LANGUAGE_BIT[LISTED_CODES[token]];
-    } else if (token !== 'casting' && GLUED_RE.test(token)) {
-      for (const part of token.match(GLUED_PART_RE)) flags |= LANGUAGE_BIT[GLUED[part]];
+    } else if (token !== 'casting' && token !== 'casing' && GLUED_RE.test(token)) {
+      const parts = token.match(GLUED_PART_RE) || [];
+      const matchedLangs = parts.map(p => GLUED[p]).filter(Boolean);
+      if (matchedLangs.length >= 1) {
+        for (const part of matchedLangs) flags |= LANGUAGE_BIT[part];
+      }
     }
   }
   return flags;
@@ -424,7 +549,7 @@ function dropUnknownTitle(value) {
 // Con artículo es parte de un título, también del de un episodio: «The Spanish
 // Princess», «Un italiano en Noruega». `es-la` es el código, no el artículo.
 const ARTICLE_LANGUAGE_RE = new RegExp(`${UNICODE_WORD_START}(?<!(?:es|esp|spa|espanol|spanish)\\s+)(?:the|an?|el|la|los|las|una?|le|il|der|die|das)\\s+(?:${[...NAME_TOKEN_MAP.keys()].filter(name => name.length > 3).join('|')})${UNICODE_WORD_END}(?!\\s+${AUDIO_MARKER}\\b)`, 'gu');
-const NEGATED_LANGUAGE_RE = new RegExp(`${UNICODE_WORD_START}(?:no|sin)\\s+(?:audio\\s+)?(?:latino|castellano|espanol|spanish)${UNICODE_WORD_END}`, 'gu');
+const NEGATED_LANGUAGE_RE = new RegExp(`${UNICODE_WORD_START}(?:no|sin)\\s+(?:(?:audio|doblaje|doblado)\\s+)?(?:dual\\s+)?(?:lat(?:ino|am|in)?|cast(?:ellano|iliano|izo)?|cas|espanol|spanish|esp|spa)${UNICODE_WORD_END}`, 'gu');
 
 const OTHER_LANGUAGE_IDS = LANGUAGE_IDS.filter(id => !['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'portuguesPt'].includes(id));
 function flagsToLanguages(flags) {
@@ -470,12 +595,18 @@ function getTitlePattern(mediaTitle) {
   return entry;
 }
 
+// «Cast.Eng.Sub», «Lat.Eng.Sub» o «Cas.Sub.Eng»: subtítulo tras audio español y su idioma.
+const TRAILING_SUB_AFTER_AUDIO_RE = new RegExp(`(${UNICODE_WORD_START}(?:latino|lat|latam|castellano|cast|cas|castilian|castiliano|castizo|espanol|esp|spa|dual\\s+(?:latino|lat|castellano|cast|cas|espanol)))\\s+(?:${SUBTITLE_LANGUAGE_LIST})\\s+(?:sub|subs|subtitles?)(?:\\s+(?:${TECH_TOKEN_RE.source.slice(3, -3)}|x26[45]|h26[45]|hevc|aac|ac3|dts|ddp\\d*|dd\\d*|[1257]\\.[01]))*$`, 'iu');
+const CODE_SUB_PAIR_RE = new RegExp(`${UNICODE_WORD_START}(?:lat|cast|cas|esp|spa)\\s+(?:${SUBTITLE_LANGUAGE_LIST})\\s+(?:sub|subs|subtitles?)${UNICODE_WORD_END}`, 'giu');
+
 function stripSubtitleLanguages(value) {
   if (!value || !HAS_SUBTITLE_MARKER_RE.test(value)) return value;
   return value
     .replace(SUBTITLE_KIND_RE, '$1')
     .replace(LISTED_AUDIO_SUBTITLE_RE, '$1 ')
     .replace(ROMANCE_SUBTITLE_RE, (_match, first, second) => `${first || second} `)
+    .replace(TRAILING_SUB_AFTER_AUDIO_RE, '$1')
+    .replace(CODE_SUB_PAIR_RE, ' ')
     .replace(STRIP_SUBTITLE_BEFORE_RE, ' ')
     .replace(STRIP_SUBTITLE_AFTER_RE, ' ')
     .replace(/\s+/g, ' ')
@@ -487,16 +618,18 @@ const VOSE_BEFORE_RE = new RegExp(`${UNICODE_WORD_START}(${SUBTITLE_LANGUAGE_LIS
 const VOSE_AFTER_RE = new RegExp(`\\b(${VOSE_MARKER})\\s+(${SUBTITLE_LANGUAGE_LIST})${UNICODE_WORD_END}(?!\\s+${AUDIO_MARKER}\\b)`, 'giu');
 const AUDIO_BEFORE_RE = new RegExp(`\\b${AUDIO_MARKER}\\s+$`, 'i');
 const AUDIO_AFTER_RE = new RegExp(`^\\s+${AUDIO_MARKER}\\b`, 'i');
+const DUAL_SPANISH_BEFORE_RE = /\bdual\s+(?:lat(?:ino|am|in)?|cast(?:ellano|ilian|iliano)?|cas|espanol|spanish|esp|spa|es)\s*$/i;
 
 // Retira únicamente el idioma adyacente a VOSE. A diferencia de una lista de
-// subtítulos, no absorbe idiomas posteriores que puedan declarar otro audio.
+// subtítulos, no absorbe idiomas posteriores que puedan declarar otro audio,
+// ni borra un «Dual-Lat» / «Dual-Cast» explícito delante de VOSE.
 function stripVoseSubtitleLanguages(value) {
   if (!value || !VOSE_TEST_RE.test(value)) return value;
   return value
     .replace(VOSE_BEFORE_RE, (match, language, marker, offset, whole) => {
       const before = whole.slice(0, offset);
       const after = whole.slice(offset + match.length);
-      return AUDIO_BEFORE_RE.test(before) || AUDIO_AFTER_RE.test(after) ? match : ` ${marker}`;
+      return AUDIO_BEFORE_RE.test(before) || /\baudio\s+$/i.test(language) || AUDIO_AFTER_RE.test(after) || DUAL_SPANISH_BEFORE_RE.test(before) ? match : ` ${marker}`;
     })
     .replace(VOSE_AFTER_RE, (match, marker, language, offset, whole) => {
       const before = whole.slice(0, offset);
@@ -617,8 +750,8 @@ function detectLanguages(name, mediaTitle = '') {
 
   text = text.replace(NEGATED_LANGUAGE_RE, ' ').replace(ARTICLE_LANGUAGE_RE, ' ').replace(/\s+/g, ' ').trim();
   text = stripVoseSubtitleLanguages(text);
-  freeText = stripVoseSubtitleLanguages(freeText);
-  bracketText = stripVoseSubtitleLanguages(bracketText);
+  freeText = stripVoseSubtitleLanguages(freeText).replace(NEGATED_LANGUAGE_RE, ' ').replace(ARTICLE_LANGUAGE_RE, ' ').replace(/\s+/g, ' ').trim();
+  bracketText = stripVoseSubtitleLanguages(bracketText).replace(NEGATED_LANGUAGE_RE, ' ').replace(/\s+/g, ' ').trim();
   text = stripSubtitleLanguages(text);
   freeText = stripSubtitleLanguages(freeText);
   if (!text && !bracketText && !freeText) return ['unknown'];
@@ -628,7 +761,7 @@ function detectLanguages(name, mediaTitle = '') {
   // sólo del texto fuera de etiquetas o de las etiquetas propiamente dichas.
   // `text` conserva las frases partidas por un paréntesis: «Portuguese (Brazil)».
   let flags = scanText(titleKnown ? text : dropUnknownTitle(text), { names: true });
-  flags |= scanReleaseCodes(freeText, titleKnown);
+  flags |= scanReleaseCodes(freeText, titleKnown, titleKnown);
   flags |= scanText(freeText, { codes: AUDIO_CONTEXT_RE.test(freeText) });
   flags |= scanText(tags, { names: true, codes: true });
   // «Dublado» solo lo dicen los releases brasileños.

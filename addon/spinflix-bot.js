@@ -175,8 +175,8 @@ function validTmdb(value) {
 }
 
 const AUDIO_LABELS = [
-  [/\b(?:latino|latam|lat)\b/, 'Latino'],
-  [/castellano|espanol de espana/, 'Castellano'],
+  [/\b(?:latino|latina|latam|latinoamerica\w*|latinoamericano\w*|neutro|lat|la|mx|spl|snl|dual[\s._-]*(?:lat(?:ino|am|in)?|la|mx|419|neutro)|es[\s._-]+(?:419|la|mx|lat))\b/, 'Latino'],
+  [/\b(?:castellano|castilian\w*|castiliano|castizo|iberic\w*|peninsular|cast|cas|sca|dual[\s._-]*(?:cast(?:ellano|ilian|izo)?|cas)|es[\s._-]+(?:es|cas|cast))\b|espanol\s+(?:de\s+)?espana/, 'Castellano'],
   [/\b(?:ingles|english|eng)\b/, 'Inglés'],
   [/\bportugues\b/, 'Portugués'],
   [/\bfrances\b/, 'Francés'],
@@ -193,7 +193,7 @@ export function splitSubClause(rawLang) {
   if (!norm) return { audioPart: '', hasSub: false };
   const hasSub = /\b(?:subtitul\w*|subs?|subbed|vose)\b/.test(norm);
   const audioPart = norm
-    .replace(/\b(?:con\s+)?(?:subtitul\w*|subs?|subbed|vose)(?:\s+(?:en\s+)?(?:espanol|latino|castellano|latam|es|lat))?\b/g, ' ')
+    .replace(/\b(?:con\s+)?(?:subtitul\w*|subs?|subbed|vose)(?:\s+(?:en\s+)?(?:espanol(?:\s+(?:latino|castellano|espana))?|latino|latam|lat|castellano|castizo|cast|cas|es|espa|spa))?\b/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   return { audioPart, hasSub };
@@ -202,13 +202,18 @@ export function splitSubClause(rawLang) {
 export function audioLabel(language) {
   const { audioPart, hasSub } = splitSubClause(language);
   if (!audioPart && !hasSub) return 'Español';
+  const safeAudio = audioPart
+    .replace(/\b(?:full|all star|original|voice|main|the|no|sin)\s+(?:latino?|castellano?|cast|cas)\b/g, ' ')
+    .replace(/\bcast\s+(?:away|commentary|commentaries|crew|interview|interviews|reunion|intro)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
   const out = [];
   for (const [pattern, label] of AUDIO_LABELS) {
-    if (pattern.test(audioPart) && !out.includes(label)) out.push(label);
+    if (pattern.test(safeAudio) && !out.includes(label)) out.push(label);
   }
-  if (!out.length && /\bespanol\b|\bspanish\b/.test(audioPart)) out.push('Español');
+  if (!out.length && /\bespanol\b|\bespañol\b|\bspanish\b/.test(safeAudio)) out.push('Español');
   if (hasSub) out.push('Subtitulado');
-  if (!out.length && /\bdual\b|\bmulti/.test(audioPart)) out.push('Dual');
+  if (!out.length && /\bdual\b|\bmulti/.test(safeAudio)) out.push('Dual');
   return out.length ? out.join(' + ') : String(language || 'Español').trim();
 }
 
