@@ -116,7 +116,6 @@ export async function buscarFichaUmbraBilingue(umbra, publico, context, criterio
   }
 
   const intentarQuery = async (query, phase) => {
-    cuota?.registrarLlamada?.('catalogo');
     const search = await searchWorks(umbra, context, { query, phase });
     const validas = search.results.filter(work => {
       const min = Number(env?.UMBRA_ANIO_MIN) || 1913;
@@ -161,7 +160,6 @@ export async function buscarFichaUmbraBilingue(umbra, publico, context, criterio
 
   let ficha = mejor.work;
   if (ficha && mejor.nueva && escribe) {
-    cuota?.registrarLlamada?.('catalogo');
     ficha = await selectWork(umbra, context, ficha);
   }
   if (ficha && Number(ficha.work_id) > 0) {

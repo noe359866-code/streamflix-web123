@@ -957,7 +957,6 @@ async function obraDeFicha(umbra, publico, context, workId, env, { cache = null,
 
 async function obraDeFichaRemota(umbra, publico, context, workId, env, cuota = null) {
   try {
-    cuota?.registrarLlamada?.('catalogo');
     const { work } = await loadWork(umbra, context, workId);
     const tipo = tipoDe(work.kind || work.media_type) || 'auto';
     const obra = { titulos: [...new Set([work.original_title, work.title].filter(Boolean))], titulo: work.title || work.original_title || '', anio: Number(work.year) || null, tipo, propio: null, halladas: [] };
@@ -1509,7 +1508,6 @@ export async function runAportarApi({
   // `/aportar` haya cambiado de marcador (evita falsos «SESION_CADUCADA»).
   const estadoApiSesion = async () => {
     try {
-      cuota?.registrarLlamada?.('sesion');
       const respuesta = await umbra(new URL('/api/sesion', base).href, {
         method: 'GET',
         headers: { Accept: 'application/json', 'User-Agent': userAgent },
@@ -1538,7 +1536,6 @@ export async function runAportarApi({
       let apiConfirmada = false;
       let csrfDesdeApi = '';
       for (const redirigir of ['manual', 'follow']) {
-        cuota?.registrarLlamada?.('sesion');
         const response = await umbra(new URL('/aportar', base).href, {
           method: 'GET',
           headers: {
@@ -1706,7 +1703,6 @@ export async function runAportarApi({
       report.ficha = { pendiente: 'una ficha por película del lote' };
       step('ficha', { estado: 'pendiente: lote por dividir' });
     } else if (workId) {
-      cuota?.registrarLlamada?.('catalogo');
       const detail = await loadWork(umbra, context, workId);
       catalogoCargado = Array.isArray(detail.episodes) ? detail.episodes : null;
       report.ficha = { work_id: workId, titulo: detail.work.title, anio: detail.work.year, tipo: tipoDe(detail.work.kind) || detail.work.kind, minutos: Number(detail.work.runtime) || null, origen: 'UMBRA_WORK_ID' };
@@ -1731,7 +1727,6 @@ export async function runAportarApi({
         hallazgo = await buscarFichaUmbraBilingue(umbra, fetcher, context, criterio, env, { cache, cuota, escribe });
       } else {
         const buscar = async phase => {
-          cuota?.registrarLlamada?.('catalogo');
           const search = await searchWorks(umbra, context, { query, phase });
           const validas = search.results.filter(work => yearInRange(work.year, env));
           return { search, validas, ...pickWork(validas, criterio) };
@@ -1813,7 +1808,6 @@ export async function runAportarApi({
       cuota?.registrarAhorroCache?.(1);
       return { ...cacheado, states: ['cache'] };
     }
-    cuota?.registrarLlamada?.('inspeccion');
     const resultado = await inspectSource(umbra, context, `magnet:?xt=urn:btih:${candidato.infoHash}`, {
       ...(sleep ? { sleep } : {}),
       pollMs: intEnv(env, 'UMBRA_SONDEO_MS', 1500),
@@ -1968,7 +1962,6 @@ export async function runAportarApi({
     try {
       const catalogoPrevio = catalogoCargado || cache?.getCatalogo?.(workId) || null;
       if (catalogoPrevio) cuota?.registrarAhorroCache?.(1);
-      else cuota?.registrarLlamada?.('catalogo');
       mapa = await mapSeriesFiles(umbra, context, {
         workId, files: inspection.files, nombre: torrent.name, actualizar: escribe && isSeries,
         catalogo: catalogoPrevio,
@@ -2150,7 +2143,6 @@ export async function runAportarApi({
         entry.duplicado = duplicate || null;
         step('duplicados', { estado: duplicate ? 'duplicado (caché)' : 'libre (caché)' });
       } else {
-        cuota?.registrarLlamada?.('duplicados');
         duplicate = await checkDuplicate(umbra, context, payload);
         if (!sustituye) cache?.setDuplicado?.(claveDup, Boolean(duplicate), duplicate || '');
         entry.duplicado = duplicate || null;
@@ -2172,7 +2164,6 @@ export async function runAportarApi({
       let created = null;
       if (sustituye) {
         try {
-          cuota?.registrarLlamada?.('borradores');
           created = { contribution: { id: sustituye, ...await updateDraft(umbra, context, sustituye, payload, revisionPrevia) } };
           entry.sustituye = sustituye;
         } catch (error) {
@@ -2181,7 +2172,6 @@ export async function runAportarApi({
           report.avisos = [...(report.avisos || []), `UMBRA no dejó cambiar el torrent del borrador ${sustituye} (${redact(error.message)}): se crea uno nuevo y ese se puede borrar.`];
         }
       }
-      if (!created) cuota?.registrarLlamada?.('borradores');
       // Clave determinista (obra+hash+calidad+audios): si el job muere tras crear
       // el borrador pero antes de guardar el estado, la tanda siguiente reintenta
       // con la misma clave y el sitio devuelve el mismo borrador, sin duplicarlo.
@@ -2192,7 +2182,6 @@ export async function runAportarApi({
       // Con la ficha deducida solo por el año, o sin saber qué español es, el envío
       // lo decide una persona.
       if (mode === 'borrador' || porConfirmar || report.ficha?.coincidencia === 'anio') { entry.resultado = 'borrador guardado sin enviar'; continue; }
-      cuota?.registrarLlamada?.('envio');
       const submitted = await submitDraft(umbra, context, created.contribution.id, created.contribution.revision);
       entry.enviado = { id: submitted.id ?? created.contribution.id, estado: submitted.state || 'submitted' };
       report.enviado = entry.enviado;
@@ -2202,7 +2191,6 @@ export async function runAportarApi({
       const esDup = error?.status === 409 || /duplicad|ya existe/i.test(String(error?.message || ''));
       if (esDup && borrarDuplicados(env) && entry.borrador?.id && !entry.enviado) {
         try {
-          cuota?.registrarLlamada?.('borradores');
           if (await deleteDraft(umbra, context, entry.borrador.id)) {
             entry.borrado_por_duplicado = true;
             entry.resultado = `omitido: duplicado (borrador ${entry.borrador.id} borrado)`;
@@ -2429,6 +2417,9 @@ export async function runAportesEnLote({
     llamadasUmbra += 1;
     const response = await fetcher(url, options);
     const rl = extraerRateLimit(response?.headers);
+    // Único punto de conteo de llamadas a UMBRA: el flujo no debe volver a
+    // registrarlas (se contaban dos veces y el presupuesto se agotaba a
+    // mitad de las llamadas reales).
     gobernador.registrarLlamada(cat, rl);
     if (Number(response?.status) === 429) {
       const raMs = Number(rl?.retryAfterMs);
@@ -2794,7 +2785,12 @@ export async function runAportesEnLote({
       break;
     }
     // Presupuesto de llamadas a la API de UMBRA por tanda: corta limpio sin provocar un 429.
-    if (indice > 0 && !gobernador.hayPresupuesto('catalogo')) {
+    // Corta el presupuesto TOTAL de llamadas reales a UMBRA, no el tope de
+    // una categoría: las reservas por categoría protegen el barrido entre
+    // páginas, pero entre títulos no hay nada en vuelo que preservar, y
+    // cortar por «catalogo» paraba la tanda a ~150/220 con cientos de
+    // títulos sin intentar (visto en las tandas del 26-dic-2026).
+    if (indice > 0 && !gobernador.hayPresupuesto('escritura')) {
       report.detenido_por_presupuesto = { aportes_hechos: indice, llamadas_api: gobernador.resumen().llamadas, limite: gobernador.limite, pendientes: tanda.length - indice };
       log?.(`\nPresupuesto de llamadas a UMBRA alcanzado (${gobernador.resumen().llamadas}/${gobernador.limite}): ${indice} título(s) intentados, ${tanda.length - indice} para la siguiente.`);
       break;
