@@ -61,3 +61,28 @@ test('idiomas ampliados: un audio no español reconocido se clasifica como no es
   assert.equal(clasificaIdiomas(['latino'], { completo: true }), 'espanol');
   assert.ok(Array.isArray(languagesOf('Peli.2020.1080p.WEB-DL.mkv')));
 });
+
+test('mapSeriesFiles guarda el catálogo para la siguiente tanda y no lo vuelve a pedir si ya está', async () => {
+  const { mapSeriesFiles } = await import('../addon/umbra-api.js');
+  const CATALOGO = [{ id: 101, season: 1, episode: 1, absolute_number: 1 }, { id: 102, season: 1, episode: 2, absolute_number: 2 }];
+  const llamadas = [];
+  const fetcher = async (url, { body } = {}) => {
+    const { pathname } = new URL(String(url));
+    llamadas.push(pathname);
+    const r = (status, data) => ({ status, headers: { get: () => null }, text: async () => JSON.stringify(data) });
+    if (pathname === '/api/aportes/opciones') return r(200, { work: { id: 7, title: 'Serie', kind: 'series' }, episodes: CATALOGO });
+    if (pathname === '/api/mapeo/sugerir') return r(200, { files: [] });
+    return r(404, {});
+  };
+  const context = { base: 'https://umbra.test', csrf: 't', userAgent: 'ua' };
+  const files = [{ path: 'Serie.S01E02.1080p.mkv', size_bytes: 10 }];
+  const guardados = [];
+  await mapSeriesFiles(fetcher, context, { workId: 7, files, guardarCatalogo: (id, lista) => guardados.push([id, lista.length]) });
+  assert.deepEqual(guardados, [[7, 2]], 'el catálogo leído se guarda');
+  assert.equal(llamadas.filter(p => p === '/api/aportes/opciones').length, 1);
+
+  llamadas.length = 0;
+  const mapa = await mapSeriesFiles(fetcher, context, { workId: 7, files, catalogo: CATALOGO });
+  assert.equal(llamadas.includes('/api/aportes/opciones'), false, 'con catálogo en caché no se pide la ficha');
+  assert.equal(mapa.episodios.get('Serie.S01E02.1080p.mkv')[0].episode_id, 102);
+});

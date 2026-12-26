@@ -740,10 +740,14 @@ const esFatal = error => Boolean(error?.session || error?.cf) || error?.status =
  * Devuelve `episodios` (`Map` ruta → episodios), `evidencias`, `fuera`
  * (`[{ archivo, motivo }]`) y cuántos salieron de cada método.
  */
-export async function mapSeriesFiles(fetcher, context, { workId, files, nombre = '', actualizar = false, catalogo = null } = {}) {
+export async function mapSeriesFiles(fetcher, context, { workId, files, nombre = '', actualizar = false, catalogo = null, guardarCatalogo = null } = {}) {
   const videos = files.filter(file => isVideoPath(file?.path) && !file.excluded);
   let listaCatalogo = Array.isArray(catalogo) ? catalogo : (await loadWork(fetcher, context, workId)).episodes;
   catalogo = listaCatalogo;
+  // Los episodios de una ficha cambian poco: se devuelven a la caché para la
+  // siguiente tanda (antes el runner pasaba `guardarCatalogo` y nadie lo usaba).
+  const guardar = () => { if (catalogo.length) { try { guardarCatalogo?.(workId, catalogo); } catch { /* caché opcional */ } } };
+  guardar();
   const clave = ({ season, episode }) => `${Number(season)}:${Number(episode)}`;
   const leer = () => {
     const claves = new Set(catalogo.map(clave));
@@ -763,7 +767,7 @@ export async function mapSeriesFiles(fetcher, context, { workId, files, nombre =
   if (actualizar && (!catalogo.length || [...leidos.values()].some(lista => !enCatalogo(lista)))) {
     try {
       const nuevos = await refreshEpisodes(fetcher, context, workId);
-      if (nuevos.length) { catalogo = nuevos; leidos = leer(); }
+      if (nuevos.length) { catalogo = nuevos; leidos = leer(); guardar(); }
     } catch (error) { if (esFatal(error)) throw error; }
   }
   let propuestas = new Map();

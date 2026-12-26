@@ -374,3 +374,12 @@ El modo `clasico` sigue usando solo Cinemeta. Los títulos de Nuvio pasan por la
 - **Sondeo de inspección.** Espera con backoff exponencial y jitter.
 
 Las pruebas nuevas están en `test/umbra-mejoras.test.js`.
+
+### Sin llamadas repetidas (26 de diciembre de 2026)
+
+Cada llamada a UMBRA cuenta en el cupo, así que el aportador evita repetirlas:
+
+- **Ficha de obra** (título, año, IMDb): se guarda en la caché 14 días. Antes cada tanda repetía la ficha y la búsqueda en Cinemeta de cada borrador.
+- **Episodios de series**: `mapSeriesFiles` ahora guarda el catálogo en la caché (antes el runner lo pasaba y nadie lo guardaba, así que la caché nunca se llenaba). La revisión de borradores también la usa.
+- **Duplicados, inspecciones y fuentes sin metadatos**: ya estaban en caché; sin cambios.
+- Los aciertos de caché cuentan como «ahorrados» en el resumen de cupo.

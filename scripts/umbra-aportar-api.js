@@ -908,8 +908,20 @@ export function cantidadDeTanda(env, readFile) {
  * de Cinemeta las obras posibles (`halladas`). Para preguntar por el audio basta: ese
  * dato solo se acepta con el mismo info-hash. Para lo demás, ver `obraSegura`. `publico` es el `fetcher` sin la cookie.
  */
-async function obraDeFicha(umbra, publico, context, workId, env) {
+async function obraDeFicha(umbra, publico, context, workId, env, { cache = null, cuota = null } = {}) {
+  // Título, año e IMDb de una ficha no cambian entre tandas: se reutilizan de la caché
+  // (antes cada tanda repetía la ficha de UMBRA y la búsqueda en Cinemeta).
+  const claveFicha = `ficha:${Number(workId) || 0}`;
+  const guardada = cache?.getObra?.(claveFicha);
+  if (guardada?.obra) { cuota?.registrarAhorroCache?.(1); return guardada.obra; }
+  const obraNueva = await obraDeFichaRemota(umbra, publico, context, workId, env, cuota);
+  if (obraNueva && (obraNueva.propio || obraNueva.halladas?.length)) cache?.setObra?.(claveFicha, { obra: obraNueva });
+  return obraNueva;
+}
+
+async function obraDeFichaRemota(umbra, publico, context, workId, env, cuota = null) {
   try {
+    cuota?.registrarLlamada?.('catalogo');
     const { work } = await loadWork(umbra, context, workId);
     const tipo = tipoDe(work.kind || work.media_type) || 'auto';
     const obra = { titulos: [...new Set([work.original_title, work.title].filter(Boolean))], titulo: work.title || work.original_title || '', anio: Number(work.year) || null, tipo, propio: null, halladas: [] };
@@ -1002,7 +1014,7 @@ const faltaSegun = mensaje => [
  * con lo que hay que hacer a mano: no se prueba un origen al azar ni se confirma
  * un mapeo dudoso. `consultar` y `buscarOrigen` preguntan a quien ha leído el archivo.
  */
-async function completarBorrador(fetcher, context, falta, payload, workId, { consultar = null, buscarOrigen = null, pedidos = [], releaseNombre = '' } = {}) {
+async function completarBorrador(fetcher, context, falta, payload, workId, { consultar = null, buscarOrigen = null, pedidos = [], releaseNombre = '', cache = null, cuota = null } = {}) {
   const incluidos = (payload.files || []).filter(file => !file.excluded);
   if (!incluidos.length) return { ayuda: 'el sitio no devolvió los archivos del borrador' };
   const rutas = incluidos.map(file => file.path);
@@ -1042,7 +1054,12 @@ async function completarBorrador(fetcher, context, falta, payload, workId, { con
     if (!conIdioma(audio)) return { ayuda: 'los nombres de los archivos no dicen el idioma del audio: elígelo a mano' };
     return { valor: audio.map(pista => pista.language).join(', ') + segun, payload: { ...payload, technical: { ...payload.technical, audio } } };
   }
-  const mapa = await mapSeriesFiles(fetcher, context, { workId, files: payload.files, actualizar: true });
+  const catalogoPrevio = cache?.getCatalogo?.(workId) || null;
+  if (catalogoPrevio) cuota?.registrarAhorroCache?.(1);
+  const mapa = await mapSeriesFiles(fetcher, context, {
+    workId, files: payload.files, actualizar: true, catalogo: catalogoPrevio,
+    guardarCatalogo: (id, lista) => cache?.setCatalogo?.(id, lista)
+  });
   // Lo que alguien ya asignó a mano no se cambia: solo se confirma si coincide.
   const claves = lista => (lista || []).map(item => `${Number(item.season)}:${Number(item.episode)}`).join(',');
   const listo = file => file.episodes?.length && file.mapping_confirmed;
@@ -1225,7 +1242,7 @@ export async function enviarBorradoresPendientes(fetcher, context, report, {
         let nuevo = payload;
         try {
           for (const falta of faltas) {
-            const arreglo = await completarBorrador(fetcher, context, falta, nuevo, workId, { consultar, buscarOrigen, pedidos, releaseNombre });
+            const arreglo = await completarBorrador(fetcher, context, falta, nuevo, workId, { consultar, buscarOrigen, pedidos, releaseNombre, cache, cuota });
             if (arreglo.payload) { nuevo = arreglo.payload; arreglos[falta] = arreglo.valor; } else { ayudas.push(arreglo.ayuda); aMano ||= Boolean(arreglo.aMano); }
           }
           // Lo que sí se sabe se guarda, aunque el resto quede para una persona.
@@ -1558,7 +1575,7 @@ export async function runAportarApi({
   if (mode === 'borradores') {
     const obras = new Map();
     const obraDe = async id => {
-      if (!obras.has(id)) obras.set(id, await obraDeFicha(umbra, fetcher, context, id, env));
+      if (!obras.has(id)) obras.set(id, await obraDeFicha(umbra, fetcher, context, id, env, { cache, cuota }));
       return obras.get(id);
     };
     // Pregunta por cada obra posible de la ficha hasta que alguna conozca el torrent.
@@ -1743,7 +1760,7 @@ export async function runAportarApi({
   const imdbDe = async (ficha, rutas) => {
     if (imdb && policy !== 'dividir') return imdb;
     if (!ficha || !consultor.activas.length) return null;
-    if (!imdbs.has(ficha)) imdbs.set(ficha, obraSegura(await obraDeFicha(umbra, fetcher, context, ficha, env), rutas)?.imdb || null);
+    if (!imdbs.has(ficha)) imdbs.set(ficha, obraSegura(await obraDeFicha(umbra, fetcher, context, ficha, env, { cache, cuota }), rutas)?.imdb || null);
     return imdbs.get(ficha);
   };
   // Si no lo dice ningún nombre se pregunta a quien ha leído el archivo.
