@@ -642,7 +642,7 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
   const consultar = async consulta => {
     let respuesta;
     try {
-      respuesta = await search(consulta, fetcher, { env, ...(languages.length ? { languages: pedidos } : {}) });
+      respuesta = await search(consulta, fetcher, { env, qualities, ...(languages.length ? { languages: pedidos } : {}) });
     } catch (error) {
       // Un proveedor que devuelve un cuerpo enorme no es una avería del bot ni
       // del título: cuenta como «sin fuente» y se reintenta en otra tanda.
@@ -757,7 +757,7 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
   if (!torrents.length && altEnv.length && typeof env.UMBRA_TITULO === 'string' && !env.UMBRA_IMDB) {
     for (const alt of altEnv.slice(0, 2)) {
       try {
-        const extra = JSON.parse((await search({ ...input, name: alt }, fetcher, { env, ...(languages.length ? { languages: pedidos } : {}) })).body);
+        const extra = JSON.parse((await search({ ...input, name: alt }, fetcher, { env, qualities, ...(languages.length ? { languages: pedidos } : {}) })).body);
         const vistos = new Set(encontrados.map(item => item.infoHash));
         const nuevos = sinMalas(soloEsta(lista(extra))).filter(item => !vistos.has(item.infoHash));
         if (nuevos.length) {
@@ -769,7 +769,12 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
     }
   }
   let { mejor, rejected } = elegir(torrents);
-  if (audio?.activas.length && work?.imdbId && (mejor?.nota || 0) < COMPLETO) {
+  // El audio real se contrasta SIEMPRE que hay bases activas, también si un
+  // candidato ya suma «completo» (variante explícita + origen): ese nombre
+  // puede mentir, y una copia que dice «Latino» llevando solo inglés no debe
+  // ganarle el sitio a un español de verdad. Lo que no hace falta repetir es
+  // la búsqueda de los que callan el idioma si ya hay un completo confirmado.
+  if (audio?.activas.length && work?.imdbId) {
     const obra = obraDeAudio(work.imdbId, work.type === 'series', work.season || input.season, work.episode || input.episode);
     const pistas = await audio.deObra(obra);
     const tieneEspanol = [...pistas.values()].some(dato => dato.idiomas.some(id => ESPANOL.includes(id)));
@@ -780,22 +785,29 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
       const { aptos, vetados } = prepararCandidatosParaInspeccion(torrents, { audioObra: pistas, soloEspanol: true });
       if (vetados.length && aptos.length) torrents = aptos;
     }
-    // El buscador descarta los que no dicen idioma. Se piden aparte, y solo si
-    // alguno puede servir, para que no les quiten sitio a los que sí lo dicen.
-    if (tieneEspanol && languages.length && !permitirSinIdioma) {
-      try {
-        const callados = JSON.parse((await search({ ...input, imdbId: work.imdbId, type: work.type }, fetcher, { env, languages: ['unknown'] })).body);
-        const vistos = new Set(torrents.map(item => item.infoHash));
-        torrents = [...torrents, ...sinMalas(soloEsta(lista(callados))).filter(item => !vistos.has(item.infoHash))];
-      } catch { /* se sigue con los que ya hay */ }
-    }
-    torrents = await Promise.all(torrents.map(async item => {
+    const aplicarAudio = async item => {
       const real = conAudioReal(item, pistas.get(String(item.infoHash || '').toLowerCase()));
       // Ya está todo en memoria: no son más peticiones.
       const hallado = conOrigen(item) ? null : await audio.origenDe(item.infoHash, obra);
       return hallado?.origen ? { ...real, origen: hallado.origen, origenSegun: hallado.segun } : real;
-    }));
+    };
+    torrents = await Promise.all(torrents.map(aplicarAudio));
     ({ mejor, rejected } = elegir(torrents));
+    // El buscador descarta los que no dicen idioma. Se piden aparte, y solo si
+    // alguno puede servir (las bases conocen español para esta obra) y nadie
+    // confirmado llega ya a completo, para que no les quiten sitio a los que
+    // sí lo dicen.
+    if (tieneEspanol && languages.length && !permitirSinIdioma && (mejor?.nota || 0) < COMPLETO) {
+      try {
+        const callados = JSON.parse((await search({ ...input, imdbId: work.imdbId, type: work.type }, fetcher, { env, languages: ['unknown'], qualities })).body);
+        const vistos = new Set(torrents.map(item => item.infoHash));
+        const nuevos = sinMalas(soloEsta(lista(callados))).filter(item => !vistos.has(item.infoHash));
+        if (nuevos.length) {
+          torrents = [...torrents, ...await Promise.all(nuevos.map(aplicarAudio))];
+          ({ mejor, rejected } = elegir(torrents));
+        }
+      } catch { /* se sigue con los que ya hay */ }
+    }
   }
   if (mejor) return mejor.eleccion;
   if (encontrados.length && !torrents.length) {

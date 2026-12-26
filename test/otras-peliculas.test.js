@@ -78,3 +78,16 @@ test('«Full-Cast» es el reparto de un audiolibro, no el castellano', () => {
   for (const nombre of ['X [Cast] 1080p', 'X 1080p Dual-Cast']) assert.equal(languagesOf(nombre).includes('castellano'), true, nombre);
   assert.equal(noEsLaPelicula(audiolibro, 2.8 * GB, 'Harry Potter and the Sorcerer’s Stone', '152 min'), true);
 });
+
+test('sources acepta el release localizado si el título en español viene resuelto en la ficha', async () => {
+  const fetcher = async url => {
+    if (String(url).startsWith('https://torrents-csv.com/')) return json({ torrents: [
+      { name: 'Duna.2021.2160p.WEB-DL.Latino.mkv', infohash: 'f'.repeat(40), size_bytes: 20 * GB, seeders: 5 },
+      { name: 'Duna.Parte.Dos.2024.1080p.WEB-DL.Castellano.mkv', infohash: '9'.repeat(40), size_bytes: 20 * GB, seeders: 99 }
+    ] });
+    throw new Error(`no esperada: ${url}`);
+  };
+  const config = { providers: ['torrentscsv'], qualities: ['2160p', '1080p'], languages: ['latino', 'castellano'], sort: 'seeders', limit: 10, srrdb: false };
+  const streams = await sources(fetcher, 'movie', 'tt1160419', { name: 'Dune', year: 2021, titleAliases: ['Duna'] }, null, null, config);
+  assert.deepEqual(streams.map(s => s.infoHash), ['f'.repeat(40)]);
+});

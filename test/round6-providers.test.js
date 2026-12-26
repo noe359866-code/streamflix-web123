@@ -33,10 +33,10 @@ function encodeWin1251(text) {
   return Uint8Array.from(bytes);
 }
 
-test('configuración: 80 fuentes directas más la excepción HLS explícita de FanPelis', () => {
-  assert.equal(defaults.providers.length, 80);
+test('configuración: 83 fuentes directas más la excepción HLS explícita de FanPelis', () => {
+  assert.equal(defaults.providers.length, 83);
   const torrents = defaults.providers.filter(id => !['archive', 'loc', 'nasa', 'europeana'].includes(id));
-  assert.equal(torrents.length, 76);
+  assert.equal(torrents.length, 79);
   assert.ok(defaults.providers.includes('1337x'));
   assert.ok(defaults.providers.includes('tpbrun'));
   assert.equal(defaults.providers.includes('tpb'), false, 'TPB requiere una URL compatible configurada');
@@ -62,6 +62,9 @@ test('configuración: 80 fuentes directas más la excepción HLS explícita de F
   assert.ok(defaults.providers.includes('comet'), 'Comet debe estar activo por defecto (por decisión del propietario, 26-dic-2026)');
   assert.ok(defaults.providers.includes('mediafusion'), 'MediaFusion debe estar activo por defecto (por decisión del propietario, 26-dic-2026)');
   assert.ok(defaults.providers.includes('latinobox'), 'LatinoBox debe estar activo por defecto (por decisión del propietario, 26-dic-2026)');
+  assert.ok(defaults.providers.includes('torrentclaw'), 'TorrentClaw debe estar activo por defecto (endpoint público sin cuenta, verificado en vivo el 26-dic-2026)');
+  assert.ok(defaults.providers.includes('meteor'), 'Meteor debe estar activo por defecto (perfil facilitado por el propietario, verificado en vivo el 26-dic-2026)');
+  assert.ok(defaults.providers.includes('spanishstreams'), 'Spanish Streams debe estar activo por defecto (torrents solo en español, verificado en vivo el 26-dic-2026)');
   // El registro `endpoints` contiene únicamente APIs directas; FanPelis se integra por su adaptador HLS separado.
   const allEndpointUrls = Object.values(endpoints).flatMap(v => Array.isArray(v) ? v : [v]);
   for (const url of allEndpointUrls) {

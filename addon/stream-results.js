@@ -355,7 +355,7 @@ function pickQuotaEntries(entries, limit) {
 
 const firstYear = value => Number(String(value ?? '').match(/(?:19|20)\d{2}/)?.[0]) || 0;
 
-export function selectStreams(candidates, { meta, type, season, episode, config, collect = null, extraLimit = 0, extraOut = null, otrasPeliculas = [] }) {
+export function selectStreams(candidates, { meta, type, season, episode, config, collect = null, extraLimit = 0, extraOut = null, otrasPeliculas = [], titleAliases = null }) {
   const allowedLanguages = config.languages || defaults.languages;
   const allowedLangSet = new Set(allowedLanguages);
   const allowedQualities = new Set(config.qualities);
@@ -365,6 +365,23 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
   const compMediaTitle = comparableTitle(mediaTitle);
   const paddedMediaTitle = compMediaTitle ? ` ${compMediaTitle} ` : '';
   const yearStr = mediaYear ? String(mediaYear) : '';
+  // Títulos alternativos en español (IMDb/Wikidata), p. ej. «Duna» por «Dune» o
+  // «Juego de Tronos» por «Game of Thrones»: un addon anidado ya resolvió la
+  // obra por IMDb, pero su nombre puede venir localizado y sin verificar no
+  // superaba la guarda de título. Valen con la misma guarda de año/episodio;
+  // el resto de filtros (otra serie, pack, tamaño) no cambia.
+  const preparedAliases = [];
+  {
+    const vistos = new Set([compMediaTitle]);
+    const fuente = Array.isArray(titleAliases) ? titleAliases : meta?.titleAliases;
+    for (const titulo of Array.isArray(fuente) ? fuente : []) {
+      const comp = comparableTitle(String(titulo || ''));
+      if (comp.length < 3 || vistos.has(comp)) continue;
+      vistos.add(comp);
+      preparedAliases.push({ titulo: String(titulo).trim(), comp, padded: ` ${comp} ` });
+      if (preparedAliases.length >= 4) break;
+    }
+  }
 
   // Contener el título no basta en una serie: «Dragon Ball Super» no es «Dragon Ball».
   // Lo que un proveedor ya comprobó (por IMDb, por ejemplo) no se discute.
@@ -383,13 +400,18 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
     if (isAdultRelease(item.name, normMediaTitle)) continue;
     const infoHash = resolveCandidateHash(item);
     if (!infoHash) continue;
-    if (!(item.verified || matchesWithPreparedTitle(compMediaTitle, paddedMediaTitle, item.name, type, season, episode, yearStr))) continue;
+    let tituloDelRelease = item.titulo || mediaTitle;
+    if (!item.verified && !matchesWithPreparedTitle(compMediaTitle, paddedMediaTitle, item.name, type, season, episode, yearStr)) {
+      const alias = preparedAliases.find(a => matchesWithPreparedTitle(a.comp, a.padded, item.name, type, season, episode, yearStr));
+      if (!alias) continue;
+      tituloDelRelease = alias.titulo;
+    }
     if (!item.verified && esAjeno(item.name)) continue;
     if (!item.verified && type === 'movie' && noEsLaPelicula(item.name, safeBytes(item.totalSize) || safeBytes(item.size), mediaTitle, meta?.runtime, item.languages)) continue;
     if (!item.verified && type === 'movie' && (esOtraPelicula(item.name, otrasPeliculas)
       || (!Number.isInteger(item.fileIdx) && esPackDePeliculas(item.name, mediaTitle)))) continue;
 
-    const detected = itemLanguages(item, mediaTitle, languageCache);
+    const detected = itemLanguages(item, tituloDelRelease, languageCache);
     const tracks = itemTrackFeatures(item);
     let metrics = releaseCache.get(item.name);
     if (!metrics) {

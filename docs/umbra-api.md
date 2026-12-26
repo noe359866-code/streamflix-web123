@@ -503,18 +503,36 @@ con pares `fuente:CODIGO×n`), y el error `sin_fuente` lo resume en el propio me
 - `MEDIAFUSION_BASE_URL` — MediaFusion (`mediafusion.elfhosted.com` por defecto): instancia pública de terceros,
   compartida y rate-limited; el P2P depende del perfil configurado en la instancia. `MEDIAFUSION_BASE_URL=off` la omite.
 - `LATINOBOX_BASE_URL` — LatinoBox (español latino y castellano, P2P sin cuenta, activo por defecto desde el
-  26-dic-2026): la instancia pública `https://latinobox.daleplay.biz` consulta la ruta de stream estándar. Si el
-  servicio exige otra ruta, genera la URL de instalación en ese configurador («Latino + Castellano», 1080p/4K, P2P)
-  y copia **origen + ruta con la configuración** en esta variable (como en Magnetio). Ejemplo:
-  `LATINOBOX_BASE_URL=https://latinobox.daleplay.biz/<config-elegida>`. `LATINOBOX_BASE_URL=off` lo omite.
+  26-dic-2026): su raíz declara `configurationRequired: true` y sin configurar solo devuelve un aviso sin
+  `infoHash`, así que por defecto se usa el perfil P2P público que genera su configurador (ruta `/c/<token>`:
+  cascada latino→castellano, 4K/1080p/720p/480p, sin CAM, sin clave de TorBox). Verificado en vivo el
+  26-dic-2026. Para otro perfil (solo latino, TorBox propio…: la clave viajaría en la URL), genera la URL de
+  instalación en ese configurador y copia **origen + ruta `/c/…`** en esta variable (como en Magnetio).
+  Ejemplo: `LATINOBOX_BASE_URL=https://latinobox.daleplay.biz/c/<config-elegida>`. `LATINOBOX_BASE_URL=off` lo omite.
+- `TORRENTCLAW_BASE_URL` — TorrentClaw (`https://torrentclaw.com/api/stremio` por defecto): endpoint público de
+  addon sin cuenta ni clave (plan gratuito, 15 streams por título), con streams P2P con `infoHash` en la raíz
+  (verificado en vivo el 26-dic-2026, película y serie). No se usa su API con clave. `TORRENTCLAW_BASE_URL=off`
+  lo omite; con la URL de su configurador se puede fijar un perfil propio.
+- `METEOR_BASE_URL` — Meteor (`meteorfortheweebs.midnightignite.me/v2/<token>` por defecto): addon de matching
+  «conservador y consciente de franquicias»; verificado en vivo el 26-dic-2026 (película y serie) con streams P2P
+  y mucho castellano/latino. Su perfil viaja en la ruta `/v2/<token>` (blob opaco): ese token es la credencial del
+  perfil, así que si se regenera hay que fijar el nuevo en esta variable. `METEOR_BASE_URL=off` lo omite.
+- `SPANISHSTREAMS_BASE_URL` — Spanish Streams (`965d83ef8484-stremio-latino.baby-beamup.club` por defecto): addon
+  en Beamup de torrents **solo con audio en español** (latino/castellano), verificado en vivo el 26-dic-2026
+  (película y serie). Solo se consumen sus streams; sus catálogos no se proxifican. `SPANISHSTREAMS_BASE_URL=off`
+  lo omite.
 - `PEERFLIX_BASE_URL=off` — cualquier addon de Stremio se omite con `off` (la URL no es válida y la fuente queda
   como «inaplicable», sin gastar peticiones). Útil con Peerflix caído (HTTP 524 desde el 23-dic-2026; ver
   `docs/provider-history.md`). Torrentio es inestable por diseño (errores 502 recurrentes).
 
 Comet, MediaFusion y LatinoBox quedan activos por defecto desde el 26-dic-2026 por petición expresa del
-propietario, igual que Torrentio, Peerflix, TorrentsDB, FreeClaw y Magnetio (25-dic-2026); los demás addons
-anidados (annatar, jackettio, etc.) siguen sin integrarse. Ninguno de los tres está verificado en vivo en este
-entorno; la primera ejecución real hay que leerla en `fuentes_stats`.
+propietario, igual que Torrentio, Peerflix, TorrentsDB, FreeClaw y Magnetio (25-dic-2026), y TorrentClaw se
+sumó ese mismo día tras su comprobación en vivo, y después Meteor y Spanish Streams a petición del propietario;
+los demás addons
+anidados (annatar, jackettio, etc.) siguen
+sin integrarse. FreeClaw, Torrentio, TorrentsDB, LatinoBox (perfil `/c/…`), TorrentClaw, Meteor y Spanish Streams están verificados en
+vivo (manifiesto + `/stream` por IMDb); aun así, la primera ejecución real de cada fuente hay que leerla en
+`fuentes_stats`.
 
 | Mensaje | Qué pasa | Qué hacer |
 | --- | --- | --- |

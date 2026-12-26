@@ -62,7 +62,7 @@ test('sin clave: la consulta TVmaze lleva el IMDb y un User-Agent identificable'
   };
   assert.equal(await queryTvmazePoster(fetcher, 'tt0944947'), GOT_POSTER);
   assert.equal(seen[0].url, 'https://api.tvmaze.com/lookup/shows?imdb=tt0944947');
-  assert.match(seen[0].ua, /^Magnetar\/0\.0\.10 /);
+  assert.match(seen[0].ua, /^Magnetar\/0\.0\.11 /);
   assert.equal(await queryTvmazePoster(fetcher, 'tmdb:1399'), null);
   assert.equal(seen.length, 1);
 });

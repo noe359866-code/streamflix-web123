@@ -121,11 +121,15 @@ function buscador(declarados, callados = []) {
 }
 const audioCon = (versiones, contar = () => {}) => crearConsultorAudio({ fetcher: async () => { contar(); return json(versiones); }, env: { UMBRA_REMUXDB: '1' } });
 
-test('si un release ya lo dice todo no se pregunta a nadie', async () => {
+test('un release «completo» también se contrasta con el audio real; sin dato en las bases se queda y no hay segunda búsqueda', async () => {
+  // Antes se confiaba en el nombre (variante + origen) sin preguntar: un
+  // «Latino WEB-DL» que llevara solo inglés ganaba el sitio a un español de
+  // verdad y ni se buscaban los que callan el idioma.
   let preguntas = 0;
   const { search, pedidos } = buscador([release(A, 'Peli 2020 1080p WEB-DL Latino', 'latino')]);
   assert.equal((await findTorrent(null, ENV, search, audioCon([], () => { preguntas += 1; }))).torrent.infoHash, A);
-  assert.deepEqual([preguntas, pedidos.length], [0, 1]);
+  assert.equal(pedidos.length, 1);
+  assert.ok(preguntas >= 1);
 });
 
 test('entra el release que no dice su idioma y lleva audio latino comprobado', async () => {
