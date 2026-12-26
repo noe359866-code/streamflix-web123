@@ -321,3 +321,47 @@ test('findTorrent y runAportarApi aportan Dual-Lat y Dual-Cast y rechazan no-esp
     }
   }
 });
+
+test('findTorrent contrasta el audio real aunque un candidato ya sea «completo»: el que miente no gana', async () => {
+  const ENV = { UMBRA_TITULO: 'Peli', UMBRA_IDIOMAS: 'castellano,latino,espanol', UMBRA_CALIDADES: '1080p' };
+  const release = (infoHash, name, idioma, seeders) => ({ infoHash, name, quality: '1080p', seeders, languages: [{ id: idioma }] });
+  const mentiroso = release(A, 'Peli.2020.1080p.WEB-DL.Latino.mkv', 'latino', 90); // variante + origen: nota 3
+  const verdadero = release(B, 'Peli.2020.1080p.Castellano.mkv', 'castellano', 10); // nota 2
+  const search = async (_input, _fetcher, { languages }) => ({
+    body: JSON.stringify({
+      ok: true,
+      work: { name: 'Peli', year: 2020, type: 'movie', imdbId: 'tt1' },
+      torrents: languages.includes('unknown') ? [] : [mentiroso, verdadero]
+    })
+  });
+  const audio = {
+    activas: ['RemuxDB'],
+    deObra: async () => new Map([
+      [A, { idiomas: ['ingles'], completo: true, fuente: 'RemuxDB' }],
+      [B, { idiomas: ['castellano'], completo: true, fuente: 'RemuxDB' }]
+    ]),
+    origenDe: async () => null
+  };
+  const elegida = await findTorrent(null, ENV, search, audio);
+  assert.equal(elegida.torrent.infoHash, B);
+});
+
+test('findTorrent rescata el release sin idioma en el nombre cuando el audio real dice español', async () => {
+  const ENV = { UMBRA_TITULO: 'Peli', UMBRA_IDIOMAS: 'castellano,latino,espanol', UMBRA_CALIDADES: '1080p' };
+  const callado = { infoHash: C, name: 'Peli.2020.1080p.WEB-DL.mkv', quality: '1080p', seeders: 40, languages: [{ id: 'unknown' }] };
+  const search = async (_input, _fetcher, { languages }) => ({
+    body: JSON.stringify({
+      ok: true,
+      work: { name: 'Peli', year: 2020, type: 'movie', imdbId: 'tt1' },
+      torrents: languages.includes('unknown') ? [callado] : []
+    })
+  });
+  const audio = {
+    activas: ['RemuxDB'],
+    deObra: async () => new Map([[C, { idiomas: ['latino'], completo: true, fuente: 'RemuxDB' }]]),
+    origenDe: async () => null
+  };
+  const elegida = await findTorrent(null, ENV, search, audio);
+  assert.equal(elegida.torrent.infoHash, C);
+  assert.deepEqual(elegida.torrent.languages.map(item => item.id), ['latino']);
+});

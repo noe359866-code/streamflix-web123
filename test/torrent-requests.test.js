@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { defaults, getStreams, parseTorrent, selectVideoFile, animeReleaseMatches } from '../addon/index.js';
 import { queryYts } from '../addon/providers/general.js';
 import { queryShowRss } from '../addon/showrss.js';
+import { STREMIO_ADDON_PROVIDERS } from '../addon/providers/stremio-addon.js';
 import { makeTorrent, bencode } from '../scripts/torrent-fixture.mjs';
 
 const metadata = { name: 'Example & Story', year: 2020, genres: ['Animation'] };
@@ -14,10 +15,15 @@ const routeContracts = {
   peerflix: ['peerflix.mov', '/stream/movie/tt123.json', {}],
   torrentsdb: ['torrentsdb.com', '/stream/movie/tt123.json', {}],
   freeclaw: ['freeclaw.duckbuck812.workers.dev', '/stream/movie/tt123.json', {}],
-  magnetio: ['magnetio.peterdsp.dev', '/sort=qualityseeders|limit=10|prewarm=1|prewarmLimit=3|languages=es|subtitleLanguages=es/stream/movie/tt123.json', {}],
+  magnetio: ['magnetio.peterdsp.dev', '/sort=qualityseeders|limit=10|prewarm=1|prewarmLimit=3|qualities=4k,1080p|languages=es|subtitleLanguages=es/stream/movie/tt123.json', {}],
   comet: ['comet.elfhosted.com', '/stream/movie/tt123.json', {}],
   mediafusion: ['mediafusion.elfhosted.com', '/stream/movie/tt123.json', {}],
-  latinobox: ['latinobox.daleplay.biz', '/stream/movie/tt123.json', {}],
+  latinobox: ['latinobox.daleplay.biz', '/c/eyJ1c2VyS2V5IjoidXNyX3AycF9jZDRjMTg0MzgyY2RlNTQxYzBhIiwidG9yYm94QXBpS2V5IjoiIiwicmVzb2x1dGlvbnMiOlsiMjE2MHAiLCIxMDgwcCIsIjcyMHAiLCI0ODBwIl0sIm1heFNpemVHQiI6MTIwLCJhbGxvd0NhbSI6ZmFsc2UsIm9ubHlDYWNoZWQiOmZhbHNlLCJsYW5nTW9kZSI6ImNhc2NhZGVfbGF0aW5vIn0/stream/movie/tt123.json', {}],
+  torrentclaw: ['torrentclaw.com', '/api/stremio/stream/movie/tt123.json', {}],
+  // El perfil de Meteor es un token opaco larguísimo: se deriva del registro en
+  // vez de copiarlo aquí (la aserción sigue siendo host + ruta completos).
+  meteor: ['meteorfortheweebs.midnightignite.me', `${new URL(STREMIO_ADDON_PROVIDERS.meteor.defaultBase).pathname}/stream/movie/tt123.json`, {}],
+  spanishstreams: ['965d83ef8484-stremio-latino.baby-beamup.club', '/stream/movie/tt123.json', {}],
   knaben: ['api.knaben.org', '/v1', {}, 'POST'],
   blackhole: ['theblackholebay.lol', '/api/search', { q: metadata.name, category: '200' }],
   torrentscsv: ['torrents-csv.com', '/service/search', { q: metadata.name, size: '100' }],

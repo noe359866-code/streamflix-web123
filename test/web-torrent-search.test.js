@@ -473,3 +473,21 @@ test('la ficha de una serie muy larga cabe; el límite sigue existiendo y no cam
   await assert.rejects(resolver('series', 4_100_000), /demasiado grande/);
   await assert.rejects(resolver('movie', 1_000_000), /demasiado grande/);
 });
+
+test('con idioma pedido, el 720p no ocupa el cupo: llegan el 1080p y el 2160p en español', async () => {
+  const H720 = 'c'.repeat(40), H1080 = 'd'.repeat(40), H2160 = 'e'.repeat(40);
+  const fetcher = matrixFetcher({
+    hits: [
+      { title: 'The.Matrix.1999.720p.WEB-DL.Latino', hash: H720, seeders: 900, bytes: 1_000_000_000 },
+      { title: 'The.Matrix.1999.1080p.WEB-DL.Latino', hash: H1080, seeders: 3, bytes: 2_000_000_000 },
+      { title: 'The.Matrix.1999.2160p.WEB-DL.Castellano', hash: H2160, seeders: 1, bytes: 9_000_000_000 }
+    ]
+  });
+  const res = await searchWebTorrents(
+    parseWebSearchParams(new URLSearchParams('imdb=tt0133093')),
+    fetcher,
+    { providers: ['knaben'], languages: ['castellano', 'latino', 'espanol'], qualities: ['2160p', '1080p'], env: {} }
+  );
+  const data = JSON.parse(res.body);
+  assert.deepEqual(data.torrents.map(t => t.infoHash).sort(), [H1080, H2160].sort());
+});

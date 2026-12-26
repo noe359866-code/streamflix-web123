@@ -126,6 +126,9 @@ jobs:
           TORRENTSDB_BASE_URL: ${{ vars.TORRENTSDB_BASE_URL || '' }}
           FREECLAW_BASE_URL: ${{ vars.FREECLAW_BASE_URL || '' }}
           MAGNETIO_BASE_URL: ${{ vars.MAGNETIO_BASE_URL || '' }}
+          TORRENTCLAW_BASE_URL: ${{ vars.TORRENTCLAW_BASE_URL || '' }}
+          METEOR_BASE_URL: ${{ vars.METEOR_BASE_URL || '' }}
+          SPANISHSTREAMS_BASE_URL: ${{ vars.SPANISHSTREAMS_BASE_URL || '' }}
           UMBRA_BASE_URL: ${{ vars.UMBRA_BASE_URL }}
           UMBRA_REPORTE: umbra-aportar-report.json
         run: node scripts/umbra-aportar-api.js

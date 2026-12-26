@@ -14,7 +14,7 @@ const allPublicProviders = [
   'zamundalife', 'filemood', 'sktorrent', 'btdirectory',
   'bigfangroup', 'comando', 'bt1lou', 'nnmclub',
   'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent', 'cinecalidad',
-  'torrentio', 'peerflix', 'torrentsdb', 'freeclaw', 'magnetio', 'comet', 'mediafusion', 'latinobox'
+  'torrentio', 'peerflix', 'torrentsdb', 'freeclaw', 'magnetio', 'comet', 'mediafusion', 'latinobox', 'torrentclaw', 'meteor', 'spanishstreams'
 ];
 const allLanguages = [
   'latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano',
@@ -24,12 +24,12 @@ const allLanguages = [
   'unknown'
 ];
 const response = data => ({ ok: true, json: async () => data });
-test('el manifiesto lleva la identidad Magnetar (ID propio y versión 0.0.10)', () => {
+test('el manifiesto lleva la identidad Magnetar (ID propio y versión 0.0.11)', () => {
   // El ID es la identidad del addon en Stremio: un cambio de nombre de marca
   // sin ID nuevo dejaría a los clientes con la identidad antigua.
   assert.equal(manifest.id, 'app.magnetar.stremio');
   assert.equal(manifest.name, 'Magnetar');
-  assert.match(manifest.version, /^0\.0\.10$/);
+  assert.match(manifest.version, /^0\.0\.11$/);
 });
 
 test('manifiesto base declara streams y las listas públicas de Cinemeta', () => {

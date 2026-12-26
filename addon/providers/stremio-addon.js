@@ -13,20 +13,57 @@ export const STREMIO_ADDON_PROVIDERS = Object.freeze({
   peerflix: Object.freeze({ id: 'peerflix', source: 'Peerflix', urlEnv: 'PEERFLIX_BASE_URL', defaultBase: 'https://peerflix.mov' }),
   torrentsdb: Object.freeze({ id: 'torrentsdb', source: 'TorrentsDB', urlEnv: 'TORRENTSDB_BASE_URL', defaultBase: 'https://torrentsdb.com' }),
   freeclaw: Object.freeze({ id: 'freeclaw', source: 'FreeClaw', urlEnv: 'FREECLAW_BASE_URL', defaultBase: 'https://freeclaw.duckbuck812.workers.dev' }),
-  magnetio: Object.freeze({ id: 'magnetio', source: 'Magnetio', urlEnv: 'MAGNETIO_BASE_URL', defaultBase: 'https://magnetio.peterdsp.dev/sort=qualityseeders|limit=10|prewarm=1|prewarmLimit=3|languages=es|subtitleLanguages=es' }),
+  // Magnetio: el perfil por defecto acota el servidor a 4K/1080p y español
+  // (`qualities=4k,1080p`, verificado en vivo el 26-dic-2026), que es lo que el
+  // aportador admite; el resto de fuentes cubren 720p y otros idiomas en el addon.
+  magnetio: Object.freeze({ id: 'magnetio', source: 'Magnetio', urlEnv: 'MAGNETIO_BASE_URL', defaultBase: 'https://magnetio.peterdsp.dev/sort=qualityseeders|limit=10|prewarm=1|prewarmLimit=3|qualities=4k,1080p|languages=es|subtitleLanguages=es' }),
   // A petición expresa del propietario (26-dic-2026): Comet, MediaFusion y
   // LatinoBox se añaden como fuentes por defecto, como FreeClaw. Comet y
   // MediaFusion son instancias públicas compartidas y rate-limited; la
   // instancia pública de Comet devuelve sobre todo streams debrid (sin clave de
   // debrid pueden no llegar torrents) y la de MediaFusion depende de la
-  // configuración del perfil. LatinoBox (español latino y castellano, P2P sin
-  // cuenta) genera la URL de instalación en su configurador
-  // (https://latinobox.daleplay.biz): el origen raíz consulta la ruta de stream
-  // estándar; si el servicio exige otra configuración, se fija con
-  // `LATINOBOX_BASE_URL` (origen + ruta, como Magnetio). `off` los omite a todos.
+  // configuración del perfil. `off` los omite a todos.
+  //
+  // LatinoBox (español latino y castellano, P2P sin cuenta): su manifiesto raíz
+  // declara `configurationRequired: true` y, verificado en vivo el 26-dic-2026,
+  // el `/stream` de la raíz devuelve solo un stream aviso («configura primero»,
+  // sin infoHash: el parser lo descarta). El valor por defecto es el perfil P2P
+  // público que genera su propio configurador (la ruta `/c/<token>` de
+  // «Instalar en Stremio (modo P2P)»: cascada latino→castellano, 2160p/1080p/
+  // 720p/480p, sin CAM, sin clave de TorBox — el token no lleva ningún secreto).
+  // Con ese perfil la ruta estándar devuelve torrents con infoHash (verificado
+  // en vivo). Quien quiera otro perfil (solo latino, TorBox propio…: su clave
+  // viajaría en la URL) lo fija con `LATINOBOX_BASE_URL` (origen + ruta `/c/…`,
+  // como Magnetio); `off` lo omite.
   comet: Object.freeze({ id: 'comet', source: 'Comet', urlEnv: 'COMET_BASE_URL', defaultBase: 'https://comet.elfhosted.com' }),
   mediafusion: Object.freeze({ id: 'mediafusion', source: 'MediaFusion', urlEnv: 'MEDIAFUSION_BASE_URL', defaultBase: 'https://mediafusion.elfhosted.com' }),
-  latinobox: Object.freeze({ id: 'latinobox', source: 'LatinoBox', urlEnv: 'LATINOBOX_BASE_URL', defaultBase: 'https://latinobox.daleplay.biz' })
+  // TorrentClaw (26-dic-2026, a petición del propietario de «buscar más»): addon
+  // público sin cuenta ni clave (plan gratuito: 15 streams por título) con
+  // `configurationRequired: false` y streams P2P con infoHash en la raíz
+  // `https://torrentclaw.com/api/stremio` (verificado en vivo: película y
+  // serie por IMDb). Sirve desde su base agregada de 30+ fuentes (incluidas
+  // MejorTorrent, DonTorrent, PelisPanda y DivxTotal), no scrapea por petición.
+  // No se usa su API con clave (`TORRENTCLAW_API_KEY`, de uso personal según
+  // sus términos): solo este endpoint público de addon, como Torrentio.
+  // `TORRENTCLAW_BASE_URL=off` lo omite; con la URL de su configurador se
+  // puede fijar un perfil propio (idioma preferido, filtros).
+  torrentclaw: Object.freeze({ id: 'torrentclaw', source: 'TorrentClaw', urlEnv: 'TORRENTCLAW_BASE_URL', defaultBase: 'https://torrentclaw.com/api/stremio' }),
+  // Meteor (26-dic-2026, a petición del propietario): addon de matching
+  // «conservador y consciente de franquicias» verificado en vivo en película y
+  // serie por IMDb. Solo devuelve streams P2P con infoHash (más un aviso de
+  // donación sin hash, que el parser descarta) y mucho castellano/latino. Su
+  // perfil viaja en la ruta `/v2/<token>` (blob opaco/cifrado facilitado por el
+  // propietario): ese token es la credencial del perfil, así que si se
+  // regenera se fija el nuevo con `METEOR_BASE_URL`; `off` lo omite. Sus stats
+  // van en `description` y los seeders en `behaviorHints.seeders` (ver parser).
+  meteor: Object.freeze({ id: 'meteor', source: 'Meteor', urlEnv: 'METEOR_BASE_URL', defaultBase: 'https://meteorfortheweebs.midnightignite.me/v2.ey1veyqkCUkgwQMjkuuSFPQ1FIn_sTYe-L-4LFn1OYgUfLNza73WEeDQlVIFeJTjbwaIPyXiLw9_gVT-t2Umz3zLCH4da8nUi4rwXUVITJ2rOAK8SJpCF_9Mj7bY41NvW4taU19mAwYR-qtm44x0PMSCTcnT-VwP54WHykpp4Ps7GJdnCLspqyg8nvwGuBdUmciSSELl3H_MGx3we48v7WHt5HJ8R92zgXoihD87gzsLYhTNq_3cL_KkwrfF1vm2UxeF5yf9xGQk-tb6kKi7Ddisy1mD99CBFlUCZSyHFuCg7nprv6soJiALhLHSTadRRh0hHmvfyROz2qlxdw84O4RLwAhgzFZa_BfMCQkh_cjawNtdOgCiYNMuHyj0qWY6hnsKSa2QN5q8VUnFZ_O0EdMiNFLTiPx5QToJ6VfuNzkUZsWi9kbGVMR0IHfFAo32xJqS_sKJFzyKK-qOxI5-PFKb19lQFiagY-l4AoJhl1ixz8yDEdmYKRTf0wtGjljJvvhqrh93zHKGyeNbJet8sVe0eDYgnsPyDyLnUI1l_torYQZGC1BjVM6AaBzGSENIhvfcJdpj587ITiQymiHqZ_cZ1T2_kVoXPTB-ep04rYs7JQrLpIeCq-Uvjox2o3fmknWNQjd1epPbFr3g-8-auEuxN08__If0EViF__xvz7zi8JuXbg8BkMrDumIHszRDvkLdO40jmzcidHYcA4T1Bh0XKYeEamEI9KSMnG-dxXMxtj9DYpbYxkWxPOVmT8L8PEBrlFiH3xNsY_Q0VAut9gpmbm-ABSH4nLXjNsY' }),
+  // Spanish Streams (26-dic-2026, a petición del propietario): addon en
+  // Beamup de torrents solo con audio en español (latino/castellano), verificado
+  // en vivo en película y serie por IMDb. Mismo contrato `/stream/tt…` que el
+  // resto; `SPANISHSTREAMS_BASE_URL=off` lo omite. Sus catálogos no se
+  // proxifican (solo se consumen los streams, como con el resto de anidados).
+  spanishstreams: Object.freeze({ id: 'spanishstreams', source: 'Spanish Streams', urlEnv: 'SPANISHSTREAMS_BASE_URL', defaultBase: 'https://965d83ef8484-stremio-latino.baby-beamup.club' }),
+  latinobox: Object.freeze({ id: 'latinobox', source: 'LatinoBox', urlEnv: 'LATINOBOX_BASE_URL', defaultBase: 'https://latinobox.daleplay.biz/c/eyJ1c2VyS2V5IjoidXNyX3AycF9jZDRjMTg0MzgyY2RlNTQxYzBhIiwidG9yYm94QXBpS2V5IjoiIiwicmVzb2x1dGlvbnMiOlsiMjE2MHAiLCIxMDgwcCIsIjcyMHAiLCI0ODBwIl0sIm1heFNpemVHQiI6MTIwLCJhbGxvd0NhbSI6ZmFsc2UsIm9ubHlDYWNoZWQiOmZhbHNlLCJsYW5nTW9kZSI6ImNhc2NhZGVfbGF0aW5vIn0' })
 });
 
 const MAX_STREAMS = 100;
@@ -63,16 +100,37 @@ export function parseStremioStreams(data, source) {
       ? entry.infoHash.trim().toLowerCase()
       : null;
     if (!hash || seen.has(hash)) continue;
-    const lines = String(entry.title || '').split('\n').map(line => cleanText(line)).filter(Boolean);
-    const name = cleanText(entry?.behaviorHints?.filename || lines[0] || '', 250);
+    // Meteor pone las stats en `description` (no en `title`) y antepone 📄/📁 al nombre.
+    const lines = String(entry.title || entry.description || '').split('\n').map(line => cleanText(line)).filter(Boolean);
+    // Sin filename, el nombre sale del título; si además trae línea de audio
+    // («🔊 🇲🇽 Latino…», como Spanish Streams) y el `name` del addon lleva la
+    // calidad en su segunda línea, se conservan: sin eso el release perdería
+    // idioma y calidad de cara a los filtros.
+    const audioLine = lines.find(line => (line.startsWith('🔊') || /\p{Regional_Indicator}/u.test(line)) && line !== lines[0]) || '';
+    const qualityHint = String(entry.name || '').split('\n').map(line => cleanText(line)).filter(Boolean)[1] || '';
+    const fallbackName = [lines[0]?.replace(/^[📄📁]\s*/u, ''), audioLine, audioLine ? qualityHint : ''].filter(Boolean).join(' ');
+    const name = cleanText(entry?.behaviorHints?.filename || fallbackName, 250);
     if (!name || ADULT_RELEASE_TITLE.test(name)) continue;
     seen.add(hash);
     const stats = lines.join(' ');
-    const seeders = safeSeeders(stats.match(/(?:👤|👥)\s*([\d.,]+)/u)?.[1]?.replace(/[.,]/g, ''));
+    // Meteor no trae 👤 en el texto: sus seeders van en behaviorHints.seeders.
+    const seeders = safeSeeders(stats.match(/(?:👤|👥)\s*([\d.,]+)/u)?.[1]?.replace(/[.,]/g, ''))
+      ?? safeSeeders(entry?.behaviorHints?.seeders);
     const declaredSize = parseSize(stats.match(/💾\s*([\d.,]+\s*[KMGT]i?B)/iu)?.[1] ?? '');
     // Algunos addons solo informan el tamaño del archivo en behaviorHints.videoSize.
     const videoSize = safeBytes(entry?.behaviorHints?.videoSize);
     const size = declaredSize || videoSize;
+    // Evidencia de idioma del título/description que el filename no trae (la
+    // línea 🔊/🌐 de audio y el folderName de los packs): sin conservarla, un
+    // release en español con nombre genérico llegaba como «unknown» y el
+    // filtro de idiomas (addon y aportador) lo descartaba. Solo líneas de
+    // AUDIO: las de subtítulos (💬) no valen como pista de audio.
+    const evidence = [
+      ...lines.filter(line => line.startsWith('🔊') || line.startsWith('🌐')
+        || (!line.startsWith('💬') && !/\b(?:subs?|subt[ií]tulos?)\b/i.test(line)
+          && /\p{Regional_Indicator}/u.test(line) && /\b(?:latino|castellano|español|espanol|spanish)\b/i.test(line))),
+      cleanText(entry?.behaviorHints?.folderName || '')
+    ].filter(Boolean).join(' ').slice(0, 240);
     const trackers = (Array.isArray(entry.sources) ? entry.sources : [])
       .filter(value => typeof value === 'string' && value.startsWith('tracker:'))
       .map(value => value.slice('tracker:'.length).replace(/[\u0000-\u0020\u007f\u200b-\u200d\ufeff]+/g, ''));
@@ -82,7 +140,8 @@ export function parseStremioStreams(data, source) {
       hash,
       magnet: magnetUri(hash, name, sanitizeTrackers([...trackers, ...PUBLIC_TRACKERS])),
       ...(size > 0 ? { size } : {}),
-      ...(seeders !== undefined ? { seeders } : {})
+      ...(seeders !== undefined ? { seeders } : {}),
+      ...(evidence ? { languages: evidence } : {})
     });
     if (items.length >= MAX_STREAMS) break;
   }

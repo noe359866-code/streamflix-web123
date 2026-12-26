@@ -87,6 +87,12 @@ export const peerflixGate = registerGate('peerflix', { ttlMs: 15 * 60_000, empty
 export const cometGate = registerGate('comet', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
 export const mediafusionGate = registerGate('mediafusion', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
 export const latinoboxGate = registerGate('latinobox', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
+// TorrentClaw: endpoint público de addon (sin clave); mismo ritmo conservador que el resto de instancias anidadas.
+export const torrentclawGate = registerGate('torrentclaw', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
+// Meteor: instancia de terceros con perfil en la ruta; mismo ritmo conservador.
+export const meteorGate = registerGate('meteor', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
+// Spanish Streams: instancia en Beamup de terceros; mismo ritmo conservador.
+export const spanishStreamsGate = registerGate('spanishstreams', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
 export const torrentsdbGate = registerGate('torrentsdb', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
 export const freeclawGate = registerGate('freeclaw', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
 export const magnetioGate = registerGate('magnetio', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });

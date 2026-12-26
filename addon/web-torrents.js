@@ -19,6 +19,16 @@ const MAX_TMDb_ID = 2_147_483_647;
 const MAX_NAME = 120;
 const MAX_SUGGESTIONS = 8;
 const MAX_TORRENTS = 50;
+const MAX_TORRENTS_RESTRINGIDO = 120;
+// Calidades que una búsqueda puede acotar antes de aplicar el cupo: el
+// aportador por API solo admite 2160p/1080p por defecto, y sin recortar
+// aquí los 720p llenaban el cupo y un 1080p/4K en español con pocas
+// semillas quedaba fuera antes del ranking. Se acota solo cuando quien
+// llama pasa `qualities` (o fija `UMBRA_CALIDADES` pidiendo idioma): la
+// CLI local de aportes, sin esa política, conserva cualquier calidad.
+const CALIDADES_BUSCADOR = ['2160p', '1080p', '720p', 'other'];
+const calidadesValidas = valores => [...new Set((Array.isArray(valores) ? valores : [])
+  .map(v => String(v).trim().toLowerCase()).filter(v => CALIDADES_BUSCADOR.includes(v)))];
 const STREAM_CACHE_CONTROL = 'public, max-age=0, s-maxage=900, stale-while-revalidate=900';
 const EMPTY_CACHE_CONTROL = 'public, max-age=0, s-maxage=60, stale-while-revalidate=120';
 const TITLES_CACHE_CONTROL = 'public, max-age=60, s-maxage=300, stale-while-revalidate=900';
@@ -456,7 +466,7 @@ function fallbackTorrent(stream) {
 }
 
 export async function searchWebTorrents(input, fetcher, {
-  cache = null, env = process.env, runShared = task => task(), providers: forcedProviders = null, languages = null
+  cache = null, env = process.env, runShared = task => task(), providers: forcedProviders = null, languages = null, qualities = null
 } = {}) {
   const tmdbLookup = hasTmdbCredentials(env);
   const resolved = await resolveWebWork(input, fetcher, env);
@@ -474,15 +484,22 @@ export async function searchWebTorrents(input, fetcher, {
   const produce = async () => {
     const baseProviders = Array.isArray(forcedProviders) ? forcedProviders : serverProviders(env);
     const providers = baseProviders.filter(id => !NON_TORRENT_PROVIDERS.has(id));
+    const restringido = Array.isArray(languages) && languages.length > 0;
+    const calidadBusqueda = calidadesValidas(qualities).length
+      ? calidadesValidas(qualities)
+      : (restringido && String(env?.UMBRA_CALIDADES || '').trim()
+        ? calidadesValidas(String(env.UMBRA_CALIDADES).split(/[^a-z0-9]+/i))
+        : []);
     const config = {
       ...serverConfig(env),
       providers,
       hlsProviders: [],
       debrid: [],
-      limit: Math.min(MAX_TORRENTS, Math.max(1, defaults.limit)),
-      // El buscador del addon acepta restringir idiomas; el aparato de aportes
-      // lo usa para no gastar el cupo en releases de otros idiomas.
-      ...(Array.isArray(languages) && languages.length ? { languages } : {})
+      // Con idioma pedido (aportador) el cupo es mayor: el límite de 50 ya
+      // no lo ocupan releases que luego se rechazan por idioma o calidad.
+      limit: restringido ? MAX_TORRENTS_RESTRINGIDO : Math.min(MAX_TORRENTS, Math.max(1, defaults.limit)),
+      ...(restringido ? { languages } : {}),
+      ...(calidadBusqueda.length ? { qualities: calidadBusqueda } : {})
     };
     const diagnostics = { errors: [], webItems: [] };
     const streams = await getStreams(work.type, streamId, fetcher, config, diagnostics);
@@ -547,7 +564,9 @@ export async function searchWebTorrents(input, fetcher, {
 
   if (isLiveFetcher(fetcher) && cache && !forcedProviders) {
     const torznabProviders = serverProviders(env).filter(provider => TORZNAB_PROVIDERS[provider]);
-    const key = `web-torrent-search\n${work.type}\n${streamId}\n${torznabProviders.join(',') || 'public'}`;
+    // La clave incluye los idiomas pedidos: la segunda búsqueda del aportador
+    // pide solo `unknown` y no debe recibir la respuesta cacheada de la primera.
+    const key = `web-torrent-search\n${work.type}\n${streamId}\n${torznabProviders.join(',') || 'public'}\n${Array.isArray(languages) && languages.length ? languages.join(',') : 'all'}\n${calidadesValidas(qualities).join(',') || 'all'}`;
     return waitForAbort(cache.get(key, () => runShared(produce)), getRequestSignal());
   }
   return produce();

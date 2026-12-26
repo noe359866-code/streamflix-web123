@@ -3,7 +3,7 @@ import { isKnownNonAnimationMeta, objectRows } from './provider-support.js';
 import { TORZNAB_PROVIDERS, TPB_PROVIDER, CPASBIEN_PROVIDER, validTorznabUrl, validTpbApiUrl, validCpasbienBaseUrl } from './config.js';
 import { classifyError, withDeadline } from './errors.js';
 import { normalize, urlWith } from './common.js';
-import { SPANISH_PROVIDERS, queryBySpanishTitle, querySpanish } from './spanish.js';
+import { SPANISH_PROVIDERS, loadTitleCandidates, queryBySpanishTitle, querySpanish } from './spanish.js';
 import { episodeMatches } from './episodes.js';
 import { otrasPeliculasDe, puedeSerOtra } from './otras-peliculas.js';
 import { queryPacksEnEspanol } from './packs.js';
@@ -16,7 +16,7 @@ import {
   tokyoToshoGate, torlockGate, torrent9Gate, torrentDownloadGate,
   torrentDownloadsGate, torrentFunkGate, torrentelaGate, tsukihimeGate,
   uindexGate, youplexGate, yourBittorrentGate, troveGate, ytsGate,
-  kickassGate, x1337xGate, tpbGate, tpbrunGate, cpasbienGate, torrentioGate, peerflixGate, torrentsdbGate, freeclawGate, magnetioGate, btsowGate, torrentkittyGate, mikanGate, latinoboxGate, cometGate, mediafusionGate,
+  kickassGate, x1337xGate, tpbGate, tpbrunGate, cpasbienGate, torrentioGate, peerflixGate, torrentsdbGate, freeclawGate, magnetioGate, btsowGate, torrentkittyGate, mikanGate, latinoboxGate, cometGate, mediafusionGate, torrentclawGate, meteorGate, spanishStreamsGate,
   torrentGalaxyGate, extraTorrentGate, hdrTorrentGate, torrenttipGate,
   bangumiMoeGate, anilibriaGate, anibtGate, shanaProjectGate, seadexGate,
   zamundaLifeGate, fileMoodGate, skTorrentGate, btDirectoryGate,
@@ -205,6 +205,21 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
       const live = isLiveFetcher(fetcher);
       const task = () => queryStremioAddon(fetcher, STREMIO_ADDON_PROVIDERS.mediafusion, { type, imdb, season, episode });
       return live ? mediafusionGate(`${type}:${imdb}:${season || 0}:${episode || 0}`, task) : task();
+    },
+    torrentclaw: () => {
+      const live = isLiveFetcher(fetcher);
+      const task = () => queryStremioAddon(fetcher, STREMIO_ADDON_PROVIDERS.torrentclaw, { type, imdb, season, episode });
+      return live ? torrentclawGate(`${type}:${imdb}:${season || 0}:${episode || 0}`, task) : task();
+    },
+    meteor: () => {
+      const live = isLiveFetcher(fetcher);
+      const task = () => queryStremioAddon(fetcher, STREMIO_ADDON_PROVIDERS.meteor, { type, imdb, season, episode });
+      return live ? meteorGate(`${type}:${imdb}:${season || 0}:${episode || 0}`, task) : task();
+    },
+    spanishstreams: () => {
+      const live = isLiveFetcher(fetcher);
+      const task = () => queryStremioAddon(fetcher, STREMIO_ADDON_PROVIDERS.spanishstreams, { type, imdb, season, episode });
+      return live ? spanishStreamsGate(`${type}:${imdb}:${season || 0}:${episode || 0}`, task) : task();
     },
     tpb: () => {
       const live = isLiveFetcher(fetcher);
@@ -607,11 +622,25 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
       }
     }
   }
+  // Títulos en español de la obra (IMDb/Wikidata): los releases localizados
+  // sin verificar («Duna.2021…Latino») no contienen el título de la ficha y
+  // `selectStreams` los descartaba. Las webs españolas ya los piden (con
+  // caché compartida); con una búsqueda solo en español también hacen falta
+  // aunque esas webs estén apagadas. Si ya vienen en `meta`, se respetan.
+  let titleAliases = Array.isArray(meta?.titleAliases) ? meta.titleAliases : null;
+  if (!titleAliases && candidates.length && candidates.some(item => item && !item.verified) && /^tt\d+$/.test(String(imdb || ''))) {
+    const langsConfig = Array.isArray(config.languages) ? config.languages.map(v => String(v).toLowerCase()) : [];
+    const soloEspanolPedido = langsConfig.some(v => ['castellano', 'latino', 'espanol'].includes(v))
+      && langsConfig.every(v => ['castellano', 'latino', 'espanol', 'unknown'].includes(v));
+    if (soloEspanolPedido || requested.some(provider => SPANISH_PROVIDERS.includes(provider))) {
+      titleAliases = await withDeadline(() => loadTitleCandidates(fetcher, imdb, meta), 5000).catch(() => null);
+    }
+  }
   const collect = Array.isArray(diagnostics?.webItems) ? diagnostics.webItems : null;
   const hasDebrid = Array.isArray(config.debrid) && config.debrid.length > 0;
   const extraOut = hasDebrid ? [] : null;
   const extraLimit = hasDebrid ? debridSearchCandidateLimit(Number.isInteger(config.limit) ? config.limit : 1) : 0;
-  const selected = selectStreams(candidates, { meta, type, season, episode, config, collect, extraLimit, extraOut, otrasPeliculas: await hermanas || [] });
+  const selected = selectStreams(candidates, { meta, type, season, episode, config, collect, extraLimit, extraOut, otrasPeliculas: await hermanas || [], titleAliases });
   if (!hasDebrid || !selected.length) return selected;
   const searchStreams = extraOut.length > selected.length ? extraOut : selected;
   try {

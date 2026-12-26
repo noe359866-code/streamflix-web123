@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { clasificaIdiomas, esNoEspanolConfirmado, languagesOf } from '../addon/languages.js';
 import { AUDIO_LANGUAGE_LABELS } from '../addon/language-codes.js';
 import { selectStreams } from '../addon/stream-results.js';
+import { parseStremioStreams } from '../addon/providers/stremio-addon.js';
 
 const hash = value => value.repeat(40);
 
@@ -92,4 +93,63 @@ test('clasificaIdiomas solo afirma «no es español» con todo el audio conocido
   assert.equal(esNoEspanolConfirmado(['ingles'], { completo: true }), true);
   assert.equal(esNoEspanolConfirmado(['ingles']), false);
   assert.equal(esNoEspanolConfirmado(['latino'], { completo: true }), false);
+});
+
+test('el filtro del aportador conserva el español declarado solo en la línea de audio del addon', () => {
+  // Filename genérico sin idioma: antes llegaba como «unknown» y el filtro
+  // ['castellano','latino','espanol'] lo descartaba. La evidencia 🔊 del
+  // título del stream se conserva en el campo `languages` y sí cuenta.
+  const parsed = parseStremioStreams({ streams: [{
+    name: 'Spanish Streams\n1080p',
+    title: 'Example (2020)\n🔊 🇲🇽 Latino\n👤 9  💾 2.31 GB',
+    infoHash: hash('d'),
+    behaviorHints: { filename: 'Example.2020.1080p.WEB-DL.mkv' }
+  }] }, 'Spanish Streams');
+  assert.equal(parsed.length, 1);
+  assert.deepEqual(languagesOf(parsed[0].name, 'Example'), ['unknown']);
+  assert.match(parsed[0].languages, /Latino/);
+  const out = selectStreams(parsed, {
+    meta: { name: 'Example', year: 2020 },
+    type: 'movie',
+    config: { qualities: ['1080p'], languages: ['castellano', 'latino', 'espanol'], sort: 'seeders', limit: 10 }
+  });
+  assert.deepEqual(out.map(item => item.infoHash), [hash('d')]);
+
+  // Una línea de subtítulos con banderas no es evidencia de audio en español.
+  const subs = parseStremioStreams({ streams: [{
+    name: 'TorrentClaw\n1080p',
+    title: '🟢 80/100 · 👤 923\n💬 🇺🇸🇪🇸 Castellano subs\n💾 2.9 GB',
+    infoHash: hash('e'),
+    behaviorHints: { filename: 'Example.2020.1080p.WEB-DL.mkv', seeders: 923 }
+  }] }, 'TorrentClaw');
+  assert.equal(subs[0].languages, undefined);
+});
+
+test('un release con el título localizado en español vale si el alias es de IMDb/Wikidata', () => {
+  // «Duna» no contiene «Dune»: sin alias caía en la guarda de título aunque
+  // el addon lo resolvió por IMDb; la secuela con otro año sigue fuera.
+  const items = [
+    { name: 'Duna.2021.2160p.WEB-DL.Latino.mkv', hash: hash('f'), seeders: 5 },
+    { name: 'Duna.Parte.Dos.2024.1080p.WEB-DL.Castellano.mkv', hash: hash('9'), seeders: 99 },
+    { name: 'Dune.2021.1080p.WEB-DL.Latino.mkv', hash: hash('8'), seeders: 3 }
+  ];
+  const out = selectStreams(items, {
+    meta: { name: 'Dune', year: 2021 },
+    type: 'movie',
+    config: { qualities: ['2160p', '1080p'], languages: ['latino', 'castellano', 'espanol'], sort: 'seeders', limit: 10 },
+    titleAliases: ['Duna']
+  });
+  assert.deepEqual(out.map(item => item.infoHash), [hash('f'), hash('8')]);
+
+  // En serie el alias también exige el episodio pedido.
+  const serie = selectStreams([
+    { name: 'Juego.de.Tronos.S01E01.1080p.WEB-DL.Latino.mkv', hash: hash('1'), seeders: 3 },
+    { name: 'Juego.de.Tronos.S01E02.1080p.WEB-DL.Latino.mkv', hash: hash('2'), seeders: 99 }
+  ], {
+    meta: { name: 'Game of Thrones', year: 2011 },
+    type: 'series', season: 1, episode: 1,
+    config: { qualities: ['1080p'], languages: ['latino'], sort: 'seeders', limit: 10 },
+    titleAliases: ['Juego de Tronos']
+  });
+  assert.deepEqual(serie.map(item => item.infoHash), [hash('1')]);
 });

@@ -44,7 +44,7 @@ export const TPB_PROVIDER = Object.freeze({ id: 'tpb', urlEnv: 'TPB_API_URL', la
 export const CPASBIEN_PROVIDER = Object.freeze({ id: 'cpasbien', urlEnv: 'CPASBIEN_BASE_URL', label: 'Cpasbien' });
 
 export const manifest = {
-  id: 'app.magnetar.stremio', version: '0.0.10', name: 'Magnetar',
+  id: 'app.magnetar.stremio', version: '0.0.11', name: 'Magnetar',
   description: 'Catálogos de Cinemeta y Nuvio, FanPelis HLS, torrents en varios idiomas y MP4 de Internet Archive.',
   behaviorHints: { configurable: true, p2p: true },
   // El servidor añade los catálogos descubiertos en Nuvio a estas listas base de Cinemeta.
@@ -64,7 +64,7 @@ export const defaults = {
     'zamundalife', 'filemood', 'sktorrent', 'btdirectory',
     'bigfangroup', 'comando', 'bt1lou', 'nnmclub',
     'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent', 'cinecalidad',
-    'torrentio', 'peerflix', 'torrentsdb', 'freeclaw', 'magnetio', 'comet', 'mediafusion', 'latinobox'
+    'torrentio', 'peerflix', 'torrentsdb', 'freeclaw', 'magnetio', 'comet', 'mediafusion', 'latinobox', 'torrentclaw', 'meteor', 'spanishstreams'
   ],
   languages: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino',
     'turco', 'arabe', 'polaco', 'hungaro', 'tailandes', 'holandes', 'sueco', 'danes', 'noruego',
