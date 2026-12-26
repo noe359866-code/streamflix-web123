@@ -6,27 +6,34 @@ import { json } from './support.js';
  * Addons de Stremio de terceros que devuelven torrents por info-hash.
  * Solo se consulta `/stream/{type}/{id}.json` con IMDb; la respuesta se
  * convierte en magnets y se valida igual que el resto de fuentes torrent.
- * Cada origen puede cambiarse con su variable `*_BASE_URL` (solo HTTPS).
+ * Cada origen activo puede cambiarse con su variable `*_BASE_URL` (solo HTTPS).
+ *
+ * Estado por defecto (decisión del propietario, 26-dic-2026, sin variables repo):
+ * - Activos: TorrentsDB, FreeClaw, Magnetio y LatinoBox (este último verificado
+ *   en vivo el 26-dic-2026 con la URL pública de su configurador en modo P2P:
+ *   `org.latinobox.torbox` v1.3.1, "cascade_latino" — la consulta devolvió
+ *   streams con infoHash, seeders y tamaño).
+ * - Inactivos por defecto (la aportación no los toca, cero peticiones):
+ *   Torrentio (inestable, 502; desde runners de GitHub casi siempre),
+ *   Peerflix (HTTP 524 desde el 23-dic-2026),
+ *   Comet (la instancia pública de ElfHosted devuelve sobre todo debrid) y
+ *   MediaFusion (P2P depende del perfil de la instancia).
+ *   Para reactivar cualquiera, fijar su `*_BASE_URL` con una URL HTTPS válida
+ *   (origen + ruta, como Magnetio) en las variables del repositorio; `off` lo omite.
  */
 export const STREMIO_ADDON_PROVIDERS = Object.freeze({
-  torrentio: Object.freeze({ id: 'torrentio', source: 'Torrentio', urlEnv: 'TORRENTIO_BASE_URL', defaultBase: 'https://torrentio.strem.fun' }),
-  peerflix: Object.freeze({ id: 'peerflix', source: 'Peerflix', urlEnv: 'PEERFLIX_BASE_URL', defaultBase: 'https://peerflix.mov' }),
+  torrentio: Object.freeze({ id: 'torrentio', source: 'Torrentio', urlEnv: 'TORRENTIO_BASE_URL', defaultBase: '' }),
+  peerflix: Object.freeze({ id: 'peerflix', source: 'Peerflix', urlEnv: 'PEERFLIX_BASE_URL', defaultBase: '' }),
   torrentsdb: Object.freeze({ id: 'torrentsdb', source: 'TorrentsDB', urlEnv: 'TORRENTSDB_BASE_URL', defaultBase: 'https://torrentsdb.com' }),
   freeclaw: Object.freeze({ id: 'freeclaw', source: 'FreeClaw', urlEnv: 'FREECLAW_BASE_URL', defaultBase: 'https://freeclaw.duckbuck812.workers.dev' }),
   magnetio: Object.freeze({ id: 'magnetio', source: 'Magnetio', urlEnv: 'MAGNETIO_BASE_URL', defaultBase: 'https://magnetio.peterdsp.dev/sort=qualityseeders|limit=10|prewarm=1|prewarmLimit=3|languages=es|subtitleLanguages=es' }),
-  // A petición expresa del propietario (26-dic-2026): Comet, MediaFusion y
-  // LatinoBox se añaden como fuentes por defecto, como FreeClaw. Comet y
-  // MediaFusion son instancias públicas compartidas y rate-limited; la
-  // instancia pública de Comet devuelve sobre todo streams debrid (sin clave de
-  // debrid pueden no llegar torrents) y la de MediaFusion depende de la
-  // configuración del perfil. LatinoBox (español latino y castellano, P2P sin
-  // cuenta) genera la URL de instalación en su configurador
-  // (https://latinobox.daleplay.biz): el origen raíz consulta la ruta de stream
-  // estándar; si el servicio exige otra configuración, se fija con
-  // `LATINOBOX_BASE_URL` (origen + ruta, como Magnetio). `off` los omite a todos.
-  comet: Object.freeze({ id: 'comet', source: 'Comet', urlEnv: 'COMET_BASE_URL', defaultBase: 'https://comet.elfhosted.com' }),
-  mediafusion: Object.freeze({ id: 'mediafusion', source: 'MediaFusion', urlEnv: 'MEDIAFUSION_BASE_URL', defaultBase: 'https://mediafusion.elfhosted.com' }),
-  latinobox: Object.freeze({ id: 'latinobox', source: 'LatinoBox', urlEnv: 'LATINOBOX_BASE_URL', defaultBase: 'https://latinobox.daleplay.biz' })
+  comet: Object.freeze({ id: 'comet', source: 'Comet', urlEnv: 'COMET_BASE_URL', defaultBase: '' }),
+  mediafusion: Object.freeze({ id: 'mediafusion', source: 'MediaFusion', urlEnv: 'MEDIAFUSION_BASE_URL', defaultBase: '' }),
+  // LatinoBox (español latino y castellano, P2P sin cuenta): URL pública
+  // instalada por defecto depuis el configurador (https://latinobox.daleplay.biz/configure).
+  // El base64url es {"userKey":"usr_p2p_...","torboxApiKey":"","resolutions":["2160p","1080p","720p","480p"],"maxSizeGB":120,"allowCam":false,"onlyCached":false,"langMode":"cascade_latino"}.
+  // Si el servicio la rota o cambias de modo, fija `LATINOBOX_BASE_URL` con la tuya; `off` lo omite.
+  latinobox: Object.freeze({ id: 'latinobox', source: 'LatinoBox', urlEnv: 'LATINOBOX_BASE_URL', defaultBase: 'https://latinobox.daleplay.biz/c/eyJ1c2VyS2V5IjoidXNyX3AycF8wOTJlMzAwOWM3MjdkZWE2NTViIiwidG9yYm94QXBpS2V5IjoiIiwicmVzb2x1dGlvbnMiOlsiMjE2MHAiLCIxMDgwcCIsIjcyMHAiLCI0ODBwIl0sIm1heFNpemVHQiI6MTIwLCJhbGxvd0NhbSI6ZmFsc2UsIm9ubHlDYWNoZWQiOmZhbHNlLCJsYW5nTW9kZSI6ImNhc2NhZGVfbGF0aW5vIn0' })
 });
 
 const MAX_STREAMS = 100;

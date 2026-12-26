@@ -33,10 +33,10 @@ function encodeWin1251(text) {
   return Uint8Array.from(bytes);
 }
 
-test('configuración: 80 fuentes directas más la excepción HLS explícita de FanPelis', () => {
-  assert.equal(defaults.providers.length, 80);
+test('configuración: 76 fuentes directas más la excepción HLS explícita de FanPelis', () => {
+  assert.equal(defaults.providers.length, 76);
   const torrents = defaults.providers.filter(id => !['archive', 'loc', 'nasa', 'europeana'].includes(id));
-  assert.equal(torrents.length, 76);
+  assert.equal(torrents.length, 72);
   assert.ok(defaults.providers.includes('1337x'));
   assert.ok(defaults.providers.includes('tpbrun'));
   assert.equal(defaults.providers.includes('tpb'), false, 'TPB requiere una URL compatible configurada');
@@ -46,22 +46,25 @@ test('configuración: 80 fuentes directas más la excepción HLS explícita de F
     assert.equal(defaults.providers.includes(retired), false, `${retired} no debe quedar activo por defecto`);
   }
   // Las APIs de torrents siguen siendo directas; FanPelis es la única excepción HLS autorizada.
-  // Seis addons de Stremio con `/stream/{type}/{imdb}.json` están activos por decisión
-  // expresa del dueño (Torrentio/Peerflix… del 25-dic-2026 y Comet/MediaFusion/LatinoBox
-  // del 26-dic-2026); los demás addons anidados siguen excluidos.
+  // Cuatro addons de Stremio con `/stream/{type}/{imdb}.json` están activos por defecto
+  // (TorrentsDB y FreeClaw del 25-dic-2026, Magnetio del 25-dic-2026 y LatinoBox del
+  // 26-dic-2026). Torrentio, Peerflix, Comet y MediaFusion quedan inactivos por defecto
+  // en el código (26-dic-2026, decisión del propietario "sin variables") y se reactivan
+  // con su `*_BASE_URL`; el resto de addons anidados siguen excluidos.
   const nestedAddonIds = ['torz', 'pipe', 'knightcrawler', 'jackettio', 'annatar', 'aiostreams', 'stremthru'];
   for (const nested of nestedAddonIds) {
     assert.equal(defaults.providers.includes(nested), false, `no debe anidarse el addon ${nested}`);
     assert.equal(nested in endpoints, false, `no debe existir endpoint hacia el addon ${nested}`);
   }
-  assert.ok(defaults.providers.includes('torrentio'), 'Torrentio debe estar activo por defecto');
-  assert.ok(defaults.providers.includes('peerflix'), 'Peerflix debe estar activo por defecto');
   assert.ok(defaults.providers.includes('torrentsdb'), 'TorrentsDB debe estar activo por defecto');
   assert.ok(defaults.providers.includes('freeclaw'), 'FreeClaw debe estar activo por defecto');
   assert.ok(defaults.providers.includes('magnetio'), 'Magnetio debe estar activo por defecto');
-  assert.ok(defaults.providers.includes('comet'), 'Comet debe estar activo por defecto (por decisión del propietario, 26-dic-2026)');
-  assert.ok(defaults.providers.includes('mediafusion'), 'MediaFusion debe estar activo por defecto (por decisión del propietario, 26-dic-2026)');
-  assert.ok(defaults.providers.includes('latinobox'), 'LatinoBox debe estar activo por defecto (por decisión del propietario, 26-dic-2026)');
+  assert.ok(defaults.providers.includes('latinobox'), 'LatinoBox debe estar activo por defecto (verificado en vivo el 26-dic-2026)');
+  // Apagados por defecto en el código; siguen siendo IDs conocidos (LEGACY) y se reactivan con su variable.
+  for (const retired of ['torrentio', 'peerflix', 'comet', 'mediafusion']) {
+    assert.equal(defaults.providers.includes(retired), false, `${retired} no debe estar activo por defecto`);
+    assert.ok(LEGACY_PROVIDERS.includes(retired), `${retired} sigue como ID conocido para tokens guardados`);
+  }
   // El registro `endpoints` contiene únicamente APIs directas; FanPelis se integra por su adaptador HLS separado.
   const allEndpointUrls = Object.values(endpoints).flatMap(v => Array.isArray(v) ? v : [v]);
   for (const url of allEndpointUrls) {

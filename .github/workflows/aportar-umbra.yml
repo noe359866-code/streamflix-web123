@@ -144,9 +144,11 @@ jobs:
           UMBRA_TIEMPO_MAX_MIN: ${{ vars.UMBRA_TIEMPO_MAX_MIN || '300' }}
           UMBRA_MAX_POR_OBRA: ${{ vars.UMBRA_MAX_POR_OBRA || '3' }}
           UMBRA_PACK: ${{ vars.UMBRA_PACK || 'informar' }}
-          # Fuentes de addons de Stremio (activas por defecto): `off` las omite sin
-          # gastar peticiones. LatinoBox (español latino/castellano, P2P sin cuenta):
-          # `LATINOBOX_BASE_URL` apunta a otra configuración o `off` para omitirlo.
+          # Addons de Stremio: sin variable funcionan los cuatro integrados (TorrentsDB,
+          # FreeClaw, Magnetio y LatinoBox, P2P verificado). Torrentio, Peerflix, Comet y
+          # MediaFusion quedan inactivos por defecto; fijar su `*_BASE_URL` HTTPS los reactiva.
+          # `off` también los omite. LatinoBox: `LATINOBOX_BASE_URL` apunta a otra
+          # configuración o `off` para omitirlo.
           LATINOBOX_BASE_URL: ${{ vars.LATINOBOX_BASE_URL || '' }}
           PEERFLIX_BASE_URL: ${{ vars.PEERFLIX_BASE_URL || '' }}
           TORRENTIO_BASE_URL: ${{ vars.TORRENTIO_BASE_URL || '' }}
