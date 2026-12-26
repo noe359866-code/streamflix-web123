@@ -8,7 +8,13 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
+    "build": "node scripts/netlify-build.js && npm test && node scripts/http-smoke.js && node scripts/deploy-check.js --offline",
+    "pretest": "node scripts/netlify-build.js --functions-only",
     "test": "node --test",
+    "netlify:prepare": "node scripts/netlify-build.js",
+    "netlify:dev": "npm run netlify:prepare && npx --yes netlify-cli@27.33.0 dev --offline --no-open",
+    "netlify:build": "npx --yes netlify-cli@27.33.0 build --offline",
+    "netlify:verify": "node scripts/deploy-check.js --strict",
     "umbra:aportar": "node scripts/umbra-aportar-api.js",
     "umbra:doctor": "node scripts/umbra-doctor.js",
     "umbra:estado": "node scripts/umbra-estado.js",
@@ -25,6 +31,7 @@
   },
   "dependencies": {
     "ipaddr.js": "^2.5.0",
+    "serverless-http": "^4.0.0",
     "undici": "6.29.2"
   }
 }

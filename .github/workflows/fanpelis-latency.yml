@@ -40,14 +40,13 @@ jobs:
           done
           exit "$failed"
   web-contract:
-    # Consulta producción: en un push de rama todavía no puede estar desplegado
-    # el PR. Beamup repite este mismo --strict después de publicar en main.
-    # Se conserva como sonda manual para no crear un bloqueo circular pre-merge.
+    # Sonda manual de producción. El workflow netlify-verify.yml hace esta
+    # comprobación automáticamente tras cada push a main y en cada preview.
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 4
     env:
-      WEB_URL: 'https://7e2a912be9c9-magnetar.baby-beamup.club'
+      WEB_URL: ${{ vars.NETLIFY_URL || 'https://torrent-pro.netlify.app' }}
       EXPECTED_COMMIT: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v5
@@ -58,4 +57,4 @@ jobs:
       - name: Instalar dependencias de producción
         run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
       - name: Comprobar salud, estado, portada, búsqueda y rutas retiradas
-        run: node scripts/beamup-check.js --strict "$WEB_URL"
+        run: node scripts/deploy-check.js --strict "$WEB_URL"

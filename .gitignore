@@ -4,6 +4,8 @@ node_modules/
 # Builds y salidas de pruebas
 build/
 dist/
+.netlify/
+netlify/functions/generated/
 coverage/
 .nyc_output/
 

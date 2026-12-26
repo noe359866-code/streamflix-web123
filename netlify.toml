@@ -1,0 +1,121 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+[build]
+  command = "npm run build"
+  publish = "dist"
+  # No omitir commits por rutas: la verificación exige el SHA de cada main.
+  ignore = "exit 1"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+  external_node_modules = ["serverless-http", "undici", "ipaddr.js"]
+  included_files = ["netlify/functions/generated/**"]
+
+[dev]
+  framework = "#static"
+  publish = "dist"
+  port = 8888
+
+# Las URLs limpias se resuelven como reescrituras, no redirecciones visibles.
+[[redirects]]
+  from = "/legal"
+  to = "/legal.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/terms"
+  to = "/terms.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/privacy"
+  to = "/privacy.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/cookies"
+  to = "/cookies.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/dmca"
+  to = "/dmca.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/health"
+  to = "/.netlify/functions/server"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/server/:splat"
+  status = 200
+  force = true
+
+# Los archivos existentes de dist/ tienen prioridad. Todo lo demás llega a la
+# Function, que mantiene los 404 web-only en lugar del 404 genérico de Netlify.
+[[redirects]]
+  from = "/*"
+  to = "/.netlify/functions/server/:splat"
+  status = 200
+  force = false
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+    X-Frame-Options = "DENY"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; media-src 'self'; font-src 'self'; frame-src 'none'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+
+[[headers]]
+  for = "/*.html"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/deploy-revision.json"
+  [headers.values]
+    Cache-Control = "no-store"
+
+[[headers]]
+  for = "/health"
+  [headers.values]
+    Cache-Control = "no-store"
+
+[[headers]]
+  for = "/api/status"
+  [headers.values]
+    Cache-Control = "no-store"
+
+[[headers]]
+  for = "/css/*"
+  [headers.values]
+    Cache-Control = "public, max-age=300"
+
+[[headers]]
+  for = "/js/*"
+  [headers.values]
+    Cache-Control = "public, max-age=300"
+
+[[headers]]
+  for = "/images/*"
+  [headers.values]
+    Cache-Control = "public, max-age=300"
+
+[[headers]]
+  for = "/audio/*"
+  [headers.values]
+    Cache-Control = "public, max-age=300"

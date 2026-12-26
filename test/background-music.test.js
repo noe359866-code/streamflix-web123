@@ -21,9 +21,10 @@ test('la demo de audio es un WAV válido y el despliegue la sirve con MIME y CSP
   assert.equal(wav.subarray(8, 12).toString('ascii'), 'WAVE');
   assert.ok(wav.length > 100000, `demo demasiado pequeña: ${wav.length} bytes`);
   const server = await read('../server.js');
+  const security = await read('../addon/web-security.js');
   assert.match(server, /'\.mp3': 'audio\/mpeg'/);
   assert.match(server, /'\.wav': 'audio\/wav'/);
-  assert.match(server, /media-src 'self';/);
+  assert.match(security, /media-src 'self';/);
 });
 
 const boot = async ({ saved } = {}) => {

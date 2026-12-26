@@ -8,7 +8,7 @@ import { defaults, manifest as internalManifest } from '../addon/config.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = file => readFile(path.join(ROOT, file), 'utf8');
-const CURRENT_DOCS = ['README.md', 'docs/architecture.md', 'docs/deploy.md', 'docs/operations.md', 'docs/beamup-actions.md'];
+const CURRENT_DOCS = ['README.md', 'docs/architecture.md', 'docs/deploy.md', 'docs/operations.md', 'docs/netlify-actions.md'];
 
 test('la documentación actual no describe frontend público eliminado', async () => {
   const phantom = [
@@ -65,6 +65,10 @@ test('README y arquitectura declaran el alcance web-only y strict', async () => 
   assert.match(operations, /spanish-strict/);
   assert.match(operations, /REQUEST_BUDGET_MS/);
   assert.match(operations, /UPSTREAM_TIMEOUT/);
+  assert.match(readme, /Netlify/);
+  assert.match(architecture, /Netlify Functions/);
+  assert.match(await read('docs/deploy.md'), /COMMIT_REF/);
+  assert.match(await read('docs/netlify-actions.md'), /netlify-verify\.yml/);
   for (const file of ['README.md', ...CURRENT_DOCS.slice(1), 'docs/reliability.md', 'docs/debrid.md', 'docs/background-music.md', 'docs/provider-history.md', 'docs/torrent-provider-audit.md']) {
     assert.doesNotMatch(await read(file), /\bVPS\b/i, `${file} no debe mencionar VPS`);
   }

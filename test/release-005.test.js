@@ -100,10 +100,12 @@ test('/health declara Allow y nosniff, y sirve GET/HEAD', async () => {
   assert.equal(JSON.parse(ok.body).version, WEB_VERSION);
 });
 
-test('/health y /api/status publican el GIT_REV del despliegue', async () => {
-  const previous = process.env.GIT_REV;
+test('/health y /api/status publican el SHA de Dokku o del build de Netlify', async () => {
+  const previousGit = process.env.GIT_REV;
+  const previousNetlify = process.env.NETLIFY_DEPLOY_REVISION;
   const revision = 'd45ac8c108b30eba6592cdfffa7aeb0e7712798f';
-  process.env.GIT_REV = revision;
+  delete process.env.GIT_REV;
+  process.env.NETLIFY_DEPLOY_REVISION = revision;
   try {
     for (const pathname of ['/health', '/api/status']) {
       const res = createMockRes();
@@ -113,9 +115,16 @@ test('/health y /api/status publican el GIT_REV del despliegue', async () => {
       assert.equal(body.commit, revision.slice(0, 7), pathname);
       assert.equal(body.revision, revision, pathname);
     }
+    process.env.GIT_REV = revision;
+    process.env.NETLIFY_DEPLOY_REVISION = '408122f2992a1a74e0505c60b8c03d03369b8279';
+    const res = createMockRes();
+    await handleWebApiRequest({ method: 'GET', url: '/health', headers: { host: 'magnetar.example' } }, res, undefined, { audit: () => {} });
+    assert.equal(JSON.parse(res.body).revision, revision, 'GIT_REV conserva prioridad en runtimes legacy');
   } finally {
-    if (previous === undefined) delete process.env.GIT_REV;
-    else process.env.GIT_REV = previous;
+    if (previousGit === undefined) delete process.env.GIT_REV;
+    else process.env.GIT_REV = previousGit;
+    if (previousNetlify === undefined) delete process.env.NETLIFY_DEPLOY_REVISION;
+    else process.env.NETLIFY_DEPLOY_REVISION = previousNetlify;
   }
 });
 

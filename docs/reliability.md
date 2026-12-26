@@ -1,26 +1,25 @@
 # Comprobaciones antes de publicar
 
-## Estado actual — web-only y filtro strict (26 de diciembre de 2026)
+## Estado actual — web-only, filtro strict y Netlify (26 de diciembre de 2026)
 
-La superficie pública actual es la portada `/`, las páginas `/legal`, `/terms`, `/privacy`, `/cookies` y `/dmca`, `/health`, `/api/status`, `/api/metrics` protegida y `/api/torrent-search[/titles]`. Las rutas de manifiesto, configurador, stream, catálogo, meta, las antiguas APIs públicas y `/donation` responden 404. `server.js` monta `addon/web-http.js`; `addon/legacy-http.js` y `addon/config.js` sólo permanecen como motor interno para búsqueda, pruebas y Umbra.
+La superficie pública actual es la portada `/`, las páginas `/legal`, `/terms`, `/privacy`, `/cookies` y `/dmca`, `/health`, `/api/status`, `/deploy-revision.json`, `/api/metrics` protegida y `/api/torrent-search[/titles]`. Las rutas de manifiesto, configurador, stream, catálogo, meta, las antiguas APIs públicas y `/donation` responden 404. `server.js` monta `addon/web-http.js` en local; en Netlify lo hace `netlify/functions/server.js` mediante **Netlify Functions**. `addon/legacy-http.js` y `addon/config.js` sólo permanecen como motor interno para búsqueda, pruebas y Umbra.
 
-La interfaz Magnetar se reconstruyó con identidad oscura, logotipo RGBA transparente, fuentes visibles y filtro local por origen. Torrentio, FreeClaw, StremThru Torz y los demás adaptadores registrados se consultan como fuentes internas del servidor; no se acepta configuración de addons desde el navegador ni se reabren sus rutas públicas. No se muestran Discord, donaciones ni cripto. Los textos legales marcan como pendientes la razón social, jurisdicción, contacto y agente/correo DMCA hasta que el operador los confirme.
+La interfaz Magnetar conserva identidad oscura, logotipo RGBA transparente, fuentes visibles y filtro local por origen. Torrentio, FreeClaw, StremThru Torz y los demás adaptadores registrados se consultan como fuentes internas del servidor; no se acepta configuración de addons desde el navegador ni se reabren sus rutas públicas. No se muestran Discord, donaciones ni cripto. Los textos legales marcan como pendientes la razón social, jurisdicción, contacto y agente/correo DMCA hasta que el operador los confirme.
 
 La búsqueda pública exige audio detectado `latino`, `castellano`, `espanol` o `spa`. Admite releases duales con español, rechaza inglés/otros idiomas sólo y `unknown`, y separa la caché con el marcador `spanish-strict`. Los parámetros de URL no pueden cambiar esa política. Umbra conserva sus opciones internas, incluido `unknown` explícito.
 
-La versión pública se lee de `package.json` mediante `addon/web-version.js`; no se deriva del manifiesto interno. La verificación vigente se reproduce con:
+La versión pública se lee de `package.json` mediante `addon/web-version.js`; no se deriva del manifiesto interno. El build de Netlify captura `COMMIT_REF`, genera `NETLIFY_DEPLOY_REVISION` y marca Function, metadata estático y HTML con el mismo SHA. La verificación vigente se reproduce con:
 
 ```bash
 npm test
 node scripts/http-smoke.js
-node scripts/beamup-check.js --offline
+npm run netlify:prepare
+node scripts/deploy-check.js --offline
 ```
 
-**Verificación de la integración StremThru Torz/DMCA y del diagnóstico Beamup (26 de diciembre de 2026):** `npm test` pasó **1535/1535**; el smoke HTTP y Beamup `--offline` fueron correctos; también pasaron la sintaxis JavaScript, JSON/YAML y `git diff --check`. Las nuevas regresiones comprueban `GIT_REV`, SHA corto/completo, misma versión con commit distinto y una instancia sin identidad. Son pruebas con upstreams simulados: la disponibilidad real de `stremthru.13377001.xyz` y el despliegue en producción siguen sin verificarse.
+**Migración de alojamiento (26 de diciembre de 2026):** se retiraron los workflows de despliegue/reintento de Beamup para esta web y se añadieron `netlify.toml`, el adaptador de Functions, el build con identidad y `netlify-verify.yml`. La verificación en vivo exige SHA coincidente en `/health`/`/api/status`, `/deploy-revision.json` y la meta de `/`, además del contenido web-only y DMCA. La publicación real de una revisión sólo se da por verificada cuando su workflow de Netlify termina verde; la configuración local no demuestra por sí sola que producción ya esté actualizada.
 
-**Diagnóstico Beamup observado (26 de diciembre de 2026):** los runs 51930448097 y 51955620625 fallaron en el paso «Empujar a Beamup», no en las pruebas. La instancia pública respondía `/health` con `version: 0.0.11` y `/api/status` con `commit: null`, mientras su portada conservaba Ko-fi, donaciones y Discord retirados por el merge. Esto demuestra el punto ciego de comparar sólo la versión. La corrección de esta rama lee `GIT_REV`, publica `commit`/`revision` y hace que el reintento exija el SHA; **no está desplegada todavía** y no elimina el rechazo del hook, que debe revisarse en la infraestructura de Beamup con las líneas `remote:` del run.
-
-El smoke usa HTTP real y upstreams simulados: español genérico/latino/castellano, release dual, rechazo de inglés/unknown, búsqueda Nombre/TMDb/IMDb, saneado de magnets, parámetros hostiles, páginas legales, rutas retiradas y resultados Torrentio/FreeClaw/Peerflix/StremThru Torz con atribución, `fileIdx` y fusión de orígenes, y el aviso DMCA de no almacenamiento multimedia. La suite parametrizada recorre todos los adaptadores anidados registrados. No afirma disponibilidad de fuentes externas ni un despliegue en vivo. Para una instancia desplegada se exige además `node scripts/beamup-check.js --strict https://TU-HOST`.
+El smoke usa HTTP real y upstreams simulados: español genérico/latino/castellano, release dual, rechazo de inglés/unknown, búsqueda Nombre/TMDb/IMDb, saneado de magnets, parámetros hostiles, páginas legales, rutas retiradas y resultados Torrentio/FreeClaw/Peerflix/StremThru Torz con atribución, `fileIdx` y fusión de orígenes, y el aviso DMCA de no almacenamiento multimedia. La suite parametrizada recorre todos los adaptadores anidados registrados. No afirma disponibilidad de fuentes externas ni un despliegue en vivo. Para una instancia desplegada se exige además `EXPECTED_COMMIT="$(git rev-parse HEAD)" node scripts/deploy-check.js --strict https://TU-HOST`.
 
 > **Historial:** las entradas siguientes conservan medidas y decisiones del antiguo addon interno. Describen el estado de esas fechas, no rutas públicas vigentes ni instrucciones de instalación. No uses sus cifras de pruebas, manifiestos, `/configure` o linter como contrato actual; consulta README, architecture, deploy y operations.
 
