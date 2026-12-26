@@ -229,10 +229,10 @@ test('normalizarIdiomaUmbra, borradores, release, rankTorrents y audioLabel cubr
   assert.equal(extraerTecnicaDeNombre([], 'Peli.2024.1080p.Dual-Lat.x264.mkv').video_codec, 'AVC');
   assert.equal(extraerTecnicaDeNombre([], 'Peli.2024.1080p.Dual-Cast.x265.mkv').video_codec, 'HEVC');
 
-  const draftLat = { files: [{ path: 'Peli.2020.1080p.Dual-Lat.WEB-DL.mkv' }], technical: { source: 'WEB-DL', audio: [{ language: 'es' }] } };
-  const draftCast = { files: [{ path: 'Peli.2020.1080p.Dual-Cast.WEB-DL.mkv' }], technical: { source: 'WEB-DL', audio: [{ language: 'es-ES' }] } };
-  const draftCastizo = { files: [{ path: 'Peli.2020.1080p.Castizo.WEB-DL.mkv' }], technical: { source: 'WEB-DL', audio: [{ language: 'castizo' }] } };
-  const draftEng = { files: [{ path: 'Peli.2020.1080p.English.WEB-DL.mkv' }], technical: { source: 'WEB-DL', audio: [{ language: 'en' }] } };
+  const draftLat = { files: [{ path: 'Peli.2020.1080p.Dual-Lat.WEB-DL.mkv' }], technical: { resolution: '1080p', source: 'WEB-DL', audio: [{ language: 'es' }] } };
+  const draftCast = { files: [{ path: 'Peli.2020.1080p.Dual-Cast.WEB-DL.mkv' }], technical: { resolution: '1080p', source: 'WEB-DL', audio: [{ language: 'es-ES' }] } };
+  const draftCastizo = { files: [{ path: 'Peli.2020.1080p.Castizo.WEB-DL.mkv' }], technical: { resolution: '1080p', source: 'WEB-DL', audio: [{ language: 'castizo' }] } };
+  const draftEng = { files: [{ path: 'Peli.2020.1080p.English.WEB-DL.mkv' }], technical: { resolution: '1080p', source: 'WEB-DL', audio: [{ language: 'en' }] } };
   assert.deepEqual(faltantesEnPayload(draftLat), []);
   assert.deepEqual(faltantesEnPayload(draftCast), []);
   assert.deepEqual(faltantesEnPayload(draftCastizo), []);

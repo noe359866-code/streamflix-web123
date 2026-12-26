@@ -133,7 +133,8 @@ test('un borrador sin origen se completa y se envía', async () => {
   assert.deepEqual([bien.puts, bien.envios], [['Blu-ray'], 1]);
   assert.match(bien.report.borradores.enviados[0].origen, /^Blu-ray \(dura lo mismo/);
   const mal = await correr([], { UMBRA_MODO: 'borradores' }, { borrador: borrador() });
-  assert.deepEqual([mal.puts, mal.envios], [[], 0]);
+  // La resolución del nombre sí se guarda; el origen sigue sin inventarse y no se envía.
+  assert.deepEqual([mal.puts, mal.envios], [['unknown'], 0]);
   const dudoso = await correr([muda(7188, { bits: 7e6 }), ...WEB()], { UMBRA_MODO: 'borradores' }, { borrador: borrador() });
   assert.match(dudoso.report.borradores.enviados[0].ayuda, /WEB-DL o WEBRip/);
 });

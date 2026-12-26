@@ -17,6 +17,7 @@
  * Todo lo que hay aquí son funciones puras de construcción del cuerpo y un
  * envoltorio fino sobre `fetch`: no hay estado global ni efectos ocultos.
  */
+import { createHash } from 'node:crypto';
 import { hashOf } from './common.js';
 import { sameWorkTitle, splitNameYear } from './web-torrents.js';
 import { absoluteEpisodeOf, bareEpisodesOf, episodeOf, episodesOf, extraerTecnicaDeNombre } from './umbra-release.js';
@@ -373,8 +374,11 @@ export function planPack(files, { series = false, maxGroups = 40 } = {}) {
     return plan;
   }
   plan.modo = 'multiples-versiones';
-  const best = [...videos].sort((a, b) => scoreVideoFile(b) - scoreVideoFile(a))[0];
-  plan.grupos = [{ titulo: baseName(best.path), archivos: [best.path], episodios: [] }];
+  // Todas las versiones ordenadas por puntuación: la primera es la que se aporta,
+  // pero si resulta falsa o de baja resolución el aportador puede probar la
+  // siguiente en vez de descartar todo el torrent.
+  const ordenadas = [...videos].sort((a, b) => scoreVideoFile(b) - scoreVideoFile(a));
+  plan.grupos = ordenadas.map(video => ({ titulo: baseName(video.path), archivos: [video.path], episodios: [] }));
   plan.avisos.push('Hay varios vídeos del mismo título: se aporta el de mayor calidad y el resto queda excluido.');
   return plan;
 }
@@ -736,10 +740,14 @@ const esFatal = error => Boolean(error?.session || error?.cf) || error?.status =
  * Devuelve `episodios` (`Map` ruta → episodios), `evidencias`, `fuera`
  * (`[{ archivo, motivo }]`) y cuántos salieron de cada método.
  */
-export async function mapSeriesFiles(fetcher, context, { workId, files, nombre = '', actualizar = false, catalogo = null } = {}) {
+export async function mapSeriesFiles(fetcher, context, { workId, files, nombre = '', actualizar = false, catalogo = null, guardarCatalogo = null } = {}) {
   const videos = files.filter(file => isVideoPath(file?.path) && !file.excluded);
   let listaCatalogo = Array.isArray(catalogo) ? catalogo : (await loadWork(fetcher, context, workId)).episodes;
   catalogo = listaCatalogo;
+  // Los episodios de una ficha cambian poco: se devuelven a la caché para la
+  // siguiente tanda (antes el runner pasaba `guardarCatalogo` y nadie lo usaba).
+  const guardar = () => { if (catalogo.length) { try { guardarCatalogo?.(workId, catalogo); } catch { /* caché opcional */ } } };
+  guardar();
   const clave = ({ season, episode }) => `${Number(season)}:${Number(episode)}`;
   const leer = () => {
     const claves = new Set(catalogo.map(clave));
@@ -759,7 +767,7 @@ export async function mapSeriesFiles(fetcher, context, { workId, files, nombre =
   if (actualizar && (!catalogo.length || [...leidos.values()].some(lista => !enCatalogo(lista)))) {
     try {
       const nuevos = await refreshEpisodes(fetcher, context, workId);
-      if (nuevos.length) { catalogo = nuevos; leidos = leer(); }
+      if (nuevos.length) { catalogo = nuevos; leidos = leer(); guardar(); }
     } catch (error) { if (esFatal(error)) throw error; }
   }
   let propuestas = new Map();
@@ -859,6 +867,7 @@ export async function inspectSource(fetcher, context, source, {
     current = job;
     states = [];
     let fallos = 0;
+    let sondeos = 0;
     while (['queued', 'running'].includes(current?.state)) {
       if (now() - started > timeoutMs) {
         const error = new Error('La inspección no terminó a tiempo: puedes reintentarla más tarde.');
@@ -866,7 +875,13 @@ export async function inspectSource(fetcher, context, source, {
         error.job = current;
         throw error;
       }
-      await sleep(pollMs);
+      // Espera creciente con jitter: cada sondeo es una llamada a UMBRA y cuenta
+      // para el cupo. Empezar rápido (la mayoría terminan en segundos) y espaciar
+      // los siguientes ahorra ~40 % de llamadas en inspecciones lentas.
+      sondeos += 1;
+      const base = Math.max(0, Number(pollMs) || 0);
+      const espera = base ? Math.min(8000, Math.round(base * Math.pow(1.5, Math.min(sondeos - 1, 4)) * (1 + Math.random() * 0.2))) : 0;
+      await sleep(espera);
       let poll;
       try {
         poll = await apiRequest(fetcher, { sleep, ...context, path: API.torrentJob(job.id), reintentos: 0 });
@@ -932,6 +947,22 @@ export async function checkDuplicate(fetcher, context, payload) {
   };
   const { data } = await apiRequest(fetcher, { ...context, path: API.duplicates, method: 'POST', body, reintentos: REINTENTOS });
   return typeof data?.duplicate === 'string' ? data.duplicate : '';
+}
+
+/**
+ * Clave idempotente determinista para crear un borrador.
+ *
+ * Con un UUID aleatorio, si el job muere después de crear el borrador pero antes
+ * de guardar el estado, la tanda siguiente crea otro borrador duplicado. Con una
+ * clave derivada de (obra, hash, resolución, audios), repetir la creación devuelve
+ * el mismo borrador en vez de duplicarlo. Se devuelve con formato UUID para que
+ * el sitio lo acepte igual que el del asistente.
+ */
+export function requestKeyDeterminista(workId, infoHash, resolucion = '', audios = []) {
+  const base = `${Number(workId) || 0}:${String(infoHash || '').toLowerCase()}:${String(resolucion || '').toLowerCase()}:${[...audios].map(a => String(a || '').toLowerCase()).sort().join(',')}`;
+  const hex = createHash('sha256').update(base).digest('hex').slice(0, 32);
+  // Formato UUID v5 (versión y variante fijas): el sitio no distingue el origen.
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16)}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
 /** Crea el borrador. `request_key` hace la operación idempotente. */

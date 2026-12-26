@@ -360,3 +360,26 @@ En `UMBRA_DESCUBRIR=smart` (el valor por defecto) los candidatos salen de dos or
 - **Nuvio** (`catalog.nuvio.tv`): catálogos de tendencias, populares, aclamados y de plataformas (Netflix, Disney+, Prime Video) para películas y series, con el mismo cursor por `skip` que Cinemeta. Solo se usan los títulos con ID de IMDb (`tt…`). Los catálogos se buscan por su ID de origen, porque Nuvio los expone con un ID local derivado.
 
 El modo `clasico` sigue usando solo Cinemeta. Los títulos de Nuvio pasan por las mismas comprobaciones de año, idioma, calidad y seeders que el resto.
+
+## Mejoras del aportador por API (26 de diciembre de 2026)
+
+- **Clave de idempotencia determinista.** `request_key` se deriva de obra, hash, resolución y audios. Si un job muere tras crear el borrador, el siguiente intento devuelve el mismo borrador en vez de duplicarlo.
+- **Técnica completa.** Códec, rango dinámico, contenedor, profundidad de bits y formato/canales de audio se leen del nombre (`construirTecnicaCompleta`). Lo que no lo dice el sitio se declara como manual.
+- **Ranking sin recorte previo.** Antes de elegir, `rankTorrents` ya no descarta candidatos por seeders: una variante española y un origen buenos con pocas semillas pueden ganar.
+- **Versiones alternativas.** Si la mejor versión de un pack es mala, se aporta la siguiente buena.
+- **Idiomas.** Los idiomas que emite `LANGUAGE_BADGES` tienen ya código de UMBRA (`AUDIO_CODES`). Antes, algunos (húngaro, neerlandés, griego, hebreo, ucraniano, rumano, checo, tamil) no lo tenían y su pista se descartaba al enviar.
+- **Borradores.** La resolución que falta se deduce del nombre de los archivos (si todos coinciden). El barrido respeta el presupuesto del gobernador de cuota. Al subir la firma de revisión a `v4`, los borradores bloqueados se vuelven a mirar una vez.
+- **Caché.** «Sin ficha» negativa (3 días) evita repetir la búsqueda bilingüe. Los episodios de series se cachean 7 días.
+- **Descubrimiento.** Torrent-First lee 2 páginas de CineCalidad (60 estrenos) y resuelve IMDb en paralelo. Las listas de Cinemeta/Nuvio se piden en paralelo, con concurrencia 6.
+- **Sondeo de inspección.** Espera con backoff exponencial y jitter.
+
+Las pruebas nuevas están en `test/umbra-mejoras.test.js`.
+
+### Sin llamadas repetidas (26 de diciembre de 2026)
+
+Cada llamada a UMBRA cuenta en el cupo, así que el aportador evita repetirlas:
+
+- **Ficha de obra** (título, año, IMDb): se guarda en la caché 14 días. Antes cada tanda repetía la ficha y la búsqueda en Cinemeta de cada borrador.
+- **Episodios de series**: `mapSeriesFiles` ahora guarda el catálogo en la caché (antes el runner lo pasaba y nadie lo guardaba, así que la caché nunca se llenaba). La revisión de borradores también la usa.
+- **Duplicados, inspecciones y fuentes sin metadatos**: ya estaban en caché; sin cambios.
+- Los aciertos de caché cuentan como «ahorrados» en el resumen de cupo.

@@ -270,7 +270,8 @@ test('un borrador sin idioma se completa con el audio real', async () => {
   assert.deepEqual([bien.puts, bien.envios], [[[{ language: 'es-ES' }]], 1]);
   assert.equal(bien.resultado.idioma, 'es-ES (RemuxDB)');
   const ingles = await barrer({ path, versiones: [version(A, [pista('eng')])] });
-  assert.deepEqual([ingles.puts, ingles.envios], [[], 0]);
+  // La resolución sí se rellena del nombre y se guarda; el audio sigue sin inventarse.
+  assert.deepEqual([ingles.puts, ingles.envios], [[[{ language: 'unknown' }]], 0]);
   assert.match(ingles.resultado.ayuda, /RemuxDB dice que el audio es .*Inglés, sin español/);
   assert.match((await barrer({ path, versiones: [version(A, [pista('spa')])] })).resultado.ayuda, /latino o castellano/);
 });
@@ -286,7 +287,8 @@ test('un borrador atrasado de cine no se envía, y uno rechazado se repasa al ha
   const cine = await barrer({ path: 'Peli.2020.HDTS.Latino.mkv', audio: 'es' });
   assert.deepEqual([cine.envios, cine.resultado.bloqueado], [0, true]);
   const bloqueo = extra => ({ bloqueados: { 90: { revision: 2, fecha: new Date().toISOString(), ...extra } } });
-  assert.equal((await barrer({ path: 'x.mkv', audio: 'es', barrido: bloqueo({ fuentes: 'v3+RemuxDB' }) })).en_espera, 1);
-  assert.equal((await barrer({ path: 'x.mkv', audio: 'es', barrido: bloqueo({ fuentes: 'v2+RemuxDB' }) })).envios, 1, 'el bot sabe más que cuando se rechazó');
-  assert.equal((await barrer({ path: 'x.mkv', audio: 'es', barrido: bloqueo({}) })).envios, 1);
+  assert.equal((await barrer({ path: 'x.1080p.mkv', audio: 'es', barrido: bloqueo({ fuentes: 'v4+RemuxDB' }) })).en_espera, 1);
+  assert.equal((await barrer({ path: 'x.1080p.mkv', audio: 'es', barrido: bloqueo({ fuentes: 'v3+RemuxDB' }) })).envios, 1, 'una versión anterior del bot lo vuelve a mirar');
+  assert.equal((await barrer({ path: 'x.1080p.mkv', audio: 'es', barrido: bloqueo({ fuentes: 'v2+RemuxDB' }) })).envios, 1, 'el bot sabe más que cuando se rechazó');
+  assert.equal((await barrer({ path: 'x.1080p.mkv', audio: 'es', barrido: bloqueo({}) })).envios, 1);
 });

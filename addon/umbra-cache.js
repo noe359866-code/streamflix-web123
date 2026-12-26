@@ -16,7 +16,13 @@ export const TTL_CACHE = {
   inspecciones: 7 * DIA_MS,
   duplicados: 2 * DIA_MS,
   audio: 14 * DIA_MS,
-  fuentesNoDisponibles: 3 * DIA_MS
+  fuentesNoDisponibles: 3 * DIA_MS,
+  // Negativos de ficha: UMBRA puede incorporar una obra nueva en días, así que
+  // el «sin ficha» caduca antes que un positivo. Aun así ahorra hasta 8 llamadas
+  // de catálogo por título y tanda (fast + complete + títulos alternativos).
+  sinFicha: 3 * DIA_MS,
+  // Episodios de una ficha: cambian solo cuando UMBRA actualiza la obra.
+  catalogo: 7 * DIA_MS
 };
 
 export const MAX_CACHE = {
@@ -26,7 +32,9 @@ export const MAX_CACHE = {
   audio: 600,
   sinTorrent: 1500,
   rescates: 400,
-  fuentesNoDisponibles: 800
+  fuentesNoDisponibles: 800,
+  sinFicha: 1200,
+  catalogo: 400
 };
 
 const AUDIO_CACHE_VERSION = 2;
@@ -52,7 +60,9 @@ export function crearCacheUmbra({ raw = {}, now = Date.now } = {}) {
     audio: { ...cuboObj(raw, 'audio') },
     sinTorrent: { ...cuboObj(raw, 'sinTorrent') },
     rescates: { ...cuboObj(raw, 'rescates') },
-    fuentesNoDisponibles: { ...cuboObj(raw, 'fuentesNoDisponibles') }
+    fuentesNoDisponibles: { ...cuboObj(raw, 'fuentesNoDisponibles') },
+    sinFicha: { ...cuboObj(raw, 'sinFicha') },
+    catalogo: { ...cuboObj(raw, 'catalogo') }
   };
   const stats = { aciertos: 0, fallos: 0 };
 
@@ -190,6 +200,33 @@ export function crearCacheUmbra({ raw = {}, now = Date.now } = {}) {
       delete datos.rescates[String(id || '').trim()];
     },
 
+    // «Sin ficha en UMBRA» (negativo): evita repetir la búsqueda bilingüe
+    // completa (hasta 8 llamadas de catálogo) en cada tanda para el mismo título.
+    getSinFicha(clave) {
+      const e = leer('sinFicha', clave);
+      return e ? { motivo: e.motivo || 'sin_ficha' } : null;
+    },
+    setSinFicha(clave, { motivo = 'sin_ficha' } = {}, ttlMs = TTL_CACHE.sinFicha) {
+      escribir('sinFicha', clave, { motivo: String(motivo || 'sin_ficha').slice(0, 120) }, ttlMs);
+    },
+    limpiarSinFicha(clave) {
+      delete datos.sinFicha[String(clave || '').trim()];
+    },
+
+    // Episodios de una ficha de serie (por work_id): `mapSeriesFiles` los pedía
+    // en cada tanda aunque no hubieran cambiado.
+    getCatalogo(workId) {
+      const id = Number(workId);
+      if (!(id > 0)) return null;
+      const e = leer('catalogo', String(id));
+      return e && Array.isArray(e.dato) ? e.dato : null;
+    },
+    setCatalogo(workId, episodios, ttlMs = TTL_CACHE.catalogo) {
+      const id = Number(workId);
+      if (!(id > 0) || !Array.isArray(episodios) || !episodios.length) return;
+      escribir('catalogo', String(id), { dato: episodios }, ttlMs);
+    },
+
     estadisticas() {
       return {
         aciertos: stats.aciertos,
@@ -199,7 +236,9 @@ export function crearCacheUmbra({ raw = {}, now = Date.now } = {}) {
         duplicados: Object.keys(datos.duplicados).length,
         audio: Object.keys(datos.audio).length,
         sinTorrent: Object.keys(datos.sinTorrent).length,
-        fuentesNoDisponibles: Object.keys(datos.fuentesNoDisponibles).length
+        fuentesNoDisponibles: Object.keys(datos.fuentesNoDisponibles).length,
+        sinFicha: Object.keys(datos.sinFicha).length,
+        catalogo: Object.keys(datos.catalogo).length
       };
     },
 
@@ -212,7 +251,9 @@ export function crearCacheUmbra({ raw = {}, now = Date.now } = {}) {
         audio: podarLru(datos.audio, MAX_CACHE.audio, t),
         sinTorrent: podarLru(datos.sinTorrent, MAX_CACHE.sinTorrent, t),
         rescates: podarLru(datos.rescates, MAX_CACHE.rescates, t),
-        fuentesNoDisponibles: podarLru(datos.fuentesNoDisponibles, MAX_CACHE.fuentesNoDisponibles, t)
+        fuentesNoDisponibles: podarLru(datos.fuentesNoDisponibles, MAX_CACHE.fuentesNoDisponibles, t),
+        sinFicha: podarLru(datos.sinFicha, MAX_CACHE.sinFicha, t),
+        catalogo: podarLru(datos.catalogo, MAX_CACHE.catalogo, t)
       };
     }
   };

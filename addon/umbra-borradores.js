@@ -14,12 +14,15 @@
 import { ESPANOL, sinVariante } from './umbra-audio.js';
 import { clasificaIdiomas, normalizarIdiomaUmbra } from './languages.js';
 import { deducirOrigen, deducirProcesado, episodesOf, malaCalidad } from './umbra-release.js';
-import { QUALITY_VALUES, setTechnical } from './umbra-api.js';
+import { QUALITY_VALUES, qualityFromName, setTechnical } from './umbra-api.js';
 
+// Códigos de UMBRA para los idiomas de `LANGUAGE_BADGES` (ver scripts/umbra-aportar-api.js).
 const AUDIO_CODES = {
   latino: 'es', castellano: 'es-ES', ingles: 'en', frances: 'fr', aleman: 'de', italiano: 'it',
   portugues: 'pt', 'portugues-br': 'pt-BR', japones: 'ja', coreano: 'ko', chino: 'zh', ruso: 'ru', arabe: 'ar',
-  hindi: 'hi', turco: 'tr', polaco: 'pl', tailandes: 'th', sueco: 'sv', danes: 'da', noruego: 'no', finlandes: 'fi'
+  hindi: 'hi', turco: 'tr', polaco: 'pl', tailandes: 'th', sueco: 'sv', danes: 'da', noruego: 'no', finlandes: 'fi',
+  hungaro: 'hu', holandes: 'nl', griego: 'el', hebreo: 'he', ucraniano: 'uk', rumano: 'ro', checo: 'cs',
+  tamil: 'ta'
 };
 
 function normalizarCodigoAudio(code) {
@@ -51,10 +54,32 @@ const conIdioma = pistas => (pistas || []).some(pista => pista?.language && pist
 export function faltantesEnPayload(payload) {
   if (!payload || (payload.kind && payload.kind !== 'version')) return [];
   return [
+    vacio(payload.technical?.resolution) && 'resolucion',
     vacio(payload.technical?.source) && 'origen',
     !conIdioma(payload.technical?.audio) && 'idioma',
     (payload.files || []).some(file => !file.excluded && file.mapping_confirmed === false) && 'episodios'
   ].filter(Boolean);
+}
+
+/**
+ * Resolución deducible de los nombres de los archivos incluidos, o `''` si no
+ * se puede saber con certeza (todos tienen que decir la misma).
+ */
+export function deducirResolucion(payload, releaseNombre = '') {
+  const incluidos = (payload?.files || []).filter(file => !file.excluded).map(file => file.path);
+  const textos = incluidos.length ? incluidos : (releaseNombre ? [releaseNombre] : []);
+  const calidades = textos.map(ruta => qualityFromName(String(ruta).split('/').pop())).filter(calidad => calidad !== 'other');
+  if (!calidades.length || !calidades.every(calidad => calidad === calidades[0])) return '';
+  return QUALITY_VALUES.includes(calidades[0]) ? calidades[0] : '';
+}
+
+/** Intenta rellenar la resolución de un borrador desde los nombres de sus archivos. */
+export function intentarCompletarResolucion(payload, { releaseNombre = '' } = {}) {
+  const valor = deducirResolucion(payload, releaseNombre);
+  if (!valor) {
+    return { ok: false, ayuda: 'los archivos no dicen la resolución (1080p, 2160p…): elígela a mano' };
+  }
+  return { ok: true, valor, payload: setTechnical(payload, 'resolution', valor) };
 }
 
 /**

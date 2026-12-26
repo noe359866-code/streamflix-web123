@@ -15,7 +15,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { LANGUAGE_BADGES, languagesOf, normalizarIdiomaUmbra } from './languages.js';
 import { loadTitleCandidates } from './spanish.js';
-import { loadWork, pickWork, searchWorks, selectWork } from './umbra-api.js';
+import { pickWork, searchWorks, selectWork } from './umbra-api.js';
 import { ESPANOL, tieneVarianteExplicita } from './umbra-audio.js';
 import { ORIGENES, deducirOrigen } from './umbra-release.js';
 import { parseTorrent } from './torrent-file.js';
@@ -100,6 +100,19 @@ export async function buscarFichaUmbraBilingue(umbra, publico, context, criterio
       cuota?.registrarAhorroCache?.(1);
       return { work: guardada.work, por: guardada.por || 'cache', nueva: false, search: { results: [guardada.work], warnings: [] }, titulosProbados: [], desdeCache: true };
     }
+    // Negativo reciente: la búsqueda bilingüe completa cuesta hasta 8 llamadas
+    // de catálogo. Si hace poco no había ficha, no se repite en esta tanda.
+    if (cache?.getSinFicha) {
+      const sinFicha = cache.getSinFicha(cacheKey);
+      if (sinFicha) {
+        cuota?.registrarAhorroCache?.(1);
+        return {
+          work: null, por: null, nueva: false,
+          error: `No hay una ficha de UMBRA que coincida con «${titulo}»${anio ? ` (${anio})` : ''} (sin ficha reciente en caché).`,
+          search: { results: [], warnings: [] }, titulosProbados: [String(titulo || '').trim()].filter(Boolean), desdeCache: true, sinFichaCache: true
+        };
+      }
+    }
   }
 
   const intentarQuery = async (query, phase) => {
@@ -151,8 +164,15 @@ export async function buscarFichaUmbraBilingue(umbra, publico, context, criterio
     cuota?.registrarLlamada?.('catalogo');
     ficha = await selectWork(umbra, context, ficha);
   }
-  if (ficha && Number(ficha.work_id) > 0 && !mejor.nueva) {
+  if (ficha && Number(ficha.work_id) > 0) {
+    // También las recién elegidas (`nueva`): antes no se guardaban y la tanda
+    // siguiente volvía a buscarlas desde cero.
     cache?.setObra?.(cacheKey, { work: ficha, por: mejor.por });
+    cache?.limpiarSinFicha?.(cacheKey);
+  } else if (!ficha && !criterio.ignorarCache) {
+    // Sin ficha tras probar título + alternativos: se apunta para no repetir
+    // la búsqueda completa en la próxima tanda (TTL corto: UMBRA incorpora obras).
+    cache?.setSinFicha?.(cacheKey, { motivo: 'sin_ficha' });
   }
   return { ...mejor, work: ficha, titulosProbados, desdeCache: false };
 }

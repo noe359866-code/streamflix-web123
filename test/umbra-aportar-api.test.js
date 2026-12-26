@@ -116,13 +116,14 @@ test('publicar crea el borrador y lo envía a revisión', async () => {
   const create = writes.find(call => call.url.endsWith('/api/aportes') && call.method === 'POST');
   assert.ok(create, 'debe crear el borrador');
   const body = JSON.parse(create.body);
-  assert.equal(body.request_key, 'clave-fija');
+  assert.match(body.request_key, /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/, 'clave determinista con formato UUID');
   assert.equal(body.work_id, 42);
   assert.equal(body.torrent_inspection_id, 31);
   // Lo que el sitio leyó del vídeo; sin origen no deja enviar a revisión.
   const { resolution, source, video_codec } = body.technical;
   assert.deepEqual({ resolution, source, video_codec }, values);
-  assert.deepEqual(body.technical_editing.manual, []);
+  // El contenedor sale del nombre del archivo (no lo leyó el sitio): se declara a mano.
+  assert.deepEqual(body.technical_editing.manual, ['container']);
   const submit = writes.find(call => call.url.endsWith('/api/aportes/5/submit'));
   assert.deepEqual(JSON.parse(submit.body), { revision: 1 });
 });
@@ -1592,7 +1593,8 @@ test('el barrido completa el origen que dicen los archivos y envía la revisión
 
 test('el barrido no inventa el origen que el nombre no dice', async () => {
   const { puts, envios, resultado } = await barrer({ files: [{ path: 'peli-1080p-dual-lat.mkv', mapping_confirmed: true }] });
-  assert.deepEqual(puts, []);
+  // La resolución sí sale del nombre y se guarda; el origen no, y no se envía.
+  assert.deepEqual(puts.map(put => put.payload.technical.source), [undefined]);
   assert.equal(envios, 0, 'no se gasta un envío que el sitio va a rechazar');
   assert.match(resultado[0].error, /falta el origen/);
   assert.match(resultado[0].ayuda, /a mano/);
@@ -1606,7 +1608,7 @@ test('el barrido completa origen y episodio de un borrador de serie', async () =
   assert.equal(puts.length, 1, 'todo lo que falta se guarda de una vez');
   assert.deepEqual(puts[0].payload.files[0].episodes, [{ season: 1, episode: 1, episode_id: 11, absolute_number: null }]);
   assert.equal(puts[0].payload.technical.source, 'WEB-DL');
-  assert.deepEqual(resultado, [{ id: 90, revision: 3, estado: 'submitted', reparado: true, origen: 'WEB-DL', episodios: 1 }]);
+  assert.deepEqual(resultado, [{ id: 90, revision: 3, estado: 'submitted', reparado: true, origen: 'WEB-DL', resolucion: '1080p', episodios: 1 }]);
 });
 
 test('la purga borra los borradores con audio confirmado no español', async () => {

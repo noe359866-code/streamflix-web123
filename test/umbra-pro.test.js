@@ -242,7 +242,8 @@ test('umbra-torrent resuelve títulos alternativos, busca ficha bilingüe y veta
 // ── 6. Borradores Pro: faltantes, clasificación, rescate y corte temprano ────
 
 test('umbra-borradores detecta faltantes, clasifica, rescata origen y corta paginación temprano', async () => {
-  assert.deepEqual(faltantesEnPayload({ errors: { source: ['requerido'], audio: ['falta idioma'] } }).sort(), ['idioma', 'origen']);
+  assert.deepEqual(faltantesEnPayload({ errors: { source: ['requerido'], audio: ['falta idioma'] } }).sort(), ['idioma', 'origen', 'resolucion']);
+  assert.deepEqual(faltantesEnPayload({ technical: { resolution: '1080p', source: 'WEB-DL', audio: [{ language: 'es' }] } }), []);
   assert.equal(debeCortarPaginacionBorradores(2, { pagina: 3 }), true);
   assert.equal(debeCortarPaginacionBorradores(2, { pagina: 3, maxSeguidasVacias: 4 }), false);
   const cacheRescate = crearCacheUmbra();

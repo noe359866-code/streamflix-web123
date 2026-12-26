@@ -24,11 +24,11 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { runtimeFetch } from '../addon/compat.js';
 import {
-  API, QUALITY_VALUES, RETO_CLOUDFLARE, apiRequest, buildContributionPayload, buildFiles, buildTechnical, checkDuplicate, construirTecnicaCompleta, createDraft, deleteDraft, describePayload,
-  draftPayload, esRetoCloudflare, extraerRateLimit, inspectSource, loadWork, mapSeriesFiles, normalizeSource, pickWork, planPack, qualityFromName, releaseTitle, searchWorks, selectWork,
-  setTechnical, submitDraft, technicalLabels, updateDraft, workExistingCoverage
+  QUALITY_VALUES, RETO_CLOUDFLARE, apiRequest, buildContributionPayload, buildFiles, checkDuplicate, construirTecnicaCompleta, createDraft, deleteDraft, describePayload,
+  draftPayload, esRetoCloudflare, extraerRateLimit, inspectSource, loadWork, mapSeriesFiles, normalizeSource, pickWork, planPack, qualityFromName, releaseTitle, requestKeyDeterminista, searchWorks, selectWork,
+  submitDraft, technicalLabels, updateDraft
 } from '../addon/umbra-api.js';
-import { deducirOrigen, deducirProcesado, episodesOf, esGrabacionDeCine, extraerTecnicaDeNombre, malaCalidad, normalizarOrigen, pesaPoco } from '../addon/umbra-release.js';
+import { deducirOrigen, deducirProcesado, episodesOf, esGrabacionDeCine, malaCalidad, normalizarOrigen, pesaPoco } from '../addon/umbra-release.js';
 import { comparableTitle } from '../addon/common.js';
 import { aniosDe, otraSerie, otroAnio } from '../addon/series-title.js';
 import { ESPANOL, crearConsultorAudio, sinVariante, tieneVarianteExplicita } from '../addon/umbra-audio.js';
@@ -46,10 +46,10 @@ import { crearCacheUmbra, diasBackoffSinTorrent } from '../addon/umbra-cache.js'
 import { crearTelemetria } from '../addon/umbra-telemetria.js';
 import { descubrirCandidatosSmart, leerCursores, serializarCursores } from '../addon/umbra-descubrir.js';
 import {
-  buscarFichaUmbraBilingue, crearSaludFuentes, debeVetarPorAudioPrevio, esPackDeTemporada,
-  inspeccionDesdeTorrentLocal, leerTorrentLocal, prepararCandidatosParaInspeccion, puntuarTorrentPro, resolverTitulosAlternativos
+  buscarFichaUmbraBilingue,
+  inspeccionDesdeTorrentLocal, leerTorrentLocal, prepararCandidatosParaInspeccion, puntuarTorrentPro
 } from '../addon/umbra-torrent.js';
-import { borradorEnBackoff, clasificarBorrador, debeCortarPaginacionBorradores, faltantesEnPayload, intentarCompletarOrigen } from '../addon/umbra-borradores.js';
+import { borradorEnBackoff, debeCortarPaginacionBorradores, faltantesEnPayload, intentarCompletarOrigen, intentarCompletarResolucion } from '../addon/umbra-borradores.js';
 
 export { pickWork };
 
@@ -103,7 +103,11 @@ const MAX_HTML = 2 * 1024 * 1024;
 const AUDIO_CODES = {
   latino: 'es', castellano: 'es-ES', ingles: 'en', frances: 'fr', aleman: 'de', italiano: 'it',
   portugues: 'pt', 'portugues-br': 'pt-BR', japones: 'ja', coreano: 'ko', chino: 'zh', ruso: 'ru', arabe: 'ar',
-  hindi: 'hi', turco: 'tr', polaco: 'pl', tailandes: 'th', sueco: 'sv', danes: 'da', noruego: 'no', finlandes: 'fi'
+  hindi: 'hi', turco: 'tr', polaco: 'pl', tailandes: 'th', sueco: 'sv', danes: 'da', noruego: 'no', finlandes: 'fi',
+  // Idiomas que emite `LANGUAGE_BADGES` y que no tenían código: al enviar se
+  // descartaba su pista en silencio (`filter(Boolean)` sobre códigos vacíos).
+  hungaro: 'hu', holandes: 'nl', griego: 'el', hebreo: 'he', ucraniano: 'uk', rumano: 'ro', checo: 'cs',
+  tamil: 'ta'
 };
 const SESION_RENOVADA = 'UMBRA ha cambiado el identificador de la sesión durante la ejecución y no se pudo guardar el nuevo. La cookie de UMBRA_COOKIE puede no valer en la próxima: cópiala de nuevo.';
 // Lo de los 7 días y el cambio de identificador lo dice https://umbra-lat.org/legal/cookies
@@ -147,8 +151,13 @@ const intEnv = (env, name, fallback = null, min = 1) => {
 };
 
 const idsDeIdioma = languages => (Array.isArray(languages) ? languages : []).map(item => cleanSpace(item?.id || item?.label || item).toLowerCase());
-const conocido = id => id === 'espanol' || Boolean(AUDIO_CODES[id]);
-const enPistas = ids => ids.map(id => ({ id, label: LANGUAGE_BADGES[id] }));
+/**
+ * ¿Es un idioma declarado que se puede clasificar? `otro` es un idioma conocido
+ * que no es español (lo devuelve `languagesOf`): tiene que conservarse para que
+ * el modo estricto lo rechace, no filtrarse como «sin idioma».
+ */
+const conocido = id => id === 'espanol' || id === 'otro' || Boolean(AUDIO_CODES[id]) || Boolean(LANGUAGE_BADGES[id]);
+const enPistas = ids => ids.map(id => ({ id, label: LANGUAGE_BADGES[id] || id }));
 /** Se sabe el idioma y, si es español, cuál de los dos. */
 const idiomaClaro = ids => ids.some(conocido) && !sinVariante(ids);
 
@@ -672,7 +681,10 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
     for (const { relajado = null, ...filtro } of pasadas) {
       // Un release sin idioma confirmado no le gana a otro que sí lo declara.
       if (mejor && !filtro.requireLanguage) break;
-      const ranked = rankTorrents(torrents, { languages, qualities, spanishOnly: soloEspanol(env), ...filtro, max: 20 });
+      // Sin recorte antes de puntuar: `rankTorrents` ordena por seeders y con
+      // `max: 20` un release con pocas semillas pero variante y origen perfectos
+      // quedaba fuera antes de que `elegir` pudiera verlo.
+      const ranked = rankTorrents(torrents, { languages, qualities, spanishOnly: soloEspanol(env), ...filtro, max: Math.max(torrents.length, 1) });
       rejected = ranked.rejected;
       const orden = ranked.chosen.map(item => ({ item, nota: notaDe(item), pro: puntuarTorrentPro(item, { exigente }) }))
         .filter(({ nota }) => !exigente || nota >= COMPLETO)
@@ -887,8 +899,20 @@ export function cantidadDeTanda(env, readFile) {
  * de Cinemeta las obras posibles (`halladas`). Para preguntar por el audio basta: ese
  * dato solo se acepta con el mismo info-hash. Para lo demás, ver `obraSegura`. `publico` es el `fetcher` sin la cookie.
  */
-async function obraDeFicha(umbra, publico, context, workId, env) {
+async function obraDeFicha(umbra, publico, context, workId, env, { cache = null, cuota = null } = {}) {
+  // Título, año e IMDb de una ficha no cambian entre tandas: se reutilizan de la caché
+  // (antes cada tanda repetía la ficha de UMBRA y la búsqueda en Cinemeta).
+  const claveFicha = `ficha:${Number(workId) || 0}`;
+  const guardada = cache?.getObra?.(claveFicha);
+  if (guardada?.obra) { cuota?.registrarAhorroCache?.(1); return guardada.obra; }
+  const obraNueva = await obraDeFichaRemota(umbra, publico, context, workId, env, cuota);
+  if (obraNueva && (obraNueva.propio || obraNueva.halladas?.length)) cache?.setObra?.(claveFicha, { obra: obraNueva });
+  return obraNueva;
+}
+
+async function obraDeFichaRemota(umbra, publico, context, workId, env, cuota = null) {
   try {
+    cuota?.registrarLlamada?.('catalogo');
     const { work } = await loadWork(umbra, context, workId);
     const tipo = tipoDe(work.kind || work.media_type) || 'auto';
     const obra = { titulos: [...new Set([work.original_title, work.title].filter(Boolean))], titulo: work.title || work.original_title || '', anio: Number(work.year) || null, tipo, propio: null, halladas: [] };
@@ -947,13 +971,14 @@ const audioPedido = (audio, pedidos) => {
   });
 };
 
-const NOMBRE_FALTA = { origen: 'el origen (WEB-DL, Blu-ray…)', idioma: 'el idioma del audio', episodios: 'los episodios' };
+const NOMBRE_FALTA = { resolucion: 'la resolución (1080p, 2160p…)', origen: 'el origen (WEB-DL, Blu-ray…)', idioma: 'el idioma del audio', episodios: 'los episodios' };
 const vacio = valor => valor == null || valor === '' || valor === 'unknown';
 
 /** Lo que UMBRA exige para enviar una versión nueva y este borrador no tiene. */
 function faltaEn(payload) {
   if (payload.kind && payload.kind !== 'version') return [];
   return [
+    vacio(payload.technical?.resolution) && 'resolucion',
     vacio(payload.technical?.source) && 'origen',
     !conIdioma(payload.technical?.audio) && 'idioma',
     (payload.files || []).some(file => !file.excluded && file.mapping_confirmed === false) && 'episodios'
@@ -964,10 +989,11 @@ function faltaEn(payload) {
  * Con qué se miró un borrador. Si cambia (otra fuente de audio, o el bot aprende a
  * resolver algo más: súbase el número), los que se quedaron parados se miran otra vez.
  */
-const firmaDe = consultor => ['v3', ...consultor.activas].join('+');
+const firmaDe = consultor => ['v4', ...consultor.activas].join('+');
 
 /** Lo que pide el mensaje de rechazo del sitio. */
 const faltaSegun = mensaje => [
+  /resoluci/i.test(mensaje) && 'resolucion',
   /elige su origen/i.test(mensaje) && 'origen',
   /idioma del audio/i.test(mensaje) && 'idioma',
   /asigna los episodios|mapeo/i.test(mensaje) && 'episodios'
@@ -979,10 +1005,15 @@ const faltaSegun = mensaje => [
  * con lo que hay que hacer a mano: no se prueba un origen al azar ni se confirma
  * un mapeo dudoso. `consultar` y `buscarOrigen` preguntan a quien ha leído el archivo.
  */
-async function completarBorrador(fetcher, context, falta, payload, workId, { consultar = null, buscarOrigen = null, pedidos = [], releaseNombre = '' } = {}) {
+async function completarBorrador(fetcher, context, falta, payload, workId, { consultar = null, buscarOrigen = null, pedidos = [], releaseNombre = '', cache = null, cuota = null } = {}) {
   const incluidos = (payload.files || []).filter(file => !file.excluded);
   if (!incluidos.length) return { ayuda: 'el sitio no devolvió los archivos del borrador' };
   const rutas = incluidos.map(file => file.path);
+  if (falta === 'resolucion') {
+    const intento = intentarCompletarResolucion(payload, { releaseNombre });
+    if (!intento.ok) return { ayuda: intento.ayuda };
+    return { valor: intento.valor, payload: intento.payload };
+  }
   if (falta === 'origen') {
     const intento = await intentarCompletarOrigen(payload, {
       releaseNombre,
@@ -1014,7 +1045,12 @@ async function completarBorrador(fetcher, context, falta, payload, workId, { con
     if (!conIdioma(audio)) return { ayuda: 'los nombres de los archivos no dicen el idioma del audio: elígelo a mano' };
     return { valor: audio.map(pista => pista.language).join(', ') + segun, payload: { ...payload, technical: { ...payload.technical, audio } } };
   }
-  const mapa = await mapSeriesFiles(fetcher, context, { workId, files: payload.files, actualizar: true });
+  const catalogoPrevio = cache?.getCatalogo?.(workId) || null;
+  if (catalogoPrevio) cuota?.registrarAhorroCache?.(1);
+  const mapa = await mapSeriesFiles(fetcher, context, {
+    workId, files: payload.files, actualizar: true, catalogo: catalogoPrevio,
+    guardarCatalogo: (id, lista) => cache?.setCatalogo?.(id, lista)
+  });
   // Lo que alguien ya asignó a mano no se cambia: solo se confirma si coincide.
   const claves = lista => (lista || []).map(item => `${Number(item.season)}:${Number(item.episode)}`).join(',');
   const listo = file => file.episodes?.length && file.mapping_confirmed;
@@ -1058,7 +1094,7 @@ export async function enviarBorradoresPendientes(fetcher, context, report, {
   log = () => {}, ids = [], paginas = 40, omitir = new Set(), bloqueados = {}, ahora = Date.now(),
   confirmados = new Set(), consultar = null, buscarOrigen = null, obraDe = async () => null, pedidos = [], calidades = [], firma = '', purgar = false,
   soloPurga = false, borrarDuplicados = String(process.env.UMBRA_BORRAR_DUPLICADOS || '') === '1',
-  maxReparar = null, cache = null, corteTemprano = false
+  maxReparar = null, cache = null, corteTemprano = false, cuota = null
 } = {}) {
   const conocidos = Array.isArray(ids) ? ids.filter(item => Number.isSafeInteger(Number(item?.id)) && Number(item.id) > 0) : [];
   const enviados = [];
@@ -1068,7 +1104,6 @@ export async function enviarBorradoresPendientes(fetcher, context, report, {
   const sustituir = [];
   const normPedidos = (pedidos || []).map(id => normalizarIdiomaUmbra(id) || String(id || '').toLowerCase()).filter(Boolean);
   const topeReparar = Number.isSafeInteger(Number(maxReparar)) && Number(maxReparar) > 0 ? Number(maxReparar) : null;
-  let reparadosEnEstaTanda = 0;
   report.borradores = { encontrados: 0, enviados, cerrados, en_espera: 0, sustituir, purgados };
 
   let prohibidos = 0;
@@ -1197,7 +1232,7 @@ export async function enviarBorradoresPendientes(fetcher, context, report, {
         let nuevo = payload;
         try {
           for (const falta of faltas) {
-            const arreglo = await completarBorrador(fetcher, context, falta, nuevo, workId, { consultar, buscarOrigen, pedidos, releaseNombre });
+            const arreglo = await completarBorrador(fetcher, context, falta, nuevo, workId, { consultar, buscarOrigen, pedidos, releaseNombre, cache, cuota });
             if (arreglo.payload) { nuevo = arreglo.payload; arreglos[falta] = arreglo.valor; } else { ayudas.push(arreglo.ayuda); aMano ||= Boolean(arreglo.aMano); }
           }
           // Lo que sí se sabe se guarda, aunque el resto quede para una persona.
@@ -1205,7 +1240,7 @@ export async function enviarBorradoresPendientes(fetcher, context, report, {
             const guardado = await updateDraft(fetcher, context, id, nuevo, revision);
             revision = Number(guardado.revision) || revision + 1;
             payload = nuevo;
-            reparadosEnEstaTanda += 1;
+            report.borradores.reparados = (report.borradores.reparados || 0) + 1;
             log(`· borrador #${id}: completado (${Object.entries(arreglos).map(([campo, valor]) => `${campo}: ${valor}`).join(' · ')})`);
           }
         } catch (error) {
@@ -1293,6 +1328,12 @@ export async function enviarBorradoresPendientes(fetcher, context, report, {
   for (let pagina = 1; pagina <= Math.max(1, paginas); pagina++) {
     if (topeReparar !== null && !purgar && !soloPurga && enviados.length >= topeReparar) {
       report.borradores.limitado = topeReparar;
+      break;
+    }
+    // Presupuesto del gobernador: el barrido no debe comerse el cupo que
+    // necesitan los aportes nuevos de la tanda.
+    if (cuota?.hayPresupuesto && !cuota.hayPresupuesto('borradores') && pagina > 1) {
+      report.borradores.limitado_por_cupo = true;
       break;
     }
     let items = null;
@@ -1524,7 +1565,7 @@ export async function runAportarApi({
   if (mode === 'borradores') {
     const obras = new Map();
     const obraDe = async id => {
-      if (!obras.has(id)) obras.set(id, await obraDeFicha(umbra, fetcher, context, id, env));
+      if (!obras.has(id)) obras.set(id, await obraDeFicha(umbra, fetcher, context, id, env, { cache, cuota }));
       return obras.get(id);
     };
     // Pregunta por cada obra posible de la ficha hasta que alguna conozca el torrent.
@@ -1709,7 +1750,7 @@ export async function runAportarApi({
   const imdbDe = async (ficha, rutas) => {
     if (imdb && policy !== 'dividir') return imdb;
     if (!ficha || !consultor.activas.length) return null;
-    if (!imdbs.has(ficha)) imdbs.set(ficha, obraSegura(await obraDeFicha(umbra, fetcher, context, ficha, env), rutas)?.imdb || null);
+    if (!imdbs.has(ficha)) imdbs.set(ficha, obraSegura(await obraDeFicha(umbra, fetcher, context, ficha, env, { cache, cuota }), rutas)?.imdb || null);
     return imdbs.get(ficha);
   };
   // Si no lo dice ningún nombre se pregunta a quien ha leído el archivo.
@@ -1772,6 +1813,18 @@ export async function runAportarApi({
     if (mala) {
       if (quedan) { descartar(mala); continue; }
       return finish(1, `«${describir(torrent).nombre || torrent.infoHash}» es ${mala}: no se aporta.`, esGrabacionDeCine([...rutas], torrent.name) ? 'grabacion_cine' : 'mala_calidad');
+    }
+    // Varias versiones del mismo título: se aporta la primera que no sea mala
+    // (la de mayor puntuación puede ser un falso 1080p y la segunda, buena).
+    if (plan.modo === 'multiples-versiones' && plan.grupos.length > 1) {
+      const porArchivo = new Map(inspection.files.map(file => [file.path, file]));
+      const buena = plan.grupos.find(grupo => !porQueEsMala((grupo.archivos || []).map(path => porArchivo.get(path)).filter(Boolean), {
+        nombre: torrent.name, calidad: torrent.quality, aceptadas: qualitiesEnv(env), minutos: report.ficha?.minutos, serie: isSeries
+      }));
+      if (buena && buena !== plan.grupos[0]) {
+        plan.grupos = [buena];
+        report.avisos = [...(report.avisos || []), `La versión de mayor calidad era mala: se aporta «${buena.titulo}» en su lugar.`];
+      }
     }
     const inservible = { vacio: 'sin vídeos', partes: 'vídeo en partes', ...(policy === 'dividir' ? {} : { 'lote-peliculas': 'varias películas' }) }[plan.modo];
     if (quedan && inservible) { descartar(inservible); continue; }
@@ -1981,24 +2034,27 @@ export async function runAportarApi({
     }
     if (falta.length) report.avisos = [...(report.avisos || []), `Ningún nombre dice ${falta.map(campo => NOMBRE_FALTA[campo]).join(' ni ')}: elígelo en el borrador antes de enviarlo.`];
     if (porConfirmar) report.avisos = [...(report.avisos || []), 'El audio es español, pero nada dice si es latino o castellano: escúchalo y elígelo en el borrador antes de enviarlo.'];
-    const nombresTecnicos = [torrent.name, ...incluidos];
-    const tecnicaNombre = extraerTecnicaDeNombre(incluidos, torrent.name);
     const procesadoFinal = cleanSpace(env.UMBRA_PROCESADO) || etiquetas.processing || deducirProcesado(incluidos, torrent.name) || '';
     let payload;
     try {
+      // Técnica completa: además de resolución/origen/procesado, códec, HDR,
+      // contenedor, bits y formato/canales de audio salen del nombre (antes se
+      // quedaban en `unknown` aunque el release los dijera).
       payload = buildContributionPayload({
         workId: target.workId,
         kind: 'version',
         source: normalizeSource(torrent.infoHash),
         files,
         labels: etiquetas,
-        technical: buildTechnical({
+        technical: construirTecnicaCompleta({
           labels: etiquetas,
           resolution: etiquetas.resolution || (torrent?.quality !== 'other' ? torrent?.quality : ''),
           source: origen,
           processing: procesadoFinal,
-          evidence: cleanSpace(env.UMBRA_EVIDENCIA) || '',
-          audio
+          incluidos,
+          releaseName: torrent.name,
+          audio,
+          evidence: cleanSpace(env.UMBRA_EVIDENCIA) || ''
         }),
         notes: cleanSpace(env.UMBRA_NOTAS).slice(0, 4000),
         torrentInspectionId: inspection.inspectionId
@@ -2079,7 +2135,10 @@ export async function runAportarApi({
         }
       }
       if (!created) cuota?.registrarLlamada?.('borradores');
-      created ||= await createDraft(umbra, context, payload, { requestKey: uuid() });
+      // Clave determinista (obra+hash+calidad+audios): si el job muere tras crear
+      // el borrador pero antes de guardar el estado, la tanda siguiente reintenta
+      // con la misma clave y el sitio devuelve el mismo borrador, sin duplicarlo.
+      created ||= await createDraft(umbra, context, payload, { requestKey: requestKeyDeterminista(target.workId, torrent.infoHash, calidad, ids) });
       entry.borrador = { id: created.contribution.id, revision: created.contribution.revision };
       report.borrador = entry.borrador;
       step('borrador', { estado: `#${created.contribution.id} · revisión ${created.contribution.revision}` });
@@ -2424,7 +2483,7 @@ export async function runAportesEnLote({
       ...deps,
       env: { ...env, UMBRA_MODO: 'borradores' }, writeFile: () => {},
       log: linea => /borrador #/.test(linea) && log?.(linea),
-      barrido: { ids: pendientes, omitir: revisar, bloqueados, ahora: now(), soloPurga: true, cache: usarPro ? cache : null }
+      barrido: { ids: pendientes, omitir: revisar, bloqueados, ahora: now(), soloPurga: true, cache: usarPro ? cache : null, cuota: usarPro ? gobernador : null }
     });
     if (purga.borradores?.purgados?.length) {
       borradoresPurgadosCount += purga.borradores.purgados.length;
@@ -2450,7 +2509,7 @@ export async function runAportesEnLote({
     const { report: barrido } = await runAportarApi({
       ...deps,
       env: { ...env, UMBRA_MODO: 'borradores' }, writeFile: () => {}, log: linea => /borrador #/.test(linea) && log?.(linea),
-      barrido: { ids: pendientes, omitir: revisar, bloqueados, ahora: now(), confirmados: new Set(pedidosAMano.map(item => Number(item.id))), maxReparar: maxRepararEnv, cache: usarPro ? cache : null }
+      barrido: { ids: pendientes, omitir: revisar, bloqueados, ahora: now(), confirmados: new Set(pedidosAMano.map(item => Number(item.id))), maxReparar: maxRepararEnv, cache: usarPro ? cache : null, cuota: usarPro ? gobernador : null }
     });
     if (barrido.borradores) {
       report.borradores = barrido.borradores;
