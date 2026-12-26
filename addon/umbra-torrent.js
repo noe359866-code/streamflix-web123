@@ -15,7 +15,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { LANGUAGE_BADGES, languagesOf, normalizarIdiomaUmbra } from './languages.js';
 import { loadTitleCandidates } from './spanish.js';
-import { loadWork, pickWork, searchWorks, selectWork } from './umbra-api.js';
+import { pickWork, searchWorks, selectWork } from './umbra-api.js';
 import { ESPANOL, tieneVarianteExplicita } from './umbra-audio.js';
 import { ORIGENES, deducirOrigen } from './umbra-release.js';
 import { parseTorrent } from './torrent-file.js';

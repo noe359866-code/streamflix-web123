@@ -16,20 +16,13 @@ import { clasificaIdiomas, normalizarIdiomaUmbra } from './languages.js';
 import { deducirOrigen, deducirProcesado, episodesOf, malaCalidad } from './umbra-release.js';
 import { QUALITY_VALUES, qualityFromName, setTechnical } from './umbra-api.js';
 
+// Códigos de UMBRA para los idiomas de `LANGUAGE_BADGES` (ver scripts/umbra-aportar-api.js).
 const AUDIO_CODES = {
   latino: 'es', castellano: 'es-ES', ingles: 'en', frances: 'fr', aleman: 'de', italiano: 'it',
   portugues: 'pt', 'portugues-br': 'pt-BR', japones: 'ja', coreano: 'ko', chino: 'zh', ruso: 'ru', arabe: 'ar',
   hindi: 'hi', turco: 'tr', polaco: 'pl', tailandes: 'th', sueco: 'sv', danes: 'da', noruego: 'no', finlandes: 'fi',
   hungaro: 'hu', holandes: 'nl', griego: 'el', hebreo: 'he', ucraniano: 'uk', rumano: 'ro', checo: 'cs',
-  tamil: 'ta', telugu: 'te', bengali: 'bn', urdu: 'ur', persa: 'fa', farsi: 'fa', catalan: 'ca',
-  gallego: 'gl', euskera: 'eu', indonesio: 'id', vietnamita: 'vi', malayo: 'ms', filipino: 'fil',
-  tagalo: 'tl', suajili: 'sw', marathi: 'mr', gujarati: 'gu', punjabi: 'pa', malayalam: 'ml',
-  kannada: 'kn', sinhala: 'si', birmano: 'my', camboyano: 'km', lao: 'lo', georgiano: 'ka',
-  armenio: 'hy', azerbaiyano: 'az', kazajo: 'kk', uzbeko: 'uz', mongol: 'mn', tibetano: 'bo',
-  amharico: 'am', hausa: 'ha', yoruba: 'yo', igbo: 'ig', zulú: 'zu', xhosa: 'xh', afrikaans: 'af',
-  islandes: 'is', irlandés: 'ga', galés: 'cy', escocés: 'gd', bretón: 'br', frisón: 'fy',
-  macedonio: 'mk', búlgaro: 'bg', croata: 'hr', serbio: 'sr', bosnio: 'bs', albanés: 'sq',
-  eslovaco: 'sk', esloveno: 'sl', lituano: 'lt', letón: 'lv', estonio: 'et', bielorruso: 'be'
+  tamil: 'ta'
 };
 
 function normalizarCodigoAudio(code) {

@@ -367,7 +367,7 @@ El modo `clasico` sigue usando solo Cinemeta. Los títulos de Nuvio pasan por la
 - **Técnica completa.** Códec, rango dinámico, contenedor, profundidad de bits y formato/canales de audio se leen del nombre (`construirTecnicaCompleta`). Lo que no lo dice el sitio se declara como manual.
 - **Ranking sin recorte previo.** Antes de elegir, `rankTorrents` ya no descarta candidatos por seeders: una variante española y un origen buenos con pocas semillas pueden ganar.
 - **Versiones alternativas.** Si la mejor versión de un pack es mala, se aporta la siguiente buena.
-- **Idiomas.** `AUDIO_CODES` cubre unos 60 idiomas más. Un audio no español reconocido se rechaza en vez de quedar como «sin idioma».
+- **Idiomas.** Los idiomas que emite `LANGUAGE_BADGES` tienen ya código de UMBRA (`AUDIO_CODES`). Antes, algunos (húngaro, neerlandés, griego, hebreo, ucraniano, rumano, checo, tamil) no lo tenían y su pista se descartaba al enviar.
 - **Borradores.** La resolución que falta se deduce del nombre de los archivos (si todos coinciden). El barrido respeta el presupuesto del gobernador de cuota. Al subir la firma de revisión a `v4`, los borradores bloqueados se vuelven a mirar una vez.
 - **Caché.** «Sin ficha» negativa (3 días) evita repetir la búsqueda bilingüe. Los episodios de series se cachean 7 días.
 - **Descubrimiento.** Torrent-First lee 2 páginas de CineCalidad (60 estrenos) y resuelve IMDb en paralelo. Las listas de Cinemeta/Nuvio se piden en paralelo, con concurrencia 6.

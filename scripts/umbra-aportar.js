@@ -29,7 +29,6 @@ import {
 
 const USER_AGENT = String(process.env.UMBRA_USER_AGENT || DEFAULT_USER_AGENT).trim().slice(0, 250) || DEFAULT_USER_AGENT;
 const MODES = ['descubrir', 'simulacro', 'publicar'];
-const MAX_ATTEMPTS = 3;
 // El tracker es latino: por defecto solo se aportan releases con audio en
 // castellano, español latino o español, en cualquier calidad.
 const DEFAULT_LANGUAGES = ['castellano', 'latino', 'espanol'];

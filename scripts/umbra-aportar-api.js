@@ -24,11 +24,11 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { runtimeFetch } from '../addon/compat.js';
 import {
-  API, QUALITY_VALUES, RETO_CLOUDFLARE, apiRequest, buildContributionPayload, buildFiles, buildTechnical, checkDuplicate, construirTecnicaCompleta, createDraft, deleteDraft, describePayload,
+  QUALITY_VALUES, RETO_CLOUDFLARE, apiRequest, buildContributionPayload, buildFiles, checkDuplicate, construirTecnicaCompleta, createDraft, deleteDraft, describePayload,
   draftPayload, esRetoCloudflare, extraerRateLimit, inspectSource, loadWork, mapSeriesFiles, normalizeSource, pickWork, planPack, qualityFromName, releaseTitle, requestKeyDeterminista, searchWorks, selectWork,
-  setTechnical, submitDraft, technicalLabels, updateDraft, workExistingCoverage
+  submitDraft, technicalLabels, updateDraft
 } from '../addon/umbra-api.js';
-import { deducirOrigen, deducirProcesado, episodesOf, esGrabacionDeCine, extraerTecnicaDeNombre, malaCalidad, normalizarOrigen, pesaPoco } from '../addon/umbra-release.js';
+import { deducirOrigen, deducirProcesado, episodesOf, esGrabacionDeCine, malaCalidad, normalizarOrigen, pesaPoco } from '../addon/umbra-release.js';
 import { comparableTitle } from '../addon/common.js';
 import { aniosDe, otraSerie, otroAnio } from '../addon/series-title.js';
 import { ESPANOL, crearConsultorAudio, sinVariante, tieneVarianteExplicita } from '../addon/umbra-audio.js';
@@ -46,10 +46,10 @@ import { crearCacheUmbra, diasBackoffSinTorrent } from '../addon/umbra-cache.js'
 import { crearTelemetria } from '../addon/umbra-telemetria.js';
 import { descubrirCandidatosSmart, leerCursores, serializarCursores } from '../addon/umbra-descubrir.js';
 import {
-  buscarFichaUmbraBilingue, crearSaludFuentes, debeVetarPorAudioPrevio, esPackDeTemporada,
-  inspeccionDesdeTorrentLocal, leerTorrentLocal, prepararCandidatosParaInspeccion, puntuarTorrentPro, resolverTitulosAlternativos
+  buscarFichaUmbraBilingue,
+  inspeccionDesdeTorrentLocal, leerTorrentLocal, prepararCandidatosParaInspeccion, puntuarTorrentPro
 } from '../addon/umbra-torrent.js';
-import { borradorEnBackoff, clasificarBorrador, debeCortarPaginacionBorradores, faltantesEnPayload, intentarCompletarOrigen, intentarCompletarResolucion } from '../addon/umbra-borradores.js';
+import { borradorEnBackoff, debeCortarPaginacionBorradores, faltantesEnPayload, intentarCompletarOrigen, intentarCompletarResolucion } from '../addon/umbra-borradores.js';
 
 export { pickWork };
 
@@ -104,19 +104,10 @@ const AUDIO_CODES = {
   latino: 'es', castellano: 'es-ES', ingles: 'en', frances: 'fr', aleman: 'de', italiano: 'it',
   portugues: 'pt', 'portugues-br': 'pt-BR', japones: 'ja', coreano: 'ko', chino: 'zh', ruso: 'ru', arabe: 'ar',
   hindi: 'hi', turco: 'tr', polaco: 'pl', tailandes: 'th', sueco: 'sv', danes: 'da', noruego: 'no', finlandes: 'fi',
-  // Todos los que lista `LANGUAGE_BADGES` más los habituales en releases: sin
-  // ellos, un audio en tamil, griego o checo se filtraba como «sin idioma» en
-  // vez de reconocerse como no español y se dejaba pasar al borrador.
+  // Idiomas que emite `LANGUAGE_BADGES` y que no tenían código: al enviar se
+  // descartaba su pista en silencio (`filter(Boolean)` sobre códigos vacíos).
   hungaro: 'hu', holandes: 'nl', griego: 'el', hebreo: 'he', ucraniano: 'uk', rumano: 'ro', checo: 'cs',
-  tamil: 'ta', telugu: 'te', bengali: 'bn', urdu: 'ur', persa: 'fa', farsi: 'fa', catalan: 'ca',
-  gallego: 'gl', euskera: 'eu', indonesio: 'id', vietnamita: 'vi', malayo: 'ms', filipino: 'fil',
-  tagalo: 'tl', suajili: 'sw', marathi: 'mr', gujarati: 'gu', punjabi: 'pa', malayalam: 'ml',
-  kannada: 'kn', sinhala: 'si', birmano: 'my', camboyano: 'km', lao: 'lo', georgiano: 'ka',
-  armenio: 'hy', azerbaiyano: 'az', kazajo: 'kk', uzbeko: 'uz', mongol: 'mn', tibetano: 'bo',
-  amharico: 'am', hausa: 'ha', yoruba: 'yo', igbo: 'ig', zulú: 'zu', xhosa: 'xh', afrikaans: 'af',
-  islandes: 'is', irlandés: 'ga', galés: 'cy', escocés: 'gd', bretón: 'br', frisón: 'fy',
-  macedonio: 'mk', búlgaro: 'bg', croata: 'hr', serbio: 'sr', bosnio: 'bs', albanés: 'sq',
-  eslovaco: 'sk', esloveno: 'sl', lituano: 'lt', letón: 'lv', estonio: 'et', bielorruso: 'be'
+  tamil: 'ta'
 };
 const SESION_RENOVADA = 'UMBRA ha cambiado el identificador de la sesión durante la ejecución y no se pudo guardar el nuevo. La cookie de UMBRA_COOKIE puede no valer en la próxima: cópiala de nuevo.';
 // Lo de los 7 días y el cambio de identificador lo dice https://umbra-lat.org/legal/cookies
@@ -1113,7 +1104,6 @@ export async function enviarBorradoresPendientes(fetcher, context, report, {
   const sustituir = [];
   const normPedidos = (pedidos || []).map(id => normalizarIdiomaUmbra(id) || String(id || '').toLowerCase()).filter(Boolean);
   const topeReparar = Number.isSafeInteger(Number(maxReparar)) && Number(maxReparar) > 0 ? Number(maxReparar) : null;
-  let reparadosEnEstaTanda = 0;
   report.borradores = { encontrados: 0, enviados, cerrados, en_espera: 0, sustituir, purgados };
 
   let prohibidos = 0;
@@ -1250,7 +1240,7 @@ export async function enviarBorradoresPendientes(fetcher, context, report, {
             const guardado = await updateDraft(fetcher, context, id, nuevo, revision);
             revision = Number(guardado.revision) || revision + 1;
             payload = nuevo;
-            reparadosEnEstaTanda += 1;
+            report.borradores.reparados = (report.borradores.reparados || 0) + 1;
             log(`· borrador #${id}: completado (${Object.entries(arreglos).map(([campo, valor]) => `${campo}: ${valor}`).join(' · ')})`);
           }
         } catch (error) {
