@@ -34,8 +34,8 @@ test('la IP del cliente de plataformas con proxy propio solo se acepta configura
 });
 
 test('la CSP del servidor no permite scripts inline', async () => {
-  const server = await readFile(new URL('../server.js', import.meta.url), 'utf8');
-  const csp = server.match(/'Content-Security-Policy': `([^`]+)`/)[1];
+  const security = await readFile(new URL('../addon/web-security.js', import.meta.url), 'utf8');
+  const csp = security.match(/'Content-Security-Policy': `([^`]+)`/)[1];
   assert.match(csp, /script-src 'self';/);
   assert.match(csp, /font-src 'self';/);
   assert.doesNotMatch(csp, /ko-fi|kofi|discord|https:\/\/storage/i);

@@ -1,112 +1,104 @@
-# Despliegue de la web en Beamup/Dokku
+# Build y despliegue de la web en Netlify
 
-Beamup ejecuta `server.js` con el buildpack de Node. El proceso sirve `public/` y monta exclusivamente `addon/web-http.js`; no monta `addon/legacy-http.js` ni publica un addon de Stremio. Las dependencias de producción se instalan desde `package-lock.json`.
+La web se publica como **sitio estático + Netlify Function**. `public/` es la fuente de los estáticos; `dist/` es un artefacto generado y no se confirma en Git. La Function reutiliza `addon/web-http.js`, por lo que no se monta `addon/legacy-http.js` ni se publica un addon de Stremio.
 
 ## Contrato del proyecto
 
 | Pieza | Valor |
 | --- | --- |
-| Node.js | `.nvmrc` fija 22; `package.json` declara `>=18.17.0` |
-| Instalación | `npm ci --omit=dev --ignore-scripts --no-audit --no-fund` |
-| Arranque | `Procfile`: `web: node server.js` |
-| Escucha | `HOST=0.0.0.0` y `PORT` inyectado; defecto local 3000 |
-| Healthcheck | `GET /health`, con `"ok":true`, definido en `app.json` |
-| Versión | `addon/web-version.js` lee `package.json`; no usa `addon/config.js` |
-| Identidad del despliegue | Dokku inyecta `GIT_REV`; `/health` y `/api/status` exponen `commit` corto y `revision` completa |
-| Entrada pública | `server.js` → `addon/web-http.js` |
+| Node.js | `.nvmrc` fija 22; Netlify recibe `NODE_VERSION=22` en el build |
+| Build | `npm run build` |
+| Publicación | `dist/`, generado desde `public/` |
+| Function | `netlify/functions/server.js`, adaptada con `serverless-http` |
+| Bundler | esbuild; `serverless-http`, `undici` e `ipaddr.js` se conservan como módulos externos |
+| Entrada pública | Function → `handleWebApiRequest`; estáticos → CDN |
+| Salud | `GET /health`, con `"ok":true` y `Cache-Control: no-store` |
+| Versión | `addon/web-version.js` lee `package.json`; el build inyecta la misma versión en la Function |
+| Identidad | `COMMIT_REF` se captura durante el build y se incrusta como `NETLIFY_DEPLOY_REVISION` |
+| Verificación | `scripts/live-version.js` + `scripts/deploy-check.js --strict` |
 
-No debe existir un `Dockerfile` en la raíz: Dokku lo preferiría al buildpack de Node. `undici` se mantiene en 6.x por compatibilidad con Node 18; `addon/compat.js` proporciona el transporte con DNS validado y los polyfills necesarios.
+`COMMIT_REF` es una variable de build de Netlify, no una variable runtime garantizada para Functions. Por eso `scripts/netlify-build.js` genera `netlify/functions/generated/deploy-meta.js` (ignorada por Git) antes del bundling. El módulo inicializa SHA, versión y contexto antes de importar la aplicación. No hay que copiar secretos ni tokens en ese archivo: sólo contiene la versión pública, el SHA y el contexto.
 
-## Comprobación antes de desplegar
+## Qué hace el build
 
 ```bash
 npm ci --include=dev --ignore-scripts --no-audit --no-fund
-npm test
-node scripts/http-smoke.js
-node scripts/beamup-check.js --offline
+npm run build
 ```
 
-El preflight offline importa el grafo público, comprueba versiones sincronizadas, `Procfile`, `PORT`/`HOST`, healthcheck, ausencia de assets del configurador y que `server.js` no monte el router histórico. El smoke levanta HTTP real con upstreams simulados y verifica también los 404 de las rutas retiradas.
+El comando encadena:
 
-No se ejecuta `stremio-addon-linter`: esta aplicación no tiene manifiesto que validar. Los módulos internos de catálogo, configuración y proveedores siguen teniendo sus propias pruebas, pero no forman parte del contrato público.
+1. `node scripts/netlify-build.js`: determina el SHA desde `COMMIT_REF` (o `NETLIFY_DEPLOY_REVISION`/`GITHUB_SHA` en CI, o Git en local), genera el módulo de identidad, copia `public/` a `dist/`, añade `<meta name="magnetar-deploy-revision" content="…">` a los HTML y crea `dist/deploy-revision.json`. También sustituye el origen predeterminado de `og:url`, `og:image` y `twitter:image` por `DEPLOY_PRIME_URL` (o el origen HTTPS del deploy), para que una preview no quede enlazada a Beamup ni al dominio de producción.
+2. `npm test`: su `pretest` vuelve a generar sólo el módulo para que las pruebas que importan la Function tengan identidad. Ejecuta toda la suite sin fuentes externas reales.
+3. `node scripts/http-smoke.js`: levanta HTTP real con upstreams simulados y comprueba filtro strict, atribución, `fileIdx`, DMCA y rutas retiradas.
+4. `node scripts/deploy-check.js --offline`: valida configuración, contrato web-only y, si existe, la identidad de `dist/`.
 
-## Despliegue con CLI
+Después Netlify empaqueta la Function. Si falta un SHA válido, el build falla deliberadamente: no se publica un artefacto que no pueda distinguirse de una versión anterior.
+
+Para preparar y probar localmente sin publicar:
 
 ```bash
-npm install -g beamup-cli
-beamup config
-node scripts/beamup-check.js --offline
-beamup deploy
-beamup logs
+npm run netlify:prepare
+node scripts/deploy-check.js --offline
+npm run netlify:build       # npx netlify-cli@27.33.0 build --offline
+npm run netlify:dev         # http://localhost:8888
 ```
 
-`beamup.json` fija `projectName: "magnetar"`. La URL calculada tiene la forma `https://<hash>-magnetar.baby-beamup.club`; el hash son los primeros 12 caracteres hexadecimales de SHA-256 de `usuario\n` en minúsculas. No copies el hash de otra cuenta.
+Los comandos `netlify:*` fijan el CLI con `npx`, sin añadirlo a las dependencias de la aplicación. El CLI 27.33.0 exige Node 22.13 o superior sólo cuando se invoca; las pruebas de la aplicación conservan su compatibilidad con Node 18.17+. La primera ejecución puede necesitar acceso al registro npm. Además, `netlify dev` prepara su emulador Deno aunque este proyecto no tenga Edge Functions; si la red bloquea esa descarga, hay que permitirla o validar mediante el build y una Deploy Preview, no interpretar ese fallo del emulador como un error de la Function.
 
-Después del despliegue:
+`dist/` y `netlify/functions/generated/` están en `.gitignore`. No edites esos archivos a mano. Si importas `netlify/functions/server.js` directamente fuera de `npm test`, ejecuta antes `node scripts/netlify-build.js --functions-only`.
+
+## Routing y cabeceras
+
+`netlify.toml` define:
+
+- `/legal`, `/terms`, `/privacy`, `/cookies` y `/dmca` como reescrituras internas a sus HTML; la URL visible no cambia.
+- `/health` y `/api/*` hacia `/.netlify/functions/server`.
+- Un catch-all `/*` **no forzado** hacia la misma Function. Los archivos existentes de `dist/` tienen prioridad; las rutas desconocidas y las addon retiradas llegan a la Function y conservan sus 404.
+- CSP, `nosniff`, `Referrer-Policy`, `Permissions-Policy` y protección de framing en los estáticos. La Function aplica además su política por petición y HSTS sólo en producción HTTPS.
+- HTML con `no-cache`, assets con `public, max-age=300`, y `/health`, `/api/status` y `/deploy-revision.json` con `no-store`.
+
+No existe una regla que publique `/manifest.json`, `/configure`, `/stream`, `/catalog` o `/meta`. El catch-all no debe cambiarse a `force = true`: hacerlo haría que la Function intentara servir estáticos y eludiría la CDN.
+
+## Publicar con la integración Git
+
+El proyecto Netlify de este repositorio es **`torrent-pro`**. En **Project configuration → Build & deploy**:
+
+1. Repositorio: `noe359866-code/streamflix-web123`.
+2. Production branch: `main`.
+3. Build command: `npm run build` (ya está en `netlify.toml`).
+4. Publish directory: `dist`.
+5. Functions directory: `netlify/functions`.
+6. Activar deploys automáticos de producción y Deploy Previews.
+
+`build.ignore = "exit 1"` fuerza una identidad nueva para cada commit en vez de omitir cambios por rutas. No hace falta `NETLIFY_AUTH_TOKEN` ni `NETLIFY_SITE_ID` en GitHub cuando Netlify publica mediante su integración Git. Una publicación manual con CLI sí requiere autenticación y no es el flujo principal.
+
+Las variables privadas de proveedores se configuran en **Netlify → Project configuration → Environment variables**, con alcance **Functions** cuando se pueda elegir. No se declaran en `netlify.toml`: la documentación de Netlify señala que esas declaraciones no llegan a las Functions. `NODE_ENV=production` se deriva del contexto generado; no hace falta duplicarla como secreto.
+
+## Verificación después de publicar
 
 ```bash
-node scripts/beamup-live-version.js https://TU-HOST
-node scripts/beamup-check.js --strict https://TU-HOST
+EXPECTED_COMMIT="$(git rev-parse HEAD)" \
+  node scripts/live-version.js https://torrent-pro.netlify.app
+
+EXPECTED_COMMIT="$(git rev-parse HEAD)" \
+  node scripts/deploy-check.js --strict https://torrent-pro.netlify.app
 ```
 
-Para exigir también la identidad del commit (como hace Actions):
+La primera comprobación exige:
 
-```bash
-EXPECTED_COMMIT="$(git rev-parse HEAD)" node scripts/beamup-live-version.js https://TU-HOST
-EXPECTED_COMMIT="$(git rev-parse HEAD)" node scripts/beamup-check.js --strict https://TU-HOST
-```
+- versión y SHA en `/health` (con `/api/status` como respaldo);
+- el mismo SHA en `/deploy-revision.json`, servido estáticamente;
+- el mismo SHA en la meta de `/`, además del formulario, el aviso strict y las URL Open Graph/Twitter del mismo origen; cualquier referencia a `baby-beamup.club` rechaza el deploy.
 
-La comprobación estricta exige:
+La segunda comprueba `/api/status`, portada y CSP, las cinco páginas legales, la declaración DMCA exacta, autocompletado, `/donation` y 404 JSON `no-store` en manifiesto, configurador, stream, catálogo, meta y APIs retiradas. Códigos de `live-version.js`: **0** coincide todo; **10** responde pero está atrasada/no acredita contenido; **20** no se pudo conocer el estado por URL o red. No se interpreta un error de red como autorización para desplegar a ciegas.
 
-- `/health` y `/api/status` con HTTP 200 y la versión del paquete; si se indica `EXPECTED_COMMIT`, también un SHA coincidente;
-- `/` con el formulario `ts-form` y el aviso de filtro estricto;
-- `/api/torrent-search/titles?q=M` con `titles[]`;
-- HTTP 404 en `/manifest.json`, `/configure`, `/stream/movie/tt0133093.json`, `/catalog/movie/cm_top.json` y `/meta/movie/tt0133093.json`.
+`.github/workflows/netlify-verify.yml` ejecuta esta comprobación en `main` y en Deploy Previews. Espera hasta 15 minutos porque el build de Netlify es asíncrono respecto a Actions; después falla con la URL y el SHA. **No hace `git push`, no llama a `gh workflow run` y no reintenta despliegues.**
 
-Un 200 en cualquiera de esas rutas retiradas indica que se está sirviendo una versión anterior o una entrada HTTP incorrecta.
+## Rollback y límites operativos
 
-## Despliegue desde GitHub Actions
+Para rollback, selecciona un deploy anterior en Netlify y publícalo; después verifica su SHA explícito. Si `main` exige un SHA más reciente, el workflow debe seguir fallando hasta que se vuelva a publicar ese commit: es una detección intencional, no un fallo que deba silenciarse.
 
-`.github/workflows/beamup-deploy.yml` usa un único secreto, **`BEAMUP_GH_TOKEN`**, guardado en **Settings → Secrets and variables → Actions → Secrets**. No lo escribas en el repositorio ni en una variable de la app.
+Las Functions tienen límites de ejecución, memoria y payload propios del plan. El presupuesto interno predeterminado es 24 s (`REQUEST_BUDGET_MS`), pero debe revisarse contra el límite síncrono efectivo de Netlify. La caché y los contadores en memoria son por instancia y no comparten estado entre lambdas; usa Upstash/Redis para límites distribuidos y no prometas totales globales sin agregar métricas. Los estáticos servidos por CDN no consumen el limitador de la Function. La disponibilidad de proveedores externos y la capacidad real del plan siguen requiriendo sondas en vivo.
 
-Token válido:
-
-- clásico con scope `admin:public_key`; o
-- fine-grained, con *Resource owner* = tu usuario y permiso de cuenta **Git SSH keys → Read and write**.
-
-El flujo es:
-
-1. instalar dependencias, importar `web-http.js`/`server.js`, ejecutar preflight, pruebas y smoke;
-2. crear una clave SSH efímera y registrarla con `scripts/beamup-deploy.js register`;
-3. autorizarla en Beamup mediante `scripts/beamup-sync-keys.js` y `sync-github-keys`;
-4. hacer `git push --force beamup HEAD:master`;
-5. esperar hasta cinco minutos a que `/health` informe de `WEB_VERSION` y del `EXPECTED_COMMIT`;
-6. ejecutar `node scripts/beamup-check.js --strict "$WEB_URL"` con el mismo SHA esperado;
-7. revocar la clave en un paso `if: always()`.
-
-El workflow pasa la URL como **`WEB_URL`**, no `ADDON_URL`, y publica en el resumen la portada `/`, no `/configure`.
-
-Variables opcionales del workflow: `BEAMUP_URL`, `BEAMUP_GITHUB_USER`, `BEAMUP_PROJECT` y `BEAMUP_PUBLIC_HOST`. `BEAMUP_AUTO_RETRY=0` desactiva el reintento automático.
-
-`.github/workflows/beamup-retry.yml` compara `/health` —y `/api/status` como respaldo— con la versión y el SHA de `main`, y relanza un despliegue que no coincide o no acredita el commit, con un máximo de cuatro intentos fallidos/en curso por hora. Si no puede leer el estado por red o una respuesta inválida, no despliega a ciegas. `scripts/beamup-live-version.js` devuelve 0 si coincide, 10 si no acredita la identidad esperada y 20 si desconoce el estado.
-
-Guía de configuración y resolución de problemas: [beamup-actions.md](beamup-actions.md).
-
-## Proxy, caché y cabeceras
-
-- HTML se sirve con `Cache-Control: no-cache`; assets estáticos con `public, max-age=300`, ETag y compresión gzip negociada cuando corresponde.
-- `/health` y `/api/status` usan `no-store` y `X-Accel-Expires: 0`.
-- Las búsquedas limpias con resultados usan `s-maxage=900`; las vacías limpias `s-maxage=60`; las sugerencias `s-maxage=300`.
-- Una búsqueda degradada, un error o una ruta retirada usan `no-store`. Las entradas strict de caché están separadas de las internas.
-- Las respuestas JSON que pasan por `sendJsonPayload` conservan `Vary: Accept-Encoding` cuando hay variantes comprimidas.
-- La plantilla de Beamup puede declarar un fallback de caché de dos horas, pero `Cache-Control`, `X-Accel-Expires`, `Set-Cookie` y `Vary` pueden modificar ese comportamiento. No se afirma aquí la configuración efectiva de nginx sin inspeccionarla en la instancia.
-
-`server.js` fija `keepAliveTimeout=65 s` y `headersTimeout=66 s`. HSTS sólo se añade en producción cuando la petición ya llegó por HTTPS (socket cifrado o `X-Forwarded-Proto: https`).
-
-## IP del cliente y variables
-
-El limitador usa el socket y sólo confía en cabeceras de proxy según `TRUSTED_PROXY_CIDRS`, la detección automática de Beamup o `CLIENT_IP_HEADER`. IPv6 se agrupa por `/64`. Si todo el tráfico parece venir del proxy, revisa esas variables antes de culpar al limitador.
-
-`PUBLIC_ORIGIN` puede fijar un origen HTTPS público cuando el proxy no expone un host utilizable. No es necesario para servir la portada ni para la versión.
-
-Las variables de proveedores, TMDb, Redis, caché, presupuesto, métricas y auditoría se documentan en [operations.md](operations.md) y en `app.json`. Las credenciales son privadas del servidor: no se aceptan por query ni se devuelven al navegador. La configuración interna de HLS/debrid/ratings se conserva para consumidores internos, pero no crea rutas públicas.
+Las variables de proveedores, TMDb, Redis, caché, presupuesto, métricas y auditoría se documentan en [operations.md](operations.md). Las credenciales son privadas del servidor: no se aceptan por query ni se devuelven al navegador.

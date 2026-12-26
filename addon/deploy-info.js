@@ -7,13 +7,16 @@ export function normalizeDeployRevision(value) {
 }
 
 /**
- * Dokku inyecta GIT_REV con el SHA que está desplegando. Las demás variables
- * se conservan para Heroku, CI y despliegues manuales; GIT_REV tiene prioridad
- * porque es la identidad que Dokku asigna a este despliegue.
+ * Lee la identidad del despliegue sin aceptar texto arbitrario del entorno.
+ * Dokku usa GIT_REV; Netlify incrusta NETLIFY_DEPLOY_REVISION durante el build
+ * porque COMMIT_REF no está garantizado dentro de una Function. COMMIT_REF se
+ * conserva como respaldo para runtimes que sí lo exponen.
  */
 export function readDeployRevision(env = process.env) {
   for (const name of [
     'GIT_REV',
+    'NETLIFY_DEPLOY_REVISION',
+    'COMMIT_REF',
     'SOURCE_COMMIT',
     'GIT_COMMIT_SHA',
     'COMMIT_SHA',

@@ -1,0 +1,93 @@
+name: Verificar despliegue en Netlify
+
+# Netlify publica main y las Deploy Previews mediante su integración Git.
+# Este workflow no publica ni reintenta: comprueba que la URL sirve exactamente
+# el SHA esperado, su metadata estático y el contenido web-only.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      url:
+        description: 'URL de Netlify que debe comprobarse (opcional)'
+        required: false
+        type: string
+      commit:
+        description: 'SHA esperado (opcional; por defecto github.sha)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: netlify-verify-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      WEB_URL: ${{ github.event_name == 'pull_request' && format('https://deploy-preview-{0}--{1}.netlify.app', github.event.pull_request.number, vars.NETLIFY_PROJECT || 'torrent-pro') || inputs.url || vars.NETLIFY_URL || 'https://torrent-pro.netlify.app' }}
+      EXPECTED_COMMIT: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.commit || github.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: '.nvmrc'
+          cache: npm
+
+      - name: Instalar dependencias de producción
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+      - name: Esperar a que Netlify sirva ESTE commit y contenido
+        id: live
+        run: |
+          servido=no
+          for intento in $(seq 1 90); do
+            set +e
+            salida=$(node scripts/live-version.js "$WEB_URL" 2>&1)
+            estado=$?
+            set -e
+            printf '%s\n' "$salida"
+            if [ "$estado" -eq 0 ]; then
+              servido=sí
+              echo "ok   Netlify acredita versión, SHA, metadata y portada (intento $intento)"
+              break
+            fi
+            if [ "$estado" -eq 20 ]; then
+              echo "Intento $intento/90: Netlify todavía no responde o la red no permite conocer el estado"
+            else
+              echo "Intento $intento/90: la instancia responde, pero aún no acredita este despliegue"
+            fi
+            sleep 10
+          done
+          if [ "$servido" != "sí" ]; then
+            echo "::error::Netlify no sirvió $EXPECTED_COMMIT con metadata y portada coincidentes en $WEB_URL tras 15 minutos. Revisa el deploy de Netlify; este workflow no relanza builds."
+            exit 1
+          fi
+
+      - name: Comprobar contenido, APIs y rutas retiradas en vivo
+        run: node scripts/deploy-check.js --strict "$WEB_URL"
+
+      - name: Resumen
+        if: always()
+        run: |
+          {
+            echo "## Verificación de Netlify"
+            echo
+            echo "| Dato | Valor |"
+            echo "| --- | --- |"
+            echo "| URL | \`$WEB_URL\` |"
+            echo "| SHA esperado | \`$EXPECTED_COMMIT\` |"
+            echo "| Identidad y portada | \`${{ steps.live.outcome }}\` |"
+            echo
+            echo "Netlify realiza el despliegue; este job sólo verifica y nunca lanza reintentos."
+          } >> "$GITHUB_STEP_SUMMARY"

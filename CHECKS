@@ -1,6 +1,0 @@
-# Comprobación Dokku/Beamup de despliegue sin corte (zero-downtime).
-# El contenedor nuevo debe responder en /health antes de que nginx le pase tráfico.
-WAIT=2
-TIMEOUT=10
-ATTEMPTS=6
-/health "ok":true
