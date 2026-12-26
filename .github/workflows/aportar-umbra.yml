@@ -35,7 +35,7 @@ jobs:
   aportar:
     name: Aportador UMBRA
     runs-on: ubuntu-latest
-    # Hasta 150 títulos, y las esperas que pida el sitio si se agota el cupo.
+    # Hasta 400 títulos, y las esperas que pida el sitio si se agota el cupo.
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@v5
@@ -137,10 +137,24 @@ jobs:
           # cada serie se queda en el 1x01.
           UMBRA_EPISODIOS: ${{ vars.UMBRA_EPISODIOS || '10' }}
           UMBRA_MIN_SEEDERS: ${{ vars.UMBRA_MIN_SEEDERS || '3' }}
-          UMBRA_MAX_APORTES: ${{ vars.UMBRA_MAX_APORTES || '150' }}
+          UMBRA_MAX_APORTES: ${{ vars.UMBRA_MAX_APORTES || '400' }}
+          # Meta acumulada de aportes ENVIADOS entre tandas: la campaña no se
+          # detiene hasta alcanzarla, contando solo los enviados. `0` la desactiva.
+          UMBRA_META_ENVIADOS: ${{ vars.UMBRA_META_ENVIADOS || '400' }}
           UMBRA_TIEMPO_MAX_MIN: ${{ vars.UMBRA_TIEMPO_MAX_MIN || '300' }}
           UMBRA_MAX_POR_OBRA: ${{ vars.UMBRA_MAX_POR_OBRA || '3' }}
           UMBRA_PACK: ${{ vars.UMBRA_PACK || 'informar' }}
+          # Fuentes de addons de Stremio (activas por defecto): `off` las omite sin
+          # gastar peticiones. LatinoBox (español latino/castellano, P2P sin cuenta):
+          # `LATINOBOX_BASE_URL` apunta a otra configuración o `off` para omitirlo.
+          LATINOBOX_BASE_URL: ${{ vars.LATINOBOX_BASE_URL || '' }}
+          PEERFLIX_BASE_URL: ${{ vars.PEERFLIX_BASE_URL || '' }}
+          TORRENTIO_BASE_URL: ${{ vars.TORRENTIO_BASE_URL || '' }}
+          COMET_BASE_URL: ${{ vars.COMET_BASE_URL || '' }}
+          MEDIAFUSION_BASE_URL: ${{ vars.MEDIAFUSION_BASE_URL || '' }}
+          TORRENTSDB_BASE_URL: ${{ vars.TORRENTSDB_BASE_URL || '' }}
+          FREECLAW_BASE_URL: ${{ vars.FREECLAW_BASE_URL || '' }}
+          MAGNETIO_BASE_URL: ${{ vars.MAGNETIO_BASE_URL || '' }}
           UMBRA_BASE_URL: ${{ vars.UMBRA_BASE_URL }}
           UMBRA_APORTAR_PATH: ${{ vars.UMBRA_APORTAR_PATH }}
           UMBRA_ORIGEN_TECNICO: ${{ vars.UMBRA_ORIGEN_TECNICO }}
@@ -153,7 +167,7 @@ jobs:
           set +e
           # Que quede en la anotación del run: si una variable UMBRA_MODO está
           # pisando el modo por defecto, aquí se ve al instante.
-          echo "::notice::Modo efectivo: ${UMBRA_MODO:-auto-publicar} · cantidad: ${UMBRA_MAX_APORTES:-150}"
+          echo "::notice::Modo efectivo: ${UMBRA_MODO:-auto-publicar} · cantidad: ${UMBRA_MAX_APORTES:-400} · meta enviados: ${UMBRA_META_ENVIADOS:-400}"
           node scripts/umbra-aportar-api.js
           estado=$?
           # Aunque el script muera, el informe debe existir para el artefacto,

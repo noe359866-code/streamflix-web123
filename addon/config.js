@@ -64,7 +64,7 @@ export const defaults = {
     'zamundalife', 'filemood', 'sktorrent', 'btdirectory',
     'bigfangroup', 'comando', 'bt1lou', 'nnmclub',
     'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent', 'cinecalidad',
-    'torrentio', 'peerflix', 'torrentsdb', 'freeclaw', 'magnetio'
+    'torrentio', 'peerflix', 'torrentsdb', 'freeclaw', 'magnetio', 'comet', 'mediafusion', 'latinobox'
   ],
   languages: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino',
     'turco', 'arabe', 'polaco', 'hungaro', 'tailandes', 'holandes', 'sueco', 'danes', 'noruego',
@@ -74,7 +74,8 @@ export const defaults = {
   sort: 'seeders',
   limit: 50
 };
-export const LEGACY_PROVIDERS = ['btdig', 'bt52', 'dontorrent', 'tamilmv', 'rutrackerru', 'torrentby', 'torz', 'pipe', 'comet'];
+// 'comet' salió de aquí el 26-dic-2026: el propietario lo activa por defecto (ver provider-history).
+export const LEGACY_PROVIDERS = ['btdig', 'bt52', 'dontorrent', 'tamilmv', 'rutrackerru', 'torrentby', 'torz', 'pipe'];
 const KNOWN_PROVIDERS = [...defaults.providers, ...LEGACY_PROVIDERS, ...Object.keys(TORZNAB_PROVIDERS), TPB_PROVIDER.id, CPASBIEN_PROVIDER.id];
 
 export function validTorznabUrl(raw) {

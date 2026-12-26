@@ -85,9 +85,11 @@ export function resumirEstadoUmbra(estadoObj = {}, options = {}) {
 
   const debiles = telemetria.proveedoresDebiles();
   const rescatesRaw = estadoObj.cache?.rescates && typeof estadoObj.cache.rescates === 'object' ? estadoObj.cache.rescates : {};
+  const metaEnviados = Math.max(0, Number(estadoObj.meta?.enviados) || 0);
 
   return {
     generado: new Date(ahora).toISOString(),
+    meta: { enviados: metaEnviados },
     aportes: {
       total_hechas: hechasMap.size,
       pelicas_y_obras: hechasOtras,
@@ -122,6 +124,9 @@ export function resumirEstadoUmbra(estadoObj = {}, options = {}) {
 export function formatearEstadoTexto(resumen) {
   const lineas = [
     `# Estado del Aportador UMBRA Pro · ${resumen.generado}`,
+    '',
+    `## Meta de aportes enviados`,
+    `- Enviados acumulados (entre tandas): ${resumen.meta?.enviados ?? 0}`,
     '',
     `## Memoria de aportes`,
     `- Títulos/obras aportados: ${resumen.aportes.total_hechas} (${resumen.aportes.pelicas_y_obras} obras, ${resumen.aportes.series_en_seguimiento} series en seguimiento)`,

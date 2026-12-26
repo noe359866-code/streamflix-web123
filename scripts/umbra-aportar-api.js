@@ -243,6 +243,35 @@ const conIdioma = pistas => (pistas || []).some(pista => pista?.language && pist
 /** Un «no se puede aportar» esperable, para distinguirlo de una avería. */
 const sinAporte = (motivo, mensaje) => Object.assign(new Error(mensaje), { motivo });
 
+/**
+ * Resumen compacto de qué fuentes fallaron en el buscador (para el informe):
+ * `succeeded`/`failed` y por fuente el código del fallo y cuántas veces. Los
+ * nombres y códigos vienen ya saneados del buscador.
+ */
+const fuentesStats = payload => {
+  const stats = payload?.stats;
+  if (!stats || typeof stats !== 'object') return null;
+  const resumen = {};
+  for (const entry of Array.isArray(stats.failures) ? stats.failures : []) {
+    const fuente = String(entry?.source || 'unknown').replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 40) || 'unknown';
+    const code = /^[A-Z][A-Z0-9_]{1,40}$/.test(String(entry?.code || '')) ? entry.code : 'UPSTREAM_UNAVAILABLE';
+    resumen[`${fuente}:${code}`] = (resumen[`${fuente}:${code}`] || 0) + 1;
+  }
+  return {
+    succeeded: Number(stats.succeeded) || 0,
+    failed: Number(stats.failed) || 0,
+    byCode: stats.byCode && typeof stats.byCode === 'object' ? stats.byCode : {},
+    skipped: Array.isArray(stats.skipped) ? stats.skipped.length : Number(stats.skipped) || 0,
+    fuentes: resumen
+  };
+};
+/** «peerflix:UPSTREAM_TIMEOUT×2, torrentio:UPSTREAM_UNAVAILABLE×1» (los 5 más frecuentes). */
+const fuentesDetalle = stats => {
+  if (!stats || !Object.keys(stats.fuentes).length) return '';
+  const texto = Object.entries(stats.fuentes).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([clave, n]) => `${clave}×${n}`).join(', ');
+  return `; ${texto}`;
+};
+
 /** Fallos del sitio que valen para toda la tanda: los demás títulos acabarían igual. */
 const motivoDelSitio = error => (error?.cf ? 'cf' : error?.session ? 'sesion' : error?.status === 429 ? 'limite' : '');
 
@@ -424,7 +453,7 @@ export function leerEstadoPro(text) {
 
 export function writeAutoState(hechas, aplazadas = new Map(), pendientes = [], {
   revisar = new Set(), bloqueados = {}, series = new Map(), sustituir = [],
-  cache = null, telemetria = null, cursores = null, cupo_hasta = null, cupo_motivo = ''
+  cache = null, telemetria = null, cursores = null, cupo_hasta = null, cupo_motivo = '', meta = null
 } = {}) {
   const data = {
     actualizado: new Date().toISOString(),
@@ -441,6 +470,9 @@ export function writeAutoState(hechas, aplazadas = new Map(), pendientes = [], {
   if (cache && typeof cache === 'object') data.cache = cache;
   if (telemetria && typeof telemetria === 'object') data.telemetria = telemetria;
   if (cursores && typeof cursores === 'object') data.cursores = cursores;
+  // Meta acumulada de aportes ENVIADOS entre tandas (`{ enviados }`): la
+  // campaña no para hasta alcanzarla, contando solo los enviados.
+  if (meta && typeof meta === 'object') data.meta = meta;
   if (cupo_hasta) {
     data.cupo_hasta = cupo_hasta;
     if (cupo_motivo) data.cupo_motivo = cupo_motivo;
@@ -638,7 +670,7 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
   if (payload.status === 'choose') {
     throw sinAporte('sin_obra', `Varias obras se llaman «${input.name}»: ${listarObras(payload.candidates || [])}. ${input.nameYear ? 'Aporta el magnet de la que quieras.' : 'Indica el año.'}`);
   }
-  if (payload.ok === false) throw new Error(String(payload.error || 'El buscador no pudo consultar ninguna fuente.'));
+  if (payload.ok === false) throw new Error(`${String(payload.error || 'El buscador no pudo consultar ninguna fuente.')} (fuentes${fuentesDetalle(fuentesStats(payload)) || ': sin datos'})`);
 
   const { work } = payload;
   const lista = respuesta => (Array.isArray(respuesta?.torrents) ? respuesta.torrents : []);
@@ -774,8 +806,9 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
     throw sinAporte('sin_fuente', `Los ${deOtraObra.length} encontrados son de otra serie o no se distinguen de ella (p. ej. «${deOtraObra[0].name}»).`);
   }
   if (!torrents.length) {
+    const stats = fuentesStats(payload);
     const { succeeded = 0, failed = 0 } = payload.stats || {};
-    throw sinAporte('sin_fuente', `El buscador no devolvió ningún torrent${languages.length ? ` en ${languages.join('/')}` : ''} (fuentes: ${succeeded} respondieron, ${failed} fallaron).`);
+    throw sinAporte('sin_fuente', `El buscador no devolvió ningún torrent${languages.length ? ` en ${languages.join('/')}` : ''} (fuentes: ${succeeded} respondieron, ${failed} fallaron${fuentesDetalle(stats)}).`);
   }
   if (exigente) throw sinAporte('sin_fuente', `Ninguno de los ${torrents.length} torrents encontrados dice a la vez su origen y qué español lleva.`);
   const razones = [...new Set(rejected.map(item => item.reason))].slice(0, 4).join(' · ');
@@ -1639,7 +1672,9 @@ export async function runAportarApi({
       report.torrent = {
         ...describir(torrent),
         candidatos: found.candidates,
-        filtros: found.filters
+        filtros: found.filters,
+        ...(found.fuentes ? { fuentes: found.fuentes } : {}),
+        ...(found.stats ? { fuentes_stats: found.stats } : {})
       };
       if (obra?.imdb) imdb = obra.imdb;
       step('torrent', { estado: torrent?.infoHash ? 'elegido' : 'sin info-hash' });
@@ -2277,6 +2312,11 @@ export async function runAportesEnLote({
   const usarPro = esRedReal || String(env.UMBRA_PRO || '') === '1';
   const cantidadArchivo = cantidadDeTanda(env, readFile);
   const cap = Math.max(1, cantidadArchivo ?? intEnv(env, 'UMBRA_MAX_APORTES', 150));
+  // Meta acumulada de aportes ENVIADOS entre tandas: la campaña no se detiene
+  // hasta alcanzarla, contando solo los enviados (no los borradores creados).
+  // `UMBRA_META_ENVIADOS=0` la desactiva. Solo aplica al modo automático.
+  const META_ENVIADOS = intEnv(env, 'UMBRA_META_ENVIADOS', 400, 0);
+  const metaActiva = auto && META_ENVIADOS > 0;
   // Presupuesto de tiempo: una tanda larga no debe morir por el límite del job.
   const inicio = now();
   const minutosMax = intEnv(env, 'UMBRA_TIEMPO_MAX_MIN', 300, 1);
@@ -2334,6 +2374,12 @@ export async function runAportesEnLote({
   let borradoresEnviadosCount = 0;
   let borradoresPurgadosCount = 0;
   let sinSesion = '';
+  // Aportes ya ENVIADOS en tandas anteriores (meta acumulada, ver `finish`).
+  // `metaEnviadosTotal()` suma lo de esta tanda (barrido + bucle) en caliente:
+  // así cada guardado intermedio persiste el total real, sin doble conteo.
+  const metaEnviadosBase = Math.max(0, Number(estadoObj.meta?.enviados) || 0);
+  const metaEnviadosTotal = () => metaEnviadosBase + borradoresEnviadosCount + report.resultados.filter(item => item.enviado).length;
+  const metaRestantes = () => Math.max(0, META_ENVIADOS - metaEnviadosBase);
 
   const dormir = depsSleep => depsSleep || (ms => new Promise(resolve => setTimeout(resolve, ms)));
   const dormirMs = dormir(sleep);
@@ -2385,6 +2431,24 @@ export async function runAportesEnLote({
 
   const finish = (code, error) => {
     if (error) report.error = error;
+    // Meta acumulada: solo cuentan los aportes ENVIADOS de esta tanda (los
+    // borradores del barrido y los aportes del bucle principal), no los
+    // borradores creados sin enviar. Se persiste para la siguiente tanda.
+    if (metaActiva) {
+      const enviadosTanda = borradoresEnviadosCount + report.resultados.filter(item => item.enviado).length;
+      const total = metaEnviadosTotal();
+      report.meta = {
+        objetivo: META_ENVIADOS,
+        enviados_tanda: enviadosTanda,
+        enviados_acumulados: total,
+        restantes: Math.max(0, META_ENVIADOS - total),
+        alcanzada: total >= META_ENVIADOS
+      };
+      // Solo se escribe el estado si algo cambió: una tanda sin envíos no
+      // debe crear el archivo (el informe es lo único que hace falta).
+      if (enviadosTanda > 0) guardarEstado();
+      log?.(`\nMeta de aportes enviados: ${total}/${META_ENVIADOS}${report.meta.alcanzada ? ' (alcanzada)' : ` (faltan ${report.meta.restantes})`}.`);
+    }
     if (report.resultados.some(item => item.avisos?.includes(SESION_RENOVADA))) report.avisos = [...(report.avisos || []), SESION_RENOVADA];
     const caduca = deps.sesion.aviso();
     if (caduca) report.avisos = [...(report.avisos || []), caduca];
@@ -2424,7 +2488,8 @@ export async function runAportesEnLote({
         telemetria: auto ? telemetria.serializar() : null,
         cursores: auto && cursores.size ? serializarCursores(cursores) : null,
         cupo_hasta: usarPro ? (estadoCupo.cupo_hasta || null) : null,
-        cupo_motivo: usarPro ? (estadoCupo.cupo_motivo || '') : ''
+        cupo_motivo: usarPro ? (estadoCupo.cupo_motivo || '') : '',
+        meta: metaActiva ? { enviados: metaEnviadosTotal() } : null
       }));
     } catch { /* el estado es una ayuda, no un requisito */ }
   };
@@ -2444,6 +2509,15 @@ export async function runAportesEnLote({
       log?.(`Cupo UMBRA en pausa hasta ${chequeoCupo.cooldown.hasta} (${formatearEspera(chequeoCupo.cooldown.restanteMs)} restantes; ${chequeoCupo.cooldown.motivo}): se salta la tanda sin gastar peticiones.`);
       return finish(0);
     }
+  }
+
+  // Meta acumulada ya alcanzada: la campaña termina aquí. Para empezar otra,
+  // se borra el campo `meta` de `.umbra-estado.json` o se fija
+  // `UMBRA_META_ENVIADOS=0` para desactivarla.
+  if (metaActiva && metaRestantes() <= 0) {
+    report.avisos = [...(report.avisos || []), `Meta de ${META_ENVIADOS} aportes enviados alcanzada (${metaEnviadosBase}): no se crean aportes nuevos.`];
+    log?.(`\nMeta de ${META_ENVIADOS} aportes enviados alcanzada (${metaEnviadosBase}): no se crean aportes nuevos.`);
+    return finish(0);
   }
   const claveTitulo = job => `${String(job.titulo || '').toLowerCase()}|${job.anio || ''}`;
   const claveDe = job => (job.sustituye ? `sustituye:${job.sustituye.id}` : job.magnet ? `btih:${describeMagnet(job.magnet).btih}` : claveTitulo(job) + (job.episodio ? `|${job.episodio.season}x${job.episodio.episode}` : ''));
@@ -2509,7 +2583,7 @@ export async function runAportesEnLote({
     const { report: barrido } = await runAportarApi({
       ...deps,
       env: { ...env, UMBRA_MODO: 'borradores' }, writeFile: () => {}, log: linea => /borrador #/.test(linea) && log?.(linea),
-      barrido: { ids: pendientes, omitir: revisar, bloqueados, ahora: now(), confirmados: new Set(pedidosAMano.map(item => Number(item.id))), maxReparar: maxRepararEnv, cache: usarPro ? cache : null, cuota: usarPro ? gobernador : null }
+      barrido: { ids: pendientes, omitir: revisar, bloqueados, ahora: now(), confirmados: new Set(pedidosAMano.map(item => Number(item.id))), maxReparar: metaActiva ? Math.min(maxRepararEnv ?? metaRestantes(), metaRestantes()) : maxRepararEnv, cache: usarPro ? cache : null, cuota: usarPro ? gobernador : null }
     });
     if (barrido.borradores) {
       report.borradores = barrido.borradores;
@@ -2537,6 +2611,14 @@ export async function runAportesEnLote({
       estadoCupo.cupo_motivo = barrido.error || 'cupo agotado al revisar borradores';
       guardarEstado();
     }
+  }
+
+  // Con meta activa, la tanda solo intenta lo que falta para llegar a ella:
+  // el barrido ya envió `borradoresEnviadosCount` y también cuenta.
+  const capEfectivo = metaActiva ? Math.max(0, Math.min(cap, metaRestantes() - borradoresEnviadosCount)) : cap;
+  if (metaActiva && capEfectivo === 0) {
+    report.avisos = [...(report.avisos || []), `Meta de ${META_ENVIADOS} aportes enviados alcanzada (${metaEnviadosTotal()}): no se crean aportes nuevos en esta tanda.`];
+    log?.(`\nMeta de ${META_ENVIADOS} aportes enviados alcanzada (${metaEnviadosTotal()}): no se crean aportes nuevos.`);
   }
 
   // Los trabajos salen de la cola (aportes.txt) y, si se indican, de los
@@ -2592,10 +2674,10 @@ export async function runAportesEnLote({
   }
   // Modo automático: si la cola no llena la tanda, la completa con descubrimiento
   // inteligente (`UMBRA_DESCUBRIR=smart`) o catálogos populares (`clasico`).
-  if (auto && jobs.length < cap) {
+  if (auto && jobs.length < capEfectivo) {
     // Episodios por serie y tanda; `0` deja cada serie en el 1x01.
     const porSerie = intEnv(env, 'UMBRA_EPISODIOS', 0, 0);
-    const libres = cap - jobs.length;
+    const libres = capEfectivo - jobs.length;
     let candidatas = [];
     let infoSmart = null;
     const excluirBase = new Set([...hechas, ...aplazadas.keys(), ...jobs.map(claveTitulo)]);
@@ -2673,14 +2755,14 @@ export async function runAportesEnLote({
   report.modo_pedido = modoEnv || 'auto-publicar (por defecto)';
   report.publica = modoHijo === 'publicar';
 
-  const tanda = unicos.slice(0, cap);
+  const tanda = unicos.slice(0, capEfectivo);
   // Tanda corta: casi todo el catálogo ya está hecho o en espera. Se dice con
   // cifras y con la fecha del primer reintento en vez de dejarlo a la intuición.
-  if (auto && tanda.length < cap) {
+  if (auto && tanda.length < capEfectivo) {
     const proximos = [...aplazadas.values()].map(fecha => Date.parse(fecha) + REINTENTO_MS).filter(Number.isFinite).sort((a, b) => a - b);
     const proximo = proximos.length ? new Date(proximos[0]).toISOString().slice(0, 10) : null;
     report.auto = { ...(report.auto || {}), agotado: { nuevos: tanda.length, en_espera: aplazadas.size, primero_reintento: proximo } };
-    log?.(`\nSin títulos nuevos suficientes: ${tanda.length} de ${cap}. ${aplazadas.size} en espera${proximo ? `; el primero vuelve el ${proximo}` : ''}.`);
+    log?.(`\nSin títulos nuevos suficientes: ${tanda.length} de ${capEfectivo}. ${aplazadas.size} en espera${proximo ? `; el primero vuelve el ${proximo}` : ''}.`);
   }
   let esperas = 0;
   const sinFuente = new Map();
@@ -2726,7 +2808,7 @@ export async function runAportesEnLote({
             UMBRA_MODO: modoHijo,
             UMBRA_AUTO: '',
             // Solo cuenta al dividir un lote; un título buscado no lo es.
-            UMBRA_MAX_APORTES: String(cap),
+            UMBRA_MAX_APORTES: String(capEfectivo),
             ...(job.magnet ? {} : { UMBRA_PACK: 'informar' }),
             UMBRA_REPORTE: '',
             UMBRA_TITULO: titulo,

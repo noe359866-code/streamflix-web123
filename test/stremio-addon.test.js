@@ -46,6 +46,31 @@ test('las URLs base solo aceptan HTTPS sin credenciales ni consulta', () => {
   assert.equal(stremioBase(STREMIO_ADDON_PROVIDERS.peerflix, {}), 'https://peerflix.mov');
 });
 
+test('LatinoBox: origen por defecto y `LATINOBOX_BASE_URL` para cambiarlo u omitirlo', async () => {
+  // Por defecto (petición del propietario, 26-dic-2026): la instancia pública de latinobox.daleplay.biz.
+  assert.equal(stremioBase(STREMIO_ADDON_PROVIDERS.latinobox, {}), 'https://latinobox.daleplay.biz');
+  // Con la URL generada en el configurador (ruta de configuración incluida, como Magnetio), se normaliza.
+  const base = stremioBase(STREMIO_ADDON_PROVIDERS.latinobox, { LATINOBOX_BASE_URL: 'https://latinobox.daleplay.biz/latino-castellano-1080p/' });
+  assert.equal(base, 'https://latinobox.daleplay.biz/latino-castellano-1080p');
+  // Una URL con consulta no es válida (igual que el resto de orígenes).
+  assert.equal(stremioBase(STREMIO_ADDON_PROVIDERS.latinobox, { LATINOBOX_BASE_URL: 'https://latinobox.daleplay.biz/latino?lang=es' }), null);
+  const calls = [];
+  const fetcher = async raw => { calls.push(new URL(raw)); return Response.json(sample); };
+  const items = await queryStremioAddon(fetcher, STREMIO_ADDON_PROVIDERS.latinobox, { type: 'movie', imdb: 'tt1234567' }, {});
+  assert.equal(items.length, 2);
+  assert.equal(calls[0].href, 'https://latinobox.daleplay.biz/stream/movie/tt1234567.json');
+  const itemsRuta = await queryStremioAddon(fetcher, STREMIO_ADDON_PROVIDERS.latinobox, { type: 'movie', imdb: 'tt1234567' }, { LATINOBOX_BASE_URL: 'https://latinobox.daleplay.biz/latino-castellano-1080p' });
+  assert.equal(itemsRuta.length, 2);
+  assert.equal(calls[1].href, 'https://latinobox.daleplay.biz/latino-castellano-1080p/stream/movie/tt1234567.json');
+  // `off` desactiva cualquier addon (la URL no es válida y la fuente se omite).
+  assert.equal(stremioBase(STREMIO_ADDON_PROVIDERS.latinobox, { LATINOBOX_BASE_URL: 'off' }), null);
+  assert.equal(stremioBase(STREMIO_ADDON_PROVIDERS.torrentio, { TORRENTIO_BASE_URL: 'off' }), null);
+  assert.equal(stremioBase(STREMIO_ADDON_PROVIDERS.comet, { COMET_BASE_URL: 'off' }), null);
+  assert.equal(stremioBase(STREMIO_ADDON_PROVIDERS.mediafusion, { MEDIAFUSION_BASE_URL: 'off' }), null);
+  assert.equal(stremioBase(STREMIO_ADDON_PROVIDERS.comet, {}), 'https://comet.elfhosted.com');
+  assert.equal(stremioBase(STREMIO_ADDON_PROVIDERS.mediafusion, {}), 'https://mediafusion.elfhosted.com');
+});
+
 test('queryStremioAddon pide /stream/{type}/{id}.json con temporada y episodio', async () => {
   const calls = [];
   const fetcher = async raw => {

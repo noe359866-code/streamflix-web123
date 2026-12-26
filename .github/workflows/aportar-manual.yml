@@ -115,6 +115,17 @@ jobs:
           UMBRA_ORIGEN_TECNICO: ${{ vars.UMBRA_ORIGEN_TECNICO }}
           UMBRA_PROCESADO: ${{ vars.UMBRA_PROCESADO }}
           UMBRA_EVIDENCIA: ${{ vars.UMBRA_EVIDENCIA }}
+          # Fuentes de addons de Stremio (activas por defecto): `off` las omite sin
+          # gastar peticiones. LatinoBox (español latino/castellano, P2P sin cuenta):
+          # `LATINOBOX_BASE_URL` apunta a otra configuración o `off` para omitirlo.
+          LATINOBOX_BASE_URL: ${{ vars.LATINOBOX_BASE_URL || '' }}
+          PEERFLIX_BASE_URL: ${{ vars.PEERFLIX_BASE_URL || '' }}
+          TORRENTIO_BASE_URL: ${{ vars.TORRENTIO_BASE_URL || '' }}
+          COMET_BASE_URL: ${{ vars.COMET_BASE_URL || '' }}
+          MEDIAFUSION_BASE_URL: ${{ vars.MEDIAFUSION_BASE_URL || '' }}
+          TORRENTSDB_BASE_URL: ${{ vars.TORRENTSDB_BASE_URL || '' }}
+          FREECLAW_BASE_URL: ${{ vars.FREECLAW_BASE_URL || '' }}
+          MAGNETIO_BASE_URL: ${{ vars.MAGNETIO_BASE_URL || '' }}
           UMBRA_BASE_URL: ${{ vars.UMBRA_BASE_URL }}
           UMBRA_REPORTE: umbra-aportar-report.json
         run: node scripts/umbra-aportar-api.js
