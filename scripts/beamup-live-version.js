@@ -2,9 +2,9 @@
  * ¿La instancia de Beamup sirve la versión de este commit?
  *
  * Un `git push` a Beamup puede terminar con "pre-receive hook declined" después
- * de construir la imagen: Dokku no conmuta el contenedor y el addon sigue
+ * de construir la imagen: Dokku no conmuta el contenedor y la web sigue
  * respondiendo con la versión anterior. El run de despliegue falla, pero nada
- * en el addon avisa de que se quedó viejo. Este script compara la versión que
+ * en la web avisa de que se quedó viejo. Este script compara la versión que
  * publica `/health` (sin caché) con la del repositorio.
  *
  * Uso:
@@ -24,7 +24,7 @@
  */
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { manifest as localBaseManifest } from '../addon/config.js';
+import { WEB_VERSION } from '../addon/web-version.js';
 
 const args = process.argv.slice(2);
 const quiet = args.includes('--quiet');
@@ -34,7 +34,7 @@ const optionValue = name => {
   const value = args[index + 1];
   return value && !value.startsWith('--') ? value : '';
 };
-const expected = optionValue('--expect') || localBaseManifest.version;
+const expected = optionValue('--expect') || WEB_VERSION;
 const explicitUrl = args.find(arg => !arg.startsWith('--') && arg !== optionValue('--expect')) || '';
 
 /** Hash del espacio de nombres que usa Beamup: sha256(usuario + "\n")[:12]. */

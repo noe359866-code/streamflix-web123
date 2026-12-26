@@ -7,6 +7,7 @@ import { JSDOM } from 'jsdom';
 const H1 = '0123456789abcdef0123456789abcdef01234567';
 const H2 = 'a'.repeat(40);
 const H3 = 'b'.repeat(40);
+const H4 = 'c'.repeat(40);
 const magnet = (hash, name = 'Release') => `magnet:?xt=urn:btih:${hash}&dn=${encodeURIComponent(name)}&tr=${encodeURIComponent('udp://tracker.opentrackr.org:1337/announce')}`;
 
 const htmlPromise = readFile(new URL('../public/index.html', import.meta.url), 'utf8');
@@ -62,26 +63,31 @@ const basePayload = () => ({
       source: 'Knaben', fileIdx: null
     },
     {
-      infoHash: H2, name: '<img src=x onerror=alert(1)> The.Matrix.1999.2160p.KORSUB', magnet: magnet(H2),
+      infoHash: H2, name: '<img src=x onerror=alert(1)> The.Matrix.1999.2160p.Castellano.KORSUB', magnet: magnet(H2),
       quality: '2160p', sizeBytes: null, totalSizeBytes: null, seeders: null,
-      languages: [{ id: 'unknown', label: 'Idioma sin etiqueta' }], subtitles: [{ id: 'sub-coreano', label: 'Sub 🇰🇷 Coreano' }],
-      source: 'Torrentsome', fileIdx: null
+      languages: [{ id: 'castellano', label: '🇪🇸 Castellano' }], subtitles: [{ id: 'sub-coreano', label: 'Sub 🇰🇷 Coreano' }],
+      source: 'Torrentio +2', sources: ['Torrentio', 'FreeClaw', 'StremThru Torz'], fileIdx: null
     },
     {
       infoHash: H3, name: 'Magnet que no corresponde al hash', magnet: magnet(H1),
-      quality: '1080p', sizeBytes: 10, totalSizeBytes: null, seeders: 99, languages: [], subtitles: [], source: null, fileIdx: null
+      quality: '1080p', sizeBytes: 10, totalSizeBytes: null, seeders: 99, languages: [{ id: 'latino', label: '🇲🇽 Latino' }], subtitles: [], source: null, fileIdx: null
+    },
+    {
+      infoHash: H4, name: 'The.Matrix.1999.1080p.English', magnet: magnet(H4),
+      quality: '1080p', sizeBytes: null, totalSizeBytes: null, seeders: 500,
+      languages: [{ id: 'ingles', label: '🇬🇧 Inglés' }], subtitles: [], source: 'Knaben', fileIdx: null
     }
   ],
   stats: {
-    total: 3, succeeded: 40, failed: 2, skipped: 7, degraded: true,
+    total: 4, succeeded: 40, failed: 2, skipped: 7, degraded: true,
     failures: [{ source: 'btdirectory', code: 'UPSTREAM_UNAVAILABLE' }, { source: 'torrentsome', code: 'RATE_LIMITED' }]
   }
 });
 
-test('la portada ofrece el buscador solo con Nombre, ID TMDb e ID IMDb y conserva estado, donaciones y CSP', async () => {
+test('la portada ofrece el buscador, filtro de fuentes, estado y navegación legal sin apoyo externo', async () => {
   const [html, css] = await Promise.all([htmlPromise, readFile(new URL('../public/css/torrent-search.css', import.meta.url), 'utf8')]);
   const doc = new JSDOM(html).window.document;
-  assert.match(doc.title, /Tiempo en línea del servidor/);
+  assert.match(doc.title, /Torrents en español, castellano y latino/);
   assert.ok(doc.querySelector('link[href="/css/torrent-search.css"]'));
   assert.ok(doc.querySelector('script[src="/js/torrent-search.js"]'));
   for (const id of ['ts-form', 'ts-name', 'ts-tmdb', 'ts-imdb', 'ts-season', 'ts-episode', 'ts-submit', 'ts-results', 'ts-status']) {
@@ -89,11 +95,16 @@ test('la portada ofrece el buscador solo con Nombre, ID TMDb e ID IMDb y conserv
   }
   assert.equal(doc.getElementById('ts-episode-fields').hidden, true);
   assert.equal(doc.querySelectorAll('#ts-form input[name="debrid"], #ts-form input[name="token"], #ts-form input[name="providers"]').length, 0);
-  // Conserva los bloques de tiempo en línea y apoyo web en Ko-fi sin menciones a VPS.
-  for (const id of ['server-uptime', 'server-uptime-label', 'server-uptime-value', 'donation-card']) {
+  for (const id of ['server-uptime', 'server-uptime-label', 'server-uptime-value', 'ts-filter-source']) {
     assert.ok(doc.getElementById(id), id);
   }
-  assert.ok(doc.querySelector('.home-topbar a[href="https://ko-fi.com/magnetar1"]'));
+  for (const route of ['/legal', '/terms', '/privacy', '/cookies', '/dmca']) {
+    assert.ok(doc.querySelector(`.site-footer a[href="${route}"]`), route);
+  }
+  assert.doesNotMatch(html, /discord|ko-fi|kofi|donation|donaci[oó]n|cripto|crypto/i);
+  assert.match(doc.getElementById('ts-heading').textContent, /en español/);
+  assert.match(doc.querySelector('.tsearch-language-policy').textContent, /estricto/);
+  assert.doesNotMatch(html, /Stremio|stremio:|href="\/configure"|Orden del addon/i);
   assert.doesNotMatch(html, /\bVPS\b/i);
   assert.ok(doc.querySelector('script[src="/js/server-status.js"]'));
   assert.doesNotMatch(html, /<script\s*>/i);
@@ -143,7 +154,9 @@ test('busca por URL de IMDb + TMDb, pinta sin inyectar HTML, muestra seeders nul
   input(doc.getElementById('ts-imdb'), 'https://www.imdb.com/title/tt0133093/?ref_=nv_sr');
   input(doc.getElementById('ts-tmdb'), '603');
   submit();
-  await waitFor(() => doc.querySelectorAll('#ts-results .ts-torrent').length === 2, '2 torrents válidos (el tercero tiene magnet de otro hash)');
+  await waitFor(() => doc.querySelectorAll('#ts-results .ts-torrent').length === 2, '2 torrents ES válidos; se rechazan magnet ajeno e inglés');
+  assert.equal(doc.querySelector(`[data-infohash="${H3}"]`), null, 'magnet de otro hash se rechaza');
+  assert.equal(doc.querySelector(`[data-infohash="${H4}"]`), null, 'inglés se rechaza también en el cliente');
 
   assert.equal(calls.length, 1);
   const params = calls[0].url.searchParams;
@@ -159,6 +172,8 @@ test('busca por URL de IMDb + TMDb, pinta sin inyectar HTML, muestra seeders nul
   assert.equal(doc.getElementById('ts-work-title').textContent, 'The Matrix');
   assert.match(doc.getElementById('ts-work-ids').textContent, /IMDb tt0133093/);
   assert.match(doc.getElementById('ts-work-ids').textContent, /TMDb 603/);
+  assert.doesNotMatch(doc.getElementById('ts-work-ids').textContent, /Stremio/i);
+  assert.equal(doc.querySelector('#ts-work-ids a[href^="stremio:"]'), null);
   assert.equal(doc.getElementById('ts-work-poster').src, 'https://images.metahub.space/poster/medium/tt0133093/img');
 
   // XSS en el nombre del release queda como texto plano, jamás como <img>.
@@ -169,7 +184,9 @@ test('busca por URL de IMDb + TMDb, pinta sin inyectar HTML, muestra seeders nul
   assert.match(cards[0].textContent, /12 seeders/);
   assert.match(cards[0].textContent, /💬 Sub 🇰🇷 Coreano/);
   assert.match(cards[1].textContent, /Seeders sin dato/);
-  assert.match(cards[1].textContent, /Audio sin etiqueta/);
+  assert.match(cards[1].textContent, /Castellano/);
+  assert.match(cards[1].querySelector('.ts-badge--source').textContent, /Torrentio \+2/);
+  assert.equal(cards[1].querySelector('.ts-badge--source').title, 'Fuentes fusionadas: Torrentio, FreeClaw, StremThru Torz');
   assert.ok(cards[0].querySelector('a.ts-btn--magnet').getAttribute('href').startsWith(`magnet:?xt=urn:btih:${H1}`));
 
   // Diagnóstico parcial honesto.
@@ -201,7 +218,30 @@ test('busca por URL de IMDb + TMDb, pinta sin inyectar HTML, muestra seeders nul
   lang.value = 'latino';
   lang.dispatchEvent(new ui.window.Event('change', { bubbles: true }));
   assert.equal(doc.querySelectorAll('#ts-results .ts-torrent').length, 1);
-  assert.equal(calls.length, 1);
+
+  lang.value = 'all';
+  lang.dispatchEvent(new ui.window.Event('change', { bubbles: true }));
+  const source = doc.getElementById('ts-filter-source');
+  assert.deepEqual([...source.options].map(option => option.value), ['all', 'freeclaw', 'knaben', 'stremthru torz', 'torrentio']);
+  source.value = 'freeclaw';
+  source.dispatchEvent(new ui.window.Event('change', { bubbles: true }));
+  assert.equal(doc.querySelectorAll('#ts-results .ts-torrent').length, 1);
+  assert.equal(doc.querySelector('#ts-results .ts-torrent').dataset.infohash, H2);
+  source.value = 'torrentio';
+  source.dispatchEvent(new ui.window.Event('change', { bubbles: true }));
+  assert.equal(doc.querySelectorAll('#ts-results .ts-torrent').length, 1, 'el resultado fusionado también se encuentra por Torrentio');
+  assert.equal(doc.querySelector('#ts-results .ts-torrent').dataset.infohash, H2);
+  source.value = 'stremthru torz';
+  source.dispatchEvent(new ui.window.Event('change', { bubbles: true }));
+  assert.equal(doc.querySelectorAll('#ts-results .ts-torrent').length, 1, 'StremThru Torz aparece como origen filtrable');
+  assert.equal(doc.querySelector('#ts-results .ts-torrent').dataset.infohash, H2);
+  source.value = 'knaben';
+  source.dispatchEvent(new ui.window.Event('change', { bubbles: true }));
+  assert.equal(doc.querySelector('#ts-results .ts-torrent').dataset.infohash, H1);
+  source.value = 'all';
+  source.dispatchEvent(new ui.window.Event('change', { bubbles: true }));
+  assert.equal(doc.querySelectorAll('#ts-results .ts-torrent').length, 2);
+  assert.equal(calls.length, 1, 'filtrar por origen no vuelve a consultar los proveedores');
 
   // Sin clipboard ni execCommand: fallback seleccionable con el magnet exacto.
   const copyBtn = doc.querySelector('#ts-results .ts-torrent .ts-torrent-actions button');

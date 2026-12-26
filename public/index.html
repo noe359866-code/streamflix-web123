@@ -1,976 +1,192 @@
 <!doctype html>
 <html lang="es">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#090711" />
-  <meta name="description" content="Encuentra torrents para películas y series con Magnetar. Busca por título, ID de TMDb o ID de IMDb." />
-  <meta name="color-scheme" content="dark" />
-  <title>Magnetar · Buscador de torrents — Tiempo en línea del servidor</title>
-  <!-- Metadatos sociales: si cambias de dominio, actualiza estas URLs (og:url y og:image). -->
-  <meta name="robots" content="index,follow" />
-  <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="Magnetar" />
-  <meta property="og:locale" content="es_ES" />
-  <meta property="og:title" content="Magnetar · Buscador de torrents para Stremio" />
-  <meta property="og:description" content="Buscador de torrents por nombre, ID de TMDb e ID de IMDb, con tiempo en línea del servidor." />
-  <meta property="og:url" content="https://7e2a912be9c9-magnetar.baby-beamup.club/" />
-  <meta property="og:image" content="https://7e2a912be9c9-magnetar.baby-beamup.club/images/magnetar-og.png" />
-  <meta property="og:image:width" content="1200" />
-  <meta property="og:image:height" content="630" />
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Magnetar · Buscador de torrents para Stremio" />
-  <meta name="twitter:description" content="Buscador de torrents por nombre, ID de TMDb e ID de IMDb, con tiempo en línea del servidor." />
-  <meta name="twitter:image" content="https://7e2a912be9c9-magnetar.baby-beamup.club/images/magnetar-og.png" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#070b16">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Magnetar reúne índices y addons integrados para buscar torrents con audio detectado en español, castellano o latino. Busca por título, TMDb o IMDb.">
+  <meta name="robots" content="index,follow">
+  <title>Magnetar · Torrents en español, castellano y latino</title>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Magnetar">
+  <meta property="og:locale" content="es_ES">
+  <meta property="og:title" content="Magnetar · Torrents en español, castellano y latino">
+  <meta property="og:description" content="Una búsqueda, muchas fuentes integradas y un filtro estricto de audio en español. Sin cuenta.">
+  <meta property="og:url" content="https://7e2a912be9c9-magnetar.baby-beamup.club/">
+  <meta property="og:image" content="https://7e2a912be9c9-magnetar.baby-beamup.club/images/magnetar-og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Magnetar · Torrents en español">
+  <meta name="twitter:description" content="Torrentio, FreeClaw y más fuentes integradas con filtro estricto de audio en español.">
+  <meta name="twitter:image" content="https://7e2a912be9c9-magnetar.baby-beamup.club/images/magnetar-og.png">
   <link rel="icon" type="image/png" href="/images/magnetar-favicon.png">
   <link rel="apple-touch-icon" href="/images/magnetar-apple-touch-icon.png">
-  <link rel="stylesheet" href="/css/background-music.css">
+  <link rel="preload" href="/css/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/images/magnetar-mark.png" as="image" type="image/png">
+  <link rel="stylesheet" href="/css/site.css">
   <link rel="stylesheet" href="/css/torrent-search.css">
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-    :root {
-      color-scheme: dark;
-      --bg: #090711;
-      --bg-2: #100c1c;
-      --surface: rgba(25, 17, 42, 0.78);
-      --surface-2: rgba(255, 255, 255, 0.035);
-      --text: #f6f1ff;
-      --muted: #b8adc9;
-      --muted-2: #968aa9;
-      --line: rgba(211, 185, 255, 0.16);
-      --green: #70dfa0;
-      --gold: #f6c945;
-      --gray: #777181;
-      --accent: #b98aff;
-      --accent-bright: #d6b8ff;
-    }
-
-    html, body { min-height: 100%; }
-    html { scroll-behavior: smooth; }
-
-    body {
-      position: relative;
-      min-height: 100vh;
-      display: grid;
-      place-items: start center;
-      padding: 24px 24px 72px;
-      overflow-x: hidden;
-      isolation: isolate;
-      background:
-        radial-gradient(ellipse 900px 500px at 50% -10%, rgba(141, 82, 217, 0.14), transparent 70%),
-        radial-gradient(ellipse 700px 400px at 85% 100%, rgba(151, 111, 214, 0.07), transparent 70%),
-        var(--bg);
-      color: var(--text);
-      font-family: "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-      -webkit-font-smoothing: antialiased;
-      -moz-osx-font-smoothing: grayscale;
-      text-rendering: optimizeLegibility;
-    }
-
-    body::before {
-      content: "";
-      position: absolute;
-      z-index: -1;
-      inset: 0 0 auto;
-      height: min(600px, 78vw);
-      min-height: 380px;
-      pointer-events: none;
-      background: linear-gradient(180deg, rgba(9, 7, 17, .16), rgba(9, 7, 17, .28) 40%, var(--bg) 100%), url('/images/orbit.jpg') center 34% / cover no-repeat;
-      opacity: .64;
-      mask-image: linear-gradient(#000 0%, rgba(0,0,0,.88) 45%, transparent 100%);
-    }
-
-    .wrap {
-      width: min(100%, 1120px);
-      text-align: center;
-    }
-
-    [hidden] { display: none !important; }
-
-    .eyebrow {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 28px;
-      padding: 10px 18px;
-      border: 1px solid var(--line);
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.04);
-      color: #d6d6db;
-      font-size: 13px;
-      font-weight: 600;
-      letter-spacing: 0.2px;
-    }
-
-    .dot {
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      background: var(--green);
-      box-shadow: 0 0 0 4px rgba(67, 209, 122, 0.14);
-      flex-shrink: 0;
-      animation: pulse 2.4s ease-in-out infinite;
-    }
-
-    .server-uptime[data-state="loading"] .dot {
-      background: var(--gold);
-      box-shadow: 0 0 0 4px rgba(246, 201, 69, 0.14);
-    }
-
-    .server-uptime[data-state="offline"] .dot {
-      background: var(--gray);
-      box-shadow: none;
-      animation: none;
-    }
-
-    @keyframes pulse {
-      0%, 100% { box-shadow: 0 0 0 4px rgba(67, 209, 122, 0.14); opacity: 1; }
-      50% { box-shadow: 0 0 0 8px rgba(67, 209, 122, 0.05); opacity: 0.55; }
-    }
-
-    h1 {
-      margin-bottom: 18px;
-      font-size: clamp(28px, 5vw, 52px);
-      line-height: 1.1;
-      font-weight: 760;
-      letter-spacing: -1.2px;
-      color: #fff;
-    }
-
-    .sub {
-      margin: 0 auto 40px;
-      max-width: 560px;
-      color: var(--muted);
-      font-size: clamp(14px, 2.2vw, 17px);
-      line-height: 1.7;
-    }
-
-    .counter-card {
-      display: inline-flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 16px;
-      min-width: min(100%, 520px);
-      padding: clamp(28px, 5vw, 48px) clamp(24px, 6vw, 64px);
-      border: 1px solid var(--line);
-      border-radius: 28px;
-      background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.02));
-      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.45);
-      -webkit-backdrop-filter: blur(10px);
-      backdrop-filter: blur(10px);
-    }
-
-    .counter-label {
-      color: #bdbdc3;
-      font-size: 13px;
-      font-weight: 700;
-      letter-spacing: 1.8px;
-      text-transform: uppercase;
-    }
-
-    .counter-value {
-      color: #ffffff;
-      font-size: clamp(34px, 7vw, 72px);
-      line-height: 1;
-      font-weight: 760;
-      letter-spacing: -1.5px;
-      font-variant-numeric: tabular-nums;
-      font-feature-settings: "tnum" 1;
-      text-wrap: balance;
-    }
-
-    .counter-note {
-      color: #8f8f97;
-      font-size: 12px;
-      line-height: 1.6;
-      min-height: 1.6em;
-    }
-
-    .footer-line {
-      margin-top: 28px;
-      color: #66666d;
-      font-size: 12px;
-      letter-spacing: 0.2px;
-    }
-
-    /* Donaciones */
-    .donation-card {
-      margin: 22px auto 0;
-      width: min(100%, 620px);
-      padding: 24px 24px 20px;
-      border: 1px solid var(--line);
-      border-radius: 24px;
-      background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02));
-      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
-      text-align: left;
-    }
-
-    .donation-head {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 16px;
-      margin-bottom: 18px;
-    }
-
-    .donation-sub {
-      margin-top: 6px;
-      color: var(--muted);
-      font-size: 13px;
-      line-height: 1.5;
-    }
-
-    .donation-percent {
-      color: #fff;
-      font-size: clamp(28px, 5vw, 40px);
-      line-height: 1;
-      font-weight: 760;
-      letter-spacing: -1px;
-      font-variant-numeric: tabular-nums;
-      font-feature-settings: "tnum" 1;
-      white-space: nowrap;
-    }
-
-    .donation-bar {
-      width: 100%;
-      height: 10px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.08);
-      overflow: hidden;
-    }
-
-    .donation-bar-fill {
-      width: 0%;
-      height: 100%;
-      border-radius: inherit;
-      background: linear-gradient(90deg, #43d17a, #8be3a9);
-      box-shadow: 0 0 18px rgba(67, 209, 122, 0.35);
-      transition: width 0.5s ease;
-    }
-
-    .donation-stats {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 14px;
-      margin-top: 18px;
-      padding-top: 18px;
-      border-top: 1px solid rgba(255, 255, 255, 0.08);
-    }
-
-    .donation-stat {
-      min-width: 0;
-    }
-
-    .donation-stat-label {
-      display: block;
-      margin-bottom: 6px;
-      color: #8d8d94;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.9px;
-      text-transform: uppercase;
-    }
-
-    .donation-stat-value {
-      display: block;
-      color: #f0f0f3;
-      font-size: 16px;
-      line-height: 1.35;
-      font-weight: 650;
-      font-variant-numeric: tabular-nums;
-      font-feature-settings: "tnum" 1;
-      overflow-wrap: anywhere;
-    }
-
-    .donation-note {
-      margin-top: 16px;
-      color: #7f7f87;
-      font-size: 12px;
-      line-height: 1.6;
-      min-height: 1.6em;
-    }
-
-    .donation-link {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      margin-top: 14px;
-      color: #d9d9de;
-      font-size: 13px;
-      font-weight: 600;
-      text-decoration: none;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.2);
-      padding-bottom: 2px;
-      transition: color 0.2s ease, border-color 0.2s ease;
-    }
-
-    .donation-link:hover {
-      color: #fff;
-      border-color: rgba(255, 255, 255, 0.55);
-    }
-
-    .donation-card[data-state="offline"] .donation-bar-fill {
-      background: #6f6f76;
-      box-shadow: none;
-    }
-
-    @media (max-width: 640px) {
-      .donation-card {
-        padding: 20px 18px;
-      }
-      .donation-stats {
-        grid-template-columns: 1fr;
-        gap: 12px;
-      }
-      .donation-head {
-        align-items: flex-start;
-      }
-    }
-
-    @media (max-width: 480px) {
-      .counter-card {
-        width: 100%;
-        min-width: 0;
-      }
-      .counter-value {
-        letter-spacing: -0.8px;
-      }
-    }
-
-    .home-nav .home-kofi-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 7px 14px;
-      border-radius: 999px;
-      border: 1px solid rgba(246, 201, 69, 0.45);
-      background: rgba(246, 201, 69, 0.14);
-      color: #ffe38e;
-      font-weight: 700;
-      text-decoration: none;
-      transition: background 140ms ease, border-color 140ms ease;
-    }
-
-    .home-nav .home-kofi-pill:hover {
-      background: rgba(246, 201, 69, 0.24);
-      border-color: rgba(246, 201, 69, 0.72);
-    }
-
-    .donation-actions {
-      margin-top: 18px;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .donation-secondary-link {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 10px 14px;
-      border-radius: 10px;
-      border: 1px solid var(--line);
-      background: rgba(255, 255, 255, 0.04);
-      color: var(--text);
-      font-size: 13px;
-      font-weight: 600;
-      text-decoration: none;
-    }
-
-    .donation-secondary-link:hover {
-      background: rgba(255, 255, 255, 0.09);
-    }
-
-    /* Identidad visual de la portada: espacio profundo, cristales violeta y contraste legible. */
-    .home-topbar {
-      position: relative;
-      z-index: 5;
-      min-height: 66px;
-      margin-bottom: 38px;
-      padding: 10px 12px 10px 16px;
-      border: 1px solid rgba(225, 207, 255, .14);
-      border-radius: 18px;
-      background: rgba(12, 9, 22, .66);
-      box-shadow: 0 14px 48px rgba(0, 0, 0, .2);
-      -webkit-backdrop-filter: blur(18px);
-      backdrop-filter: blur(18px);
-      text-align: left;
-    }
-
-    .home-brand {
-      flex-shrink: 0;
-      gap: 11px;
-      color: #f7f1ff;
-      font-size: 17px;
-      font-weight: 780;
-      letter-spacing: -.55px;
-      text-decoration: none;
-    }
-
-    .home-brand-mark {
-      display: block;
-      width: 42px;
-      height: 42px;
-      border: 1px solid rgba(225, 207, 255, .18);
-      border-radius: 13px;
-      background: #100a1c;
-      box-shadow: 0 0 25px rgba(154, 99, 255, .25);
-      object-fit: cover;
-    }
-
-    .home-nav {
-      align-items: center;
-      justify-content: flex-end;
-      gap: 4px;
-    }
-
-    .home-nav a {
-      padding: 10px 13px;
-      border: 1px solid transparent;
-      border-radius: 11px;
-      color: #ded5ec;
-      font-size: 13px;
-      font-weight: 650;
-      transition: background 160ms ease, border-color 160ms ease, color 160ms ease, transform 160ms ease;
-    }
-
-    .home-nav a:hover {
-      transform: translateY(-1px);
-      border-color: rgba(218, 194, 255, .15);
-      background: rgba(255, 255, 255, .06);
-      color: #fff;
-    }
-
-    .home-nav .home-kofi-pill {
-      padding: 9px 13px;
-      border: 1px solid rgba(246, 201, 69, .25);
-      border-radius: 11px;
-      background: rgba(246, 201, 69, .09);
-      color: #ffe6a1;
-    }
-
-    .home-nav .home-kofi-pill:hover {
-      border-color: rgba(246, 201, 69, .48);
-      background: rgba(246, 201, 69, .16);
-    }
-
-    .tsearch-card {
-      position: relative;
-      padding: clamp(26px, 5vw, 48px);
-      border: 1px solid rgba(214, 190, 255, .18);
-      border-radius: 28px;
-      background: linear-gradient(145deg, rgba(25, 17, 42, .94), rgba(13, 10, 23, .93) 70%);
-      box-shadow: 0 28px 90px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .035);
-      -webkit-backdrop-filter: blur(18px);
-      backdrop-filter: blur(18px);
-    }
-
-    .home-kicker {
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      margin: 0 0 13px !important;
-      color: #c9a9ff !important;
-      font-size: 11px !important;
-      font-weight: 760;
-      letter-spacing: 1.6px;
-      line-height: 1.4 !important;
-    }
-
-    .home-kicker span {
-      width: 7px;
-      height: 7px;
-      flex: 0 0 7px;
-      border-radius: 50%;
-      background: #bd8aff;
-      box-shadow: 0 0 13px rgba(189, 138, 255, .8);
-    }
-
-    .tsearch-head h1 {
-      margin: 0 0 13px;
-      color: #fbf8ff;
-      font-size: clamp(32px, 5.2vw, 52px);
-      font-weight: 780;
-      letter-spacing: -1.9px;
-      line-height: 1.06;
-      text-wrap: balance;
-    }
-
-    .tsearch-head > p:not(.home-kicker) {
-      max-width: 740px;
-      color: #b8adc9;
-      font-size: 15px;
-      line-height: 1.75;
-    }
-
-    .tsearch-head strong { color: #e3d2ff; }
-
-    .tsearch-form { margin-top: 30px; }
-
-    .tsearch-types {
-      gap: 5px;
-      margin-bottom: 19px;
-      padding: 4px;
-      border-color: rgba(214, 190, 255, .15);
-      border-radius: 13px;
-      background: rgba(5, 4, 10, .42);
-    }
-
-    .tsearch-type span {
-      padding: 9px 17px;
-      border-radius: 9px;
-      color: #b7aac9;
-      font-size: 13px;
-    }
-
-    .tsearch-type input:checked + span {
-      background: linear-gradient(135deg, #c99eff, #a773f2);
-      color: #1a0d2a;
-      box-shadow: 0 4px 14px rgba(172, 112, 248, .25);
-    }
-
-    .tsearch-type input:focus-visible + span {
-      outline: 2px solid #e3ccff;
-      outline-offset: 3px;
-    }
-
-    .tsearch-grid { gap: 16px; }
-
-    .tsearch-field label,
-    .tsearch-ep-field label {
-      margin-bottom: 8px;
-      color: #e0d6ed;
-      font-size: 12px;
-      letter-spacing: .15px;
-    }
-
-    .tsearch-field input,
-    .tsearch-ep-field input,
-    .ts-select {
-      min-height: 50px;
-      padding: 12px 14px;
-      border-color: rgba(217, 198, 245, .17);
-      border-radius: 12px;
-      background: rgba(8, 6, 15, .68);
-      color: #f6f1ff;
-    }
-
-    .tsearch-field input::placeholder { color: #837990; }
-
-    .tsearch-field input:focus,
-    .tsearch-ep-field input:focus,
-    .ts-select:focus {
-      border-color: rgba(190, 144, 255, .76);
-      box-shadow: 0 0 0 3px rgba(167, 112, 239, .18);
-    }
-
-    .tsearch-hint {
-      color: #9b91aa;
-      font-size: 11.5px;
-    }
-
-    .tsearch-actions { margin-top: 21px; }
-
-    .ts-btn {
-      min-height: 46px;
-      padding: 11px 17px;
-      border-color: rgba(217, 198, 245, .18);
-      border-radius: 12px;
-      background: rgba(255, 255, 255, .045);
-      color: #eee7f8;
-    }
-
-    .ts-btn:hover {
-      border-color: rgba(214, 190, 255, .34);
-      background: rgba(255, 255, 255, .08);
-    }
-
-    .ts-btn:focus-visible {
-      outline: 2px solid #d6b8ff;
-      outline-offset: 3px;
-    }
-
-    .ts-btn--primary {
-      border-color: transparent;
-      background: linear-gradient(135deg, #d0aaff, #ac78f4);
-      color: #190d27;
-      box-shadow: 0 8px 22px rgba(151, 89, 224, .24);
-    }
-
-    .ts-btn--primary:hover {
-      border-color: transparent;
-      background: linear-gradient(135deg, #dec5ff, #bd91ff);
-    }
-
-    .ts-btn--magnet {
-      border-color: rgba(185, 138, 255, .36);
-      background: rgba(185, 138, 255, .12);
-      color: #e2caff;
-    }
-
-    .tsearch-form-note {
-      max-width: 870px;
-      margin-top: 16px;
-      color: #9a91a8;
-      line-height: 1.65;
-    }
-
-    .ts-status { color: #d4c8e4; }
-
-    .ts-work,
-    .ts-torrent,
-    .ts-candidate-btn {
-      border-color: rgba(214, 190, 255, .14);
-      background: rgba(255, 255, 255, .035);
-    }
-
-    .ts-work-placeholder { color: #e1c9ff; }
-
-    .ts-toolbar {
-      border-top-color: rgba(214, 190, 255, .13);
-    }
-
-    .ts-results { gap: 11px; }
-
-    .ts-torrent {
-      padding: 17px 18px;
-      border-radius: 16px;
-    }
-
-    .ts-badge--quality {
-      background: rgba(185, 138, 255, .15);
-      color: #e0c8ff;
-    }
-
-    .home-secondary { margin-top: 42px; }
-
-    .home-secondary .eyebrow {
-      margin-bottom: 15px;
-      padding: 8px 13px;
-      border-color: rgba(214, 190, 255, .17);
-      background: rgba(18, 13, 30, .7);
-      color: #d8cce8;
-      font-size: 12px;
-    }
-
-    .home-secondary .server-uptime > h2 {
-      color: #f4edff;
-      font-size: clamp(22px, 3vw, 28px);
-      font-weight: 730;
-      letter-spacing: -.65px;
-    }
-
-    .home-secondary .sub {
-      margin: 8px auto 24px;
-      color: #aaa0ba;
-      font-size: 14px;
-    }
-
-    .home-secondary-grid {
-      grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
-      gap: 18px;
-      align-items: stretch;
-    }
-
-    .home-secondary .counter-card,
-    .home-secondary .donation-card {
-      border-color: rgba(214, 190, 255, .16);
-      border-radius: 22px;
-      background: linear-gradient(150deg, rgba(26, 19, 42, .85), rgba(15, 12, 24, .88));
-      box-shadow: 0 18px 55px rgba(0, 0, 0, .22), inset 0 1px 0 rgba(255, 255, 255, .035);
-      -webkit-backdrop-filter: blur(14px);
-      backdrop-filter: blur(14px);
-    }
-
-    .home-secondary .counter-card {
-      gap: 13px;
-      padding: 30px 22px;
-    }
-
-    .counter-label { color: #c8bad9; }
-
-    .home-secondary .counter-value {
-      color: #efe3ff;
-      font-size: clamp(30px, 4vw, 42px);
-      letter-spacing: -1px;
-    }
-
-    .counter-note,
-    .home-secondary .footer-line { color: #a197ae; }
-
-    .home-secondary .donation-card {
-      padding: 26px 25px 23px;
-      text-align: left;
-    }
-
-    .donation-sub { color: #aaa0ba; }
-    .donation-note { color: #a99fba; }
-
-    .donation-link {
-      color: #ffe6a1;
-      border-color: rgba(246, 201, 69, .32);
-    }
-
-    .donation-link:hover {
-      color: #fff1c4;
-      border-color: rgba(246, 201, 69, .68);
-    }
-
-    .donation-secondary-link {
-      border-color: rgba(214, 190, 255, .17);
-      background: rgba(255, 255, 255, .045);
-      color: #e9e0f5;
-      transition: background 150ms ease, border-color 150ms ease, transform 150ms ease;
-    }
-
-    .donation-secondary-link:hover {
-      transform: translateY(-1px);
-      border-color: rgba(214, 190, 255, .33);
-      background: rgba(185, 138, 255, .1);
-    }
-
-    .home-nav a:focus-visible,
-    .home-brand:focus-visible,
-    .donation-link:focus-visible,
-    .donation-secondary-link:focus-visible {
-      outline: 2px solid #d6b8ff;
-      outline-offset: 3px;
-    }
-
-    @media (max-width: 860px) {
-      .tsearch-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .tsearch-field:first-child { grid-column: 1 / -1; }
-      .home-secondary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-
-    @media (max-width: 760px) {
-      body { padding: 16px 16px 52px; }
-      .home-topbar {
-        align-items: flex-start;
-        flex-direction: column;
-        gap: 8px;
-        margin-bottom: 26px;
-        padding: 12px;
-      }
-      .home-nav { width: 100%; justify-content: flex-start; }
-    }
-
-    @media (max-width: 620px) {
-      .tsearch-card { padding: 23px 18px; border-radius: 23px; }
-      .tsearch-grid,
-      .home-secondary-grid { grid-template-columns: minmax(0, 1fr); }
-      .tsearch-field:first-child { grid-column: auto; }
-      .tsearch-head h1 { font-size: clamp(30px, 9vw, 42px); letter-spacing: -1.25px; }
-      .home-secondary .donation-card { padding: 22px 19px; }
-    }
-
-    @media (max-width: 420px) {
-      body { padding-right: 12px; padding-left: 12px; }
-      .home-nav { gap: 2px; }
-      .home-nav a { padding: 8px 9px; font-size: 11.5px; }
-      .home-nav .home-kofi-pill { padding: 8px 9px; }
-      .tsearch-actions .ts-btn { flex: 1 1 auto; }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after {
-        animation-duration: 0.01ms !important;
-        animation-iteration-count: 1 !important;
-        scroll-behavior: auto !important;
-        transition-duration: 0.01ms !important;
-      }
-    }
-  </style>
+  <link rel="stylesheet" href="/css/background-music.css">
 </head>
 <body>
-  <main class="wrap">
+  <a class="skip-link" href="#torrent-search">Saltar al buscador</a>
+  <div class="site-shell">
     <header class="home-topbar">
       <a class="home-brand" href="/" aria-label="Magnetar, inicio">
-        <img class="home-brand-mark" src="/images/magnetar-animado.svg" alt="" width="42" height="42">
-        <span>Magnetar</span>
+        <img class="home-brand-mark" src="/images/magnetar-mark.png" alt="" width="48" height="48">
+        <span class="home-brand-copy"><strong>Magnetar</strong><small>SEARCH / ES</small></span>
       </a>
-      <nav class="home-nav" aria-label="Enlaces del addon">
-        <a href="/configure">Configurar en Stremio</a>
-        <a class="home-kofi-pill" href="https://ko-fi.com/magnetar1" target="_blank" rel="noopener noreferrer">☕ Apoyar en Ko-fi <span aria-hidden="true">↗</span></a>
-        <a href="https://discord.gg/t9CV2jXRVN" target="_blank" rel="noopener noreferrer">Discord <span aria-hidden="true">↗</span></a>
+      <nav class="home-nav" aria-label="Navegación principal">
+        <a href="#torrent-search">Buscar</a>
+        <a href="#fuentes">Fuentes</a>
+        <a href="/legal">Legal</a>
       </nav>
     </header>
 
-    <section class="tsearch-card" id="torrent-search" aria-labelledby="ts-heading">
-      <div class="tsearch-head">
-        <p class="home-kicker"><span aria-hidden="true"></span> PELÍCULAS Y SERIES, EN UN SOLO LUGAR</p>
-        <h1 id="ts-heading">Encuentra tu próxima historia</h1>
-        <p>Busca por <strong>título</strong>, ID de TMDb o ID de IMDb. Sin cuenta ni token: verificamos que los identificadores y el año correspondan a la misma obra; no inventamos seeders ni pistas de audio.</p>
-      </div>
+    <main>
+      <div class="hero">
+        <section class="hero-copy" aria-labelledby="ts-heading">
+          <p class="home-kicker"><span aria-hidden="true"></span> AUDIO ES · FUENTES INTEGRADAS</p>
+          <h1 id="ts-heading">Tu próxima historia,<br><em>en español.</em></h1>
+          <p class="hero-lead">Busca entre índices y addons como <strong>Torrentio</strong> y <strong>FreeClaw</strong> sin saltar entre plataformas. Contrastamos la obra, reunimos los resultados y aplicamos un único filtro de idioma.</p>
+          <ul class="hero-signals" aria-label="Características del buscador">
+            <li><span aria-hidden="true">01</span> Ficha contrastada</li>
+            <li><span aria-hidden="true">02</span> Origen visible</li>
+            <li><span aria-hidden="true">03</span> Sin cuenta</li>
+          </ul>
+          <p class="hero-footnote">Sin reproductor ni catálogo público. Una herramienta de búsqueda directa, rápida y sin configuración.</p>
+        </section>
 
-      <form class="tsearch-form" id="ts-form" novalidate aria-busy="false">
-        <div class="tsearch-types" role="radiogroup" aria-label="Tipo de obra">
-          <label class="tsearch-type">
-            <input type="radio" name="ts-type" value="movie" checked>
-            <span>Película</span>
-          </label>
-          <label class="tsearch-type">
-            <input type="radio" name="ts-type" value="series">
-            <span>Serie</span>
-          </label>
-        </div>
-
-        <div class="tsearch-grid">
-          <div class="tsearch-field">
-            <label for="ts-name">Nombre</label>
-            <input id="ts-name" name="name" type="search" maxlength="120" autocomplete="off" spellcheck="false"
-              placeholder="Título o título y año (p. ej. Dune 2021)"
-              role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ts-suggestions" aria-describedby="ts-name-hint">
-            <small class="tsearch-hint" id="ts-name-hint">Si hay varias obras con el mismo nombre, eliges la ficha exacta.</small>
-            <ul class="tsearch-suggestions" id="ts-suggestions" role="listbox" aria-label="Sugerencias de títulos" hidden></ul>
+        <section class="tsearch-card" id="torrent-search" aria-labelledby="search-title">
+          <div class="tsearch-head">
+            <div>
+              <p class="section-index">01 / BUSCADOR</p>
+              <h2 id="search-title">¿Qué quieres encontrar?</h2>
+            </div>
+            <span class="strict-chip">ES / STRICT</span>
           </div>
+          <p class="tsearch-language-policy" role="note"><span aria-hidden="true">◉</span><span><strong>Filtro de idioma fijo y estricto.</strong> Solo audio detectado como español, castellano o latino. Los releases duales son válidos; se ocultan otros idiomas y los que no declaran audio.</span></p>
 
-          <div class="tsearch-field">
-            <label for="ts-tmdb">ID TMDb</label>
-            <input id="ts-tmdb" name="tmdb" type="text" maxlength="200" autocomplete="off" spellcheck="false"
-              placeholder="438631 o enlace de TMDb" aria-describedby="ts-tmdb-hint">
-            <small class="tsearch-hint" id="ts-tmdb-hint">Numérico o URL themoviedb.org/movie/… · /tv/…</small>
-          </div>
+          <form class="tsearch-form" id="ts-form" novalidate aria-busy="false">
+            <div class="tsearch-types" role="radiogroup" aria-label="Tipo de obra">
+              <label class="tsearch-type"><input type="radio" name="ts-type" value="movie" checked><span>Película</span></label>
+              <label class="tsearch-type"><input type="radio" name="ts-type" value="series"><span>Serie</span></label>
+            </div>
 
-          <div class="tsearch-field">
-            <label for="ts-imdb">ID IMDb</label>
-            <input id="ts-imdb" name="imdb" type="text" maxlength="200" autocomplete="off" spellcheck="false"
-              placeholder="tt1160419 o enlace de IMDb" aria-describedby="ts-imdb-hint">
-            <small class="tsearch-hint" id="ts-imdb-hint">Con prefijo tt o URL imdb.com/title/tt…</small>
-          </div>
-        </div>
-
-        <div class="tsearch-ep-row" id="ts-episode-fields" hidden>
-          <div class="tsearch-ep-field">
-            <label for="ts-season">Temporada</label>
-            <input id="ts-season" name="season" type="number" min="1" max="999" step="1" value="1" inputmode="numeric">
-          </div>
-          <div class="tsearch-ep-field">
-            <label for="ts-episode">Episodio</label>
-            <input id="ts-episode" name="episode" type="number" min="1" max="999" step="1" value="1" inputmode="numeric">
-          </div>
-        </div>
-
-        <div class="ts-alert" id="ts-form-error" role="alert" hidden></div>
-
-        <div class="tsearch-actions">
-          <button class="ts-btn ts-btn--primary" type="submit" id="ts-submit">Buscar torrents</button>
-          <button class="ts-btn" type="button" id="ts-clear">Limpiar</button>
-        </div>
-        <p class="tsearch-form-note">Rellena al menos uno de los tres campos; si indicas varios, se cruzan entre sí. Un ID de TMDb sin nombre ni IMDb requiere credencial de TMDb en el servidor. Los resultados son enlaces magnet de índices públicos: comprueba siempre el archivo y respeta la normativa de tu país.</p>
-      </form>
-
-      <p class="ts-status" id="ts-status" role="status" aria-live="polite"></p>
-
-      <section class="ts-work" id="ts-work" aria-label="Obra identificada" hidden>
-        <img class="ts-work-poster" id="ts-work-poster" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" hidden>
-        <div class="ts-work-placeholder" id="ts-work-placeholder" aria-hidden="true">T</div>
-        <div class="ts-work-body">
-          <h2 class="ts-work-title" id="ts-work-title"></h2>
-          <p class="ts-work-meta" id="ts-work-meta"></p>
-          <div class="ts-work-ids" id="ts-work-ids"></div>
-          <p class="ts-work-note" id="ts-work-note"></p>
-        </div>
-      </section>
-
-      <section class="ts-candidates" id="ts-candidates" aria-labelledby="ts-candidates-title" hidden>
-        <h2 id="ts-candidates-title">Elige una obra</h2>
-        <ul class="ts-candidate-grid" id="ts-candidate-list"></ul>
-      </section>
-
-      <div class="ts-toolbar" id="ts-toolbar" aria-label="Filtrar resultados" hidden>
-        <p class="ts-count" id="ts-count"></p>
-        <label class="ts-control ts-control--search">
-          <span>Filtro rápido</span>
-          <input class="ts-select ts-filter-input" id="ts-filter-text" type="search" maxlength="80" autocomplete="off" spellcheck="false" placeholder="HDR, HEVC, REMUX, Atmos…">
-        </label>
-        <label class="ts-control">
-          <span>Calidad</span>
-          <select class="ts-select" id="ts-filter-quality">
-            <option value="all">Todas</option>
-            <option value="2160p">2160p / 4K</option>
-            <option value="1080p">1080p</option>
-            <option value="720p">720p</option>
-            <option value="other">Otras</option>
-          </select>
-        </label>
-        <label class="ts-control">
-          <span>Idioma / subtítulos</span>
-          <select class="ts-select" id="ts-filter-language">
-            <option value="all">Todos los idiomas</option>
-          </select>
-        </label>
-        <label class="ts-control">
-          <span>Orden</span>
-          <select class="ts-select" id="ts-sort">
-            <option value="default">Orden del addon</option>
-            <option value="seeders">Seeders conocidos</option>
-            <option value="quality">Calidad</option>
-            <option value="size">Tamaño (mayor)</option>
-            <option value="size-asc">Tamaño (menor)</option>
-          </select>
-        </label>
-        <label class="ts-check">
-          <input type="checkbox" id="ts-filter-seeded">
-          <span>Solo con seeders conocidos</span>
-        </label>
-      </div>
-
-      <ol class="ts-results" id="ts-results"></ol>
-      <p class="ts-empty-filter" id="ts-filter-empty" hidden>Ningún resultado de esta página cumple esos filtros. Prueba con «Todas» o quita el filtro de seeders conocidos.</p>
-
-      <details class="ts-diagnostics" id="ts-diagnostics" hidden>
-        <summary id="ts-diag-summary"></summary>
-        <ul id="ts-diag-list"></ul>
-      </details>
-
-      <div class="ts-copy-fallback" id="ts-copy-fallback" hidden>
-        <label for="ts-copy-fallback-input">Copia manualmente este valor (Ctrl+C o Cmd+C):</label>
-        <input id="ts-copy-fallback-input" type="text" readonly>
-      </div>
-    </section>
-
-    <section class="home-secondary" aria-label="Estado del servicio y donaciones">
-      <div class="server-uptime" id="server-uptime" data-state="loading">
-        <p class="eyebrow">
-          <span class="dot" aria-hidden="true"></span>
-          <span id="server-uptime-eyebrow">En vivo</span>
-        </p>
-
-        <h2 id="server-uptime-label">Tiempo en línea del servidor</h2>
-        <p class="sub">Contador en tiempo real del tiempo que lleva en línea este servicio.</p>
-
-        <div class="home-secondary-grid">
-          <div class="counter-card" aria-label="Contador de horas de vida">
-            <p class="counter-label">Tiempo en línea</p>
-            <p class="counter-value" id="server-uptime-value">--:--:--</p>
-            <p class="counter-note" id="server-uptime-note">Calculando tiempo en línea…</p>
-            <p class="footer-line">Actualizado en vivo cada segundo</p>
-          </div>
-
-          <section class="donation-card" id="donation-card" aria-labelledby="donation-title">
-            <div class="donation-head">
-              <div>
-                <p class="counter-label" id="donation-title">Apoyar en Ko-fi</p>
-                <p class="donation-sub">Proyecto abierto y sin anuncios</p>
+            <div class="tsearch-grid">
+              <div class="tsearch-field">
+                <label for="ts-name">Título</label>
+                <input id="ts-name" name="name" type="search" maxlength="120" autocomplete="off" spellcheck="false" placeholder="Dune 2021" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ts-suggestions" aria-describedby="ts-name-hint">
+                <small class="tsearch-hint" id="ts-name-hint">Escribe título y, si sabes, el año. Te ayudaremos a elegir la ficha exacta.</small>
+                <ul class="tsearch-suggestions" id="ts-suggestions" role="listbox" aria-label="Sugerencias de títulos" hidden></ul>
+              </div>
+              <div class="tsearch-field">
+                <label for="ts-tmdb">ID TMDb <span>opcional</span></label>
+                <input id="ts-tmdb" name="tmdb" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="438631" aria-describedby="ts-tmdb-hint">
+                <small class="tsearch-hint" id="ts-tmdb-hint">Número o enlace de TMDb.</small>
+              </div>
+              <div class="tsearch-field">
+                <label for="ts-imdb">ID IMDb <span>opcional</span></label>
+                <input id="ts-imdb" name="imdb" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="tt1160419" aria-describedby="ts-imdb-hint">
+                <small class="tsearch-hint" id="ts-imdb-hint">Con prefijo tt o URL de IMDb.</small>
               </div>
             </div>
 
-            <p class="donation-note" id="donation-note">Si Magnetar te resulta útil, puedes apoyarlo voluntariamente en Ko-fi o con criptomoneda desde la página de apoyo.</p>
-            <div class="donation-actions">
-              <a class="donation-link" href="https://ko-fi.com/magnetar1" target="_blank" rel="noopener noreferrer">☕ Apoyar en Ko-fi <span aria-hidden="true">↗</span></a>
-              <a class="donation-secondary-link" href="/donation#crypto-donation">Donar con cripto</a>
-              <a class="donation-secondary-link" href="https://discord.gg/t9CV2jXRVN" target="_blank" rel="noopener noreferrer">Unirse a Discord <span aria-hidden="true">↗</span></a>
-              <a class="donation-secondary-link" href="/donation">Más información</a>
+            <div class="tsearch-ep-row" id="ts-episode-fields" hidden>
+              <div class="tsearch-ep-field"><label for="ts-season">Temporada</label><input id="ts-season" name="season" type="number" min="1" max="999" step="1" value="1" inputmode="numeric"></div>
+              <div class="tsearch-ep-field"><label for="ts-episode">Episodio</label><input id="ts-episode" name="episode" type="number" min="1" max="999" step="1" value="1" inputmode="numeric"></div>
+            </div>
+
+            <div class="ts-alert" id="ts-form-error" role="alert" hidden></div>
+            <div class="tsearch-actions">
+              <button class="ts-btn ts-btn--primary" type="submit" id="ts-submit">Buscar torrents</button>
+              <button class="ts-btn" type="button" id="ts-clear">Limpiar</button>
+              <span class="key-hint" aria-hidden="true">Pulsa / para buscar</span>
+            </div>
+            <p class="tsearch-form-note">Completa al menos un campo. Si usas varios, deben corresponder a la misma obra. Al buscar aceptas los <a href="/terms">Términos</a>; consulta el procedimiento <a href="/dmca">DMCA</a>.</p>
+          </form>
+
+          <p class="ts-status" id="ts-status" role="status" aria-live="polite"></p>
+
+          <section class="ts-work" id="ts-work" aria-label="Obra identificada" hidden>
+            <img class="ts-work-poster" id="ts-work-poster" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" hidden>
+            <div class="ts-work-placeholder" id="ts-work-placeholder" aria-hidden="true">M</div>
+            <div class="ts-work-body">
+              <p class="section-index">OBRA IDENTIFICADA</p>
+              <h2 class="ts-work-title" id="ts-work-title"></h2>
+              <p class="ts-work-meta" id="ts-work-meta"></p>
+              <div class="ts-work-ids" id="ts-work-ids"></div>
+              <p class="ts-work-note" id="ts-work-note"></p>
             </div>
           </section>
-        </div>
-      </div>
-    </section>
-  </main>
 
+          <section class="ts-candidates" id="ts-candidates" aria-labelledby="ts-candidates-title" hidden>
+            <h2 id="ts-candidates-title">Elige una obra</h2>
+            <ul class="ts-candidate-grid" id="ts-candidate-list"></ul>
+          </section>
+
+          <div class="ts-toolbar" id="ts-toolbar" aria-label="Filtrar resultados" hidden>
+            <p class="ts-count" id="ts-count"></p>
+            <label class="ts-control ts-control--search"><span>Filtro rápido</span><input class="ts-select ts-filter-input" id="ts-filter-text" type="search" maxlength="80" autocomplete="off" spellcheck="false" placeholder="HDR, HEVC, REMUX…"></label>
+            <label class="ts-control"><span>Calidad</span><select class="ts-select" id="ts-filter-quality"><option value="all">Todas</option><option value="2160p">2160p / 4K</option><option value="1080p">1080p</option><option value="720p">720p</option><option value="other">Otras</option></select></label>
+            <label class="ts-control"><span>Fuente</span><select class="ts-select" id="ts-filter-source"><option value="all">Todas las fuentes</option></select></label>
+            <label class="ts-control"><span>Audio / subtítulos</span><select class="ts-select" id="ts-filter-language"><option value="all">Todos los resultados ES</option></select></label>
+            <label class="ts-control"><span>Orden</span><select class="ts-select" id="ts-sort"><option value="default">Orden del buscador</option><option value="seeders">Seeders conocidos</option><option value="quality">Calidad</option><option value="size">Tamaño (mayor)</option><option value="size-asc">Tamaño (menor)</option></select></label>
+            <label class="ts-check"><input type="checkbox" id="ts-filter-seeded"><span>Solo con seeders conocidos</span></label>
+          </div>
+
+          <ol class="ts-results" id="ts-results"></ol>
+          <p class="ts-empty-filter" id="ts-filter-empty" hidden>Ningún resultado cumple esos filtros locales. Prueba otra fuente, calidad o texto.</p>
+          <details class="ts-diagnostics" id="ts-diagnostics" hidden><summary id="ts-diag-summary"></summary><ul id="ts-diag-list"></ul></details>
+          <div class="ts-copy-fallback" id="ts-copy-fallback" hidden><label for="ts-copy-fallback-input">Copia manualmente este valor (Ctrl+C o Cmd+C):</label><input id="ts-copy-fallback-input" type="text" readonly></div>
+        </section>
+      </div>
+
+      <section class="sources-section" id="fuentes" aria-labelledby="sources-title">
+        <div class="section-heading">
+          <div><p class="section-index">02 / FUENTES INTEGRADAS</p><h2 id="sources-title">Muchas fuentes. Un solo filtro.</h2></div>
+          <p>El servidor consulta los adaptadores registrados y muestra el origen de cada resultado. Puedes filtrar la lista por proveedor sin repetir la búsqueda.</p>
+        </div>
+        <div class="source-grid">
+          <article class="source-card source-card--featured"><p>ADDON INTEGRADO</p><h3>Torrentio</h3><span>Streams por IMDb, convertidos en resultados magnet con infohash validado.</span></article>
+          <article class="source-card source-card--featured"><p>ADDON INTEGRADO</p><h3>FreeClaw</h3><span>Resultados P2P con calidad, tamaño, seeders e idioma cuando los publica.</span></article>
+          <article class="source-card"><p>ADDONS INTEGRADOS</p><h3>Peerflix · TorrentsDB</h3><span>Más cobertura para películas y episodios mediante sus endpoints compatibles.</span></article>
+          <article class="source-card"><p>ADDONS INTEGRADOS</p><h3>Magnetio · Comet</h3><span>Fuentes adicionales sujetas a su perfil público y disponibilidad.</span></article>
+          <article class="source-card"><p>ADDONS INTEGRADOS</p><h3>MediaFusion · LatinoBox</h3><span>Resultados normalizados antes de aplicar título, calidad y audio.</span></article>
+          <article class="source-card"><p>ADDONS INTEGRADOS</p><h3>TorrentClaw · Meteor</h3><span>Agregación y verificación de releases con atribución de origen.</span></article>
+          <article class="source-card"><p>ADDONS INTEGRADOS</p><h3>Spanish Streams · StremThru Torz</h3><span>Fuentes P2P con atribución visible y el mismo filtro estricto de audio español.</span></article>
+          <article class="source-card source-card--wide"><p>ÍNDICES Y CONFIGURACIÓN PRIVADA</p><h3>Knaben, índices torrent y Torznab</h3><span>Las credenciales del servidor nunca se envían al navegador ni se aceptan mediante la URL.</span></article>
+        </div>
+        <p class="sources-note"><strong>Disponibilidad honesta:</strong> integrar una fuente no garantiza que responda. Si alguna falla, Magnetar lo indica en el diagnóstico y marca los resultados como parciales en lugar de inventarlos.</p>
+      </section>
+
+      <section class="home-secondary" aria-label="Estado del servicio">
+        <div class="server-uptime" id="server-uptime" data-state="loading">
+          <div class="status-copy">
+            <p class="section-index">03 / ESTADO DEL SERVICIO</p>
+            <h2 id="server-uptime-label">Tiempo en línea del servidor</h2>
+            <p id="server-uptime-note">Consultando el estado de esta instancia…</p>
+          </div>
+          <div class="counter-card">
+            <span class="status-beacon" aria-hidden="true"></span>
+            <p class="counter-label" id="server-uptime-eyebrow">En vivo</p>
+            <p class="counter-value" id="server-uptime-value">--:--:--</p>
+            <p class="footer-line">Actualizado en vivo cada segundo</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-main">
+        <div class="footer-brand"><img src="/images/magnetar-mark.png" alt="" width="40" height="40"><div><strong>Magnetar</strong><p>Metadatos y enlaces de terceros. No alojamos archivos de vídeo.</p></div></div>
+        <nav class="footer-nav" aria-label="Enlaces legales"><a href="/legal">Aviso legal</a><a href="/terms">Términos</a><a href="/privacy">Privacidad</a><a href="/cookies">Cookies</a><a href="/dmca">DMCA</a></nav>
+      </div>
+      <div class="footer-bottom"><span>© 2026 Magnetar</span><span>Sin cuentas · Sin rastreadores publicitarios</span></div>
+    </footer>
+  </div>
+  <div id="soundtrack"></div>
   <script defer src="/js/torrent-search.js"></script>
   <script defer src="/js/server-status.js"></script>
   <script defer src="/js/background-music.js"></script>

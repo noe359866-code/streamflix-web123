@@ -3,7 +3,7 @@ name: Reintentar despliegue pendiente
 # Un `git push` a Beamup puede fallar en su último paso (registry /
 # sincronización del swarm) después de construir la imagen: la instancia sigue
 # con la versión anterior y no hay nada que arreglar en el repositorio. Sin
-# reintentos, el addon se queda viejo hasta que alguien relanza a mano.
+# reintentos, la web se queda vieja hasta que alguien relanza a mano.
 #
 # Este workflow compara la versión que sirve `/health` con la del repositorio y,
 # si están desfasadas, relanza el despliegue. Se dispara:
@@ -57,8 +57,8 @@ jobs:
           node-version-file: '.nvmrc'
           cache: npm
 
-      # El script importa el manifiesto del repositorio; instalar las
-      # dependencias de producción evita depender de lo que traiga el runner.
+      # El script lee la versión del paquete web; instalar las dependencias
+      # de producción evita depender de lo que traiga el runner.
       - name: Instalar dependencias de producción
         run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 

@@ -261,6 +261,9 @@ setRuntimeFetch(async (url, options) => {
     return new Response('<rss><channel></channel></rss>', { headers: { 'Content-Type': 'application/xml' } });
   }
   if (value.startsWith('https://therarbg.com/stremio/stream/') || value.startsWith('https://torrentgalaxy.info/stremio/stream/')) return Response.json({ streams: [] });
+  if (value.startsWith('https://stremthru.13377001.xyz/stremio/torz/') && value.includes('/stream/')) {
+    return Response.json({ streams: [{ name: '[P2P]\nTorz\n1080p', description: '🎙️ 🇲🇽 Latino\n📄 Example.2020.1080p.WEB-DL.Latino.mkv', infoHash: 'cccccccccccccccccccccccccccccccccccccccc', fileIdx: 2, behaviorHints: { filename: 'Example.2020.1080p.WEB-DL.Latino.mkv', videoSize: 1500000000 } }] });
+  }
   if (value.startsWith('https://feed.animetosho.net/json')) return Response.json(animeToshoJson);
   if (value.startsWith('https://subsplease.org/api/')) return Response.json(subsPleaseSeriesJson);
   if (value.startsWith('https://nekobt.to/api/torznab/api')) return new Response(nekobtXml, { headers: { 'Content-Type': 'application/xml' } });

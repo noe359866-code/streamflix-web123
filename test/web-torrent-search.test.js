@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { handleApiRequest, createResponseCache } from '../addon/http.js';
-import { runSharedStreamTask } from '../addon/http.js';
+import { handleWebApiRequest } from '../addon/web-http.js';
+import { createResponseCache } from '../addon/http-shared.js';
+import { runSharedStreamTask } from '../addon/http-shared.js';
 import {
   lookupWebTitles, parseImdbInput, parseTmdbInput, parseWebSearchParams,
-  resolveWebWork, safePosterUrl, sameWorkTitle, searchWebTorrents
+  resolveWebWork, safePosterUrl, sameWorkTitle, searchWebTorrents,
+  WEB_SPANISH_AUDIO, hasDetectedSpanishAudio
 } from '../addon/web-torrents.js';
 import { selectStreams } from '../addon/stream-results.js';
 import { getStreams } from '../addon/index.js';
@@ -13,6 +15,8 @@ import { FANPELIS_ORIGIN } from '../addon/fanpelis.js';
 const H1 = '0123456789abcdef0123456789abcdef01234567';
 const H2 = 'a'.repeat(40);
 const H3 = 'b'.repeat(40);
+const H4 = 'c'.repeat(40);
+const H5 = 'd'.repeat(40);
 
 const matrixMeta = {
   id: 'tt0133093', imdb_id: 'tt0133093', moviedb_id: 603, type: 'movie',
@@ -54,11 +58,13 @@ function matrixFetcher({ hits = null, onCall = null, othersStatus = 503, knabenS
       return Response.json({
         hits: hits ?? [
           {
-            title: 'The.Matrix.1999.1080p.BluRay.x264-GROUP', hash: H1, seeders: 25, bytes: 2_000_000_000,
+            title: 'The.Matrix.1999.1080p.BluRay.x264.Castellano-GROUP', hash: H1, seeders: 25, bytes: 2_000_000_000,
             magnetUrl: `magnet:?xt=urn:btih:${H1}&dn=Spoofed&xs=https%3A%2F%2Fevil.example%2Fxs&tr=https%3A%2F%2F1.tracker.eu.org%2Fannounce`
           },
           { title: 'The.Matrix.1999.2160p.WEB-DL.Latino', hash: H2, seeders: null, bytes: 0 },
-          { title: 'The.Matrix.Reloaded.2003.1080p.BluRay', hash: H3, seeders: 90, bytes: 3_000_000_000 }
+          { title: 'The.Matrix.Reloaded.2003.1080p.BluRay', hash: H3, seeders: 90, bytes: 3_000_000_000 },
+          { title: 'The.Matrix.1999.1080p.BluRay.x264-GROUP', hash: H4, seeders: 80, bytes: 2_000_000_000 },
+          { title: 'The.Matrix.1999.1080p.BluRay.English', hash: H5, seeders: 70, bytes: 2_000_000_000 }
         ]
       });
     }
@@ -119,9 +125,20 @@ test('póster: solo MetaHub o image.tmdb.org HTTPS sin credenciales', () => {
   assert.equal(safePosterUrl('https://user:pass@images.metahub.space/poster/small/tt1/img'), null);
 });
 
-test('GET /api/torrent-search por IMDb devuelve torrents estructurados, magnet saneado y seeders nulos sin dato', async () => {
+test('la política web acepta solo español, castellano o latino detectado; unknown y otros idiomas no valen', () => {
+  assert.deepEqual(WEB_SPANISH_AUDIO, ['latino', 'castellano', 'espanol']);
+  for (const id of ['latino', 'castellano', 'espanol', 'spa']) {
+    assert.equal(hasDetectedSpanishAudio({ languages: [{ id, label: id }] }), true, id);
+  }
+  for (const languages of [[], [{ id: 'unknown' }], [{ id: 'ingles' }], [{ id: 'multi-audio' }]]) {
+    assert.equal(hasDetectedSpanishAudio({ languages }), false);
+  }
+  assert.equal(hasDetectedSpanishAudio({ languages: [{ id: 'ingles' }, { id: 'latino' }] }), true, 'dual con latino sí contiene audio ES');
+});
+
+test('GET /api/torrent-search solo devuelve audio ES detectado, con magnet saneado y seeders reales o nulos', async () => {
   const res = mockRes();
-  await handleApiRequest({ url: '/api/torrent-search?imdb=tt0133093&debrid=torbox:leak', method: 'GET', headers: { host: 'example.test' } }, res, matrixFetcher());
+  await handleWebApiRequest({ url: '/api/torrent-search?imdb=tt0133093&debrid=torbox:leak', method: 'GET', headers: { host: 'example.test' } }, res, matrixFetcher());
   assert.equal(res.status, 200);
   // Alguna de las 49 fuentes devuelve 503 en este mock: respuesta parcial honesta, nunca cacheada.
   assert.equal(res.headers['Cache-Control'] || res.headers['cache-control'], 'no-store');
@@ -134,12 +151,16 @@ test('GET /api/torrent-search por IMDb devuelve torrents estructurados, magnet s
     poster: 'https://images.metahub.space/poster/medium/tt0133093/img', genres: ['Action', 'Sci-Fi'], nameMatch: null
   });
   assert.deepEqual(data.torrents.map(t => t.infoHash), [H1, H2]);
+  assert.equal(data.torrents.some(t => t.infoHash === H4), false, 'sin idioma detectado queda fuera');
+  assert.equal(data.torrents.some(t => t.infoHash === H5), false, 'inglés queda fuera');
+  assert.equal(data.stats.audioFilter, 'spanish-strict');
   const [first, second] = data.torrents;
-  assert.equal(first.name, 'The.Matrix.1999.1080p.BluRay.x264-GROUP');
+  assert.equal(first.name, 'The.Matrix.1999.1080p.BluRay.x264.Castellano-GROUP');
   assert.equal(first.quality, '1080p');
   assert.equal(first.sizeBytes, 2_000_000_000);
   assert.equal(first.seeders, 25);
   assert.equal(first.source, 'Knaben');
+  assert.deepEqual(first.languages, [{ id: 'castellano', label: '🇪🇸 Castellano' }]);
   assert.match(first.magnet, new RegExp(`^magnet:\\?xt=urn:btih:${H1}&dn=The\\.Matrix\\.1999`));
   assert.doesNotMatch(first.magnet, /Spoofed|xs=|evil\.example/);
   assert.match(first.magnet, /tr=udp%3A%2F%2Ftracker\.opentrackr\.org/);
@@ -150,7 +171,7 @@ test('GET /api/torrent-search por IMDb devuelve torrents estructurados, magnet s
   assert.ok(data.stats.degraded);
   assert.ok(data.stats.failed > 0);
   assert.ok(data.stats.failures.every(f => /^[A-Z_]+$/.test(f.code)));
-  assert.doesNotMatch(res.body, /leak|ko-fi\.com\/magnetar1/);
+  assert.doesNotMatch(res.body, /leak|discord|ko-fi|kofi|donation-card|crypto-wallet/i);
 });
 
 test('búsqueda limpia sin degradación fija caché pública; vacío real dura 60 s; fallo total da 503/504 + Retry-After', async () => {
@@ -376,13 +397,13 @@ test('/api/torrent-search/titles: sugiere sin clave, valida métodos/esquema y n
   let calls = 0;
   const fetcher = matrixFetcher({ onCall: () => { calls++; } });
   const shortRes = mockRes();
-  await handleApiRequest({ url: '/api/torrent-search/titles?q=M', method: 'GET', headers: { host: 'example.test' } }, shortRes, fetcher);
+  await handleWebApiRequest({ url: '/api/torrent-search/titles?q=M', method: 'GET', headers: { host: 'example.test' } }, shortRes, fetcher);
   assert.equal(shortRes.status, 200);
   assert.deepEqual(shortRes.json().titles, []);
   assert.equal(calls, 0);
 
   const res = mockRes();
-  await handleApiRequest({ url: '/api/torrent-search/titles?q=Matrix', method: 'GET', headers: { host: 'example.test' } }, res, fetcher);
+  await handleWebApiRequest({ url: '/api/torrent-search/titles?q=Matrix', method: 'GET', headers: { host: 'example.test' } }, res, fetcher);
   assert.equal(res.status, 200);
   const data = res.json();
   assert.equal(data.titles[0].imdbId, 'tt0133093'); // exacto primero, aunque Cinemeta lo devolviera segundo
@@ -390,25 +411,25 @@ test('/api/torrent-search/titles: sugiere sin clave, valida métodos/esquema y n
   assert.equal(data.tmdbLookup, false);
 
   const badSchema = mockRes();
-  await handleApiRequest({ url: '/api/torrent-search/titles?q=Matrix', method: 'GET', headers: { host: 'example.test' } }, badSchema, async () => Response.json({ wrong: true }));
+  await handleWebApiRequest({ url: '/api/torrent-search/titles?q=Matrix', method: 'GET', headers: { host: 'example.test' } }, badSchema, async () => Response.json({ wrong: true }));
   assert.equal(badSchema.status, 502);
   assert.equal(badSchema.json().code, 'INVALID_RESPONSE');
 
   const head = mockRes();
-  await handleApiRequest({ url: '/api/torrent-search?imdb=tt0133093', method: 'HEAD', headers: { host: 'example.test' } }, head, matrixFetcher());
+  await handleWebApiRequest({ url: '/api/torrent-search?imdb=tt0133093', method: 'HEAD', headers: { host: 'example.test' } }, head, matrixFetcher());
   assert.equal(head.status, 200);
   assert.equal(head.body, undefined);
 
   const post = mockRes();
-  await handleApiRequest({ url: '/api/torrent-search', method: 'POST', headers: { host: 'example.test' } }, post, matrixFetcher());
+  await handleWebApiRequest({ url: '/api/torrent-search', method: 'POST', headers: { host: 'example.test' } }, post, matrixFetcher());
   assert.equal(post.status, 405);
 
   const options = mockRes();
-  await handleApiRequest({ url: '/api/torrent-search/titles', method: 'OPTIONS', headers: { host: 'example.test' } }, options, matrixFetcher());
+  await handleWebApiRequest({ url: '/api/torrent-search/titles', method: 'OPTIONS', headers: { host: 'example.test' } }, options, matrixFetcher());
   assert.equal(options.status, 204);
 
   const invalid = mockRes();
-  await handleApiRequest({ url: '/api/torrent-search?imdb=javascript:alert(1)', method: 'GET', headers: { host: 'example.test' } }, invalid, matrixFetcher());
+  await handleWebApiRequest({ url: '/api/torrent-search?imdb=javascript:alert(1)', method: 'GET', headers: { host: 'example.test' } }, invalid, matrixFetcher());
   assert.equal(invalid.status, 400);
   assert.deepEqual(invalid.json(), { ok: false, error: 'Usa un ID de IMDb como tt0133093 o su enlace imdb.com/title/tt…', code: 'INVALID_IMDB_ID', field: 'imdb' });
 });
@@ -474,20 +495,62 @@ test('la ficha de una serie muy larga cabe; el límite sigue existiendo y no cam
   await assert.rejects(resolver('movie', 1_000_000), /demasiado grande/);
 });
 
-test('con idioma pedido, el 720p no ocupa el cupo: llegan el 1080p y el 2160p en español', async () => {
+test('filtro ES estricto: entra español genérico, latino y castellano; salen 720p, inglés y unknown', async () => {
   const H720 = 'c'.repeat(40), H1080 = 'd'.repeat(40), H2160 = 'e'.repeat(40);
+  const HESP = 'f'.repeat(40), HENG = 'g'.repeat(40), HUNK = 'h'.repeat(40);
   const fetcher = matrixFetcher({
     hits: [
       { title: 'The.Matrix.1999.720p.WEB-DL.Latino', hash: H720, seeders: 900, bytes: 1_000_000_000 },
       { title: 'The.Matrix.1999.1080p.WEB-DL.Latino', hash: H1080, seeders: 3, bytes: 2_000_000_000 },
-      { title: 'The.Matrix.1999.2160p.WEB-DL.Castellano', hash: H2160, seeders: 1, bytes: 9_000_000_000 }
+      { title: 'The.Matrix.1999.2160p.WEB-DL.Castellano', hash: H2160, seeders: 1, bytes: 9_000_000_000 },
+      { title: 'The.Matrix.1999.1080p.WEB-DL.Spanish', hash: HESP, seeders: 2, bytes: 2_000_000_000 },
+      { title: 'The.Matrix.1999.1080p.WEB-DL.English', hash: HENG, seeders: 999, bytes: 2_000_000_000 },
+      { title: 'The.Matrix.1999.1080p.WEB-DL.x264-GROUP', hash: HUNK, seeders: 888, bytes: 2_000_000_000 }
     ]
   });
   const res = await searchWebTorrents(
     parseWebSearchParams(new URLSearchParams('imdb=tt0133093')),
     fetcher,
-    { providers: ['knaben'], languages: ['castellano', 'latino', 'espanol'], qualities: ['2160p', '1080p'], env: {} }
+    { providers: ['knaben'], languages: WEB_SPANISH_AUDIO, qualities: ['2160p', '1080p'], env: {}, strictSpanish: true }
   );
   const data = JSON.parse(res.body);
-  assert.deepEqual(data.torrents.map(t => t.infoHash).sort(), [H1080, H2160].sort());
+  assert.deepEqual(data.torrents.map(t => t.infoHash).sort(), [H1080, H2160, HESP].sort());
+  assert.equal(data.stats.audioFilter, 'spanish-strict');
+});
+
+test('la caché separa la política strict de la interna aunque idiomas y obra sean idénticos', async () => {
+  const compat = await import('../addon/compat.js');
+  const restore = compat.setRuntimeFetch(matrixFetcher());
+  try {
+    const keys = [];
+    const cache = {
+      get(key) {
+        keys.push(key);
+        return Promise.resolve({ status: 200, body: '{}', ttlMs: 1000 });
+      }
+    };
+    const input = parseWebSearchParams(new URLSearchParams('imdb=tt0133093'));
+    await searchWebTorrents(input, compat.runtimeFetch, {
+      cache, env: {}, languages: WEB_SPANISH_AUDIO, strictSpanish: true
+    });
+    await searchWebTorrents(input, compat.runtimeFetch, {
+      cache, env: {}, languages: WEB_SPANISH_AUDIO, strictSpanish: false
+    });
+    assert.equal(keys.length, 2);
+    assert.match(keys[0], /\nspanish-strict$/);
+    assert.match(keys[1], /\ninternal$/);
+    assert.notEqual(keys[0], keys[1]);
+  } finally { restore(); }
+});
+
+test('la búsqueda interna con unknown conserva su contrato y no hereda el filtro estricto de la web', async () => {
+  const res = await searchWebTorrents(
+    parseWebSearchParams(new URLSearchParams('imdb=tt0133093')),
+    matrixFetcher(),
+    { providers: ['knaben'], languages: ['unknown'], qualities: ['1080p'], env: {} }
+  );
+  const data = JSON.parse(res.body);
+  assert.deepEqual(data.torrents.map(t => t.infoHash), [H4]);
+  assert.equal(data.torrents[0].languages[0].id, 'unknown');
+  assert.equal(data.stats.audioFilter, undefined);
 });

@@ -1,309 +1,101 @@
-# Rate limiting, monitorización y auditoría
+# Operación: límites, caché, timeouts, métricas y auditoría
 
-## Rate limiting de entrada
+Este documento describe la **entrada pública web**. El router histórico conserva clasificación y comportamiento internos para pruebas/herramientas, pero `server.js` no lo monta.
 
-Antes había un único contador en memoria por proceso: 80 peticiones cada
-10 segundos por IP, sin distinguir rutas. Ahora hay un limitador por
-categoría con ventana deslizante ponderada (contadores de la ventana actual
-y de la anterior), cabeceras `RateLimit-Limit`, `RateLimit-Remaining`,
-`RateLimit-Reset` y un `Retry-After` calculado hasta que la cuota vuelve a
-permitir una petición. Las peticiones rechazadas también cuentan en su
-ventana: reintentar en bucle no sale gratis, aunque el castigo decae con la
-ventana. Todos los límites son por IP de cliente (ver la nota sobre
-`TRUSTED_PROXY_CIDRS` en el README) y se aplican además un límite global y
-el de la categoría:
+## Rutas y rate limiting
 
-| Categoría | Rutas | Por defecto | Variable |
+El limitador usa una ventana deslizante ponderada sobre la ventana actual y la anterior. Las peticiones rechazadas también consumen cuota. Devuelve `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` y, al rechazar, `Retry-After` y HTTP 429.
+
+| Categoría | Entrada pública | Defecto | Variable |
 | --- | --- | --- | --- |
-| `global` | todas las de la API | 240/min | `RATE_LIMIT_GLOBAL_PER_MIN` |
-| `stream` | `.../stream/movie|series/...`, `/api/torrent-search` | 30/min | `RATE_LIMIT_STREAM_PER_MIN` |
-| `catalog` | `.../catalog/...`, `manifest.json`, `/api/platforms`, `/api/cinemeta/`, `/api/torrent-search/titles` | 120/min | `RATE_LIMIT_CATALOG_PER_MIN` |
+| `global` | API pública, además de la categoría específica | 240/min | `RATE_LIMIT_GLOBAL_PER_MIN` |
+| `stream` | `/api/torrent-search` | 30/min | `RATE_LIMIT_STREAM_PER_MIN` |
+| `catalog` | `/api/torrent-search/titles` | 120/min | `RATE_LIMIT_CATALOG_PER_MIN` |
 | `metrics` | `/api/metrics` | 30/min | `RATE_LIMIT_METRICS_PER_MIN` |
-| `static` | estáticos del servidor local (`server.js`) | 600/min | `RATE_LIMIT_STATIC_PER_MIN` |
-| `default` | cualquier otra ruta de la API | 120/min | `RATE_LIMIT_DEFAULT_PER_MIN` |
+| `default` | `/api/status` | 120/min | `RATE_LIMIT_DEFAULT_PER_MIN` |
+| `static` | Archivos y 404 estáticos de `server.js` | 600/min | `RATE_LIMIT_STATIC_PER_MIN` |
 | — | `/health` | exento | — |
 
-Notas:
+`addon/rate-limit.js` conserva `classifyInboundRoute` para el motor interno y añade `classifyWebInboundRoute` para esta allowlist. Las rutas addon retiradas se rechazan antes de consultar fuentes; no deben usarse como endpoint alternativo.
 
-- En IPv6 la clave es el prefijo `/64`, no la dirección completa: las
-  direcciones de privacidad rotan dentro de ese prefijo y limitar por
-  dirección permitiría evadir el límite. En una casa, todos los dispositivos
-  comparten ese `/64` (y tras un NAT, la misma IPv4): los límites están
-  pensados para varios clientes humanos detrás de la misma IP.
-- `/api/torrent-search` (buscador de `/`) reutiliza la caché y la tarea
-  compartida por obra resuelta (`tipo`, IMDb y S/E): respuestas limpias con
-  resultados `s-maxage=900`, vacíos limpios `s-maxage=60`, y siempre `no-store`
-  cuando alguna fuente falla (`stats.degraded`) o ninguna responde (`503/504`).
-  `/api/torrent-search/titles` solo consulta los catálogos de búsqueda de
-  Cinemeta a partir de 2 caracteres (`s-maxage=300`).
-- En la plantilla de **Beamup**, nginx declara `200/302` durante 2 h como
-  valor por defecto, pero respeta `Cache-Control`, `X-Accel-Expires`,
-  `Set-Cookie` y `Vary: *` (la configuración efectiva no está verificada aquí).
-  Las respuestas cacheables pueden evitar tráfico repetido al proceso; las
-  respuestas de la app con `no-store` llevan `X-Accel-Expires: 0` y no se
-  guardan por defecto. Un rechazo `429` no entra en la regla `200/302` y cada
-  despliegue reinicia los contadores en memoria.
-- En Beamup, si el socket es privado y llega una cadena `X-Forwarded-For`
-  válida, la detección automática usa la IP real sin configurar CIDRs. Si falta
-  esa cadena, el límite usa la IP del proxy y puede ser global del proceso;
-  `TRUSTED_PROXY_CIDRS` permite ajustar la confianza para otros proxies. Ver
-  [deploy.md](deploy.md).
-- `/health` está exento a propósito: es lo que sondea la monitorización
-  externa y no consulta ninguna fuente. Si un atacante lo inunda, es una
-  respuesta JSON estática barata; la primera línea ahí es el límite del
-  borde/WAF de la plataforma, no este contador.
-- `RATE_LIMIT_DISABLED=1` desactiva el limitador. Es una salida de
-  emergencia del servidor (variable privada), no un ajuste de producción.
-- Sin socket identificable (llamadas internas del propio proceso) no se
-  limita, igual que antes. En despliegue real el socket siempre existe.
+Límites por IP de cliente:
 
-## Protección distribuida entre instancias
+- IPv4 usa la dirección; IPv6 agrupa por prefijo `/64` para evitar rotación de direcciones de privacidad.
+- `TRUSTED_PROXY_CIDRS` define qué proxies pueden aportar `X-Forwarded-For`; `CLIENT_IP_HEADER` permite una cabecera explícita de la plataforma.
+- En Beamup, la detección automática de redes privadas puede usar `X-Forwarded-For`. Si falta, todos los clientes pueden compartir la IP del proxy.
+- `RATE_LIMIT_DISABLED=1` es una salida de emergencia, no una configuración recomendada de producción.
 
-El limitador funciona igual con dos almacenes:
+## Memoria y Redis distribuido
 
-1. **Memoria** (por defecto): contadores dentro del proceso. Cada instancia
-   o proceso caliente limita por separado; en serverless, varias instancias
-   en paralelo multiplican el límite efectivo.
-2. **Redis vía REST** (distribuido): si se definen
-   `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN` (o sus equivalentes
-   `KV_REST_API_URL` / `KV_REST_API_TOKEN`), todas las
-   instancias comparten los contadores en ese Redis. Cada comprobación es
-   una sola petición pipeline (`INCR` de la ventana actual, `GET` de la
-   anterior, `PEXPIRE`), con timeout de 750 ms por defecto
-   (`RATE_LIMIT_STORE_TIMEOUT_MS`, 50–5000).
+1. **Memoria (defecto):** contadores por proceso. Varias instancias multiplican el límite efectivo y un despliegue reinicia los contadores.
+2. **Redis REST:** define `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN`, o `KV_REST_API_URL` y `KV_REST_API_TOKEN`, para compartir contadores.
 
-### Coste en Upstash: por qué no gasta comandos en tráfico normal
+Para no gastar comandos Redis en tráfico normal, cada instancia cuenta primero en memoria. Sólo cerca del umbral consulta el almacén compartido:
 
-Cada categoría consumida en Redis cuesta 3 comandos facturables
-(`INCR` + `GET` + `PEXPIRE`) y una petición de API consume dos categorías
-(`global` + la de su ruta): **6 comandos por petición** si se consultara
-siempre. Con la cuota gratuita de 500K comandos/mes (~16K/día) una web con
-tráfico normal la agotaría en horas y cualquier comando adicional se cobra
-como Pay-as-you-go.
+- `RATE_LIMIT_REMOTE_MARGIN` defecto **10** peticiones; rango 0–100000.
+- Cada comprobación remota usa pipeline `INCR` + `GET` + `PEXPIRE`.
+- Lejos del umbral, una petición repartida entre instancias puede superar el total hasta aproximadamente `margen × instancias`; es el compromiso por no consultar Redis en cada petición.
+- `RATE_LIMIT_STORE_TIMEOUT_MS` defecto **750 ms**, rango 50–5000.
+- Si Redis falla o la configuración es inválida, se degrada al límite local y se emite `rate_limit.store_error`; no se desactiva el limitador.
 
-Para evitarlo el limitador usa dos pasos:
+`/health` informa `rateLimit: { mode, distributed }`. `/api/metrics` incluye estadísticas de la instancia, incluidos `remoteChecks`, errores y usos del fallback. Las pruebas usan un almacén simulado; no certifican un Redis real ni capacidad multiinstancia en producción.
 
-1. **Contador local por instancia** (sin red): todas las peticiones se
-   cuentan primero aquí. Mientras el cliente esté lejos de su límite, la
-   petición se acepta **sin gastar ningún comando**.
-2. **Contador compartido solo cerca del umbral**, con
-   `RATE_LIMIT_REMOTE_MARGIN` (por defecto **10**): cuando el contador
-   local está a menos de 10 del límite, se consulta Redis (3 comandos por
-   categoría) y se suma el consumo de otras instancias. El margen se mide
-   en peticiones, no en porcentaje. Con `0` se consulta justo al nivel del
-   límite; valores altos comprueban antes (más comandos, menos desfase
-   entre instancias). Por encima del límite local no se consulta nada: la
-   decisión de rechazar ya es definitiva, así que un cliente en bucle no
-   fuerza peticiones a Redis. El consumo propio ya enviado a Redis se
-   descuenta para no contarlo dos veces.
+## Caché y cabeceras de búsqueda
 
-Compromiso y límites de este diseño:
+La caché en memoria es por proceso y está acotada por entradas/bytes:
 
-- El coste real es proporcional a las *peticiones que se acercan al umbral*,
-  no al tráfico total. Rechazos ya decididos en local, `/health` y las
-  peticiones de clientes normales no generan comandos.
-- Mientras un cliente está a más de `RATE_LIMIT_REMOTE_MARGIN` del límite,
-  cada instancia decide con su contador local. Si el mismo cliente reparte
-  peticiones entre varias instancias calientes, el total permitido puede
-  superar el límite global hasta en `margen × instancias` por ventana. Es el
-  precio de no gastar 3 comandos por petición; para abuso volumétrico la
-  primera línea sigue siendo el WAF/límites del borde. Baja el margen (o
-  pon `0`) si prefieres exactitud distribuida a costa de más comandos.
-- Cerca del umbral sí se suma el consumo compartido y el rechazo es exacto:
-  un cliente que agota el límite en una instancia lo ve agotado en las demás
-  en cuanto se acerca, no al superarlo.
-- El contador local se reinicia si la plataforma recicla la instancia (por ejemplo, tras un despliegue en Beamup); la primera petición de
-  un cliente en una instancia nueva empieza desde cero, igual que en el modo
-  solo-memoria.
+- `RESPONSE_CACHE_MAX_ENTRIES` y `RESPONSE_CACHE_MAX_BYTES` (defecto 8 MiB).
+- Resultados limpios: `Cache-Control: public, max-age=0, s-maxage=900, stale-while-revalidate=900`; TTL interno 15 min.
+- Vacío limpio: `s-maxage=60`, `stale-while-revalidate=120`; TTL interno 60 s.
+- Sugerencias: `max-age=60`, `s-maxage=300`, `stale-while-revalidate=900`.
+- Respuesta degradada, error, timeout o ruta retirada: `no-store`; no se guarda como éxito.
 
-Si el almacén distribuido falla o la configuración es inválida, el limitador
-**cae al almacén local de esa instancia** en vez de dejar pasar todo o
-tumbar el servicio, y emite un evento de auditoría
-`rate_limit.store_error` (como mucho uno por minuto; el total real queda en
-los contadores de `/api/metrics`). Es un compromiso deliberado: una caída de
-Redis degrada la protección a «por instancia» pero no provoca una caída del
-addon. Si prefieres cortar el tráfico antes que servir sin límite global,
-pon el límite en el WAF del borde y trata `store_error` como alerta crítica.
+La clave de búsqueda incluye obra, episodio, fuentes/idiomas/calidades internos y un marcador **`spanish-strict`** para la web. Una respuesta strict no se reutiliza como respuesta interna flexible ni viceversa. El filtrado final se hace antes de guardar/entregar: `unknown`, vacío, inglés sólo y otros idiomas sólo no pueden reaparecer por una caché antigua.
 
-Cómo comprobar el modo activo sin acceder al servidor: `GET /health`
-responde con `rateLimit: { mode: "memory" | "distributed", distributed:
-true|false }`. `/api/metrics` incluye `rateLimit.stats.remoteChecks` (cuántas
-veces se consultó Redis en esa instancia) para ver el gasto real. Las pruebas automáticas usan un almacén compartido falso y
-un `fetcher` simulado para la REST API; no prueban un Redis real ni la
-capacidad multiinstancia en producción — eso sigue pendiente de una prueba
-en staging con el Redis real antes de afirmar cifras.
+`/health` y `/api/status` usan `no-store` y `X-Accel-Expires: 0`. HTML estático usa `no-cache`; assets `public, max-age=300`. Los estáticos comprimibles y las respuestas JSON con variantes declaran `Vary: Accept-Encoding`. `sendJsonPayload` negocia gzip y traduce la política de caché a `X-Accel-Expires` cuando corresponde.
 
-## Monitorización externa
+Un proxy puede tener su propio fallback de caché; las cabeceras de la aplicación deben seguir siendo la referencia. No se debe afirmar que nginx guarda o ignora una respuesta sin inspeccionar su configuración efectiva.
 
-- **Disponibilidad:** sondea `GET /health` desde un servicio externo
-  (intervalo de 30–60 s). Espera HTTP 200 con `ok: true`. Si además quieres
-  vigilar que el modo distribuido sigue activo, alerta cuando
-  `rateLimit.distributed` no sea `true` en producción.
-- **Métricas:** `GET /api/metrics` devuelve uptime, memoria del proceso,
-  límites configurados y contadores del limitador de **esa instancia**
-  (permitidas/rechazadas por categoría, errores del almacén, usos del
-  fallback local y `remoteChecks`, las consultas a Redis de esa instancia). Sin `METRICS_TOKEN` configurada, la ruta responde 404
-  (no existe para el público). Con token, exige `Authorization: Bearer …`
-  (comparación en tiempo constante) y está limitada a 30/min por IP.
+## Presupuesto absoluto y timeouts
 
-  ```bash
-  curl -H "Authorization: Bearer $METRICS_TOKEN" https://TU-PROYECTO/api/metrics
-  ```
+`handleWebApiRequest` envuelve toda la petición pública en un único contexto de cancelación y presupuesto:
 
-  Ojo: en modo distribuido los contadores de `/api/metrics` son de la
-  instancia que responde, no globales. Para totales globales hay que
-  agregar las métricas de cada instancia o consultar directamente las
-  claves del Redis / la analítica de la plataforma.
-- **Alertas sugeridas:** `/health` distinto de 200 en dos sondas seguidas;
-  `rateLimit.distributed != true` en producción; `storeErrors` creciente;
-  pico de `denied` en `stream` (posible abuso o un cliente legítimo mal
-  configurado compartiendo IP); `metrics.unauthorized` repetido.
+- `REQUEST_BUDGET_MS`: 1000–120000 ms, defecto **24000**.
+- Transportes, esperas compartidas y tareas descontan del mismo plazo.
+- Se cancelan al agotarse el presupuesto o cuando el cliente se desconecta; se escucha `aborted` y el `close` prematuro de la respuesta, no el `close` normal de una petición ya leída.
+- Si el presupuesto se agota y el cliente sigue conectado, se responde **504** con `code: "UPSTREAM_TIMEOUT"`, `Cache-Control: no-store`, `X-Accel-Expires: 0`, `Retry-After: 15` y `X-Request-Id`.
+- Si ya se enviaron cabeceras, se cierra la respuesta en vez de intentar cambiar el status.
+- Un fallo de fuentes sin respuesta útil puede producir 503; un timeout se distingue como 504. No se convierte un fallo en una lista vacía cacheable.
 
-## Auditoría
+Cada timeout emite `api.request_timeout` con `requestId`, status, método y `routeType: "web"`. No registra query, tokens ni URLs completas. Las pruebas de timeout usan HTTP real y transporte controlado; no miden la latencia de proveedores reales.
 
-Los eventos de seguridad se escriben como una línea JSON por evento en la
-salida del proceso (pensado para que la plataforma los reenvíe a un
-colector externo; el código no hace ninguna llamada de red):
+## Monitorización
 
-```json
-{"ts":"2026-12-08T06:42:54.317Z","level":"audit","service":"magnetar","event":"rate_limit.denied","ipHash":"fd3fb1148faacb1d","requestId":"…","category":"static","status":429,"limit":1,"remaining":0,"retryAfterMs":35683,"rateLimitMode":"memory","method":"GET"}
-```
-
-Eventos: `rate_limit.denied` (429 de entrada, con categoría, límite,
-`Retry-After` y modo), `rate_limit.store_error` (fallo del almacén
-distribuido, degradado a local) y `metrics.unauthorized` (acceso a
-`/api/metrics` sin credencial válida). Cada petición acepta un
-`X-Request-Id` entrante bien formado (o genera uno) y lo devuelve en la
-respuesta; los eventos lo incluyen para correlacionar con los logs de la
-plataforma.
-
-Privacidad: nunca se registran IPs en claro, tokens de configuración, URLs
-completas ni queries. La IP se guarda como hash truncado; define
-`AUDIT_IP_SALT` (secreto del servidor) para que el hash no se pueda
-recalcular fuera. `AUDIT_LOG=off` desactiva la emisión. La retención y el
-reenvío dependen de tu colector/plataforma, no del repositorio. Ejemplo
-para contar rechazos por categoría desde un volcado de logs:
+- **Salud:** sondea `GET /health` cada 30–60 s; espera 200, `ok: true`, `service`, `version` y modo del limitador. Está exento del limitador por IP.
+- **Estado de la web:** `GET /api/status` devuelve `ok`, `version`, `startedAt`, `startedAtMs`, `now`, `nowMs`, `uptimeSeconds` y `commit` cuando la plataforma proporciona un SHA válido.
+- **Métricas:** sin `METRICS_TOKEN`, `/api/metrics` responde 404. Con token, exige `Authorization: Bearer …`, comparación en tiempo constante, y responde 401 con `WWW-Authenticate: Bearer` si falta o no coincide.
 
 ```bash
-grep '"event":"rate_limit.denied"' app.log | jq -r .category | sort | uniq -c
+curl -H "Authorization: Bearer $METRICS_TOKEN" https://TU-HOST/api/metrics
 ```
 
-## Servicios debrid y límites de salida
+Las métricas incluyen uptime, memoria, límites/estadísticas del limitador, caché de respuestas y gates de proveedores de **esa instancia**. Para totales distribuidos hay que agregar instancias o consultar el almacén compartido.
 
-La mejora debrid (ver [debrid.md](debrid.md)) no crea rutas nuevas: sigue
-entrando por la categoría `stream` del rate limiting de entrada. Sus
-llamadas a los servicios salen por el scheduler de transporte compartido
-(24 operaciones simultáneas por proceso, máx. 4 por origen, cola de 256)
-y están acotadas por el plazo de 15 s de la mejora en `sources.js` y el
-timeout de transporte de 8 s por petición. Además, cada credencial tiene
-su propio límite de 30 mejoras por minuto y servicio (ventana deslizante
-por instancia, indexada por SHA-256 de la credencial; al superarlo, ese
-servicio se salta con `RATE_LIMITED` en el diagnóstico interno). Las
-respuestas `/stream` de configuraciones con debrid se sirven `no-store`
-(sin caché CDN ni en memoria) y su clave de caché en memoria es un hash
-del token. Los fallos de un servicio debrid no emiten eventos de auditoría
-de seguridad ni aparecen en `/api/metrics`: quedan en el `diagnostics`
-interno de la petición (solo códigos de error genéricos, nunca claves) y
-degradan a los streams torrent sin tocar. No hay variables de entorno de
-debrid: la credencial la aporta cada usuario en su token de instalación,
-así que no se configura en el servidor (a diferencia de `TORZNAB_URL`).
+Alertas sugeridas: `/health` distinto de 200 en dos sondas; versión distinta de `package.json` tras desplegar; `distributed != true` cuando se espera Redis; `storeErrors` creciente; picos de 429; y `metrics.unauthorized` repetido.
 
-## Presupuesto absoluto y diagnóstico de respuestas vacías (0.0.9)
+## Auditoría y privacidad
 
-`handleApiRequest` envuelve toda la ruta en `waitForAbort`, no sólo en los transportes
-que cooperan con la señal. Al agotarse `REQUEST_BUDGET_MS`, si el cliente sigue
-conectado, el envoltorio escribe `504` con `code: "UPSTREAM_TIMEOUT"`, `no-store`,
-`X-Accel-Expires: 0` y `Retry-After: 15`; en streams incluye `streams: []`, en
-catálogos `metas: []` y en fichas `meta: null`. Si ya había cabeceras, cierra la
-respuesta en vez de cambiar un status que ya se envió. Una desconexión real no
-intenta escribir un error sin destinatario.
+Eventos JSON en la salida del proceso: `rate_limit.denied`, `rate_limit.store_error`, `metrics.unauthorized`, `api.request_timeout` y `api.unhandled_error`. Cada petición admite un `X-Request-Id` bien formado o genera uno y lo devuelve en la respuesta.
 
-Cada timeout emite `api.request_timeout` con `requestId`, `status`, `method` y
-`routeType` (`stream`, `catalog`, `meta` u `other`). Estos campos pasan por la
-lista cerrada de `audit.js`: no se registran el token de la ruta, queries ni URLs.
-Para investigar un 520, correlacionar ese evento con la hora y el `X-Request-Id`
-aporta evidencia del origen; un 520 del borde sin este evento puede ser anterior a
-la app y necesita los logs del proxy.
+No se registran IPs en claro, tokens, queries ni URLs completas. La IP se guarda como hash truncado; define `AUDIT_IP_SALT` para impedir que se recalcule fuera. `AUDIT_LOG=off` silencia la emisión. Retención y reenvío dependen del colector de la plataforma.
 
-La cancelación escucha `aborted` en la petición y `close` prematuro en la
-respuesta. No usa el `close` normal de `IncomingMessage`, que puede emitirlo una
-petición ya leída por completo. `test/request-optimizations.test.js` reproduce el
-antiguo cuelgue con HTTP real y comprueba que ahora siempre hay status y cuerpo.
-
-Como optimizaciones independientes, el manifiesto inicia Nuvio y TMDb a la vez y
-`cinemeta-meta.js` comparte la ficha entre streams/ratings/buscador. El benchmark
-local reproducible es:
+## Verificación operativa
 
 ```bash
-node scripts/benchmark-request-latency.mjs
-# Comparar con un archive de la base, sin red real:
-node scripts/benchmark-request-latency.mjs /ruta/a/la/base
-```
-
-Con 60 ms simulados por fuente, la mediana del manifiesto fue 125,8 ms en `eb9f562`
-y 65,4 ms en esta revisión; el stream con ratings pasó de dos descargas de
-Cinemeta a una. Son medidas herméticas de los mecanismos, no TTFB de producción.
-
-## Límite de manifiesto para instalar en Stremio (0.0.10)
-
-Stremio no sólo comprueba que `/manifest.json` sea JSON válido: su API de
-`addonCollection` también rechaza manifiestos de más de **8192 bytes**. Las
-listas dinámicas de Nuvio/TMDb y sus opciones de género pueden superar ese
-límite aunque `stremio-addon-linter` acepte el documento; el cliente puede
-mostrar entonces un error genérico al añadir el addon.
-
-`addon/manifest.js` mide `JSON.stringify(manifest)` con `Buffer.byteLength`.
-Si el documento supera el límite, retira primero `options`/`optionsLimit` de
-los extras **opcionales** y después omite catálogos desde el final hasta que
-cabe. Los extras obligatorios conservan sus opciones, la entrada original y
-las cachés de los proveedores no se mutan, y si no quedan catálogos también se
-retira el recurso `catalog`. Un manifiesto que ya cabe se entrega sin cambios.
-Cuando hay compactación, la respuesta usa `no-store` para no fijar esa versión
-degradada en nginx. Si ni siquiera la base puede caber, se devuelve HTTP 500
-con `no-store` en lugar de publicar un manifiesto que Stremio rechazaría.
-
-El preflight comprueba el tamaño además del linter:
-
-```bash
+node scripts/http-smoke.js
 node scripts/beamup-check.js --offline
-node scripts/beamup-check.js --strict https://7e2a912be9c9-magnetar.baby-beamup.club
+node scripts/beamup-check.js --strict https://TU-HOST
+node scripts/beamup-live-version.js https://TU-HOST
 ```
 
-`test/manifest-size.test.js` fija los casos límite y dos variantes HTTP: uno
-grande que antes generaba 120650 bytes y ahora mide 8118, y otro pequeño que
-conserva sus opciones. El workflow `fanpelis-latency.yml` también sonda en vivo
-el manifiesto con Nuvio activado/desactivado y los estáticos, informando los
-bytes JSON y si superan 8192. Si Stremio sigue
-mostrando error después de actualizar, abrir el enlace HTTPS directamente y
-comprobar que termina en `/manifest.json`, que devuelve la versión nueva y que
-su tamaño no supera 8192 bytes; para una configuración personal, no compartir
-el token porque puede contener claves.
-
-## Variables de entorno nuevas
-
-| Variable | Efecto |
-| --- | --- |
-| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` (o `KV_REST_API_URL` / `KV_REST_API_TOKEN`) | Activa el limitador distribuido en Redis |
-| `RATE_LIMIT_STORE_TIMEOUT_MS` | Timeout de cada comprobación distribuida (50–5000, defecto 750) |
-| `RATE_LIMIT_REMOTE_MARGIN` | Peticiones que faltan para el límite antes de consultar Redis (0–100000, defecto 10; más alto = más comandos y menos desfase) |
-| `RATE_LIMIT_GLOBAL_PER_MIN`, `RATE_LIMIT_STREAM_PER_MIN`, `RATE_LIMIT_CATALOG_PER_MIN`, `RATE_LIMIT_METRICS_PER_MIN`, `RATE_LIMIT_STATIC_PER_MIN`, `RATE_LIMIT_DEFAULT_PER_MIN` | Límites por categoría (enteros 1–100000; fuera de rango se ignora la variable) |
-| `RATE_LIMIT_DISABLED=1` | Desactiva el limitador (emergencia) |
-| `METRICS_TOKEN` | Habilita `/api/metrics` y fija el Bearer exigido |
-| `AUDIT_IP_SALT` | Sal del hash de IPs en auditoría |
-| `AUDIT_LOG=off` | Silencia los eventos de auditoría |
-| `REQUEST_BUDGET_MS` | Tope de tiempo por petición (1000–120000, defecto 24000). Al agotarse responde 504 (o 503 en fallos de fuente) en vez de que la plataforma corte |
-| `PUBLIC_ORIGIN` | Origen público fijo (`https://addon.example`) cuando el proxy no expone el dominio en `Host`/`X-Forwarded-Host`; en producción se rechazan IPs privadas y `.localhost`/`.local`/`.internal`, y en desarrollo se permite un origen local explícito |
-| `CLIENT_IP_HEADER` | Cabecera con la IP real que escribe la plataforma. Sin ella solo cuenta el socket y `X-Forwarded-For` de `TRUSTED_PROXY_CIDRS` |
-| `BEAMUP_GH_TOKEN` | **Sólo CI**: secreto del repositorio que usa `.github/workflows/beamup-deploy.yml` para registrar y revocar la clave SSH efímera del despliegue. Nunca se pasa al proceso de la app |
-
-Siguen pendientes, y este cambio no los resuelve: configurar el Redis real
-en producción y medir con carga multiinstancia en staging, agregar las
-métricas entre instancias si se necesitan totales globales, y la primera
-línea de defensa en el borde (WAF/límites del proveedor) contra tráfico
-volumétrico, que ningún limitador por IP en la función puede absorber.
-
-## Despliegue
-
-Consulta las configuraciones y límites de Beamup en
-[docs/deploy.md](deploy.md). Allí también está la matriz de variables de
-entorno por host.
+El smoke no usa Internet: simula el transporte saliente y comprueba HTTP real, filtro strict, releases duales, rechazo de inglés/unknown, caché/cabeceras, parámetros hostiles y rutas retiradas. Para producción siguen pendientes las pruebas de carga con el Redis y los proxies reales.

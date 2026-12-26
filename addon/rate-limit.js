@@ -95,6 +95,17 @@ export function classifyInboundRoute(pathname = '') {
   return 'default';
 }
 
+// Clasificación de la única API que monta el servidor público. El clasificador
+// anterior se conserva para el router interno histórico y sus consumidores.
+export function classifyWebInboundRoute(pathname = '') {
+  const path = String(pathname || '');
+  if (path === '/health') return null;
+  if (path === '/api/torrent-search') return 'stream';
+  if (path === '/api/torrent-search/titles') return 'catalog';
+  if (path === '/api/metrics') return 'metrics';
+  return 'default';
+}
+
 /**
  * Clave de limitación por cliente. En IPv6 se agrupa por el /64: las
  * direcciones de privacidad rotan dentro de ese prefijo y limitar por

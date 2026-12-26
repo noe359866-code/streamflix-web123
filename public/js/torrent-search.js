@@ -33,6 +33,7 @@
   const countEl = $('ts-count');
   const textFilterInput = $('ts-filter-text');
   const qualitySel = $('ts-filter-quality');
+  const sourceSel = $('ts-filter-source');
   const languageSel = $('ts-filter-language');
   const seededChk = $('ts-filter-seeded');
   const sortSel = $('ts-sort');
@@ -46,6 +47,9 @@
 
   const FIELD_INPUTS = { name: nameInput, tmdb: tmdbInput, imdb: imdbInput, season: seasonInput, episode: episodeInput };
   const QUALITY_RANK = { '2160p': 3, '1080p': 2, '720p': 1, other: 0 };
+  // Defensa en profundidad: ni una respuesta antigua ni una API manipulada pueden mostrar
+  // audio desconocido u otro idioma en esta web de resultados exclusivamente ES.
+  const SPANISH_AUDIO_IDS = new Set(['latino', 'castellano', 'espanol', 'spa']);
   const CODE_LABELS = {
     UPSTREAM_UNAVAILABLE: 'no disponible',
     UPSTREAM_TIMEOUT: 'tiempo agotado',
@@ -337,13 +341,6 @@
     } else {
       workIds.appendChild(make('span', 'ts-badge ts-badge--muted', 'TMDb no consta en la ficha pública'));
     }
-    if (/^tt\d{1,14}$/.test(work.imdbId || '')) {
-      const stremioLink = make('a', 'ts-id-chip ts-id-chip--action', 'Abrir en Stremio ↗');
-      const kind = work.type === 'series' ? 'series' : 'movie';
-      stremioLink.href = `stremio:///detail/${kind}/${work.imdbId}/${work.imdbId}`;
-      stremioLink.rel = 'noopener noreferrer';
-      workIds.appendChild(stremioLink);
-    }
     if (work.type === 'series' && Number.isInteger(work.season) && Number.isInteger(work.episode)) {
       if (work.episode > 1) {
         const prevBtn = make('button', 'ts-id-chip ts-id-chip--action', `← Ep. ${work.episode - 1}`);
@@ -438,7 +435,8 @@
     const totalSizeBytes = Number.isSafeInteger(raw.totalSizeBytes) && raw.totalSizeBytes > 0 ? raw.totalSizeBytes : null;
     const languages = (Array.isArray(raw.languages) ? raw.languages : []).slice(0, 8)
       .filter(l => l && typeof l.id === 'string' && typeof l.label === 'string')
-      .map(l => ({ id: l.id.slice(0, 24), label: l.label.slice(0, 40) }));
+      .map(l => ({ id: l.id.slice(0, 24).toLowerCase(), label: l.label.slice(0, 40) }));
+    if (!languages.some(l => SPANISH_AUDIO_IDS.has(l.id))) return null;
     const subtitles = (Array.isArray(raw.subtitles) ? raw.subtitles : []).slice(0, 6)
       .filter(s => s && typeof s.id === 'string' && typeof s.label === 'string')
       .map(s => ({ id: s.id.slice(0, 32), label: s.label.slice(0, 44) }));
@@ -467,7 +465,7 @@
       sizeBytes,
       totalSizeBytes,
       seeders: validSeeders(raw.seeders),
-      languages: languages.length ? languages : [{ id: 'unknown', label: 'Idioma sin etiqueta' }],
+      languages,
       subtitles,
       source: typeof raw.source === 'string' && raw.source.trim() ? raw.source.trim().slice(0, 80) : null,
       sources,
@@ -480,11 +478,13 @@
     const previous = languageSel.value || 'all';
     const options = new Map();
     for (const t of state.torrents) {
-      for (const l of t.languages) if (!options.has(l.id)) options.set(l.id, l.id === 'unknown' ? 'Audio sin etiqueta' : l.label);
+      for (const l of t.languages) {
+        if (SPANISH_AUDIO_IDS.has(l.id) && !options.has(l.id)) options.set(l.id, l.label);
+      }
       for (const s of t.subtitles) if (!options.has(s.id)) options.set(s.id, `💬 ${s.label}`);
     }
     languageSel.replaceChildren();
-    const all = make('option', '', 'Todos los idiomas');
+    const all = make('option', '', 'Todos los resultados ES');
     all.value = 'all';
     languageSel.appendChild(all);
     for (const [id, label] of options) {
@@ -495,8 +495,52 @@
     languageSel.value = options.has(previous) ? previous : 'all';
   }
 
+  function sourceKeys(t) {
+    const keys = new Set();
+    for (const value of [t.source, ...(Array.isArray(t.sources) ? t.sources : [])]) {
+      if (typeof value !== 'string') continue;
+      const key = value.trim().toLocaleLowerCase('es');
+      if (key) keys.add(key);
+    }
+    // Un resultado fusionado conserva la lista completa, aunque la etiqueta principal
+    // sea la suma compacta «Torrentio +2». También indexamos cada nombre individual.
+    for (const value of [t.source, ...(Array.isArray(t.sources) ? t.sources : [])]) {
+      if (typeof value !== 'string') continue;
+      for (const part of value.split(/\s+\+\s+|\s*\/\s*|\s*,\s*/)) {
+        const key = part.trim().toLocaleLowerCase('es');
+        if (key && !/^\d+$/.test(key)) keys.add(key);
+      }
+    }
+    return keys;
+  }
+
+  function populateSourceFilter() {
+    if (!sourceSel) return;
+    const previous = sourceSel.value || 'all';
+    const labels = new Map();
+    for (const t of state.torrents) {
+      for (const value of [...(Array.isArray(t.sources) ? t.sources : []), t.source]) {
+        if (typeof value !== 'string' || !value.trim() || /\+\d+\s*$/.test(value)) continue;
+        const label = value.trim().slice(0, 80);
+        const key = label.toLocaleLowerCase('es');
+        if (!labels.has(key)) labels.set(key, label);
+      }
+    }
+    sourceSel.replaceChildren();
+    const all = make('option', '', 'Todas las fuentes');
+    all.value = 'all';
+    sourceSel.appendChild(all);
+    for (const [key, label] of [...labels.entries()].sort((a, b) => a[1].localeCompare(b[1], 'es'))) {
+      const opt = make('option', '', label);
+      opt.value = key;
+      sourceSel.appendChild(opt);
+    }
+    sourceSel.value = labels.has(previous) ? previous : 'all';
+  }
+
   function filteredTorrents() {
     const q = qualitySel?.value || 'all';
+    const source = sourceSel?.value || 'all';
     const lang = languageSel?.value || 'all';
     const onlySeeded = Boolean(seededChk?.checked);
     const sort = sortSel?.value || 'default';
@@ -509,6 +553,7 @@
     const list = state.torrents
       .map((t, index) => ({ t, index }))
       .filter(({ t }) => (q === 'all' || t.quality === q)
+        && (source === 'all' || sourceKeys(t).has(source))
         && (!onlySeeded || t.seeders !== null)
         && (lang === 'all' || t.languages.some(l => l.id === lang) || t.subtitles.some(s => s.id === lang))
         && (!textTokens.length || textTokens.every(tok => t.searchBlob.includes(tok))));
@@ -550,7 +595,7 @@
     }
     for (const s of t.subtitles) badges.appendChild(make('span', 'ts-badge ts-badge--sub', `💬 ${s.label}`));
     if (t.source) {
-      const sourceBadge = make('span', 'ts-badge ts-badge--muted', `⚡ ${t.source}`);
+      const sourceBadge = make('span', 'ts-badge ts-badge--source', `Fuente: ${t.source}`);
       if (Array.isArray(t.sources) && t.sources.length > 1) {
         sourceBadge.title = `Fuentes fusionadas: ${t.sources.join(', ')}`;
       }
@@ -587,6 +632,7 @@
 
   function renderResults() {
     if (!resultsEl || !toolbar) return;
+    populateSourceFilter();
     const total = state.torrents.length;
     if (!total) {
       toolbar.hidden = true;
@@ -770,6 +816,7 @@
       const torrents = (Array.isArray(data?.torrents) ? data.torrents : []).map(normalizeTorrent).filter(Boolean);
       state.torrents = torrents;
       if (qualitySel) qualitySel.value = 'all';
+      if (sourceSel) sourceSel.value = 'all';
       if (textFilterInput) textFilterInput.value = '';
       populateLanguageFilter();
       renderResults();
@@ -777,9 +824,9 @@
 
       const degradedNote = data?.stats?.degraded ? ' Resultados parciales: alguna fuente no respondió (detalle abajo).' : '';
       if (data?.status === 'empty' || !torrents.length) {
-        setStatus(`Sin torrents que coincidan con «${data?.work?.name || 'esta obra'}» y los filtros de título, año, episodio e idioma.${degradedNote}`);
+        setStatus(`Sin torrents con audio detectado en español, castellano o latino para «${data?.work?.name || 'esta obra'}». También se ocultan los releases sin idioma detectado.${degradedNote}`);
       } else {
-        setStatus(`${torrents.length} ${torrents.length === 1 ? 'torrent encontrado' : 'torrents encontrados'} para «${data?.work?.name || 'la obra'}». Puedes filtrar la lista sin volver a consultar.${degradedNote}`, 'done');
+        setStatus(`${torrents.length} ${torrents.length === 1 ? 'torrent en español encontrado' : 'torrents en español encontrados'} para «${data?.work?.name || 'la obra'}». Solo audio ES detectado; puedes filtrar la lista sin volver a consultar.${degradedNote}`, 'done');
       }
     } catch (error) {
       if (seq !== state.searchSeq) return;
@@ -872,7 +919,7 @@
     if (workPlaceholder) workPlaceholder.hidden = false;
   });
 
-  for (const control of [qualitySel, languageSel, seededChk, sortSel]) {
+  for (const control of [qualitySel, sourceSel, languageSel, seededChk, sortSel]) {
     control?.addEventListener('change', renderResults);
   }
   textFilterInput?.addEventListener('input', renderResults);

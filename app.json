@@ -1,11 +1,13 @@
 {
   "name": "magnetar",
-  "description": "Addon de Stremio (Node, sin build): 68 adaptadores torrent, cuatro fuentes de archivo abierto y proveedores opcionales TPB, CPASBIEN y Torrent Indexer; catálogos Cinemeta/Nuvio y configurador web.",
+  "description": "Web Node sin build para buscar torrents únicamente con audio detectado en español, castellano o latino.",
   "repository": "https://github.com/noe359866-code/streamflix-web123",
   "logo": "https://raw.githubusercontent.com/noe359866-code/streamflix-web123/main/public/images/magnetar-icon.png",
   "keywords": [
-    "stremio",
-    "addon",
+    "torrents",
+    "español",
+    "castellano",
+    "latino",
     "node"
   ],
   "env": {
@@ -22,7 +24,7 @@
       "required": false
     },
     "TMDB_API_KEY": {
-      "description": "Opcional. Habilita la pestaña de plataformas de streaming.",
+      "description": "Opcional. Permite resolver un ID de TMDb sin acompañarlo de nombre o IMDb en el buscador.",
       "required": false
     },
     "RATINGS_LOCAL_FILE": {
@@ -30,7 +32,7 @@
       "required": false
     },
     "PUBLIC_ORIGIN": {
-      "description": "Opcional. Origen público fijo (https://addon.example) si el proxy no expone el dominio en Host/X-Forwarded-Host.",
+      "description": "Opcional. Origen público fijo (https://web.example) si el proxy no expone el dominio en Host/X-Forwarded-Host.",
       "required": false
     },
     "TRUSTED_PROXY_CIDRS": {
@@ -38,7 +40,7 @@
       "required": false
     },
     "RESPONSE_CACHE_MAX_BYTES": {
-      "description": "Opcional. Límite en bytes de la caché en memoria de respuestas de stream (defecto 8388608 = 8 MiB).",
+      "description": "Opcional. Límite en bytes de la caché en memoria de respuestas de búsqueda (defecto 8388608 = 8 MiB).",
       "required": false
     },
     "REQUEST_BUDGET_MS": {
@@ -131,6 +133,10 @@
     },
     "BT52_BASE_URLS": {
       "description": "Opcional. Hasta tres orígenes HTTPS de 52BT separados por comas (defecto 7e1o9rbz e is290ll2 en 529075.xyz).",
+      "required": false
+    },
+    "METRICS_TOKEN": {
+      "description": "Opcional. Token Bearer que habilita /api/metrics; sin él la ruta responde 404.",
       "required": false
     }
   },

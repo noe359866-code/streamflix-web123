@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import test from 'node:test';
-import { handleApiRequest } from '../addon/http.js';
-import { manifest } from '../addon/config.js';
+import { handleWebApiRequest } from '../addon/web-http.js';
+import { WEB_VERSION } from '../addon/web-version.js';
 import { sendJsonPayload } from '../addon/http-payload.js';
 import { handleRequest, securityHeadersFor } from '../server.js';
 
@@ -87,17 +87,17 @@ test('toda respuesta JSON con cuerpo declara Vary: Accept-Encoding', async () =>
 
 test('/health declara Allow y nosniff, y sirve GET/HEAD', async () => {
   const notAllowed = createMockRes();
-  await handleApiRequest({ method: 'POST', url: '/health', headers: { host: 'magnetar.example' } }, notAllowed, undefined, { audit: () => {} });
+  await handleWebApiRequest({ method: 'POST', url: '/health', headers: { host: 'magnetar.example' } }, notAllowed, undefined, { audit: () => {} });
   assert.equal(notAllowed.status, 405);
   assert.equal(notAllowed.headers.allow, 'GET, HEAD, OPTIONS');
   assert.equal(notAllowed.headers['x-content-type-options'], 'nosniff');
   assert.deepEqual(JSON.parse(notAllowed.body), { error: 'Método no permitido' });
 
   const ok = createMockRes();
-  await handleApiRequest({ method: 'GET', url: '/health', headers: { host: 'magnetar.example' } }, ok, undefined, { audit: () => {} });
+  await handleWebApiRequest({ method: 'GET', url: '/health', headers: { host: 'magnetar.example' } }, ok, undefined, { audit: () => {} });
   assert.equal(ok.status, 200);
   assert.equal(ok.headers['x-content-type-options'], 'nosniff');
-  assert.equal(JSON.parse(ok.body).version, manifest.version);
+  assert.equal(JSON.parse(ok.body).version, WEB_VERSION);
 });
 
 test('el servidor real no envía HSTS en desarrollo ni sobre HTTP', async t => {
@@ -110,6 +110,9 @@ test('el servidor real no envía HSTS en desarrollo ni sobre HTTP', async t => {
   // Aunque el proxy simule TLS, sin NODE_ENV=production no se fija la política.
   const forwarded = await fetch(`${origin}/health`, { headers: { 'x-forwarded-proto': 'https' } });
   assert.equal(forwarded.headers.get('strict-transport-security'), null);
-  const varied = await fetch(`${origin}/manifest.json`);
+  const varied = await fetch(`${origin}/api/torrent-search/titles?q=M`);
+  assert.equal(varied.status, 200);
   assert.match(varied.headers.get('vary') || '', /accept-encoding/i);
+  const removed = await fetch(`${origin}/manifest.json`);
+  assert.equal(removed.status, 404);
 });

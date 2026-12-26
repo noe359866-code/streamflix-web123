@@ -3,7 +3,7 @@
   "version": "0.0.11",
   "private": true,
   "type": "module",
-  "description": "Magnetar — addon de Stremio con torrents, catálogos TMDb, debrid y configurador web.",
+  "description": "Magnetar — web de búsqueda de torrents con audio estricto en español, castellano y latino.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

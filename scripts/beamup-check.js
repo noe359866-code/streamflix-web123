@@ -1,36 +1,21 @@
 /**
- * Comprobaciones antes y después de publicar en Beamup (baby-beamup.club).
+ * Comprobaciones locales y en vivo para el despliegue web en Beamup/Dokku.
  *
- * Beamup construye con el buildpack de Node de Dokku cuando la raíz del repo
- * NO tiene un `Dockerfile`, comprueba `/health` con `app.json` → healthchecks antes de conmutar
- * tráfico y después valida el addon desplegado con `stremio-addon-linter`.
- * Este script reproduce en local (y contra el despliegue en vivo) las causas
- * de rechazo que no se ven en las pruebas ordinarias:
- *
- *   1. Contrato local de buildpack/runtime: raíz sin `Dockerfile`, `.nvmrc`,
- *      `package.json` sincronizado con `package-lock.json` y `addon/config.js`,
- *      `Procfile` (ejecutado por Herokuish como `/start web`), `CHECKS`,
- *      `app.json`, `server.js` (`0.0.0.0:$PORT` + keep-alive detrás de nginx)
- *      y lint offline del manifiesto base.
- *   2. Con URL (salvo `--offline`): `/health` sin caché, manifiesto en vivo,
- *      coherencia de versión frente a una posible respuesta cacheada por el
- *      borde, logo absoluto HTTPS con respuesta `image/png`, `/configure` y
- *      linter.
- *
- * Uso:
- *   node scripts/beamup-check.js
  *   node scripts/beamup-check.js --offline
  *   node scripts/beamup-check.js https://HASH-magnetar.baby-beamup.club
- *   node scripts/beamup-check.js --strict   # falla si el addon aún no existe
+ *   node scripts/beamup-check.js --strict URL   # exige que la web ya exista
+ *
+ * No valida ni publica un manifiesto de Stremio. La superficie esperada es la
+ * portada, páginas legales, /health, /api/status y la búsqueda; las rutas addon
+ * y la antigua página de apoyo deben dar 404.
  */
 import { readFile, access } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { manifest as localBaseManifest } from '../addon/config.js';
-import { STREMIO_MANIFEST_MAX_BYTES, manifestByteLength } from '../addon/manifest.js';
-import { beamupEdgeCachePolicy } from './beamup-cache-policy.js';
+import { WEB_VERSION } from '../addon/web-version.js';
+import '../addon/web-http.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = file => readFile(path.join(ROOT, file), 'utf8');
@@ -41,73 +26,100 @@ const ok = message => console.log(`ok   ${message}`);
 const fail = message => { failures++; console.log(`FALLA ${message}`); };
 const warn = message => console.log(`aviso ${message}`);
 
-// 1. Buildpack: un `Dockerfile` en la raíz gana siempre a Herokuish en Dokku,
-//    y Beamup sólo soporta ese build con un truco de nombre (incluir "docker").
-if (await exists('Dockerfile')) {
-  fail('hay un Dockerfile en la raíz: Beamup/Dokku lo elegiría en vez del buildpack');
-} else {
-  ok('sin Dockerfile en la raíz: Dokku usa el buildpack de Node');
-}
+if (await exists('Dockerfile')) fail('hay un Dockerfile en la raíz: Beamup/Dokku lo elegiría en vez del buildpack');
+else ok('sin Dockerfile en la raíz: Dokku usa el buildpack de Node');
+ok('grafo de la entrada pública addon/web-http.js importado correctamente');
 
 const pkg = JSON.parse(await read('package.json'));
 if (pkg.scripts?.start === 'node server.js') ok('package.json declara scripts.start');
 else fail('package.json.scripts.start debe ser "node server.js"');
-if (pkg.engines?.node) ok(`engines.node = ${pkg.engines.node} (lo lee el buildpack de Node; .nvmrc fija el runner local/CI)`);
+if (pkg.engines?.node) ok(`engines.node = ${pkg.engines.node}`);
 else fail('package.json no declara engines.node');
-if (!pkg.devDependencies?.['stremio-addon-linter']) warn('stremio-addon-linter no está en devDependencies: el linter local no se ejecutará');
+if (pkg.version !== WEB_VERSION) fail(`web-version.js no coincide con package.json (${WEB_VERSION} != ${pkg.version})`);
 
 if (await exists('.nvmrc')) {
   const nvmrc = (await read('.nvmrc')).trim();
   if (/^\d+(?:\.\d+){0,2}$/.test(nvmrc) && Number(nvmrc.split('.')[0]) >= 18) ok(`.nvmrc fija Node ${nvmrc}`);
   else fail(`.nvmrc inválido: "${nvmrc}"`);
 } else {
-  warn('falta .nvmrc: el runner local/CI usará package.json.engines.node; el buildpack también lo lee');
+  warn('falta .nvmrc: se usará package.json.engines.node');
 }
 
 if (await exists('package-lock.json')) {
   const lock = JSON.parse(await read('package-lock.json'));
-  if (pkg.version === localBaseManifest.version && lock.version === localBaseManifest.version && lock.packages?.['']?.version === localBaseManifest.version) {
-    ok(`versión sincronizada (${localBaseManifest.version}) en addon/config.js, package.json y package-lock.json`);
+  if (pkg.version === WEB_VERSION && lock.version === WEB_VERSION && lock.packages?.['']?.version === WEB_VERSION) {
+    ok(`versión web sincronizada (${WEB_VERSION}) en package.json y package-lock.json`);
   } else {
-    fail(`versiones desincronizadas: config=${localBaseManifest.version}, package=${pkg.version}, lock=${lock.version}`);
+    fail(`versiones desincronizadas: web=${WEB_VERSION}, package=${pkg.version}, lock=${lock.version}`);
   }
+} else {
+  fail('falta package-lock.json');
 }
 
 const procfile = (await read('Procfile')).trim();
-if (procfile === 'web: node server.js') ok('Procfile web: node server.js (Herokuish /start web lo ejecuta)');
+if (procfile === 'web: node server.js') ok('Procfile web: node server.js');
 else fail(`Procfile inesperado: "${procfile}"`);
 
-// Dokku ≥0.31 (Beamup usa 0.34) sólo lee los healthchecks de app.json; el
-// archivo CHECKS se conserva por compatibilidad pero el servidor lo ignora.
 {
   let appJson = null;
-  try { appJson = JSON.parse(await read('app.json')); } catch { /* se informa abajo */ }
+  try { appJson = JSON.parse(await read('app.json')); } catch {}
   const webChecks = Array.isArray(appJson?.healthchecks?.web) ? appJson.healthchecks.web : [];
   const startup = webChecks.find(check => check?.type === 'startup' && check?.path === '/health');
-  if (!appJson) fail('app.json ausente o inválido: Dokku no tendría healthcheck de arranque');
-  else if (!startup) fail('app.json debe declarar healthchecks.web con un check "startup" sobre /health');
+  if (!appJson) fail('app.json ausente o inválido');
+  else if (!startup) fail('app.json debe declarar un healthcheck startup sobre /health');
   else {
     const attempts = Number(startup.attempts) || 3;
     const wait = Number(startup.wait) || 5;
     const timeout = Number(startup.timeout) || 5;
     const windowS = attempts * (wait + timeout);
-    if (windowS < 60) warn(`healthcheck de arranque muy ajustado (${windowS} s): un host lento rechazaría el push aunque la app esté bien`);
-    else ok(`app.json healthchecks.web: /health con ${attempts} intentos (ventana ≈ ${windowS} s) para despliegues sin corte`);
-    if (startup.content && !/"ok":true/.test(startup.content)) warn('healthcheck.content no coincide con la respuesta de /health ("ok":true)');
+    if (windowS < 60) warn(`healthcheck de arranque muy ajustado (${windowS} s)`);
+    else ok(`app.json healthchecks.web: /health con ventana ≈ ${windowS} s`);
+    if (startup.content && !/"ok":true/.test(startup.content)) warn('healthcheck.content no coincide con /health');
   }
-  if (await exists('CHECKS')) ok('CHECKS presente (sólo lo leían Dokku < 0.31; en Beamup manda app.json)');
+  if (await exists('CHECKS')) ok('CHECKS presente por compatibilidad; en Beamup manda app.json');
 }
 
-// Beamup inyecta PORT y el proceso debe escuchar en 0.0.0.0.
 const server = await read('server.js');
 if (/process\.env\.PORT/.test(server)) ok('server.js lee PORT del entorno');
 else fail('server.js no lee PORT');
 if (/process\.env\.HOST \|\| '0\.0\.0\.0'/.test(server)) ok('server.js escucha en 0.0.0.0 por defecto');
 else fail('server.js debe escuchar en 0.0.0.0 (HOST)');
 if (/server\.keepAliveTimeout\s*=\s*65_000/.test(server) && /server\.headersTimeout\s*=\s*66_000/.test(server)) {
-  ok('server.js fija keepAliveTimeout/headersTimeout en 65/66 s; el keepalive_timeout efectivo del proxy no está verificado');
+  ok('server.js fija keepAliveTimeout/headersTimeout en 65/66 s');
 } else {
-  warn('server.js no fija keepAliveTimeout/headersTimeout en 65/66 s; revisa el keep-alive detrás de nginx');
+  warn('server.js no fija keepAliveTimeout/headersTimeout en 65/66 s');
+}
+if (/from '\.\/addon\/web-http\.js'/.test(server) && !/handleApiRequest/.test(server)) {
+  ok('server.js monta solamente la entrada pública web');
+} else {
+  fail('server.js debe importar handleWebApiRequest desde addon/web-http.js, nunca el router histórico');
+}
+
+for (const file of ['public/addon.html', 'public/js/config-main.js', 'public/css/config.css']) {
+  if (await exists(file)) fail(`${file} no debe publicarse en la web-only`);
+}
+const homeSource = await read('public/index.html');
+if (/Filtro de idioma fijo y estricto/.test(homeSource) && /id="ts-filter-source"/.test(homeSource) && !/href="\/configure"/.test(homeSource)) {
+  ok('portada web con política ES estricta, filtro de fuentes y sin configurador');
+} else {
+  fail('public/index.html no declara el alcance web-only esperado');
+}
+if (/discord|ko-fi|kofi|donation-card|crypto-wallet|\/donation/i.test(homeSource)) {
+  fail('la portada conserva referencias a apoyo, Discord, donaciones o cripto');
+} else {
+  ok('portada sin Discord, donaciones ni cripto');
+}
+for (const [route, file] of [['/legal', 'legal.html'], ['/terms', 'terms.html'], ['/privacy', 'privacy.html'], ['/cookies', 'cookies.html'], ['/dmca', 'dmca.html']]) {
+  if (!await exists(`public/${file}`)) {
+    fail(`falta public/${file} para ${route}`);
+    continue;
+  }
+  const legal = await read(`public/${file}`);
+  if (/class="site-footer"/.test(legal) && /href="\/dmca"/.test(legal) && !/discord|ko-fi|kofi|donation-card|crypto-wallet/i.test(legal)) {
+    ok(`${route} tiene documento y pie legal común`);
+  } else {
+    fail(`${route} no cumple el contrato de pie legal o conserva apoyos externos`);
+  }
 }
 
 const beamupFile = JSON.parse(await read('beamup.json'));
@@ -115,29 +127,8 @@ const slug = String(beamupFile.projectName || '');
 if (/^[a-z0-9-]+$/.test(slug)) ok(`beamup.json fija el proyecto "${slug}"`);
 else fail('beamup.json.projectName sólo admite minúsculas, dígitos y guiones');
 
-let lintManifest = null;
-try { ({ lintManifest } = await import('stremio-addon-linter')); } catch { warn('instala stremio-addon-linter (npm i -D stremio-addon-linter) para el lint completo'); }
-if (lintManifest) {
-  const sampleManifest = {
-    ...localBaseManifest,
-    logo: `https://000000000000-${slug || 'magnetar'}.baby-beamup.club/images/magnetar-icon.png`
-  };
-  const { valid, errors = [] } = lintManifest(sampleManifest);
-  if (valid) ok(`stremio-addon-linter (offline): manifiesto local ${localBaseManifest.version} válido`);
-  else fail(`stremio-addon-linter (offline) rechaza el manifiesto local: ${errors.map(e => e.message).join('; ')}`);
-  const localBytes = manifestByteLength(sampleManifest);
-  if (localBytes > STREMIO_MANIFEST_MAX_BYTES) fail(`manifiesto local de ${localBytes} bytes: supera el límite de ${STREMIO_MANIFEST_MAX_BYTES} de Stremio`);
-  else ok(`tamaño del manifiesto local: ${localBytes}/${STREMIO_MANIFEST_MAX_BYTES} bytes`);
-}
-
-// La plantilla de Beamup declara `proxy_cache_valid 200 302 2h`, pero no
-// incluye `proxy_ignore_headers`: Cache-Control y X-Accel-Expires tienen
-// prioridad. No se verifica aquí el nginx efectivo de la instancia. El endpoint
-// manifiesto usa `no-store` si falla Nuvio al cargar el listado de catálogos;
-// esa respuesta degradada no debe quedar congelada en el borde.
 /** Hash del espacio de nombres que usa Beamup: sha256(usuario + "\n")[:12]. */
 const beamupHash = user => createHash('sha256').update(`${String(user).toLowerCase()}\n`).digest('hex').slice(0, 12);
-
 function predictedUrl() {
   const user = String(process.env.BEAMUP_GITHUB_USER || '').trim()
     || (() => {
@@ -150,115 +141,93 @@ function predictedUrl() {
 }
 
 const offlineOnly = process.argv.includes('--offline');
-// El primer argumento que no sea una opción es la URL.
+const strict = process.argv.includes('--strict');
 const explicitUrl = process.argv.slice(2).find(arg => !arg.startsWith('--')) || '';
 const origin = offlineOnly ? '' : (explicitUrl || predictedUrl());
-const target = origin ? new URL('/manifest.json', origin).href : null;
-if (target && !explicitUrl) console.log(`aviso sin URL: se comprueba ${origin} (la que calcula Beamup para tu cuenta)`);
-const localOrigin = Boolean(target) && /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/.test(new URL(target).origin);
+if (origin && !explicitUrl) console.log(`aviso sin URL: se comprueba ${origin}`);
 
 if (offlineOnly) {
   ok('modo --offline: comprobaciones de red omitidas');
-} else if (!target) {
-  warn('sin URL pública: pasa la URL de Beamup para comprobar el manifiesto en vivo');
+} else if (!origin) {
+  warn('sin URL pública: pasa la URL de Beamup para comprobar la web en vivo');
 } else {
+  const get = (pathname, options = {}) => fetch(new URL(pathname, origin), {
+    ...options,
+    signal: AbortSignal.timeout(10_000)
+  });
+  const requireOk = (res, label) => {
+    if (!res.ok) throw new Error(`${label} respondió HTTP ${res.status}`);
+  };
+
   try {
-    let liveHealthVersion = '';
-    try {
-      const healthUrl = new URL(`/health?_=${Date.now()}`, origin).href;
-      const healthRes = await fetch(healthUrl, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(10_000) });
-      if (healthRes.ok) {
-        const health = await healthRes.json();
-        if (health?.ok === true) {
-          liveHealthVersion = String(health.version || '');
-          ok(`/health activo${liveHealthVersion ? ` (v${liveHealthVersion})` : ''}`);
-        } else {
-          fail('/health respondió 200 sin {"ok":true}');
-        }
-      } else {
-        fail(`/health respondió HTTP ${healthRes.status}`);
-      }
-    } catch {
-      // Si el dominio aún no existe lo captura la petición principal a /manifest.json abajo.
+    const healthRes = await get(`/health?_=${Date.now()}`, { headers: { accept: 'application/json' } });
+    requireOk(healthRes, '/health');
+    const health = await healthRes.json();
+    if (health?.ok !== true) throw new Error('/health respondió sin {"ok":true}');
+    const liveVersion = String(health.version || '');
+    if (!liveVersion) throw new Error('/health no informa de versión');
+    ok(`/health activo (v${liveVersion})`);
+    if (liveVersion !== WEB_VERSION) {
+      const message = `la instancia en vivo sigue en ${liveVersion} y este commit publica ${WEB_VERSION}: el despliegue no conmutó o el borde sirve una copia anterior`;
+      if (strict) fail(message); else warn(message);
+    } else {
+      ok(`versión en vivo ${liveVersion} coincide con la del repositorio`);
     }
 
-    const res = await fetch(target, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(15_000) });
-    const cacheControl = res.headers.get('cache-control') || '';
-    if (!res.ok) fail(`${target} respondió HTTP ${res.status}`);
-    else {
-      const manifest = await res.json();
-      if (manifest?.id && manifest?.version) ok(`manifiesto en vivo: ${manifest.id} ${manifest.version}`);
-      else fail('la respuesta no parece un manifiesto de Stremio');
-      const liveBytes = manifestByteLength(manifest);
-      if (liveBytes > STREMIO_MANIFEST_MAX_BYTES) fail(`manifiesto en vivo de ${liveBytes} bytes: supera el límite de ${STREMIO_MANIFEST_MAX_BYTES} de Stremio; la instalación puede fallar aunque el JSON sea válido`);
-      else ok(`tamaño del manifiesto en vivo: ${liveBytes}/${STREMIO_MANIFEST_MAX_BYTES} bytes`);
-      if (liveHealthVersion && manifest?.version && manifest.version !== liveHealthVersion) {
-        warn(`/manifest.json devuelve ${manifest.version} mientras /health ya corre ${liveHealthVersion} (posible respuesta cacheada por el borde)`);
-      }
-      // Un push rechazado por Beamup deja la instancia anterior en línea y el
-      // addon "parece" sano: responde /health y sirve un manifiesto válido, sólo
-      // que de la versión vieja. Comparar con la del repositorio es lo único que
-      // distingue "desplegado" de "no se actualizó nada".
-      const liveVersion = liveHealthVersion || String(manifest?.version || '');
-      if (liveVersion && liveVersion !== localBaseManifest.version) {
-        const message = `la instancia en vivo sigue en ${liveVersion} y este commit publica ${localBaseManifest.version}: el despliegue no conmutó (Beamup rechazó el push o el borde sirve una copia anterior)`;
-        if (process.argv.includes('--strict')) fail(message); else warn(message);
-      } else if (liveVersion) {
-        ok(`versión en vivo ${liveVersion} coincide con la del repositorio`);
-      }
-      const cachePolicy = beamupEdgeCachePolicy(res.headers, res.status);
-      if (cachePolicy.cacheable) ok(`según la plantilla, el manifiesto puede cachearse en Beamup (${cachePolicy.reason}; TTL ${cachePolicy.ttlSeconds} s; Cache-Control: ${cacheControl || 'sin cabecera'})`);
-      else if (localOrigin) warn(`en local el manifiesto llega sin caché (${cachePolicy.reason}; Cache-Control: ${cacheControl || 'sin cabecera'}); Nuvio no respondió o devolvió un formato inválido, o la respuesta tiene otra política no cacheable`);
-      else fail(`el manifiesto no se cacheará en Beamup por defecto (${cachePolicy.reason}): falló la consulta al manifiesto de Nuvio (error HTTP/red o respuesta inválida) o la respuesta incluye una cabecera que desactiva el caché. Comprueba https://catalog.nuvio.tv/manifest.json antes de fijar la URL`);
-      const logo = String(manifest?.logo || '');
-      let publicLogo = false;
-      try {
-        const parsedLogo = new URL(logo);
-        publicLogo = parsedLogo.protocol === 'https:' && !parsedLogo.username && !parsedLogo.password
-          && parsedLogo.hostname.includes('.') && !/^(?:localhost|127\.|0\.)/i.test(parsedLogo.hostname);
-      } catch { /* URL inválida */ }
-      if (publicLogo) ok(`logo absoluto y HTTPS con dominio público: ${logo}`);
-      else if (localOrigin && /^http:\/\/(?:127\.0\.0\.1|localhost)/.test(logo)) warn(`en local el logo es ${logo}; en Beamup será HTTPS con el dominio público`);
-      else fail(`logo sin URL HTTPS y dominio público válido (posible nombre interno del proxy): ${logo}`);
+    const statusRes = await get('/api/status', { headers: { accept: 'application/json' } });
+    requireOk(statusRes, '/api/status');
+    const status = await statusRes.json();
+    if (status?.ok !== true || !Number.isFinite(status.startedAtMs) || !Number.isFinite(status.nowMs)) {
+      throw new Error('/api/status no exponen el contrato ok/startedAtMs/nowMs');
+    }
+    ok('/api/status expone ok, startedAtMs y nowMs');
 
-      if (logo && (publicLogo || localOrigin)) {
-        try {
-          const logoRes = await fetch(logo, { method: 'HEAD', signal: AbortSignal.timeout(10_000) });
-          const logoType = logoRes.headers.get('content-type') || '';
-          if (logoRes.ok && /^image\//i.test(logoType)) ok(`logo accesible (${logoType})`);
-          else fail(`logo inaccesible o con Content-Type inesperado (${logoRes.status} ${logoType})`);
-        } catch (logoErr) {
-          fail(`no se pudo descargar el logo ${logo}: ${logoErr?.cause?.code || logoErr?.name || 'error'}`);
-        }
-      }
+    const homeRes = await get('/');
+    requireOk(homeRes, '/');
+    const home = await homeRes.text();
+    if (!home.includes('id="ts-form"') || !home.includes('Filtro de idioma fijo y estricto')) {
+      throw new Error('la portada no contiene el buscador web con filtro ES estricto');
+    }
+    ok('portada y buscador web disponibles');
 
-      try {
-        const cfgUrl = new URL('/configure', origin).href;
-        const cfgRes = await fetch(cfgUrl, { method: 'HEAD', signal: AbortSignal.timeout(10_000) });
-        if (cfgRes.ok) ok('/configure responde HTTP 200');
-        else fail(`/configure respondió HTTP ${cfgRes.status}`);
-      } catch {
-        warn('no se pudo verificar /configure');
+    for (const route of ['/legal', '/terms', '/privacy', '/cookies', '/dmca']) {
+      const legalRes = await get(route);
+      const legal = await legalRes.text();
+      if (legalRes.status !== 200 || !legal.includes('class="site-footer"') || !legal.includes('href="/dmca"')) {
+        fail(`${route} debe servir su documento con el pie legal común (respondió ${legalRes.status})`);
+      } else {
+        ok(`${route} disponible con pie legal`);
       }
+    }
+    const retiredSupport = await get('/donation');
+    await retiredSupport.arrayBuffer();
+    if (retiredSupport.status !== 404) fail(`/donation debe responder 404 (respondió ${retiredSupport.status})`);
+    else ok('/donation retirada (404)');
 
-      if (lintManifest) {
-        const { valid, errors = [] } = lintManifest(manifest);
-        if (valid) ok('stremio-addon-linter: manifiesto válido (es lo que comprueba Beamup al desplegar)');
-        else fail(`stremio-addon-linter rechaza el manifiesto: ${errors.map(e => e.message).join('; ')}`);
-      }
+    const titlesRes = await get('/api/torrent-search/titles?q=M', { headers: { accept: 'application/json' } });
+    requireOk(titlesRes, '/api/torrent-search/titles');
+    const titles = await titlesRes.json();
+    if (!Array.isArray(titles.titles)) throw new Error('el autocompletado no devolvió titles[]');
+    ok('API de búsqueda y autocompletado disponibles');
+
+    for (const route of ['/manifest.json', '/configure', '/stream/movie/tt0133093.json', '/catalog/movie/cm_top.json', '/meta/movie/tt0133093.json']) {
+      const res = await get(route);
+      await res.arrayBuffer();
+      if (res.status !== 404) fail(`${route} debe responder 404 en la web-only (respondió ${res.status})`);
+      else ok(`${route} retirada (404)`);
     }
   } catch (error) {
     const code = error?.cause?.code || error?.name || 'error';
-    // Antes del primer despliegue el dominio aún no existe: no es un fallo.
     if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') {
-      const message = `el addon aún no existe en ${target}: falta el primer despliegue en Beamup`;
-      if (process.argv.includes('--strict')) fail(message); else warn(message);
+      const message = `la web aún no existe en ${origin}: falta el primer despliegue en Beamup`;
+      if (strict) fail(message); else warn(message);
+    } else {
+      fail(`no se pudo comprobar ${origin}: ${error?.message || code}`);
     }
-    else fail(`no se pudo leer ${target}: ${code}`);
   }
 }
 
 console.log(failures
-  ? `\n${failures} problema(s): Beamup rechazaría el despliegue o quedaría mal cacheado.`
-  : '\nSin problemas bloqueantes: listo para `beamup deploy` (o para el workflow de GitHub).');
+  ? `\n${failures} problema(s): corrige el despliegue web antes de publicarlo.`
+  : '\nSin problemas bloqueantes: web lista para despliegue en Beamup.');
 process.exit(failures ? 1 : 0);

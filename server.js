@@ -3,9 +3,9 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { constants as zlibConstants, gzipSync } from 'node:zlib';
-import { acceptsGzip, checkInboundRateLimit, handleApiRequest, inboundRequestId, resolveRequestUrl } from './addon/http.js';
-import { getNuvioCatalogs } from './addon/nuvio-catalogs.js';
-import { warmCinemetaCatalogs } from './addon/catalog.js';
+import { acceptsGzip } from './addon/http-payload.js';
+import { checkInboundRateLimit, inboundRequestId, resolveRequestUrl } from './addon/http-shared.js';
+import { handleWebApiRequest } from './addon/web-http.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -27,7 +27,7 @@ const SECURITY_HEADERS = {
   'Referrer-Policy': 'no-referrer',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
   ...(EMBED_PREVIEW ? {} : { 'X-Frame-Options': 'DENY' }),
-  'Content-Security-Policy': `default-src 'self'; script-src 'self' https://storage.ko-fi.com/cdn/scripts/overlay-widget.js; style-src 'self' 'unsafe-inline' https://storage.ko-fi.com; img-src 'self' https: data:; media-src 'self' https:; frame-src https:; connect-src 'self' https://v3-cinemeta.strem.io https://cinemeta.strem.io; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors ${FRAME_ANCESTORS}`
+  'Content-Security-Policy': `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; media-src 'self'; font-src 'self'; frame-src 'none'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors ${FRAME_ANCESTORS}`
 };
 
 /**
@@ -195,9 +195,10 @@ export async function handleRequest(req, res) {
     for (const [name, value] of Object.entries(securityHeadersFor(req))) res.setHeader?.(name, value);
     const requestId = inboundRequestId(req);
     res.setHeader?.('X-Request-Id', requestId);
-    // Sin `fetch` explícito: `handleApiRequest` usa el transporte pinneado (undici)
-    // para que el `dispatcher` con DNS validado se aplique en cualquier Node.
-    if (await handleApiRequest(req, res, undefined, { requestId })) return;
+    // La entrada pública solo monta la API de la web. El router histórico de
+    // Stremio queda fuera de este servidor y sus rutas responden 404.
+    // Sin `fetch` explícito se usa el transporte pinneado (undici) con DNS validado.
+    if (await handleWebApiRequest(req, res, undefined, { requestId })) return;
     if (!['GET', 'HEAD'].includes(req.method || 'GET')) {
       res.writeHead(405, { Allow: 'GET, HEAD', 'Cache-Control': 'no-store' });
       res.end('Method not allowed');
@@ -215,8 +216,15 @@ export async function handleRequest(req, res) {
     }
 
     if (pathname === '/') pathname = '/index.html';
-    if (pathname === '/donation' || pathname === '/donation/') pathname = '/donation.html';
-    if (/^\/(?:[A-Za-z0-9_-]+\/)?configure\/?$/.test(pathname)) pathname = '/addon.html';
+    const pageRoutes = new Map([
+      ['/legal', '/legal.html'],
+      ['/terms', '/terms.html'],
+      ['/privacy', '/privacy.html'],
+      ['/cookies', '/cookies.html'],
+      ['/dmca', '/dmca.html']
+    ]);
+    const normalizedPath = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+    pathname = pageRoutes.get(normalizedPath) || pathname;
 
     const filePath = path.resolve(PUBLIC_DIR, `.${pathname}`);
 
@@ -250,21 +258,14 @@ export async function handleRequest(req, res) {
       if (!fileStats.isFile()) throw new Error('Not a regular file');
       data = await readFile(filePath);
     } catch {
-      const requestedExt = path.extname(pathname).toLowerCase();
-      if (requestedExt && requestedExt !== '.html' && MIME[requestedExt]) {
-        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS, 'Cache-Control': 'no-store' });
-        res.end(req.method === 'HEAD' ? undefined : 'Not found');
-        return;
-      }
-      const fallbackPath = path.join(PUBLIC_DIR, 'index.html');
-      try {
-        [fileStats, data] = await Promise.all([stat(fallbackPath), readFile(fallbackPath)]);
-      } catch {
-        res.writeHead(500);
-        res.end('Internal server error');
-        return;
-      }
-      sendStaticAsset(req, res, fallbackPath, '.html', data, fileStats);
+      // Esta web no tiene router de cliente ni SPA: una ruta desconocida es un
+      // 404 real, nunca la portada con estado 200 (incluidas las rutas retiradas).
+      res.writeHead(404, {
+        'Content-Type': 'text/plain; charset=utf-8',
+        ...SECURITY_HEADERS,
+        'Cache-Control': 'no-store'
+      });
+      res.end(req.method === 'HEAD' ? undefined : 'Not found');
       return;
     }
 
@@ -319,15 +320,5 @@ if (isDirectRun) {
   process.once('SIGINT', shutdown);
   server.listen(PORT, HOST, () => {
     console.log(`Magnetar corriendo en http://${HOST}:${PORT}`);
-    if (process.env.NODE_ENV === 'production') {
-      // Precalienta en segundo plano las primeras páginas para que el catálogo
-      // inicial responda desde caché. Las listas dinámicas de Nuvio también se
-      // descubren antes del primer /manifest.json, salvo que se desactive.
-      const warmupTimer = setTimeout(() => {
-        warmCinemetaCatalogs().catch(() => {});
-        if (process.env.WARM_NUVIO_ON_BOOT !== '0') getNuvioCatalogs().catch(() => {});
-      }, 50);
-      warmupTimer.unref?.();
-    }
   });
 }

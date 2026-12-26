@@ -521,18 +521,25 @@ con pares `fuente:CODIGO×n`), y el error `sin_fuente` lo resume en el propio me
   en Beamup de torrents **solo con audio en español** (latino/castellano), verificado en vivo el 26-dic-2026
   (película y serie). Solo se consumen sus streams; sus catálogos no se proxifican. `SPANISHSTREAMS_BASE_URL=off`
   lo omite.
+- `STREMTHRU_BASE_URL` — StremThru Torz (`stremthru.13377001.xyz/stremio/torz/<perfil>` por defecto): perfil
+  facilitado por el propietario el 26-dic-2026, decodificado como `indexers: null` y un almacén `p2p` sin token.
+  Solo se consumen sus streams internamente; no se proxifica su manifiesto ni su configurador. El adaptador conserva
+  `description`, `behaviorHints.filename`, `videoSize` y `fileIdx`, y distingue audio de subtítulos antes del filtro de
+  idiomas. `STREMTHRU_BASE_URL=off` lo omite. **Su disponibilidad en vivo está pendiente de comprobación**: las pruebas
+  usan respuestas simuladas y el contrato se contrastó con el código público de StremThru, no con una sonda al host.
 - `PEERFLIX_BASE_URL=off` — cualquier addon de Stremio se omite con `off` (la URL no es válida y la fuente queda
   como «inaplicable», sin gastar peticiones). Útil con Peerflix caído (HTTP 524 desde el 23-dic-2026; ver
   `docs/provider-history.md`). Torrentio es inestable por diseño (errores 502 recurrentes).
 
 Comet, MediaFusion y LatinoBox quedan activos por defecto desde el 26-dic-2026 por petición expresa del
 propietario, igual que Torrentio, Peerflix, TorrentsDB, FreeClaw y Magnetio (25-dic-2026), y TorrentClaw se
-sumó ese mismo día tras su comprobación en vivo, y después Meteor y Spanish Streams a petición del propietario;
+sumó ese mismo día tras su comprobación en vivo, y después Meteor, Spanish Streams y StremThru Torz a petición del propietario;
 los demás addons
 anidados (annatar, jackettio, etc.) siguen
 sin integrarse. FreeClaw, Torrentio, TorrentsDB, LatinoBox (perfil `/c/…`), TorrentClaw, Meteor y Spanish Streams están verificados en
 vivo (manifiesto + `/stream` por IMDb); aun así, la primera ejecución real de cada fuente hay que leerla en
-`fuentes_stats`.
+`fuentes_stats`. StremThru Torz queda integrado, pero su disponibilidad en vivo está pendiente y no debe darse por
+verificada por estas pruebas simuladas.
 
 | Mensaje | Qué pasa | Qué hacer |
 | --- | --- | --- |

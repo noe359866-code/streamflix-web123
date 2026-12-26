@@ -34,10 +34,10 @@ function createMockRes() {
   };
 }
 
-test('el configurador protege los enlaces de instalación y no carga scripts externos', async () => {
-  const addon = await readFile(path.join(PUBLIC_DIR, 'addon.html'), 'utf8');
-  assert.doesNotMatch(addon, /<script[^>]+src="(?:https?:)?\/\//i);
-  assert.match(addon, /<meta name="referrer" content="no-referrer">/);
+test('el configurador y sus assets ya no forman parte de public', async () => {
+  for (const file of ['addon.html', 'js/config-main.js', 'css/config.css']) {
+    await assert.rejects(readFile(path.join(PUBLIC_DIR, file), 'utf8'), { code: 'ENOENT' }, file);
+  }
 });
 
 test('los estáticos no consumen el limitador de API y un fallo del almacén no produce 500', async () => {
@@ -62,12 +62,12 @@ test('los estáticos no consumen el limitador de API y un fallo del almacén no 
   assert.equal(staticHandled, false);
   assert.equal(limiterCalls, 0);
   assert.equal(staticRes.body, undefined);
-  const donationHandled = await handleApiRequest(
-    request('/donation'), createMockRes(),
+  const legalHandled = await handleApiRequest(
+    request('/terms'), createMockRes(),
     async () => { throw new Error('no upstream should be called'); },
     { rateLimiter: limiter, audit: () => {} }
   );
-  assert.equal(donationHandled, false);
+  assert.equal(legalHandled, false);
   assert.equal(limiterCalls, 0);
 
   const staticDecision = await checkInboundRateLimit(
@@ -117,38 +117,38 @@ test('el fallo del limitador de estáticos audita sin filtrar IP, URL ni detalle
   assert.equal(lines.length, 1);
 });
 
-test('Beamup atiende health, manifest, catalog, stream y proxy Cinemeta sin red real', async t => {
-  const token = Buffer.from(JSON.stringify({ qualities: ['1080p'], languages: ['latino'], limit: 5, region: 'NI' })).toString('base64url');
-  const { clearNuvioCatalogCache } = await import('../addon/nuvio-catalogs.js');
-  const { clearCatalogCache } = await import('../addon/catalog.js');
+test('el mount público mantiene health y retira manifest, catalog, stream y proxies sin consultar upstreams', async t => {
   const upstreams = [];
-  clearNuvioCatalogCache();
-  clearCatalogCache();
   const restoreRuntimeFetch = setRuntimeFetch(async raw => {
-    const url = new URL(String(raw)); upstreams.push(url);
-    if (url.hostname === 'v3-cinemeta.strem.io') {
-      const skip = Number(url.pathname.match(/skip=(\d+)/)?.[1] ?? 0);
-      return Response.json({ metas: Array.from({ length: 100 }, (_, i) => ({ id: `tt${1000000 + skip + i}`, type: 'movie', name: `Película ${skip + i}` })) });
-    }
-    // Nuvio u otro host no simulado: fallo determinista, nunca red real.
+    upstreams.push(new URL(String(raw)));
     return new Response('offline', { status: 503 });
   });
-  t.after(() => { restoreRuntimeFetch(); clearNuvioCatalogCache(); clearCatalogCache(); });
+  t.after(restoreRuntimeFetch);
 
-  // Extras Stremio con `&` permanecen en la ruta.
   const splitExtra = resolveRequestUrl({
     url: '/catalog/movie/cm_top/genre=Drama&skip=20.json',
     headers: { host: 'app.baby-beamup.club' }
   });
   assert.equal(splitExtra.pathname, '/catalog/movie/cm_top/genre=Drama&skip=20.json');
   assert.equal(splitExtra.search, '');
-  const splitRes = createMockRes();
-  await handleRequest({ method: 'GET', url: '/catalog/movie/cm_top/genre=Drama&skip=20.json', headers: { host: 'app.baby-beamup.club' } }, splitRes);
-  assert.equal(splitRes.status, 200);
-  assert.equal(splitRes.json().metas[0].id, 'tt1000020');
-  assert.ok(upstreams.some(u => u.hostname === 'v3-cinemeta.strem.io' && /\/catalog\/movie\/top\/genre=Drama&skip=20\.json$/.test(decodeURIComponent(u.pathname))), upstreams.map(u => u.pathname).join(', '));
 
-  // GET y HEAD /health
+  const token = Buffer.from(JSON.stringify({ qualities: ['1080p'], languages: ['latino'] })).toString('base64url');
+  for (const url of [
+    '/catalog/movie/cm_top/genre=Drama&skip=20.json',
+    `/${token}/manifest.json`,
+    '/invalid/manifest.json',
+    `/${token}/stream/series/tt0903747%3A1%3A2.json`,
+    '/api/cinemeta/catalog/search/movie/el%20padrino.json',
+    '/configure',
+    '/addon.html'
+  ]) {
+    const res = createMockRes();
+    await handleRequest({ method: 'GET', url, headers: { host: 'app.baby-beamup.club' } }, res);
+    assert.equal(res.status, 404, url);
+    assert.equal(res.headers['cache-control'], 'no-store', url);
+  }
+  assert.equal(upstreams.length, 0, 'una ruta retirada no debe consultar proveedores');
+
   const healthRes = createMockRes();
   await handleRequest({ method: 'GET', url: '/health', headers: { host: 'app.baby-beamup.club' } }, healthRes);
   assert.equal(healthRes.status, 200);
@@ -159,76 +159,6 @@ test('Beamup atiende health, manifest, catalog, stream y proxy Cinemeta sin red 
   await handleRequest({ method: 'HEAD', url: '/health', headers: { host: 'app.baby-beamup.club' } }, healthHead);
   assert.equal(healthHead.status, 200);
   assert.equal(healthHead.body, undefined);
-
-  // Manifest con x-forwarded-proto y x-forwarded-host.
-  const manifestRes = createMockRes();
-  await handleRequest({
-    method: 'GET',
-    url: `/${token}/manifest.json`,
-    headers: { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'mi-magnetar.baby-beamup.club', host: 'internal' }
-  }, manifestRes);
-  assert.equal(manifestRes.status, 200);
-  assert.equal(manifestRes.headers['cache-control'], 'no-store'); // sin credenciales TMDb no se cachea el manifiesto incompleto
-  assert.equal(manifestRes.headers['access-control-allow-origin'], '*');
-  assert.equal(manifestRes.json().logo, 'https://mi-magnetar.baby-beamup.club/images/magnetar-icon.png');
-  assert.equal(manifestRes.json().behaviorHints.configurationRequired, false);
-
-  // Token inválido responde 400 sin caché.
-  const invalidRes = createMockRes();
-  await handleRequest({ method: 'GET', url: '/invalid/manifest.json', headers: { host: 'app.baby-beamup.club' } }, invalidRes);
-  assert.equal(invalidRes.status, 400);
-  assert.equal(invalidRes.headers['cache-control'], 'no-store');
-
-  // Proxy Cinemeta con fetcher simulado y bloqueo de traversal (literal y codificado).
-  const fetched = [];
-  const mockFetcher = async (url) => {
-    fetched.push(String(url));
-    return { ok: true, status: 200, text: async () => JSON.stringify({ metas: [{ id: 'tt0111161' }] }) };
-  };
-  const proxyRes = createMockRes();
-  const handled = await handleApiRequest({
-    method: 'GET',
-    url: '/api/cinemeta/catalog/search/movie/el%20padrino.json',
-    headers: { host: 'app.baby-beamup.club' }
-  }, proxyRes, mockFetcher);
-  assert.equal(handled, true);
-  assert.equal(proxyRes.status, 200);
-  assert.equal(proxyRes.headers['cache-control'], 'public, max-age=60, s-maxage=300, stale-while-revalidate=900');
-  assert.equal(fetched[0], 'https://v3-cinemeta.strem.io/catalog/search/movie/el%20padrino.json');
-
-  for (const badPath of ['/api/cinemeta/secret/foo.json', '/api/cinemeta/catalog/..%2Fsecret.json', '/api/cinemeta/catalog/%2e%2e/secret.json']) {
-    const badRes = createMockRes();
-    await handleApiRequest({
-      method: 'GET',
-      url: badPath,
-      headers: { host: 'app.baby-beamup.club' }
-    }, badRes, mockFetcher);
-    assert.equal(badRes.status, 400, `debió bloquear ${badPath}`);
-  }
-
-  // Las peticiones de /stream no deben consultar TMDb/platformCatalogs.
-  const oldTmdb = process.env.TMDB_API_KEY;
-  process.env.TMDB_API_KEY = 'fake-key-for-test';
-  try {
-    const streamCalls = [];
-    const streamRes = createMockRes();
-    await handleApiRequest({
-      method: 'GET',
-      url: `/${token}/stream/series/tt0903747%3A1%3A2.json`,
-      headers: { host: 'app.baby-beamup.club' }
-    }, streamRes, async (url) => {
-      streamCalls.push(String(url));
-      return { ok: false, status: 404, json: async () => ({}), text: async () => '' };
-    });
-    assert.equal(streamRes.status, 503);
-    assert.equal(streamRes.headers['cache-control'], 'no-store');
-    assert.deepEqual(streamRes.json().streams, []);
-    assert.equal(streamRes.json().code, 'SOURCES_UNAVAILABLE');
-    assert.equal(streamCalls.some(u => u.includes('themoviedb.org')), false);
-  } finally {
-    if (oldTmdb === undefined) delete process.env.TMDB_API_KEY;
-    else process.env.TMDB_API_KEY = oldTmdb;
-  }
 });
 
 test('coalesces 5,000 identical stream requests into one metadata and one FanPelis lookup', async () => {

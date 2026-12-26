@@ -497,7 +497,7 @@ test('UI de búsqueda muestra botón Reintentar ante 503 + Retry-After, desglose
         specs: ['WEB-DL'],
         sizeBytes: 4_294_967_296,
         seeders: 120,
-        languages: [{ id: 'english', label: 'Inglés' }],
+        languages: [{ id: 'ingles', label: 'Inglés' }, { id: 'latino', label: 'Latino' }],
         subtitles: [],
         source: 'Knaben +1',
         sources: ['Knaben', 'SolidTorrents']

@@ -54,9 +54,9 @@ test('el despliegue comprueba la versión servida y guarda la salida del push', 
   const workflow = await read('.github/workflows/beamup-deploy.yml');
 
   // Espera a que /health informe de la versión del commit antes de dar el push por bueno.
-  assert.match(workflow, /node scripts\/beamup-live-version\.js "\$ADDON_URL"/);
+  assert.match(workflow, /node scripts\/beamup-live-version\.js "\$WEB_URL"/);
   assert.match(workflow, /for intento in \$\(seq 1 30\)/);
-  assert.match(workflow, /node scripts\/beamup-check\.js --strict "\$ADDON_URL"/);
+  assert.match(workflow, /node scripts\/beamup-check\.js --strict "\$WEB_URL"/);
   assert.match(workflow, /no sirve la versión de este commit tras 5 minutos/);
 
   // Un rechazo posterior al build no se reintenta con otro build completo.
@@ -111,7 +111,7 @@ test('el reintento automático sólo relanza cuando la instancia está atrasada'
 
 test('beamup-check --strict falla si la instancia quedó en otra versión', async () => {
   const check = await read('scripts/beamup-check.js');
-  assert.match(check, /la instancia en vivo sigue en \$\{liveVersion\} y este commit publica \$\{localBaseManifest\.version\}/);
-  assert.match(check, /if \(process\.argv\.includes\('--strict'\)\) fail\(message\); else warn\(message\);/);
+  assert.match(check, /la instancia en vivo sigue en \$\{liveVersion\} y este commit publica \$\{WEB_VERSION\}/);
+  assert.match(check, /if \(strict\) fail\(message\); else warn\(message\);/);
   assert.match(check, /versión en vivo \$\{liveVersion\} coincide con la del repositorio/);
 });

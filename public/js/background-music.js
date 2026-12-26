@@ -1,29 +1,29 @@
-/* Música de fondo común a todas las páginas.
+/* Música opcional de la portada.
  *
- * Reproduce /audio/toska.mp3 (o .ogg) y, mientras no exista, la demo
- * /audio/background-demo.wav. El audio no se descarga hasta una interacción
- * del usuario; el control permite reproducirlo y recuerda pausas y silencio. */
+ * No se reproduce ni se descarga con los clics del buscador: sólo el control
+ * específico inicia la reproducción. La preferencia queda en localStorage y
+ * nunca se envía al servidor. El audio se sirve desde el mismo origen. */
 (() => {
   'use strict';
   const SOURCES = ['/audio/toska.mp3', '/audio/toska.ogg', '/audio/background-demo.wav'];
   const STORAGE_KEY = 'magnetar-background-music';
   const DEFAULT_VOLUME = 0.3;
-  const GESTURES = ['pointerdown', 'touchstart', 'keydown', 'click'];
 
   const state = (() => {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-      return { paused: saved.paused === true, muted: saved.muted === true };
-    } catch { return { paused: false, muted: false }; }
+      // La reproducción siempre exige un clic en cada carga; sólo se recuerda mute.
+      return { muted: saved.muted === true };
+    } catch { return { muted: false }; }
   })();
   const save = () => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* almacenamiento opcional */ }
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ muted: state.muted })); } catch { /* almacenamiento opcional */ }
   };
 
   const creditFor = (src) => {
     if (/toska\.(mp3|ogg)([?#]|$)/.test(src)) return 'Toska · Molchat Doma';
-    if (/background-demo\.wav([?#]|$)/.test(src)) return 'Demo · sube toska.mp3';
-    return 'Música de fondo';
+    if (/background-demo\.wav([?#]|$)/.test(src)) return 'Demo local';
+    return 'Música opcional';
   };
 
   const audio = document.createElement('audio');
@@ -42,14 +42,11 @@
   const dock = document.querySelector('#soundtrack');
   const root = document.createElement('div');
   root.className = 'bg-music';
-  // El control no requiere descargar el archivo: permite iniciar la carga
-  // explícitamente y también permite reanudar una pausa guardada.
-  root.hidden = false;
-  root.title = 'Música de fondo';
+  root.title = 'Música opcional: desactivada';
 
   const credit = document.createElement('span');
   credit.className = 'bg-music__credit';
-  credit.textContent = 'Música de fondo';
+  credit.textContent = 'Música opcional';
 
   const toggle = document.createElement('button');
   toggle.type = 'button';
@@ -61,42 +58,49 @@
 
   root.append(credit, toggle, mute);
 
-  let wanted = !state.paused;
+  let wanted = false;
   let playRequested = false;
 
   const render = () => {
     root.classList.toggle('paused', !wanted);
     root.classList.toggle('muted', state.muted);
+    root.title = wanted ? 'Música opcional: activada' : 'Música opcional: desactivada';
     toggle.textContent = wanted ? '⏸' : '▶';
-    toggle.title = wanted ? 'Pausar música de fondo' : 'Reproducir música de fondo';
+    toggle.title = wanted ? 'Pausar música de fondo' : 'Activar música de fondo';
     toggle.setAttribute('aria-label', toggle.title);
+    toggle.setAttribute('aria-pressed', String(wanted));
     mute.textContent = state.muted ? '🔇' : '🔊';
     mute.title = state.muted ? 'Activar el sonido de la música de fondo' : 'Silenciar la música de fondo';
     mute.setAttribute('aria-label', mute.title);
+    mute.disabled = !wanted;
   };
 
   const play = () => {
     playRequested = true;
     try {
       const promise = audio.play();
-      if (promise && typeof promise.catch === 'function') promise.catch(() => { /* queda el gesto del usuario */ });
-    } catch { /* sin reproducción automática */ }
-  };
-
-  const gesture = () => {
-    if (wanted) play();
-    for (const name of GESTURES) window.removeEventListener(name, gesture, true);
+      if (promise && typeof promise.catch === 'function') {
+        promise.catch(() => {
+          playRequested = false;
+          wanted = false;
+          render();
+        });
+      }
+    } catch {
+      playRequested = false;
+      wanted = false;
+      render();
+    }
   };
 
   toggle.addEventListener('click', () => {
     wanted = !wanted;
-    state.paused = !wanted;
-    save();
     render();
-    if (wanted) play(); else audio.pause();
+    if (wanted) play(); else { playRequested = false; audio.pause(); }
   });
 
   mute.addEventListener('click', () => {
+    if (!wanted) return;
     state.muted = !state.muted;
     audio.muted = state.muted;
     save();
@@ -106,19 +110,20 @@
   audio.addEventListener('canplay', () => {
     const label = creditFor(audio.currentSrc || '');
     credit.textContent = label;
-    root.title = `Música de fondo: ${label}`;
-    root.hidden = false;
+    root.title = `Música opcional: ${label}`;
   });
 
-  // El elemento avisa solo cuando ninguna fuente cargó; un <source> caído no lo oculta.
-  audio.addEventListener('error', () => { playRequested = false; root.hidden = true; });
+  audio.addEventListener('error', () => {
+    playRequested = false;
+    wanted = false;
+    render();
+    root.hidden = true;
+  });
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { if (!audio.paused) audio.pause(); }
     else if (wanted && playRequested) play();
   });
-
-  for (const name of GESTURES) window.addEventListener(name, gesture, true);
 
   render();
   (dock || document.body || document.documentElement).append(audio, root);

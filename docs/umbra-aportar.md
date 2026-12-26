@@ -137,6 +137,10 @@ La búsqueda usa el mismo motor que el buscador de la web
 (`searchWebTorrents`): resuelve el título en Cinemeta, valida título, año y
 episodio de cada release y descarta las obras que solo se parecen. Después:
 
+**No hereda la política strict de la web pública.** Umbra llama al motor interno
+sin `strictSpanish`; por eso puede pedir `unknown` de forma explícita. La web
+siempre activa `strictSpanish` y separa su caché con `spanish-strict`.
+
 - **Idioma**: por defecto exige **castellano, español latino o español**
   (`UMBRA_IDIOMAS=castellano,latino,espanol`) y descarta los releases que
   declaran otro idioma. Los que **no declaran idioma** también quedan fuera,

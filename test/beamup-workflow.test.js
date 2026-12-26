@@ -28,10 +28,20 @@ test('el workflow de Beamup se dispara a mano y no despliega con un token vacío
   // El aviso de error debe dirigir al stderr del push, no asumir que es SSH.
   assert.match(workflow, /stderr de git push/);
   assert.match(workflow, /shallow update not allowed/);
-  // Se valida el addon desplegado con el mismo script que en local, y en modo
+  // Se valida la web desplegada con el mismo script que en local, y en modo
   // estricto: después del push la app debe existir (antes del primero no) y
   // servir la versión de este commit, no la anterior.
-  assert.match(workflow, /node scripts\/beamup-check\.js --strict "\$ADDON_URL"/);
+  assert.match(workflow, /node scripts\/beamup-check\.js --strict "\$WEB_URL"/);
+  assert.doesNotMatch(workflow, /ADDON_URL|stremio-addon-linter|not a valid Stremio addon/);
+});
+
+test('la sonda programada de esta app usa el contrato web, no rutas addon retiradas', async () => {
+  const workflow = await read('.github/workflows/fanpelis-latency.yml');
+  const webJob = workflow.split('  web-contract:', 2)[1] || '';
+  assert.ok(webJob, 'falta el job web-contract');
+  assert.match(webJob, /WEB_URL:/);
+  assert.match(webJob, /node scripts\/beamup-check\.js --strict "\$WEB_URL"/);
+  assert.doesNotMatch(webJob, /manifest\.json|\/configure|\/stream\/|\/catalog\/|\/meta\//);
 });
 
 test('el workflow sincroniza las claves en Beamup antes de empujar', async () => {
@@ -95,8 +105,11 @@ test('scripts/beamup-deploy.js calcula el hash y el dominio como Beamup', async 
   // La URL puede ir después de una opción, y `--strict` cambia el exit code.
   const check = await read('scripts/beamup-check.js');
   assert.match(check, /process\.argv\.slice\(2\)\.find\(arg => !arg\.startsWith\('--'\)\)/);
-  assert.match(check, /falló la consulta al manifiesto de Nuvio/);
+  assert.ok(check.includes("'/manifest.json', '/configure', '/stream/movie/tt0133093.json'"));
+  assert.doesNotMatch(check, /stremio-addon-linter|localBaseManifest/);
   assert.doesNotMatch(check, /TMDb\/Ko-fi/);
+  assert.match(check, /'\/legal', '\/terms', '\/privacy', '\/cookies', '\/dmca'/);
+  assert.match(check, /retiredSupport\.status !== 404/);
   assert.match(check, /process\.argv\.includes\('--strict'\)/);
   // Los modos son explícitos.
   assert.match(script, /MODE === 'register'/);
@@ -131,13 +144,13 @@ test('Beamup instala y comprueba los imports antes de crear credenciales o despl
   const workflow = await read('.github/workflows/beamup-deploy.yml');
   const setupAt = workflow.indexOf('uses: actions/setup-node@v5');
   const installAt = workflow.indexOf('npm ci --include=dev --ignore-scripts --no-audit --no-fund');
-  const importAt = workflow.indexOf("await import('./addon/http.js')");
+  const importAt = workflow.indexOf("await import('./addon/web-http.js')");
   const keyAt = workflow.indexOf('run: node scripts/beamup-deploy.js register');
   assert.ok(setupAt > 0);
   assert.match(workflow, /node-version-file: '\.nvmrc'/);
   assert.ok(installAt > setupAt, 'instalar dependencias locales, no solo beamup-cli global');
-  assert.ok(importAt > installAt, 'comprobar el grafo real del addon después de npm ci');
-  assert.match(workflow, /await import\('stremio-addon-linter'\)/);
+  assert.ok(importAt > installAt, 'comprobar el grafo real de la web después de npm ci');
+  assert.match(workflow, /await import\('\.\/server\.js'\)/);
   assert.ok(keyAt > importAt, 'fallar antes de crear claves SSH si faltan dependencias');
 
   const offlineCheck = spawnSync(process.execPath, ['scripts/beamup-check.js', '--offline'], {
@@ -145,5 +158,6 @@ test('Beamup instala y comprueba los imports antes de crear credenciales o despl
     encoding: 'utf8'
   });
   assert.equal(offlineCheck.status, 0, offlineCheck.stdout + offlineCheck.stderr);
-  assert.match(offlineCheck.stdout, /stremio-addon-linter \(offline\): manifiesto local 0\.0\.11 válido/);
+  assert.match(offlineCheck.stdout, /versión web sincronizada \(0\.0\.11\)/);
+  assert.match(offlineCheck.stdout, /server\.js monta solamente la entrada pública web/);
 });

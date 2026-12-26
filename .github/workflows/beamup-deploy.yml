@@ -20,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       url:
-        description: 'URL pública del addon (opcional; vacío = calcular el hash del usuario)'
+        description: 'URL pública de la web (opcional; vacío = calcular el hash del usuario)'
         required: false
         type: string
   push:
@@ -66,7 +66,7 @@ jobs:
           # El deploy remoto necesita el historial completo para actualizar master.
           fetch-depth: 0
 
-      # El runner también importa el addon al verificar el despliegue.
+      # El runner también importa la web al verificar el despliegue.
       # Instalar beamup-cli globalmente NO instala undici/ipaddr.js del repo.
       - uses: actions/setup-node@v5
         with:
@@ -76,8 +76,8 @@ jobs:
       - name: Instalar dependencias del repositorio
         run: npm ci --include=dev --ignore-scripts --no-audit --no-fund
 
-      - name: Comprobar imports del addon antes de desplegar
-        run: node --input-type=module -e "await import('./addon/http.js'); await import('stremio-addon-linter');"
+      - name: Comprobar imports de la web antes de desplegar
+        run: node --input-type=module -e "await import('./addon/web-http.js'); await import('./server.js');"
 
       - name: Validar contrato local de Beamup
         run: node scripts/beamup-check.js --offline
@@ -137,7 +137,7 @@ jobs:
           ssh-keyscan -T 10 -p 22 "$PUBLIC_HOST" >> ~/.ssh/known_hosts
           git remote add beamup "${{ steps.key.outputs.remote_url }}"
 
-      - name: Empujar a Beamup (buildpack + linter)
+      - name: Empujar a Beamup (buildpack Node)
         id: deploy
         env:
           # Clave efímera para el push; identidades y keepalive fijos para no
@@ -153,8 +153,8 @@ jobs:
           # el mismo commit suele entrar al segundo intento, así que reintentamos
           # antes de dar el despliegue por perdido.
           # Toda la salida del push (la de Dokku llega como "remote: ...") se
-          # guarda para publicarla en el resumen del run: el linter de Beamup
-          # no explica por qué rechaza un addon y el motivo se perdía en el log.
+          # guarda para publicarla en el resumen del run: el motivo del rechazo
+          # de Beamup puede perderse si sólo se muestra la salida estándar.
           inicio=$(date +%s)
           ultimo=/tmp/beamup-push-1.log
           for intento in 1 2 3; do
@@ -192,9 +192,7 @@ jobs:
           if grep -Eq "ENOSPC|no space left on device" "$ultimo"; then
             echo "::error::El servidor de Beamup se quedó sin disco (ENOSPC) al sincronizar la imagen: no depende de este repositorio (véase Stremio/stremio-beamup#132). La versión anterior sigue en línea; el reintento automático de cada 30 min la actualizará cuando el host se recupere."
           elif grep -Eq "beamup-sync-swarm|docker push|registry" "$ultimo" && grep -q "pre-receive hook declined" "$ultimo"; then
-            echo "::error::La imagen se construyó y el addon pasó el linter, pero el paso final de Beamup (registry / sincronización del swarm) falló: es infraestructura de Beamup, no este repositorio. La instancia sigue con la versión anterior; no se reintenta dentro del run y el workflow «Reintentar despliegue pendiente» volverá a probar cada 30 min."
-          elif grep -q "not a valid Stremio addon" "$ultimo"; then
-            echo "::error::El linter de Beamup rechazó el addon: su contenedor no devolvió /manifest.json con HTTP 200 y JSON válido en 5 intentos de 10 s. Mira las líneas 'remote:' anteriores (arranque del proceso web) y prueba WARM_NUVIO_ON_BOOT=0 en beamup secrets."
+            echo "::error::La imagen se construyó, pero el paso final de Beamup (registry / sincronización del swarm) falló: es infraestructura de Beamup, no este repositorio. La instancia sigue con la versión anterior; no se reintenta dentro del run y el workflow «Reintentar despliegue pendiente» volverá a probar cada 30 min."
           elif grep -q "Permission denied (publickey)" "$ultimo"; then
             echo "::error::Beamup no aceptó la clave SSH efímera aunque sync-github-keys respondió OK. Relanza el workflow; si persiste, revisa BEAMUP_GITHUB_USER."
           elif grep -q "shallow update not allowed" "$ultimo"; then
@@ -216,16 +214,16 @@ jobs:
       - name: Comprobar que la instancia sirve ESTE commit
         id: verify
         env:
-          ADDON_URL: ${{ steps.key.outputs.url }}
+          WEB_URL: ${{ steps.key.outputs.url }}
         run: |
-          # Un push aceptado no garantiza que el addon ya sea el nuevo: Dokku
+          # Un push aceptado no garantiza que la web ya sea la nueva: Dokku
           # conmuta el contenedor al terminar y el borde puede seguir sirviendo
-          # el manifiesto anterior (s-maxage de 5 min). Se espera a que /health
+          # una respuesta anterior cacheada por el borde. Se espera a que /health
           # (sin caché) informe de la versión de este commit.
           servido=no
           for intento in $(seq 1 30); do
             set +e
-            node scripts/beamup-live-version.js "$ADDON_URL"
+            node scripts/beamup-live-version.js "$WEB_URL"
             estado=$?
             set -e
             if [ "$estado" -eq 0 ]; then
@@ -234,7 +232,7 @@ jobs:
               break
             fi
             if [ "$estado" -eq 20 ]; then
-              echo "Intento $intento/30: el addon aún no responde en $ADDON_URL"
+              echo "Intento $intento/30: la web aún no responde en $WEB_URL"
             else
               echo "Intento $intento/30: la instancia sigue con la versión anterior"
             fi
@@ -244,7 +242,7 @@ jobs:
             echo "::error::El push terminó, pero la instancia no sirve la versión de este commit tras 5 minutos: el contenedor no conmutó (revisa el resumen del run) o el borde conserva una copia anterior."
           fi
           # --strict: después del push la app ya debe existir, responder y ser la nueva.
-          node scripts/beamup-check.js --strict "$ADDON_URL"
+          node scripts/beamup-check.js --strict "$WEB_URL"
 
       - name: Revocar la clave SSH efímera
         if: always()
@@ -272,8 +270,8 @@ jobs:
             echo ""
             echo "| Dato | Valor |"
             echo "| --- | --- |"
-            echo "| URL del addon | \`${{ steps.key.outputs.url }}\` |"
-            echo "| Instalar | \`${{ steps.key.outputs.url }}/configure\` |"
+            echo "| URL de la web | \`${{ steps.key.outputs.url }}\` |"
+            echo "| Buscador | \`${{ steps.key.outputs.url }}/\` |"
             echo "| Commit | \`${{ github.sha }}\` |"
             echo "| Push | \`${{ steps.deploy.outputs.pushed || 'no' }}\` |"
             echo ""
