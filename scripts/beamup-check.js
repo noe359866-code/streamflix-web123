@@ -15,6 +15,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WEB_VERSION } from '../addon/web-version.js';
+import { normalizeDeployRevision, sameDeployRevision } from '../addon/deploy-info.js';
 import '../addon/web-http.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -142,6 +143,8 @@ function predictedUrl() {
 
 const offlineOnly = process.argv.includes('--offline');
 const strict = process.argv.includes('--strict');
+const rawExpectedRevision = String(process.env.EXPECTED_COMMIT || '').trim();
+const expectedRevision = normalizeDeployRevision(rawExpectedRevision);
 const explicitUrl = process.argv.slice(2).find(arg => !arg.startsWith('--')) || '';
 const origin = offlineOnly ? '' : (explicitUrl || predictedUrl());
 if (origin && !explicitUrl) console.log(`aviso sin URL: se comprueba ${origin}`);
@@ -160,12 +163,14 @@ if (offlineOnly) {
   };
 
   try {
+    if (rawExpectedRevision && !expectedRevision) throw new Error('EXPECTED_COMMIT debe ser un SHA hexadecimal de 7 a 40 caracteres');
     const healthRes = await get(`/health?_=${Date.now()}`, { headers: { accept: 'application/json' } });
     requireOk(healthRes, '/health');
     const health = await healthRes.json();
     if (health?.ok !== true) throw new Error('/health respondió sin {"ok":true}');
     const liveVersion = String(health.version || '');
     if (!liveVersion) throw new Error('/health no informa de versión');
+    let liveRevision = normalizeDeployRevision(health.revision) || normalizeDeployRevision(health.commit);
     ok(`/health activo (v${liveVersion})`);
     if (liveVersion !== WEB_VERSION) {
       const message = `la instancia en vivo sigue en ${liveVersion} y este commit publica ${WEB_VERSION}: el despliegue no conmutó o el borde sirve una copia anterior`;
@@ -181,6 +186,18 @@ if (offlineOnly) {
       throw new Error('/api/status no exponen el contrato ok/startedAtMs/nowMs');
     }
     ok('/api/status expone ok, startedAtMs y nowMs');
+    liveRevision = liveRevision || normalizeDeployRevision(status.revision) || normalizeDeployRevision(status.commit);
+    if (expectedRevision) {
+      if (!liveRevision) {
+        const message = `la instancia no publica un commit válido y no puede acreditar ${expectedRevision}: no se debe dar el despliegue por verificado sólo porque coincida la versión`;
+        if (strict) fail(message); else warn(message);
+      } else if (!sameDeployRevision(liveRevision, expectedRevision)) {
+        const message = `la instancia en vivo sirve el commit ${liveRevision} y este despliegue espera ${expectedRevision}: el contenido puede ser anterior aunque la versión coincida`;
+        if (strict) fail(message); else warn(message);
+      } else {
+        ok(`commit en vivo ${liveRevision} coincide con el despliegue esperado`);
+      }
+    }
 
     const homeRes = await get('/');
     requireOk(homeRes, '/');

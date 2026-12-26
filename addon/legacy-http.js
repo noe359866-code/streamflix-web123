@@ -18,6 +18,7 @@ import { TUNGTUBE_STREAM_NAME } from './tungtube.js';
 import { PENCARIMOVIE_STREAM_NAME, isPencariMovieConfigured } from './pencarimovie.js';
 import { YOUPLEX_STREAM_NAME, isYouplexConfigured } from './youplex-direct.js';
 import { handleWebTorrentSearch } from './web-torrents.js';
+import { deployRevisionFields } from './deploy-info.js';
 import { fitManifestToStremio } from './manifest.js';
 import {
   PROCESS_STARTED_AT_MS,
@@ -750,6 +751,7 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       ok: true,
       service: 'magnetar',
       version: manifest.version,
+      ...deployRevisionFields(),
       uptime: process.uptime(),
       rateLimit: { mode: limiter.mode || 'memory', distributed: Boolean(limiter.distributed) }
     }));
@@ -774,19 +776,16 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       return true;
     }
     const now = Date.now();
-    const rawCommit = process.env.SOURCE_COMMIT || process.env.GIT_COMMIT_SHA || process.env.COMMIT_SHA
-      || process.env.HEROKU_SLUG_COMMIT || process.env.SOURCE_VERSION || '';
-    const commit = /^[a-f0-9]{7,40}$/i.test(rawCommit.trim()) ? rawCommit.trim().slice(0, 7) : null;
     const body = JSON.stringify({
       ok: true,
       service: 'magnetar',
       version: manifest.version,
+      ...deployRevisionFields(),
       startedAt: new Date(PROCESS_STARTED_AT_MS).toISOString(),
       startedAtMs: PROCESS_STARTED_AT_MS,
       now: new Date(now).toISOString(),
       nowMs: now,
-      uptimeSeconds: Math.max(0, Math.floor((now - PROCESS_STARTED_AT_MS) / 1000)),
-      commit
+      uptimeSeconds: Math.max(0, Math.floor((now - PROCESS_STARTED_AT_MS) / 1000))
     });
     res.writeHead(200, headers);
     res.end(method === 'HEAD' ? undefined : body);

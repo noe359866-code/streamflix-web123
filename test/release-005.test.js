@@ -100,6 +100,25 @@ test('/health declara Allow y nosniff, y sirve GET/HEAD', async () => {
   assert.equal(JSON.parse(ok.body).version, WEB_VERSION);
 });
 
+test('/health y /api/status publican el GIT_REV del despliegue', async () => {
+  const previous = process.env.GIT_REV;
+  const revision = 'd45ac8c108b30eba6592cdfffa7aeb0e7712798f';
+  process.env.GIT_REV = revision;
+  try {
+    for (const pathname of ['/health', '/api/status']) {
+      const res = createMockRes();
+      await handleWebApiRequest({ method: 'GET', url: pathname, headers: { host: 'magnetar.example' } }, res, undefined, { audit: () => {} });
+      assert.equal(res.status, 200, pathname);
+      const body = JSON.parse(res.body);
+      assert.equal(body.commit, revision.slice(0, 7), pathname);
+      assert.equal(body.revision, revision, pathname);
+    }
+  } finally {
+    if (previous === undefined) delete process.env.GIT_REV;
+    else process.env.GIT_REV = previous;
+  }
+});
+
 test('el servidor real no envía HSTS en desarrollo ni sobre HTTP', async t => {
   const server = http.createServer(handleRequest);
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));

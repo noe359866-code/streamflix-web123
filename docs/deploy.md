@@ -12,6 +12,7 @@ Beamup ejecuta `server.js` con el buildpack de Node. El proceso sirve `public/` 
 | Escucha | `HOST=0.0.0.0` y `PORT` inyectado; defecto local 3000 |
 | Healthcheck | `GET /health`, con `"ok":true`, definido en `app.json` |
 | Versión | `addon/web-version.js` lee `package.json`; no usa `addon/config.js` |
+| Identidad del despliegue | Dokku inyecta `GIT_REV`; `/health` y `/api/status` exponen `commit` corto y `revision` completa |
 | Entrada pública | `server.js` → `addon/web-http.js` |
 
 No debe existir un `Dockerfile` en la raíz: Dokku lo preferiría al buildpack de Node. `undici` se mantiene en 6.x por compatibilidad con Node 18; `addon/compat.js` proporciona el transporte con DNS validado y los polyfills necesarios.
@@ -48,9 +49,16 @@ node scripts/beamup-live-version.js https://TU-HOST
 node scripts/beamup-check.js --strict https://TU-HOST
 ```
 
+Para exigir también la identidad del commit (como hace Actions):
+
+```bash
+EXPECTED_COMMIT="$(git rev-parse HEAD)" node scripts/beamup-live-version.js https://TU-HOST
+EXPECTED_COMMIT="$(git rev-parse HEAD)" node scripts/beamup-check.js --strict https://TU-HOST
+```
+
 La comprobación estricta exige:
 
-- `/health` y `/api/status` con HTTP 200 y la versión del paquete;
+- `/health` y `/api/status` con HTTP 200 y la versión del paquete; si se indica `EXPECTED_COMMIT`, también un SHA coincidente;
 - `/` con el formulario `ts-form` y el aviso de filtro estricto;
 - `/api/torrent-search/titles?q=M` con `titles[]`;
 - HTTP 404 en `/manifest.json`, `/configure`, `/stream/movie/tt0133093.json`, `/catalog/movie/cm_top.json` y `/meta/movie/tt0133093.json`.
@@ -72,15 +80,15 @@ El flujo es:
 2. crear una clave SSH efímera y registrarla con `scripts/beamup-deploy.js register`;
 3. autorizarla en Beamup mediante `scripts/beamup-sync-keys.js` y `sync-github-keys`;
 4. hacer `git push --force beamup HEAD:master`;
-5. esperar hasta cinco minutos a que `/health` informe de `WEB_VERSION`;
-6. ejecutar `node scripts/beamup-check.js --strict "$WEB_URL"`;
+5. esperar hasta cinco minutos a que `/health` informe de `WEB_VERSION` y del `EXPECTED_COMMIT`;
+6. ejecutar `node scripts/beamup-check.js --strict "$WEB_URL"` con el mismo SHA esperado;
 7. revocar la clave en un paso `if: always()`.
 
 El workflow pasa la URL como **`WEB_URL`**, no `ADDON_URL`, y publica en el resumen la portada `/`, no `/configure`.
 
 Variables opcionales del workflow: `BEAMUP_URL`, `BEAMUP_GITHUB_USER`, `BEAMUP_PROJECT` y `BEAMUP_PUBLIC_HOST`. `BEAMUP_AUTO_RETRY=0` desactiva el reintento automático.
 
-`.github/workflows/beamup-retry.yml` compara `/health` con la versión de `main` y relanza un despliegue atrasado, con un máximo de cuatro intentos fallidos/en curso por hora. Si no puede leer el estado, no despliega a ciegas. `scripts/beamup-live-version.js` devuelve 0 si coincide, 10 si está atrasada y 20 si desconoce el estado.
+`.github/workflows/beamup-retry.yml` compara `/health` —y `/api/status` como respaldo— con la versión y el SHA de `main`, y relanza un despliegue que no coincide o no acredita el commit, con un máximo de cuatro intentos fallidos/en curso por hora. Si no puede leer el estado por red o una respuesta inválida, no despliega a ciegas. `scripts/beamup-live-version.js` devuelve 0 si coincide, 10 si no acredita la identidad esperada y 20 si desconoce el estado.
 
 Guía de configuración y resolución de problemas: [beamup-actions.md](beamup-actions.md).
 
