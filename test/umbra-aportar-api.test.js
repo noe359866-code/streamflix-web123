@@ -1012,6 +1012,34 @@ test('auto busca por el ID del catálogo y salta lo que no tiene fuente sin qued
   assert.match(tercera.report.avisos.join(), /no creó ningún borrador/);
 });
 
+test('la tanda cuenta cada llamada real a UMBRA una sola vez y corta por el presupuesto total', async () => {
+  const { runAportesEnLote } = await import('../scripts/umbra-aportar-api.js');
+  const { clearCatalogCache } = await import('../addon/catalog.js');
+  clearCatalogCache();
+  const { fetcher: base } = autoRed(['Uno', 'Dos', 'Tres', 'Cuatro', 'Cinco', 'Seis']);
+  let reales = 0;
+  const fetcher = async (url, options) => {
+    try { if (new URL(String(url)).hostname === 'umbra-lat.org') reales += 1; } catch { /* sin URL */ }
+    return base(url, options);
+  };
+  const disco = {};
+  const result = await runAportesEnLote({
+    fetcher,
+    env: { ...baseEnv, UMBRA_MODO: 'auto', UMBRA_REPORTE: 'auto.json', UMBRA_ESPERA_MS: '0', UMBRA_PACING_MS: '0', UMBRA_ESTADO: 'estado.json', UMBRA_MAX_APORTES: '6', UMBRA_MAX_LLAMADAS_API: '25' },
+    writeFile: (path, content) => { disco[path] = content; },
+    readFile: path => disco[path] || '',
+    log: silent, uuid: () => 'clave-presupuesto', findTorrentFn: async () => TORRENT
+  });
+  // Antes el flujo registraba cada llamada otra vez (fetcher gobernado +
+  // registrarLlamada explícito): el presupuesto se agotaba a mitad de las
+  // llamadas reales y la tanda se detenía a ~150/220 en las ejecuciones.
+  assert.equal(result.report.cuota.llamadas, reales);
+  assert.ok(result.report.resultados.length >= 2, 'la tanda procesa títulos');
+  if (result.report.detenido_por_presupuesto) {
+    assert.ok(result.report.detenido_por_presupuesto.llamadas_api >= 25, 'solo corta al llegar al presupuesto total');
+  }
+});
+
 test('auto no repite una línea de la cola que ya se aportó', async () => {
   const { runAportesEnLote } = await import('../scripts/umbra-aportar-api.js');
   const { clearCatalogCache } = await import('../addon/catalog.js');
