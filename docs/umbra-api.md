@@ -494,27 +494,23 @@ tocan). Qué torrents descartó el ranking y por qué queda en
 con pares `fuente:CODIGO×n`), y el error `sin_fuente` lo resume en el propio mensaje, p. ej.
 `(fuentes: 2 respondieron, 3 fallaron; peerflix:UPSTREAM_TIMEOUT×2)`.
 
-**Fuentes de terceros por variables del repositorio (activas salvo `off`):**
+**Por defecto no hace falta añadir ninguna variable al repositorio** (decisión del propietario, 26-dic-2026):
 
-- `COMET_BASE_URL` — Comet (`comet.elfhosted.com` por defecto): instancia pública de terceros, compartida y
-  rate-limited; su instancia pública devuelve sobre todo streams **debrid**, por lo que el aportador puede no
-  obtener torrents sin clave de debrid. `COMET_BASE_URL=off` lo omite. Para un perfil con P2P activado, pega la
-  URL de instalación generada en su configurador (origen + ruta con la configuración, como Magnetio).
-- `MEDIAFUSION_BASE_URL` — MediaFusion (`mediafusion.elfhosted.com` por defecto): instancia pública de terceros,
-  compartida y rate-limited; el P2P depende del perfil configurado en la instancia. `MEDIAFUSION_BASE_URL=off` la omite.
-- `LATINOBOX_BASE_URL` — LatinoBox (español latino y castellano, P2P sin cuenta, activo por defecto desde el
-  26-dic-2026): la instancia pública `https://latinobox.daleplay.biz` consulta la ruta de stream estándar. Si el
-  servicio exige otra ruta, genera la URL de instalación en ese configurador («Latino + Castellano», 1080p/4K, P2P)
-  y copia **origen + ruta con la configuración** en esta variable (como en Magnetio). Ejemplo:
-  `LATINOBOX_BASE_URL=https://latinobox.daleplay.biz/<config-elegida>`. `LATINOBOX_BASE_URL=off` lo omite.
-- `PEERFLIX_BASE_URL=off` — cualquier addon de Stremio se omite con `off` (la URL no es válida y la fuente queda
-  como «inaplicable», sin gastar peticiones). Útil con Peerflix caído (HTTP 524 desde el 23-dic-2026; ver
-  `docs/provider-history.md`). Torrentio es inestable por diseño (errores 502 recurrentes).
-
-Comet, MediaFusion y LatinoBox quedan activos por defecto desde el 26-dic-2026 por petición expresa del
-propietario, igual que Torrentio, Peerflix, TorrentsDB, FreeClaw y Magnetio (25-dic-2026); los demás addons
-anidados (annatar, jackettio, etc.) siguen sin integrarse. Ninguno de los tres está verificado en vivo en este
-entorno; la primera ejecución real hay que leerla en `fuentes_stats`.
+- **TorrentsDB, FreeClaw y Magnetio**: activos por defecto (25-dic-2026). Si su origen cambia, se apuntan con
+  `TORRENTSDB_BASE_URL`, `FREECLAW_BASE_URL` y `MAGNETIO_BASE_URL` (origen + ruta con la configuración, como Magnetio).
+- **LatinoBox** (español latino y castellano, P2P sin cuenta): activo por defecto desde el 26-dic-2026 con la URL
+  pública «Modo P2P» del configurador (`org.latinobox.torbox` v1.3.1, español latino `cascade_latino`, sin CAM y solo
+  P2P), **verificada en vivo** el 26-dic-2026 contra `/stream/movie/tt0111161.json` (streams con infoHash de 40 hex,
+  `👤` seeders y `💾` tamaño). `LATINOBOX_BASE_URL=off` lo omite; con otra URL de instalación (otro idioma/filtro)
+  funciona igual copiando **origen + ruta con la configuración** del configurador. Si el servicio rota o falla, se
+  apaga sin tocar el código.
+- **Torrentio, Peerflix, Comet y MediaFusion**: **inactivos por defecto en el código** desde el 26-dic-2026. Peerflix
+  da HTTP 524 desde el 23-dic-2026; Torrentio casi nunca responde desde runners de GitHub; Comet público devuelve
+  sobre todo streams **debrid** (el aportador no los usa); MediaFusion depende del perfil de la instancia. Se
+  reactiva cualquiera fijando su `*_BASE_URL` con una URL HTTPS válida (origen + ruta, como Magnetio), p. ej.
+  `TORRENTIO_BASE_URL=https://torrentio.strem.fun` o `COMET_BASE_URL=https://<instancia-con-perfil-P2P>`. `off`
+  también los omite. Sus IDs siguen siendo conocidos para tokens guardados.
+- Los demás addons anidados (annatar, jackettio, etc.) siguen sin integrarse.
 
 | Mensaje | Qué pasa | Qué hacer |
 | --- | --- | --- |

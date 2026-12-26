@@ -10,14 +10,10 @@ const torrentProviders = defaults.providers.filter(p => !['archive', 'loc', 'nas
 const sampleType = provider => ['eztv', 'subsplease', 'showrss'].includes(provider) ? 'series' : 'movie';
 const sampleId = type => type === 'series' ? 'tt123:1:2' : 'tt123';
 const routeContracts = {
-  torrentio: ['torrentio.strem.fun', '/stream/movie/tt123.json', {}],
-  peerflix: ['peerflix.mov', '/stream/movie/tt123.json', {}],
   torrentsdb: ['torrentsdb.com', '/stream/movie/tt123.json', {}],
   freeclaw: ['freeclaw.duckbuck812.workers.dev', '/stream/movie/tt123.json', {}],
   magnetio: ['magnetio.peterdsp.dev', '/sort=qualityseeders|limit=10|prewarm=1|prewarmLimit=3|languages=es|subtitleLanguages=es/stream/movie/tt123.json', {}],
-  comet: ['comet.elfhosted.com', '/stream/movie/tt123.json', {}],
-  mediafusion: ['mediafusion.elfhosted.com', '/stream/movie/tt123.json', {}],
-  latinobox: ['latinobox.daleplay.biz', '/stream/movie/tt123.json', {}],
+  latinobox: ['latinobox.daleplay.biz', '/c/eyJ1c2VyS2V5IjoidXNyX3AycF8wOTJlMzAwOWM3MjdkZWE2NTViIiwidG9yYm94QXBpS2V5IjoiIiwicmVzb2x1dGlvbnMiOlsiMjE2MHAiLCIxMDgwcCIsIjcyMHAiLCI0ODBwIl0sIm1heFNpemVHQiI6MTIwLCJhbGxvd0NhbSI6ZmFsc2UsIm9ubHlDYWNoZWQiOmZhbHNlLCJsYW5nTW9kZSI6ImNhc2NhZGVfbGF0aW5vIn0/stream/movie/tt123.json', {}],
   knaben: ['api.knaben.org', '/v1', {}, 'POST'],
   blackhole: ['theblackholebay.lol', '/api/search', { q: metadata.name, category: '200' }],
   torrentscsv: ['torrents-csv.com', '/service/search', { q: metadata.name, size: '100' }],
@@ -89,7 +85,7 @@ const routeContracts = {
 };
 
 // No se consulta ninguna web real: el contrato es la petición que construiría el adaptador.
-test('los 68 adaptadores construyen su ruta/método/parámetros y no ocultan HTTP 503', async t => {
+test('los 72 adaptadores construyen su ruta/método/parámetros y no ocultan HTTP 503', async t => {
   assert.deepEqual(Object.keys(routeContracts).sort(), [...torrentProviders].sort());
   for (const provider of torrentProviders) await t.test(provider, async () => {
     const calls = [];
@@ -406,3 +402,41 @@ test('TheRARBG no convierte una película ajena ni un pack de otra temporada en 
   assert.deepEqual(await getStreams('movie', 'tt123', fetcher, { providers: ['therarbg'] }), []);
   assert.deepEqual(await getStreams('series', 'tt123:2:2', fetcher, { providers: ['therarbg'] }), []);
 });
+// Los cuatro addons de Stremio apagados por defecto en el código (26-dic-2026): cero peticiones sin variable; se reactivan con su `*_BASE_URL`.
+for (const [id, host, envName, validUrl] of [
+  ['torrentio', 'torrentio.strem.fun', 'TORRENTIO_BASE_URL', 'https://torrentio.strem.fun'],
+  ['peerflix', 'peerflix.mov', 'PEERFLIX_BASE_URL', 'https://peerflix.mov'],
+  ['comet', 'comet.elfhosted.com', 'COMET_BASE_URL', 'https://comet.elfhosted.com'],
+  ['mediafusion', 'mediafusion.elfhosted.com', 'MEDIAFUSION_BASE_URL', 'https://mediafusion.elfhosted.com']
+]) {
+  test(`${id} inactivo sin variable y reactivado con ${envName}`, async () => {
+    const old = process.env[envName];
+    delete process.env[envName];
+    try {
+      const diagnostics = { errors: [] };
+      const calls = [];
+      const fetcherOff = async raw => {
+        calls.push(new URL(raw));
+        if (new URL(raw).hostname === 'v3-cinemeta.strem.io') return Response.json({ meta: metadata });
+        return new Response('Service unavailable', { status: 503 });
+      };
+      assert.deepEqual(await getStreams('movie', 'tt123', fetcherOff, { providers: [id] }, diagnostics), []);
+      assert.deepEqual(calls.filter(call => call.hostname !== 'v3-cinemeta.strem.io'), []);
+      assert.deepEqual(diagnostics.errors, []);
+
+      process.env[envName] = validUrl;
+      const diagnosticsOn = { errors: [] };
+      const callsOn = [];
+      const fetcherOn = async raw => {
+        callsOn.push(new URL(raw));
+        if (new URL(raw).hostname === 'v3-cinemeta.strem.io') return Response.json({ meta: metadata });
+        return new Response('Service unavailable', { status: 503 });
+      };
+      assert.deepEqual(await getStreams('movie', 'tt123', fetcherOn, { providers: [id] }, diagnosticsOn), []);
+      assert.equal(callsOn.filter(call => call.hostname === host).length, 1, 'con la variable HTTPS, consulta el host configurado');
+      assert.deepEqual(diagnosticsOn.errors, [{ source: id, code: 'UPSTREAM_UNAVAILABLE' }]);
+    } finally {
+      if (old === undefined) delete process.env[envName]; else process.env[envName] = old;
+    }
+  });
+}

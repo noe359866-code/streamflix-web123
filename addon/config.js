@@ -16,6 +16,7 @@ import { DEBRID_SERVICE_IDS, MAX_DEBRID_SERVICES, isValidDebridCredential } from
 import { TUNGTUBE_PROVIDER, isTungTubeConfigured } from './tungtube.js';
 import { PENCARIMOVIE_PROVIDER, isPencariMovieConfigured } from './pencarimovie.js';
 import { YOUPLEX_PROVIDER, isYouplexConfigured } from './youplex-direct.js';
+import { STREMIO_ADDON_PROVIDERS, validStremioBase } from './providers/stremio-addon.js';
 
 // FanPelis es la única fuente externa activada por defecto; PencariMovie es opt-in del operador.
 export const DEFAULT_HLS_PROVIDERS = Object.freeze(['fanpelis']);
@@ -64,7 +65,7 @@ export const defaults = {
     'zamundalife', 'filemood', 'sktorrent', 'btdirectory',
     'bigfangroup', 'comando', 'bt1lou', 'nnmclub',
     'mejortorrent', 'divxtotal', 'elitetorrent', 'hacktorrent', 'pelispanda', 'pasateatorrent', 'cinecalidad',
-    'torrentio', 'peerflix', 'torrentsdb', 'freeclaw', 'magnetio', 'comet', 'mediafusion', 'latinobox'
+    'torrentsdb', 'freeclaw', 'magnetio', 'latinobox'
   ],
   languages: ['latino', 'castellano', 'espanol', 'ingles', 'frances', 'portugues', 'portugues-br', 'aleman', 'italiano', 'japones', 'coreano', 'ruso', 'chino',
     'turco', 'arabe', 'polaco', 'hungaro', 'tailandes', 'holandes', 'sueco', 'danes', 'noruego',
@@ -74,8 +75,12 @@ export const defaults = {
   sort: 'seeders',
   limit: 50
 };
-// 'comet' salió de aquí el 26-dic-2026: el propietario lo activa por defecto (ver provider-history).
-export const LEGACY_PROVIDERS = ['btdig', 'bt52', 'dontorrent', 'tamilmv', 'rutrackerru', 'torrentby', 'torz', 'pipe'];
+// Los cuatro addons de Stremio apagados por defecto en el código (26-dic-2026):
+// Peerflix (HTTP 524), Torrentio (inestable, 502; casi siempre desde runners de
+// GitHub), Comet (la instancia pública de ElfHosted devuelve sobre todo debrid) y
+// MediaFusion (P2P según el perfil). Siguen siendo IDs conocidos para no invalidar
+// tokens guardados y se reactivan con su `*_BASE_URL` (URL HTTPS válida).
+export const LEGACY_PROVIDERS = ['btdig', 'bt52', 'dontorrent', 'tamilmv', 'rutrackerru', 'torrentby', 'torz', 'pipe', 'torrentio', 'peerflix', 'comet', 'mediafusion'];
 const KNOWN_PROVIDERS = [...defaults.providers, ...LEGACY_PROVIDERS, ...Object.keys(TORZNAB_PROVIDERS), TPB_PROVIDER.id, CPASBIEN_PROVIDER.id];
 
 export function validTorznabUrl(raw) {
@@ -114,6 +119,11 @@ export function serverProviders(env = process.env) {
     .map(([id]) => id);
   if (validTpbApiUrl(env[TPB_PROVIDER.urlEnv])) optional.push(TPB_PROVIDER.id);
   if (validCpasbienBaseUrl(env[CPASBIEN_PROVIDER.urlEnv])) optional.push(CPASBIEN_PROVIDER.id);
+  // Addons de Stremio inactivos por defecto (Torrentio, Peerflix, Comet, MediaFusion):
+  // se suman solo si el operador fija su `*_BASE_URL` con una URL HTTPS válida.
+  for (const spec of Object.values(STREMIO_ADDON_PROVIDERS)) {
+    if (!defaults.providers.includes(spec.id) && validStremioBase(env[spec.urlEnv])) optional.push(spec.id);
+  }
   return [...defaults.providers, ...optional];
 }
 /**
