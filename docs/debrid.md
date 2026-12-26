@@ -1,3 +1,7 @@
+# Debrid (motor interno histórico)
+
+> Este documento describe código interno conservado para compatibilidad y pruebas. La web pública no expone `/stream`, tokens de instalación, configurador ni mejoras debrid; los parámetros `debrid` de la búsqueda se ignoran. No es una guía de instalación pública.
+
 # Servicios debrid
 
 Magnetar puede usar **tu propia cuenta** de un servicio debrid para mejorar

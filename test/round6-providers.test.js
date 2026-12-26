@@ -33,10 +33,10 @@ function encodeWin1251(text) {
   return Uint8Array.from(bytes);
 }
 
-test('configuración: 83 fuentes directas más la excepción HLS explícita de FanPelis', () => {
-  assert.equal(defaults.providers.length, 83);
+test('configuración: 84 fuentes directas más la excepción HLS explícita de FanPelis', () => {
+  assert.equal(defaults.providers.length, 84);
   const torrents = defaults.providers.filter(id => !['archive', 'loc', 'nasa', 'europeana'].includes(id));
-  assert.equal(torrents.length, 79);
+  assert.equal(torrents.length, 80);
   assert.ok(defaults.providers.includes('1337x'));
   assert.ok(defaults.providers.includes('tpbrun'));
   assert.equal(defaults.providers.includes('tpb'), false, 'TPB requiere una URL compatible configurada');
@@ -46,10 +46,10 @@ test('configuración: 83 fuentes directas más la excepción HLS explícita de F
     assert.equal(defaults.providers.includes(retired), false, `${retired} no debe quedar activo por defecto`);
   }
   // Las APIs de torrents siguen siendo directas; FanPelis es la única excepción HLS autorizada.
-  // Seis addons de Stremio con `/stream/{type}/{imdb}.json` están activos por decisión
-  // expresa del dueño (Torrentio/Peerflix… del 25-dic-2026 y Comet/MediaFusion/LatinoBox
-  // del 26-dic-2026); los demás addons anidados siguen excluidos.
-  const nestedAddonIds = ['torz', 'pipe', 'knightcrawler', 'jackettio', 'annatar', 'aiostreams', 'stremthru'];
+  // Doce addons de Stremio con `/stream/{type}/{imdb}.json` están activos por decisión
+  // expresa del dueño; los demás addons anidados siguen excluidos. `stremthru` es el
+  // ID del nuevo StremThru Torz y no reactiva el proveedor legado `torz`.
+  const nestedAddonIds = ['torz', 'pipe', 'knightcrawler', 'jackettio', 'annatar', 'aiostreams'];
   for (const nested of nestedAddonIds) {
     assert.equal(defaults.providers.includes(nested), false, `no debe anidarse el addon ${nested}`);
     assert.equal(nested in endpoints, false, `no debe existir endpoint hacia el addon ${nested}`);
@@ -65,6 +65,8 @@ test('configuración: 83 fuentes directas más la excepción HLS explícita de F
   assert.ok(defaults.providers.includes('torrentclaw'), 'TorrentClaw debe estar activo por defecto (endpoint público sin cuenta, verificado en vivo el 26-dic-2026)');
   assert.ok(defaults.providers.includes('meteor'), 'Meteor debe estar activo por defecto (perfil facilitado por el propietario, verificado en vivo el 26-dic-2026)');
   assert.ok(defaults.providers.includes('spanishstreams'), 'Spanish Streams debe estar activo por defecto (torrents solo en español, verificado en vivo el 26-dic-2026)');
+  assert.ok(defaults.providers.includes('stremthru'), 'StremThru Torz debe estar activo por defecto con el perfil P2P facilitado por el propietario');
+  assert.equal(defaults.providers.includes('torz'), false, 'el ID legado torz no debe reactivarse al integrar StremThru');
   // El registro `endpoints` contiene únicamente APIs directas; FanPelis se integra por su adaptador HLS separado.
   const allEndpointUrls = Object.values(endpoints).flatMap(v => Array.isArray(v) ? v : [v]);
   for (const url of allEndpointUrls) {

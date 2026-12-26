@@ -1,30 +1,32 @@
-# Música de fondo
+# Música opcional
 
-La web reproduce una pista de fondo en todas las páginas (inicio, donaciones y configuración) mediante `public/js/background-music.js`, con un control flotante para pausar o silenciar.
+La portada `/` incluye `public/js/background-music.js` y `public/css/background-music.css`. Las páginas legales no cargan el reproductor. El control flotante permite activar, pausar y silenciar una pista servida desde el mismo origen.
 
-## Añadir «Toska» de Molchat Doma
+## Reproducción explícitamente opcional
 
-Coloca tu archivo de audio como `public/audio/toska.mp3` (también se acepta `toska.ogg`). El navegador usará esa pista en cuanto exista; mientras tanto suena una demo instrumental generada (`public/audio/background-demo.wav`) y el control lo indica con «Demo · sube toska.mp3». Con la pista real, el crédito muestra «Toska · Molchat Doma».
+- Cada carga comienza **sin reproducir audio**. Hacer clic, tocar o pulsar una tecla en el buscador no inicia la música.
+- Sólo el botón ▶ del control solicita reproducción. ⏸ la pausa; si el navegador rechaza `play()`, la interfaz vuelve al estado activable y la persona puede reintentarlo con el mismo control.
+- El audio usa `preload="none"`: no se descarga hasta que se solicita. El volumen inicial es 30 %.
+- La reproducción y la pausa **no se recuerdan entre cargas**. Sólo el estado de silencio se guarda en `localStorage`, bajo `magnetar-background-music`, con la forma `{ "muted": true }` o `{ "muted": false }`.
+- El estado de silencio se lee al cargar, pero tampoco provoca reproducción. Borrar los datos del sitio elimina esa preferencia; bloquear `localStorage` no impide usar el buscador.
+- Al ocultar la pestaña se pausa una pista que esté sonando; al volver sólo se reanuda si ya había sido activada en esa misma carga. Si ninguna fuente carga, el control se oculta.
 
-**Derechos:** las grabaciones comerciales tienen derechos de autor. Usa un archivo que tengas derecho a publicar (compra con licencia para web, permiso del artista o una pista con licencia libre). El repositorio no incluye la canción comercial.
+## Fuentes y crédito
 
-## Comportamiento
+El navegador prueba en orden `/audio/toska.mp3`, `/audio/toska.ogg` y `/audio/background-demo.wav`. El repositorio incluye únicamente la demo instrumental generada; el crédito la identifica como **«Demo local»**. Si el operador añade una pista «Toska» con derechos para publicarla, el crédito muestra «Toska · Molchat Doma».
 
-- Volumen fijo al 30 %; el botón 🔊/🔇 silencia y lo recuerda entre páginas.
-- El botón ▶/⏸ pausa la música y lo recuerda entre páginas (`localStorage`).
-- El audio usa `preload="none"`: no se descarga ni reproduce automáticamente. La primera interacción (clic, toque o tecla) o el botón de reproducción carga la pista; si el navegador bloquea la reproducción, se reintenta con el siguiente gesto.
-- El control permanece visible para permitir iniciar o reanudar la música, incluso con una pausa guardada. Si ninguna fuente de audio carga, se oculta.
-- La música se pausa al ocultar la pestaña y se reanuda al volver.
+**Derechos:** las grabaciones comerciales tienen derechos de autor. Hay que contar con licencia web, permiso del artista o una licencia libre que permita ese uso. El repositorio no incluye la canción comercial.
 
 ## Demo generada
 
-`scripts/generate-demo-audio.mjs` genera la demo: un loop instrumental de 8 s (4 compases a 120 BPM, bajo + pad + batería + arpegio) sin costuras. Para regenerarla:
+`scripts/generate-demo-audio.mjs` genera un loop instrumental de 8 s (4 compases a 120 BPM, bajo + pad + batería + arpegio) sin costuras. Para regenerarla:
 
 ```sh
 node scripts/generate-demo-audio.mjs
 ```
 
-## Despliegue
+## Despliegue y privacidad
 
-- El CSP permite `media-src 'self' https:` (en `server.js`).
-- El servidor local sirve `.mp3`, `.ogg` y `.wav` con su tipo MIME.
+- La CSP declara `media-src 'self'`; no permite audio de terceros.
+- El servidor sirve `.mp3`, `.ogg` y `.wav` con su tipo MIME y admite rangos HTTP para el audio.
+- No se envían preferencias ni identificadores del reproductor a Magnetar. La política pública está en `/cookies` y `/privacy`.

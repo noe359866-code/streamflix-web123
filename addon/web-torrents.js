@@ -8,10 +8,11 @@ import { cinemetaMetaGate } from './provider-gates.js';
 import { checkCancellation } from './provider-support.js';
 import { hasTmdbCredentials, requestTmdb } from './platforms.js';
 import { assertCompleteResponse, fetchUpstream } from './request.js';
+import { SPANISH_AUDIO } from './languages.js';
 
 // Buscador de la web principal (`/`): identifica la obra SOLO por nombre, ID TMDb
-// e ID IMDb (sin token de Stremio, sin debrid y sin parámetros de proveedores) y
-// reutiliza `getStreams` con los filtros estrictos de título/año/episodio del addon.
+// e ID IMDb (sin tokens, debrid ni parámetros de proveedores) y reutiliza el motor
+// de torrents con los filtros estrictos de título/año/episodio.
 // Archive/LOC/NASA/Europeana entregan archivos directos, no torrents: no se invocan aquí.
 const CINEMETA_BASE = 'https://v3-cinemeta.strem.io';
 const NON_TORRENT_PROVIDERS = new Set(['archive', 'loc', 'nasa', 'europeana']);
@@ -20,6 +21,16 @@ const MAX_NAME = 120;
 const MAX_SUGGESTIONS = 8;
 const MAX_TORRENTS = 50;
 const MAX_TORRENTS_RESTRINGIDO = 120;
+// Política fija de la web pública: no es una preferencia ni un parámetro de URL.
+// `unknown` queda deliberadamente fuera; solo entra audio español detectado.
+export const WEB_SPANISH_AUDIO = Object.freeze(['latino', 'castellano', 'espanol']);
+
+export function hasDetectedSpanishAudio(torrent) {
+  return (Array.isArray(torrent?.languages) ? torrent.languages : []).some(entry => {
+    const id = String(typeof entry === 'string' ? entry : entry?.id || '').trim().toLowerCase();
+    return SPANISH_AUDIO.has(id);
+  });
+}
 // Calidades que una búsqueda puede acotar antes de aplicar el cupo: el
 // aportador por API solo admite 2160p/1080p por defecto, y sin recortar
 // aquí los 720p llenaban el cupo y un 1080p/4K en español con pocas
@@ -466,7 +477,8 @@ function fallbackTorrent(stream) {
 }
 
 export async function searchWebTorrents(input, fetcher, {
-  cache = null, env = process.env, runShared = task => task(), providers: forcedProviders = null, languages = null, qualities = null
+  cache = null, env = process.env, runShared = task => task(), providers: forcedProviders = null, languages = null, qualities = null,
+  strictSpanish = false
 } = {}) {
   const tmdbLookup = hasTmdbCredentials(env);
   const resolved = await resolveWebWork(input, fetcher, env);
@@ -504,10 +516,21 @@ export async function searchWebTorrents(input, fetcher, {
     const diagnostics = { errors: [], webItems: [] };
     const streams = await getStreams(work.type, streamId, fetcher, config, diagnostics);
     const byHash = new Map(diagnostics.webItems.map(item => [item.infoHash, item]));
-    const torrents = streams
+    const mappedTorrents = streams
       .filter(stream => hashOf(stream.infoHash || ''))
       .map(stream => byHash.get(stream.infoHash) || fallbackTorrent(stream))
       .filter(Boolean);
+    // Defensa en profundidad además del filtro del motor: una respuesta antigua,
+    // un fallback sin metadatos o un proveedor que mienta no puede colar audio
+    // desconocido/otro idioma cuando la política pedida es exclusivamente ES.
+    // La política estricta pertenece a la entrada web. Los scripts internos de
+    // Umbra conservan sus opciones, incluida la búsqueda específica de `unknown`.
+    const spanishStrict = strictSpanish === true;
+    const torrents = spanishStrict ? mappedTorrents.filter(hasDetectedSpanishAudio) : mappedTorrents;
+    const languageStats = spanishStrict ? {
+      audioFilter: 'spanish-strict',
+      excludedByLanguage: mappedTorrents.length - torrents.length
+    } : {};
     const failures = (Array.isArray(diagnostics.errors) ? diagnostics.errors : []).slice(0, 80).map(entry => {
       const rawCode = typeof entry?.code === 'string' ? entry.code : classifyError(entry).code;
       return {
@@ -531,7 +554,7 @@ export async function searchWebTorrents(input, fetcher, {
           work,
           torrents: [],
           tmdbLookup,
-          stats: { total: 0, succeeded, failed: failures.length, skipped: skipped.length, degraded: true, byCode }
+          stats: { total: 0, succeeded, failed: failures.length, skipped: skipped.length, degraded: true, byCode, ...languageStats }
         }),
         ttlMs: 0,
         cacheControl: 'no-store',
@@ -554,7 +577,8 @@ export async function searchWebTorrents(input, fetcher, {
           skipped: skipped.length,
           degraded,
           failures,
-          byCode
+          byCode,
+          ...languageStats
         }
       }),
       ttlMs: parcial ? 0 : torrents.length ? STREAM_CACHE_TTL_MS : EMPTY_CACHE_TTL_MS,
@@ -566,7 +590,7 @@ export async function searchWebTorrents(input, fetcher, {
     const torznabProviders = serverProviders(env).filter(provider => TORZNAB_PROVIDERS[provider]);
     // La clave incluye los idiomas pedidos: la segunda búsqueda del aportador
     // pide solo `unknown` y no debe recibir la respuesta cacheada de la primera.
-    const key = `web-torrent-search\n${work.type}\n${streamId}\n${torznabProviders.join(',') || 'public'}\n${Array.isArray(languages) && languages.length ? languages.join(',') : 'all'}\n${calidadesValidas(qualities).join(',') || 'all'}`;
+    const key = `web-torrent-search\n${work.type}\n${streamId}\n${torznabProviders.join(',') || 'public'}\n${Array.isArray(languages) && languages.length ? languages.join(',') : 'all'}\n${calidadesValidas(qualities).join(',') || 'all'}\n${strictSpanish ? 'spanish-strict' : 'internal'}`;
     return waitForAbort(cache.get(key, () => runShared(produce)), getRequestSignal());
   }
   return produce();
@@ -609,7 +633,13 @@ export async function handleWebTorrentSearch(req, res, url, { fetcher, cache = n
   try {
     const result = isTitles
       ? await lookupWebTitles(url.searchParams, fetcher, env)
-      : await searchWebTorrents(parseWebSearchParams(url.searchParams), fetcher, { cache, env, runShared });
+      : await searchWebTorrents(parseWebSearchParams(url.searchParams), fetcher, {
+        cache,
+        env,
+        runShared,
+        languages: WEB_SPANISH_AUDIO,
+        strictSpanish: true
+      });
     if (getRequestSignal()?.aborted) return true;
     await sendJsonPayload(req, res, result.status || 200, {
       ...base,

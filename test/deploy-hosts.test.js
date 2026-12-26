@@ -18,7 +18,7 @@ test('package.json declara un rango de Node que cubre los planes gratuitos', asy
   assert.deepEqual(Object.keys(pkg.dependencies).sort(), ['ipaddr.js', 'undici']);
   // jsdom solo de desarrollo, y en una línea que acepte Node 18.
   assert.match(pkg.devDependencies.jsdom, /^\^26\./);
-  // El linter que usa Beamup al desplegar se ejecuta también en local.
+  // El linter se conserva sólo para pruebas del motor interno, no para desplegar la web.
   assert.match(pkg.devDependencies['stremio-addon-linter'], /^\^1\./);
   assert.equal(pkg.scripts.start, 'node server.js');
 });
@@ -57,13 +57,13 @@ test('el presupuesto por petición acota los deadlines internos', () => {
   assert.equal(defaultRequestBudgetMs({ REQUEST_BUDGET_MS: '999999' }), 120_000);
 });
 
-test('Beamup declara el proceso web y permite arrancar sin configurar Ko-fi', async () => {
+test('Beamup declara el proceso web sin credenciales de plataformas de apoyo', async () => {
   const procfile = await read('Procfile');
   assert.equal(procfile.trim(), 'web: node server.js');
 
   const app = JSON.parse(await read('app.json'));
   assert.equal(app.scripts.start, 'npm start');
-  assert.ok(!/kofi/i.test(Object.keys(app.env).join()) || app.env.KOFI_VERIFICATION_TOKEN.required === false);
+  assert.doesNotMatch(Object.keys(app.env || {}).join(','), /kofi|discord|donation/i);
 });
 
 test('el repositorio sirve para el buildpack de Beamup (Dokku/Herokuish)', async () => {
@@ -78,7 +78,7 @@ test('el repositorio sirve para el buildpack de Beamup (Dokku/Herokuish)', async
   const app = JSON.parse(await read('app.json'));
   assert.ok(app.healthchecks?.web?.some(check => check.type === 'startup' && check.path === '/health'),
     'Beamup necesita un healthcheck de arranque para el proceso web en /health');
-  const http = await read('addon/http.js');
+  const http = await read('addon/web-http.js');
   assert.match(http, /url\.pathname === '\/health'/);
 
   const server = await read('server.js');
@@ -96,20 +96,21 @@ test('el repositorio sirve para el buildpack de Beamup (Dokku/Herokuish)', async
   assert.ok(startup.attempts * (startup.wait + startup.timeout) >= 60, 'ventana del healthcheck de arranque < 60 s');
 
   const check = await read('scripts/beamup-check.js');
-  assert.match(check, /stremio-addon-linter/);
+  assert.match(check, /addon\/web-http\.js/);
+  assert.doesNotMatch(check, /stremio-addon-linter|localBaseManifest/);
 });
 
-test('el host público del manifiesto ignora los hosts locales del proxy', async () => {
+test('el host público de la web ignora los hosts locales del proxy', async () => {
   const { resolveRequestUrl } = await import('../addon/http.js');
-  const url = headers => resolveRequestUrl({ url: '/manifest.json', headers });
+  const url = headers => resolveRequestUrl({ url: '/api/status', headers });
   // Beamup/nginx puede entregar el Host interno: manda X-Forwarded-Host.
   assert.equal(url({ host: '127.0.0.1:8123', 'x-forwarded-host': 'abc-magnetar.baby-beamup.club', 'x-forwarded-proto': 'https' }).origin,
     'https://abc-magnetar.baby-beamup.club');
   // Un proxy que no reescribe Host: se usa el público, no el interno.
   assert.equal(url({ host: 'magnetar.baby-beamup.club', 'x-forwarded-host': '127.0.0.1:8123', 'x-forwarded-proto': 'https' }).host,
     'magnetar.baby-beamup.club');
-  // Beamup puede omitir X-Forwarded-Proto: en producción el logo del manifest
-  // debe seguir siendo una URL HTTPS absoluta para el validador del catálogo.
+  // Beamup puede omitir X-Forwarded-Proto: en producción la URL pública
+  // debe seguir siendo HTTPS aunque el proxy omita la cabecera.
   const originalNodeEnv = process.env.NODE_ENV;
   process.env.NODE_ENV = 'production';
   try {
@@ -122,7 +123,7 @@ test('el host público del manifiesto ignora los hosts locales del proxy', async
   assert.equal(url({ host: 'evil\"><script>' }).origin, 'http://localhost');
 });
 
-test('Beamup no publica el nombre corto del contenedor como host del logo', async () => {
+test('Beamup no publica el nombre corto del contenedor como host público', async () => {
   const { resolveRequestUrl } = await import('../addon/http.js');
   const internal = '7e2a912be9c9-magnetar';
   const external = `${internal}.baby-beamup.club`;
@@ -134,7 +135,7 @@ test('Beamup no publica el nombre corto del contenedor como host del logo', asyn
     { host: `${internal}:5000`, 'x-forwarded-host': `${internal}, proxy` }
   ];
   for (const headers of cases) {
-    const url = resolveRequestUrl({ url: '/manifest.json', headers: { ...headers, 'x-forwarded-proto': 'https' } });
+    const url = resolveRequestUrl({ url: '/api/status', headers: { ...headers, 'x-forwarded-proto': 'https' } });
     assert.equal(url.origin, `https://${external}`);
   }
   // Un dominio personalizado público debe ganar al nombre interno de Beamup.

@@ -1,4 +1,4 @@
-name: Medir respuesta de FanPelis HLS
+name: Medir FanPelis HLS y comprobar la web
 on:
   workflow_dispatch:
   push:
@@ -39,82 +39,22 @@ jobs:
             fi
           done
           exit "$failed"
-  magnetar-diagnostics:
+  web-contract:
+    # Consulta producción: en un push de rama todavía no puede estar desplegado
+    # el PR. Beamup repite este mismo --strict después de publicar en main.
+    # Se conserva como sonda manual para no crear un bloqueo circular pre-merge.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 4
+    env:
+      WEB_URL: 'https://7e2a912be9c9-magnetar.baby-beamup.club'
     steps:
-      - name: Comprobar servicio y búsqueda de torrents
-        shell: bash
-        run: |
-          base='https://7e2a912be9c9-magnetar.baby-beamup.club'
-          body="$(mktemp)"
-          trap 'rm -f "$body"' EXIT
-          for path in '/health' '/manifest.json' '/api/torrent-search?imdb=tt0133093&type=movie'; do
-            if metrics=$(curl --silent --show-error --location --max-time 45 \
-              --header 'Accept: application/json' --output "$body" \
-              --write-out 'HTTP=%{http_code} total=%{time_total}s' "$base$path"); then
-              detail=$(jq -c '{ok,code,status,stats,torrents:(if (.torrents | type) == "array" then (.torrents | length) else null end),manifest_id:.id}' "$body" 2>/dev/null || true)
-              echo "::notice title=Magnetar $path::$metrics; JSON=${detail:-no válido}"
-            else
-              echo "::notice title=Magnetar $path::$metrics; fallo de conexión o timeout de 45 segundos"
-            fi
-          done
-  stremio-research:
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - name: Diagnosticar instalación y búsqueda con datos de prueba
-        shell: bash
-        run: |
-          base='https://7e2a912be9c9-magnetar.baby-beamup.club'
-          token_on=$(printf '%s' '{"linkMode":"hls","limit":5,"qualities":["1080p"],"languages":["unknown"],"languageVersion":2,"sort":"seeders","region":"NI","catalogs":{"imdb":true,"nuvio":true,"tmdb":false}}' | base64 -w 0 | tr '+/' '-_' | tr -d '=')
-          token_off=$(printf '%s' '{"linkMode":"hls","limit":5,"qualities":["1080p"],"languages":["unknown"],"languageVersion":2,"sort":"seeders","region":"NI","catalogs":{"imdb":true,"nuvio":false,"tmdb":false}}' | base64 -w 0 | tr '+/' '-_' | tr -d '=')
-          token=$token_on
-          body=$(mktemp)
-          trap 'rm -f "$body"' EXIT
-          probe() {
-            label=$1
-            path=$2
-            if metrics=$(curl --silent --show-error --location --max-time 35 --output "$body" \
-              --write-out 'HTTP=%{http_code} total=%{time_total}s tipo=%{content_type}' "$base$path"); then
-              bytes=$(wc -c < "$body" | tr -d ' ')
-              json_bytes='no-aplica'
-              limit='no-aplica'
-              if [[ "$path" == */manifest.json ]]; then
-                if jq -e . "$body" >/dev/null 2>&1; then
-                  json_bytes=$(jq -cj . "$body" | wc -c | tr -d ' ')
-                  if (( json_bytes > 8192 )); then limit='EXCEDE_8192'; else limit='OK_8192'; fi
-                else
-                  json_bytes='no-json'
-                  limit='JSON_INVALIDO'
-                fi
-              fi
-              info=$(jq -c '{id,version,configurable:.behaviorHints.configurable,configurationRequired:.behaviorHints.configurationRequired,catalogos:(.catalogs | if type == "array" then length else null end),status,code,torrents:(.torrents | if type == "array" then length else null end),streams:(.streams | if type == "array" then length else null end),hls:(.streams | if type == "array" then [ .[] | select(.name == "FanPelis · HLS") ] | length else null end),stats:(.stats | if type == "object" then {succeeded,failed,skipped,degraded} else null end)}' "$body" 2>/dev/null || true)
-              page=''
-              if grep -q 'id="install"' "$body"; then page='configurador';
-              elif grep -q 'id="ts-form"' "$body"; then page='portada'; fi
-              echo "::notice title=$label::$metrics bytes=$bytes json_bytes=$json_bytes limite=$limit pagina=${page:-ninguna} datos=${info:-no-json}"
-            else
-              echo "::notice title=$label::$metrics; fallo de conexión o timeout"
-            fi
-          }
-          probe 'Manifiesto base' '/manifest.json'
-          probe 'Manifiesto Nuvio activado' "/$token_on/manifest.json"
-          probe 'Manifiesto Nuvio desactivado' "/$token_off/manifest.json"
-          probe 'Configurador normal' "/$token/configure"
-          probe 'Configurador desde ruta de manifiesto' "/$token/manifest.json/configure"
-          probe 'Configurador base desde manifiesto' '/manifest.json/configure'
-          probe 'Stream HLS sintético' "/$token/stream/movie/tt0133093.json"
-          probe 'Búsqueda Sintel' '/api/torrent-search?imdb=tt1727587&type=movie'
-          static_results=''
-          for path in '/images/magnetar-icon.png' '/images/magnetar-animado.svg' '/images/studio-poster.jpg'; do
-            if metrics=$(curl --silent --show-error --location --max-time 35 --output "$body" \
-              --write-out 'HTTP=%{http_code} total=%{time_total}s tipo=%{content_type}' "$base$path"); then
-              bytes=$(wc -c < "$body" | tr -d ' ')
-              static_results+="$path: $metrics bytes=$bytes; "
-            else
-              static_results+="$path: $metrics; fallo de conexión o timeout; "
-            fi
-          done
-          # Una sola anotación evita que el límite de diez por check oculte el JPG.
-          echo "::notice title=Estáticos::$static_results"
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: '.nvmrc'
+          cache: npm
+      - name: Instalar dependencias de producción
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+      - name: Comprobar salud, estado, portada, búsqueda y rutas retiradas
+        run: node scripts/beamup-check.js --strict "$WEB_URL"

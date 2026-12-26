@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { inboundClientAddress, inboundClientHeader } from '../addon/http.js';
+import { inboundClientAddress, inboundClientHeader } from '../addon/http-shared.js';
 
 const req = (peer, forwarded) => ({ socket: { remoteAddress: peer }, headers: { 'x-forwarded-for': forwarded } });
 test('la IP reenviada solo se acepta desde proxies confiables y no desde el cliente', () => {
@@ -36,9 +36,11 @@ test('la IP del cliente de plataformas con proxy propio solo se acepta configura
 test('la CSP del servidor no permite scripts inline', async () => {
   const server = await readFile(new URL('../server.js', import.meta.url), 'utf8');
   const csp = server.match(/'Content-Security-Policy': `([^`]+)`/)[1];
-  assert.match(csp, /script-src 'self' https:\/\/storage\.ko-fi\.com\/cdn\/scripts\/overlay-widget\.js;/);
+  assert.match(csp, /script-src 'self';/);
+  assert.match(csp, /font-src 'self';/);
+  assert.doesNotMatch(csp, /ko-fi|kofi|discord|https:\/\/storage/i);
   assert.doesNotMatch(csp.match(/script-src [^;]+/)[0], /'unsafe-inline'/);
-  for (const file of ['index.html', 'addon.html']) {
+  for (const file of ['index.html', 'legal.html', 'terms.html', 'privacy.html', 'cookies.html', 'dmca.html']) {
     const html = await readFile(new URL(`../public/${file}`, import.meta.url), 'utf8');
     assert.doesNotMatch(html, /<script\s*>/i);
   }

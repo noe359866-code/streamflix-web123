@@ -189,7 +189,7 @@ test('servidor HTTP soporta ETag/304, compresión gzip negociada y peticiones Ra
   const etag = homeRes.headers.get('etag');
   assert.ok(etag && etag.startsWith('W/"'));
   assert.equal(homeRes.headers.get('content-encoding'), 'gzip');
-  assert.match(await homeRes.text(), /Buscador de torrents/);
+  assert.match(await homeRes.text(), /Buscar torrents/);
 
   const cachedRes = await fetch(`${origin}/`, { headers: { 'If-None-Match': etag } });
   assert.equal(cachedRes.status, 304);
@@ -213,8 +213,8 @@ test('servidor HTTP soporta ETag/304, compresión gzip negociada y peticiones Ra
   // Los recursos binarios no deben confundirse con una respuesta de error del API.
   for (const [asset, mime] of [
     ['/images/magnetar-icon.png', 'image/png'],
-    ['/images/magnetar-animado.svg', 'image/svg+xml'],
-    ['/images/orbit.jpg', 'image/jpeg'],
+    ['/images/magnetar-og.png', 'image/png'],
+    ['/css/legal.css', 'text/css; charset=utf-8'],
     ['/audio/background-demo.wav', 'audio/wav']
   ]) {
     const assetRes = await fetch(origin + asset);
@@ -253,7 +253,7 @@ test('UI de portada (/): renderiza etiquetas specs, filtra por texto/tamaño asc
             specs: ['WEB-DL', 'Dolby Vision', 'HEVC', 'Atmos'],
             sizeBytes: 4_000_000_000,
             seeders: 50,
-            languages: [{ id: 'ingles', label: '🇬🇧 Inglés' }],
+            languages: [{ id: 'ingles', label: '🇬🇧 Inglés' }, { id: 'latino', label: '🇲🇽 Latino' }],
             subtitles: []
           },
           {
@@ -309,73 +309,4 @@ test('UI de portada (/): renderiza etiquetas specs, filtra por texto/tamaño asc
   nextEpBtn.click();
   for (let i = 0; i < 50 && apiCalls < 2; i++) await delay(10);
   assert.equal(doc.getElementById('ts-episode').value, '2');
-});
-
-test('UI de configuración (/configure): atajo Español + Inglés, mostrar/ocultar clave debrid, importar enlace y restablecer', async () => {
-  let html = await readFile(new URL('../public/addon.html', import.meta.url), 'utf8');
-  for (const file of ['config-theme.js', 'config-i18n.js', 'config-poster-studio.js', 'config-main.js', 'config-platform.js', 'config-navigation.js']) {
-    const code = await readFile(new URL(`../public/js/${file}`, import.meta.url), 'utf8');
-    html = html.replace(`<script src="/js/${file}"></script>`, () => `<script>${code}</script>`);
-  }
-  const dom = new JSDOM(html, { url: 'https://example.com/configure', runScripts: 'dangerously' });
-  try {
-    const { document, Event } = dom.window;
-    if (document.readyState === 'loading') {
-      await new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once: true }));
-    } else {
-      await delay(0);
-    }
-
-    // 1) Atajo bilingüe Español + Inglés
-    document.querySelector('[data-audio-preset="es-en"]').click();
-    const checkedLangs = [...document.querySelectorAll('[name="languages"]:checked')].map(el => el.value);
-    assert.deepEqual(checkedLangs, ['latino', 'castellano', 'espanol', 'ingles']);
-    assert.equal(document.querySelector('#language-preset').value, 'es-en');
-
-    // 2) Alternar visibilidad de clave Debrid
-    const tbInput = document.querySelector('[name="debrid-key"][data-service="torbox"]');
-    const toggleBtn = tbInput.parentElement.querySelector('.debrid-visibility-toggle');
-    assert.equal(tbInput.type, 'password');
-    toggleBtn.click();
-    assert.equal(tbInput.type, 'text');
-    assert.equal(toggleBtn.textContent, 'Ocultar');
-
-    // 3) Importar un enlace stremio://…/manifest.json existente y limpiar el campo de entrada
-    const importedConfig = {
-      region: 'ES',
-      streamStyle: 'comet',
-      qualities: ['2160p', '1080p'],
-      languages: ['castellano'],
-      languageVersion: 2,
-      sort: 'quality',
-      limit: 25,
-      debrid: [{ s: 'torbox', k: 'tb-secret-import' }]
-    };
-    const token = Buffer.from(JSON.stringify(importedConfig)).toString('base64url');
-    const importInput = document.querySelector('#import-url-input');
-    importInput.value = `stremio://example.com/${token}/manifest.json`;
-    document.querySelector('#import-url-apply').click();
-
-    assert.equal(importInput.value, '', 'limpia el campo tras importar para no dejar secretos en claro');
-    assert.equal(document.querySelector('#region').value, 'ES');
-    assert.equal(document.querySelector('#stream-style').value, 'comet');
-    assert.equal(document.querySelector('#sort').value, 'quality');
-    assert.equal(document.querySelector('#limit').value, '25');
-    assert.equal(tbInput.value, 'tb-secret-import');
-    assert.equal(tbInput.type, 'password');
-
-    // 4) Traducción al inglés y restablecimiento
-    const pageLang = document.querySelector('#page-language');
-    pageLang.value = 'en';
-    pageLang.dispatchEvent(new Event('change', { bubbles: true }));
-    assert.equal(document.querySelector('#reset-config').textContent, 'Reset defaults');
-
-    document.querySelector('#reset-config').click();
-    assert.equal(document.querySelector('#region').value, 'NI');
-    assert.equal(document.querySelector('#stream-style').value, 'classic');
-    assert.equal(tbInput.value, '');
-    assert.equal(document.querySelector('#status').textContent, 'Defaults restored.');
-  } finally {
-    dom.window.close();
-  }
 });

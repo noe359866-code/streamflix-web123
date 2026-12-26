@@ -1,11 +1,26 @@
 # Comprobaciones antes de publicar
 
-## Estado verificado localmente — 0.0.11 (pendiente de despliegue)
+## Estado actual — web-only y filtro strict (26 de diciembre de 2026)
 
-- `npm test`: **1533/1533 pruebas aprobadas** (tras la ampliación de proveedores del 26-dic-2026; eran 1084 al diagnosticar 0.0.10). El registro por defecto pasó a **83 fuentes directas (79 adaptadores torrent + 4 abiertas)** con los once addons de Stremio autorizados por el propietario (Torrentio, Peerflix, TorrentsDB, FreeClaw, Magnetio, Comet, MediaFusion, LatinoBox —con el perfil P2P público de su configurador, verificado en vivo—, TorrentClaw, Meteor —con el perfil `/v2/…` facilitado por el propietario, verificado en vivo— y Spanish Streams) como fuentes por defecto; FanPelis sigue separada como HLS. Las cifras vigentes se comprueban en `npm test` y `test/docs-accuracy.test.js`. `node scripts/http-smoke.js` y `node scripts/beamup-check.js --offline` también pasan; el manifiesto base local mide **2578/8192 bytes** y pasa `stremio-addon-linter`.
-- La regresión de `test/manifest-size.test.js` comprueba bytes UTF-8, el límite exacto, inmutabilidad, conservación de extras obligatorios, compactación y retiro de último recurso. En el archive del commit anterior, el caso HTTP grande generaba **120650 bytes** y fallaba; con el ajuste mide **8118 bytes** y pasa. El caso pequeño conserva sus opciones y no recibe `no-store` por compactación.
-- El constructor oficial de `stremio-addon-sdk` rechaza manifiestos de más de **8192 bytes** (`manifest size exceeds 8kb, which is incompatible with addonCollection API`). El runner midió la producción 0.0.9 antes del despliegue: manifiesto base **10418 bytes/35 catálogos**, token sintético con Nuvio activado **10448 bytes/35 catálogos** y Nuvio desactivado **2607 bytes/6 catálogos**. Esto confirma que la variante pública habitual supera el límite del SDK, pero **no demuestra todavía que sea la causa del error concreto del cliente**.
-- **No verificado:** despliegue de 0.0.11, importación real en Stremio y URL/mensaje/versión del cliente afectado. En el runner, PNG respondió **200 image/png (74374 bytes)**, SVG **200 image/svg+xml (2887 bytes)** y JPG **200 image/jpeg (264360 bytes)**; la sonda `fetch_page` del sandbox dio 500 para esos recursos, por lo que no se trata como una medición HTTP fiable. El workflow agrupa los tres estáticos en una anotación para conservar todos los resultados. No se debe dar el fallo por resuelto hasta repetir la instalación real.
+La superficie pública actual es la portada `/`, las páginas `/legal`, `/terms`, `/privacy`, `/cookies` y `/dmca`, `/health`, `/api/status`, `/api/metrics` protegida y `/api/torrent-search[/titles]`. Las rutas de manifiesto, configurador, stream, catálogo, meta, las antiguas APIs públicas y `/donation` responden 404. `server.js` monta `addon/web-http.js`; `addon/legacy-http.js` y `addon/config.js` sólo permanecen como motor interno para búsqueda, pruebas y Umbra.
+
+La interfaz Magnetar se reconstruyó con identidad oscura, logotipo RGBA transparente, fuentes visibles y filtro local por origen. Torrentio, FreeClaw, StremThru Torz y los demás adaptadores registrados se consultan como fuentes internas del servidor; no se acepta configuración de addons desde el navegador ni se reabren sus rutas públicas. No se muestran Discord, donaciones ni cripto. Los textos legales marcan como pendientes la razón social, jurisdicción, contacto y agente/correo DMCA hasta que el operador los confirme.
+
+La búsqueda pública exige audio detectado `latino`, `castellano`, `espanol` o `spa`. Admite releases duales con español, rechaza inglés/otros idiomas sólo y `unknown`, y separa la caché con el marcador `spanish-strict`. Los parámetros de URL no pueden cambiar esa política. Umbra conserva sus opciones internas, incluido `unknown` explícito.
+
+La versión pública se lee de `package.json` mediante `addon/web-version.js`; no se deriva del manifiesto interno. La verificación vigente se reproduce con:
+
+```bash
+npm test
+node scripts/http-smoke.js
+node scripts/beamup-check.js --offline
+```
+
+**Verificación de la integración StremThru Torz/DMCA (26 de diciembre de 2026):** `npm test` pasó **1532/1532**; el smoke HTTP y Beamup `--offline` fueron correctos; también pasaron la sintaxis JavaScript, JSON/YAML y `git diff --check`. Son pruebas con upstreams simulados: la disponibilidad real de `stremthru.13377001.xyz` y el despliegue en producción siguen sin verificarse.
+
+El smoke usa HTTP real y upstreams simulados: español genérico/latino/castellano, release dual, rechazo de inglés/unknown, búsqueda Nombre/TMDb/IMDb, saneado de magnets, parámetros hostiles, páginas legales, rutas retiradas y resultados Torrentio/FreeClaw/Peerflix/StremThru Torz con atribución, `fileIdx` y fusión de orígenes, y el aviso DMCA de no almacenamiento multimedia. La suite parametrizada recorre todos los adaptadores anidados registrados. No afirma disponibilidad de fuentes externas ni un despliegue en vivo. Para una instancia desplegada se exige además `node scripts/beamup-check.js --strict https://TU-HOST`.
+
+> **Historial:** las entradas siguientes conservan medidas y decisiones del antiguo addon interno. Describen el estado de esas fechas, no rutas públicas vigentes ni instrucciones de instalación. No uses sus cifras de pruebas, manifiestos, `/configure` o linter como contrato actual; consulta README, architecture, deploy y operations.
 
 ## Estado verificado — 20 de diciembre de 2026 (0.0.9)
 
@@ -55,14 +70,14 @@
 
 Antes de añadir funciones o fuentes, comprobar:
 
-1. Buscar una película y una serie, abrir su ficha, elegir un episodio y abrir el reproductor.
-2. Hacer una búsqueda sin coincidencias y otra sin conexión: deben mostrar estados distintos.
-3. Navegar varias veces con una red lenta, incluyendo volver a la misma ficha. Una respuesta anterior no debe sustituir la vista actual.
-4. Cambiar de servidor; comprobar enlace de apertura externa, nombre, selección y aviso de episodios. Recargar debe generar un intento nuevo.
-5. Pasar de episodio y temporada; mantener el servidor seleccionado. Probar una serie sin listado y usar los campos manuales.
-6. Dejar un iframe sin responder: a los 15 segundos debe aparecer el aviso de espera, sin cambiar automáticamente ni afirmar que el vídeo funciona.
-7. Volver al catálogo: el iframe y sus listeners deben destruirse. No debe continuar audio de una vista abandonada.
-8. Comprobar ancho de 320, 390 y 768 px, teclado y un dispositivo móvil real. Búsqueda, configuración, recuperación y controles de episodio deben ser alcanzables, sin desbordamiento horizontal.
+1. Buscar una película y una serie por nombre, TMDb e IMDb; resolver homónimos y comprobar temporada/episodio.
+2. Comprobar que Torrentio, FreeClaw y otras fuentes muestran su origen y que el filtro local por fuente no genera otra petición.
+3. Verificar español genérico/latino/castellano y releases duales; inglés, otros idiomas y `unknown` deben quedar fuera.
+4. Simular una fuente caída y otra válida: debe existir diagnóstico parcial honesto, sin inventar resultados ni cachear la respuesta degradada.
+5. Hacer una búsqueda sin coincidencias y otra sin conexión: deben mostrar estados distintos y permitir reintentar.
+6. Abrir las cinco páginas legales desde el pie, comprobar sus anclas y confirmar que `/donation` y las rutas addon responden 404.
+7. Comprobar que un clic en el buscador no inicia música; el audio sólo debe sonar con su control y cada carga comienza sin reproducción.
+8. Revisar anchos de 320, 390, 768 y 1440 px, teclado, foco visible y movimiento reducido, sin desbordamiento horizontal.
 
 ## Proveedores y producción
 
@@ -106,8 +121,9 @@ Los filtros y etiquetas de audio emplean la misma detección, excluyen el títul
 - Se corrigió el README y la arquitectura, que describían una SPA de catálogo
   (`public/js/app.js`, `views/`, `router.js`, reproductor de iframes,
   favoritos, servidores personalizados) **que no existe en este árbol**. El
-  frontend real son `index.html` (buscador de torrents + contador en línea + apoyo web), `donation.html` y
-  `addon.html` (configurador), con los scripts de `public/js/`.
+  frontend real en esa revisión era `index.html` (buscador de torrents + contador
+  en línea) y `addon.html` (configurador), con los scripts de `public/js/`. Esas
+  superficies históricas no describen el contrato web-only vigente.
 - En esa revisión de documentación se registraron 643 pruebas; la cifra quedó
   superada por las ampliaciones posteriores. El resultado verificado más reciente
   está al inicio de este documento.

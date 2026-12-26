@@ -255,3 +255,45 @@ test('Magnetio: lee seeders con 👥 y usa videoSize si el título no trae tama�
   // Perfil por defecto verificado en vivo el 26-dic-2026: acotado a 4K/1080p y español en el servidor.
   assert.equal(stremioBase(STREMIO_ADDON_PROVIDERS.magnetio, {}), 'https://magnetio.peterdsp.dev/sort=qualityseeders|limit=10|prewarm=1|prewarmLimit=3|qualities=4k,1080p|languages=es|subtitleLanguages=es');
 });
+
+test('StremThru Torz: perfil P2P, description, audio y fileIdx se conservan sin validar subtítulos como audio', () => {
+  const token = 'eyJpbmRleGVycyI6bnVsbCwic3RvcmVzIjpbeyJjIjoicDJwIiwidCI6IiJ9XX0=';
+  const base = `https://stremthru.13377001.xyz/stremio/torz/${token}`;
+  assert.equal(stremioBase(STREMIO_ADDON_PROVIDERS.stremthru, {}), base);
+  assert.equal(stremioBase(STREMIO_ADDON_PROVIDERS.stremthru, { STREMTHRU_BASE_URL: 'off' }), null);
+  assert.deepEqual(JSON.parse(Buffer.from(token, 'base64').toString('utf8')), { indexers: null, stores: [{ c: 'p2p', t: '' }] });
+
+  const items = parseStremioStreams({ streams: [
+    {
+      name: '[P2P]\nTorz\n1080p',
+      description: '💿 BluRay 🎞️ x264\n🎙️ 🇲🇽 Latino\n💾 1.5 GB 📦 2 GB 👤 20\n📄 Example.S02E03.1080p.WEB-DL.Latino.mkv',
+      infoHash: HASH,
+      fileIdx: 3,
+      behaviorHints: { filename: 'Example.S02E03.1080p.WEB-DL.Latino.mkv', videoSize: 1_500_000_000 }
+    },
+    {
+      name: '[P2P]\nTorz\n1080p',
+      description: '💿 BluRay 🎞️ x264\n🌐 🇺🇸 English\n💬 🇪🇸 Español\n📄 Example.2020.1080p.WEB-DL.English.mkv',
+      infoHash: HASH2,
+      fileIdx: 0,
+      behaviorHints: { filename: 'Example.2020.1080p.WEB-DL.English.mkv', videoSize: 900_000_000 }
+    },
+    {
+      name: '[P2P]\nTorz\n1080p',
+      description: '📄 Example.S02E04.1080p.WEB-DL.Castellano.mkv\n🔊 🇪🇸 Castellano',
+      infoHash: HASH,
+      fileIdx: 4,
+      behaviorHints: { filename: 'Example.S02E04.1080p.WEB-DL.Castellano.mkv' }
+    }
+  ] }, 'StremThru Torz');
+
+  assert.equal(items.length, 3, 'el mismo hash con otro fileIdx no es un duplicado exacto');
+  assert.equal(items[0].source, 'StremThru Torz');
+  assert.equal(items[0].fileIdx, 3);
+  assert.equal(items[0].size, Math.round(1.5 * 1024 ** 3), '💾 conserva la prioridad documentada sobre videoSize');
+  assert.match(items[0].languages, /Latino/);
+  assert.equal(items[1].fileIdx, 0);
+  assert.doesNotMatch(items[1].languages || '', /Español/, '💬 solo declara subtítulos, no audio');
+  assert.equal(items[2].fileIdx, 4, 'se conservan archivos distintos del mismo torrent');
+  assert.match(items[2].languages, /Castellano/);
+});

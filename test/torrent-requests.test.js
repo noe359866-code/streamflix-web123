@@ -24,6 +24,7 @@ const routeContracts = {
   // vez de copiarlo aquí (la aserción sigue siendo host + ruta completos).
   meteor: ['meteorfortheweebs.midnightignite.me', `${new URL(STREMIO_ADDON_PROVIDERS.meteor.defaultBase).pathname}/stream/movie/tt123.json`, {}],
   spanishstreams: ['965d83ef8484-stremio-latino.baby-beamup.club', '/stream/movie/tt123.json', {}],
+  stremthru: ['stremthru.13377001.xyz', `${new URL(STREMIO_ADDON_PROVIDERS.stremthru.defaultBase).pathname}/stream/movie/tt123.json`, {}],
   knaben: ['api.knaben.org', '/v1', {}, 'POST'],
   blackhole: ['theblackholebay.lol', '/api/search', { q: metadata.name, category: '200' }],
   torrentscsv: ['torrents-csv.com', '/service/search', { q: metadata.name, size: '100' }],
@@ -95,7 +96,7 @@ const routeContracts = {
 };
 
 // No se consulta ninguna web real: el contrato es la petición que construiría el adaptador.
-test('los 68 adaptadores construyen su ruta/método/parámetros y no ocultan HTTP 503', async t => {
+test('los 80 adaptadores torrent construyen su ruta/método/parámetros y no ocultan HTTP 503', async t => {
   assert.deepEqual(Object.keys(routeContracts).sort(), [...torrentProviders].sort());
   for (const provider of torrentProviders) await t.test(provider, async () => {
     const calls = [];

@@ -63,10 +63,17 @@ export const STREMIO_ADDON_PROVIDERS = Object.freeze({
   // resto; `SPANISHSTREAMS_BASE_URL=off` lo omite. Sus catálogos no se
   // proxifican (solo se consumen los streams, como con el resto de anidados).
   spanishstreams: Object.freeze({ id: 'spanishstreams', source: 'Spanish Streams', urlEnv: 'SPANISHSTREAMS_BASE_URL', defaultBase: 'https://965d83ef8484-stremio-latino.baby-beamup.club' }),
+  // StremThru Torz (26-dic-2026): perfil facilitado por el propietario con
+  // `indexers: null` y almacén P2P sin token. La ruta contiene la
+  // configuración codificada, no un manifiesto público de Magnetar.
+  // Disponibilidad del tercero pendiente de comprobar en despliegue.
+  stremthru: Object.freeze({ id: 'stremthru', source: 'StremThru Torz', urlEnv: 'STREMTHRU_BASE_URL', defaultBase: 'https://stremthru.13377001.xyz/stremio/torz/eyJpbmRleGVycyI6bnVsbCwic3RvcmVzIjpbeyJjIjoicDJwIiwidCI6IiJ9XX0=' }),
   latinobox: Object.freeze({ id: 'latinobox', source: 'LatinoBox', urlEnv: 'LATINOBOX_BASE_URL', defaultBase: 'https://latinobox.daleplay.biz/c/eyJ1c2VyS2V5IjoidXNyX3AycF9jZDRjMTg0MzgyY2RlNTQxYzBhIiwidG9yYm94QXBpS2V5IjoiIiwicmVzb2x1dGlvbnMiOlsiMjE2MHAiLCIxMDgwcCIsIjcyMHAiLCI0ODBwIl0sIm1heFNpemVHQiI6MTIwLCJhbGxvd0NhbSI6ZmFsc2UsIm9ubHlDYWNoZWQiOmZhbHNlLCJsYW5nTW9kZSI6ImNhc2NhZGVfbGF0aW5vIn0' })
 });
 
 const MAX_STREAMS = 100;
+const AUDIO_LINE_RE = /^(?:🔊|🌐|🎙️)/u;
+const SUBTITLE_LINE_RE = /^💬|\b(?:subs?|subt[ií]tulos?)\b/i;
 
 export function validStremioBase(raw) {
   const value = String(raw ?? '').trim();
@@ -99,19 +106,36 @@ export function parseStremioStreams(data, source) {
     const hash = typeof entry?.infoHash === 'string' && /^[a-f0-9]{40}$/i.test(entry.infoHash.trim())
       ? entry.infoHash.trim().toLowerCase()
       : null;
-    if (!hash || seen.has(hash)) continue;
+    const fileIdx = Number.isSafeInteger(entry?.fileIdx) && entry.fileIdx >= 0 ? entry.fileIdx : null;
+    // Un mismo torrent puede aportar archivos distintos (p. ej. episodios de
+    // un pack): no colapsamos esos índices, solo el duplicado exacto.
+    const streamKey = `${hash}:${fileIdx ?? ''}`;
+    if (!hash || seen.has(streamKey)) continue;
     // Meteor pone las stats en `description` (no en `title`) y antepone 📄/📁 al nombre.
-    const lines = String(entry.title || entry.description || '').split('\n').map(line => cleanText(line)).filter(Boolean);
+    // StremThru/Torz puede llevar el título release en description mientras
+    // title contiene solo las stats. Conservamos ambas para no perder el
+    // título, el idioma ni la calidad al construir el nombre del candidato.
+    const lines = [...new Set([entry.title, entry.description].flatMap(value =>
+      String(value || '').split('\n').map(line => cleanText(line)).filter(Boolean)
+    ))];
     // Sin filename, el nombre sale del título; si además trae línea de audio
     // («🔊 🇲🇽 Latino…», como Spanish Streams) y el `name` del addon lleva la
-    // calidad en su segunda línea, se conservan: sin eso el release perdería
-    // idioma y calidad de cara a los filtros.
-    const audioLine = lines.find(line => (line.startsWith('🔊') || /\p{Regional_Indicator}/u.test(line)) && line !== lines[0]) || '';
-    const qualityHint = String(entry.name || '').split('\n').map(line => cleanText(line)).filter(Boolean)[1] || '';
-    const fallbackName = [lines[0]?.replace(/^[📄📁]\s*/u, ''), audioLine, audioLine ? qualityHint : ''].filter(Boolean).join(' ');
-    const name = cleanText(entry?.behaviorHints?.filename || fallbackName, 250);
+    // calidad en una de sus líneas, se conservan: sin eso el release perdería
+    // idioma y calidad de cara a los filtros. Una línea de subtítulos nunca se
+    // copiará al nombre como si declarase audio.
+    const audioLine = lines.find(line => line !== lines[0] && !SUBTITLE_LINE_RE.test(line)
+      && (AUDIO_LINE_RE.test(line) || /\p{Regional_Indicator}/u.test(line))) || '';
+    const nameLines = String(entry.name || '').split('\n').map(line => cleanText(line)).filter(Boolean);
+    const qualityHint = nameLines.find(line => /\b(?:2160p|1080p|720p|480p|4k|uhd|remux|blu-?ray|web-?dl|webrip)\b/i.test(line)) || nameLines[1] || '';
+    const fallbackTitle = (lines.find(line => /^[📄📁]/u.test(line)) || lines[0] || '').replace(/^[📄📁]\s*/u, '');
+    const fallbackName = [fallbackTitle, audioLine, audioLine ? qualityHint : ''].filter(Boolean).join(' ');
+    const filename = cleanText(entry?.behaviorHints?.filename || '', 250);
+    // El filename de Torz identifica el archivo, pero puede no repetir el
+    // release completo; conservamos description como evidencia de idioma y
+    // calidad aunque el nombre final proceda de behaviorHints.filename.
+    const name = cleanText(filename || fallbackName, 250);
     if (!name || ADULT_RELEASE_TITLE.test(name)) continue;
-    seen.add(hash);
+    seen.add(streamKey);
     const stats = lines.join(' ');
     // Meteor no trae 👤 en el texto: sus seeders van en behaviorHints.seeders.
     const seeders = safeSeeders(stats.match(/(?:👤|👥)\s*([\d.,]+)/u)?.[1]?.replace(/[.,]/g, ''))
@@ -121,14 +145,13 @@ export function parseStremioStreams(data, source) {
     const videoSize = safeBytes(entry?.behaviorHints?.videoSize);
     const size = declaredSize || videoSize;
     // Evidencia de idioma del título/description que el filename no trae (la
-    // línea 🔊/🌐 de audio y el folderName de los packs): sin conservarla, un
+    // línea 🔊/🌐/🎙️ de audio y el folderName de los packs): sin conservarla, un
     // release en español con nombre genérico llegaba como «unknown» y el
     // filtro de idiomas (addon y aportador) lo descartaba. Solo líneas de
     // AUDIO: las de subtítulos (💬) no valen como pista de audio.
     const evidence = [
-      ...lines.filter(line => line.startsWith('🔊') || line.startsWith('🌐')
-        || (!line.startsWith('💬') && !/\b(?:subs?|subt[ií]tulos?)\b/i.test(line)
-          && /\p{Regional_Indicator}/u.test(line) && /\b(?:latino|castellano|español|espanol|spanish)\b/i.test(line))),
+      ...lines.filter(line => !SUBTITLE_LINE_RE.test(line) && (AUDIO_LINE_RE.test(line)
+        || (/\p{Regional_Indicator}/u.test(line) && /\b(?:latino|castellano|español|espanol|spanish)\b/i.test(line)))),
       cleanText(entry?.behaviorHints?.folderName || '')
     ].filter(Boolean).join(' ').slice(0, 240);
     const trackers = (Array.isArray(entry.sources) ? entry.sources : [])
@@ -141,7 +164,8 @@ export function parseStremioStreams(data, source) {
       magnet: magnetUri(hash, name, sanitizeTrackers([...trackers, ...PUBLIC_TRACKERS])),
       ...(size > 0 ? { size } : {}),
       ...(seeders !== undefined ? { seeders } : {}),
-      ...(evidence ? { languages: evidence } : {})
+      ...(evidence ? { languages: evidence } : {}),
+      ...(fileIdx !== null ? { fileIdx } : {})
     });
     if (items.length >= MAX_STREAMS) break;
   }

@@ -93,6 +93,8 @@ export const torrentclawGate = registerGate('torrentclaw', { ttlMs: 15 * 60_000,
 export const meteorGate = registerGate('meteor', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
 // Spanish Streams: instancia en Beamup de terceros; mismo ritmo conservador.
 export const spanishStreamsGate = registerGate('spanishstreams', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
+// StremThru Torz: instancia de terceros con perfil P2P en la ruta; ritmo conservador.
+export const stremthruGate = registerGate('stremthru', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
 export const torrentsdbGate = registerGate('torrentsdb', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
 export const freeclawGate = registerGate('freeclaw', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
 export const magnetioGate = registerGate('magnetio', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });

@@ -1,4 +1,4 @@
-name: Pruebas del addon
+name: Pruebas de la web de torrents
 on:
   push:
   pull_request:
