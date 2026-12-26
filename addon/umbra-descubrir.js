@@ -193,12 +193,28 @@ export function serializarCursores(cursores) {
 
 const cursoorsEntries = map => (map instanceof Map ? map.entries() : Object.entries(map || {}));
 
+/** `Promise.all` con tope de concurrencia, conservando el orden de entrada. */
+async function mapConConcurrencia(items, concurrencia, fn) {
+  const lista = Array.isArray(items) ? items : [];
+  const resultados = new Array(lista.length);
+  let indice = 0;
+  const trabajadores = Array.from({ length: Math.max(1, Math.min(concurrencia, lista.length || 1)) }, async () => {
+    while (indice < lista.length) {
+      const actual = indice;
+      indice += 1;
+      resultados[actual] = await fn(lista[actual], actual);
+    }
+  });
+  await Promise.all(trabajadores);
+  return resultados;
+}
+
 /**
  * Descubrimiento inverso (Torrent-First): consulta los últimos estrenos auditados en
  * CineCalidad (que ya publica títulos en español con IMDb y año) para alimentar la
  * cola automática con títulos donde EXISTE un torrent español real en 1080p/4K.
  */
-export async function descubrirDesdeFuentesEspanolas(fetcher, env, { exclude = new Set(), limit = 12, ahora = Date.now() } = {}) {
+export async function descubrirDesdeFuentesEspanolas(fetcher, env, { exclude = new Set(), limit = 12, ahora = Date.now(), paginas = 2 } = {}) {
   if (String(env?.UMBRA_TORRENT_FIRST ?? '1').trim() === '0') return [];
   const bases = cineCalidadBases(env);
   const base = bases[0] || endpoints.cinecalidad;
@@ -206,17 +222,29 @@ export async function descubrirDesdeFuentesEspanolas(fetcher, env, { exclude = n
   const vistos = new Set(exclude);
   const candidatos = [];
   try {
-    const url = new URL(`${base}/wp-json/wp/v2/posts?per_page=30&orderby=date&order=desc&_fields=id,slug,link,title,content`);
-    const data = await json(fetcher, url.href, { headers: { 'User-Agent': UA } });
-    const posts = parseCineCalidadPosts(data, base);
-    for (const post of posts) {
-      if (candidatos.length >= limit) break;
+    // Dos páginas (60 estrenos): con una sola, en cuanto se aportan los 30
+    // primeros Torrent-First dejaba de aportar candidatos para siempre.
+    const paginasPedidas = Math.max(1, Math.min(3, Number(paginas) || 2));
+    const paginasData = await mapConConcurrencia(
+      Array.from({ length: paginasPedidas }, (_, i) => i + 1),
+      2,
+      async pagina => {
+        try {
+          const url = new URL(`${base}/wp-json/wp/v2/posts?per_page=30&page=${pagina}&orderby=date&order=desc&_fields=id,slug,link,title,content`);
+          return await json(fetcher, url.href, { headers: { 'User-Agent': UA } });
+        } catch {
+          return null;
+        }
+      }
+    );
+    const posts = paginasData.flatMap(data => (data ? parseCineCalidadPosts(data, base) : []));
+    // Los que no traen IMDb se resuelven en paralelo (4 a la vez): antes era
+    // una petición secuencial por estreno.
+    const conImdb = await mapConConcurrencia(posts, 4, async post => {
       const titulo = limpio(post.title);
       const anio = Number(post.year) || null;
-      if (!titulo || !yearInRangeSmart(anio, env) || esFechaFutura(anio, ahora)) continue;
+      if (!titulo || !yearInRangeSmart(anio, env) || esFechaFutura(anio, ahora)) return null;
       const clave = `${titulo.toLowerCase()}|${anio || ''}`;
-      if (vistos.has(clave)) continue;
-      vistos.add(clave);
       let imdb = /^tt\d+$/.test(String(post.imdbId || '')) ? post.imdbId : null;
       if (!imdb) {
         try {
@@ -226,13 +254,19 @@ export async function descubrirDesdeFuentesEspanolas(fetcher, env, { exclude = n
           if (match) imdb = String(match.imdbId || match.id);
         } catch { /* se mantiene sin imdb; el buscador lo resolverá después */ }
       }
+      return { titulo, anio, clave, imdb };
+    });
+    for (const hallado of conImdb) {
+      if (candidatos.length >= limit) break;
+      if (!hallado || vistos.has(hallado.clave)) continue;
+      vistos.add(hallado.clave);
       const item = {
-        titulo,
-        anio,
-        clave,
+        titulo: hallado.titulo,
+        anio: hallado.anio,
+        clave: hallado.clave,
         tipo: 'movie',
-        imdb,
-        released: anio ? String(anio) : '',
+        imdb: hallado.imdb,
+        released: hallado.anio ? String(hallado.anio) : '',
         imdbRating: null,
         generos: [],
         fuente: 'cinecalidad',
@@ -298,22 +332,31 @@ export async function descubrirCandidatosSmart(fetcher, env, {
   let paginasLeidas = 0;
 
   for (let ronda = 0; ronda < paginas && listas.length && (poolPeliculas.length + poolSeries.length) < objetivoPool; ronda++) {
+    // Las páginas de una ronda se piden en paralelo (Cinemeta/Nuvio no cuentan
+    // para el cupo de UMBRA): antes era una petición secuencial por lista y la
+    // ronda tardaba minutos. El procesado sigue en orden de lista.
+    const paginasRonda = await mapConConcurrencia(listas, 6, async lista => {
+      if ((poolPeliculas.length + poolSeries.length) >= objetivoPool) return { lista, omitida: true };
+      try {
+        const items = await paginaDeCatalogo(lista, fetcher);
+        return { lista, items };
+      } catch (error) {
+        return { lista, error };
+      }
+    });
     const siguen = [];
-    for (const lista of listas) {
-      if ((poolPeliculas.length + poolSeries.length) >= objetivoPool) {
+    for (const { lista, items, error, omitida } of paginasRonda) {
+      if (omitida) {
         siguen.push(lista);
         continue;
       }
-      let items;
-      try {
-        items = await paginaDeCatalogo(lista, fetcher);
-        paginasLeidas += 1;
-      } catch {
+      if (error || !Array.isArray(items)) {
         lista.fallos += 1;
         lista.skip += 50;
         if (lista.fallos < 2) siguen.push(lista);
         continue;
       }
+      paginasLeidas += 1;
       lista.fallos = 0;
       const nuevos = items.filter(item => item?.id && !lista.ids.has(item.id));
       if (!nuevos.length) {

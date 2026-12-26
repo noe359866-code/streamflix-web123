@@ -235,8 +235,11 @@ export function crearConsultorAudio({ fetcher, env = {}, cachePersistente = null
         return total;
       }
     }
-    for (const fuente of fuentes) {
-      const { idiomas = [], versiones, fichas } = await pedir(fuente, obra);
+    // RemuxDB y TorrentClaw son independientes: se preguntan en paralelo (la
+    // mitad de tiempo por título) y se fusionan en el mismo orden de siempre.
+    const leidos = await Promise.all(fuentes.map(fuente => pedir(fuente, obra)));
+    for (const [indice, { idiomas = [], versiones, fichas }] of leidos.entries()) {
+      const fuente = fuentes[indice];
       if (versiones) total.versiones = versiones;
       if (fichas) total.fichas = fichas;
       for (const [hash, dato] of idiomas) {
