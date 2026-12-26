@@ -446,7 +446,8 @@ automático. Cualquier ajuste fino se hace con **variables del repositorio**
 | `UMBRA_CORTE_BORRADORES` | `1` (corta la paginación de `/api/aportes` cuando ya no hay borradores antiguos) |
 | `UMBRA_REMUXDB` | `1` (`0` = no consultar el audio real en RemuxDB) |
 | `UMBRA_MIN_SEEDERS` | `3` (`0` = sin mínimo) |
-| `UMBRA_MAX_APORTES` / `UMBRA_MAX_POR_OBRA` | `150` / `3` |
+| `UMBRA_MAX_APORTES` / `UMBRA_MAX_POR_OBRA` | `400` / `3` |
+| `UMBRA_META_ENVIADOS` | `400` (meta acumulada de aportes **enviados** entre tandas; `0` la desactiva) |
 | `UMBRA_COLA` | `aportes.txt` |
 
 Variables locales adicionales: `UMBRA_COOKIE_FILE` (ruta a un archivo local de
@@ -487,11 +488,37 @@ solo antes de la tanda; en modo `auto` también, sin enviar nada): se borran y
 quedan anotados en `report.borradores.purgados` y en la sección «Borrados por
 no ser español» del resumen (los que tienen `unknown` o sin idioma no se
 tocan). Qué torrents descartó el ranking y por qué queda en
-`report.torrent.filtros.rechazados`.
+`report.torrent.filtros.rechazados`. **Qué fuentes fallaron y por qué** queda en
+`report.torrent.fuentes` (las de los elegidos) y en
+`report.torrent.fuentes_stats` (`{ succeeded, failed, byCode, skipped, fuentes }`,
+con pares `fuente:CODIGO×n`), y el error `sin_fuente` lo resume en el propio mensaje, p. ej.
+`(fuentes: 2 respondieron, 3 fallaron; peerflix:UPSTREAM_TIMEOUT×2)`.
+
+**Fuentes de terceros por variables del repositorio (activas salvo `off`):**
+
+- `COMET_BASE_URL` — Comet (`comet.elfhosted.com` por defecto): instancia pública de terceros, compartida y
+  rate-limited; su instancia pública devuelve sobre todo streams **debrid**, por lo que el aportador puede no
+  obtener torrents sin clave de debrid. `COMET_BASE_URL=off` lo omite. Para un perfil con P2P activado, pega la
+  URL de instalación generada en su configurador (origen + ruta con la configuración, como Magnetio).
+- `MEDIAFUSION_BASE_URL` — MediaFusion (`mediafusion.elfhosted.com` por defecto): instancia pública de terceros,
+  compartida y rate-limited; el P2P depende del perfil configurado en la instancia. `MEDIAFUSION_BASE_URL=off` la omite.
+- `LATINOBOX_BASE_URL` — LatinoBox (español latino y castellano, P2P sin cuenta, activo por defecto desde el
+  26-dic-2026): la instancia pública `https://latinobox.daleplay.biz` consulta la ruta de stream estándar. Si el
+  servicio exige otra ruta, genera la URL de instalación en ese configurador («Latino + Castellano», 1080p/4K, P2P)
+  y copia **origen + ruta con la configuración** en esta variable (como en Magnetio). Ejemplo:
+  `LATINOBOX_BASE_URL=https://latinobox.daleplay.biz/<config-elegida>`. `LATINOBOX_BASE_URL=off` lo omite.
+- `PEERFLIX_BASE_URL=off` — cualquier addon de Stremio se omite con `off` (la URL no es válida y la fuente queda
+  como «inaplicable», sin gastar peticiones). Útil con Peerflix caído (HTTP 524 desde el 23-dic-2026; ver
+  `docs/provider-history.md`). Torrentio es inestable por diseño (errores 502 recurrentes).
+
+Comet, MediaFusion y LatinoBox quedan activos por defecto desde el 26-dic-2026 por petición expresa del
+propietario, igual que Torrentio, Peerflix, TorrentsDB, FreeClaw y Magnetio (25-dic-2026); los demás addons
+anidados (annatar, jackettio, etc.) siguen sin integrarse. Ninguno de los tres está verificado en vivo en este
+entorno; la primera ejecución real hay que leerla en `fuentes_stats`.
 
 | Mensaje | Qué pasa | Qué hacer |
 | --- | --- | --- |
-| `no devolvió ningún torrent en castellano/latino/espanol` | Ningún release declara español | Nada: se reintenta a los 7 días. Con `UMBRA_PERMITIR_SIN_IDIOMA=1` entran los que no dicen el idioma, pero solo se envían si lo dicen sus archivos |
+| `no devolvió ningún torrent en castellano/latino/espanol` | Ningún release declara español | El propio mensaje dice cuántas fuentes respondieron y cuáles fallaron (`peerflix:UPSTREAM_TIMEOUT×2`…): si las fuentes están caídas, se reintenta a los 7 días; si las fuentes responden pero nada declara español, es el filtro: se reintenta a los 7 días. Con `UMBRA_PERMITIR_SIN_IDIOMA=1` entran los que no dicen el idioma, pero solo se envían si lo dicen sus archivos |
 | `queda omitido: sin origen` / `sin idioma` | No lo dicen los nombres ni lo sabe ninguna base, y UMBRA lo exige | Nada: se reintenta a los 7 días, por si hay otro release |
 | `Solo hay copias de mala calidad` | Los releases son CAM, HDTS, screeners, falsos 1080p… | Nada: se reintenta a los 7 días |
 | `nada dice si es latino o castellano` | El audio es español, pero ni el nombre ni la pista dicen cuál | Escúchalo, elígelo en `/aportes` y envíalo |
@@ -525,14 +552,14 @@ Dune | 2021 | magnet:?xt=urn:btih:…
   se pudo aportar espera 7 días. Con un magnet en la línea se prueba ya.
 
 Valores por defecto de una ejecución en blanco: `auto-publicar`, en **1080p o 4K**,
-años **1913–2037**, hasta **150** aportes y **3** versiones por título,
+años **1913–2037**, hasta **400** aportes y **3** versiones por título,
 `aportes.txt` como cola.
 
 ## Lotes: varios magnets por ejecución
 
 `UMBRA_MAGNETS` (o el campo «magnets» del workflow) acepta varios magnets a la
 vez: uno por línea, separados por comas o por espacios. `UMBRA_MAX_APORTES`
-fija el tope de la ejecución (150 por defecto).
+fija el tope de la ejecución (400 por defecto).
 
 Qué respeta un lote:
 
@@ -587,17 +614,30 @@ El informe cierra con `obras: [{work_id, calidades: [...]}]`, así que ves de un
 vistazo cuántas versiones quedaron por título.
 
 **Cuántos aportes por tanda: `.umbra-cantidad`.** El archivo `.umbra-cantidad` de
-la raíz del repositorio lleva un número (por defecto 150): cambia ese número y
+la raíz del repositorio lleva un número (por defecto 400): cambia ese número y
 guarda, sin tocar el workflow ni las variables. `#` sirve para comentar. Si el
 archivo no existe (o `UMBRA_TANDA_ARCHIVO` apunta a otro lado), manda
 `UMBRA_MAX_APORTES`. El valor efectivo y de dónde salió quedan en el informe
 (`maximo`, `maximo_origen`), y un valor absurdo se recorta a 1000.
 
-**Tandas largas: 150 aportes.** `UMBRA_MAX_APORTES` vale por defecto **150** y el
+**Tandas largas: 400 aportes.** `UMBRA_MAX_APORTES` vale por defecto **400** y el
 job tiene 350 minutos. Para no perderlo todo si una tanda se alarga, existe
 `UMBRA_TIEMPO_MAX_MIN` (300): al llegar, se deja de empezar aportes y se informa
 (`detenido_por_tiempo`) con lo hecho y lo pendiente. Lo ya aportado queda en
 `.umbra-estado.json`, así que la siguiente tanda sigue sin repetir.
+
+**Meta acumulada de enviados: `UMBRA_META_ENVIADOS`.** Vale por defecto **400** y
+cuenta solo los aportes **enviados a revisión** (no los borradores creados), sumando
+lo hecho en cada tanda: el total se guarda en `.umbra-estado.json` (`meta.enviados`)
+y el caché del workflow lo conserva entre ejecuciones. Mientras falte para la meta,
+las tandas siguen: cada una intenta como máximo lo que falta (`.umbra-cantidad` o
+`UMBRA_MAX_APORTES` sigue siendo el tope por tanda), y al alcanzar la meta el
+aportador no crea aportes nuevos (los borradores pendientes confirmados en
+`.umbra-enviar` tampoco se envían ya). El avance queda en el informe (`meta:
+{ objetivo, enviados_tanda, enviados_acumulados, restantes, alcanzada }`), en el
+resumen de la tanda y en `npm run umbra:estado`. Para empezar otra campaña se borra
+el campo `meta` de `.umbra-estado.json`, o se fija `UMBRA_META_ENVIADOS=0` para
+desactivarla y volver al comportamiento anterior.
 
 **Rango de años: 1913–2037.** `UMBRA_ANIO_MIN`/`UMBRA_ANIO_MAX` filtran las
 fichas antes de elegir: una película de 1905 o de 2040 no entra, y el

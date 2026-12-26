@@ -13,7 +13,20 @@ export const STREMIO_ADDON_PROVIDERS = Object.freeze({
   peerflix: Object.freeze({ id: 'peerflix', source: 'Peerflix', urlEnv: 'PEERFLIX_BASE_URL', defaultBase: 'https://peerflix.mov' }),
   torrentsdb: Object.freeze({ id: 'torrentsdb', source: 'TorrentsDB', urlEnv: 'TORRENTSDB_BASE_URL', defaultBase: 'https://torrentsdb.com' }),
   freeclaw: Object.freeze({ id: 'freeclaw', source: 'FreeClaw', urlEnv: 'FREECLAW_BASE_URL', defaultBase: 'https://freeclaw.duckbuck812.workers.dev' }),
-  magnetio: Object.freeze({ id: 'magnetio', source: 'Magnetio', urlEnv: 'MAGNETIO_BASE_URL', defaultBase: 'https://magnetio.peterdsp.dev/sort=qualityseeders|limit=10|prewarm=1|prewarmLimit=3|languages=es|subtitleLanguages=es' })
+  magnetio: Object.freeze({ id: 'magnetio', source: 'Magnetio', urlEnv: 'MAGNETIO_BASE_URL', defaultBase: 'https://magnetio.peterdsp.dev/sort=qualityseeders|limit=10|prewarm=1|prewarmLimit=3|languages=es|subtitleLanguages=es' }),
+  // A petición expresa del propietario (26-dic-2026): Comet, MediaFusion y
+  // LatinoBox se añaden como fuentes por defecto, como FreeClaw. Comet y
+  // MediaFusion son instancias públicas compartidas y rate-limited; la
+  // instancia pública de Comet devuelve sobre todo streams debrid (sin clave de
+  // debrid pueden no llegar torrents) y la de MediaFusion depende de la
+  // configuración del perfil. LatinoBox (español latino y castellano, P2P sin
+  // cuenta) genera la URL de instalación en su configurador
+  // (https://latinobox.daleplay.biz): el origen raíz consulta la ruta de stream
+  // estándar; si el servicio exige otra configuración, se fija con
+  // `LATINOBOX_BASE_URL` (origen + ruta, como Magnetio). `off` los omite a todos.
+  comet: Object.freeze({ id: 'comet', source: 'Comet', urlEnv: 'COMET_BASE_URL', defaultBase: 'https://comet.elfhosted.com' }),
+  mediafusion: Object.freeze({ id: 'mediafusion', source: 'MediaFusion', urlEnv: 'MEDIAFUSION_BASE_URL', defaultBase: 'https://mediafusion.elfhosted.com' }),
+  latinobox: Object.freeze({ id: 'latinobox', source: 'LatinoBox', urlEnv: 'LATINOBOX_BASE_URL', defaultBase: 'https://latinobox.daleplay.biz' })
 });
 
 const MAX_STREAMS = 100;

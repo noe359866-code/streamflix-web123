@@ -75,6 +75,7 @@ export function resumenMarkdown(report) {
   const lineas = [
     `## Aportador UMBRA · ${limpio(String(report.generado || '').slice(0, 16).replace('T', ' '))} UTC`, '',
     `**${enviados.length + previosOk.length} enviados a revisión** · ${aMano.length + manuales.length} por completar a mano${buscando.length ? ` · ${buscando.length} esperando otro torrent` : ''} · ${omitidos.length} omitidos · ${errores.length} con error${purgados.length ? ` · ${purgados.length} borrados por no ser español` : ''}${rescatados ? ` · ${rescatados} rescatado(s) de falta de origen` : ''}`,
+    ...(report.meta ? [`Meta acumulada de enviados: ${report.meta.enviados_acumulados}/${report.meta.objetivo}${report.meta.alcanzada ? ' — meta alcanzada' : ` (faltan ${report.meta.restantes}; ${report.meta.enviados_tanda} en esta tanda)`}.`] : []),
     ...(sinIntentar > 0 ? [`${sinIntentar} título(s) quedaron sin intentar.`] : []),
     ...(detenidoMsg ? [detenidoMsg] : []),
     ...(report.esperas_cupo ? [`Se esperó ${report.esperas_cupo.minutos} min a que UMBRA repusiera el cupo.`] : []),

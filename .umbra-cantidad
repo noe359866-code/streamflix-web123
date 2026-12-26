@@ -1,4 +1,4 @@
 # Cuántos aportes hace el bot en cada tanda.
 # Cambia el número y guarda: no hay que tocar el workflow ni las variables.
-# Si borras este archivo, se usa la variable UMBRA_MAX_APORTES (150 por defecto).
-150
+# Si borras este archivo, se usa la variable UMBRA_MAX_APORTES (400 por defecto).
+400

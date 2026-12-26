@@ -83,6 +83,10 @@ export const tpbrunGate = registerGate('tpbrun', { ttlMs: 15 * 60_000, emptyTtlM
 // Torrentio y Peerflix son addons de Stremio: una petición por título/episodio.
 export const torrentioGate = registerGate('torrentio', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
 export const peerflixGate = registerGate('peerflix', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
+// Comet, MediaFusion y LatinoBox: instancias públicas de terceros y rate-limited (por defecto a petición del propietario, 26-dic-2026); ritmo conservador.
+export const cometGate = registerGate('comet', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
+export const mediafusionGate = registerGate('mediafusion', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
+export const latinoboxGate = registerGate('latinobox', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
 export const torrentsdbGate = registerGate('torrentsdb', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
 export const freeclawGate = registerGate('freeclaw', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
 export const magnetioGate = registerGate('magnetio', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
