@@ -35,13 +35,17 @@ test('el workflow de Beamup se dispara a mano y no despliega con un token vacío
   assert.doesNotMatch(workflow, /ADDON_URL|stremio-addon-linter|not a valid Stremio addon/);
 });
 
-test('la sonda programada de esta app usa el contrato web, no rutas addon retiradas', async () => {
+test('la sonda de producción es manual y el despliegue conserva su validación strict posterior', async () => {
   const workflow = await read('.github/workflows/fanpelis-latency.yml');
   const webJob = workflow.split('  web-contract:', 2)[1] || '';
   assert.ok(webJob, 'falta el job web-contract');
+  assert.match(webJob, /if: github\.event_name == 'workflow_dispatch'/, 'no debe consultar producción antes de fusionar y desplegar el PR');
+  assert.match(webJob, /Beamup repite este mismo --strict después de publicar en main/);
   assert.match(webJob, /WEB_URL:/);
   assert.match(webJob, /node scripts\/beamup-check\.js --strict "\$WEB_URL"/);
   assert.doesNotMatch(webJob, /manifest\.json|\/configure|\/stream\/|\/catalog\/|\/meta\//);
+  const deploy = await read('.github/workflows/beamup-deploy.yml');
+  assert.match(deploy, /Comprobar que la instancia sirve ESTE commit[\s\S]*node scripts\/beamup-check\.js --strict "\$WEB_URL"/);
 });
 
 test('el workflow sincroniza las claves en Beamup antes de empujar', async () => {

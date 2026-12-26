@@ -40,6 +40,10 @@ jobs:
           done
           exit "$failed"
   web-contract:
+    # Consulta producción: en un push de rama todavía no puede estar desplegado
+    # el PR. Beamup repite este mismo --strict después de publicar en main.
+    # Se conserva como sonda manual para no crear un bloqueo circular pre-merge.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 4
     env:
