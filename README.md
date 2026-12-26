@@ -90,7 +90,7 @@ EXPECTED_COMMIT="$(git rev-parse HEAD)" node scripts/live-version.js https://TU-
 EXPECTED_COMMIT="$(git rev-parse HEAD)" node scripts/deploy-check.js --strict https://TU-HOST
 ```
 
-La comprobación estricta exige que coincidan **tres identidades independientes**: la Function (`/health` y `/api/status`), el metadata estático (`/deploy-revision.json`) y la meta SHA de la portada. Después verifica contenido, APIs, DMCA y rutas retiradas. Un workflow verde o una versión igual no bastan.
+La comprobación estricta exige que coincidan **tres identidades independientes**: la Function (`/health` y `/api/status`), el metadata estático (`/deploy-revision.json`) y la meta SHA de la portada. También exige que Open Graph/Twitter usen el origen exacto del deploy y rechaza referencias al antiguo host Beamup. Después verifica contenido, APIs, DMCA y rutas retiradas. Un workflow verde o una versión igual no bastan.
 
 ## Despliegue y operación en Netlify
 

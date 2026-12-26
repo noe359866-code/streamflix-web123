@@ -31,7 +31,8 @@ node scripts/deploy-check.js --strict "$WEB_URL"
 
 - `/health` y, si falta el SHA allí, `/api/status`;
 - `/deploy-revision.json`, que viene del artefacto estático;
-- la meta `magnetar-deploy-revision` de la portada.
+- la meta `magnetar-deploy-revision` de la portada;
+- `og:url`, `og:image` y `twitter:image` con el origen exacto de esa preview/producción, sin referencias al antiguo host Beamup.
 
 Después el validador estricto revisa versión, estado, HTML/CSP, páginas legales, DMCA, autocompletado y 404 de las rutas addon/antiguas. Así se detecta tanto un deploy que no conmutó como una portada vieja servida junto a una Function nueva. No se da por válido un simple HTTP 200 ni una versión `0.0.11` igual.
 

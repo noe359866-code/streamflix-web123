@@ -90,6 +90,18 @@ try {
     if (!home.includes('id="ts-form"') || !home.includes('Filtro de idioma fijo y estricto')) {
       throw new ResponseError('la portada no contiene el buscador web-only esperado');
     }
+    if (/baby-beamup\.club/i.test(home)) {
+      throw new ResponseError('la portada conserva URLs del antiguo host Beamup');
+    }
+    const socialImage = new URL('/images/magnetar-og.png', origin).href;
+    const expectedSocialTags = [
+      `<meta property="og:url" content="${new URL('/', origin).href}">`,
+      `<meta property="og:image" content="${socialImage}">`,
+      `<meta name="twitter:image" content="${socialImage}">`
+    ];
+    if (expectedSocialTags.some(tag => !home.includes(tag))) {
+      throw new ResponseError(`la portada no publica Open Graph/Twitter con el origen ${origin}`);
+    }
   }
 
   const sameVersion = liveVersion === expected;

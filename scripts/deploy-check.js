@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { WEB_VERSION } from '../addon/web-version.js';
 import { normalizeDeployRevision, sameDeployRevision } from '../addon/deploy-info.js';
 import '../addon/web-http.js';
+import { resolveDeployOrigin } from './netlify-build.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = file => readFile(path.join(ROOT, file), 'utf8');
@@ -62,6 +63,8 @@ if (/Filtro de idioma fijo y estricto/.test(homeSource) && /id="ts-filter-source
 } else fail('public/index.html no declara el alcance web-only esperado');
 if (/discord|ko-fi|kofi|donation-card|crypto-wallet|\/donation/i.test(homeSource)) fail('la portada conserva referencias a apoyo, Discord, donaciones o cripto');
 else ok('portada sin Discord, donaciones ni cripto');
+if (/baby-beamup\.club/i.test(homeSource)) fail('la portada conserva URLs absolutas del antiguo host Beamup');
+else ok('portada sin URLs del antiguo host');
 for (const [route, file] of [['/legal', 'legal.html'], ['/terms', 'terms.html'], ['/privacy', 'privacy.html'], ['/cookies', 'cookies.html'], ['/dmca', 'dmca.html']]) {
   if (!await exists(`public/${file}`)) { fail(`falta public/${file} para ${route}`); continue; }
   const legal = await read(`public/${file}`);
@@ -85,6 +88,16 @@ if (await exists('dist/deploy-revision.json')) {
     const builtHome = await read('dist/index.html');
     if (revision && builtHome.includes(`<meta name="magnetar-deploy-revision" content="${revision}">`)) ok('la portada de dist/ lleva la misma identidad');
     else fail('la portada de dist/ no lleva el SHA de deploy-revision.json');
+    if (/baby-beamup\.club/i.test(builtHome)) fail('el artefacto dist/ conserva URLs del antiguo host Beamup');
+    const artifactOrigin = resolveDeployOrigin();
+    const artifactSocialImage = `${artifactOrigin}/images/magnetar-og.png`;
+    const artifactSocialTags = [
+      `<meta property="og:url" content="${artifactOrigin}/">`,
+      `<meta property="og:image" content="${artifactSocialImage}">`,
+      `<meta name="twitter:image" content="${artifactSocialImage}">`
+    ];
+    if (artifactSocialTags.some(tag => !builtHome.includes(tag))) fail(`el artefacto dist/ no publica Open Graph/Twitter con el origen ${artifactOrigin}`);
+    else ok(`Open Graph/Twitter del artefacto usan ${artifactOrigin}`);
   } catch (error) { fail(`no se pudo validar dist/: ${error?.message || error}`); }
 } else warn('dist/ aún no existe: ejecuta npm run netlify:prepare para probar el artefacto');
 
@@ -148,6 +161,14 @@ if (offlineOnly) {
     else {
       if (!home.includes('id="ts-form"') || !home.includes('Filtro de idioma fijo y estricto')) liveProblem('la portada no contiene el buscador web con filtro ES estricto');
       if (/discord|ko-fi|kofi|donation-card|crypto-wallet/i.test(home)) liveProblem('la portada sirve contenido de apoyo retirado');
+      if (/baby-beamup\.club/i.test(home)) liveProblem('la portada conserva URLs absolutas del antiguo host Beamup');
+      const socialImage = new URL('/images/magnetar-og.png', origin).href;
+      const expectedSocialTags = [
+        `<meta property="og:url" content="${new URL('/', origin).href}">`,
+        `<meta property="og:image" content="${socialImage}">`,
+        `<meta name="twitter:image" content="${socialImage}">`
+      ];
+      if (expectedSocialTags.some(tag => !home.includes(tag))) liveProblem(`la portada no publica Open Graph/Twitter con el origen ${origin}`);
       const marker = home.match(/<meta\s+name=["']magnetar-deploy-revision["']\s+content=["']([a-f0-9]{7,40})["'][^>]*>/i)?.[1] || '';
       if (expectedRevision && !sameDeployRevision(marker, expectedRevision)) liveProblem(`la portada no lleva el SHA esperado ${expectedRevision} (recibido ${marker || 'sin marca'})`);
       else ok('portada y buscador web disponibles con identidad de build');

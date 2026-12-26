@@ -15,6 +15,31 @@ import { normalizeDeployRevision } from '../addon/deploy-info.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const META_MODULE = path.join('netlify', 'functions', 'generated', 'deploy-meta.js');
+export const DEFAULT_DEPLOY_ORIGIN = 'https://torrent-pro.netlify.app';
+
+export function resolveDeployOrigin(env = process.env) {
+  // URL es genérica en algunos shells/CI. Netlify Dev además inyecta URLs
+  // simuladas que no identifican un deploy público: sólo se respeta una URL
+  // explícita del operador en ese modo.
+  const names = env?.NETLIFY_LOCAL === 'true'
+    ? ['NETLIFY_URL']
+    : ['DEPLOY_PRIME_URL', 'DEPLOY_URL', 'NETLIFY_URL'];
+  for (const name of names) {
+    const candidate = String(env?.[name] || '').trim();
+    if (!candidate) continue;
+    try {
+      const url = new URL(candidate);
+      if (url.protocol === 'https:' && !url.username && !url.password
+        && url.pathname === '/' && !url.search && !url.hash) return url.origin;
+    } catch { /* Prueba la siguiente variable específica de Netlify. */ }
+  }
+  return DEFAULT_DEPLOY_ORIGIN;
+}
+
+export function injectDeployOrigin(html, origin) {
+  const normalized = resolveDeployOrigin({ DEPLOY_PRIME_URL: origin });
+  return String(html).replaceAll(DEFAULT_DEPLOY_ORIGIN, normalized);
+}
 
 export function resolveBuildRevision(env = process.env, cwd = ROOT) {
   for (const name of ['COMMIT_REF', 'NETLIFY_DEPLOY_REVISION', 'GITHUB_SHA', 'GIT_REV']) {
@@ -70,6 +95,7 @@ export async function prepareNetlifyBuild({
   rootDir = ROOT,
   revision = resolveBuildRevision(process.env, rootDir),
   context = String(process.env.CONTEXT || 'development'),
+  origin = resolveDeployOrigin(process.env),
   functionsOnly = false
 } = {}) {
   const normalized = normalizeDeployRevision(revision);
@@ -94,7 +120,8 @@ export async function prepareNetlifyBuild({
   await cp(path.join(rootDir, 'public'), publishDir, { recursive: true });
   for (const file of await htmlFiles(publishDir)) {
     const html = await readFile(file, 'utf8');
-    await writeFile(file, injectDeployRevision(html, normalized), 'utf8');
+    const localized = injectDeployOrigin(html, origin);
+    await writeFile(file, injectDeployRevision(localized, normalized), 'utf8');
   }
   const publicMetadata = {
     ok: true,

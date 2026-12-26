@@ -27,6 +27,8 @@ async function mockNetlify(t, state = {}) {
     statusRevision: EXPECTED,
     staticRevision: EXPECTED,
     homeRevision: EXPECTED,
+    homeOrigin: '',
+    homeExtra: '',
     version: WEB_VERSION,
     ...state
   };
@@ -49,7 +51,8 @@ async function mockNetlify(t, state = {}) {
     }
     if (pathname === '/') {
       res.setHeader('content-type', 'text/html');
-      res.end(`<!doctype html><html><head><meta name="magnetar-deploy-revision" content="${current.homeRevision}"></head><body><form id="ts-form"></form><p>Filtro de idioma fijo y estricto</p></body></html>`);
+      const socialImage = `${current.homeOrigin}/images/magnetar-og.png`;
+      res.end(`<!doctype html><html><head><meta name="magnetar-deploy-revision" content="${current.homeRevision}"><meta property="og:url" content="${current.homeOrigin}/"><meta property="og:image" content="${socialImage}"><meta name="twitter:image" content="${socialImage}">${current.homeExtra}</head><body><form id="ts-form"></form><p>Filtro de idioma fijo y estricto</p></body></html>`);
       return;
     }
     res.statusCode = 404;
@@ -57,7 +60,9 @@ async function mockNetlify(t, state = {}) {
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
-  return { origin: `http://127.0.0.1:${server.address().port}`, state: current };
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  current.homeOrigin = origin;
+  return { origin, state: current };
 }
 
 test('GIT_REV y la identidad generada por Netlify conservan SHA corto y completo', () => {
@@ -113,6 +118,18 @@ test('live-version exige SHA en Function, metadata estático y portada aunque la
   assert.equal(portadaVieja.status, 10, portadaVieja.stdout);
 
   state.homeRevision = EXPECTED;
+  state.homeExtra = '<meta property="og:image" content="https://old-magnetar.baby-beamup.club/images/magnetar-og.png">';
+  const hostAntiguo = await run();
+  assert.equal(hostAntiguo.status, 10, hostAntiguo.stdout);
+  assert.match(hostAntiguo.stdout, /antiguo host Beamup/);
+  state.homeExtra = '';
+
+  state.homeOrigin = 'https://otro-origen.example.com';
+  const originIncorrecto = await run();
+  assert.equal(originIncorrecto.status, 10, originIncorrecto.stdout);
+  assert.match(originIncorrecto.stdout, /Open Graph\/Twitter/);
+  state.homeOrigin = origin;
+
   state.healthRevision = '';
   state.statusRevision = EXPECTED.slice(0, 7);
   const respaldoCorto = await run();
@@ -136,6 +153,7 @@ test('el validador estricto comprueba metadata, HTML y DMCA además de health', 
   assert.match(check, /magnetar-deploy-revision/);
   assert.match(check, /No almacenamos archivos de vídeo, torrents ni contenido multimedia/);
   assert.match(check, /sameDeployRevision/);
+  assert.match(check, /baby-beamup\\\.club/);
   assert.match(check, /--strict/);
   assert.doesNotMatch(check, /beamup-live-version|BEAMUP_GH_TOKEN|git push/);
 });

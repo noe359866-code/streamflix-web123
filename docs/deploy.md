@@ -28,7 +28,7 @@ npm run build
 
 El comando encadena:
 
-1. `node scripts/netlify-build.js`: determina el SHA desde `COMMIT_REF` (o `NETLIFY_DEPLOY_REVISION`/`GITHUB_SHA` en CI, o Git en local), genera el módulo de identidad, copia `public/` a `dist/`, añade `<meta name="magnetar-deploy-revision" content="…">` a los HTML y crea `dist/deploy-revision.json`.
+1. `node scripts/netlify-build.js`: determina el SHA desde `COMMIT_REF` (o `NETLIFY_DEPLOY_REVISION`/`GITHUB_SHA` en CI, o Git en local), genera el módulo de identidad, copia `public/` a `dist/`, añade `<meta name="magnetar-deploy-revision" content="…">` a los HTML y crea `dist/deploy-revision.json`. También sustituye el origen predeterminado de `og:url`, `og:image` y `twitter:image` por `DEPLOY_PRIME_URL` (o el origen HTTPS del deploy), para que una preview no quede enlazada a Beamup ni al dominio de producción.
 2. `npm test`: su `pretest` vuelve a generar sólo el módulo para que las pruebas que importan la Function tengan identidad. Ejecuta toda la suite sin fuentes externas reales.
 3. `node scripts/http-smoke.js`: levanta HTTP real con upstreams simulados y comprueba filtro strict, atribución, `fileIdx`, DMCA y rutas retiradas.
 4. `node scripts/deploy-check.js --offline`: valida configuración, contrato web-only y, si existe, la identidad de `dist/`.
@@ -89,7 +89,7 @@ La primera comprobación exige:
 
 - versión y SHA en `/health` (con `/api/status` como respaldo);
 - el mismo SHA en `/deploy-revision.json`, servido estáticamente;
-- el mismo SHA en la meta de `/`, además del formulario y el aviso strict.
+- el mismo SHA en la meta de `/`, además del formulario, el aviso strict y las URL Open Graph/Twitter del mismo origen; cualquier referencia a `baby-beamup.club` rechaza el deploy.
 
 La segunda comprueba `/api/status`, portada y CSP, las cinco páginas legales, la declaración DMCA exacta, autocompletado, `/donation` y 404 JSON `no-store` en manifiesto, configurador, stream, catálogo, meta y APIs retiradas. Códigos de `live-version.js`: **0** coincide todo; **10** responde pero está atrasada/no acredita contenido; **20** no se pudo conocer el estado por URL o red. No se interpreta un error de red como autorización para desplegar a ciegas.
 

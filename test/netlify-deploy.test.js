@@ -5,7 +5,14 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { injectDeployRevision, prepareNetlifyBuild, resolveBuildRevision } from '../scripts/netlify-build.js';
+import {
+  DEFAULT_DEPLOY_ORIGIN,
+  injectDeployOrigin,
+  injectDeployRevision,
+  prepareNetlifyBuild,
+  resolveBuildRevision,
+  resolveDeployOrigin
+} from '../scripts/netlify-build.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = file => readFile(path.join(ROOT, file), 'utf8');
@@ -16,13 +23,14 @@ test('el build de Netlify genera SHA, versión, metadata estático y marca HTML'
   t.after(() => rm(root, { recursive: true, force: true }));
   await cp(path.join(ROOT, 'public'), path.join(root, 'public'), { recursive: true });
   await writeFile(path.join(root, 'package.json'), JSON.stringify({ version: '1.2.3' }));
-  const metadata = await prepareNetlifyBuild({ rootDir: root, revision: SHA, context: 'production' });
-  assert.deepEqual(metadata, { revision: SHA, version: '1.2.3', context: 'production' });
+  const previewOrigin = 'https://deploy-preview-113--torrent-pro.netlify.app';
+  const metadata = await prepareNetlifyBuild({ rootDir: root, revision: SHA, context: 'deploy-preview', origin: previewOrigin });
+  assert.deepEqual(metadata, { revision: SHA, version: '1.2.3', context: 'deploy-preview' });
   const generated = await readFile(path.join(root, 'netlify/functions/generated/deploy-meta.js'), 'utf8');
   assert.match(generated, new RegExp(SHA));
   assert.match(generated, /NETLIFY_DEPLOY_REVISION/);
   assert.match(generated, /MAGNETAR_WEB_VERSION/);
-  assert.match(generated, /NODE_ENV = 'production'/);
+  assert.match(generated, /NETLIFY_CONTEXT = "deploy-preview"/);
   const publicMeta = JSON.parse(await readFile(path.join(root, 'dist/deploy-revision.json'), 'utf8'));
   assert.equal(publicMeta.ok, true);
   assert.equal(publicMeta.version, '1.2.3');
@@ -30,6 +38,10 @@ test('el build de Netlify genera SHA, versión, metadata estático y marca HTML'
   assert.equal(publicMeta.commit, SHA.slice(0, 7));
   const home = await readFile(path.join(root, 'dist/index.html'), 'utf8');
   assert.match(home, new RegExp(`<meta name="magnetar-deploy-revision" content="${SHA}">`));
+  assert.match(home, new RegExp(`<meta property="og:url" content="${previewOrigin}/">`));
+  assert.match(home, new RegExp(`<meta property="og:image" content="${previewOrigin}/images/magnetar-og.png">`));
+  assert.match(home, new RegExp(`<meta name="twitter:image" content="${previewOrigin}/images/magnetar-og.png">`));
+  assert.doesNotMatch(home, /baby-beamup\.club/);
   assert.equal((home.match(/magnetar-deploy-revision/g) || []).length, 1);
   assert.equal(injectDeployRevision(home, SHA).match(/magnetar-deploy-revision/g).length, 1, 'no duplica la marca al rehacer el build');
   await assert.rejects(() => prepareNetlifyBuild({ rootDir: root, revision: '', context: 'production' }), /No se pudo determinar el SHA/);
@@ -40,6 +52,25 @@ test('la revisión de build acepta COMMIT_REF y rechaza valores arbitrarios', ()
   assert.equal(resolveBuildRevision({ NETLIFY_DEPLOY_REVISION: SHA.slice(0, 7) }), SHA.slice(0, 7));
   assert.equal(resolveBuildRevision({ COMMIT_REF: 'not-a-sha', NETLIFY_DEPLOY_REVISION: '', GITHUB_SHA: '', GIT_REV: '' }, '/sin/repositorio'), '');
   assert.throws(() => injectDeployRevision('<html><body>sin head</body></html>', SHA), /<\/head>/);
+});
+
+test('el build usa el origen HTTPS del deploy en Open Graph y rechaza orígenes inseguros', () => {
+  const preview = 'https://deploy-preview-113--torrent-pro.netlify.app';
+  assert.equal(resolveDeployOrigin({ DEPLOY_PRIME_URL: preview, DEPLOY_URL: 'https://other.example.com' }), preview);
+  assert.equal(resolveDeployOrigin({ DEPLOY_URL: `${preview}/ruta` }), DEFAULT_DEPLOY_ORIGIN);
+  assert.equal(resolveDeployOrigin({ DEPLOY_PRIME_URL: 'http://insecure.example.com' }), DEFAULT_DEPLOY_ORIGIN);
+  assert.equal(resolveDeployOrigin({ DEPLOY_PRIME_URL: 'https://user:secret@example.com' }), DEFAULT_DEPLOY_ORIGIN);
+  assert.equal(resolveDeployOrigin({ DEPLOY_PRIME_URL: 'invalid', DEPLOY_URL: preview }), preview);
+  assert.equal(resolveDeployOrigin({ URL: 'https://arena' }), DEFAULT_DEPLOY_ORIGIN);
+  assert.equal(resolveDeployOrigin({
+    NETLIFY_LOCAL: 'true',
+    DEPLOY_PRIME_URL: 'https://arena/branch--site-name.netlify.app',
+    DEPLOY_URL: 'https://0--site-name.netlify.app'
+  }), DEFAULT_DEPLOY_ORIGIN);
+  assert.equal(resolveDeployOrigin({ NETLIFY_LOCAL: 'true', NETLIFY_URL: preview }), preview);
+  assert.equal(resolveDeployOrigin({}), DEFAULT_DEPLOY_ORIGIN);
+  const html = `<meta property="og:image" content="${DEFAULT_DEPLOY_ORIGIN}/images/magnetar-og.png">`;
+  assert.equal(injectDeployOrigin(html, preview), `<meta property="og:image" content="${preview}/images/magnetar-og.png">`);
 });
 
 test('la Function Netlify sirve salud con SHA y mantiene las rutas addon en 404', async t => {
