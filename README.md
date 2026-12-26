@@ -50,8 +50,8 @@ Opcionalmente, una credencial TMDb del servidor mejora la resolución de obras; 
 | `GET /privacy` | Política de privacidad |
 | `GET /cookies` | Cookies y almacenamiento local |
 | `GET /dmca` | Procedimiento de notificación y contra-notificación |
-| `GET /health` | `ok`, `service`, `version`, uptime y modo del limitador; sin caché y exenta del límite por IP |
-| `GET /api/status` | `ok`, `version`, `startedAtMs`, `nowMs`; alimenta el contador de la portada |
+| `GET /health` | `ok`, `service`, `version`, uptime, modo del limitador y `commit`/`revision` cuando Dokku proporciona `GIT_REV`; sin caché y exenta del límite por IP |
+| `GET /api/status` | `ok`, `version`, `startedAtMs`, `nowMs` y `commit`/`revision`; alimenta el contador de la portada |
 | `GET /api/torrent-search` | Búsqueda por `name`, `tmdb` o `imdb`, con `type` y episodios; aplica el filtro ES estricto |
 | `GET /api/torrent-search/titles?q=…` | Sugerencias desde dos caracteres |
 | `GET /api/metrics` | Sólo si se define `METRICS_TOKEN`; exige `Authorization: Bearer …` |
@@ -60,7 +60,7 @@ Opcionalmente, una credencial TMDb del servidor mejora la resolución de obras; 
 
 Los textos legales usan únicamente la marca pública Magnetar. **Razón social, domicilio, jurisdicción, contacto de privacidad y correo/agente DMCA están marcados como pendientes de confirmar**; deben completarse con datos verificables antes de dar por definitiva la documentación del operador.
 
-Se conservan los límites por IP, presupuesto `REQUEST_BUDGET_MS`, cancelación, caché acotada, timeouts y cabeceras de seguridad/caché. La versión de `/health` y `/api/status` procede del **paquete web**, no de `addon/config.js`.
+Se conservan los límites por IP, presupuesto `REQUEST_BUDGET_MS`, cancelación, caché acotada, timeouts y cabeceras de seguridad/caché. La versión de `/health` y `/api/status` procede del **paquete web**, no de `addon/config.js`. Para distinguir contenido con la misma versión, ambos endpoints exponen el SHA de `GIT_REV` como `commit` corto y `revision` completa cuando la plataforma lo proporciona.
 
 ## Verificación
 

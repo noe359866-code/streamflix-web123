@@ -43,6 +43,7 @@ Los query parameters no son una API de configuración: `languages`, `providers` 
 | `addon/legacy-http.js` | Router histórico interno para pruebas y herramientas; `server.js` no lo monta |
 | `addon/http.js` | Fachada de compatibilidad sobre `legacy-http.js`; tampoco es la entrada pública |
 | `addon/web-version.js` | Lee la versión de `package.json`; es la única fuente de versión pública |
+| `addon/deploy-info.js` | Lee `GIT_REV` de Dokku y normaliza el SHA corto/completo para verificar el contenido desplegado |
 | `addon/rate-limit.js` | Categorías históricas internas y `classifyWebInboundRoute` para la superficie web |
 
 La allowlist evita que añadir una ruta al router legado la exponga accidentalmente. Las respuestas JSON conservan `Vary: Accept-Encoding` cuando corresponde, caché explícita y `no-store` en errores/degradación. El presupuesto, timeouts, cancelación, rate limiting y métricas siguen en los módulos compartidos.
@@ -80,7 +81,7 @@ La diferencia esencial es que Umbra puede pedir `unknown` o un conjunto concreto
 
 `server.js` sirve la web en `0.0.0.0:$PORT`, aplica CSP sin inline, `Referrer-Policy`, `Permissions-Policy`, protección de framing y HSTS en las condiciones ya verificadas por las pruebas. Beamup usa el buildpack de Node y el healthcheck `/health` de `app.json`.
 
-Los scripts de despliegue comprueban `WEB_VERSION` contra `package.json` y el lock. En vivo exigen `/health`, `/api/status`, `/`, las cinco rutas legales y el autocompletado, y comprueban 404 en manifiesto/configurador/stream/catalog/meta y `/donation`. No ejecutan `stremio-addon-linter`: no hay addon público que validar; los adaptadores son sólo fuentes internas de búsqueda. Detalles en [deploy.md](deploy.md) y [beamup-actions.md](beamup-actions.md).
+Los scripts de despliegue comprueban `WEB_VERSION` contra `package.json` y el lock. En vivo exigen `/health`, `/api/status`, `/`, las cinco rutas legales y el autocompletado, y comprueban 404 en manifiesto/configurador/stream/catalog/meta y `/donation`. Cuando Actions indica `EXPECTED_COMMIT`, también comparan el SHA publicado mediante `GIT_REV`; una versión idéntica no basta para declarar el contenido actualizado. No ejecutan `stremio-addon-linter`: no hay addon público que validar; los adaptadores son sólo fuentes internas de búsqueda. Detalles en [deploy.md](deploy.md) y [beamup-actions.md](beamup-actions.md).
 
 ## Verificación
 

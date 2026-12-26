@@ -71,8 +71,8 @@ Cada timeout emite `api.request_timeout` con `requestId`, status, método y `rou
 
 ## Monitorización
 
-- **Salud:** sondea `GET /health` cada 30–60 s; espera 200, `ok: true`, `service`, `version` y modo del limitador. Está exento del limitador por IP.
-- **Estado de la web:** `GET /api/status` devuelve `ok`, `version`, `startedAt`, `startedAtMs`, `now`, `nowMs`, `uptimeSeconds` y `commit` cuando la plataforma proporciona un SHA válido.
+- **Salud:** sondea `GET /health` cada 30–60 s; espera 200, `ok: true`, `service`, `version` y modo del limitador. Está exento del limitador por IP. Cuando Dokku inyecta `GIT_REV`, también publica `commit` (siete caracteres) y `revision` (SHA completo).
+- **Estado de la web:** `GET /api/status` devuelve `ok`, `version`, `startedAt`, `startedAtMs`, `now`, `nowMs`, `uptimeSeconds` y `commit`/`revision` cuando la plataforma proporciona un SHA válido. `GIT_REV` tiene prioridad sobre las variables de commit de otros proveedores.
 - **Métricas:** sin `METRICS_TOKEN`, `/api/metrics` responde 404. Con token, exige `Authorization: Bearer …`, comparación en tiempo constante, y responde 401 con `WWW-Authenticate: Bearer` si falta o no coincide.
 
 ```bash
@@ -81,7 +81,7 @@ curl -H "Authorization: Bearer $METRICS_TOKEN" https://TU-HOST/api/metrics
 
 Las métricas incluyen uptime, memoria, límites/estadísticas del limitador, caché de respuestas y gates de proveedores de **esa instancia**. Para totales distribuidos hay que agregar instancias o consultar el almacén compartido.
 
-Alertas sugeridas: `/health` distinto de 200 en dos sondas; versión distinta de `package.json` tras desplegar; `distributed != true` cuando se espera Redis; `storeErrors` creciente; picos de 429; y `metrics.unauthorized` repetido.
+Alertas sugeridas: `/health` distinto de 200 en dos sondas; versión o `revision` distinta de `package.json`/`EXPECTED_COMMIT` tras desplegar; `distributed != true` cuando se espera Redis; `storeErrors` creciente; picos de 429; y `metrics.unauthorized` repetido.
 
 ## Auditoría y privacidad
 

@@ -51,6 +51,9 @@ jobs:
     if: ${{ (vars.BEAMUP_AUTO_RETRY || '1') != '0' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure') }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          # Compara la misma identidad que el código que acaba de descargar.
+          ref: ${{ github.sha }}
 
       - uses: actions/setup-node@v5
         with:
@@ -87,10 +90,11 @@ jobs:
           echo "intentos=$intentos" >> "$GITHUB_OUTPUT"
           echo "Despliegues fallidos o en curso en la última hora: $intentos (máximo ${MAX_INTENTOS_HORA})"
 
-      - name: ¿La instancia sirve la versión de main?
+      - name: ¿La instancia sirve la versión y el commit de main?
         id: live
         if: steps.budget.outputs.intentos < env.MAX_INTENTOS_HORA
         env:
+          EXPECTED_COMMIT: ${{ github.sha }}
           BEAMUP_URL: ${{ vars.BEAMUP_URL }}
           BEAMUP_GITHUB_USER: ${{ vars.BEAMUP_GITHUB_USER || github.repository_owner }}
           BEAMUP_PROJECT: ${{ vars.BEAMUP_PROJECT }}
@@ -107,7 +111,7 @@ jobs:
             *)  echo "behind=unknown" >> "$GITHUB_OUTPUT" ;;
           esac
           {
-            echo "## Versión en vivo"
+            echo "## Versión y commit en vivo"
             echo
             echo '```'
             echo "$salida"
@@ -145,6 +149,6 @@ jobs:
             echo "| Comprobación | Resultado |"
             echo "| --- | --- |"
             echo "| Intentos en la última hora | \`${{ steps.budget.outputs.intentos || 'sin dato' }}\` / ${MAX_INTENTOS_HORA} |"
-            echo "| Versión en vivo | \`${{ steps.live.outputs.behind || 'no comprobada' }}\` |"
+            echo "| Versión/commit en vivo | \`${{ steps.live.outputs.behind || 'no comprobada' }}\` |"
             echo "| Despliegues en curso | \`${{ steps.busy.outputs.activos || '0' }}\` |"
           } >> "$GITHUB_STEP_SUMMARY"

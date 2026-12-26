@@ -169,12 +169,11 @@ jobs:
               echo "::warning::Beamup aún no autoriza la clave: se vuelve a pedir sync-github-keys antes de reintentar."
               node scripts/beamup-sync-keys.js || true
             fi
-            # Rechazo del pre-receive hook después de construir la imagen
-            # (registry, sincronización del swarm, disco lleno): el build ya se
-            # hizo y repetirlo cuesta otros ~4 min para el mismo resultado. Se
-            # corta aquí para no alargar el run y se explica el motivo abajo.
+            # Un rechazo explícito del hook o de la sincronización no suele
+            # resolverse repitiendo el mismo push. Se corta aquí para no alargar
+            # el run; las líneas remote: se publican abajo con el motivo real.
             if grep -Eq "pre-receive hook declined|ENOSPC|no space left on device|beamup-sync-swarm" "$ultimo"; then
-              echo "::warning::Beamup declinó el push tras construir la imagen (~$(( $(date +%s) - inicio )) s): no se reintenta, el resultado sería el mismo."
+              echo "::warning::Beamup declinó el push (~$(( $(date +%s) - inicio )) s; intento $intento): no se reintenta, el resultado sería el mismo."
               break
             fi
             if [ "$intento" -lt 3 ]; then
@@ -189,6 +188,13 @@ jobs:
             tail -n 80 "$ultimo"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          # Las anotaciones sí son legibles desde la API aunque el artefacto no
+          # se pueda descargar. No las sustituimos por una causa supuesta.
+          if grep -q '^remote:' "$ultimo"; then
+            grep '^remote:' "$ultimo" | tail -n 12 | sed -e 's/%/%25/g' -e 's/\r$//' -e 's/^/::error::Beamup /'
+          else
+            echo "::error::Beamup no devolvió líneas remote:; revisa el artefacto beamup-push-${GITHUB_RUN_ID}."
+          fi
           if grep -Eq "ENOSPC|no space left on device" "$ultimo"; then
             echo "::error::El servidor de Beamup se quedó sin disco (ENOSPC) al sincronizar la imagen: no depende de este repositorio (véase Stremio/stremio-beamup#132). La versión anterior sigue en línea; el reintento automático de cada 30 min la actualizará cuando el host se recupere."
           elif grep -Eq "beamup-sync-swarm|docker push|registry" "$ultimo" && grep -q "pre-receive hook declined" "$ultimo"; then
@@ -198,7 +204,7 @@ jobs:
           elif grep -q "shallow update not allowed" "$ultimo"; then
             echo "::error::Dokku rechazó un push shallow: el checkout del workflow debe tener fetch-depth: 0."
           else
-            echo "::error::Beamup rechazó el push tras 3 intentos. El motivo está en el stderr de git push (líneas remote:) y en el resumen del run."
+            echo "::error::Beamup rechazó el push en el intento $intento. El motivo está en las anotaciones remote:, en stderr de git push y en el resumen del run."
           fi
           exit 1
 
@@ -215,11 +221,12 @@ jobs:
         id: verify
         env:
           WEB_URL: ${{ steps.key.outputs.url }}
+          EXPECTED_COMMIT: ${{ github.sha }}
         run: |
           # Un push aceptado no garantiza que la web ya sea la nueva: Dokku
           # conmuta el contenedor al terminar y el borde puede seguir sirviendo
           # una respuesta anterior cacheada por el borde. Se espera a que /health
-          # (sin caché) informe de la versión de este commit.
+          # (sin caché) informe de la versión y del SHA de este commit.
           servido=no
           for intento in $(seq 1 30); do
             set +e
@@ -228,18 +235,18 @@ jobs:
             set -e
             if [ "$estado" -eq 0 ]; then
               servido=sí
-              echo "ok   la instancia sirve la versión de este commit (intento $intento)"
+              echo "ok   la instancia sirve la versión y el commit esperados (intento $intento)"
               break
             fi
             if [ "$estado" -eq 20 ]; then
               echo "Intento $intento/30: la web aún no responde en $WEB_URL"
             else
-              echo "Intento $intento/30: la instancia sigue con la versión anterior"
+              echo "Intento $intento/30: la instancia no acredita la versión y el commit esperados"
             fi
             sleep 10
           done
           if [ "$servido" != "sí" ]; then
-            echo "::error::El push terminó, pero la instancia no sirve la versión de este commit tras 5 minutos: el contenedor no conmutó (revisa el resumen del run) o el borde conserva una copia anterior."
+            echo "::error::El push terminó, pero la instancia no sirve la versión y el commit esperados tras 5 minutos: el contenedor no conmutó (revisa el resumen del run), no publica GIT_REV o el borde conserva una copia anterior."
           fi
           # --strict: después del push la app ya debe existir, responder y ser la nueva.
           node scripts/beamup-check.js --strict "$WEB_URL"
