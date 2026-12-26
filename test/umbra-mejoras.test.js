@@ -28,17 +28,14 @@ test('la resolución de un borrador se deduce del nombre solo si todos los archi
   assert.deepEqual(faltantesEnPayload({ technical: { resolution: '2160p', source: 'WEB-DL', audio: [{ language: 'es' }] } }), []);
 });
 
-test('planPack multiples-versiones devuelve todas las versiones ordenadas, no solo la mejor', () => {
+test('planPack multiples-versiones devuelve todas las versiones, la de mayor calidad primero', () => {
   const archivos = [
-    { path: 'Peli.2020.1080p.WEB-DL/peli.mkv', size_bytes: 4e9 },
-    { path: 'Peli.2020.2160p.WEB-DL/peli.mkv', size_bytes: 12e9 },
-    { path: 'Peli.2020.720p/peli.mkv', size_bytes: 1e9 }
+    { path: 'Peli.2020.1080p.WEB-DL.mkv', size_bytes: 4e9 },
+    { path: 'Peli.2020.2160p.WEB-DL.mkv', size_bytes: 12e9 }
   ];
   const plan = planPack(archivos, { series: false });
-  if (plan.modo === 'multiples-versiones') {
-    assert.ok(plan.grupos.length >= 2, 'todas las versiones disponibles');
-  }
-  assert.ok(plan.grupos.every(grupo => Array.isArray(grupo.archivos)));
+  assert.equal(plan.modo, 'multiples-versiones');
+  assert.deepEqual(plan.grupos.map(grupo => grupo.titulo), ['Peli.2020.2160p.WEB-DL.mkv', 'Peli.2020.1080p.WEB-DL.mkv']);
 });
 
 test('caché de «sin ficha» y de catálogo: se guardan, se leen y se limpian', () => {
