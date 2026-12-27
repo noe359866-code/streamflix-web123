@@ -108,7 +108,13 @@ export function createShims(request) {
       if (body === undefined || body === null || body === '') body = null;
       // 204/205/304 no admiten cuerpo en la Fetch API.
       if ([204, 205, 304].includes(res.statusCode)) body = null;
-      return new Response(body, { status: res.statusCode, headers });
+      // `sendJsonPayload` ya devuelve el cuerpo comprimido y declara Content-Encoding.
+      // Workers trata ese cuerpo como texto sin codificar por defecto y vuelve
+      // a comprimirlo al serializar la respuesta (gzip dentro de gzip). La
+      // opción manual indica que los bytes ya tienen esa codificación.
+      const responseInit = { status: res.statusCode, headers };
+      if (headers.has('content-encoding')) responseInit.encodeBody = 'manual';
+      return new Response(body, responseInit);
     }
   };
 

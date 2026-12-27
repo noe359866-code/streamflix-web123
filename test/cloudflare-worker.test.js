@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createCloudflareHandler } from '../worker/index.js';
 import { setRuntimeFetch } from '../addon/compat.js';
+import { gzipSync } from 'node:zlib';
 
 const ORIGIN = 'https://www.torrent-pro.top';
 
@@ -138,6 +139,33 @@ test('el adaptador node-shim expone req/res compatibles con el motor', async () 
   assert.equal(aborted, true);
   assert.equal(req2.aborted, true);
   assert.equal(res2.destroyed, true);
+});
+
+test('el adaptador no recomprime cuerpos que ya declaran Content-Encoding', async t => {
+  const { createShims } = await import('../worker/node-shim.js');
+  const NativeResponse = globalThis.Response;
+  const responseInits = [];
+  globalThis.Response = class extends NativeResponse {
+    constructor(body, init) {
+      responseInits.push(init);
+      super(body, init);
+    }
+  };
+  t.after(() => { globalThis.Response = NativeResponse; });
+
+  const compressedBody = gzipSync('{"ok":true}');
+  const compressed = createShims(new Request(new URL('/api/catalog', ORIGIN))).res;
+  compressed.writeHead(200, { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' });
+  compressed.end(compressedBody);
+  const compressedResponse = compressed.toResponse();
+  assert.equal(responseInits.at(-1).encodeBody, 'manual');
+  assert.deepEqual(new Uint8Array(await compressedResponse.arrayBuffer()), new Uint8Array(compressedBody));
+
+  const plain = createShims(new Request(new URL('/api/status', ORIGIN))).res;
+  plain.writeHead(200, { 'Content-Type': 'application/json' });
+  plain.end('{"ok":true}');
+  plain.toResponse();
+  assert.equal(responseInits.at(-1).encodeBody, undefined, 'las respuestas sin codificar siguen usando el modo automático');
 });
 
 test('el Worker no expone Routes de Netlify ni adaptadores de Node en el entry', async () => {
