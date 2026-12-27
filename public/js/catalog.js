@@ -11,7 +11,12 @@
   const reducedMotion = typeof window.matchMedia === 'function'
     && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const img = (size, path) => `${TMDB}${size}/${path}`;
+  // TMDB devuelve `poster_path` y `backdrop_path` con una `/` inicial.
+  // No la duplicemos al construir las URLs de respaldo.
+  const img = (size, path) => {
+    const clean = String(path || '').replace(/^\/+/, '');
+    return clean ? `${TMDB}${size}/${clean}` : null;
+  };
 
   /* Catálogo en directo: este módulo no incluye datos de demostración;
      las listas llegan de GET /api/catalog (proxy TMDB del servidor). */
@@ -39,6 +44,7 @@
      este dispositivo por torrent-search.js (misma clave) y leído aquí. */
   const RECENT_KEY = 'tp-recent-works-v1';
   let catalogFilter = 'all';
+  let refreshMobileNavigation = () => {};
 
   function isSafeRecentUrl(value) {
     if (typeof value !== 'string' || value.length > 400) return false;
@@ -224,6 +230,9 @@
       badges.appendChild(rating);
       badges.appendChild(make('span', 'hero-badge hero-badge--type', typeLabel(item.type)));
       if (item.year) badges.appendChild(make('span', 'hero-badge hero-badge--year', String(item.year)));
+      for (const genre of (Array.isArray(item.genres) ? item.genres : []).slice(0, 2)) {
+        badges.appendChild(make('span', 'hero-badge hero-badge--genre', genre));
+      }
       textBox.appendChild(badges);
       // Logo de la película (Cinejoy/CineHax) cuando TMDB lo trae; el
       // título de texto queda para lectores de pantalla y sin logo.
@@ -239,56 +248,24 @@
       textBox.appendChild(make('h2', item.logoPath ? 'hero-title sr-only' : 'hero-title', item.title));
       textBox.appendChild(make('p', 'hero-overview', item.overview));
 
-      // Proveedores reales de la ficha (TMDB watch_providers, solo hero):
-      // logos w154 en chips de cristal; sin datos, no se pinta nada.
-      const providers = (Array.isArray(item.providers) ? item.providers : [])
-        .filter(provider => provider && provider.name && typeof provider.logoPath === 'string' && provider.logoPath.startsWith('/'))
-        .slice(0, 4);
-      if (providers.length) {
-        const provBox = make('div', 'hero-providers');
-        provBox.setAttribute('aria-label', `Disponible en ${providers.map(provider => provider.name).join(', ')}`);
-        provBox.appendChild(make('span', 'hero-providers-label', 'Disponible en'));
-        providers.forEach(provider => {
-          const chip = make('span', 'hero-provider');
-          chip.title = provider.name;
-          const logo = make('img');
-          logo.src = img('w154', provider.logoPath.replace(/^\//, ''));
-          logo.alt = '';
-          logo.loading = 'lazy';
-          logo.decoding = 'async';
-          logo.referrerPolicy = 'no-referrer';
-          chip.appendChild(logo);
-          provBox.appendChild(chip);
-        });
-        textBox.appendChild(provBox);
-      }
-
       const actions = make('div', 'hero-actions');
       const cta = make('button', 'hero-cta');
       cta.type = 'button';
-      cta.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v10m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-      cta.appendChild(make('span', '', 'Obtener torrents'));
+      cta.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 5 11 7-11 7V5Z" fill="currentColor"/></svg>';
+      cta.appendChild(make('span', '', 'Buscar torrents'));
       cta.addEventListener('click', () => openInSearch(item));
       actions.appendChild(cta);
-      const more = make('a', 'hero-more', 'Ir al buscador');
+      const more = make('a', 'hero-more');
       more.href = '#torrent-search';
+      more.setAttribute('aria-label', `Ver ficha de ${item.title}`);
+      more.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v6M12 7.5v.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+      more.appendChild(make('span', '', 'Ver ficha'));
       actions.appendChild(more);
       textBox.appendChild(actions);
 
-      // Póster visible en cristal junto al texto (CineHax); en móvil se
-      // oculta por CSS para que la ficha respire. OpenPosterDB primero.
-      const posterWrap = make('div', 'hero-poster-wrap');
-      const heroPoster = make('img', 'hero-poster');
-      applyImage(heroPoster, [
-        item.posterUrl,
-        item.poster ? img('w500', item.poster) : null
-      ]);
-      heroPoster.alt = '';
-      heroPoster.loading = 'lazy';
-      heroPoster.decoding = 'async';
-      heroPoster.referrerPolicy = 'no-referrer';
-      posterWrap.appendChild(heroPoster);
-      content.appendChild(posterWrap);
+      // El hero usa el backdrop a sangre completa, como la referencia de
+      // Cinejoy. El póster se conserva en las fichas y tarjetas, no tapa el
+      // titular ni reduce el espacio de la sinopsis.
       content.appendChild(textBox);
       slide.appendChild(content);
       track.appendChild(slide);
@@ -345,6 +322,39 @@
       hero.addEventListener('focusout', restart);
     }
     window.addEventListener('pagehide', stop);
+  }
+
+  /* Proveedores reales de TMDb para los destacados. Son metadatos de
+     streaming, no fuentes de torrents; se muestran como una fila visual. */
+  function buildProviderStrip(items) {
+    const section = document.getElementById('provider-section');
+    const track = document.getElementById('provider-track');
+    if (!section || !track) return;
+    const providers = new Map();
+    for (const item of Array.isArray(items) ? items : []) {
+      for (const provider of Array.isArray(item?.providers) ? item.providers : []) {
+        if (!provider || typeof provider.name !== 'string' || !provider.name.trim()) continue;
+        if (typeof provider.logoPath !== 'string' || !provider.logoPath.startsWith('/')) continue;
+        const name = provider.name.trim();
+        if (!providers.has(name)) providers.set(name, { ...provider, name });
+      }
+    }
+    track.replaceChildren();
+    section.hidden = providers.size === 0;
+    for (const provider of providers.values()) {
+      const tile = make('div', 'provider-tile');
+      tile.title = `${provider.name}: disponible en los destacados`;
+      const logo = make('img', 'provider-logo');
+      const src = img('w154', provider.logoPath.replace(/^\/+/, ''));
+      if (src) logo.src = src;
+      logo.alt = '';
+      logo.loading = 'lazy';
+      logo.decoding = 'async';
+      logo.referrerPolicy = 'no-referrer';
+      tile.appendChild(logo);
+      tile.appendChild(make('span', 'provider-name', provider.name));
+      track.appendChild(tile);
+    }
   }
 
   /* ---------- Tarjetas y filas ---------- */
@@ -469,7 +479,10 @@
       const li = buildCard(cardItem);
       const rank = make('span', 'top10-rank', String(index + 1));
       rank.setAttribute('aria-hidden', 'true');
-      li.appendChild(rank);
+      // El numeral se ancla al póster: nunca puede tapar título o fecha.
+      const media = li.querySelector('.card-media');
+      if (media) media.appendChild(rank);
+      else li.appendChild(rank);
       const button = li.querySelector('button');
       if (button) button.setAttribute('aria-label', `Puesto ${index + 1} de ${items.length}: ${cardItem.t} (${cardItem.y}): obtener torrents`);
       track.appendChild(li);
@@ -533,6 +546,7 @@
     if (count) count.textContent = String(entries.length);
     section.hidden = catalogFilter !== 'all';
     wireRowArrows(section, track);
+    refreshMobileNavigation();
   }
 
   function applyCatalogFilter(filter) {
@@ -580,7 +594,61 @@
     }
   }
 
+  function revealCatalogTarget(id) {
+    if (!id.startsWith('cat-')) return;
+    const target = document.getElementById(id);
+    if (!target?.hidden) return;
+    const allTab = document.querySelector('.catalog-tab[data-filter="all"]');
+    if (allTab && !allTab.classList.contains('is-active')) allTab.click();
+  }
+
+  /* La barra inferior no es solo decorativa: indica la sección visible y
+     conserva el estado al pulsar un enlace, incluso con scroll suave. */
+  function buildMobileNavigation() {
+    const nav = document.querySelector('.mobile-nav');
+    if (!nav) return () => {};
+    const links = [...nav.querySelectorAll('a[href^="#"]')];
+    const setActive = id => {
+      for (const link of links) {
+        const active = link.getAttribute('href') === `#${id}`;
+        link.classList.toggle('is-active', active);
+        if (active) link.setAttribute('aria-current', 'location');
+        else link.removeAttribute('aria-current');
+      }
+    };
+    for (const link of links) {
+      link.addEventListener('click', () => {
+        const id = link.getAttribute('href').slice(1);
+        revealCatalogTarget(id);
+        setActive(id);
+      });
+    }
+    const update = () => {
+      const scrollY = Number(window.scrollY || window.pageYOffset || 0);
+      document.querySelector('.site-header')?.classList.toggle('is-scrolled', scrollY > 24);
+      const probe = scrollY + Math.min((Number(window.innerHeight) || 800) * 0.3, 220);
+      const candidates = links.map(link => {
+        const id = link.getAttribute('href').slice(1);
+        const section = document.getElementById(id);
+        if (!section || section.hidden || typeof section.getClientRects !== 'function' || !section.getClientRects().length) return null;
+        return { id, top: section.getBoundingClientRect().top + scrollY };
+      }).filter(Boolean).sort((a, b) => a.top - b.top);
+      let active = candidates[0]?.id || 'hero';
+      for (const candidate of candidates) {
+        if (candidate.top <= probe) active = candidate.id;
+      }
+      setActive(active);
+    };
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    update();
+    return update;
+  }
+
   function buildCatalogChrome() {
+    for (const link of document.querySelectorAll('.home-nav a[href^="#cat-"]')) {
+      link.addEventListener('click', () => revealCatalogTarget(link.getAttribute('href').slice(1)));
+    }
     for (const tab of document.querySelectorAll('.catalog-tab')) {
       tab.addEventListener('click', () => {
         for (const other of document.querySelectorAll('.catalog-tab')) {
@@ -625,11 +693,16 @@
         date: raw.date || null,
         providers: Array.isArray(raw.providers) ? raw.providers : [],
         logoPath: typeof raw.logoPath === 'string' && raw.logoPath.startsWith('/') ? raw.logoPath : null,
-        overview: String(raw.overview || '')
+        overview: String(raw.overview || ''),
+        genres: Array.isArray(raw.genres)
+          ? raw.genres.filter(genre => typeof genre === 'string' && genre.trim()).map(genre => genre.trim()).slice(0, 3)
+          : []
       }));
       buildHero(heroItems);
+      buildProviderStrip(heroItems);
       buildRows(sections);
       buildTop10(sections.trending);
+      refreshMobileNavigation();
     } catch (error) {
       const hero = document.getElementById('hero');
       if (hero) hero.hidden = true;
@@ -661,6 +734,7 @@
 
   buildCatalogChrome();
   buildHeaderSearch();
+  refreshMobileNavigation = buildMobileNavigation();
   renderRecents();
   // El buscador avisa al identificar una obra: la fila se actualiza en vivo.
   try { window.addEventListener('tp:recent', () => renderRecents()); } catch { /* sin historial en vivo */ }

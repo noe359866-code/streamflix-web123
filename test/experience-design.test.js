@@ -10,10 +10,10 @@ test('la portada presenta el buscador, las fuentes y el pie legal sin apoyo exte
   const html = await read('../public/index.html', 'utf8');
   const doc = new JSDOM(html).window.document;
   assert.match(doc.querySelector('title')?.textContent || '', /Torrent Pro · Búsqueda de torrents/);
-  assert.equal(doc.querySelector('meta[name="theme-color"]')?.getAttribute('content'), '#070b16');
+  assert.equal(doc.querySelector('meta[name="theme-color"]')?.getAttribute('content'), '#050505');
   assert.equal(doc.querySelector('.home-brand img')?.getAttribute('src'), '/images/torrent-pro-mark.png');
   assert.equal(doc.querySelectorAll('link[rel="icon"]').length, 1, 'no debe haber favicons duplicados');
-  assert.match(doc.querySelector('.home-kicker')?.textContent || '', /TMDB · OPENPOSTERDB/);
+  assert.match(doc.querySelector('.home-kicker')?.textContent || '', /TMDb · CATÁLOGO EN DIRECTO/);
   assert.match(doc.querySelector('#ts-heading')?.textContent || '', /Tu próxima historia/);
   assert.match(doc.querySelector('#ts-heading')?.textContent || '', /a tu medida/);
   assert.ok(doc.querySelector('link[href="/css/site.css"]'));

@@ -725,11 +725,27 @@
     return list.map(entry => entry.t);
   }
 
+  function makeMagnetActions(t, extraClass = '') {
+    const actions = make('div', `ts-magnet-actions${extraClass ? ` ${extraClass}` : ''}`);
+    const open = make('a', 'ts-btn ts-btn--sm ts-btn--magnet', 'Abrir magnet');
+    open.href = t.magnet;
+    open.rel = 'noopener noreferrer';
+    open.setAttribute('aria-label', `Abrir magnet de ${t.name}`);
+    const copy = make('button', 'ts-btn ts-btn--sm', 'Copiar magnet');
+    copy.type = 'button';
+    copy.setAttribute('aria-label', `Copiar magnet de ${t.name}`);
+    copy.addEventListener('click', () => copyText(t.magnet, copy));
+    actions.appendChild(open);
+    actions.appendChild(copy);
+    return actions;
+  }
+
   function renderTorrent(t) {
     const li = make('li', 'ts-torrent');
     li.dataset.infohash = t.infoHash;
-    li.appendChild(make('p', 'ts-torrent-name', t.name));
 
+    const main = make('div', 'ts-torrent-main');
+    main.appendChild(make('p', 'ts-torrent-name', t.name));
     const badges = make('div', 'ts-badges');
     badges.appendChild(make('span', 'ts-badge ts-badge--quality', t.quality === 'other' ? 'Otra calidad' : t.quality));
     for (const spec of t.specs || []) {
@@ -737,26 +753,38 @@
       badges.appendChild(make('span', cls, spec));
     }
     const size = formatBytes(t.sizeBytes);
-    if (size) badges.appendChild(make('span', 'ts-badge', `💾 ${size}`));
     if (t.totalSizeBytes && (!t.sizeBytes || t.totalSizeBytes > t.sizeBytes * 1.05)) {
       badges.appendChild(make('span', 'ts-badge ts-badge--muted', `Pack ${formatBytes(t.totalSizeBytes)}`));
-    }
-    if (t.seeders !== null) {
-      badges.appendChild(make('span', 'ts-badge', `👤 ${t.seeders.toLocaleString('es')} ${t.seeders === 1 ? 'seeder' : 'seeders'}`));
-    } else {
-      const unknown = make('span', 'ts-badge ts-badge--muted', 'Seeders sin dato');
-      unknown.title = 'La fuente no publica un número real de seeders; no se estima.';
-      badges.appendChild(unknown);
     }
     for (const l of t.languages) {
       badges.appendChild(make('span', l.id === 'unknown' ? 'ts-badge ts-badge--muted' : 'ts-badge', l.id === 'unknown' ? 'Audio sin etiqueta' : l.label));
     }
     for (const s of t.subtitles) badges.appendChild(make('span', 'ts-badge ts-badge--sub', `💬 ${s.label}`));
     if (t.fileIdx !== null) badges.appendChild(make('span', 'ts-badge ts-badge--muted', `Archivo #${t.fileIdx} verificado`));
-    li.appendChild(badges);
+    main.appendChild(badges);
+    const sourceLabel = [...new Set([t.source, ...(t.sources || [])].filter(Boolean))].join(' · ');
+    if (sourceLabel) main.appendChild(make('span', 'ts-torrent-source', `Fuente: ${sourceLabel}`));
+    li.appendChild(main);
 
-    // Detalle completo: al tocar el resultado se despliega el enlace magnético
-    // y el info hash, con copia rápida.
+    // Métricas siempre visibles: no hace falta abrir el magnet para saber
+    // qué release es ni cuánto se está compartiendo.
+    const stats = make('div', 'ts-torrent-stats');
+    const sizeStat = make('span', 'ts-stat');
+    sizeStat.appendChild(make('span', 'ts-stat-label', 'Tamaño'));
+    sizeStat.appendChild(make('strong', 'ts-stat-value', size || 'Sin dato'));
+    stats.appendChild(sizeStat);
+    const seedStat = make('span', 'ts-stat');
+    seedStat.appendChild(make('span', 'ts-stat-label', 'Seeders'));
+    seedStat.appendChild(make('strong', 'ts-stat-value', t.seeders === null
+      ? 'Seeders sin dato'
+      : `${t.seeders.toLocaleString('es')} ${t.seeders === 1 ? 'seeder' : 'seeders'}`));
+    if (t.seeders === null) seedStat.title = 'La fuente no publica un número real de seeders; no se estima.';
+    stats.appendChild(seedStat);
+    li.appendChild(stats);
+    li.appendChild(makeMagnetActions(t, 'ts-torrent-actions'));
+
+    // El magnet completo y el info hash quedan en un desplegable para que
+    // la lista no se llene de cadenas largas.
     const detail = make('details', 'ts-torrent-detail');
     const summary = make('summary', 'ts-torrent-toggle', 'Ver magnet y info hash');
     detail.appendChild(summary);
@@ -805,8 +833,8 @@
       .filter(torrent => torrent.quality === quality)
       .sort((a, b) => seedValue(b) - seedValue(a))[0];
     const picks = [
-      { label: 'Mejor 4K UHD', item: pick('2160p') },
-      { label: 'Mejor 1080p', item: pick('1080p') }
+      { label: 'Mejor 1080p', item: pick('1080p') },
+      { label: 'Mejor 4K UHD', item: pick('2160p') }
     ].filter(entry => entry.item);
     list.replaceChildren();
     for (const { label, item } of picks) {
@@ -818,10 +846,7 @@
       metaParts.push(item.seeders == null ? 'Seeders sin dato' : `${item.seeders.toLocaleString('es')} seeds`);
       li.appendChild(make('span', 'ts-rec-meta', metaParts.join(' · ')));
       li.appendChild(make('span', 'ts-rec-name', item.name));
-      const link = make('a', 'ts-btn ts-btn--magnet ts-btn--sm', 'Abrir magnet');
-      link.href = item.magnet;
-      link.rel = 'noopener noreferrer';
-      li.appendChild(link);
+      li.appendChild(makeMagnetActions(item, 'ts-rec-actions'));
       list.appendChild(li);
     }
     box.hidden = picks.length === 0;

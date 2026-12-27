@@ -37,6 +37,12 @@ function fakeFetcher() {
       return {
         ok: true, status: 200,
         json: async () => ({
+          genres: [
+            { id: 28, name: 'Acción' },
+            { id: 878, name: 'Ciencia ficción' },
+            { id: 18, name: 'Drama' },
+            { id: 27, name: 'Terror' }
+          ],
           images: { logos: [
             { iso_639_1: 'en', file_path: '/logo-en.jpg' },
             { iso_639_1: 'es', file_path: '/logo-es.jpg' }
@@ -86,7 +92,9 @@ test('getHomeCatalog normaliza TMDB: hero con las 5 primeras de tendencias y sec
   ], 'hero: proveedores reales de watch_providers, sin duplicados');
   assert.deepEqual(data.hero[1].providers, [], 'sin ficha de proveedores: lista vacía sin romper el catálogo');
   assert.equal(data.hero[0].logoPath, '/logo-es.jpg', 'hero: logo del título en español primero');
+  assert.deepEqual(data.hero[0].genres, ['Acción', 'Ciencia ficción', 'Drama'], 'hero: géneros en español, limitados a tres');
   assert.equal(data.hero[1].logoPath, null, 'sin logo en TMDB: null y el cliente usa el título de texto');
+  assert.deepEqual(data.hero[1].genres, [], 'sin ficha de géneros: lista vacía sin romper el catálogo');
 
   assert.equal(data.sections.trending.length, 20);
   assert.equal(data.sections.popularMovies.length, 20);

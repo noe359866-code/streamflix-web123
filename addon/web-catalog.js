@@ -101,13 +101,21 @@ async function fetchHeroDetails(heroItems, { fetcher, env }) {
   await Promise.all(heroItems.map(async item => {
     item.providers = [];
     item.logoPath = null;
+    item.genres = [];
     try {
       const detail = await requestTmdb(`/${item.type}/${item.id}?append_to_response=watch_providers,images&include_image_language=es,en,null&language=es-ES`, fetcher, env);
       item.providers = normalizeProviders(detail);
       item.logoPath = normalizeLogo(detail);
+      item.genres = Array.isArray(detail?.genres)
+        ? detail.genres
+          .map(genre => String(genre?.name || '').trim().slice(0, 40))
+          .filter(Boolean)
+          .slice(0, 3)
+        : [];
     } catch {
       item.providers = [];
       item.logoPath = null;
+      item.genres = [];
     }
   }));
 }
