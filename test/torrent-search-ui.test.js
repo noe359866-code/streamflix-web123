@@ -402,6 +402,34 @@ test('ficha: si OpenPosterDB no carga el póster o el fondo, se usa el fallback 
   assert.equal(backdrop.hidden, true);
 });
 
+test('ficha instantánea: conserva los fondos w1280 y usa el fallback si la URL principal no es segura', async t => {
+  const ui = await boot(t, async () => jsonResponse(basePayload()));
+  const { window, doc } = ui;
+  const detail = {
+    title: 'The Matrix', type: 'movie', tmdb: 603, year: 1999,
+    posterPath: '//poster.jpg', backdropPath: '//backdrop.jpg', overview: 'Prueba'
+  };
+  window.dispatchEvent(new window.CustomEvent('tp:preview-work', { detail }));
+  const poster = doc.getElementById('ts-work-poster');
+  const backdrop = doc.getElementById('ts-work-backdrop');
+  assert.equal(poster.src, 'https://image.tmdb.org/t/p/w500/poster.jpg');
+  assert.equal(backdrop.src, 'https://image.tmdb.org/t/p/w1280/backdrop.jpg');
+  assert.equal(poster.hidden, false);
+  assert.equal(backdrop.hidden, false, 'w1280 no se rechaza por la allowlist');
+
+  window.dispatchEvent(new window.CustomEvent('tp:preview-work', {
+    detail: {
+      ...detail,
+      posterUrl: 'https://evil.example/poster.jpg',
+      backdropUrl: 'https://evil.example/backdrop.jpg'
+    }
+  }));
+  assert.equal(poster.src, 'https://image.tmdb.org/t/p/w500/poster.jpg', 'usa el póster TMDB válido');
+  assert.equal(backdrop.src, 'https://image.tmdb.org/t/p/w1280/backdrop.jpg', 'usa el fondo TMDB válido');
+  assert.equal(poster.hidden, false);
+  assert.equal(backdrop.hidden, false);
+});
+
 test('pinta torrents reales: el magnet ausente se construye desde el infohash y la vista se desplaza a los resultados', async t => {
   const payload = basePayload();
   payload.torrents = [

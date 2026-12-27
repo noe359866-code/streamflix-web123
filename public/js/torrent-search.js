@@ -215,7 +215,7 @@
       const url = new URL(raw);
       if (url.protocol !== 'https:' || url.username || url.password) return '';
       if (url.hostname === 'images.metahub.space') return url.href;
-      if (url.hostname === 'image.tmdb.org' && /^\/t\/p\/(?:w185|w342|w500|w780|original)\//.test(url.pathname)) return url.href;
+      if (url.hostname === 'image.tmdb.org' && /^\/t\/p\/(?:w185|w342|w500|w780|w1280|original)\//.test(url.pathname)) return url.href;
       if (url.hostname === 'openposterdb.com' && /^\/[^/]+\/(?:imdb|tmdb)\/(?:poster|backdrop)-default\//.test(url.pathname)) return url.href;
       return '';
     } catch { return ''; }
@@ -366,10 +366,13 @@
   function showPreviewWork(detail) {
     if (!detail || typeof detail.title !== 'string' || !detail.title.trim()) return;
     const type = detail.type === 'series' ? 'series' : 'movie';
-    const tmdbPoster = typeof detail.posterPath === 'string' && detail.posterPath.startsWith('/')
-      ? `https://image.tmdb.org/t/p/w500${detail.posterPath}` : '';
-    const tmdbBackdrop = typeof detail.backdropPath === 'string' && detail.backdropPath.startsWith('/')
-      ? `https://image.tmdb.org/t/p/w1280${detail.backdropPath}` : '';
+    const tmdbImage = (size, path) => {
+      if (typeof path !== 'string' || !path.startsWith('/')) return '';
+      const clean = path.replace(/^\/+/, '');
+      return clean ? `https://image.tmdb.org/t/p/${size}/${clean}` : '';
+    };
+    const tmdbPoster = tmdbImage('w500', detail.posterPath);
+    const tmdbBackdrop = tmdbImage('w1280', detail.backdropPath);
     const work = {
       name: detail.title.trim().slice(0, 200),
       type,
@@ -439,7 +442,7 @@
     // Fondo tipo Netflix: backdrop de OpenPosterDB/TMDb si hay. El fallback
     // (MetaHub/TMDb) se prueba en el manejador `error` si OpenPosterDB falla.
     if (workBackdrop) {
-      const backdrop = safePoster(work.backdrop);
+      const backdrop = safePoster(work.backdrop) || safePoster(work.backdropFallback);
       const backdropFallback = safePoster(work.backdropFallback);
       if (backdropFallback && backdropFallback !== backdrop) workBackdrop.dataset.fallback = backdropFallback;
       else delete workBackdrop.dataset.fallback;
@@ -453,7 +456,7 @@
       }
     }
 
-    const poster = safePoster(work.poster);
+    const poster = safePoster(work.poster) || safePoster(work.posterFallback);
     const posterFallback = safePoster(work.posterFallback);
     if (workPoster) {
       if (posterFallback && posterFallback !== poster) workPoster.dataset.fallback = posterFallback;

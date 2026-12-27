@@ -121,6 +121,7 @@ test('póster: solo MetaHub o image.tmdb.org HTTPS sin credenciales', () => {
   assert.equal(safePosterUrl('https://images.metahub.space/poster/small/tt0133093/img'), 'https://images.metahub.space/poster/medium/tt0133093/img');
   assert.equal(safePosterUrl('https://image.tmdb.org/t/p/w342/abc.jpg'), 'https://image.tmdb.org/t/p/w342/abc.jpg');
   assert.equal(safePosterUrl('https://image.tmdb.org/t/p/w780/abc.jpg'), 'https://image.tmdb.org/t/p/w780/abc.jpg');
+  assert.equal(safePosterUrl('https://image.tmdb.org/t/p/w1280/backdrop.jpg'), 'https://image.tmdb.org/t/p/w1280/backdrop.jpg');
   assert.equal(safePosterUrl('http://images.metahub.space/poster/small/tt1/img'), null);
   assert.equal(safePosterUrl('https://evil.example/poster.jpg'), null);
   assert.equal(safePosterUrl('https://user:pass@images.metahub.space/poster/small/tt1/img'), null);
