@@ -62,8 +62,8 @@ for (const file of ['public/addon.html', 'public/js/config-main.js', 'public/css
   if (await exists(file)) fail(`${file} no debe publicarse en la web-only`);
 }
 const homeSource = await read('public/index.html');
-if (/Filtro de idioma fijo y estricto/.test(homeSource) && /id="ts-filter-source"/.test(homeSource) && !/href="\/configure"/.test(homeSource)) {
-  ok('portada web con política ES estricta, filtro de fuentes y sin configurador');
+if (/Filtros opcionales/.test(homeSource) && /id="ts-work-backdrop"/.test(homeSource) && !/id="ts-filter-source"/.test(homeSource) && !/href="\/configure"/.test(homeSource)) {
+  ok('portada web con ficha tipo Netflix, filtros opcionales, sin filtro de fuente y sin configurador');
 } else fail('public/index.html no declara el alcance web-only esperado');
 if (/discord|ko-fi|kofi|donation-card|crypto-wallet|\/donation/i.test(homeSource)) fail('la portada conserva referencias a apoyo, Discord, donaciones o cripto');
 else ok('portada sin Discord, donaciones ni cripto');
@@ -174,7 +174,7 @@ if (offlineOnly) {
     const home = await homeRes.text();
     if (homeRes.status !== 200) liveProblem(`/ respondió HTTP ${homeRes.status}`);
     else {
-      if (!home.includes('id="ts-form"') || !home.includes('Filtro de idioma fijo y estricto')) liveProblem('la portada no contiene el buscador web con filtro ES estricto');
+      if (!home.includes('id="ts-form"') || !home.includes('Filtros opcionales')) liveProblem('la portada no contiene el buscador web con ficha y filtros opcionales');
       if (/discord|ko-fi|kofi|donation-card|crypto-wallet/i.test(home)) liveProblem('la portada sirve contenido de apoyo retirado');
       if (/baby-beamup\.club/i.test(home)) liveProblem('la portada conserva URLs absolutas del antiguo host Beamup');
       const socialImage = new URL('/images/torrent-pro-og.png', origin).href;

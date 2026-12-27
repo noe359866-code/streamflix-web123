@@ -89,7 +89,7 @@ test('la versión pública y el lock pertenecen al paquete web, no al manifiesto
   assert.doesNotMatch(server, /handleApiRequest|addon\/legacy-http\.js/);
   assert.ok(smoke.includes('WEB_VERSION'));
   assert.ok(smoke.includes('H_DUAL'));
-  assert.ok(smoke.includes('spanish-strict'));
+  assert.ok(smoke.includes('filtros opcionales'));
   assert.doesNotMatch(pkg.description, /addon de Stremio|reproductores externos/i);
 });
 

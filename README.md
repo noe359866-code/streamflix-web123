@@ -1,30 +1,29 @@
 # Torrent Pro
 
-Aplicación web Node.js sin build de navegador: **buscador público de torrents con filtro estricto de audio en español**. Se publica en **Cloudflare Workers** (Worker + Workers Assets). No publica un addon de Stremio. La versión pública la fija [`package.json`](package.json) y se expone mediante `addon/web-version.js`.
+Aplicación web Node.js sin build de navegador: **buscador público de torrents con ficha tipo Netflix (TMDb/OpenPosterDB) y filtros opcionales**. Se publica en **Cloudflare Workers** (Worker + Workers Assets). No publica un addon de Stremio. La versión pública la fija [`package.json`](package.json) y se expone mediante `addon/web-version.js`.
 
 ## Alcance real del repositorio web
 
-La portada `/` permite buscar por **nombre**, **ID TMDb** o **ID IMDb**, elegir película/serie y, en series, temporada y episodio. El autocompletado usa `/api/torrent-search/titles`; los resultados se pueden acotar localmente por texto, calidad, idioma, tamaño y **fuente**. La interfaz Torrent Pro usa una identidad oscura cinematográfica, logotipo PNG transparente y un pie común con `/legal`, `/terms`, `/privacy`, `/cookies` y `/dmca`. No muestra Discord, donaciones ni donaciones con cripto.
+La portada `/` permite buscar por **nombre**, **ID TMDb** o **ID IMDb**, elegir película/serie y, en series, temporada y episodio. El autocompletado usa `/api/torrent-search/titles`; los resultados se pueden acotar por texto, calidad e idioma (opcionalmente en la URL con `languages`/`qualities`). La ficha de la obra muestra póster, fondo y descripción tipo Netflix (OpenPosterDB con clave pública, TMDb con credencial de servidor) y la lista de torrents muestra cada enlace magnético e info hash al tocar el resultado. La interfaz Torrent Pro usa una identidad oscura cinematográfica, logotipo PNG transparente y un pie común con `/legal`, `/terms`, `/privacy`, `/cookies` y `/dmca`. No muestra Discord, donaciones ni donaciones con cripto.
 
 **No incluye la SPA de catálogo** ni un reproductor de iframes. Tampoco se exponen manifiesto de Stremio, instalación, configurador, catálogos, fichas `meta`, recursos `stream` ni las antiguas APIs de plataforma/bot/Cinemeta. Esas rutas responden **404**. Los módulos internos del motor, proveedores y configuración se conservan porque los necesita la búsqueda, las pruebas y las herramientas automatizadas de **Umbra**; conservarlos no vuelve a publicar sus rutas.
 
-## Fuentes integradas y origen visible
+## Fuentes integradas
 
 El servidor consulta los adaptadores registrados, incluidos **Torrentio, FreeClaw, Peerflix, TorrentsDB, Magnetio, Comet, MediaFusion, LatinoBox, TorrentClaw, Meteor, Spanish Streams y StremThru Torz**, además de los índices torrent configurados. Los addons anidados se consultan internamente por HTTPS en `/stream/{type}/{id}.json` con IMDb; no se aceptan URLs de addons del usuario ni se vuelven a publicar sus manifiestos o configuradores.
 
-Cada resultado web conserva `source` y `sources`. La tarjeta muestra el origen y el selector local permite filtrar por cualquier fuente, incluidos los resultados fusionados por infohash. Filtrar no repite las consultas. Si un proveedor falla, el diagnóstico marca la respuesta como parcial; integrar un adaptador no garantiza su disponibilidad externa. Algunos adaptadores internos pueden seguir usando servicios Beamup como fuentes: **Beamup ya no aloja esta web**.
+Los resultados conservan internamente `source` y `sources`, pero **la web pública no muestra ni permite filtrar por proveedor**: los orígenes se fusionan en privado y el usuario ve la obra, los torrents y sus enlaces sin la atribución de la fuente. Filtrar por texto, calidad o idioma no repite las consultas. Si un proveedor falla, el diagnóstico marca la respuesta como parcial; integrar un adaptador no garantiza su disponibilidad externa. Algunos adaptadores internos pueden seguir usando servicios Beamup como fuentes: **Beamup ya no aloja esta web**.
 
-## Filtro de idioma: strict
+## Filtros opcionales
 
-El filtro se aplica **sólo a la búsqueda pública** y es obligatorio:
+La web pública **no impone idioma ni calidad por defecto**: sin seleccionar nada, ves todos los resultados. El cliente puede pedir un recorte con `languages` y/o `qualities`:
 
-- Se aceptan releases con audio detectado como `latino`, `castellano`, `espanol` o `spa`.
-- Un release dual que incluya español y otro idioma sigue siendo válido.
-- Se rechazan los que sólo declaran inglés u otro idioma y los que no tienen idioma identificado (`unknown`).
-- Los parámetros `languages`, `providers` y `debrid` de la URL **no pueden relajar** esta política ni alterar las fuentes del servidor.
-- El navegador vuelve a comprobar las etiquetas antes de mostrar una tarjeta: es una segunda defensa, no un sustituto del filtro del servidor.
+- `languages` acepta idiomas detectados (`ingles`, `espanol`, `ruso`, `coreano`, `japones`…); un release dual que incluya el idioma pedido sigue siendo válido.
+- `qualities` acota a `2160p`, `1080p`, `720p` o `other`.
+- Los parámetros `providers` y `debrid` de la URL **no cambian** las fuentes ni las credenciales del servidor.
+- El navegador filtra localmente sin repetir la consulta; el servidor puede aplicar el recorte en la búsqueda cuando el cliente lo pide.
 
-Esta política no cambia los idiomas internos de Umbra. Allí siguen siendo válidos los modos condicionados, incluido `unknown` cuando el operador lo solicita explícitamente, y la posterior verificación de audio con RemuxDB/TorrentClaw.
+El parámetro `strictSpanish` se conserva para los scripts internos de Umbra, donde sí se exige español detectado (`latino`, `castellano`, `espanol`, `spa`). La web pública nunca activa esa política.
 
 ## Ejecución local
 
@@ -61,7 +60,7 @@ Opcionalmente, una credencial TMDb del servidor mejora la resolución de obras; 
 | `GET /health` | `ok`, `service`, `version`, uptime, modo del limitador y `commit`/`revision`; sin caché y exenta del límite por IP |
 | `GET /api/status` | `ok`, `version`, `startedAtMs`, `nowMs` y `commit`/`revision`; alimenta el contador de la portada |
 | `GET /deploy-revision.json` | Identidad estática del artefacto: versión, SHA corto/completo y contexto; `no-store` |
-| `GET /api/torrent-search` | Búsqueda por `name`, `tmdb` o `imdb`, con `type` y episodios; aplica el filtro ES estricto |
+| `GET /api/torrent-search` | Búsqueda por `name`, `tmdb` o `imdb`, con `type` y episodios; `languages`/`qualities` son filtros opcionales |
 | `GET /api/torrent-search/titles?q=…` | Sugerencias desde dos caracteres |
 | `GET /api/metrics` | Sólo si se define `METRICS_TOKEN`; exige `Authorization: Bearer …` |
 

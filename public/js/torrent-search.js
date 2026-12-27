@@ -20,10 +20,13 @@
   const statusEl = $('ts-status');
   const suggestionsEl = $('ts-suggestions');
   const workEl = $('ts-work');
+  const workBackdrop = $('ts-work-backdrop');
   const workPoster = $('ts-work-poster');
   const workPlaceholder = $('ts-work-placeholder');
   const workTitle = $('ts-work-title');
   const workMeta = $('ts-work-meta');
+  const workGenres = $('ts-work-genres');
+  const workDesc = $('ts-work-desc');
   const workIds = $('ts-work-ids');
   const workNote = $('ts-work-note');
   const candidatesEl = $('ts-candidates');
@@ -33,7 +36,6 @@
   const countEl = $('ts-count');
   const textFilterInput = $('ts-filter-text');
   const qualitySel = $('ts-filter-quality');
-  const sourceSel = $('ts-filter-source');
   const languageSel = $('ts-filter-language');
   const seededChk = $('ts-filter-seeded');
   const sortSel = $('ts-sort');
@@ -47,9 +49,6 @@
 
   const FIELD_INPUTS = { name: nameInput, tmdb: tmdbInput, imdb: imdbInput, season: seasonInput, episode: episodeInput };
   const QUALITY_RANK = { '2160p': 3, '1080p': 2, '720p': 1, other: 0 };
-  // Defensa en profundidad: ni una respuesta antigua ni una API manipulada pueden mostrar
-  // audio desconocido u otro idioma en esta web de resultados exclusivamente ES.
-  const SPANISH_AUDIO_IDS = new Set(['latino', 'castellano', 'espanol', 'spa']);
   const CODE_LABELS = {
     UPSTREAM_UNAVAILABLE: 'no disponible',
     UPSTREAM_TIMEOUT: 'tiempo agotado',
@@ -208,6 +207,11 @@
       params.set('season', String(Number(seasonText)));
       params.set('episode', String(Number(episodeText)));
     }
+    // Filtros opcionales: solo se envían si el usuario eligió uno.
+    const lang = languageSel?.value || 'all';
+    if (lang && lang !== 'all') params.set('languages', lang);
+    const qual = qualitySel?.value || 'all';
+    if (qual && qual !== 'all') params.set('qualities', qual);
     return { params };
   }
 
@@ -218,6 +222,7 @@
       if (url.protocol !== 'https:' || url.username || url.password) return '';
       if (url.hostname === 'images.metahub.space') return url.href;
       if (url.hostname === 'image.tmdb.org' && /^\/t\/p\/(?:w185|w342|w500|original)\//.test(url.pathname)) return url.href;
+      if (url.hostname === 'openposterdb.com' && /^\/[^/]+\/(?:imdb|tmdb)\/(?:poster|backdrop)-default\//.test(url.pathname)) return url.href;
       return '';
     } catch { return ''; }
   }
@@ -310,6 +315,19 @@
     }
     workMeta.textContent = parts.join(' · ');
 
+    // Fondo tipo Netflix: backdrop de OpenPosterDB/TMDb si hay.
+    if (workBackdrop) {
+      const backdrop = safePoster(work.backdrop);
+      if (backdrop) {
+        workBackdrop.src = backdrop;
+        workBackdrop.alt = '';
+        workBackdrop.hidden = false;
+      } else {
+        workBackdrop.hidden = true;
+        workBackdrop.removeAttribute('src');
+      }
+    }
+
     const poster = safePoster(work.poster);
     if (poster && workPoster) {
       workPoster.src = poster;
@@ -322,6 +340,21 @@
         workPlaceholder.hidden = false;
         workPlaceholder.textContent = (work.name.trim()[0] || 'T').toUpperCase();
       }
+    }
+
+    // Géneros.
+    if (workGenres) {
+      const genres = Array.isArray(work.genres) ? work.genres : [];
+      workGenres.replaceChildren();
+      genres.forEach(g => workGenres.appendChild(make('span', 'ts-genre-chip', g)));
+      workGenres.hidden = genres.length === 0;
+    }
+
+    // Descripción.
+    if (workDesc) {
+      const desc = String(work.description || '').trim();
+      workDesc.textContent = desc;
+      workDesc.hidden = !desc;
     }
 
     workIds.replaceChildren();
@@ -436,7 +469,6 @@
     const languages = (Array.isArray(raw.languages) ? raw.languages : []).slice(0, 8)
       .filter(l => l && typeof l.id === 'string' && typeof l.label === 'string')
       .map(l => ({ id: l.id.slice(0, 24).toLowerCase(), label: l.label.slice(0, 40) }));
-    if (!languages.some(l => SPANISH_AUDIO_IDS.has(l.id))) return null;
     const subtitles = (Array.isArray(raw.subtitles) ? raw.subtitles : []).slice(0, 6)
       .filter(s => s && typeof s.id === 'string' && typeof s.label === 'string')
       .map(s => ({ id: s.id.slice(0, 32), label: s.label.slice(0, 44) }));
@@ -479,12 +511,12 @@
     const options = new Map();
     for (const t of state.torrents) {
       for (const l of t.languages) {
-        if (SPANISH_AUDIO_IDS.has(l.id) && !options.has(l.id)) options.set(l.id, l.label);
+        if (!options.has(l.id)) options.set(l.id, l.label);
       }
       for (const s of t.subtitles) if (!options.has(s.id)) options.set(s.id, `💬 ${s.label}`);
     }
     languageSel.replaceChildren();
-    const all = make('option', '', 'Todos los resultados ES');
+    const all = make('option', '', 'Todos los resultados');
     all.value = 'all';
     languageSel.appendChild(all);
     for (const [id, label] of options) {
@@ -495,52 +527,8 @@
     languageSel.value = options.has(previous) ? previous : 'all';
   }
 
-  function sourceKeys(t) {
-    const keys = new Set();
-    for (const value of [t.source, ...(Array.isArray(t.sources) ? t.sources : [])]) {
-      if (typeof value !== 'string') continue;
-      const key = value.trim().toLocaleLowerCase('es');
-      if (key) keys.add(key);
-    }
-    // Un resultado fusionado conserva la lista completa, aunque la etiqueta principal
-    // sea la suma compacta «Torrentio +2». También indexamos cada nombre individual.
-    for (const value of [t.source, ...(Array.isArray(t.sources) ? t.sources : [])]) {
-      if (typeof value !== 'string') continue;
-      for (const part of value.split(/\s+\+\s+|\s*\/\s*|\s*,\s*/)) {
-        const key = part.trim().toLocaleLowerCase('es');
-        if (key && !/^\d+$/.test(key)) keys.add(key);
-      }
-    }
-    return keys;
-  }
-
-  function populateSourceFilter() {
-    if (!sourceSel) return;
-    const previous = sourceSel.value || 'all';
-    const labels = new Map();
-    for (const t of state.torrents) {
-      for (const value of [...(Array.isArray(t.sources) ? t.sources : []), t.source]) {
-        if (typeof value !== 'string' || !value.trim() || /\+\d+\s*$/.test(value)) continue;
-        const label = value.trim().slice(0, 80);
-        const key = label.toLocaleLowerCase('es');
-        if (!labels.has(key)) labels.set(key, label);
-      }
-    }
-    sourceSel.replaceChildren();
-    const all = make('option', '', 'Todas las fuentes');
-    all.value = 'all';
-    sourceSel.appendChild(all);
-    for (const [key, label] of [...labels.entries()].sort((a, b) => a[1].localeCompare(b[1], 'es'))) {
-      const opt = make('option', '', label);
-      opt.value = key;
-      sourceSel.appendChild(opt);
-    }
-    sourceSel.value = labels.has(previous) ? previous : 'all';
-  }
-
   function filteredTorrents() {
     const q = qualitySel?.value || 'all';
-    const source = sourceSel?.value || 'all';
     const lang = languageSel?.value || 'all';
     const onlySeeded = Boolean(seededChk?.checked);
     const sort = sortSel?.value || 'default';
@@ -553,7 +541,6 @@
     const list = state.torrents
       .map((t, index) => ({ t, index }))
       .filter(({ t }) => (q === 'all' || t.quality === q)
-        && (source === 'all' || sourceKeys(t).has(source))
         && (!onlySeeded || t.seeders !== null)
         && (lang === 'all' || t.languages.some(l => l.id === lang) || t.subtitles.some(s => s.id === lang))
         && (!textTokens.length || textTokens.every(tok => t.searchBlob.includes(tok))));
@@ -594,45 +581,52 @@
       badges.appendChild(make('span', l.id === 'unknown' ? 'ts-badge ts-badge--muted' : 'ts-badge', l.id === 'unknown' ? 'Audio sin etiqueta' : l.label));
     }
     for (const s of t.subtitles) badges.appendChild(make('span', 'ts-badge ts-badge--sub', `💬 ${s.label}`));
-    if (t.source) {
-      const sourceBadge = make('span', 'ts-badge ts-badge--source', `Fuente: ${t.source}`);
-      if (Array.isArray(t.sources) && t.sources.length > 1) {
-        sourceBadge.title = `Fuentes fusionadas: ${t.sources.join(', ')}`;
-      }
-      badges.appendChild(sourceBadge);
-    }
     if (t.fileIdx !== null) badges.appendChild(make('span', 'ts-badge ts-badge--muted', `Archivo #${t.fileIdx} verificado`));
     li.appendChild(badges);
 
-    const foot = make('div', 'ts-torrent-foot');
-    const hashCode = make('code', 'ts-hash', t.infoHash);
+    // Detalle completo: al tocar el resultado se despliega el enlace magnético
+    // y el info hash, con copia rápida.
+    const detail = make('details', 'ts-torrent-detail');
+    const summary = make('summary', 'ts-torrent-toggle', 'Ver magnet y info hash');
+    detail.appendChild(summary);
+    const detailBody = make('div', 'ts-torrent-detail-body');
+
+    const hashRow = make('div', 'ts-detail-row');
+    hashRow.appendChild(make('span', 'ts-detail-label', 'Info hash'));
+    const hashCode = make('code', 'ts-hash ts-hash--full', t.infoHash);
     hashCode.title = 'Info hash BTIH';
-    foot.appendChild(hashCode);
-
-    const actions = make('div', 'ts-torrent-actions');
-    const magnetLink = make('a', 'ts-btn ts-btn--magnet', 'Abrir magnet');
-    magnetLink.href = t.magnet;
-    magnetLink.rel = 'noopener noreferrer';
-    actions.appendChild(magnetLink);
-
-    const copyMagnetBtn = make('button', 'ts-btn', 'Copiar magnet');
-    copyMagnetBtn.type = 'button';
-    copyMagnetBtn.addEventListener('click', () => copyText(t.magnet, copyMagnetBtn));
-    actions.appendChild(copyMagnetBtn);
-
-    const copyHashBtn = make('button', 'ts-btn', 'Copiar hash');
+    hashRow.appendChild(hashCode);
+    const copyHashBtn = make('button', 'ts-btn ts-btn--sm', 'Copiar');
     copyHashBtn.type = 'button';
     copyHashBtn.addEventListener('click', () => copyText(t.infoHash, copyHashBtn));
-    actions.appendChild(copyHashBtn);
+    hashRow.appendChild(copyHashBtn);
+    detailBody.appendChild(hashRow);
 
-    foot.appendChild(actions);
-    li.appendChild(foot);
+    const magnetRow = make('div', 'ts-detail-row');
+    magnetRow.appendChild(make('span', 'ts-detail-label', 'Enlace magnético'));
+    const magnetInput = make('input', 'ts-magnet-input');
+    magnetInput.type = 'text';
+    magnetInput.readOnly = true;
+    magnetInput.value = t.magnet;
+    magnetInput.setAttribute('aria-label', 'Enlace magnético del torrent');
+    magnetRow.appendChild(magnetInput);
+    const magnetLink = make('a', 'ts-btn ts-btn--magnet ts-btn--sm', 'Abrir');
+    magnetLink.href = t.magnet;
+    magnetLink.rel = 'noopener noreferrer';
+    magnetLink.addEventListener('click', () => { detail.open = true; });
+    magnetRow.appendChild(magnetLink);
+    const copyMagnetBtn = make('button', 'ts-btn ts-btn--sm', 'Copiar');
+    copyMagnetBtn.type = 'button';
+    copyMagnetBtn.addEventListener('click', () => copyText(t.magnet, copyMagnetBtn));
+    magnetRow.appendChild(copyMagnetBtn);
+    detailBody.appendChild(magnetRow);
+    detail.appendChild(detailBody);
+    li.appendChild(detail);
     return li;
   }
 
   function renderResults() {
     if (!resultsEl || !toolbar) return;
-    populateSourceFilter();
     const total = state.torrents.length;
     if (!total) {
       toolbar.hidden = true;
@@ -816,7 +810,7 @@
       const torrents = (Array.isArray(data?.torrents) ? data.torrents : []).map(normalizeTorrent).filter(Boolean);
       state.torrents = torrents;
       if (qualitySel) qualitySel.value = 'all';
-      if (sourceSel) sourceSel.value = 'all';
+      if (languageSel) languageSel.value = 'all';
       if (textFilterInput) textFilterInput.value = '';
       populateLanguageFilter();
       renderResults();
@@ -824,9 +818,9 @@
 
       const degradedNote = data?.stats?.degraded ? ' Resultados parciales: alguna fuente no respondió (detalle abajo).' : '';
       if (data?.status === 'empty' || !torrents.length) {
-        setStatus(`Sin torrents con audio detectado en español, castellano o latino para «${data?.work?.name || 'esta obra'}». También se ocultan los releases sin idioma detectado.${degradedNote}`);
+        setStatus(`Sin torrents encontrados para «${data?.work?.name || 'esta obra'}». Prueba a cambiar el idioma o la calidad del filtro.${degradedNote}`);
       } else {
-        setStatus(`${torrents.length} ${torrents.length === 1 ? 'torrent en español encontrado' : 'torrents en español encontrados'} para «${data?.work?.name || 'la obra'}». Solo audio ES detectado; puedes filtrar la lista sin volver a consultar.${degradedNote}`, 'done');
+        setStatus(`${torrents.length} ${torrents.length === 1 ? 'torrent encontrado' : 'torrents encontrados'} para «${data?.work?.name || 'la obra'}». Puedes filtrar por idioma o calidad sin volver a consultar.${degradedNote}`, 'done');
       }
     } catch (error) {
       if (seq !== state.searchSeq) return;
@@ -919,7 +913,7 @@
     if (workPlaceholder) workPlaceholder.hidden = false;
   });
 
-  for (const control of [qualitySel, sourceSel, languageSel, seededChk, sortSel]) {
+  for (const control of [qualitySel, languageSel, seededChk, sortSel]) {
     control?.addEventListener('change', renderResults);
   }
   textFilterInput?.addEventListener('input', renderResults);

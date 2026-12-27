@@ -25,13 +25,11 @@ La antigua página y los assets de apoyo fueron eliminados; `/donation` responde
 
 No se compila ni se instala un framework de navegador. Los datos se insertan con `textContent`. La CSP permite sólo recursos propios y las conexiones necesarias de la misma aplicación. El navegador no recibe credenciales TMDb, Torznab, debrid ni de bases de audio.
 
-### Política `strictSpanish`
+### Filtros opcionales de la web
 
-`addon/web-http.js` activa `strictSpanish` al llamar al motor. `addon/web-torrents.js` aplica una guarda final y marca la caché estrictamente: una entrada strict no puede reutilizarse para una petición interna flexible y viceversa.
+La web pública **no** impone una política de idioma fija por defecto: `/api/torrent-search` devuelve todos los resultados y el cliente filtra localmente o pide al servidor un recorte por `languages`/`qualities`. `addon/web-torrents.js` expone los parámetros opcionales `languages` y `qualities`; cuando el cliente los elige, el motor los aplica con cupo ampliado. Sin selección no hay `audioFilter` en las estadísticas.
 
-Se detecta español genérico, latino y castellano (`espanol`, `latino`, `castellano`, `spa`). Los releases duales conservan su elegibilidad si incluyen español. `unknown`, vacío, inglés sólo y otros idiomas sólo quedan fuera. La clave de caché strict lleva un marcador propio; las estadísticas públicas exponen `audioFilter: "spanish-strict"` y los descartes por audio.
-
-Los query parameters no son una API de configuración: `languages`, `providers` y `debrid` no cambian el filtro ni las fuentes. Los scripts de Umbra llaman directamente al motor sin `strictSpanish`, conservando sus opciones internas, incluido `unknown` cuando lo piden explícitamente.
+El motor conserva el parámetro `strictSpanish` para los scripts internos de Umbra: cuando se activa, `addon/web-torrents.js` aplica la guarda final (español detectado: `espanol`, `latino`, `castellano`, `spa`; los duales con español conservan su elegibilidad; `unknown`, vacío, inglés sólo y otros quedan fuera) y marca la caché con `spanish-strict`. La clave de caché strict no se reutiliza para una petición flexible y viceversa. La web pública nunca activa `strictSpanish`: los query parameters `languages`/`qualities` son filtros opcionales del cliente, no una API de configuración, y `providers`/`debrid` no cambian las fuentes ni las credenciales.
 
 ## Entrada HTTP y módulos compartidos
 
@@ -80,7 +78,7 @@ El resto de módulos de catálogos, manifiesto, debrid, HLS, ratings y proveedor
 
 `addon/umbra-*.js` y `scripts/umbra-*.js` se ejecutan como mantenimiento/automatización. Reutilizan `searchWebTorrents` y el motor para elegir releases, aplicar los idiomas que pida el operador y verificar audio real cuando está configurado. Ningún proceso HTTP público importa las herramientas de publicación ni expone la cookie `UMBRA_COOKIE`.
 
-La diferencia esencial es que Umbra puede pedir `unknown` o un conjunto concreto de idiomas; la web siempre exige español detectado. Véase [umbra-aportar.md](umbra-aportar.md).
+La diferencia esencial es que Umbra puede pedir `unknown` o un conjunto concreto de idiomas, incluso con `strictSpanish`; la web pública usa filtros opcionales (`languages`/`qualities`) y no exige idioma alguno por defecto. Véase [umbra-aportar.md](umbra-aportar.md).
 
 ## Despliegue en Cloudflare Workers
 

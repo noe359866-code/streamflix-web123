@@ -103,7 +103,7 @@ test('parseo de Nombre, IMDb y TMDb: acepta IDs y URLs oficiales y rechaza forma
   }
 
   const parsed = parseWebSearchParams(new URLSearchParams('imdb=tt0133093&tmdb=603&debrid=realdebrid:secret&providers=knaben&token=abc'));
-  assert.deepEqual(parsed, { name: '', nameYear: null, imdbId: 'tt0133093', tmdbId: 603, tmdbHint: null, type: 'auto', season: 1, episode: 1 });
+  assert.deepEqual(parsed, { name: '', nameYear: null, imdbId: 'tt0133093', tmdbId: 603, tmdbHint: null, type: 'auto', season: 1, episode: 1, languages: [], qualities: [] });
   assert.equal('debrid' in parsed, false);
   assert.equal('providers' in parsed, false);
   assert.throws(() => parseWebSearchParams(new URLSearchParams('')), { code: 'MISSING_QUERY' });
@@ -136,7 +136,7 @@ test('la política web acepta solo español, castellano o latino detectado; unkn
   assert.equal(hasDetectedSpanishAudio({ languages: [{ id: 'ingles' }, { id: 'latino' }] }), true, 'dual con latino sí contiene audio ES');
 });
 
-test('GET /api/torrent-search solo devuelve audio ES detectado, con magnet saneado y seeders reales o nulos', async () => {
+test('GET /api/torrent-search devuelve todos los resultados por defecto y filtra solo si se pide idioma', async () => {
   const res = mockRes();
   await handleWebApiRequest({ url: '/api/torrent-search?imdb=tt0133093&debrid=torbox:leak', method: 'GET', headers: { host: 'example.test' } }, res, matrixFetcher());
   assert.equal(res.status, 200);
@@ -148,13 +148,21 @@ test('GET /api/torrent-search solo devuelve audio ES detectado, con magnet sanea
   assert.equal(data.status, 'results');
   assert.deepEqual(data.work, {
     type: 'movie', name: 'The Matrix', year: 1999, imdbId: 'tt0133093', tmdbId: 603,
-    poster: 'https://images.metahub.space/poster/medium/tt0133093/img', genres: ['Action', 'Sci-Fi'], nameMatch: null
+    poster: 'https://images.metahub.space/poster/medium/tt0133093/img',
+    posterSource: 'openposterdb',
+    backdrop: 'https://openposterdb.com/t0-free-rpdb/tmdb/backdrop-default/movie-603.jpg',
+    description: '',
+    genres: ['Action', 'Sci-Fi'], nameMatch: null
   });
-  assert.deepEqual(data.torrents.map(t => t.infoHash), [H1, H2]);
-  assert.equal(data.torrents.some(t => t.infoHash === H4), false, 'sin idioma detectado queda fuera');
-  assert.equal(data.torrents.some(t => t.infoHash === H5), false, 'inglés queda fuera');
-  assert.equal(data.stats.audioFilter, 'spanish-strict');
-  const [first, second] = data.torrents;
+  // Sin filtro de idioma: entran todos los del mismo trabajo, incluso inglés.
+  assert.deepEqual(
+    [...data.torrents.map(t => t.infoHash)].sort(),
+    [H1, H2, H4, H5].sort(),
+    'el Reloaded (obra distinta) sigue excluido; inglés y dual entran sin política estricta'
+  );
+  assert.equal(data.stats.audioFilter, undefined, 'sin política estricta por defecto');
+  const byHash = Object.fromEntries(data.torrents.map(t => [t.infoHash, t]));
+  const first = byHash[H1];
   assert.equal(first.name, 'The.Matrix.1999.1080p.BluRay.x264.Castellano-GROUP');
   assert.equal(first.quality, '1080p');
   assert.equal(first.sizeBytes, 2_000_000_000);
@@ -164,6 +172,7 @@ test('GET /api/torrent-search solo devuelve audio ES detectado, con magnet sanea
   assert.match(first.magnet, new RegExp(`^magnet:\\?xt=urn:btih:${H1}&dn=The\\.Matrix\\.1999`));
   assert.doesNotMatch(first.magnet, /Spoofed|xs=|evil\.example/);
   assert.match(first.magnet, /tr=udp%3A%2F%2Ftracker\.opentrackr\.org/);
+  const second = byHash[H2];
   assert.equal(second.seeders, null);
   assert.equal(second.sizeBytes, null);
   assert.equal(second.quality, '2160p');
@@ -172,6 +181,29 @@ test('GET /api/torrent-search solo devuelve audio ES detectado, con magnet sanea
   assert.ok(data.stats.failed > 0);
   assert.ok(data.stats.failures.every(f => /^[A-Z_]+$/.test(f.code)));
   assert.doesNotMatch(res.body, /leak|discord|ko-fi|kofi|donation-card|crypto-wallet/i);
+});
+
+test('GET /api/torrent-search filtra por idioma solo cuando el cliente lo pide', async () => {
+  const res = mockRes();
+  await handleWebApiRequest({ url: '/api/torrent-search?imdb=tt0133093&languages=ingles', method: 'GET', headers: { host: 'example.test' } }, res, matrixFetcher());
+  assert.equal(res.status, 200);
+  const data = res.json();
+  assert.equal(data.ok, true);
+  assert.deepEqual(data.torrents.map(t => t.infoHash), [H5]);
+  assert.equal(data.stats.audioFilter, undefined, 'el filtro del cliente no activa la política estricta');
+  assert.ok(data.torrents.every(t => t.languages.some(l => l.id === 'ingles')));
+});
+
+test('openPosterDbWorkImages construye póster y fondo públicos sin credenciales', async () => {
+  const { openPosterDbWorkImages } = await import('../addon/web-torrents.js');
+  const movie = openPosterDbWorkImages({ type: 'movie', imdbId: 'tt0133093', tmdbId: 603 });
+  assert.equal(movie.poster, 'https://openposterdb.com/t0-free-rpdb/tmdb/poster-default/movie-603.jpg');
+  assert.equal(movie.backdrop, 'https://openposterdb.com/t0-free-rpdb/tmdb/backdrop-default/movie-603.jpg');
+  const series = openPosterDbWorkImages({ type: 'series', imdbId: 'tt1160419', tmdbId: 438631 });
+  assert.match(series.poster, /tmdb\/poster-default\/series-438631\.jpg$/);
+  assert.equal(openPosterDbWorkImages({ type: 'movie', imdbId: 'tt0133093' }).poster,
+    'https://openposterdb.com/t0-free-rpdb/imdb/poster-default/tt0133093.jpg', 'sin TMDb usa IMDb');
+  assert.equal(openPosterDbWorkImages({ type: 'movie', imdbId: 'bad' }), null, 'sin identidad válida no inventa URL');
 });
 
 test('búsqueda limpia sin degradación fija caché pública; vacío real dura 60 s; fallo total da 503/504 + Retry-After', async () => {

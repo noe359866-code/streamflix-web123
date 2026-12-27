@@ -64,7 +64,7 @@ test('el mount público solo admite búsqueda y estado; addon, catálogos y conf
   const home = await fetch(`${origin}/`);
   assert.equal(home.status, 200);
   const html = await home.text();
-  assert.match(html, /Filtro de idioma fijo y estricto/);
+  assert.match(html, /Filtros opcionales/);
   assert.doesNotMatch(html, /Stremio|stremio:|href="\/configure"/i);
   assert.match(home.headers.get('content-security-policy') || '', /connect-src 'self';/);
   assert.doesNotMatch(home.headers.get('content-security-policy') || '', /strem\.io/);
@@ -108,7 +108,7 @@ test('la versión pública se lee del paquete web aunque el manifiesto interno t
   t.after(() => rm(dir, { recursive: true, force: true }));
 });
 
-test('la API pública fuerza audio ES aunque la URL pida otro idioma y nunca consulta catálogos públicos', async t => {
+test('la API pública devuelve todos los resultados por defecto y solo filtra cuando el cliente pide idioma', async t => {
   const restore = setRuntimeFetch(async raw => {
     const url = new URL(typeof raw === 'string' || raw instanceof URL ? raw : raw.url);
     if (url.hostname === 'v3-cinemeta.strem.io') {
@@ -148,21 +148,24 @@ test('la API pública fuerza audio ES aunque la URL pida otro idioma y nunca con
   const origin = await startServer(t);
   // El transporte saliente del servidor está simulado; el cliente de la prueba
   // usa el fetch global para hablar con el servidor HTTP local.
-  const response = await fetch(`${origin}/api/torrent-search?imdb=tt0133093&type=movie&languages=ingles&providers=knaben&debrid=secret`);
-  assert.equal(response.status, 200);
-  const data = await response.json();
-  assert.equal(data.ok, true);
-  assert.equal(data.stats.audioFilter, 'spanish-strict');
-  assert.deepEqual(new Set(data.torrents.map(t => t.infoHash)), new Set([H_LATINO, H_CASTELLANO, H_ESPANOL, H_DUAL]));
-  const dual = data.torrents.find(t => t.infoHash === H_DUAL);
-  assert.ok(dual.languages.some(l => l.id === 'latino'));
-  assert.ok(dual.languages.some(l => l.id === 'ingles'), 'un release dual conserva su elegibilidad');
-  assert.equal(data.torrents.some(t => t.infoHash === H_INGLES), false);
-  assert.equal(data.torrents.some(t => t.infoHash === H_UNKNOWN), false);
-  for (const torrent of data.torrents) {
-    assert.ok(torrent.languages.some(l => ['latino', 'castellano', 'espanol'].includes(l.id)));
+  // Sin filtro de idioma: vuelven todos los resultados sin política fija.
+  const all = await fetch(`${origin}/api/torrent-search?imdb=tt0133093&type=movie&providers=knaben&debrid=secret`);
+  assert.equal(all.status, 200);
+  const allData = await all.json();
+  assert.equal(allData.ok, true);
+  assert.equal(allData.stats.audioFilter, undefined, 'sin política estricta por defecto');
+  assert.deepEqual(new Set(allData.torrents.map(t => t.infoHash)), new Set([H_LATINO, H_CASTELLANO, H_ESPANOL, H_DUAL, H_INGLES, H_UNKNOWN]));
+  assert.doesNotMatch(JSON.stringify(allData), /secret|api_key|read_access_token/i);
+
+  // Con filtro de idioma explícito: solo los que declaran ese audio.
+  const filtered = await fetch(`${origin}/api/torrent-search?imdb=tt0133093&type=movie&languages=ingles&providers=knaben`);
+  assert.equal(filtered.status, 200);
+  const filteredData = await filtered.json();
+  assert.equal(filteredData.ok, true);
+  assert.deepEqual(new Set(filteredData.torrents.map(t => t.infoHash)), new Set([H_DUAL, H_INGLES]));
+  for (const torrent of filteredData.torrents) {
+    assert.ok(torrent.languages.some(l => l.id === 'ingles'));
   }
-  assert.doesNotMatch(JSON.stringify(data), /secret|api_key|read_access_token/i);
 
   // El autocompletado sigue siendo parte de la búsqueda, no un catálogo navegable.
   const titles = await fetch(`${origin}/api/torrent-search/titles?q=Matrix&type=movie`);

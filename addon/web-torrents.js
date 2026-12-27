@@ -9,6 +9,7 @@ import { checkCancellation } from './provider-support.js';
 import { hasTmdbCredentials, requestTmdb } from './platforms.js';
 import { assertCompleteResponse, fetchUpstream } from './request.js';
 import { SPANISH_AUDIO } from './languages.js';
+import { OPEN_POSTERDB_ORIGIN, OPEN_POSTERDB_PUBLIC_KEY } from './catalog-options.js';
 
 // Buscador de la web principal (`/`): identifica la obra SOLO por nombre, ID TMDb
 // e ID IMDb (sin tokens, debrid ni parámetros de proveedores) y reutiliza el motor
@@ -151,7 +152,18 @@ export function parseWebSearchParams(params) {
   if (type === 'movie' && (hasSeason || hasEpisode)) {
     throw new WebSearchError('INVALID_EPISODE', 'Temporada y episodio solo aplican a series.', 400, { field: hasSeason ? 'season' : 'episode' });
   }
-  return { name, nameYear, imdbId, tmdbId: tmdb?.id ?? null, tmdbHint: tmdb?.hint ?? null, type, season, episode };
+  // Filtros opcionales del cliente: solo se aplican si el usuario los pide.
+  // `languages` acepta valores repetidos o separados por comas/barras; `qualities`
+  // sigue el mismo formato. Vacíos = sin filtro (todos los resultados).
+  const languages = [...params.getAll('languages'), ...String(params.get('languages') || '').split(/[,\s|]+/)]
+    .map(v => String(v).trim().toLowerCase())
+    .filter(Boolean)
+    .slice(0, 12);
+  const qualities = [...params.getAll('qualities'), ...String(params.get('qualities') || '').split(/[,\s|]+/)]
+    .map(v => String(v).trim().toLowerCase())
+    .filter(Boolean)
+    .slice(0, 8);
+  return { name, nameYear, imdbId, tmdbId: tmdb?.id ?? null, tmdbHint: tmdb?.hint ?? null, type, season, episode, languages, qualities };
 }
 
 function safeTmdbId(value) {
@@ -212,6 +224,24 @@ function previewOf(raw, type) {
     tmdbId: safeTmdbId(raw.moviedb_id ?? raw.tmdb_id),
     poster: safePosterUrl(raw.poster)
   };
+}
+
+/**
+ * Póster tipo Netflix para la ficha: OpenPosterDB (clave pública, sin
+ * credenciales) como fuente principal y TMDb como respaldo cuando hay
+ * clave de servidor. Devuelve `{ poster, backdrop }` saneados o null.
+ */
+export function openPosterDbWorkImages(work) {
+  if (!work || typeof work !== 'object') return null;
+  const imdbId = String(work.imdbId || '').toLowerCase();
+  const tmdbId = Number.isSafeInteger(work.tmdbId) && work.tmdbId > 0 ? work.tmdbId : null;
+  const isSeries = work.type === 'series' || work.type === 'tv';
+  const tmdbType = isSeries ? 'series' : 'movie';
+  const idType = tmdbId ? 'tmdb' : (/^tt\d{5,12}$/.test(imdbId) ? 'imdb' : null);
+  if (!idType) return null;
+  const idValue = idType === 'tmdb' ? `${tmdbType}-${tmdbId}` : imdbId;
+  const build = kind => `${OPEN_POSTERDB_ORIGIN}/${encodeURIComponent(OPEN_POSTERDB_PUBLIC_KEY)}/${idType}/${kind}-default/${encodeURIComponent(idValue)}.jpg`;
+  return { poster: build('poster'), backdrop: build('backdrop') };
 }
 
 async function fetchCinemetaMeta(fetcher, type, imdbId) {
@@ -290,6 +320,7 @@ function rankSuggestions(items, query) {
 
 function workFromMeta(meta, type, imdbId, fallbackPoster = null) {
   const genres = Array.isArray(meta.genres) ? meta.genres : Array.isArray(meta.genre) ? meta.genre : [];
+  const description = cleanSpace(meta.description || meta.overview || '').slice(0, 1200);
   return {
     type,
     name: cleanSpace(meta.name).slice(0, 200),
@@ -297,7 +328,9 @@ function workFromMeta(meta, type, imdbId, fallbackPoster = null) {
     imdbId,
     tmdbId: safeTmdbId(meta.moviedb_id),
     poster: safePosterUrl(meta.poster) || fallbackPoster,
-    genres: genres.filter(g => typeof g === 'string').map(g => cleanSpace(g).slice(0, 40)).filter(Boolean).slice(0, 5)
+    backdrop: safePosterUrl(meta.background || meta.backdrop) || null,
+    genres: genres.filter(g => typeof g === 'string').map(g => cleanSpace(g).slice(0, 40)).filter(Boolean).slice(0, 5),
+    description
   };
 }
 
@@ -492,6 +525,39 @@ export async function searchWebTorrents(input, fetcher, {
     };
   }
   const { work } = resolved;
+  // Enriquecimiento de la ficha: OpenPosterDB (clave pública) para el póster y
+  // el fondo tipo Netflix. Sin credenciales ni red adicional: es una URL pública.
+  const opdb = openPosterDbWorkImages(work);
+  if (opdb) {
+    if (!work.poster) work.poster = opdb.poster;
+    if (!work.backdrop) work.backdrop = opdb.backdrop;
+    work.posterSource = 'openposterdb';
+  }
+  // Con credencial de servidor, TMDb completa la ficha: póster/fondo oficiales
+  // y descripción. Se usa solo cuando OpenPosterDB no cubre la imagen.
+  if (tmdbLookup && work.tmdbId) {
+    try {
+      const tmdbType = work.type === 'series' ? 'tv' : 'movie';
+      const hit = await fetchTmdbWork(fetcher, env, work.tmdbId, [work.type]);
+      const data = hit?.data;
+      if (data) {
+        if (!work.poster && data.poster_path) {
+          work.poster = safePosterUrl(`https://image.tmdb.org/t/p/w342${data.poster_path}`);
+          work.posterSource = 'tmdb';
+        }
+        if (!work.backdrop && data.backdrop_path) {
+          work.backdrop = safePosterUrl(`https://image.tmdb.org/t/p/w500${data.backdrop_path}`);
+        }
+        if (!work.description && data.overview) {
+          work.description = cleanSpace(data.overview).slice(0, 1200);
+        }
+        if (!work.year && data.release_date) {
+          const yd = String(data.release_date).match(/^\d{4}/);
+          if (yd) work.year = Number(yd[0]);
+        }
+      }
+    } catch { /* sin credencial o sin red: la ficha conserva lo ya resuelto */ }
+  }
   const streamId = work.type === 'series' ? `${work.imdbId}:${work.season}:${work.episode}` : work.imdbId;
   const produce = async () => {
     const baseProviders = Array.isArray(forcedProviders) ? forcedProviders : serverProviders(env);
@@ -631,14 +697,18 @@ export async function handleWebTorrentSearch(req, res, url, { fetcher, cache = n
     return true;
   }
   try {
+    const parsed = parseWebSearchParams(url.searchParams);
     const result = isTitles
       ? await lookupWebTitles(url.searchParams, fetcher, env)
-      : await searchWebTorrents(parseWebSearchParams(url.searchParams), fetcher, {
+      : await searchWebTorrents(parsed, fetcher, {
         cache,
         env,
         runShared,
-        languages: WEB_SPANISH_AUDIO,
-        strictSpanish: true
+        // Filtros opcionales del cliente: sin selección se devuelven todos los
+        // resultados (no hay política de idioma fija). Si el cliente pide
+        // idiomas o calidades, se recortan en el motor con cupo ampliado.
+        ...(parsed.languages.length ? { languages: parsed.languages } : {}),
+        ...(parsed.qualities.length ? { qualities: parsed.qualities } : {})
       });
     if (getRequestSignal()?.aborted) return true;
     await sendJsonPayload(req, res, result.status || 200, {

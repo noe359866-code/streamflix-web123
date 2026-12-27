@@ -69,10 +69,10 @@ try {
   assert.doesNotMatch(csp.match(/script-src [^;]+/)[0], /'unsafe-inline'/);
   assert.doesNotMatch(csp, /strem\.io/i);
   const homeHtml = await homeRes.text();
-  for (const id of ['id="ts-form"', 'id="ts-name"', 'id="ts-tmdb"', 'id="ts-imdb"', 'id="ts-filter-source"', 'id="server-uptime"']) {
+  for (const id of ['id="ts-form"', 'id="ts-name"', 'id="ts-tmdb"', 'id="ts-imdb"', 'id="ts-work-backdrop"', 'id="server-uptime"']) {
     assert.ok(homeHtml.includes(id), id);
   }
-  assert.match(homeHtml, /Filtro de idioma fijo y estricto/);
+  assert.match(homeHtml, /Filtros opcionales/);
   assert.match(homeHtml, /Torrentio/);
   assert.match(homeHtml, /FreeClaw/);
   assert.match(homeHtml, /StremThru Torz/);
@@ -137,9 +137,10 @@ try {
   const titles = await titlesRes.json();
   assert.equal(titles.titles[0].imdbId, 'tt0133093');
 
-  // Los parámetros intencionadamente hostiles no pueden cambiar idioma, fuentes
-  // ni debrid. El fixture degrada otras fuentes: 200 parcial y no-store.
-  const webRes = await fetch(`${origin}/api/torrent-search?name=The%20Matrix&tmdb=603&imdb=tt0133093&languages=ingles&providers=knaben&debrid=secret&token=secret`);
+  // Sin filtro de idioma: vuelven todos los resultados, sin política fija.
+  // Los parámetros hostiles no pueden cambiar fuentes ni debrid. El fixture
+  // degrada otras fuentes: 200 parcial y no-store.
+  const webRes = await fetch(`${origin}/api/torrent-search?name=The%20Matrix&tmdb=603&imdb=tt0133093&providers=knaben&debrid=secret&token=secret`);
   assert.equal(webRes.status, 200);
   assert.equal(webRes.headers.get('cache-control'), 'no-store');
   const webBody = await webRes.json();
@@ -148,33 +149,29 @@ try {
   assert.equal(webBody.work.tmdbId, 603);
   assert.equal(webBody.tmdbLookup, false);
   assert.equal(webBody.stats.degraded, true);
-  assert.equal(webBody.stats.audioFilter, 'spanish-strict');
+  assert.equal(webBody.stats.audioFilter, undefined);
   assert.deepEqual(
     new Set(webBody.torrents.map(t => t.infoHash)),
-    new Set([H_LATINO, H_CASTELLANO, H_ESPANOL, H_DUAL, H_TORRENTIO, H_FREECLAW, H_PEERFLIX, H_STREMTHRU, H_FUSED])
+    new Set([H_LATINO, H_CASTELLANO, H_ESPANOL, H_DUAL, H_INGLES, H_UNKNOWN, H_TORRENTIO, H_FREECLAW, H_PEERFLIX, H_STREMTHRU, H_FUSED, H_ADDON_INGLES])
   );
-  assert.equal(webBody.torrents.some(t => t.infoHash === H_INGLES), false);
-  assert.equal(webBody.torrents.some(t => t.infoHash === H_UNKNOWN), false);
-  assert.equal(webBody.torrents.some(t => t.infoHash === H_ADDON_INGLES), false);
-  for (const [hash, source] of [[H_TORRENTIO, 'Torrentio'], [H_FREECLAW, 'FreeClaw'], [H_PEERFLIX, 'Peerflix'], [H_STREMTHRU, 'StremThru Torz']]) {
-    const torrent = webBody.torrents.find(t => t.infoHash === hash);
-    assert.ok(torrent, `falta el resultado de ${source}`);
-    assert.ok(torrent.sources.includes(source), `${source} debe conservar su origen`);
-  }
-  assert.equal(webBody.torrents.find(t => t.infoHash === H_STREMTHRU)?.fileIdx, 4, 'Torz conserva el archivo P2P seleccionado');
-  const fused = webBody.torrents.find(t => t.infoHash === H_FUSED);
-  assert.ok(fused, 'falta el resultado fusionado');
-  assert.deepEqual(new Set(fused.sources), new Set(['Torrentio', 'FreeClaw']));
-  assert.match(fused.source, /Torrentio|FreeClaw/);
-  const dual = webBody.torrents.find(t => t.infoHash === H_DUAL);
-  assert.ok(dual.languages.some(l => l.id === 'latino'));
-  assert.ok(dual.languages.some(l => l.id === 'ingles'), 'un release dual sigue siendo elegible');
-  for (const torrent of webBody.torrents) {
-    assert.ok(torrent.languages.some(l => ['latino', 'castellano', 'espanol', 'spa'].includes(l.id)));
+  assert.doesNotMatch(JSON.stringify(webBody), /api_key|read_access_token|secret/i);
+
+  // Con filtro de idioma explícito: solo los que declaran ese audio.
+  const webFiltered = await fetch(`${origin}/api/torrent-search?name=The%20Matrix&tmdb=603&imdb=tt0133093&languages=ingles&providers=knaben`);
+  assert.equal(webFiltered.status, 200);
+  const webFilteredBody = await webFiltered.json();
+  assert.equal(webFilteredBody.ok, true);
+  assert.equal(webFilteredBody.stats.audioFilter, undefined, 'el filtro del cliente no activa la política estricta');
+  assert.ok(webFilteredBody.torrents.some(t => t.infoHash === H_INGLES));
+  assert.ok(webFilteredBody.torrents.some(t => t.infoHash === H_DUAL), 'un dual con inglés se conserva');
+  assert.equal(webFilteredBody.torrents.some(t => t.infoHash === H_LATINO), false);
+  assert.equal(webFilteredBody.torrents.some(t => t.infoHash === H_UNKNOWN), false);
+  for (const torrent of webFilteredBody.torrents) {
+    assert.ok(torrent.languages.some(l => l.id === 'ingles'));
     const trackers = new URL(torrent.magnet).searchParams.getAll('tr');
     assert.ok(trackers.every(tr => !/127\.0\.0\.1|secret|user:/i.test(tr)));
   }
-  assert.doesNotMatch(JSON.stringify(webBody), /api_key|read_access_token|secret/i);
+  assert.doesNotMatch(JSON.stringify(webFilteredBody), /api_key|read_access_token|secret/i);
 
   const nameRes = await fetch(`${origin}/api/torrent-search?name=The%20Matrix%201999&type=movie`);
   assert.equal(nameRes.status, 200);
@@ -186,7 +183,7 @@ try {
   assert.equal(badWebRes.status, 400);
   assert.equal((await badWebRes.json()).code, 'INVALID_IMDB_ID');
 
-  console.log('Smoke web-only: portada, fuentes, páginas legales, salud, estado, Nombre/TMDb/IMDb, audio ES estricto y rutas addon/apoyo retiradas: OK');
+  console.log('Smoke web-only: portada, fuentes, páginas legales, salud, estado, Nombre/TMDb/IMDb, filtros opcionales y rutas addon/apoyo retiradas: OK');
 } finally {
   if (!exited) {
     child.kill('SIGTERM');

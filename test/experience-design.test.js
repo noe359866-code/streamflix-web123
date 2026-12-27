@@ -9,17 +9,17 @@ const pages = ['index.html', 'legal.html', 'terms.html', 'privacy.html', 'cookie
 test('la portada presenta el buscador, las fuentes y el pie legal sin apoyo externo', async () => {
   const html = await read('../public/index.html', 'utf8');
   const doc = new JSDOM(html).window.document;
-  assert.match(doc.querySelector('title')?.textContent || '', /Torrent Pro · Torrents en español, castellano y latino/);
+  assert.match(doc.querySelector('title')?.textContent || '', /Torrent Pro · Búsqueda de torrents/);
   assert.equal(doc.querySelector('meta[name="theme-color"]')?.getAttribute('content'), '#070b16');
   assert.equal(doc.querySelector('.home-brand img')?.getAttribute('src'), '/images/torrent-pro-mark.png');
   assert.equal(doc.querySelectorAll('link[rel="icon"]').length, 1, 'no debe haber favicons duplicados');
-  assert.match(doc.querySelector('.home-kicker')?.textContent || '', /AUDIO ES · FUENTES INTEGRADAS/);
+  assert.match(doc.querySelector('.home-kicker')?.textContent || '', /TMDB · OPENPOSTERDB · FUENTES INTEGRADAS/);
   assert.match(doc.querySelector('#ts-heading')?.textContent || '', /Tu próxima historia/);
-  assert.match(doc.querySelector('#ts-heading')?.textContent || '', /en español/);
+  assert.match(doc.querySelector('#ts-heading')?.textContent || '', /a tu medida/);
   assert.ok(doc.querySelector('link[href="/css/site.css"]'));
   assert.ok(doc.querySelector('link[href="/css/torrent-search.css"]'));
   assert.ok(doc.querySelector('script[src="/js/torrent-search.js"]'));
-  for (const id of ['ts-form', 'ts-name', 'ts-tmdb', 'ts-imdb', 'ts-filter-source', 'server-uptime', 'server-uptime-label', 'server-uptime-value']) {
+  for (const id of ['ts-form', 'ts-name', 'ts-tmdb', 'ts-imdb', 'ts-work-backdrop', 'ts-work-genres', 'ts-work-desc', 'server-uptime', 'server-uptime-label', 'server-uptime-value']) {
     assert.ok(doc.getElementById(id), id);
   }
   assert.equal(doc.querySelector('#server-uptime-label')?.textContent, 'Tiempo en línea del servidor');

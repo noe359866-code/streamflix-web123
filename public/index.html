@@ -5,21 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#070b16">
   <meta name="color-scheme" content="dark">
-  <meta name="description" content="Torrent Pro reúne índices y addons integrados para buscar torrents con audio detectado en español, castellano o latino. Busca por título, TMDb o IMDb.">
+  <meta name="description" content="Torrent Pro reúne índices y addons integrados para buscar torrents. Ficha con póster y descripción tipo Netflix, filtros opcionales de idioma y calidad. Busca por título, TMDb o IMDb.">
   <meta name="robots" content="index,follow">
-  <title>Torrent Pro · Torrents en español, castellano y latino</title>
+  <title>Torrent Pro · Búsqueda de torrents con ficha y filtros</title>
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Torrent Pro">
   <meta property="og:locale" content="es_ES">
-  <meta property="og:title" content="Torrent Pro · Torrents en español, castellano y latino">
-  <meta property="og:description" content="Una búsqueda, muchas fuentes integradas y un filtro estricto de audio en español. Sin cuenta.">
+  <meta property="og:title" content="Torrent Pro · Búsqueda de torrents con ficha y filtros">
+  <meta property="og:description" content="Una búsqueda, muchas fuentes integradas, ficha tipo Netflix con póster y descripción, y filtros opcionales de idioma y calidad. Sin cuenta.">
   <meta property="og:url" content="https://www.torrent-pro.top/">
   <meta property="og:image" content="https://www.torrent-pro.top/images/torrent-pro-og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Torrent Pro · Torrents en español">
-  <meta name="twitter:description" content="Torrentio, FreeClaw y más fuentes integradas con filtro estricto de audio en español.">
+  <meta name="twitter:title" content="Torrent Pro · Búsqueda de torrents">
+  <meta name="twitter:description" content="Torrentio, FreeClaw y más fuentes integradas, con ficha tipo Netflix y filtros opcionales de idioma y calidad.">
   <meta name="twitter:image" content="https://www.torrent-pro.top/images/torrent-pro-og.png">
   <link rel="icon" type="image/png" href="/images/torrent-pro-favicon.png">
   <link rel="apple-touch-icon" href="/images/torrent-pro-apple-touch-icon.png">
@@ -47,12 +47,12 @@
     <main>
       <div class="hero">
         <section class="hero-copy" aria-labelledby="ts-heading">
-          <p class="home-kicker"><span aria-hidden="true"></span> AUDIO ES · FUENTES INTEGRADAS</p>
-          <h1 id="ts-heading">Tu próxima historia,<br><em>en español.</em></h1>
-          <p class="hero-lead">Busca entre índices y addons como <strong>Torrentio</strong> y <strong>FreeClaw</strong> sin saltar entre plataformas. Contrastamos la obra, reunimos los resultados y aplicamos un único filtro de idioma.</p>
+          <p class="home-kicker"><span aria-hidden="true"></span> TMDB · OPENPOSTERDB · FUENTES INTEGRADAS</p>
+          <h1 id="ts-heading">Tu próxima historia,<br><em>a tu medida.</em></h1>
+          <p class="hero-lead">Busca entre índices y addons como <strong>Torrentio</strong> y <strong>FreeClaw</strong> sin saltar entre plataformas. Contrastamos la obra con póster, descripción y fondo tipo Netflix, reunimos los resultados y te dejamos los filtros para elegir.</p>
           <ul class="hero-signals" aria-label="Características del buscador">
-            <li><span aria-hidden="true">01</span> Ficha contrastada</li>
-            <li><span aria-hidden="true">02</span> Origen visible</li>
+            <li><span aria-hidden="true">01</span> Ficha con póster y descripción</li>
+            <li><span aria-hidden="true">02</span> Filtros opcionales</li>
             <li><span aria-hidden="true">03</span> Sin cuenta</li>
           </ul>
           <p class="hero-footnote">Sin reproductor ni catálogo público. Una herramienta de búsqueda directa, rápida y sin configuración.</p>
@@ -64,9 +64,9 @@
               <p class="section-index">01 / BUSCADOR</p>
               <h2 id="search-title">¿Qué quieres encontrar?</h2>
             </div>
-            <span class="strict-chip">ES / STRICT</span>
+            <span class="strict-chip">TMDB · OPENPOSTERDB</span>
           </div>
-          <p class="tsearch-language-policy" role="note"><span aria-hidden="true">◉</span><span><strong>Filtro de idioma fijo y estricto.</strong> Solo audio detectado como español, castellano o latino. Los releases duales son válidos; se ocultan otros idiomas y los que no declaran audio.</span></p>
+          <p class="tsearch-language-policy" role="note"><span aria-hidden="true">◉</span><span><strong>Filtros opcionales.</strong> Sin seleccionar nada, ves todos los resultados. Elige idioma (inglés, español, ruso, coreano, japonés…) o calidad si quieres acotar la lista.</span></p>
 
           <form class="tsearch-form" id="ts-form" novalidate aria-busy="false">
             <div class="tsearch-types" role="radiogroup" aria-label="Tipo de obra">
@@ -110,12 +110,16 @@
           <p class="ts-status" id="ts-status" role="status" aria-live="polite"></p>
 
           <section class="ts-work" id="ts-work" aria-label="Obra identificada" hidden>
+            <img class="ts-work-backdrop" id="ts-work-backdrop" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" hidden>
+            <div class="ts-work-scrim" aria-hidden="true"></div>
             <img class="ts-work-poster" id="ts-work-poster" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" hidden>
             <div class="ts-work-placeholder" id="ts-work-placeholder" aria-hidden="true">M</div>
             <div class="ts-work-body">
               <p class="section-index">OBRA IDENTIFICADA</p>
               <h2 class="ts-work-title" id="ts-work-title"></h2>
               <p class="ts-work-meta" id="ts-work-meta"></p>
+              <div class="ts-work-genres" id="ts-work-genres" hidden></div>
+              <p class="ts-work-desc" id="ts-work-desc" hidden></p>
               <div class="ts-work-ids" id="ts-work-ids"></div>
               <p class="ts-work-note" id="ts-work-note"></p>
             </div>
@@ -130,8 +134,7 @@
             <p class="ts-count" id="ts-count"></p>
             <label class="ts-control ts-control--search"><span>Filtro rápido</span><input class="ts-select ts-filter-input" id="ts-filter-text" type="search" maxlength="80" autocomplete="off" spellcheck="false" placeholder="HDR, HEVC, REMUX…"></label>
             <label class="ts-control"><span>Calidad</span><select class="ts-select" id="ts-filter-quality"><option value="all">Todas</option><option value="2160p">2160p / 4K</option><option value="1080p">1080p</option><option value="720p">720p</option><option value="other">Otras</option></select></label>
-            <label class="ts-control"><span>Fuente</span><select class="ts-select" id="ts-filter-source"><option value="all">Todas las fuentes</option></select></label>
-            <label class="ts-control"><span>Audio / subtítulos</span><select class="ts-select" id="ts-filter-language"><option value="all">Todos los resultados ES</option></select></label>
+            <label class="ts-control"><span>Audio / subtítulos</span><select class="ts-select" id="ts-filter-language"><option value="all">Todos los resultados</option></select></label>
             <label class="ts-control"><span>Orden</span><select class="ts-select" id="ts-sort"><option value="default">Orden del buscador</option><option value="seeders">Seeders conocidos</option><option value="quality">Calidad</option><option value="size">Tamaño (mayor)</option><option value="size-asc">Tamaño (menor)</option></select></label>
             <label class="ts-check"><input type="checkbox" id="ts-filter-seeded"><span>Solo con seeders conocidos</span></label>
           </div>
@@ -145,8 +148,8 @@
 
       <section class="sources-section" id="fuentes" aria-labelledby="sources-title">
         <div class="section-heading">
-          <div><p class="section-index">02 / FUENTES INTEGRADAS</p><h2 id="sources-title">Muchas fuentes. Un solo filtro.</h2></div>
-          <p>El servidor consulta los adaptadores registrados y muestra el origen de cada resultado. Puedes filtrar la lista por proveedor sin repetir la búsqueda.</p>
+          <div><p class="section-index">02 / FUENTES INTEGRADAS</p><h2 id="sources-title">Muchas fuentes. Una sola búsqueda.</h2></div>
+          <p>El servidor consulta los adaptadores registrados y normaliza cada resultado antes de mostrarlo. Los orígenes se fusionan en privado: tú ves la obra, los torrents y sus enlaces, sin preocuparte por de dónde viene cada uno.</p>
         </div>
         <div class="source-grid">
           <article class="source-card source-card--featured"><p>ADDON INTEGRADO</p><h3>Torrentio</h3><span>Streams por IMDb, convertidos en resultados magnet con infohash validado.</span></article>
@@ -155,7 +158,7 @@
           <article class="source-card"><p>ADDONS INTEGRADOS</p><h3>Magnetio · Comet</h3><span>Fuentes adicionales sujetas a su perfil público y disponibilidad.</span></article>
           <article class="source-card"><p>ADDONS INTEGRADOS</p><h3>MediaFusion · LatinoBox</h3><span>Resultados normalizados antes de aplicar título, calidad y audio.</span></article>
           <article class="source-card"><p>ADDONS INTEGRADOS</p><h3>TorrentClaw · Meteor</h3><span>Agregación y verificación de releases con atribución de origen.</span></article>
-          <article class="source-card"><p>ADDONS INTEGRADOS</p><h3>Spanish Streams · StremThru Torz</h3><span>Fuentes P2P con atribución visible y el mismo filtro estricto de audio español.</span></article>
+          <article class="source-card"><p>ADDONS INTEGRADOS</p><h3>Spanish Streams · StremThru Torz</h3><span>Fuentes P2P que se normalizan antes de mostrar calidad, tamaño y idioma.</span></article>
           <article class="source-card source-card--wide"><p>ÍNDICES Y CONFIGURACIÓN PRIVADA</p><h3>Knaben, índices torrent y Torznab</h3><span>Las credenciales del servidor nunca se envían al navegador ni se aceptan mediante la URL.</span></article>
         </div>
         <p class="sources-note"><strong>Disponibilidad honesta:</strong> integrar una fuente no garantiza que responda. Si alguna falla, Torrent Pro lo indica en el diagnóstico y marca los resultados como parciales en lugar de inventarlos.</p>

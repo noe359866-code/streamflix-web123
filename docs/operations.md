@@ -52,7 +52,7 @@ La caché en memoria es por proceso y está acotada por entradas/bytes:
 - Sugerencias: `max-age=60`, `s-maxage=300`, `stale-while-revalidate=900`.
 - Respuesta degradada, error, timeout o ruta retirada: `no-store`; no se guarda como éxito.
 
-La clave de búsqueda incluye obra, episodio, fuentes/idiomas/calidades internos y un marcador **`spanish-strict`** para la web. Una respuesta strict no se reutiliza como respuesta interna flexible ni viceversa. El filtrado final se hace antes de guardar/entregar: `unknown`, vacío, inglés sólo y otros idiomas sólo no pueden reaparecer por una caché antigua.
+La clave de búsqueda incluye obra, episodio, fuentes/idiomas/calidades internos y, cuando la petición usa `strictSpanish`, un marcador **`spanish-strict`**. La web pública no activa `strictSpanish` por defecto: usa filtros opcionales de `languages`/`qualities`, que no marcan la caché como strict. Una respuesta strict no se reutiliza como respuesta interna flexible ni viceversa. El filtrado final por idioma estricto se hace antes de guardar/entregar: `unknown`, vacío, inglés sólo y otros idiomas sólo no pueden reaparecer por una caché antigua.
 
 `/health`, `/api/status` y `/deploy-revision.json` usan `no-store`; las dos primeras también declaran `X-Accel-Expires: 0` desde la aplicación. HTML estático usa `no-cache`; assets `public, max-age=300`. Los estáticos comprimibles y las respuestas JSON con variantes declaran `Vary: Accept-Encoding`. `sendJsonPayload` negocia gzip y traduce la política de caché a `X-Accel-Expires` cuando corresponde.
 
