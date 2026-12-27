@@ -86,7 +86,7 @@ async function boot(t) {
   return { doc: dom.window.document, calls, waitFor };
 }
 
-test('la portada copia la estructura de referencia: hero en carrusel y filas con conteo', async () => {
+test('la portada conserva el DOM compatible con el catálogo y el buscador', async () => {
   const html = await htmlPromise;
   const doc = new JSDOM(html).window.document;
   assert.ok(doc.querySelector('link[href="/css/catalog.css"]'));
@@ -97,7 +97,7 @@ test('la portada copia la estructura de referencia: hero en carrusel y filas con
   assert.ok(doc.getElementById('site-search-form'), 'buscador en cabecera');
   assert.ok(doc.getElementById('hero-track'), 'hero en carrusel');
   assert.ok(doc.querySelector('.ts-table-head'), 'cabecera de tabla de resultados');
-  assert.ok(doc.querySelector('.catalog-tabs'), 'pestañas de categoría tipo Youplex');
+  assert.ok(doc.querySelector('.catalog-tabs'), 'filtros de catálogo');
   assert.ok(doc.getElementById('catalog-sort'), 'orden del catálogo');
   assert.ok(doc.getElementById('catalog-search-form'), 'buscador de la barra de destacados');
   assert.ok(doc.getElementById('ts-recommended'), 'recomendados de la ficha');
@@ -110,7 +110,7 @@ test('la portada copia la estructura de referencia: hero en carrusel y filas con
   }
 });
 
-test('el catálogo pinta el hero y las filas 15/20/20/20 con tarjetas anchas y de póster', async t => {
+test('el catálogo pinta las secciones y tarjetas devueltas por la API', async t => {
   const { doc, waitFor } = await boot(t);
 
   await waitFor(() => doc.querySelectorAll('#hero-track .hero-slide').length === 5, 'hero desde la API');
@@ -192,7 +192,7 @@ test('el buscador de la cabecera busca solo por título', async t => {
   assert.equal(doc.getElementById('ts-name').value, 'La matriz');
 });
 
-test('fusión de referencias: Top 10, proveedores, estreno en próximos y seguir explorando', async t => {
+test('los datos reales alimentan proveedores, estrenos y seguir explorando', async t => {
   const { doc, calls, waitFor } = await boot(t);
   await waitFor(() => doc.querySelectorAll('#cat-top10 .top10-rank').length === 10, 'Top 10 desde tendencias');
 
@@ -230,7 +230,7 @@ test('fusión de referencias: Top 10, proveedores, estreno en próximos y seguir
   assert.equal(lastSearch.searchParams.get('tmdb'), '693134', 'el historial rebusca por su ID de TMDb');
 });
 
-test('la navegación móvil marca la sección seleccionada', async t => {
+test('la navegación heredada marca la sección seleccionada', async t => {
   const { doc } = await boot(t);
   const link = doc.querySelector('.mobile-nav a[href="#cat-series"]');
   link.dispatchEvent(new doc.defaultView.Event('click', { bubbles: true, cancelable: true }));

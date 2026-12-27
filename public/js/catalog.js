@@ -1,15 +1,15 @@
-/*
- * Catálogo de portada estilo Youplex: hero en carrusel, filas horizontales
- * de tarjetas anchas (16:9) y de póster (2:3). Al pulsar una tarjeta se
- * rellena el buscador existente (título + ID de TMDb + episodio 1 en
- * series) y se lanza la búsqueda, igual que llevaría a la ficha.
- */
+/* Catálogo de portada de Torrent Pro. Las secciones usan datos reales de
+ * TMDb y al pulsar una tarjeta se rellena el buscador existente (título +
+ * ID de TMDb + episodio 1 en series). La portada no muestra el hero
+ * cinematográfico heredado; las filas conservan sus controles. */
 (() => {
   'use strict';
 
   const TMDB = 'https://image.tmdb.org/t/p/';
   const reducedMotion = typeof window.matchMedia === 'function'
     && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
+  const isHomeRoute = currentPath === '/' || currentPath === '/index.html';
 
   // TMDB devuelve `poster_path` y `backdrop_path` con una `/` inicial.
   // No la duplicemos al construir las URLs de respaldo.
@@ -65,7 +65,7 @@
     } catch { return []; }
   }
 
-  /* Insignia estilo CineHax para próximos estrenos: «Estreno 15 ene». */
+  /* Insignia para próximos estrenos: «Estreno 15 ene». */
   function releaseBadgeText(iso) {
     const parsed = parseIsoDate(iso);
     return parsed && MONTHS_SHORT_LOWER[parsed.month - 1] ? `Estreno ${parsed.day} ${MONTHS_SHORT_LOWER[parsed.month - 1]}` : null;
@@ -124,6 +124,12 @@
     if (!form || !nameInput) return;
 
     const type = item.type === 'series' ? 'series' : 'movie';
+    // La URL se hace compartible sin interrumpir la búsqueda instantánea.
+    // Al recargar, detail.js abre esa misma ficha por su ruta limpia.
+    if (isHomeRoute && item.tmdb && window.history?.replaceState) {
+      const tmdbType = type === 'series' ? 'tv' : 'movie';
+      try { window.history.replaceState(null, '', `/torrent/${tmdbType}/${encodeURIComponent(String(item.tmdb))}`); } catch { /* el buscador sigue igual */ }
+    }
     const radio = form.querySelector(`input[name="ts-type"][value="${type}"]`);
     if (radio && !radio.checked) {
       radio.checked = true;
@@ -135,7 +141,7 @@
     if (seasonInput) seasonInput.value = '1';
     if (episodeInput) episodeInput.value = '1';
 
-    // Como Youplex al tocar el póster: si la tarjeta trae su ficha (ID de
+    // Al tocar el póster: si la tarjeta trae su ficha (ID de
     // TMDB), el buscador la pinta al instante —sinopsis arriba— y los
     // torrents llegan automáticamente debajo. Sin ficha (búsqueda escrita
     // a mano), se baja al panel como siempre.
@@ -193,11 +199,31 @@
   }
 
   /* ---------- Hero en carrusel ---------- */
+  function showHeroFallback() {
+    const hero = document.getElementById('hero');
+    const fallback = document.getElementById('hero-fallback');
+    const track = document.getElementById('hero-track');
+    if (hero) hero.hidden = false;
+    if (track) track.replaceChildren();
+    for (const id of ['hero-prev', 'hero-next', 'hero-dots']) {
+      const node = document.getElementById(id);
+      if (node) node.hidden = true;
+    }
+    if (fallback) fallback.hidden = false;
+  }
+
   function buildHero(items) {
     const track = document.getElementById('hero-track');
     const dotsBox = document.getElementById('hero-dots');
     const hero = document.getElementById('hero');
-    if (!track || !dotsBox || !items?.length) { if (hero) hero.hidden = true; return; }
+    if (!track || !dotsBox) { showHeroFallback(); return; }
+    if (!items?.length) { showHeroFallback(); return; }
+    const fallback = document.getElementById('hero-fallback');
+    if (fallback) fallback.hidden = true;
+    for (const id of ['hero-prev', 'hero-next', 'hero-dots']) {
+      const node = document.getElementById(id);
+      if (node) node.hidden = false;
+    }
 
     const slides = [];
     const dots = [];
@@ -234,7 +260,7 @@
         badges.appendChild(make('span', 'hero-badge hero-badge--genre', genre));
       }
       textBox.appendChild(badges);
-      // Logo de la película (Cinejoy/CineHax) cuando TMDB lo trae; el
+      // Logo de la película cuando TMDB lo trae; el
       // título de texto queda para lectores de pantalla y sin logo.
       if (item.logoPath) {
         const logo = make('img', 'hero-logo');
@@ -256,15 +282,16 @@
       cta.addEventListener('click', () => openInSearch(item));
       actions.appendChild(cta);
       const more = make('a', 'hero-more');
-      more.href = '#torrent-search';
+      const tmdbType = item.type === 'series' ? 'tv' : 'movie';
+      more.href = item.tmdb ? `/torrent/${tmdbType}/${encodeURIComponent(String(item.tmdb))}` : '#torrent-search';
       more.setAttribute('aria-label', `Ver ficha de ${item.title}`);
       more.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v6M12 7.5v.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
       more.appendChild(make('span', '', 'Ver ficha'));
+      if (item.tmdb) more.addEventListener('click', event => { event.preventDefault(); openInSearch(item); });
       actions.appendChild(more);
       textBox.appendChild(actions);
 
-      // El hero usa el backdrop a sangre completa, como la referencia de
-      // Cinejoy. El póster se conserva en las fichas y tarjetas, no tapa el
+      // El póster se conserva en las fichas y tarjetas; no tapa el
       // titular ni reduce el espacio de la sinopsis.
       content.appendChild(textBox);
       slide.appendChild(content);
@@ -465,7 +492,7 @@
     }
   }
 
-  /* ---------- Top 10 hoy (Cinejoy): las 10 primeras de tendencias ---------- */
+  /* Top 10 de las tendencias devueltas por TMDb. */
   function buildTop10(rawItems) {
     const section = document.getElementById('cat-top10');
     const track = section?.querySelector('.top10-track');
@@ -608,6 +635,7 @@
     const nav = document.querySelector('.mobile-nav');
     if (!nav) return () => {};
     const links = [...nav.querySelectorAll('a[href^="#"]')];
+    if (!links.length) return () => {};
     const setActive = id => {
       for (const link of links) {
         const active = link.getAttribute('href') === `#${id}`;
@@ -704,8 +732,7 @@
       buildTop10(sections.trending);
       refreshMobileNavigation();
     } catch (error) {
-      const hero = document.getElementById('hero');
-      if (hero) hero.hidden = true;
+      showHeroFallback();
       const container = document.getElementById('catalog-rows');
       if (container && !container.querySelector('.catalog-unavailable')) {
         const status = /HTTP (\d{3})/.exec(String(error?.message || ''))?.[1] || '';
@@ -721,6 +748,7 @@
 
   /* ---------- Buscador de la cabecera ---------- */
   function buildHeaderSearch() {
+    if (!isHomeRoute) return;
     const form = document.getElementById('site-search-form');
     const input = document.getElementById('site-search');
     if (!form || !input) return;
@@ -738,5 +766,5 @@
   renderRecents();
   // El buscador avisa al identificar una obra: la fila se actualiza en vivo.
   try { window.addEventListener('tp:recent', () => renderRecents()); } catch { /* sin historial en vivo */ }
-  loadCatalog();
+  if (isHomeRoute) loadCatalog();
 })();

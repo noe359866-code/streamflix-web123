@@ -7,7 +7,7 @@
 }
 
 /*
- * Base estilo Youplex: fondo negro neutro, paneles oscuros planos,
+ * Base visual de Torrent Pro: fondo negro neutro y paneles oscuros planos,
  * verde como color de acción y ámbar para las estrellas de valoración.
  * Los nombres --cyan/--violet se mantienen como alias para las páginas
  * legales existentes (legal.css).
@@ -94,7 +94,7 @@ img { max-width: 100%; }
 }
 .skip-link:focus { transform: translateY(0); }
 
-/* Contenedor ancho de la portada (hero a pleno ancho, filas tipo Youplex) */
+/* Contenedor ancho de la portada */
 .wrap { width: min(1440px, calc(100% - 48px)); margin: 0 auto; }
 /* Contenedor estrecho de las páginas legales */
 .site-shell { width: min(1180px, calc(100% - 40px)); margin: 0 auto; }

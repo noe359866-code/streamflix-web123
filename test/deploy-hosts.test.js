@@ -63,6 +63,7 @@ test('Cloudflare Workers declara handler, assets y verificación sin credenciale
   assert.match(wrangler, /directory\s*=\s*"\.\/dist"/);
   assert.match(wrangler, /binding\s*=\s*"ASSETS"/);
   assert.match(wrangler, /run_worker_first\s*=\s*true/, 'sin esto los assets se sirven sin Worker y sin sus cabeceras');
+  assert.match(wrangler, /keep_vars\s*=\s*true/, 'los deploys de Git no deben borrar las variables del dashboard');
   assert.match(wrangler, /\[build\][\s\S]*?command\s*=\s*"npm run cf:build"/);
   assert.doesNotMatch(wrangler, /CLOUDFLARE_API_TOKEN|NETLIFY_AUTH_TOKEN|BEAMUP_GH_TOKEN/);
   const worker = await read('worker/index.js');

@@ -29,22 +29,28 @@
   <link rel="stylesheet" href="/css/torrent-search.css">
   <link rel="stylesheet" href="/css/catalog.css">
   <link rel="stylesheet" href="/css/combined.css">
+  <link rel="stylesheet" href="/css/experience.css">
 </head>
 <body>
   <a class="skip-link" href="#torrent-search">Saltar al buscador</a>
 
-  <header class="site-header">
+  <header class="site-header" data-site-header>
     <div class="wrap header-inner">
       <a class="home-brand" href="/" aria-label="Torrent Pro, inicio">
         <img class="home-brand-mark" src="/images/torrent-pro-mark.png" alt="" width="48" height="48">
-        <span class="home-brand-copy"><strong>Torrent Pro</strong><small>SEARCH / ES</small></span>
+        <span class="home-brand-copy"><strong>Torrent Pro</strong><small>BUSCADOR / ES</small></span>
       </a>
-      <nav class="home-nav" aria-label="Navegación principal">
+      <button class="nav-toggle" type="button" aria-label="Abrir menú" aria-expanded="false" aria-controls="main-navigation" data-nav-toggle>
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+      <nav class="home-nav" id="main-navigation" aria-label="Navegación principal" data-main-nav>
         <a href="/" aria-current="page">Inicio</a>
-        <a href="#torrent-search">Buscar</a>
-        <a href="#cat-peliculas">Películas</a>
-        <a href="#cat-series">Series</a>
-        <a href="#cat-proximos">Estrenos</a>
+        <a href="/movies">Películas</a>
+        <a href="/tv">Series</a>
+        <a href="/games">Juegos</a>
+        <a href="/music">Música</a>
+        <a href="/torrents">Torrents</a>
+        <a href="/faqs">Ayuda</a>
       </nav>
       <form class="header-search" id="site-search-form" role="search">
         <label class="sr-only" for="site-search">Buscar por título</label>
@@ -57,36 +63,75 @@
   </header>
 
   <nav class="mobile-nav" aria-label="Navegación móvil">
-    <a href="#hero" class="is-active" aria-label="Inicio" title="Inicio">
+    <a href="/" class="is-active" aria-label="Inicio" title="Inicio" data-mobile-home>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V10Z"/></svg>
       <span>Inicio</span>
     </a>
-    <a href="#torrent-search" aria-label="Buscar" title="Buscar">
+    <a href="/search" aria-label="Buscar" title="Buscar">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
       <span>Buscar</span>
     </a>
-    <a href="#cat-peliculas" aria-label="Películas" title="Películas">
+    <a href="/movies" aria-label="Películas" title="Películas">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>
       <span>Películas</span>
     </a>
-    <a href="#cat-series" aria-label="Series" title="Series">
+    <a href="/tv" aria-label="Series" title="Series">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="m8 2 4 4 4-4"/></svg>
       <span>Series</span>
     </a>
-    <a href="#cat-top10" aria-label="Top 10" title="Top 10">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9L12 3Z"/></svg>
-      <span>Top 10</span>
+    <a href="/torrents" aria-label="Torrents" title="Torrents">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/><circle cx="18" cy="17" r="2"/></svg>
+      <span>Torrents</span>
     </a>
+    <!-- Anclas heredadas para conservar compatibilidad con los enlaces internos
+         anteriores. Están ocultas; la barra visible usa rutas limpias. -->
+    <a href="#hero" hidden tabindex="-1" aria-hidden="true">Inicio</a>
+    <a href="#torrent-search" hidden tabindex="-1" aria-hidden="true">Buscar</a>
+    <a href="#cat-peliculas" hidden tabindex="-1" aria-hidden="true">Películas</a>
+    <a href="#cat-series" hidden tabindex="-1" aria-hidden="true">Series</a>
+    <a href="#cat-top10" hidden tabindex="-1" aria-hidden="true">Más buscados</a>
   </nav>
 
   <main>
-    <!-- Hero en carrusel a pleno ancho, como la portada de referencia -->
+    <h1 id="ts-heading" class="sr-only">Tu próxima historia, <em>a tu medida.</em></h1>
+    <!-- Bloque legacy conservado para compatibilidad; experience.css lo oculta. -->
     <section class="hero" id="hero" aria-roledescription="carrusel" aria-label="Destacados">
-      <h1 id="ts-heading" class="sr-only">Tu próxima historia,<br><em>a tu medida.</em></h1>
+      <div class="hero-fallback" id="hero-fallback">
+        <div class="hero-fallback-content wrap">
+          <p class="section-index">TU CATÁLOGO, EN UN SOLO LUGAR</p>
+          <h2>Encuentra tu próxima <em>historia.</em></h2>
+          <p>Explora películas y series con información real de TMDb y busca sus torrents entre las fuentes integradas. Si el catálogo no responde, el buscador por título sigue disponible.</p>
+          <div class="hero-actions">
+            <a class="hero-cta" href="/search">Buscar torrents</a>
+            <a class="hero-more" href="/movies">Explorar películas</a>
+          </div>
+        </div>
+      </div>
       <div class="hero-track" id="hero-track"></div>
       <button class="hero-arrow hero-arrow--prev" id="hero-prev" type="button" aria-label="Destacado anterior">‹</button>
       <button class="hero-arrow hero-arrow--next" id="hero-next" type="button" aria-label="Destacado siguiente">›</button>
       <div class="hero-dots" id="hero-dots"></div>
+    </section>
+
+    <section class="page-hero" id="search-page-hero" aria-labelledby="search-page-title" hidden>
+      <div class="wrap">
+        <nav class="page-breadcrumb" aria-label="Migas de pan"><a href="/">Inicio</a><span aria-hidden="true">/</span><span aria-current="page">Buscar</span></nav>
+        <p class="section-index">BÚSQUEDA UNIVERSAL</p>
+        <h1 id="search-page-title">Encuentra lo que buscas</h1>
+        <p class="page-lead" id="search-page-lead">Escribe un título de película o serie. Torrent Pro consultará las fuentes integradas y mostrará los resultados en una tabla con filtros.</p>
+        <div class="page-hero-actions"><a class="xp-button xp-button--secondary" href="/movies">Ver catálogo de películas</a><a class="xp-button xp-button--secondary" href="/faqs">Cómo funciona</a></div>
+      </div>
+    </section>
+
+    <section class="page-hero detail-page-hero" id="detail-page-hero" aria-labelledby="detail-page-title" hidden>
+      <div class="wrap">
+        <nav class="page-breadcrumb" aria-label="Migas de pan"><a href="/">Inicio</a><span aria-hidden="true">/</span><a href="/movies" id="detail-breadcrumb-category">Catálogo</a><span aria-hidden="true">/</span><span aria-current="page">Ficha</span></nav>
+        <p class="section-index">FICHA DE LA OBRA</p>
+        <h1 id="detail-page-title">Cargando ficha…</h1>
+        <p class="page-lead" id="detail-page-description">Estamos obteniendo la información real de TMDb. Los torrents se buscarán con los mismos filtros del buscador.</p>
+        <p class="explorer-error" id="detail-page-error" role="alert" hidden></p>
+        <div class="page-hero-actions"><button class="xp-button" id="detail-retry" type="button" hidden>Reintentar</button><a class="xp-button xp-button--secondary" href="/search">Buscar otra obra</a></div>
+      </div>
     </section>
 
     <section class="provider-section" id="provider-section" aria-labelledby="provider-title" hidden>
@@ -149,11 +194,11 @@
         </section>
         <section class="catalog-row" id="cat-top10" aria-labelledby="cat-top10-title" hidden>
           <div class="row-head">
-            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M4 20h3.5V10H4v10zm5.5 0H13V4H9.5v16zm5.5 0h3.5v-7H15v7zm5.5 0h3V9h-3v11z"/></svg></span><h2 id="cat-top10-title">Top 10 hoy</h2>
+            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M4 20h3.5V10H4v10zm5.5 0H13V4H9.5v16zm5.5 0h3.5v-7H15v7zm5.5 0h3V9h-3v11z"/></svg></span><h2 id="cat-top10-title">Más buscados de hoy</h2>
             <span class="row-count">–</span>
             <div class="row-arrows">
-              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Top 10 hoy hacia atrás">‹</button>
-              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Top 10 hoy hacia adelante">›</button>
+              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Más buscados de hoy hacia atrás">‹</button>
+              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Más buscados de hoy hacia adelante">›</button>
             </div>
           </div>
           <ul class="top10-track"></ul>
@@ -203,7 +248,7 @@
           <ul class="row-track"></ul>
         </section>
       </div>
-      <p class="catalog-note">Catálogo en directo desde TMDb (tendencias, películas populares, series mejor valoradas y próximos estrenos), con el Top 10 de hoy y tu historial de búsqueda en este dispositivo. Al pulsar una tarjeta se busca esa obra exacta entre las fuentes integradas; si una ficha no está disponible, usa el buscador por título.</p>
+      <p class="catalog-note">Catálogo en directo desde TMDb (tendencias, películas populares, series mejor valoradas y próximos estrenos), con los más buscados de hoy y tu historial de búsqueda en este dispositivo. Al pulsar una tarjeta se busca esa obra exacta entre las fuentes integradas; si una ficha no está disponible, usa el buscador por título.</p>
       <noscript><p class="catalog-note">Activa JavaScript para cargar el catálogo de portada. El buscador también lo requiere.</p></noscript>
 
       <section class="tsearch-card detail-card" id="torrent-search" aria-labelledby="search-title">
@@ -316,11 +361,15 @@
     <div class="wrap footer-inner">
       <div class="footer-brand"><img src="/images/torrent-pro-mark.png" alt="" width="44" height="44"><div><strong>Torrent Pro</strong><p>Metadatos y enlaces de terceros. No alojamos archivos de vídeo.</p></div></div>
       <nav class="footer-nav" aria-label="Enlaces legales"><a href="/legal">Aviso legal</a><a href="/terms">Términos</a><a href="/privacy">Privacidad</a><a href="/cookies">Cookies</a><a href="/dmca">DMCA</a></nav>
+      <nav class="footer-nav footer-nav--categories" aria-label="Categorías"><a href="/movies">Películas</a><a href="/tv">Series</a><a href="/games">Juegos</a><a href="/music">Música</a><a href="/audio">Audio</a><a href="/books">Libros</a><a href="/faqs">Ayuda</a></nav>
       <div class="footer-bottom"><span>© 2026 Torrent Pro</span><span>Sin cuentas · Sin rastreadores publicitarios</span></div>
     </div>
   </footer>
 
+  <script defer src="/js/site.js"></script>
   <script defer src="/js/torrent-search.js"></script>
   <script defer src="/js/catalog.js"></script>
+  <script defer src="/js/search.js"></script>
+  <script defer src="/js/detail.js"></script>
 </body>
 </html>

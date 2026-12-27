@@ -15,18 +15,11 @@ import './generated/deploy-meta.js';
 // Cloudflare Workers no expone, antes de que ningún módulo lo necesite.
 import './runtime-shim.js';
 import { handleWebApiRequest } from '../addon/web-http.js';
+import { pageAssetForPath } from '../addon/web-pages.js';
 import { securityHeadersFor } from '../addon/web-security.js';
 import { checkInboundRateLimit, inboundRequestId } from '../addon/http-shared.js';
 import { createShims } from './node-shim.js';
 import { PAGES } from './generated/pages.js';
-
-const PAGE_ROUTES = new Map([
-  ['/legal', '/legal.html'],
-  ['/terms', '/terms.html'],
-  ['/privacy', '/privacy.html'],
-  ['/cookies', '/cookies.html'],
-  ['/dmca', '/dmca.html']
-]);
 
 // Mismas reglas que el hosting/server.js: HTML sin caché, metadata de
 // despliegue sin almacenar y el resto con caché corta en el borde.
@@ -60,9 +53,10 @@ export function createCloudflareHandler({ assetsFetch } = {}) {
     throw new TypeError('createCloudflareHandler requiere assetsFetch(request, env)');
   }
   return async function cloudflareFetch(request, env) {
-    // Las variables del Worker llegan por `env`; el motor lee `process.env`
-    // en cada petición (límites, tokens, origen público). Si el runtime ya
-    // las expone en `process.env`, esta copia es un no-op.
+    // Las variables del Worker llegan por `env`; el motor legado lee
+    // `process.env` en cada petición (límites, tokens, origen público).
+    // Conservamos esa copia para compatibilidad y, además, pasamos `env`
+    // explícitamente a las APIs web para no depender del runtime de Node.
     if (env && typeof process !== 'undefined' && process.env) {
       try {
         for (const [name, value] of Object.entries(env)) {
@@ -79,7 +73,7 @@ export function createCloudflareHandler({ assetsFetch } = {}) {
       // La entrada pública solo monta la API de la web. Si no es una ruta de
       // API ni una retirada, `handleWebApiRequest` devuelve `false` y se
       // continúa con los estáticos (o el 404 web-only).
-      if (await handleWebApiRequest(req, res, undefined, { requestId })) {
+      if (await handleWebApiRequest(req, res, undefined, { requestId, env })) {
         return res.toResponse();
       }
 
@@ -95,9 +89,8 @@ export function createCloudflareHandler({ assetsFetch } = {}) {
       } catch {
         return plainTextResponse(req, requestId, 400, 'Bad request');
       }
-      if (pathname === '/') pathname = '/index.html';
-      const normalizedPath = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
-      const assetPath = PAGE_ROUTES.get(normalizedPath) || pathname;
+      const pageAsset = pageAssetForPath(pathname);
+      const assetPath = pageAsset || pathname;
 
       // Los estáticos también tienen límite por IP, como en server.js.
       const decision = await checkInboundRateLimit(req, ['static'], { requestId, method, failOpen: true });

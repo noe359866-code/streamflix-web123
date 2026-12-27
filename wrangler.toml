@@ -18,6 +18,14 @@ compatibility_date = "2026-06-01"
 # flag; no se usan sockets ni archivos.
 compatibility_flags = ["nodejs_compat"]
 
+# Los deploys desde Git usan `wrangler deploy`. Sin esta opción, Wrangler
+# trata wrangler.toml como fuente de verdad y puede eliminar las Variables de
+# texto configuradas en el dashboard que no aparezcan aquí. Conservarlas evita
+# que una publicación posterior pierda la configuración de TMDb u otros
+# proveedores. Las credenciales sensibles deben configurarse como Secretos;
+# nunca se guardan valores en este archivo.
+keep_vars = true
+
 # Paso de build que ejecuta Wrangler antes de empaquetar y publicar. Genera
 # dist/ (Workers Assets, copia de public/ con el SHA y el origen inyectados) y
 # worker/generated/ (deploy-meta.js y pages.js). Sin esto, `npx wrangler deploy`

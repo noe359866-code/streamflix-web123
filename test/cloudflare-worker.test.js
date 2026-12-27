@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createCloudflareHandler } from '../worker/index.js';
+import { setRuntimeFetch } from '../addon/compat.js';
 
 const ORIGIN = 'https://www.torrent-pro.top';
 
@@ -37,6 +38,19 @@ test('el Worker sirve los HTML del bundle con no-cache, CSP y X-Request-Id', asy
   assert.match(legal.headers.get('content-type'), /text\/html/);
   assert.equal(legal.headers.get('cache-control'), 'no-cache');
   assert.ok(await legal.text());
+});
+
+test('el Worker resuelve las rutas limpias nuevas y rechaza IDs inválidos', async () => {
+  const handler = createCloudflareHandler({ assetsFetch: fakeAssets() });
+  for (const route of ['/search', '/torrents', '/movies', '/tv', '/games', '/music', '/audio', '/books', '/faqs', '/torrent/movie/693134', '/torrent/tv/1396/breaking-bad']) {
+    const response = await invoke(handler, route);
+    assert.equal(response.status, 200, route);
+    assert.match(await response.text(), /Torrent Pro/, route);
+  }
+  for (const route of ['/torrent/movie/0', '/torrent/movie/2147483648', '/ruta-que-no-existe']) {
+    const response = await invoke(handler, route);
+    assert.equal(response.status, 404, route);
+  }
 });
 
 test('el Worker sirve assets no HTML por Workers Assets con caché corta', async () => {
@@ -131,4 +145,54 @@ test('el Worker no expone Routes de Netlify ni adaptadores de Node en el entry',
   const source = await readFile(new URL('../worker/index.js', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /serverless-http|netlify/i, 'el entry del Worker no debe mencionar Netlify');
   assert.match(source, /createShims/);
+});
+
+test('el Worker pasa los secretos de env al catálogo sin depender de process.env', async t => {
+  const credentialNames = ['TMDB_API_KEY', 'TMDB_READ_ACCESS_TOKEN', 'TMDB_ACCESS_TOKEN'];
+  const previous = Object.fromEntries(credentialNames.map(name => [name, process.env[name]]));
+  for (const name of credentialNames) delete process.env[name];
+  t.after(() => {
+    for (const name of credentialNames) {
+      if (previous[name] === undefined) delete process.env[name];
+      else process.env[name] = previous[name];
+    }
+  });
+
+  const key = 'a'.repeat(32);
+  let calls = 0;
+  const restoreFetch = setRuntimeFetch(async raw => {
+    calls++;
+    const url = new URL(raw);
+    assert.equal(url.hostname, 'api.themoviedb.org');
+    assert.equal(url.searchParams.get('api_key'), key, 'la clave de env llega a TMDb');
+    return new Response(JSON.stringify({
+      id: 693134,
+      title: 'Dune: Part Two',
+      media_type: 'movie',
+      release_date: '2024-02-27',
+      overview: 'Ficha real de prueba',
+      poster_path: '/poster.jpg',
+      backdrop_path: '/backdrop.jpg',
+      vote_average: 8.1,
+      external_ids: { imdb_id: 'tt15239678' },
+      genres: [{ name: 'Acción' }],
+      credits: { cast: [] },
+      watch_providers: { results: {} }
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  });
+  t.after(restoreFetch);
+
+  const handler = createCloudflareHandler({ assetsFetch: fakeAssets() });
+  const env = { ASSETS: { fetch: async () => new Response('Not found', { status: 404 }) } };
+  // Simula un runtime donde los secretos de env no se copian a process.env.
+  Object.defineProperty(env, 'TMDB_API_KEY', { value: key, enumerable: false });
+  const response = await handler(
+    new Request('https://www.torrent-pro.top/api/catalog?type=movie&id=693134'),
+    env
+  );
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.ok, true);
+  assert.equal(payload.item.id, 693134);
+  assert.equal(calls, 1, 'la ficha se obtiene una vez de TMDb');
 });

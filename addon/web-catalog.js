@@ -10,7 +10,8 @@ import { openPosterDbWorkImages } from './web-torrents.js';
  * TMDB_READ_ACCESS_TOKEN, como secreto del Worker): el navegador pide
  * `/api/catalog` y recibe las listas ya normalizadas — tendencias,
  * películas populares, series mejor valoradas y próximos estrenos —
- * con carátulas, notas, fechas y sinopsis. Nada de datos de ejemplo.
+ * con carátulas, notas, fechas y sinopsis. Con `type` e `id` devuelve una
+ * ficha individual para las rutas limpias. Nada de datos de ejemplo.
  */
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
@@ -83,9 +84,9 @@ function normalizeProviders(detail) {
 }
 
 /*
- * Logo del título (la imagen PNG que Cinejoy/CineHax ponen sobre el
- * backdrop en vez del texto): se elige en español, luego inglés, luego
- * sin idioma. Llega como ruta TMDB; el cliente lo pide en w500.
+ * Logo del título sobre el backdrop cuando TMDb lo publica: se elige en
+ * español, luego inglés y luego sin idioma. Llega como ruta TMDB; el cliente
+ * lo pide en w500.
  */
 function normalizeLogo(detail) {
   const logos = Array.isArray(detail?.images?.logos) ? detail.images.logos : [];
@@ -118,6 +119,82 @@ async function fetchHeroDetails(heroItems, { fetcher, env }) {
       item.genres = [];
     }
   }));
+}
+
+function normalizeCast(detail) {
+  const cast = Array.isArray(detail?.credits?.cast) ? detail.credits.cast : [];
+  const people = [];
+  const seen = new Set();
+  for (const person of cast) {
+    const personId = Number(person?.id);
+    const name = String(person?.name || '').trim().slice(0, 100);
+    if (!Number.isSafeInteger(personId) || personId <= 0 || !name || seen.has(personId)) continue;
+    const profilePath = safeImagePath(person?.profile_path);
+    seen.add(personId);
+    people.push({
+      personId,
+      name,
+      character: String(person?.character || '').trim().slice(0, 100) || null,
+      photo: profilePath ? `https://image.tmdb.org/t/p/w185${profilePath}` : null
+    });
+    if (people.length >= 12) break;
+  }
+  return people;
+}
+
+function normalizeDetail(raw, type) {
+  const base = normalizeItem(raw, type);
+  if (!base) return null;
+  const external = raw?.external_ids && typeof raw.external_ids === 'object' ? raw.external_ids : {};
+  const imdbId = /^tt\d{1,14}$/i.test(String(external.imdb_id || '')) ? String(external.imdb_id).toLowerCase() : null;
+  const runtime = Number(raw?.runtime || raw?.episode_run_time?.[0]);
+  return {
+    ...base,
+    tmdbId: raw.id,
+    imdbId,
+    runtimeMinutes: Number.isSafeInteger(runtime) && runtime > 0 && runtime <= 1440 ? runtime : null,
+    genres: Array.isArray(raw?.genres)
+      ? raw.genres.map(genre => String(genre?.name || '').trim().slice(0, 40)).filter(Boolean).slice(0, 8)
+      : [],
+    providers: normalizeProviders(raw),
+    logoPath: normalizeLogo(raw),
+    cast: normalizeCast(raw)
+  };
+}
+
+/* Ficha individual para la ruta limpia /torrent/:tipo/:id. Se obtiene de
+   TMDb con la misma credencial de servidor que el catálogo; no hay una
+   lista o una ficha fabricada en el navegador. */
+export async function getCatalogItem({ type, id, fetcher = runtimeFetch, env = process.env } = {}) {
+  const tmdbType = type === 'tv' || type === 'series' ? 'tv' : type === 'movie' ? 'movie' : null;
+  const numericId = Number(id);
+  if (!tmdbType || !Number.isSafeInteger(numericId) || numericId <= 0 || numericId > 2_147_483_647) {
+    const error = new Error('Tipo o identificador de TMDb no válido');
+    error.code = 'INVALID_CATALOG_ITEM';
+    error.status = 400;
+    throw error;
+  }
+  if (!hasTmdbCredentials(env)) {
+    const error = new Error('Falta la credencial de TMDb en el servidor');
+    error.code = 'TMDB_NOT_CONFIGURED';
+    error.status = 503;
+    throw error;
+  }
+  let raw;
+  try {
+    raw = await requestTmdb(`/${tmdbType}/${numericId}?append_to_response=credits,watch_providers,images,external_ids&include_image_language=es,en,null&language=es-ES`, fetcher, env);
+  } catch (error) {
+    if (error?.status === 404 && !error.code) error.code = 'CATALOG_ITEM_NOT_FOUND';
+    throw error;
+  }
+  const item = normalizeDetail(raw, tmdbType);
+  if (!item || item.id !== numericId) {
+    const error = new Error('La ficha de TMDb no está disponible');
+    error.code = 'CATALOG_ITEM_NOT_FOUND';
+    error.status = 404;
+    throw error;
+  }
+  return item;
 }
 
 export async function getHomeCatalog({ fetcher = runtimeFetch, env = process.env } = {}) {
@@ -169,17 +246,36 @@ export async function handleWebCatalogRequest(req, res, url, { fetcher = runtime
     await sendJsonPayload(req, res, 405, { ...base, Allow: 'GET, HEAD, OPTIONS', 'Cache-Control': 'no-store' }, JSON.stringify({ ok: false, error: 'Método no permitido', code: 'METHOD_NOT_ALLOWED' }), method);
     return true;
   }
+  const hasDetailQuery = url.searchParams.has('type') || url.searchParams.has('id');
   try {
+    if (hasDetailQuery) {
+      const types = url.searchParams.getAll('type');
+      const ids = url.searchParams.getAll('id');
+      if (types.length !== 1 || ids.length !== 1 || !types[0] || !ids[0]) {
+        throw Object.assign(new Error('Falta el tipo o identificador de la ficha'), { code: 'INVALID_CATALOG_ITEM', status: 400 });
+      }
+      const item = await getCatalogItem({ type: types[0], id: ids[0], fetcher, env });
+      await sendJsonPayload(req, res, 200, { ...base, 'Cache-Control': 'public, max-age=300' }, JSON.stringify({ ok: true, source: 'tmdb', item }), method);
+      return true;
+    }
     const data = await getHomeCatalog({ fetcher, env });
     await sendJsonPayload(req, res, 200, { ...base, 'Cache-Control': 'public, max-age=300' }, JSON.stringify({ ok: true, source: 'tmdb', ...data }), method);
   } catch (error) {
-    const notConfigured = error?.code === 'TMDB_NOT_CONFIGURED';
-    await sendJsonPayload(req, res, notConfigured ? 503 : 502, { ...base, 'Cache-Control': 'no-store' }, JSON.stringify({
+    const publicCodes = new Set(['INVALID_CATALOG_ITEM', 'CATALOG_ITEM_NOT_FOUND', 'TMDB_NOT_CONFIGURED', 'TMDB_UPSTREAM_ERROR']);
+    const code = publicCodes.has(error?.code) ? error.code : 'TMDB_UPSTREAM_ERROR';
+    const status = code === 'INVALID_CATALOG_ITEM' ? 400
+      : code === 'CATALOG_ITEM_NOT_FOUND' ? 404
+        : code === 'TMDB_NOT_CONFIGURED' ? 503 : 502;
+    const messages = {
+      INVALID_CATALOG_ITEM: 'Indica un tipo de obra y un ID de TMDb válidos.',
+      CATALOG_ITEM_NOT_FOUND: 'No se encontró esa ficha en TMDb.',
+      TMDB_NOT_CONFIGURED: 'El catálogo necesita la credencial de TMDb en el servidor (TMDB_API_KEY o TMDB_READ_ACCESS_TOKEN).',
+      TMDB_UPSTREAM_ERROR: 'No se pudo obtener el catálogo de TMDb.'
+    };
+    await sendJsonPayload(req, res, status, { ...base, 'Cache-Control': 'no-store' }, JSON.stringify({
       ok: false,
-      error: notConfigured
-        ? 'El catálogo necesita la credencial de TMDb en el servidor (TMDB_API_KEY o TMDB_READ_ACCESS_TOKEN).'
-        : 'No se pudo obtener el catálogo de TMDb.',
-      code: notConfigured ? 'TMDB_NOT_CONFIGURED' : 'TMDB_UPSTREAM_ERROR'
+      error: messages[code] || messages.TMDB_UPSTREAM_ERROR,
+      code
     }), method);
   }
   return true;

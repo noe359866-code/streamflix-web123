@@ -1,12 +1,12 @@
 # Torrent Pro
 
-Aplicación web Node.js sin build de navegador: **buscador público de torrents con ficha tipo Netflix (TMDb/OpenPosterDB) y filtros opcionales**. Se publica en **Cloudflare Workers** (Worker + Workers Assets). No publica un addon de Stremio. La versión pública la fija [`package.json`](package.json) y se expone mediante `addon/web-version.js`.
+Aplicación web Node.js sin build de navegador: **buscador público de torrents con ficha tipo Netflix (TMDb/OpenPosterDB) y filtros opcionales**, con una interfaz completa en español basada en las capturas del sitio actual, sin hero cinematográfico y con filas sobrias. Se publica en **Cloudflare Workers** (Worker + Workers Assets). No publica un addon de Stremio. La versión pública la fija [`package.json`](package.json) y se expone mediante `addon/web-version.js`.
 
 ## Alcance real del repositorio web
 
-La portada `/` permite buscar por **nombre**, **ID TMDb** o **ID IMDb**, elegir película/serie y, en series, temporada y episodio. El autocompletado usa `/api/torrent-search/titles`; los resultados se pueden acotar por texto, calidad e idioma (opcionalmente en la URL con `languages`/`qualities`). La ficha de la obra muestra póster, fondo y descripción tipo Netflix (OpenPosterDB con clave pública, TMDb con credencial de servidor) y la lista de torrents muestra cada enlace magnético e info hash al tocar el resultado. La interfaz Torrent Pro usa una identidad oscura cinematográfica, logotipo PNG transparente y un pie común con `/legal`, `/terms`, `/privacy`, `/cookies` y `/dmca`. No muestra Discord, donaciones ni donaciones con cripto.
+La portada `/` permite buscar por **nombre**, **ID TMDb** o **ID IMDb**, elegir película/serie y, en series, temporada y episodio. El autocompletado usa `/api/torrent-search/titles`; los resultados se pueden acotar por texto, calidad e idioma (opcionalmente en la URL con `languages`/`qualities`). La ficha de la obra muestra póster, fondo y descripción tipo Netflix (OpenPosterDB con clave pública, TMDb con credencial de servidor) y la lista de torrents muestra cada enlace magnético e info hash al tocar el resultado. La interfaz Torrent Pro usa una identidad oscura y sobria, logotipo PNG transparente y un pie común con `/legal`, `/terms`, `/privacy`, `/cookies` y `/dmca`. No muestra Discord, donaciones ni donaciones con cripto.
 
-**No incluye la SPA de catálogo** ni un reproductor de iframes. Tampoco se exponen manifiesto de Stremio, instalación, configurador, catálogos, fichas `meta`, recursos `stream` ni las antiguas APIs de plataforma/bot/Cinemeta. Esas rutas responden **404**. Los módulos internos del motor, proveedores y configuración se conservan porque los necesita la búsqueda, las pruebas y las herramientas automatizadas de **Umbra**; conservarlos no vuelve a publicar sus rutas.
+La interfaz incluye portada, catálogos de películas y series, buscador universal, fichas limpias, preguntas frecuentes y páginas de categorías. **No incluye la SPA de catálogo histórica ni un reproductor de iframes o catálogos simulados**: los títulos proceden de TMDb y las categorías sin backend público (juegos, música, audio y libros) muestran explícitamente que su fuente no está integrada. Tampoco se exponen manifiesto de Stremio, instalación, configurador, catálogos internos, fichas `meta`, recursos `stream` ni las antiguas APIs de plataforma/bot/Cinemeta. Esas rutas responden **404**. Los módulos internos del motor, proveedores y configuración se conservan porque los necesita la búsqueda, las pruebas y las herramientas automatizadas de **Umbra**; conservarlos no vuelve a publicar sus rutas.
 
 ## Fuentes integradas
 
@@ -45,13 +45,18 @@ npm run cf:dev
 # http://localhost:8787
 ```
 
-Opcionalmente, una credencial TMDb del servidor mejora la resolución de obras; nunca se envía al navegador. Las variables de índices Torznab/Prowlarr/Jackett y de bases de audio son configuración privada del motor.
+Una credencial TMDb del servidor es necesaria para los catálogos y las fichas; nunca se envía al navegador. La búsqueda por título puede seguir utilizando las demás fuentes cuando TMDb no está configurado. Las variables de índices Torznab/Prowlarr/Jackett y de bases de audio son configuración privada del motor.
 
 ## Superficie HTTP pública
 
 | Ruta | Contrato |
 | --- | --- |
 | `GET /` | Portada, buscador, fuentes y estado; el build añade una meta con el SHA |
+| `GET /search`, `GET /torrents` | Buscador universal reutilizable; admite `q`, `type`, `tmdb`, `imdb`, `season` y `episode` en la URL |
+| `GET /movies`, `GET /tv` | Catálogos en directo de películas y series desde `/api/catalog` |
+| `GET /torrent/movie/:id`, `GET /torrent/tv/:id` | Ficha limpia con metadatos TMDb y búsqueda de torrents; el slug final es opcional |
+| `GET /games`, `/music`, `/audio`, `/books` | Estado explícito de categoría sin fuente integrada; no hay datos ficticios |
+| `GET /faqs` | Preguntas frecuentes en español |
 | `GET /legal` | Centro legal y estado de los datos del operador |
 | `GET /terms` | Términos de uso |
 | `GET /privacy` | Política de privacidad |
@@ -62,6 +67,8 @@ Opcionalmente, una credencial TMDb del servidor mejora la resolución de obras; 
 | `GET /deploy-revision.json` | Identidad estática del artefacto: versión, SHA corto/completo y contexto; `no-store` |
 | `GET /api/torrent-search` | Búsqueda por `name`, `tmdb` o `imdb`, con `type` y episodios; `languages`/`qualities` son filtros opcionales |
 | `GET /api/torrent-search/titles?q=…` | Sugerencias desde dos caracteres |
+| `GET /api/catalog` | Listas reales de TMDb para portada y catálogos; sin credencial responde 503 |
+| `GET /api/catalog?type=movie\|tv&id=…` | Ficha individual normalizada para las rutas `/torrent/...` |
 | `GET /api/metrics` | Sólo si se define `METRICS_TOKEN`; exige `Authorization: Bearer …` |
 
 `/manifest.json`, `/configure`, `/stream/...`, `/catalog/...`, `/meta/...`, rutas tokenizadas y las antiguas rutas `/api/platforms`, `/api/bot/*`, `/api/cinemeta/*` y `/api/direct-sources` devuelven JSON 404 con `Cache-Control: no-store`. `/donation` y sus antiguos assets también responden 404. Una ruta estática inexistente cae en el 404 sencillo.
@@ -103,7 +110,7 @@ La comprobación estricta exige que coincidan **tres identidades independientes*
 
 `wrangler.toml` fija `worker/index.js` como entrada y `dist/` como Workers Assets. Cloudflare publica `main` y los deploy previews mediante su integración Git; `.github/workflows/cloudflare-verify.yml` sólo espera y verifica el SHA/contenido, **no despliega ni reintenta**. La URL por defecto es `https://www.torrent-pro.top`; se puede cambiar con las variables de Actions `CLOUDFLARE_WORKER_URL` (y `CLOUDFLARE_ACCOUNT_ID` para las previews).
 
-Las credenciales de proveedores, TMDb, Redis, métricas y auditoría se configuran como variables o secretos del **Worker** (Bindings/Variables en Cloudflare), no en `wrangler.toml`, en el navegador ni en el repositorio. Los estáticos los sirve la red Cloudflare; las APIs y los 404 dinámicos los atiende el Worker. La caché y los contadores en memoria son por instancia: para límites compartidos hay que configurar Upstash/Redis y verificarlo en producción.
+Las credenciales de proveedores, TMDb, Redis, métricas y auditoría se configuran como **secretos** del **Worker** en Cloudflare (`Settings → Variables and Secrets`), no como Variables de texto, en `wrangler.toml`, en el navegador ni en el repositorio. Después de guardarlos hay que publicar el Worker. `keep_vars = true` conserva además las Variables de texto del dashboard durante los deploys con Wrangler. Los estáticos los sirve la red Cloudflare; las APIs y los 404 dinámicos los atiende el Worker. La caché y los contadores en memoria son por instancia: para límites compartidos hay que configurar Upstash/Redis y verificarlo en producción.
 
 ## Seguridad y privacidad
 
