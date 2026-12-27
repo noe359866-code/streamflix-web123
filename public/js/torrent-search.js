@@ -221,7 +221,7 @@
       const url = new URL(raw);
       if (url.protocol !== 'https:' || url.username || url.password) return '';
       if (url.hostname === 'images.metahub.space') return url.href;
-      if (url.hostname === 'image.tmdb.org' && /^\/t\/p\/(?:w185|w342|w500|original)\//.test(url.pathname)) return url.href;
+      if (url.hostname === 'image.tmdb.org' && /^\/t\/p\/(?:w185|w342|w500|w780|original)\//.test(url.pathname)) return url.href;
       if (url.hostname === 'openposterdb.com' && /^\/[^/]+\/(?:imdb|tmdb)\/(?:poster|backdrop)-default\//.test(url.pathname)) return url.href;
       return '';
     } catch { return ''; }
@@ -315,9 +315,13 @@
     }
     workMeta.textContent = parts.join(' · ');
 
-    // Fondo tipo Netflix: backdrop de OpenPosterDB/TMDb si hay.
+    // Fondo tipo Netflix: backdrop de OpenPosterDB/TMDb si hay. El fallback
+    // (MetaHub/TMDb) se prueba en el manejador `error` si OpenPosterDB falla.
     if (workBackdrop) {
       const backdrop = safePoster(work.backdrop);
+      const backdropFallback = safePoster(work.backdropFallback);
+      if (backdropFallback && backdropFallback !== backdrop) workBackdrop.dataset.fallback = backdropFallback;
+      else delete workBackdrop.dataset.fallback;
       if (backdrop) {
         workBackdrop.src = backdrop;
         workBackdrop.alt = '';
@@ -329,6 +333,11 @@
     }
 
     const poster = safePoster(work.poster);
+    const posterFallback = safePoster(work.posterFallback);
+    if (workPoster) {
+      if (posterFallback && posterFallback !== poster) workPoster.dataset.fallback = posterFallback;
+      else delete workPoster.dataset.fallback;
+    }
     if (poster && workPoster) {
       workPoster.src = poster;
       workPoster.alt = `Póster de ${work.name.slice(0, 120)}`;
@@ -907,10 +916,27 @@
   });
 
   nameInput.addEventListener('blur', hideSuggestionsSoon);
+  // Si la imagen principal (OpenPosterDB) no carga, se prueba una sola vez
+  // el fallback de MetaHub/TMDb antes de ocultar/abandonar la carátula.
+  function applyImageError(img) {
+    if (!img) return false;
+    const fallback = img.dataset?.fallback || '';
+    if (fallback && img.src !== fallback) {
+      img.src = fallback;
+      return true;
+    }
+    return false;
+  }
   workPoster?.addEventListener('error', () => {
+    if (applyImageError(workPoster)) return;
     workPoster.hidden = true;
     workPoster.removeAttribute('src');
     if (workPlaceholder) workPlaceholder.hidden = false;
+  });
+  workBackdrop?.addEventListener('error', () => {
+    if (applyImageError(workBackdrop)) return;
+    workBackdrop.hidden = true;
+    workBackdrop.removeAttribute('src');
   });
 
   for (const control of [qualitySel, languageSel, seededChk, sortSel]) {

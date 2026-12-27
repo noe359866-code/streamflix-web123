@@ -11,7 +11,8 @@ export const MAX_TMDB_PROVIDERS = 12;
 export const POSTER_PROVIDERS = Object.freeze(['none', 'rpdb', 'betterposters', 'openposterdb', 'keyless']);
 export const BETTER_POSTER_SOURCES = Object.freeze(['avg', 'IM', 'TM', 'RT', 'MC', 'TR', 'LB', 'RE']);
 export const BETTER_POSTERS_ORIGIN = 'https://btttr.cc';
-// Subconjunto contrastado con OpenPosterDB 1.4.1 / 5b19cba (docs/api.md).
+// Subconjunto contrastado con OpenPosterDB (docs/api.md; defaults curados por
+// tipo de imagen en la instancia pública v1.12: póster bc/h/3 y backdrop tr/v/5).
 // `backdrops` es una opción local de Magnetar, no un parámetro upstream.
 export const OPEN_POSTERDB_ORIGIN = 'https://openposterdb.com';
 export const OPEN_POSTERDB_PUBLIC_KEY = 't0-free-rpdb';
@@ -28,8 +29,24 @@ export const DEFAULT_OPEN_POSTERDB_OPTIONS = Object.freeze({
   badgeSize: 'm',
   badgeShape: 'r',
   badgeBackground: 'd',
-  ratingsLimit: 4,
+  ratingsLimit: 3,
   backdrops: false
+});
+// Diseños curados de OpenPosterDB por tipo de imagen (los de sus propios
+// ejemplos): el póster lleva una fila inferior centrada de 3 badges y el
+// backdrop una columna superior derecha. `fit=blur` garantiza el marco 2:3
+// exacto para que los contenedores fijos no recorten el arte ni los badges;
+// los insets del backdrop evitan que el recorte del cliente muerda las
+// esquinas. Son valores fijos del builder, no opciones del token.
+export const OPEN_POSTERDB_POSTER_DESIGN = Object.freeze({
+  position: 'bc', badgeStyle: 'h', labelStyle: 'o', badgeSize: 'm',
+  badgeShape: 'r', badgeBackground: 'd', fontSize: 'm', ratingsLimit: 3,
+  fit: 'blur', imageSize: 'medium'
+});
+export const OPEN_POSTERDB_BACKDROP_DESIGN = Object.freeze({
+  position: 'tr', badgeStyle: 'v', labelStyle: 'o', badgeSize: 'm',
+  badgeShape: 'r', badgeBackground: 'd', fontSize: 'm', ratingsLimit: 5,
+  imageSize: 'medium', edgeInsetX: 2, edgeInsetY: 5
 });
 // Claves de Magnetar -> claves ratings_order/ratings_exclude de OpenPosterDB.
 // Metacritic User y FilmAffinity no están entre las claves admitidas por el proveedor.
@@ -239,8 +256,21 @@ export function openPosterDbUrlForMeta(meta, imageKind, config, normalizedOption
   const identity = openPosterDbIdentity(meta, imageKind === 'backdrop');
   if (!identity) return null;
   const { order, exclude } = openPosterDbSourcePreferences(config);
+  // Diseño por tipo de imagen: con los valores predeterminados del póster se
+  // aplica al backdrop el diseño curado de OpenPosterDB (tr/v/5) en vez de
+  // estirar la fila inferior del póster sobre un fondo 16:9. Una opción
+  // explícita distinta del default (posición, estilo o límite) se respeta
+  // tal cual para ambas imágenes, como antes.
+  const atPosterDefaults = options.position === DEFAULT_OPEN_POSTERDB_OPTIONS.position
+    && options.badgeStyle === DEFAULT_OPEN_POSTERDB_OPTIONS.badgeStyle
+    && options.ratingsLimit === DEFAULT_OPEN_POSTERDB_OPTIONS.ratingsLimit;
+  const design = imageKind === 'backdrop' && atPosterDefaults
+    ? OPEN_POSTERDB_BACKDROP_DESIGN
+    : (imageKind === 'backdrop'
+      ? { ...OPEN_POSTERDB_BACKDROP_DESIGN, position: options.position, badgeStyle: options.badgeStyle, ratingsLimit: options.ratingsLimit }
+      : { ...OPEN_POSTERDB_POSTER_DESIGN, position: options.position, badgeStyle: options.badgeStyle, ratingsLimit: options.ratingsLimit });
   // Sin fuentes compatibles no se debe inventar un badge; límite 0 sí permite una imagen limpia.
-  if (!order.length && options.ratingsLimit !== 0) return null;
+  if (!order.length && design.ratingsLimit !== 0) return null;
   const path = [
     OPEN_POSTERDB_ORIGIN,
     encodeURIComponent(OPEN_POSTERDB_PUBLIC_KEY),
@@ -249,17 +279,26 @@ export function openPosterDbUrlForMeta(meta, imageKind, config, normalizedOption
     `${encodeURIComponent(identity.idValue)}.jpg`
   ].join('/');
   const query = new URLSearchParams({
-    position: options.position,
-    badge_style: options.badgeStyle,
+    position: design.position,
+    badge_style: design.badgeStyle,
     label_style: options.labelStyle,
     badge_size: options.badgeSize,
     badge_shape: options.badgeShape,
     badge_background: options.badgeBackground,
-    ratings_limit: String(options.ratingsLimit),
+    font_size: design.fontSize,
+    ratings_limit: String(design.ratingsLimit),
     ratings_order: order.join(','),
     // Enviarlo también vacío limpia exclusiones globales del operador público.
     ratings_exclude: exclude.join(',')
   });
+  if (imageKind === 'poster') {
+    query.set('fit', design.fit);
+    query.set('imageSize', design.imageSize);
+  } else {
+    query.set('imageSize', design.imageSize);
+    query.set('edge_inset_x', String(design.edgeInsetX));
+    query.set('edge_inset_y', String(design.edgeInsetY));
+  }
   return `${path}?${query.toString()}`;
 }
 

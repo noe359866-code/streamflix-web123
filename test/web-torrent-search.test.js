@@ -120,6 +120,7 @@ test('parseo de Nombre, IMDb y TMDb: acepta IDs y URLs oficiales y rechaza forma
 test('póster: solo MetaHub o image.tmdb.org HTTPS sin credenciales', () => {
   assert.equal(safePosterUrl('https://images.metahub.space/poster/small/tt0133093/img'), 'https://images.metahub.space/poster/medium/tt0133093/img');
   assert.equal(safePosterUrl('https://image.tmdb.org/t/p/w342/abc.jpg'), 'https://image.tmdb.org/t/p/w342/abc.jpg');
+  assert.equal(safePosterUrl('https://image.tmdb.org/t/p/w780/abc.jpg'), 'https://image.tmdb.org/t/p/w780/abc.jpg');
   assert.equal(safePosterUrl('http://images.metahub.space/poster/small/tt1/img'), null);
   assert.equal(safePosterUrl('https://evil.example/poster.jpg'), null);
   assert.equal(safePosterUrl('https://user:pass@images.metahub.space/poster/small/tt1/img'), null);
@@ -146,11 +147,25 @@ test('GET /api/torrent-search devuelve todos los resultados por defecto y filtra
   const data = res.json();
   assert.equal(data.ok, true);
   assert.equal(data.status, 'results');
-  assert.deepEqual(data.work, {
+  const posterUrl = new URL(data.work.poster);
+  assert.equal(posterUrl.pathname, '/t0-free-rpdb/imdb/poster-default/tt0133093.jpg');
+  assert.equal(posterUrl.searchParams.get('position'), 'bc');
+  assert.equal(posterUrl.searchParams.get('badge_style'), 'h');
+  assert.equal(posterUrl.searchParams.get('fit'), 'blur');
+  assert.equal(posterUrl.searchParams.get('ratings_limit'), '3');
+  assert.equal(posterUrl.searchParams.get('ratings_order'), 'imdb,tmdb,rt');
+  const backdropUrl = new URL(data.work.backdrop);
+  assert.equal(backdropUrl.pathname, '/t0-free-rpdb/tmdb/backdrop-default/movie-603.jpg');
+  assert.equal(backdropUrl.searchParams.get('position'), 'tr');
+  assert.equal(backdropUrl.searchParams.get('badge_style'), 'v');
+  assert.equal(backdropUrl.searchParams.get('imageSize'), 'small');
+  assert.deepEqual({ ...data.work, poster: data.work.poster, backdrop: data.work.backdrop }, {
     type: 'movie', name: 'The Matrix', year: 1999, imdbId: 'tt0133093', tmdbId: 603,
-    poster: 'https://images.metahub.space/poster/medium/tt0133093/img',
+    poster: data.work.poster,
+    posterFallback: 'https://images.metahub.space/poster/medium/tt0133093/img',
     posterSource: 'openposterdb',
-    backdrop: 'https://openposterdb.com/t0-free-rpdb/tmdb/backdrop-default/movie-603.jpg',
+    backdrop: data.work.backdrop,
+    backdropSource: 'openposterdb',
     description: '',
     genres: ['Action', 'Sci-Fi'], nameMatch: null
   });
@@ -197,12 +212,36 @@ test('GET /api/torrent-search filtra por idioma solo cuando el cliente lo pide',
 test('openPosterDbWorkImages construye póster y fondo públicos sin credenciales', async () => {
   const { openPosterDbWorkImages } = await import('../addon/web-torrents.js');
   const movie = openPosterDbWorkImages({ type: 'movie', imdbId: 'tt0133093', tmdbId: 603 });
-  assert.equal(movie.poster, 'https://openposterdb.com/t0-free-rpdb/tmdb/poster-default/movie-603.jpg');
-  assert.equal(movie.backdrop, 'https://openposterdb.com/t0-free-rpdb/tmdb/backdrop-default/movie-603.jpg');
+  const posterUrl = new URL(movie.poster);
+  const backdropUrl = new URL(movie.backdrop);
+  // Póster por IMDb y backdrop por TMDb, como en el addon.
+  assert.equal(posterUrl.pathname, '/t0-free-rpdb/imdb/poster-default/tt0133093.jpg');
+  assert.equal(backdropUrl.pathname, '/t0-free-rpdb/tmdb/backdrop-default/movie-603.jpg');
+  // Diseños curados explícitos: no se hereda el orden público (mal primero).
+  assert.equal(posterUrl.searchParams.get('position'), 'bc');
+  assert.equal(posterUrl.searchParams.get('badge_style'), 'h');
+  assert.equal(posterUrl.searchParams.get('label_style'), 'o');
+  assert.equal(posterUrl.searchParams.get('badge_shape'), 'r');
+  assert.equal(posterUrl.searchParams.get('badge_background'), 'd');
+  assert.equal(posterUrl.searchParams.get('fit'), 'blur');
+  assert.equal(posterUrl.searchParams.get('imageSize'), 'medium');
+  assert.equal(posterUrl.searchParams.get('lang'), 'es');
+  assert.equal(posterUrl.searchParams.get('ratings_limit'), '3');
+  assert.equal(posterUrl.searchParams.get('ratings_order'), 'imdb,tmdb,rt');
+  assert.equal(posterUrl.searchParams.get('ratings_exclude'), 'rta,mc,trakt,lb,mal,mdblist,ebert');
+  assert.equal(backdropUrl.searchParams.get('position'), 'tr');
+  assert.equal(backdropUrl.searchParams.get('badge_style'), 'v');
+  assert.equal(backdropUrl.searchParams.get('imageSize'), 'small');
+  assert.equal(backdropUrl.searchParams.get('edge_inset_x'), '2');
+  assert.equal(backdropUrl.searchParams.get('edge_inset_y'), '5');
+  assert.equal(backdropUrl.searchParams.has('fit'), false);
+  assert.equal(backdropUrl.searchParams.has('lang'), false);
   const series = openPosterDbWorkImages({ type: 'series', imdbId: 'tt1160419', tmdbId: 438631 });
-  assert.match(series.poster, /tmdb\/poster-default\/series-438631\.jpg$/);
-  assert.equal(openPosterDbWorkImages({ type: 'movie', imdbId: 'tt0133093' }).poster,
-    'https://openposterdb.com/t0-free-rpdb/imdb/poster-default/tt0133093.jpg', 'sin TMDb usa IMDb');
+  assert.match(series.poster, /imdb\/poster-default\/tt1160419\.jpg\?/);
+  assert.match(series.backdrop, /tmdb\/backdrop-default\/series-438631\.jpg\?/);
+  const noTmdb = openPosterDbWorkImages({ type: 'movie', imdbId: 'tt0133093' });
+  assert.match(noTmdb.poster, /imdb\/poster-default\/tt0133093\.jpg/, 'sin TMDb usa IMDb');
+  assert.match(noTmdb.backdrop, /imdb\/backdrop-default\/tt0133093\.jpg/, 'sin TMDb el backdrop cae a IMDb');
   assert.equal(openPosterDbWorkImages({ type: 'movie', imdbId: 'bad' }), null, 'sin identidad válida no inventa URL');
 });
 
@@ -334,8 +373,11 @@ test('TMDb solo: con clave de servidor resuelve IMDb sin exponer la clave; sin c
   assert.equal(body.work.tmdbId, 603);
   assert.equal(body.work.imdbId, 'tt0133093');
   assert.equal(body.work.nameMatch, 'exact');
-  // Póster ajeno de Cinemeta cae al póster oficial de TMDb.
-  assert.equal(body.work.poster, 'https://image.tmdb.org/t/p/w342/p.jpg');
+  // Póster ajeno de Cinemeta: manda el diseño de OpenPosterDB y el póster
+  // oficial de TMDb queda como fallback si aquél no carga.
+  assert.match(body.work.poster, /^https:\/\/openposterdb\.com\/t0-free-rpdb\/imdb\/poster-default\/tt0133093\.jpg\?/);
+  assert.equal(body.work.posterSource, 'openposterdb');
+  assert.equal(body.work.posterFallback, 'https://image.tmdb.org/t/p/w342/p.jpg');
 
   const noImdb = await resolveWebWork(parseWebSearchParams(new URLSearchParams('tmdb=603')), async raw => {
     const url = new URL(raw);
