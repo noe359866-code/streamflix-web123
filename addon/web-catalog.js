@@ -82,14 +82,32 @@ function normalizeProviders(detail) {
   return providers;
 }
 
-async function fetchHeroProviders(heroItems, { fetcher, env }) {
+/*
+ * Logo del título (la imagen PNG que Cinejoy/CineHax ponen sobre el
+ * backdrop en vez del texto): se elige en español, luego inglés, luego
+ * sin idioma. Llega como ruta TMDB; el cliente lo pide en w500.
+ */
+function normalizeLogo(detail) {
+  const logos = Array.isArray(detail?.images?.logos) ? detail.images.logos : [];
+  if (!logos.length) return null;
+  const pick = logos.find(logo => logo?.iso_639_1 === 'es')
+    || logos.find(logo => logo?.iso_639_1 === 'en')
+    || logos.find(logo => !logo?.iso_639_1)
+    || logos[0];
+  return safeImagePath(pick?.file_path);
+}
+
+async function fetchHeroDetails(heroItems, { fetcher, env }) {
   await Promise.all(heroItems.map(async item => {
     item.providers = [];
+    item.logoPath = null;
     try {
-      const detail = await requestTmdb(`/${item.type}/${item.id}?append_to_response=watch_providers&language=es-ES`, fetcher, env);
+      const detail = await requestTmdb(`/${item.type}/${item.id}?append_to_response=watch_providers,images&include_image_language=es,en,null&language=es-ES`, fetcher, env);
       item.providers = normalizeProviders(detail);
+      item.logoPath = normalizeLogo(detail);
     } catch {
       item.providers = [];
+      item.logoPath = null;
     }
   }));
 }
@@ -116,7 +134,7 @@ export async function getHomeCatalog({ fetcher = runtimeFetch, env = process.env
     }));
     const sections = Object.fromEntries(entries);
     const hero = (sections.trending || []).slice(0, 5);
-    await fetchHeroProviders(hero, { fetcher, env });
+    await fetchHeroDetails(hero, { fetcher, env });
     const value = { hero, sections };
     cache = { expiresAt: Date.now() + CACHE_TTL_MS, promise: null, value };
     return value;

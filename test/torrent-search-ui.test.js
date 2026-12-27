@@ -420,3 +420,38 @@ test('pinta torrents reales: el magnet ausente se construye desde el infohash y 
   assert.ok([...doc.querySelectorAll('.ts-hash--full')].some(el => el.textContent === H2), 'el infohash se muestra');
   assert.ok(scrolled.includes('ts-results-title'), 'la vista se desplaza hasta los resultados');
 });
+
+test('ficha completa: reparto con foto/personaje y metadatos de duración y estreno', async t => {
+  const payload = basePayload();
+  payload.work = {
+    ...payload.work,
+    runtimeMinutes: 136,
+    releaseDate: '1999-03-31',
+    cast: [
+      { name: 'Keanu Reeves', character: 'Neo', photo: 'https://image.tmdb.org/t/p/w185/keanu.jpg', personId: 6384 },
+      { name: 'Laurence Fishburne', character: 'Morpheus', photo: null, personId: null }
+    ]
+  };
+  payload.torrents = [
+    { infoHash: H1, name: 'The.Matrix.1999.1080p.BluRay.Latino', magnet: magnet(H1, 'The.Matrix.1999.1080p'), quality: '1080p', sizeBytes: 2000000000, totalSizeBytes: null, seeders: 25, languages: [{ id: 'latino', label: 'Latino' }], subtitles: [], source: 'knaben', fileIdx: null }
+  ];
+  payload.stats = { total: 1, succeeded: 1, failed: 0, skipped: 0, degraded: false, failures: [] };
+  const { doc, submit, waitFor } = await boot(t, async () => jsonResponse(payload));
+
+  doc.getElementById('ts-name').value = 'The Matrix';
+  submit();
+  await waitFor(() => doc.querySelectorAll('.ts-cast-item').length === 2, 'reparto pintado en la ficha');
+
+  const metaText = doc.getElementById('ts-work-meta').textContent;
+  assert.match(metaText, /31 mar 1999/, 'fecha de estreno en la ficha');
+  assert.match(metaText, /2h 16m/, 'duración formateada en la ficha');
+  assert.equal(doc.getElementById('ts-cast').hidden, false, 'sección de reparto visible');
+  const [first, second] = [...doc.querySelectorAll('.ts-cast-item')];
+  assert.match(first.querySelector('.ts-cast-name').textContent, /Keanu Reeves/);
+  assert.match(first.querySelector('.ts-cast-character').textContent, /^Neo$/);
+  assert.match(first.querySelector('img.ts-cast-photo')?.getAttribute('src') || '', /image\.tmdb\.org\/t\/p\/w185\/keanu\.jpg/, 'foto TMDB w185');
+  assert.equal(first.querySelector('a.ts-cast-name')?.getAttribute('href'), 'https://www.themoviedb.org/person/6384', 'enlace a la persona en TMDB');
+  assert.match(second.querySelector('.ts-cast-name').textContent, /Laurence Fishburne/);
+  assert.equal(second.querySelector('a.ts-cast-name'), null, 'sin ID de persona no hay enlace inventado');
+  assert.match(second.querySelector('.ts-cast-photo--initials')?.textContent || '', /^L$/, 'sin foto se muestra la inicial');
+});

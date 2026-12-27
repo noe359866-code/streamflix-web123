@@ -261,6 +261,58 @@
   font-size: 11px;
   font-weight: 650;
 }
+/* Reparto principal de la ficha: foto, nombre y personaje */
+.ts-cast { margin-top: 18px; }
+.ts-cast-title { margin: 0 0 10px; font-size: 13px; font-weight: 750; letter-spacing: 0.04em; }
+.ts-cast-list {
+  display: flex;
+  gap: 14px;
+  margin: 0;
+  padding: 0 0 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  list-style: none;
+}
+.ts-cast-list::-webkit-scrollbar { display: none; }
+.ts-cast-item { flex: 0 0 auto; width: 92px; text-align: center; }
+.ts-cast-photo {
+  display: block;
+  width: 92px;
+  height: 92px;
+  margin: 0 auto 7px;
+  border-radius: 14px;
+  object-fit: cover;
+  background: var(--panel-raised);
+}
+.ts-cast-photo--initials {
+  display: grid;
+  place-items: center;
+  color: var(--accent-soft);
+  font-size: 30px;
+  font-weight: 800;
+}
+.ts-cast-name {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.3;
+  text-decoration: none;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+a.ts-cast-name:hover { color: var(--accent-soft); }
+.ts-cast-character {
+  display: block;
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .ts-work-desc { max-width: 680px; margin: 13px 0 0; color: #c9c9d6; font-size: 13px; line-height: 1.7; }
 .ts-work-ids { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; clear: both; }
 .ts-id-chip {

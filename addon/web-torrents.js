@@ -373,7 +373,7 @@ function rankSuggestions(items, query) {
 function workFromMeta(meta, type, imdbId, fallbackPoster = null) {
   const genres = Array.isArray(meta.genres) ? meta.genres : Array.isArray(meta.genre) ? meta.genre : [];
   const description = cleanSpace(meta.description || meta.overview || '').slice(0, 1200);
-  return {
+  const work = {
     type,
     name: cleanSpace(meta.name).slice(0, 200),
     year: safeYear(meta),
@@ -384,6 +384,17 @@ function workFromMeta(meta, type, imdbId, fallbackPoster = null) {
     genres: genres.filter(g => typeof g === 'string').map(g => cleanSpace(g).slice(0, 40)).filter(Boolean).slice(0, 5),
     description
   };
+  // Reparto simple si la fuente ya lo trae como nombres (sin foto ni
+  // personaje): la clave solo aparece con datos, nunca vacía.
+  if (Array.isArray(meta.cast)) {
+    const cast = meta.cast
+      .filter(name => typeof name === 'string')
+      .map(name => ({ name: cleanSpace(name).slice(0, 80), character: '', photo: null, personId: null }))
+      .filter(person => person.name)
+      .slice(0, 12);
+    if (cast.length) work.cast = cast;
+  }
+  return work;
 }
 
 async function fetchTmdbWork(fetcher, env, tmdbId, types) {
@@ -391,7 +402,7 @@ async function fetchTmdbWork(fetcher, env, tmdbId, types) {
   for (const type of types) {
     checkCancellation();
     const tmdbType = type === 'series' ? 'tv' : 'movie';
-    const load = () => requestTmdb(`/${tmdbType}/${tmdbId}?append_to_response=external_ids`, fetcher, env);
+    const load = () => requestTmdb(`/${tmdbType}/${tmdbId}?append_to_response=external_ids,credits`, fetcher, env);
     try {
       const data = live ? await tmdbLookupGate(`${tmdbType}:${tmdbId}`, load) : await load();
       return { type, data };
@@ -612,6 +623,30 @@ export async function searchWebTorrents(input, fetcher, {
         if (!work.year && data.release_date) {
           const yd = String(data.release_date).match(/^\d{4}/);
           if (yd) work.year = Number(yd[0]);
+        }
+        // Ficha completa estilo Youplex/Cinejoy, solo con datos reales:
+        // reparto con foto, duración y fecha de estreno. Sin datos TMDB
+        // estas claves ni aparecen (la ficha queda como estaba).
+        if (!Array.isArray(work.cast) && Array.isArray(data.credits?.cast)) {
+          const cast = data.credits.cast.slice(0, 12).map(person => ({
+            name: cleanSpace(person?.name || '').slice(0, 80),
+            character: cleanSpace(person?.character || '').slice(0, 80),
+            photo: typeof person?.profile_path === 'string'
+              ? safePosterUrl(`https://image.tmdb.org/t/p/w185${person.profile_path}`)
+              : null,
+            personId: Number.isSafeInteger(person?.id) && person.id > 0 ? person.id : null
+          })).filter(person => person.name);
+          if (cast.length) work.cast = cast;
+        }
+        const runtimeRaw = Number(data.runtime) || (Array.isArray(data.episode_run_time) ? Number(data.episode_run_time[0]) : 0);
+        if (!work.runtimeMinutes && Number.isFinite(runtimeRaw) && runtimeRaw > 0) {
+          work.runtimeMinutes = Math.round(runtimeRaw);
+        }
+        const releaseDate = String(data.release_date || data.first_air_date || '').slice(0, 10);
+        if (!work.releaseDate && /^\d{4}-\d{2}-\d{2}$/.test(releaseDate)) work.releaseDate = releaseDate;
+        if ((!work.genres || !work.genres.length) && Array.isArray(data.genres)) {
+          const genres = data.genres.map(genre => cleanSpace(genre?.name || '').slice(0, 40)).filter(Boolean).slice(0, 5);
+          if (genres.length) work.genres = genres;
         }
       }
     } catch { /* sin credencial o sin red: la ficha conserva lo ya resuelto */ }

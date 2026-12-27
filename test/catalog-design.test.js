@@ -12,6 +12,7 @@ function catalogFixture() {
     posterPath: `/poster-${id}.jpg`, backdropPath: `/backdrop-${id}.jpg`,
     posterUrl: `https://openposterdb.com/t0-free-rpdb/tmdb/poster-default/${type === 'tv' ? 'series' : 'movie'}-${id}.jpg`,
     backdropUrl: `https://openposterdb.com/t0-free-rpdb/tmdb/backdrop-default/${type === 'tv' ? 'series' : 'movie'}-${id}.jpg`,
+    logoPath: id === 1579433 ? '/mission-cross-logo.jpg' : null,
     overview: `Sinopsis de ${title}`
   });
   const trending = Array.from({ length: 20 }, (_, i) => item(1000 + i, `Tendencia ${i + 1}`, i === 1 ? 'tv' : 'movie', 7.5, '2026-12-25'));
@@ -199,6 +200,8 @@ test('fusión de referencias: Top 10 con puestos, estreno en próximos, póster 
   assert.match(doc.querySelector('#cat-proximos .card-releasebadge')?.textContent || '', /^Estreno 15 ene$/, 'próximos estrenos: insignia de estreno');
   assert.ok(doc.querySelector('#hero-track .hero-poster'), 'hero con póster visible');
   assert.match(doc.querySelector('#hero-track .hero-poster')?.getAttribute('src') || '', /^https:\/\/openposterdb\.com\//, 'póster del hero: OpenPosterDB primero');
+  assert.match(doc.querySelector('#hero-track .hero-logo')?.getAttribute('src') || '', /image\.tmdb\.org\/t\/p\/w500\/mission-cross-logo\.jpg/, 'logo del título en el hero cuando TMDB lo trae');
+  assert.ok(doc.querySelector('#hero-track .hero-title')?.classList.contains('sr-only'), 'el título de texto queda para lectores cuando hay logo');
 
   // Seguir explorando: al buscar una obra desde una tarjeta queda guardada
   // en este dispositivo, y su tarjeta vuelve a lanzar la búsqueda exacta.

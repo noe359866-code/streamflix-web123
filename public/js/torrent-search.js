@@ -27,6 +27,8 @@
   const workMeta = $('ts-work-meta');
   const workGenres = $('ts-work-genres');
   const workDesc = $('ts-work-desc');
+  const castBox = $('ts-cast');
+  const castList = $('ts-cast-list');
   const workIds = $('ts-work-ids');
   const workNote = $('ts-work-note');
   const candidatesEl = $('ts-candidates');
@@ -247,6 +249,24 @@
     return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   }
 
+  const MONTHS_ES_SHORT = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+  /* Duración de la ficha: 136 → «2h 16m»; menos de una hora, «52m». */
+  function formatRuntime(minutes) {
+    if (!Number.isInteger(minutes) || minutes <= 0) return '';
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    return hours ? `${hours}h ${rest}m` : `${rest}m`;
+  }
+
+  /* Fecha de estreno de la ficha: «2026-12-25» → «25 dic 2026». */
+  function formatReleaseDate(iso) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+    if (!match) return '';
+    const month = MONTHS_ES_SHORT[Number(match[2]) - 1];
+    return month ? `${Number(match[3])} ${month} ${match[1]}` : '';
+  }
+
   function validSeeders(value) {
     return Number.isSafeInteger(value) && value >= 0 ? value : null;
   }
@@ -372,6 +392,7 @@
       backdropFallback: tmdbBackdrop,
       genres: [],
       description: String(detail.overview || '').trim().slice(0, 1200),
+      releaseDate: /^\d{4}-\d{2}-\d{2}$/.test(String(detail.date || '')) ? String(detail.date).slice(0, 10) : undefined,
       preview: true
     };
     if (type === 'series') { work.season = 1; work.episode = 1; }
@@ -408,6 +429,10 @@
     const parts = [];
     if (Number.isInteger(work.year)) parts.push(String(work.year));
     parts.push(work.type === 'series' ? 'Serie' : 'Película');
+    const releaseText = formatReleaseDate(work.releaseDate);
+    if (releaseText) parts.push(releaseText);
+    const runtimeText = formatRuntime(work.runtimeMinutes);
+    if (runtimeText) parts.push(runtimeText);
     if (work.type === 'series' && Number.isInteger(work.season) && Number.isInteger(work.episode)) {
       parts.push(`T${work.season} · E${work.episode} (S${String(work.season).padStart(2, '0')}E${String(work.episode).padStart(2, '0')})`);
     }
@@ -471,6 +496,42 @@
       const desc = String(work.description || '').trim();
       workDesc.textContent = desc;
       workDesc.hidden = !desc;
+    }
+
+    // Reparto principal (Youplex/Cinejoy/CineHax lo enseñan siempre):
+    // foto TMDB validada o inicial, nombre y personaje. Sin datos, oculto.
+    if (castBox && castList) {
+      const cast = Array.isArray(work.cast) ? work.cast : [];
+      castList.replaceChildren();
+      cast.slice(0, 12).forEach(person => {
+        if (!person || typeof person.name !== 'string' || !person.name.trim()) return;
+        const li = make('li', 'ts-cast-item');
+        const photo = safePoster(person.photo);
+        if (photo) {
+          const img = make('img', 'ts-cast-photo');
+          img.src = photo;
+          img.alt = '';
+          img.loading = 'lazy';
+          img.decoding = 'async';
+          img.referrerPolicy = 'no-referrer';
+          li.appendChild(img);
+        } else {
+          li.appendChild(make('span', 'ts-cast-photo ts-cast-photo--initials', person.name.trim()[0].toUpperCase()));
+        }
+        const hasPersonId = Number.isSafeInteger(person.personId) && person.personId > 0;
+        const nameNode = make(hasPersonId ? 'a' : 'span', 'ts-cast-name', person.name.trim().slice(0, 80));
+        if (hasPersonId) {
+          nameNode.href = `https://www.themoviedb.org/person/${person.personId}`;
+          nameNode.target = '_blank';
+          nameNode.rel = 'noopener';
+        }
+        li.appendChild(nameNode);
+        if (typeof person.character === 'string' && person.character.trim()) {
+          li.appendChild(make('span', 'ts-cast-character', person.character.trim().slice(0, 80)));
+        }
+        castList.appendChild(li);
+      });
+      castBox.hidden = castList.children.length === 0;
     }
 
     workIds.replaceChildren();
@@ -755,8 +816,8 @@
       .filter(torrent => torrent.quality === quality)
       .sort((a, b) => seedValue(b) - seedValue(a))[0];
     const picks = [
-      { label: 'Best 4K UHD', item: pick('2160p') },
-      { label: 'Best 1080p', item: pick('1080p') }
+      { label: 'Mejor 4K UHD', item: pick('2160p') },
+      { label: 'Mejor 1080p', item: pick('1080p') }
     ].filter(entry => entry.item);
     list.replaceChildren();
     for (const { label, item } of picks) {

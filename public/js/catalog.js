@@ -143,6 +143,7 @@
               type,
               tmdb: item.tmdb,
               year: item.year || item.y || '',
+              date: item.date || '',
               overview: String(item.overview || ''),
               posterUrl: item.posterUrl || '',
               posterPath: item.poster || '',
@@ -224,7 +225,18 @@
       badges.appendChild(make('span', 'hero-badge hero-badge--type', typeLabel(item.type)));
       if (item.year) badges.appendChild(make('span', 'hero-badge hero-badge--year', String(item.year)));
       textBox.appendChild(badges);
-      textBox.appendChild(make('h2', 'hero-title', item.title));
+      // Logo de la película (Cinejoy/CineHax) cuando TMDB lo trae; el
+      // título de texto queda para lectores de pantalla y sin logo.
+      if (item.logoPath) {
+        const logo = make('img', 'hero-logo');
+        logo.src = img('w500', item.logoPath.replace(/^\//, ''));
+        logo.alt = '';
+        logo.loading = index === 0 ? 'eager' : 'lazy';
+        logo.decoding = 'async';
+        logo.referrerPolicy = 'no-referrer';
+        textBox.appendChild(logo);
+      }
+      textBox.appendChild(make('h2', item.logoPath ? 'hero-title sr-only' : 'hero-title', item.title));
       textBox.appendChild(make('p', 'hero-overview', item.overview));
 
       // Proveedores reales de la ficha (TMDB watch_providers, solo hero):
@@ -612,6 +624,7 @@
         posterUrl: raw.posterUrl || null,
         date: raw.date || null,
         providers: Array.isArray(raw.providers) ? raw.providers : [],
+        logoPath: typeof raw.logoPath === 'string' && raw.logoPath.startsWith('/') ? raw.logoPath : null,
         overview: String(raw.overview || '')
       }));
       buildHero(heroItems);

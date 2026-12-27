@@ -338,6 +338,40 @@ test('cruce IMDb + TMDb: coincide, contradice (409) o requiere credencial TMDb s
   assert.equal(tmdbCalls[0].url.searchParams.get('api_key'), null);
 });
 
+test('ficha TMDB: reparto, duración y estreno salen de la misma ficha, solo con datos reales', async t => {
+  withEnv(t, { TMDB_API_KEY: undefined, TMDB_READ_ACCESS_TOKEN: undefined, TMDB_ACCESS_TOKEN: undefined });
+  const fetcher = async (raw, options = {}) => {
+    const url = new URL(raw);
+    if (url.hostname === 'api.themoviedb.org') {
+      return Response.json({
+        id: 603, title: 'The Matrix', release_date: '1999-03-31', runtime: 136,
+        genres: [{ name: 'Action' }],
+        credits: {
+          cast: [
+            { id: 6384, name: 'Keanu Reeves', character: 'Neo', profile_path: '/keanu.jpg' },
+            { id: 2975, name: 'Laurence Fishburne', character: 'Morpheus', profile_path: null },
+            { id: '', name: '', character: '', profile_path: null }
+          ]
+        },
+        external_ids: { imdb_id: 'tt0133093' }
+      });
+    }
+    return matrixFetcher()(raw, options);
+  };
+  const result = await searchWebTorrents(
+    parseWebSearchParams(new URLSearchParams('imdb=tt0133093')),
+    fetcher,
+    { env: { TMDB_API_KEY: 'test-key' }, providers: ['knaben'] }
+  );
+  const data = JSON.parse(result.body);
+  assert.equal(data.work.runtimeMinutes, 136);
+  assert.equal(data.work.releaseDate, '1999-03-31');
+  assert.deepEqual(data.work.cast, [
+    { name: 'Keanu Reeves', character: 'Neo', photo: 'https://image.tmdb.org/t/p/w185/keanu.jpg', personId: 6384 },
+    { name: 'Laurence Fishburne', character: 'Morpheus', photo: null, personId: 2975 }
+  ], 'reparto limpio: sin nombres vacíos y con foto TMDB w185');
+});
+
 test('TMDb solo: con clave de servidor resuelve IMDb sin exponer la clave; sin clave pide nombre o IMDb, o cruza por moviedb_id', async t => {
   withEnv(t, { TMDB_API_KEY: undefined, TMDB_READ_ACCESS_TOKEN: undefined, TMDB_ACCESS_TOKEN: undefined });
   await assert.rejects(

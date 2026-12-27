@@ -37,6 +37,10 @@ function fakeFetcher() {
       return {
         ok: true, status: 200,
         json: async () => ({
+          images: { logos: [
+            { iso_639_1: 'en', file_path: '/logo-en.jpg' },
+            { iso_639_1: 'es', file_path: '/logo-es.jpg' }
+          ] },
           watch_providers: {
             results: {
               ES: {
@@ -81,6 +85,8 @@ test('getHomeCatalog normaliza TMDB: hero con las 5 primeras de tendencias y sec
     { id: 119, name: 'Prime Video', logoPath: '/prime.jpg' }
   ], 'hero: proveedores reales de watch_providers, sin duplicados');
   assert.deepEqual(data.hero[1].providers, [], 'sin ficha de proveedores: lista vacía sin romper el catálogo');
+  assert.equal(data.hero[0].logoPath, '/logo-es.jpg', 'hero: logo del título en español primero');
+  assert.equal(data.hero[1].logoPath, null, 'sin logo en TMDB: null y el cliente usa el título de texto');
 
   assert.equal(data.sections.trending.length, 20);
   assert.equal(data.sections.popularMovies.length, 20);
