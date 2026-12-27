@@ -189,7 +189,7 @@ export function safePosterUrl(value) {
     if (url.hostname === 'images.metahub.space') {
       return url.href.replace('/poster/small/', '/poster/medium/');
     }
-    if (url.hostname === 'image.tmdb.org' && /^\/t\/p\/(?:w185|w342|w500|w780|original)\/[A-Za-z0-9._-]+$/.test(url.pathname)) return url.href;
+    if (url.hostname === 'image.tmdb.org' && /^\/t\/p\/(?:w185|w342|w500|w780|w1280|original)\/[A-Za-z0-9._-]+$/.test(url.pathname)) return url.href;
     return null;
   } catch { return null; }
 }
