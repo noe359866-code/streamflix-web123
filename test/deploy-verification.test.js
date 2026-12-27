@@ -51,7 +51,7 @@ async function mockNetlify(t, state = {}) {
     }
     if (pathname === '/') {
       res.setHeader('content-type', 'text/html');
-      const socialImage = `${current.homeOrigin}/images/magnetar-og.png`;
+      const socialImage = `${current.homeOrigin}/images/torrent-pro-og.png`;
       res.end(`<!doctype html><html><head><meta name="magnetar-deploy-revision" content="${current.homeRevision}"><meta property="og:url" content="${current.homeOrigin}/"><meta property="og:image" content="${socialImage}"><meta name="twitter:image" content="${socialImage}">${current.homeExtra}</head><body><form id="ts-form"></form><p>Filtro de idioma fijo y estricto</p></body></html>`);
       return;
     }
@@ -118,7 +118,7 @@ test('live-version exige SHA en Function, metadata estático y portada aunque la
   assert.equal(portadaVieja.status, 10, portadaVieja.stdout);
 
   state.homeRevision = EXPECTED;
-  state.homeExtra = '<meta property="og:image" content="https://old-magnetar.baby-beamup.club/images/magnetar-og.png">';
+  state.homeExtra = '<meta property="og:image" content="https://old-magnetar.baby-beamup.club/images/torrent-pro-og.png">';
   const hostAntiguo = await run();
   assert.equal(hostAntiguo.status, 10, hostAntiguo.stdout);
   assert.match(hostAntiguo.stdout, /antiguo host Beamup/);

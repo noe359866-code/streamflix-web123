@@ -212,8 +212,8 @@ test('servidor HTTP soporta ETag/304, compresión gzip negociada y peticiones Ra
 
   // Los recursos binarios no deben confundirse con una respuesta de error del API.
   for (const [asset, mime] of [
-    ['/images/magnetar-icon.png', 'image/png'],
-    ['/images/magnetar-og.png', 'image/png'],
+    ['/images/torrent-pro-icon.png', 'image/png'],
+    ['/images/torrent-pro-og.png', 'image/png'],
     ['/css/legal.css', 'text/css; charset=utf-8'],
     ['/audio/background-demo.wav', 'audio/wav']
   ]) {

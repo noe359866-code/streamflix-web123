@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      WEB_URL: ${{ github.event_name == 'pull_request' && format('https://deploy-preview-{0}--{1}.workers.dev', github.event.pull_request.number, vars.CLOUDFLARE_ACCOUNT_ID || 'magnetar') || inputs.url || vars.CLOUDFLARE_WORKER_URL || 'https://magnetar.workers.dev' }}
+      WEB_URL: ${{ github.event_name == 'pull_request' && format('https://deploy-preview-{0}--{1}.workers.dev', github.event.pull_request.number, vars.CLOUDFLARE_ACCOUNT_ID || 'torrent-pro') || inputs.url || vars.CLOUDFLARE_WORKER_URL || 'https://www.torrent-pro.top' }}
       EXPECTED_COMMIT: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.commit || github.sha }}
     steps:
       - uses: actions/checkout@v5

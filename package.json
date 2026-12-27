@@ -1,9 +1,9 @@
 {
-  "name": "magnetar",
+  "name": "torrent-pro",
   "version": "0.0.11",
   "private": true,
   "type": "module",
-  "description": "Magnetar — web de búsqueda de torrents con audio estricto en español, castellano y latino.",
+  "description": "Torrent Pro — web de búsqueda de torrents con audio estricto en español, castellano y latino.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

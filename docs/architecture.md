@@ -13,10 +13,10 @@ No hay SPA de catálogo, reproductor de iframes, configurador público ni addon 
 
 | Archivo | Responsabilidad |
 | --- | --- |
-| `public/index.html`, `public/css/site.css`, `public/css/torrent-search.css`, `public/js/torrent-search.js` | Portada `/`: identidad Magnetar oscura, búsqueda por Nombre/TMDb/IMDb, película/serie y S/E, sugerencias, desambiguación, filtros locales por texto/calidad/idioma/fuente, atribución de orígenes y copia de magnet/hash |
+| `public/index.html`, `public/css/site.css`, `public/css/torrent-search.css`, `public/js/torrent-search.js` | Portada `/`: identidad Torrent Pro oscura, búsqueda por Nombre/TMDb/IMDb, película/serie y S/E, sugerencias, desambiguación, filtros locales por texto/calidad/idioma/fuente, atribución de orígenes y copia de magnet/hash |
 | `public/js/server-status.js` | Uptime de `/api/status`: cuenta en el cliente y pausa con la pestaña oculta |
 | `public/legal.html`, `terms.html`, `privacy.html`, `cookies.html`, `dmca.html`, `public/css/legal.css` | Rutas `/legal`, `/terms`, `/privacy`, `/cookies` y `/dmca`, con pie común y datos del operador pendientes explícitos |
-| `public/images/magnetar-*.png` | Logotipo RGBA transparente, icono, favicon, Apple Touch Icon y imagen social 1200×630 |
+| `public/images/torrent-pro-*.png` | Logotipo RGBA transparente, icono, favicon, Apple Touch Icon y imagen social 1200×630 |
 | `public/js/background-music.js`, `public/css/background-music.css` | Audio opcional sólo con su control; cada carga empieza sin reproducir y sólo se recuerda el silencio en `localStorage` |
 
 La antigua página y los assets de apoyo fueron eliminados; `/donation` responde 404. La CSP no conserva excepciones de Ko-fi y el router histórico tampoco inserta sellos de Discord. Los documentos legales no inventan razón social, jurisdicción ni correo DMCA: esos datos aparecen como pendientes.

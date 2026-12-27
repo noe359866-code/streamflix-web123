@@ -192,7 +192,7 @@ export async function handleWebApiRequest(req, res, fetcher = runtimeFetch, opti
     const memory = process.memoryUsage();
     const body = JSON.stringify({
       ok: true,
-      service: 'magnetar',
+      service: 'torrent-pro',
       uptime: process.uptime(),
       timestamp: new Date().toISOString(),
       rateLimit: {
@@ -256,7 +256,7 @@ export async function handleWebApiRequest(req, res, fetcher = runtimeFetch, opti
     res.writeHead(200, headers);
     res.end(method === 'HEAD' ? undefined : JSON.stringify({
       ok: true,
-      service: 'magnetar',
+      service: 'torrent-pro',
       version: WEB_VERSION,
       ...deployRevisionFields(),
       uptime: process.uptime(),
@@ -285,7 +285,7 @@ export async function handleWebApiRequest(req, res, fetcher = runtimeFetch, opti
     const now = Date.now();
     const body = JSON.stringify({
       ok: true,
-      service: 'magnetar',
+      service: 'torrent-pro',
       version: WEB_VERSION,
       ...deployRevisionFields(),
       startedAt: new Date(PROCESS_STARTED_AT_MS).toISOString(),

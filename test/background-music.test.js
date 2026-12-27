@@ -31,7 +31,7 @@ const boot = async ({ saved } = {}) => {
   const script = await read('../public/js/background-music.js');
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://example.com/', runScripts: 'outside-only' });
   const { window } = dom;
-  if (saved) window.localStorage.setItem('magnetar-background-music', saved);
+  if (saved) window.localStorage.setItem('torrent-pro-background-music', saved);
   const played = [];
   window.HTMLMediaElement.prototype.play = function () { played.push(this); return Promise.resolve(); };
   window.HTMLMediaElement.prototype.pause = function () { this.dataset.paused = '1'; };
@@ -54,7 +54,7 @@ test('ningún gesto del buscador inicia audio; sólo su control lo activa, pausa
   assert.match(toggle.getAttribute('aria-label'), /Activar música de fondo/);
   assert.equal(toggle.getAttribute('aria-pressed'), 'false');
   assert.equal(mute.disabled, true);
-  assert.equal(window.localStorage.getItem('magnetar-background-music'), null);
+  assert.equal(window.localStorage.getItem('torrent-pro-background-music'), null);
 
   audio.dispatchEvent(new window.Event('canplay'));
   window.dispatchEvent(new window.Event('click'));
@@ -66,15 +66,15 @@ test('ningún gesto del buscador inicia audio; sólo su control lo activa, pausa
   assert.match(toggle.getAttribute('aria-label'), /Pausar música de fondo/);
   assert.equal(toggle.getAttribute('aria-pressed'), 'true');
   assert.equal(mute.disabled, false);
-  assert.equal(window.localStorage.getItem('magnetar-background-music'), null, 'reproducir no crea una preferencia persistente');
+  assert.equal(window.localStorage.getItem('torrent-pro-background-music'), null, 'reproducir no crea una preferencia persistente');
 
   mute.click();
   assert.equal(audio.muted, true);
-  assert.deepEqual(JSON.parse(window.localStorage.getItem('magnetar-background-music')), { muted: true });
+  assert.deepEqual(JSON.parse(window.localStorage.getItem('torrent-pro-background-music')), { muted: true });
   toggle.click();
   assert.equal(audio.dataset.paused, '1');
   assert.match(toggle.getAttribute('aria-label'), /Activar música de fondo/);
-  assert.deepEqual(JSON.parse(window.localStorage.getItem('magnetar-background-music')), { muted: true }, 'pausar no altera el mute guardado');
+  assert.deepEqual(JSON.parse(window.localStorage.getItem('torrent-pro-background-music')), { muted: true }, 'pausar no altera el mute guardado');
 
   audio.dispatchEvent(new window.Event('error'));
   assert.equal(root.hidden, true, 'sin audio disponible el control se oculta');

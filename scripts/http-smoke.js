@@ -50,7 +50,7 @@ try {
   assert.equal(healthRes.headers.get('cache-control'), 'no-store');
   const health = await healthRes.json();
   assert.equal(health.ok, true);
-  assert.equal(health.service, 'magnetar');
+  assert.equal(health.service, 'torrent-pro');
   assert.equal(health.version, WEB_VERSION);
 
   const statusRes = await fetch(`${origin}/api/status`);
@@ -100,10 +100,10 @@ try {
     ['/css/legal.css', /text\/css/],
     ['/js/torrent-search.js', /javascript/],
     ['/js/server-status.js', /javascript/],
-    ['/images/magnetar-icon.png', /image\/png/],
-    ['/images/magnetar-logo.png', /image\/png/],
-    ['/images/magnetar-mark.png', /image\/png/],
-    ['/images/magnetar-og.png', /image\/png/]
+    ['/images/torrent-pro-icon.png', /image\/png/],
+    ['/images/torrent-pro-logo.png', /image\/png/],
+    ['/images/torrent-pro-mark.png', /image\/png/],
+    ['/images/torrent-pro-og.png', /image\/png/]
   ]) {
     const res = await fetch(origin + asset);
     assert.equal(res.status, 200, asset);

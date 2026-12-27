@@ -9,12 +9,12 @@ La publicación de esta web la realiza **Cloudflare Workers**, no Netlify ni un 
 3. `.github/workflows/cloudflare-verify.yml` se ejecuta en ambos casos. No publica: espera a que la URL corresponda al SHA esperado y comprueba el contenido.
 4. Si la identidad o el contenido no coinciden, el workflow falla y señala la URL y el SHA. No relanza el build.
 
-La URL de producción predeterminada es `https://magnetar.workers.dev`. La de una preview se construye como `https://deploy-preview-<PR>--<cuenta>.workers.dev`. Para otro proyecto, dominio propio o cuenta, define variables de Actions (no secretos):
+La URL de producción predeterminada es `https://www.torrent-pro.top`. La de una preview se construye como `https://deploy-preview-<PR>--<cuenta>.workers.dev`. Para otro proyecto, dominio propio o cuenta, define variables de Actions (no secretos):
 
 | Variable | Uso |
 | --- | --- |
 | `CLOUDFLARE_ACCOUNT_ID` | Cuenta Cloudflare para construir URLs de preview; defecto `magnetar` |
-| `CLOUDFLARE_WORKER_URL` | URL de producción o dominio personalizado; defecto `https://magnetar.workers.dev` |
+| `CLOUDFLARE_WORKER_URL` | URL de producción o dominio personalizado; defecto `https://www.torrent-pro.top` |
 
 También se puede abrir **Actions → Verificar despliegue en Cloudflare Workers → Run workflow** e indicar `url` y `commit`. Sin esos inputs se usa `github.sha` y la URL de producción.
 
@@ -53,7 +53,7 @@ No hace falta guardar `CLOUDFLARE_API_TOKEN` en Actions para el flujo Git. Si de
 
 `netlify.toml`, el adaptador `netlify/functions/server.js` (con `serverless-http`) y los workflows de despliegue/reintento de Beamup se han retirado para esta web: la entrada pública es `worker/index.js` (Cloudflare Workers) y `server.js` queda para desarrollo local. `Procfile`, `CHECKS`, `app.json` y `beamup.json` siguen fuera del contrato de publicación. No restaures `/manifest.json` para satisfacer al linter de Beamup: la aplicación debe seguir siendo web-only.
 
-Los adaptadores internos y la sonda de FanPelis pueden seguir consultando addons alojados en Beamup como **fuentes de datos**. Eso es independiente del alojamiento de Magnetar y no reactiva rutas públicas addon en el Worker.
+Los adaptadores internos y la sonda de FanPelis pueden seguir consultando addons alojados en Beamup como **fuentes de datos**. Eso es independiente del alojamiento de Torrent Pro y no reactiva rutas públicas addon en el Worker.
 
 ## Resolución de problemas
 

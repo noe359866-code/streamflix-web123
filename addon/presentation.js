@@ -248,7 +248,7 @@ export function formatStreamPresentation(item, { style = 'classic', resolution, 
         src ? `🧭 ${src}` : ''
       ].filter(Boolean).join(' · ');
       return {
-        name: ['magnetar', shortRes || qualityTag].filter(Boolean).join('\n'),
+        name: ['torrent-pro', shortRes || qualityTag].filter(Boolean).join('\n'),
         title: [fallbackTitle, tech, badges.join(' / ')].filter(Boolean).join('\n')
       };
     }

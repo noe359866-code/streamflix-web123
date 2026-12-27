@@ -6,7 +6,7 @@
 (() => {
   'use strict';
   const SOURCES = ['/audio/toska.mp3', '/audio/toska.ogg', '/audio/background-demo.wav'];
-  const STORAGE_KEY = 'magnetar-background-music';
+  const STORAGE_KEY = 'torrent-pro-background-music';
   const DEFAULT_VOLUME = 0.3;
 
   const state = (() => {

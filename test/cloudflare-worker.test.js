@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createCloudflareHandler } from '../worker/index.js';
 
-const ORIGIN = 'https://magnetar.workers.dev';
+const ORIGIN = 'https://www.torrent-pro.top';
 
 /** Assets simulados de `dist/`: una API simples que emula Workers Assets. */
 function fakeAssets() {

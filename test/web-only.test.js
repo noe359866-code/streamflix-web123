@@ -89,7 +89,7 @@ test('el mount público solo admite búsqueda y estado; addon, catálogos y conf
     const body = await response.json();
     assert.equal(body.ok, true, path);
     assert.equal(body.version, WEB_VERSION, path);
-    assert.equal(body.service, 'magnetar', path);
+    assert.equal(body.service, 'torrent-pro', path);
   }
 
   const missing = await fetch(`${origin}/esta-ruta-no-existe`);

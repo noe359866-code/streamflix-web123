@@ -76,10 +76,10 @@ Las variables privadas de proveedores se configuran como variables o secretos de
 
 ```bash
 EXPECTED_COMMIT="$(git rev-parse HEAD)" \
-  node scripts/live-version.js https://magnetar.workers.dev
+  node scripts/live-version.js https://www.torrent-pro.top
 
 EXPECTED_COMMIT="$(git rev-parse HEAD)" \
-  node scripts/deploy-check.js --strict https://magnetar.workers.dev
+  node scripts/deploy-check.js --strict https://www.torrent-pro.top
 ```
 
 La primera comprobación exige:

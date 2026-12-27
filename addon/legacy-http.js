@@ -212,7 +212,7 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
     const memory = process.memoryUsage();
     const body = JSON.stringify({
       ok: true,
-      service: 'magnetar',
+      service: 'torrent-pro',
       uptime: process.uptime(),
       timestamp: new Date().toISOString(),
       rateLimit: {
@@ -548,7 +548,7 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       return true;
     }
     if (resource === 'manifest.json') {
-      const logo = `${url.protocol}//${url.host}/images/magnetar-icon.png`;
+      const logo = `${url.protocol}//${url.host}/images/torrent-pro-icon.png`;
       const catalogSources = effectiveCatalogSources(config);
       const hasPrivateCatalogKey = Boolean(config?.rpdbKey || config?.tmdbKey || config?.mdblistKey);
       // Son fuentes independientes: consultarlas en paralelo evita sumar sus esperas.
@@ -749,7 +749,7 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
     res.writeHead(200, headers);
     res.end(method === 'HEAD' ? undefined : JSON.stringify({
       ok: true,
-      service: 'magnetar',
+      service: 'torrent-pro',
       version: manifest.version,
       ...deployRevisionFields(),
       uptime: process.uptime(),
@@ -778,7 +778,7 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
     const now = Date.now();
     const body = JSON.stringify({
       ok: true,
-      service: 'magnetar',
+      service: 'torrent-pro',
       version: manifest.version,
       ...deployRevisionFields(),
       startedAt: new Date(PROCESS_STARTED_AT_MS).toISOString(),

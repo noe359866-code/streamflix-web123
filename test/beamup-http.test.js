@@ -55,7 +55,7 @@ test('los estáticos no consumen el limitador de API y un fallo del almacén no 
   });
   const staticRes = createMockRes();
   const staticHandled = await handleApiRequest(
-    request('/images/magnetar-icon.png'), staticRes,
+    request('/images/torrent-pro-icon.png'), staticRes,
     async () => { throw new Error('no upstream should be called'); },
     { rateLimiter: limiter, audit: () => {} }
   );
@@ -71,7 +71,7 @@ test('los estáticos no consumen el limitador de API y un fallo del almacén no 
   assert.equal(limiterCalls, 0);
 
   const staticDecision = await checkInboundRateLimit(
-    request('/images/magnetar-icon.png'), ['static'],
+    request('/images/torrent-pro-icon.png'), ['static'],
     { limiter, audit: () => {}, requestId: 'static-test', method: 'GET', failOpen: true }
   );
   assert.equal(staticDecision, null);
@@ -93,7 +93,7 @@ test('el fallo del limitador de estáticos audita sin filtrar IP, URL ni detalle
     consume: async () => { throw new Error('https://internal-redis.local:6379'); }
   };
   const req = {
-    method: 'GET', url: '/images/magnetar-icon.png', headers: { host: 'app.example' },
+    method: 'GET', url: '/images/torrent-pro-icon.png', headers: { host: 'app.example' },
     socket: { remoteAddress: '203.0.113.10' }
   };
   const decision = await checkInboundRateLimit(req, ['static'], {
@@ -153,7 +153,7 @@ test('el mount público mantiene health y retira manifest, catalog, stream y pro
   await handleRequest({ method: 'GET', url: '/health', headers: { host: 'app.baby-beamup.club' } }, healthRes);
   assert.equal(healthRes.status, 200);
   assert.equal(healthRes.json().ok, true);
-  assert.equal(healthRes.json().service, 'magnetar');
+  assert.equal(healthRes.json().service, 'torrent-pro');
 
   const healthHead = createMockRes();
   await handleRequest({ method: 'HEAD', url: '/health', headers: { host: 'app.baby-beamup.club' } }, healthHead);
@@ -451,7 +451,7 @@ test('el manifiesto de Beamup usa un dominio público aunque el proxy entregue e
     await handleApiRequest({ method: 'GET', url: '/manifest.json', headers: { ...headers, 'x-forwarded-proto': 'https' } }, res,
       async () => Response.json({ catalogs: [] }));
     assert.equal(res.status, 200);
-    assert.equal(res.json().logo, `https://${internal}.baby-beamup.club/images/magnetar-icon.png`);
+    assert.equal(res.json().logo, `https://${internal}.baby-beamup.club/images/torrent-pro-icon.png`);
   }
 });
 
@@ -571,7 +571,7 @@ test('Beamup limpia puertos internos en *.baby-beamup.club y emite X-Accel-Expir
     async () => Response.json({ catalogs: [{ type: 'movie', id: 'trending', name: 'Trending' }] })
   );
   assert.equal(okRes.status, 200);
-  assert.equal(okRes.json().logo, `https://${internal}.baby-beamup.club/images/magnetar-icon.png`);
+  assert.equal(okRes.json().logo, `https://${internal}.baby-beamup.club/images/torrent-pro-icon.png`);
   assert.equal(okRes.headers['x-accel-expires'], '300');
 
   clearNuvioCatalogCache();

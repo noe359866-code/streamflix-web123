@@ -3,7 +3,7 @@
  * Cloudflare Workers).
  *
  *   node scripts/deploy-check.js --offline
- *   node scripts/deploy-check.js --strict https://magnetar.workers.dev
+ *   node scripts/deploy-check.js --strict https://www.torrent-pro.top
  *
  * No valida ni publica un addon de Stremio. La superficie esperada es
  * web-only; las rutas addon y las antiguas APIs deben responder 404.
@@ -106,7 +106,7 @@ if (await exists('dist')) {
   else fail('la portada del bundle no lleva el SHA del módulo generado');
   if (/baby-beamup\.club/i.test(builtHome)) fail('el bundle del Worker conserva URLs del antiguo host Beamup');
   const artifactOrigin = resolveCloudflareOrigin(process.env);
-  const artifactSocialImage = `${artifactOrigin}/images/magnetar-og.png`;
+  const artifactSocialImage = `${artifactOrigin}/images/torrent-pro-og.png`;
   const artifactSocialTags = [
     `<meta property="og:url" content="${artifactOrigin}/">`,
     `<meta property="og:image" content="${artifactSocialImage}">`,
@@ -177,7 +177,7 @@ if (offlineOnly) {
       if (!home.includes('id="ts-form"') || !home.includes('Filtro de idioma fijo y estricto')) liveProblem('la portada no contiene el buscador web con filtro ES estricto');
       if (/discord|ko-fi|kofi|donation-card|crypto-wallet/i.test(home)) liveProblem('la portada sirve contenido de apoyo retirado');
       if (/baby-beamup\.club/i.test(home)) liveProblem('la portada conserva URLs absolutas del antiguo host Beamup');
-      const socialImage = new URL('/images/magnetar-og.png', origin).href;
+      const socialImage = new URL('/images/torrent-pro-og.png', origin).href;
       const expectedSocialTags = [
         `<meta property="og:url" content="${new URL('/', origin).href}">`,
         `<meta property="og:image" content="${socialImage}">`,

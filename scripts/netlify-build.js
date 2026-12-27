@@ -15,7 +15,7 @@ import { normalizeDeployRevision } from '../addon/deploy-info.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const META_MODULE = path.join('netlify', 'functions', 'generated', 'deploy-meta.js');
-export const DEFAULT_DEPLOY_ORIGIN = 'https://torrent-pro.netlify.app';
+export const DEFAULT_DEPLOY_ORIGIN = 'https://www.torrent-pro.top';
 
 export function resolveDeployOrigin(env = process.env) {
   // URL es genérica en algunos shells/CI. Netlify Dev además inyecta URLs
@@ -125,7 +125,7 @@ export async function prepareNetlifyBuild({
   }
   const publicMetadata = {
     ok: true,
-    service: 'magnetar',
+    service: 'torrent-pro',
     version: metadata.version,
     commit: normalized.slice(0, 7),
     revision: normalized,

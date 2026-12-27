@@ -23,7 +23,7 @@ test('el build de Cloudflare genera SHA, versión, metadata estático y marca HT
   t.after(() => rm(root, { recursive: true, force: true }));
   await cp(path.join(ROOT, 'public'), path.join(root, 'public'), { recursive: true });
   await writeFile(path.join(root, 'package.json'), JSON.stringify({ version: '1.2.3' }));
-  const workerOrigin = 'https://magnetar.workers.dev';
+  const workerOrigin = 'https://www.torrent-pro.top';
   const metadata = await prepareCloudflareBuild({ rootDir: root, revision: SHA, origin: workerOrigin });
   assert.deepEqual(metadata, { revision: SHA, version: '1.2.3', origin: workerOrigin });
   const generated = await readFile(path.join(root, 'worker/generated/deploy-meta.js'), 'utf8');
@@ -39,8 +39,8 @@ test('el build de Cloudflare genera SHA, versión, metadata estático y marca HT
   const home = pages['/index.html'];
   assert.match(home, new RegExp(`<meta name="magnetar-deploy-revision" content="${SHA}">`));
   assert.match(home, new RegExp(`<meta property="og:url" content="${workerOrigin}/">`));
-  assert.match(home, new RegExp(`<meta property="og:image" content="${workerOrigin}/images/magnetar-og.png">`));
-  assert.match(home, new RegExp(`<meta name="twitter:image" content="${workerOrigin}/images/magnetar-og.png">`));
+  assert.match(home, new RegExp(`<meta property="og:image" content="${workerOrigin}/images/torrent-pro-og.png">`));
+  assert.match(home, new RegExp(`<meta name="twitter:image" content="${workerOrigin}/images/torrent-pro-og.png">`));
   assert.doesNotMatch(home, /baby-beamup\.club/);
   assert.equal((home.match(/magnetar-deploy-revision/g) || []).length, 1);
   assert.equal(injectDeployRevision(home, SHA).match(/magnetar-deploy-revision/g).length, 1, 'no duplica la marca al rehacer el build');
@@ -59,7 +59,7 @@ test('la revisión de build acepta COMMIT_REF y rechaza valores arbitrarios', ()
 });
 
 test('el build usa el origen HTTPS del Worker en Open Graph y rechaza orígenes inseguros', () => {
-  const workerOrigin = 'https://magnetar.workers.dev';
+  const workerOrigin = 'https://www.torrent-pro.top';
   assert.equal(resolveDeployOrigin({ DEPLOY_PRIME_URL: workerOrigin, DEPLOY_URL: 'https://other.example.com' }), workerOrigin);
   assert.equal(resolveDeployOrigin({ DEPLOY_URL: `${workerOrigin}/ruta` }), DEFAULT_DEPLOY_ORIGIN);
   assert.equal(resolveDeployOrigin({ DEPLOY_PRIME_URL: 'http://insecure.example.com' }), DEFAULT_DEPLOY_ORIGIN);
@@ -67,8 +67,8 @@ test('el build usa el origen HTTPS del Worker en Open Graph y rechaza orígenes 
   assert.equal(resolveDeployOrigin({ DEPLOY_PRIME_URL: 'invalid', DEPLOY_URL: workerOrigin }), workerOrigin);
   assert.equal(resolveDeployOrigin({ URL: 'https://arena' }), DEFAULT_DEPLOY_ORIGIN);
   assert.equal(resolveDeployOrigin({}), DEFAULT_DEPLOY_ORIGIN);
-  const html = `<meta property="og:image" content="${DEFAULT_DEPLOY_ORIGIN}/images/magnetar-og.png">`;
-  assert.equal(injectDeployOrigin(html, workerOrigin), `<meta property="og:image" content="${workerOrigin}/images/magnetar-og.png">`);
+  const html = `<meta property="og:image" content="${DEFAULT_DEPLOY_ORIGIN}/images/torrent-pro-og.png">`;
+  assert.equal(injectDeployOrigin(html, workerOrigin), `<meta property="og:image" content="${workerOrigin}/images/torrent-pro-og.png">`);
 });
 
 test('el Worker sirve salud con SHA y mantiene las rutas addon en 404', async t => {
@@ -87,7 +87,7 @@ test('el Worker sirve salud con SHA y mantiene las rutas addon en 404', async t 
   // (API, retiradas, 404) se gestionan aquí.
   const assetsFetch = async () => new Response('Not found', { status: 404 });
   const handler = createCloudflareHandler({ assetsFetch });
-  const invoke = async (pathname, method = 'GET') => handler(new Request(new URL(pathname, 'https://magnetar.workers.dev'), { method }), {});
+  const invoke = async (pathname, method = 'GET') => handler(new Request(new URL(pathname, 'https://www.torrent-pro.top'), { method }), {});
   const health = await invoke('/health');
   assert.equal(health.status, 200);
   const healthBody = JSON.parse(await health.text());
@@ -130,7 +130,7 @@ test('el workflow verifica Cloudflare sin volver a desplegar ni reintentar Beamu
   }
   const fanpelis = await read('.github/workflows/fanpelis-latency.yml');
   assert.match(fanpelis, /node scripts\/deploy-check\.js --strict/);
-  assert.match(fanpelis, /magnetar\.workers\.dev/);
+  assert.match(fanpelis, /torrent-pro\.top/);
 });
 
 test('el preflight offline de Cloudflare pasa con el artefacto generado', () => {

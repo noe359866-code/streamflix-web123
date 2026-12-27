@@ -1,5 +1,5 @@
 /**
- * Muestra el tiempo en línea del proceso de Magnetar.
+ * Muestra el tiempo en línea del proceso de Torrent Pro.
  *
  * Toma la hora de arranque desde /api/status y actualiza el contador cada
  * segundo en el cliente, sin volver a consultar al servidor.
@@ -48,7 +48,7 @@
     const label = 'Tiempo en línea del servidor';
     const cleanVersion = typeof version === 'string' && /^[0-9A-Za-z._-]{1,24}$/.test(version) ? version : '';
     const activeNote = cleanVersion ? `Servidor activo · v${cleanVersion}` : 'Servidor activo';
-    root.title = 'Tiempo en línea de esta instancia de Magnetar';
+    root.title = 'Tiempo en línea de esta instancia de Torrent Pro';
 
     const tick = () => {
       const nowMs = Date.now() + offsetMs;

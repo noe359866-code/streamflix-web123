@@ -8,7 +8,7 @@
  * (el Worker no puede leer `package.json` ni el SHA del entorno en runtime).
  *
  * El origen público sale de `PUBLIC_ORIGIN` (la URL pública del Worker, p.
- * ej. `https://magnetar.tu-subdominio.workers.dev` o un dominio propio); sin
+ * ej. `https://torrent-pro.tu-subdominio.workers.dev` o un dominio propio); sin
  * él se conserva el origen por defecto del repositorio.
  */
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -28,12 +28,12 @@ const META_MODULE = path.join('worker', 'generated', 'deploy-meta.js');
 /** Origen público HTTPS del Worker; `PUBLIC_ORIGIN` manda, si no el defecto del Worker. */
 export function resolveCloudflareOrigin(env = process.env) {
   const candidate = String(env?.PUBLIC_ORIGIN || env?.MAGNETAR_WEB_ORIGIN || '').trim();
-  if (!candidate) return 'https://magnetar.workers.dev';
+  if (!candidate) return 'https://www.torrent-pro.top';
   if (/^https:\/\//i.test(candidate)) return resolveDeployOrigin({ DEPLOY_PRIME_URL: candidate });
   // Solo se permite http en orígenes locales de desarrollo (wrangler dev):
   // un deploy real siempre es https y un origen http ajeno se rechaza.
   if (/^http:\/\/(127\.0\.0\.1|localhost|\[::1\]|169\.254\.)/i.test(candidate)) return candidate;
-  return 'https://magnetar.workers.dev';
+  return 'https://www.torrent-pro.top';
 }
 
 async function htmlFiles(directory) {

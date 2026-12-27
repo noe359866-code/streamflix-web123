@@ -281,6 +281,6 @@ if (isDirectRun) {
   process.once('SIGTERM', shutdown);
   process.once('SIGINT', shutdown);
   server.listen(PORT, HOST, () => {
-    console.log(`Magnetar corriendo en http://${HOST}:${PORT}`);
+    console.log(`Torrent Pro corriendo en http://${HOST}:${PORT}`);
   });
 }

@@ -6,7 +6,7 @@
 # Cloudflare (Wrangler) y no por Netlify. La identidad del despliegue
 # (version, commit, revision) se incrusta en el build y se expone en
 # /health, /api/status y /deploy-revision.json.
-name = "magnetar"
+name = "torrent-pro"
 main = "worker/index.js"
 compatibility_date = "2026-06-01"
 # El motor usa `node:crypto` (hash de IPs en auditoría) y `node:async_hooks`
@@ -30,4 +30,4 @@ enabled = true
 # El origen público del Worker. PUBLIC_ORIGIN del entorno (ver
 # scripts/cloudflare-build.js) lo incrusta en el HTML; este valor es el
 # recurso por defecto si no se inyecta durante el build.
-MAGNETAR_WEB_ORIGIN = "https://magnetar.workers.dev"
+MAGNETAR_WEB_ORIGIN = "https://www.torrent-pro.top"

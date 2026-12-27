@@ -1,10 +1,10 @@
-# Magnetar
+# Torrent Pro
 
 Aplicación web Node.js sin build de navegador: **buscador público de torrents con filtro estricto de audio en español**. Se publica en **Cloudflare Workers** (Worker + Workers Assets). No publica un addon de Stremio. La versión pública la fija [`package.json`](package.json) y se expone mediante `addon/web-version.js`.
 
 ## Alcance real del repositorio web
 
-La portada `/` permite buscar por **nombre**, **ID TMDb** o **ID IMDb**, elegir película/serie y, en series, temporada y episodio. El autocompletado usa `/api/torrent-search/titles`; los resultados se pueden acotar localmente por texto, calidad, idioma, tamaño y **fuente**. La interfaz Magnetar usa una identidad oscura cinematográfica, logotipo PNG transparente y un pie común con `/legal`, `/terms`, `/privacy`, `/cookies` y `/dmca`. No muestra Discord, donaciones ni donaciones con cripto.
+La portada `/` permite buscar por **nombre**, **ID TMDb** o **ID IMDb**, elegir película/serie y, en series, temporada y episodio. El autocompletado usa `/api/torrent-search/titles`; los resultados se pueden acotar localmente por texto, calidad, idioma, tamaño y **fuente**. La interfaz Torrent Pro usa una identidad oscura cinematográfica, logotipo PNG transparente y un pie común con `/legal`, `/terms`, `/privacy`, `/cookies` y `/dmca`. No muestra Discord, donaciones ni donaciones con cripto.
 
 **No incluye la SPA de catálogo** ni un reproductor de iframes. Tampoco se exponen manifiesto de Stremio, instalación, configurador, catálogos, fichas `meta`, recursos `stream` ni las antiguas APIs de plataforma/bot/Cinemeta. Esas rutas responden **404**. Los módulos internos del motor, proveedores y configuración se conservan porque los necesita la búsqueda, las pruebas y las herramientas automatizadas de **Umbra**; conservarlos no vuelve a publicar sus rutas.
 
@@ -67,7 +67,7 @@ Opcionalmente, una credencial TMDb del servidor mejora la resolución de obras; 
 
 `/manifest.json`, `/configure`, `/stream/...`, `/catalog/...`, `/meta/...`, rutas tokenizadas y las antiguas rutas `/api/platforms`, `/api/bot/*`, `/api/cinemeta/*` y `/api/direct-sources` devuelven JSON 404 con `Cache-Control: no-store`. `/donation` y sus antiguos assets también responden 404. Una ruta estática inexistente cae en el 404 sencillo.
 
-Los textos legales usan únicamente la marca pública Magnetar. **Razón social, domicilio, jurisdicción, contacto de privacidad y correo/agente DMCA están marcados como pendientes de confirmar**; deben completarse con datos verificables antes de dar por definitiva la documentación del operador.
+Los textos legales usan únicamente la marca pública Torrent Pro. **Razón social, domicilio, jurisdicción, contacto de privacidad y correo/agente DMCA están marcados como pendientes de confirmar**; deben completarse con datos verificables antes de dar por definitiva la documentación del operador.
 
 Se conservan los límites por IP, presupuesto `REQUEST_BUDGET_MS`, cancelación, caché acotada, timeouts y cabeceras de seguridad/caché. La versión de `/health` y `/api/status` procede del **paquete web**, no de `addon/config.js`. Para distinguir contenido con la misma versión, ambos endpoints exponen el SHA como `commit` corto y `revision` completa. En Cloudflare el build captura `COMMIT_REF` en un módulo generado; no se depende de que esa variable llegue al Worker en runtime. `GIT_REV` se conserva para ejecuciones legacy.
 
@@ -102,7 +102,7 @@ La comprobación estricta exige que coincidan **tres identidades independientes*
 - [Fiabilidad e historial](docs/reliability.md)
 - [Herramientas internas de Umbra](docs/umbra-aportar.md)
 
-`wrangler.toml` fija `worker/index.js` como entrada y `dist/` como Workers Assets. Cloudflare publica `main` y los deploy previews mediante su integración Git; `.github/workflows/cloudflare-verify.yml` sólo espera y verifica el SHA/contenido, **no despliega ni reintenta**. La URL por defecto es `https://magnetar.workers.dev`; se puede cambiar con las variables de Actions `CLOUDFLARE_WORKER_URL` (y `CLOUDFLARE_ACCOUNT_ID` para las previews).
+`wrangler.toml` fija `worker/index.js` como entrada y `dist/` como Workers Assets. Cloudflare publica `main` y los deploy previews mediante su integración Git; `.github/workflows/cloudflare-verify.yml` sólo espera y verifica el SHA/contenido, **no despliega ni reintenta**. La URL por defecto es `https://www.torrent-pro.top`; se puede cambiar con las variables de Actions `CLOUDFLARE_WORKER_URL` (y `CLOUDFLARE_ACCOUNT_ID` para las previews).
 
 Las credenciales de proveedores, TMDb, Redis, métricas y auditoría se configuran como variables o secretos del **Worker** (Bindings/Variables en Cloudflare), no en `wrangler.toml`, en el navegador ni en el repositorio. Los estáticos los sirve la red Cloudflare; las APIs y los 404 dinámicos los atiende el Worker. La caché y los contadores en memoria son por instancia: para límites compartidos hay que configurar Upstash/Redis y verificarlo en producción.
 
