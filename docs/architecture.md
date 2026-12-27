@@ -7,26 +7,30 @@ El repositorio contiene dos cosas que no deben confundirse:
 1. **Una aplicación web pública de búsqueda**, servida por `server.js` y `addon/web-http.js`.
 2. **Un motor interno de torrents/configuración/proveedores**, usado por esa búsqueda, las pruebas y las herramientas de Umbra. No es una superficie de instalación y no debe montarse en el servidor público.
 
-No hay reproductor de iframes, configurador público ni addon de Stremio. La interfaz sí tiene catálogos reales de películas/series y fichas limpias, pero no inventa contenido para las categorías sin backend. `addon/index.js` y `addon/config.js` se conservan porque el motor y los scripts internos los importan. Su existencia no implica que `/manifest.json`, `/configure`, `/stream`, `/catalog` o `/meta` estén publicados: el router web los devuelve 404.
+No hay reproductor de iframes, configurador público ni addon de Stremio. La interfaz tiene catálogos reales de películas/series y fichas limpias, además de buscadores de metadatos y portadas para juegos, música, audio y libros. Esas últimas fuentes son externas y no forman parte del motor de torrents; no se inventan títulos ni imágenes. `addon/index.js` y `addon/config.js` se conservan porque el motor y los scripts internos los importan. Su existencia no implica que `/manifest.json`, `/configure`, `/stream`, `/catalog` o `/meta` estén publicados: el router web los devuelve 404.
 
 ## Frontend sin build
 
 | Archivo | Responsabilidad |
 | --- | --- |
 | `public/index.html`, `public/css/site.css`, `public/css/torrent-search.css`, `public/js/torrent-search.js` | Portada `/`: identidad Torrent Pro oscura, búsqueda por Nombre/TMDb/IMDb, película/serie y S/E, sugerencias, desambiguación, filtros locales por texto/calidad/idioma/fuente, atribución de orígenes y copia de magnet/hash |
-| `public/js/catalog.js`, `public/css/catalog.css` | Catálogo de portada con filas de tarjetas y carátulas de TMDb; la presentación actual no muestra el hero cinematográfico heredado; al pulsar una tarjeta se rellena el buscador (`torrent-search.js`) con título e ID de TMDb y se lanza la búsqueda. El catálogo llega en directo desde `GET /api/catalog` (`addon/web-catalog.js`, proxy con credenciales TMDB del servidor y caché de 5 min); sin credencial responde 503 y la portada muestra un aviso |
+| `public/js/catalog.js`, `public/css/catalog.css` | Catálogo de portada con hero cinematográfico y filas de tarjetas, usando backdrops, logotipos y carátulas reales de TMDb. Las tarjetas con identidad TMDb enlazan a `/torrent/movie/:id` o `/torrent/tv/:id`, sin enviar el formulario ni desplazarse al buscador; sin ID válido quedan desactivadas como «ficha no disponible» y sólo los controles de búsqueda explícitos llaman a `torrent-search.js`. El catálogo llega en directo desde `GET /api/catalog` (`addon/web-catalog.js`, proxy con credenciales TMDB del servidor y caché de 5 min); sin credencial responde 503 y la portada muestra un aviso |
 | `public/catalog.html`, `public/js/category-catalog.js` | Rutas `/movies` y `/tv`: rejillas de tarjetas reales con orden local y enlaces a `/torrent/...`; no hay fixtures de catálogo en el cliente |
 | `public/js/site.js`, `search.js`, `detail.js`, `public/css/experience.css` | Navegación compartida, menú móvil, `/search` y `/torrents`, fichas limpias y sistema visual español común |
-| `public/games.html`, `music.html`, `audio.html`, `books.html`, `faqs.html` | Páginas estáticas en español; las cuatro categorías sin backend declaran `FUENTE NO INTEGRADA` en lugar de mostrar datos ficticios |
+| `public/games.html`, `music.html`, `audio.html`, `books.html`, `faqs.html` | Páginas estáticas en español. Juegos usa Steam (endpoint no oficial), música y audio usan Apple iTunes y libros usa Open Library; cada formulario consulta explícitamente `/api/media-search` y enlaza a la fuente externa |
+| `public/js/media-catalog.js` | Buscadores y tarjetas de las cuatro categorías; no consulta al cargar, inserta texto con `textContent`, valida URLs HTTPS y no genera enlaces `/torrent/...` |
+| `addon/web-media.js` | Proxy y normalización de Steam, Apple iTunes y Open Library; allowlists de dominios, caché de 5 min, límites de resultados, cuota local por proveedor y errores públicos. Apple puede declarar una portada de respaldo para reintentar otra resolución |
 | `addon/web-pages.js` | Mapa único de rutas limpias para `server.js` y `worker/index.js`; las rutas desconocidas no caen en la portada |
 | `public/legal.html`, `terms.html`, `privacy.html`, `cookies.html`, `dmca.html`, `public/css/legal.css` | Rutas `/legal`, `/terms`, `/privacy`, `/cookies` y `/dmca`, con pie común y datos del operador pendientes explícitos |
 | `public/images/torrent-pro-*.png` | Logotipo RGBA transparente, icono, favicon, Apple Touch Icon y imagen social 1200×630 |
+
+Las sondas, límites y candidatos no activados de estas fuentes están registrados en [media-sources.md](media-sources.md).
 
 La antigua página y los assets de apoyo fueron eliminados; `/donation` responde 404. La CSP no conserva excepciones de Ko-fi y el router histórico tampoco inserta sellos de Discord. Los documentos legales no inventan razón social, jurisdicción ni correo DMCA: esos datos aparecen como pendientes.
 
 `public/js/torrent-search.js` también vuelve a comprobar las etiquetas de audio antes de mostrar una tarjeta: es una segunda defensa del filtro strict del servidor, no un módulo ni una política independiente.
 
-No se compila ni se instala un framework de navegador. Los datos se insertan con `textContent`. La CSP permite sólo recursos propios y las conexiones necesarias de la misma aplicación. El navegador no recibe credenciales TMDb, Torznab, debrid ni de bases de audio.
+No se compila ni se instala un framework de navegador. Los datos se insertan con `textContent`. La CSP mantiene las conexiones de la API en el mismo origen; las imágenes externas HTTPS se validan por dominio en el proxy y en el cliente. El navegador no recibe credenciales TMDb, Torznab, debrid ni de bases de audio.
 
 ### Filtros opcionales de la web
 
@@ -42,7 +46,8 @@ El motor conserva el parámetro `strictSpanish` para los scripts internos de Umb
 | `worker/index.js` | Entrada de Cloudflare Workers (Fetch API): APIs, 404 dinámicos y routing; los estáticos de `dist/` los sirve Workers Assets |
 | `worker/node-shim.js` | Adapta `Request`/`Response` de Workers al `req`/`res` estilo Node que usa el motor; la IP del cliente sale de `CF-Connecting-IP` |
 | `addon/web-security.js` | CSP, HSTS y cabeceras compartidas por el servidor local y el Worker |
-| `addon/web-http.js` | **Allowlist pública**: `/health`, `/api/status`, `/api/metrics`, `/api/torrent-search`, `/api/torrent-search/titles` y `/api/catalog` (listas y ficha individual); todo lo demás conocido o desconocido de la API es 404 `no-store` |
+| `addon/web-http.js` | **Allowlist pública**: `/health`, `/api/status`, `/api/metrics`, `/api/torrent-search`, `/api/torrent-search/titles`, `/api/catalog` (listas y ficha individual) y `/api/media-search` (metadatos/portadas externas); todo lo demás conocido o desconocido de la API es 404 `no-store` |
+| `addon/web-media.js` | Fuentes de juegos, música, audio y libros; no consulta ni modifica `addon/web-torrents.js`, el motor de torrents o `public/js/search.js` |
 | `addon/http-shared.js` | Utilidades comunes de JSON, compresión, caché, tareas, cabeceras y presupuesto |
 | `addon/legacy-http.js` | Router histórico interno para pruebas y herramientas; `server.js` no lo monta |
 | `addon/http.js` | Fachada de compatibilidad sobre `legacy-http.js`; tampoco es la entrada pública |

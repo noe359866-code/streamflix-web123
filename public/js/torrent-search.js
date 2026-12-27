@@ -356,12 +356,12 @@
   }
 
   /*
-   * Ficha instantánea al tocar una tarjeta del catálogo (como la página
-   * de la ficha: se pinta con los datos de la propia tarjeta —
-   * póster, fondo y sinopsis— sin esperar al servidor, y la búsqueda de
-   * torrents arranca sola debajo. Cuando el servidor responde con su
-   * ficha, manda la suya, pero si viene sin sinopsis o sin imágenes se
-   * conserva lo que la tarjeta ya mostraba.
+   * Vista previa de metadatos solicitada expresamente desde un control de
+   * búsqueda o desde la página de ficha. Se pinta con los datos disponibles —
+   * póster, fondo y sinopsis— sin esperar al servidor. La apertura de una
+   * ficha limpia usa `scroll: false` y no envía la búsqueda; cuando el servidor
+   * responde con su ficha, manda la suya, pero si viene sin sinopsis o sin
+   * imágenes se conserva lo que la tarjeta ya mostraba.
    */
   function showPreviewWork(detail) {
     if (!detail || typeof detail.title !== 'string' || !detail.title.trim()) return;
@@ -392,9 +392,17 @@
     };
     if (type === 'series') { work.season = 1; work.episode = 1; }
     state.preview = work;
-    state.previewFromCard = true;
+    // La ficha limpia usa la misma vista de metadatos, pero no debe bajar al
+    // buscador ni convertir su apertura en una búsqueda automática.
+    const scrollToWork = detail.scroll !== false;
+    state.previewFromCard = scrollToWork;
     renderWork(work);
-    scrollToOutcome(workEl);
+    if (scrollToWork) {
+      scrollToOutcome(workEl);
+    } else {
+      const resultsTitle = document.getElementById('ts-results-title');
+      if (resultsTitle) resultsTitle.hidden = true;
+    }
   }
 
   function renderWork(work) {

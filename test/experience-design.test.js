@@ -19,6 +19,9 @@ test('la portada presenta el buscador, las fuentes y el pie legal sin apoyo exte
   assert.ok(doc.querySelector('link[href="/css/site.css"]'));
   assert.ok(doc.querySelector('link[href="/css/torrent-search.css"]'));
   assert.ok(doc.querySelector('script[src="/js/torrent-search.js"]'));
+  for (const id of ['hero-prev', 'hero-next', 'hero-dots']) {
+    assert.equal(doc.getElementById(id).hidden, true, `${id} permanece oculto sin destacados`);
+  }
   for (const id of ['ts-form', 'ts-name', 'ts-tmdb', 'ts-imdb', 'ts-work-backdrop', 'ts-work-genres', 'ts-work-desc']) {
     assert.ok(doc.getElementById(id), id);
   }
@@ -33,13 +36,20 @@ test('la portada presenta el buscador, las fuentes y el pie legal sin apoyo exte
   assert.doesNotMatch(html, /discord|ko-fi|kofi|donation|donaci[oó]n|cripto|crypto|\bVPS\b|magnetar-animado|orbit\.jpg/i);
   assert.doesNotMatch(html, /<script\s*>/i);
 
-  // Capturas actuales: se retira el hero cinematográfico, pero se conservan
-  // el buscador, las filas y el Top 10 cuando la API tiene datos.
+  // La portada recuperó el hero cinematográfico, pero conserva el buscador,
+  // las filas y el Top 10 cuando la API tiene datos.
   const css = await read('../public/css/experience.css', 'utf8');
-  assert.match(css, /\.hero\s*\{ display: none !important; \}/);
-  assert.match(css, /\.site-header\s*\{[^}]*position: sticky;/s, 'la cabecera queda en flujo y no se solapa');
-  assert.match(css, /grid-template-columns: auto minmax\(0, 1fr\) auto;/, 'cabecera con logotipo, navegación y buscador separados');
-  assert.match(css, /\.catalog-tabs\s*\{[^}]*clear: both;/s, 'los filtros quedan en flujo normal');
+  const combinedCss = await read('../public/css/combined.css', 'utf8');
+  assert.match(css, /\.hero\s*\{\s*display:\s*none;/, 'el hero no parpadea fuera de la portada');
+  assert.match(css, /body\.is-home-page \.hero\s*\{\s*display:\s*block;/, 'el hero cinematográfico está activo en Inicio');
+  assert.match(combinedCss, /\.hero\s*\{[^}]*width:\s*100%;/s, 'el hero ocupa todo el ancho');
+  assert.match(combinedCss, /\.hero-shade\s*\{[^}]*linear-gradient/s, 'los backdrops tienen degradados legibles');
+  assert.match(css, /body\.is-home-page \.site-header\s*\{[^}]*position: fixed;/s, 'la cabecera de Inicio flota sobre el hero');
+  assert.match(css, /\.site-header\s*\{[^}]*position: sticky;/s, 'las páginas interiores conservan la cabecera en flujo');
+  assert.match(css, /grid-template-columns: auto minmax\(0, 1fr\) auto;/, 'cabecera interior con logotipo, navegación y buscador separados');
+  assert.match(css, /body\.is-home-page \.mobile-nav\s*\{[^}]*transform: translateX\(-50%\);/s, 'la barra móvil de Inicio queda centrada');
+  assert.match(css, /body\.is-home-page \.card--wide\s*\{[^}]*height: auto;/s, 'las tarjetas anchas recuperan su altura en móvil');
+  assert.doesNotMatch(css, /\.catalog-tabs\s*\{[^}]*clear:\s*both;/s, 'los filtros quedan en flujo normal');
   assert.ok(!/YouPlex|Youplex|Cinejoy|CineHax/i.test(css), 'sin referencias de otros diseños en el CSS');
 });
 

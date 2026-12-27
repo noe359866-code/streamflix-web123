@@ -1,6 +1,6 @@
-/* Torrent Pro · sistema visual compartido basado en las capturas actuales.
-   Fondo neutro, verde de acción, tarjetas simples y tabla de resultados.
-   Sin hero cinematográfico; las filas conservan sus controles. */
+/* Torrent Pro · sistema visual compartido con estética cinematográfica.
+   Fondo profundo, degradados sobre backdrops reales, tarjetas de streaming
+   y controles accesibles; las filas conservan sus controles. */
 
 :root {
   --xp-bg: #050505;
@@ -688,10 +688,10 @@ body.is-detail-page #search-page-hero { display: none !important; }
 }
 .ts-torrent-actions .ts-btn:hover { border-color: var(--xp-green); color: var(--xp-green-soft); }
 
-/* Ajuste visual basado en las capturas actuales de Torrent Pro.
-   La cabecera ocupa su propia fila; los filtros y el catálogo están en flujo
-   normal, de modo que no pueden solaparse con el logotipo. Las filas y sus
-   controles se conservan; solo se retira el hero cinematográfico heredado. */
+/* Ajuste visual de la portada cinematográfica.
+   La cabecera ocupa su propia fila y los filtros y el catálogo están en flujo
+   normal, de modo que no se solapan con el logotipo. El hero usa los backdrops
+   y metadatos reales devueltos por TMDb; las filas conservan sus controles. */
 .site-header {
   position: sticky;
   inset: auto;
@@ -756,12 +756,13 @@ body.is-detail-page #search-page-hero { display: none !important; }
   .header-inner .home-nav.is-open { display: flex; }
 }
 
-/* Portada sobria: el buscador, las filas y el catálogo quedan visibles. */
-.hero { display: none !important; }
+/* El hero cinematográfico de combined.css sólo se muestra cuando catalog.js
+   confirma la ruta de portada; así no parpadea en /search ni en las fichas. */
+.hero { display: none; }
+body.is-home-page .hero { display: block; }
 .catalog-tabs {
   position: relative;
   z-index: 1;
-  clear: both;
   margin: 28px 0 0;
 }
 .catalog-tabs-inner { border-radius: 14px; }
@@ -798,4 +799,267 @@ body.is-detail-page #search-page-hero { display: none !important; }
 @media (max-width: 600px) {
   .catalog-rows { gap: 32px; }
   .row-head h2 { font-size: 19px; }
+}
+
+/* Catálogos externos de juegos, música, audio y libros. */
+.media-explorer { margin-bottom: 24px; }
+.media-explorer .explorer-head > div > p:last-child { max-width: 720px; }
+.media-grid--wide { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.media-grid--wide .media-card-image { aspect-ratio: 231 / 87; }
+.media-grid--square { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.media-grid--square .media-card-image { aspect-ratio: 1; }
+.media-grid--books { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.media-card-cover-fallback {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  padding: 16px;
+  background: #101310;
+  color: var(--xp-faint);
+  font-size: 11px;
+  text-align: center;
+}
+.media-card-cover-fallback[hidden],
+.media-card-image img[hidden] { display: none; }
+.media-card-image:has(.media-card-cover-fallback:not([hidden]))::after { background: linear-gradient(0deg, rgba(0, 0, 0, 0.65), transparent 58%); }
+
+@media (max-width: 1200px) {
+  .media-grid--wide { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .media-grid--square { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .media-grid--books { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@media (max-width: 1020px) {
+  .media-grid--wide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .media-grid--square { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .media-grid--books { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 800px) {
+  .media-grid--wide,
+  .media-grid--square,
+  .media-grid--books { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+}
+@media (max-width: 520px) {
+  .media-grid--wide,
+  .media-grid--square,
+  .media-grid--books { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .media-grid--wide .media-card-image { aspect-ratio: 231 / 87; }
+}
+
+/* ---------- Portada cinematográfica: ajustes finales de cascada ----------
+   Estas reglas se limitan a Inicio. Las páginas de búsqueda, fichas y
+   documentos conservan la cabecera sticky y sus espaciados existentes. */
+body.is-home-page .site-header {
+  position: fixed;
+  inset: 0 0 auto;
+  width: 100%;
+  border-bottom: 0;
+  background: linear-gradient(180deg, rgba(5, 5, 5, 0.86), rgba(5, 5, 5, 0));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  pointer-events: none;
+}
+body.is-home-page .site-header.is-scrolled,
+body.is-home-page .site-header:focus-within {
+  border-bottom-color: var(--xp-line);
+  background: rgba(5, 5, 5, 0.94);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  pointer-events: auto;
+}
+body.is-home-page .wrap.header-inner {
+  display: flex;
+  width: min(1440px, calc(100% - 48px));
+  min-height: 76px;
+  margin: 0 auto;
+  padding: 12px 0;
+  gap: 16px;
+}
+body.is-home-page .header-inner > * { pointer-events: auto; }
+body.is-home-page .header-inner .home-nav {
+  flex: 1 1 auto;
+  justify-content: center;
+  margin: 0 auto;
+  overflow-x: auto;
+}
+body.is-home-page .header-search { flex: 0 1 220px; margin-left: 0; }
+
+body.is-home-page .hero {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: clamp(680px, 88svh, 860px);
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+body.is-home-page .hero-content {
+  width: min(1400px, calc(100% - 96px));
+  height: 100%;
+  align-items: flex-end;
+  padding: 120px 0 76px;
+}
+body.is-home-page .hero-text { max-width: 680px; }
+body.is-home-page .hero-shade {
+  background:
+    linear-gradient(90deg, rgba(5, 5, 5, 0.9) 0%, rgba(5, 5, 5, 0.62) 38%, rgba(5, 5, 5, 0.12) 72%, transparent 100%),
+    linear-gradient(0deg, #050505 0%, rgba(5, 5, 5, 0.72) 30%, rgba(5, 5, 5, 0.08) 72%, rgba(5, 5, 5, 0.28) 100%);
+}
+body.is-home-page .provider-section { padding: 26px 0 8px; }
+body.is-home-page .catalog-rows { gap: 54px; }
+
+@media (max-width: 1200px) {
+  body.is-home-page .wrap.header-inner { width: calc(100% - 44px); }
+  body.is-home-page .hero-content { width: calc(100% - 64px); }
+}
+@media (max-width: 1020px) {
+  body.is-home-page .header-search { display: none; }
+  body.is-home-page .header-inner .home-nav { margin-left: auto; }
+}
+@media (max-width: 900px) {
+  body.is-home-page .hero { height: clamp(620px, 85svh, 720px); }
+  body.is-home-page .hero-content { width: calc(100% - 40px); padding: 110px 0 70px; }
+  body.is-home-page .hero-title { font-size: clamp(36px, 7vw, 52px); }
+  body.is-home-page .hero-overview { max-width: 520px; }
+  body.is-home-page .card--wide {
+    width: 148px;
+    height: auto;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    background: var(--panel);
+  }
+  body.is-home-page .card--wide .card-media {
+    position: relative;
+    inset: auto;
+    aspect-ratio: 2 / 3;
+    border-radius: 0;
+  }
+  body.is-home-page .card--wide .card-body { position: static; padding: 10px 12px 12px; }
+  body.is-home-page .card--wide .card-shade,
+  body.is-home-page .card--wide .card-cta,
+  body.is-home-page .card-wide-badges .card-badge--torrents { display: none; }
+  body.is-home-page .card--wide .card-title { font-size: 13.5px; font-weight: 600; -webkit-line-clamp: 1; }
+}
+@media (min-width: 601px) and (max-width: 900px) {
+  body.is-home-page .card--poster,
+  body.is-home-page .card--wide { width: 175px; }
+}
+@media (max-width: 800px) {
+  body.is-home-page .wrap.header-inner {
+    display: flex;
+    width: calc(100% - 28px);
+    min-height: 66px;
+    padding: 10px 0;
+  }
+  body.is-home-page .nav-toggle { display: grid; margin-left: auto; }
+  body.is-home-page .header-inner .home-nav {
+    position: absolute;
+    top: 72px;
+    right: 14px;
+    left: 14px;
+    display: none;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    margin: 0;
+    padding: 8px;
+    border-radius: 14px;
+    background: rgba(10, 10, 10, 0.98);
+  }
+  body.is-home-page .header-inner .home-nav.is-open { display: flex; }
+  body.is-home-page .mobile-nav {
+    position: fixed;
+    z-index: 90;
+    right: auto;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    left: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    width: min(420px, calc(100% - 28px));
+    min-height: 64px;
+    padding: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 22px;
+    background: rgba(20, 20, 22, 0.88);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55), inset 0 1px rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    transform: translateX(-50%);
+  }
+  body.is-home-page .mobile-nav a {
+    display: flex;
+    min-width: 0;
+    min-height: 50px;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 4px 2px;
+    border-radius: 16px;
+    color: rgba(255, 255, 255, 0.58);
+    font-size: 9px;
+    text-decoration: none;
+  }
+  body.is-home-page .mobile-nav a.is-active,
+  body.is-home-page .mobile-nav a:focus-visible { color: #fff; background: rgba(255, 255, 255, 0.1); }
+  body.is-home-page { padding-bottom: 92px; }
+}
+@media (max-width: 760px) {
+  body.is-home-page .hero { height: clamp(620px, 85svh, 720px); }
+  body.is-home-page .hero-content { width: calc(100% - 28px); padding: 100px 0 58px; }
+  body.is-home-page .hero-shade {
+    background:
+      linear-gradient(0deg, #050505 0%, rgba(5, 5, 5, 0.8) 32%, rgba(5, 5, 5, 0.08) 78%, rgba(5, 5, 5, 0.35) 100%),
+      linear-gradient(90deg, rgba(5, 5, 5, 0.45), transparent 80%);
+  }
+  body.is-home-page .hero-text { max-width: 100%; }
+  body.is-home-page .hero-badges { flex-wrap: wrap; gap: 8px 10px; }
+  body.is-home-page .hero-title { font-size: clamp(32px, 9vw, 44px); line-height: 1; }
+  body.is-home-page .hero-logo { max-height: 105px; }
+  body.is-home-page .hero-overview { margin-top: 13px; font-size: 13px; -webkit-line-clamp: 3; }
+  body.is-home-page .hero-actions { margin-top: 20px; }
+  body.is-home-page .hero-cta,
+  body.is-home-page .hero-more { min-height: 46px; padding: 0 19px; font-size: 13px; }
+  body.is-home-page .hero-arrow { display: none; }
+  body.is-home-page .hero-dots { bottom: 18px; }
+  body.is-home-page .provider-section { padding-top: 20px; }
+  body.is-home-page .provider-head { margin-bottom: 12px; }
+  body.is-home-page .provider-head h2 { font-size: 17px; }
+  body.is-home-page .provider-track { gap: 14px; }
+  body.is-home-page .provider-tile { flex-basis: 76px; }
+  body.is-home-page .provider-logo { width: 62px; height: 62px; border-radius: 16px; }
+  body.is-home-page .provider-name { font-size: 10px; }
+  body.is-home-page .catalog-tabs { margin-top: 18px; }
+  body.is-home-page .highlights-bar { margin: 22px 0 32px; }
+  body.is-home-page .home-page-title { font-size: 28px; }
+  body.is-home-page .catalog-rows { gap: 40px; }
+  body.is-home-page .row-head { margin-bottom: 14px; }
+  body.is-home-page .row-head h2 { font-size: 18px; }
+  body.is-home-page .card--poster .card-title { font-size: 12px; }
+  body.is-home-page .card--poster .card-meta { font-size: 10px; }
+}
+@media (max-width: 600px) {
+  body.is-home-page .hero { height: clamp(620px, 85svh, 720px); }
+  body.is-home-page .hero-content { padding-bottom: 54px; }
+  body.is-home-page .hero-title { font-size: clamp(31px, 9vw, 40px); }
+  body.is-home-page .hero-overview { font-size: 12.5px; }
+  body.is-home-page .hero-cta,
+  body.is-home-page .hero-more { padding: 0 16px; }
+  body.is-home-page .catalog-tools { align-items: stretch; }
+  body.is-home-page .catalog-sort { flex-basis: 100%; }
+  body.is-home-page .row-head { align-items: flex-start; }
+  body.is-home-page .row-head h2 { max-width: 210px; line-height: 1.2; }
+  body.is-home-page .row-count { margin-top: 2px; }
+  body.is-home-page .row-arrows { margin-left: auto; }
+  body.is-home-page .card--wide .card-body { padding: 12px; }
+  body.is-home-page .card--wide .card-title { font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.is-home-page .hero-slide.is-active .hero-bg { animation: none; }
+  body.is-home-page .hero-cta:hover,
+  body.is-home-page .hero-more:hover { transform: none; }
+  body.is-home-page .hero-dot.is-active::after { animation: none; width: 100%; }
 }

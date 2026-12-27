@@ -86,6 +86,32 @@ async function boot(t) {
   return { doc: dom.window.document, calls, waitFor };
 }
 
+// jsdom no navega de verdad: se cancela únicamente la navegación del propio
+// enlace después de observar si otro manejador ya la había cancelado.
+function clickWithoutNavigation(element) {
+  let preventedByHandler = null;
+  element.addEventListener('click', event => {
+    preventedByHandler = event.defaultPrevented;
+    event.preventDefault();
+  }, { once: true });
+  element.click();
+  return preventedByHandler;
+}
+
+function observeSearchActivity(doc) {
+  const activity = { submits: 0, previews: 0 };
+  doc.getElementById('ts-form').addEventListener('submit', () => { activity.submits++; });
+  doc.defaultView.addEventListener('tp:preview-work', () => { activity.previews++; });
+  return activity;
+}
+
+async function assertNoTorrentSearch(calls, activity) {
+  await delay(30);
+  assert.equal(calls.filter(call => call.pathname === '/api/torrent-search').length, 0);
+  assert.equal(activity.submits, 0, 'el clic no envía el formulario');
+  assert.equal(activity.previews, 0, 'el clic no pinta una vista previa del buscador');
+}
+
 test('la portada conserva el DOM compatible con el catálogo y el buscador', async () => {
   const html = await htmlPromise;
   const doc = new JSDOM(html).window.document;
@@ -112,6 +138,7 @@ test('la portada conserva el DOM compatible con el catálogo y el buscador', asy
 
 test('el catálogo pinta las secciones y tarjetas devueltas por la API', async t => {
   const { doc, waitFor } = await boot(t);
+  assert.ok(doc.body.classList.contains('is-home-page'), 'la clase de portada se aplica sólo en Inicio');
 
   await waitFor(() => doc.querySelectorAll('#hero-track .hero-slide').length === 5, 'hero desde la API');
   await waitFor(() => doc.querySelectorAll('#cat-tendencias .card').length === 15, 'filas desde la API');
@@ -150,35 +177,37 @@ test('el catálogo pinta las secciones y tarjetas devueltas por la API', async t
   assert.match(wide.src, /^https:\/\/openposterdb\.com\/[^/]+\/tmdb\/backdrop-default\//, 'ancha: OpenPosterDB primero, TMDB w780 de respaldo');
 });
 
-test('pulsar una tarjeta de película rellena el buscador y busca por su ID de TMDb', async t => {
+test('pulsar una tarjeta de película abre su ficha sin buscar torrents', async t => {
   const { doc, calls, waitFor } = await boot(t);
   await waitFor(() => [...doc.querySelectorAll('#cat-peliculas .card')].some(b => b.getAttribute('aria-label')?.includes('Dune: Part Two')), 'tarjeta Dune desde la API');
   const card = [...doc.querySelectorAll('#cat-peliculas .card')].find(b => b.getAttribute('aria-label').includes('Dune: Part Two'));
   assert.ok(card, 'tarjeta Dune: Part Two');
-  card.click();
-  await waitFor(() => calls.some(call => call.pathname === '/api/torrent-search'), 'búsqueda tras pulsar la tarjeta');
-  const url = calls.find(call => call.pathname === '/api/torrent-search');
-  assert.equal(url.pathname, '/api/torrent-search');
-  assert.equal(url.searchParams.get('tmdb'), '693134');
-  assert.equal(url.searchParams.get('type'), 'movie');
-  assert.equal(url.searchParams.get('name'), 'Dune: Part Two');
-  assert.equal(doc.getElementById('ts-name').value, 'Dune: Part Two');
-  assert.equal(doc.getElementById('ts-tmdb').value, '693134');
-  assert.equal(doc.getElementById('ts-episode-fields').hidden, true);
+  assert.equal(card.tagName, 'A');
+  assert.equal(card.getAttribute('href'), '/torrent/movie/693134');
+  const activity = observeSearchActivity(doc);
+  assert.equal(clickWithoutNavigation(card), false, 'la navegación no es cancelada por el catálogo');
+  await assertNoTorrentSearch(calls, activity);
+  assert.equal(doc.defaultView.location.pathname, '/', 'no se reescribe la URL con replaceState');
+  assert.equal(doc.getElementById('ts-work').hidden, true, 'no se baja a la ficha instantánea del buscador');
+
+  const heroMore = doc.querySelector('#hero-track .hero-more');
+  assert.equal(heroMore.getAttribute('href'), '/torrent/movie/1579433');
+  assert.equal(clickWithoutNavigation(heroMore), false, '«Ver ficha» del hero conserva su enlace');
+  await assertNoTorrentSearch(calls, activity);
 });
 
-test('pulsar una tarjeta de serie fija tipo serie y temporada/episodio 1', async t => {
+test('pulsar una tarjeta de serie abre su ficha sin buscar torrents', async t => {
   const { doc, calls, waitFor } = await boot(t);
   await waitFor(() => [...doc.querySelectorAll('#cat-series .card')].some(b => b.getAttribute('aria-label')?.includes('Breaking Bad')), 'tarjeta Breaking Bad desde la API');
   const card = [...doc.querySelectorAll('#cat-series .card')].find(b => b.getAttribute('aria-label').includes('Breaking Bad'));
   assert.ok(card, 'tarjeta Breaking Bad');
-  card.click();
-  await waitFor(() => calls.some(call => call.pathname === '/api/torrent-search'), 'búsqueda de la serie');
-  assert.equal(calls.find(call => call.pathname === '/api/torrent-search').searchParams.get('type'), 'series');
-  assert.equal(calls.find(call => call.pathname === '/api/torrent-search').searchParams.get('tmdb'), '1396');
-  assert.equal(calls.find(call => call.pathname === '/api/torrent-search').searchParams.get('season'), '1');
-  assert.equal(calls.find(call => call.pathname === '/api/torrent-search').searchParams.get('episode'), '1');
-  assert.equal(doc.getElementById('ts-episode-fields').hidden, false);
+  assert.equal(card.tagName, 'A');
+  assert.equal(card.getAttribute('href'), '/torrent/tv/1396');
+  const activity = observeSearchActivity(doc);
+  assert.equal(clickWithoutNavigation(card), false);
+  await assertNoTorrentSearch(calls, activity);
+  assert.equal(doc.defaultView.location.pathname, '/');
+  assert.equal(doc.getElementById('ts-episode-fields').hidden, true, 'no se configura una búsqueda de episodio');
 });
 
 test('el buscador de la cabecera busca solo por título', async t => {
@@ -214,20 +243,44 @@ test('los datos reales alimentan proveedores, estrenos y seguir explorando', asy
   assert.match(doc.querySelector('#hero-track .hero-logo')?.getAttribute('src') || '', /image\.tmdb\.org\/t\/p\/w500\/mission-cross-logo\.jpg/, 'logo del título en el hero cuando TMDB lo trae');
   assert.ok(doc.querySelector('#hero-track .hero-title')?.classList.contains('sr-only'), 'el título de texto queda para lectores cuando hay logo');
 
-  // Seguir explorando: al buscar una obra desde una tarjeta queda guardada
-  // en este dispositivo, y su tarjeta vuelve a lanzar la búsqueda exacta.
-  await waitFor(() => [...doc.querySelectorAll('#cat-peliculas .card')].some(b => b.getAttribute('aria-label')?.includes('Dune: Part Two')), 'tarjeta Dune');
-  [...doc.querySelectorAll('#cat-peliculas .card')].find(b => b.getAttribute('aria-label').includes('Dune: Part Two')).click();
-  await waitFor(
-    () => doc.getElementById('cat-recientes').hidden === false
-      && (doc.querySelector('#cat-recientes .card-title')?.textContent || '').includes('Dune: Part Two'),
-    'historial tras buscar la obra'
-  );
-  const searchesBefore = calls.filter(call => call.pathname === '/api/torrent-search').length;
-  doc.querySelector('#cat-recientes .card').click();
-  await waitFor(() => calls.filter(call => call.pathname === '/api/torrent-search').length > searchesBefore, 'búsqueda desde el historial');
-  const lastSearch = calls.filter(call => call.pathname === '/api/torrent-search').at(-1);
-  assert.equal(lastSearch.searchParams.get('tmdb'), '693134', 'el historial rebusca por su ID de TMDb');
+  // Seguir explorando conserva la identidad TMDb y también abre la ficha;
+  // no hace falta una búsqueda previa para comprobar este enlace.
+  doc.defaultView.localStorage.setItem('tp-recent-works-v1', JSON.stringify([{
+    t: 'Dune: Part Two', type: 'movie', y: 2024, tmdb: 693134,
+    poster: 'https://openposterdb.com/t0-free-rpdb/tmdb/poster-default/movie-693134.jpg'
+  }]));
+  doc.defaultView.dispatchEvent(new doc.defaultView.CustomEvent('tp:recent'));
+  await waitFor(() => doc.getElementById('cat-recientes').hidden === false
+    && (doc.querySelector('#cat-recientes .card-title')?.textContent || '').includes('Dune: Part Two'), 'historial local');
+  const recent = doc.querySelector('#cat-recientes .card');
+  assert.equal(recent.tagName, 'A');
+  assert.equal(recent.getAttribute('href'), '/torrent/movie/693134');
+  const activity = observeSearchActivity(doc);
+  assert.equal(clickWithoutNavigation(recent), false);
+  await assertNoTorrentSearch(calls, activity);
+});
+
+test('una tarjeta sin ID TMDb no inicia búsqueda ni desplazamiento al pulsar el póster', async t => {
+  const { doc, calls, waitFor } = await boot(t);
+  doc.defaultView.localStorage.setItem('tp-recent-works-v1', JSON.stringify([{
+    t: 'Obra sin ID', type: 'movie', y: 2024
+  }]));
+  doc.defaultView.dispatchEvent(new doc.defaultView.CustomEvent('tp:recent'));
+  await waitFor(() => doc.getElementById('cat-recientes').hidden === false
+    && doc.querySelector('#cat-recientes .card-title')?.textContent === 'Obra sin ID', 'historial sin identidad');
+  const card = doc.querySelector('#cat-recientes .card');
+  assert.equal(card.tagName, 'BUTTON');
+  assert.equal(card.disabled, true, 'sin ficha no hay una acción automática');
+  assert.ok(card.classList.contains('card--unavailable'));
+  const activity = observeSearchActivity(doc);
+  let scrolls = 0;
+  doc.defaultView.HTMLElement.prototype.scrollIntoView = () => { scrolls += 1; };
+  card.click();
+  await delay(30);
+  assert.equal(calls.filter(call => call.pathname === '/api/torrent-search').length, 0);
+  assert.equal(activity.submits, 0);
+  assert.equal(activity.previews, 0);
+  assert.equal(scrolls, 0);
 });
 
 test('la navegación heredada marca la sección seleccionada', async t => {
@@ -245,24 +298,16 @@ test('la navegación heredada marca la sección seleccionada', async t => {
   assert.equal(doc.querySelector('.catalog-tab[data-filter="all"]').getAttribute('aria-pressed'), 'true');
 });
 
-test('tocar el póster: la sinopsis de la tarjeta se pinta al instante y los torrents llegan solos debajo', async t => {
+test('el CTA Buscar torrents del hero sigue iniciando una búsqueda explícita', async t => {
   const { doc, calls, waitFor } = await boot(t);
-  await waitFor(() => [...doc.querySelectorAll('#cat-peliculas .card')].some(b => b.getAttribute('aria-label')?.includes('Dune: Part Two')), 'tarjeta Dune');
-  const card = [...doc.querySelectorAll('#cat-peliculas .card')].find(b => b.getAttribute('aria-label').includes('Dune: Part Two'));
-  card.click();
-
-  // Sin esperar a la red: la ficha ya está pintada con los datos de la tarjeta.
-  assert.equal(doc.getElementById('ts-work').hidden, false, 'ficha visible al tocar el póster');
-  assert.match(doc.getElementById('ts-work-title').textContent, /Dune: Part Two/);
-  assert.match(doc.getElementById('ts-work-desc').textContent, /Sinopsis de Dune: Part Two/, 'sinopsis inmediata desde la tarjeta');
-  assert.match(doc.getElementById('ts-work-poster').getAttribute('src') || '', /^https:\/\/openposterdb\.com\//, 'póster inmediato desde OpenPosterDB');
-  assert.ok(doc.querySelector('.ts-loading'), 'los torrents se están buscando debajo de la sinopsis');
-
-  await waitFor(() => calls.some(call => call.pathname === '/api/torrent-search' && call.searchParams.get('tmdb') === '693134'), 'búsqueda automática de torrents');
-  // La ficha del servidor de prueba viene sin sinopsis: se conserva la de la tarjeta.
-  await waitFor(() => (doc.getElementById('ts-status').textContent || '').includes('Sin torrents encontrados'), 'respuesta del servidor');
-  assert.match(doc.getElementById('ts-work-desc').textContent, /Sinopsis de Dune: Part Two/, 'la sinopsis se conserva tras la respuesta');
-  assert.equal(doc.querySelector('.ts-loading'), null, 'sin fila de carga huérfana al terminar');
+  await waitFor(() => doc.querySelectorAll('#hero-track .hero-slide').length === 5, 'hero desde la API');
+  const cta = doc.querySelector('#hero-track .hero-slide .hero-cta');
+  assert.match(cta.textContent, /Buscar torrents/);
+  cta.click();
+  await waitFor(() => calls.some(call => call.pathname === '/api/torrent-search'), 'búsqueda explícita desde el CTA');
+  const url = calls.find(call => call.pathname === '/api/torrent-search');
+  assert.equal(url.searchParams.get('tmdb'), '1579433');
+  assert.equal(url.searchParams.get('type'), 'movie');
 });
 
 test('el respaldo TMDB no duplica la barra antes del archivo de imagen', async t => {

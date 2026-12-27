@@ -6,6 +6,7 @@ import { sendJsonPayload } from './http-payload.js';
 import { providerGateStats } from './index.js';
 import { handleWebTorrentSearch } from './web-torrents.js';
 import { handleWebCatalogRequest } from './web-catalog.js';
+import { handleWebMediaSearchRequest } from './web-media.js';
 import { WEB_VERSION } from './web-version.js';
 import { deployRevisionFields } from './deploy-info.js';
 import {
@@ -27,7 +28,8 @@ const PUBLIC_WEB_API_ROUTES = new Set([
   '/api/metrics',
   '/api/torrent-search',
   '/api/torrent-search/titles',
-  '/api/catalog'
+  '/api/catalog',
+  '/api/media-search'
 ]);
 const REMOVED_ADDON_ROUTE_RE = /^\/(?:[A-Za-z0-9_-]+\/)?(?:manifest\.json(?:\/|$)|(?:stream|catalog|meta)(?:\/|$))/;
 const REMOVED_CONFIGURATOR_RE = /^\/(?:(?:[A-Za-z0-9_-]+\/)?configure\/?|(?:[A-Za-z0-9_-]+\/)?addon\.html|js\/config-[^/]+\.js|css\/config(?:-[^/]+)?\.css)$/;
@@ -231,6 +233,12 @@ export async function handleWebApiRequest(req, res, fetcher = runtimeFetch, opti
   // Catálogos y fichas en directo desde TMDb (proxy con la credencial del servidor).
   if (url.pathname === '/api/catalog') {
     return await handleWebCatalogRequest(req, res, url, { fetcher, env: options.env });
+  }
+
+  // Metadatos y portadas de juegos, música, audio y libros. Estas fuentes no
+  // participan en el motor de torrents ni modifican su buscador.
+  if (url.pathname === '/api/media-search') {
+    return await handleWebMediaSearchRequest(req, res, url, { fetcher });
   }
 
   // Buscador de la portada: solo nombre + ID TMDb + ID IMDb; ya pasó por `global` + `stream`/`catalog`.

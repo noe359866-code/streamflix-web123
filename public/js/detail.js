@@ -1,6 +1,6 @@
 /* Ficha de una obra en /torrent/(movie|tv)/:id.
-   Los metadatos llegan de /api/catalog?type=...&id=...; el buscador existente
-   hace después la consulta real de torrents. */
+   Los metadatos llegan de /api/catalog?type=...&id=... y se presentan sin
+   iniciar una búsqueda; los torrents se consultan al pulsar el botón manual. */
 (() => {
   'use strict';
 
@@ -31,10 +31,6 @@
     breadcrumb.textContent = type === 'tv' ? 'Series' : 'Películas';
   }
 
-  const fireSubmit = () => {
-    if (!form) return;
-    form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
-  };
   const setType = () => {
     const normalized = type === 'tv' ? 'series' : 'movie';
     const radio = form?.querySelector(`input[name="ts-type"][value="${normalized}"]`);
@@ -88,8 +84,8 @@
       if (season && /^\d{1,3}$/.test(params.get('season') || '')) season.value = params.get('season');
       if (episode && /^\d{1,3}$/.test(params.get('episode') || '')) episode.value = params.get('episode');
 
-      // La ficha instantánea ya conoce póster, sinopsis, reparto e IDs;
-      // torrent-search.js la completa con la respuesta canónica del motor.
+      // La ficha instantánea ya conoce póster, sinopsis, reparto e IDs.
+      // Se pinta con el desplazamiento desactivado y sin enviar el formulario.
       window.dispatchEvent(new window.CustomEvent('tp:preview-work', {
         detail: {
           title: workTitle,
@@ -105,10 +101,10 @@
           backdropPath: item.backdropPath || '',
           genres: item.genres || [],
           runtimeMinutes: item.runtimeMinutes || null,
-          cast: item.cast || []
+          cast: item.cast || [],
+          scroll: false
         }
       }));
-      fireSubmit();
     } catch (error) {
       showError(String(error?.message || 'No se pudo cargar la ficha.').slice(0, 300));
     }

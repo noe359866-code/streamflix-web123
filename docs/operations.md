@@ -10,7 +10,7 @@ El limitador usa una ventana deslizante ponderada sobre la ventana actual y la a
 | --- | --- | --- | --- |
 | `global` | API pública, además de la categoría específica | 240/min | `RATE_LIMIT_GLOBAL_PER_MIN` |
 | `stream` | `/api/torrent-search` | 30/min | `RATE_LIMIT_STREAM_PER_MIN` |
-| `catalog` | `/api/torrent-search/titles` | 120/min | `RATE_LIMIT_CATALOG_PER_MIN` |
+| `catalog` | `/api/torrent-search/titles`, `/api/catalog` y `/api/media-search` | 120/min | `RATE_LIMIT_CATALOG_PER_MIN` |
 | `metrics` | `/api/metrics` | 30/min | `RATE_LIMIT_METRICS_PER_MIN` |
 | `default` | `/api/status` | 120/min | `RATE_LIMIT_DEFAULT_PER_MIN` |
 | `static` | Archivos y 404 estáticos de `server.js` local | 600/min | `RATE_LIMIT_STATIC_PER_MIN` |
@@ -54,7 +54,7 @@ La caché en memoria es por proceso y está acotada por entradas/bytes:
 
 La clave de búsqueda incluye obra, episodio, fuentes/idiomas/calidades internos y, cuando la petición usa `strictSpanish`, un marcador **`spanish-strict`**. La web pública no activa `strictSpanish` por defecto: usa filtros opcionales de `languages`/`qualities`, que no marcan la caché como strict. Una respuesta strict no se reutiliza como respuesta interna flexible ni viceversa. El filtrado final por idioma estricto se hace antes de guardar/entregar: `unknown`, vacío, inglés sólo y otros idiomas sólo no pueden reaparecer por una caché antigua.
 
-`/health`, `/api/status` y `/deploy-revision.json` usan `no-store`; las dos primeras también declaran `X-Accel-Expires: 0` desde la aplicación. HTML estático usa `no-cache`; assets `public, max-age=300`. Los estáticos comprimibles y las respuestas JSON con variantes declaran `Vary: Accept-Encoding`. `sendJsonPayload` negocia gzip y traduce la política de caché a `X-Accel-Expires` cuando corresponde.
+`/health`, `/api/status` y `/deploy-revision.json` usan `no-store`; las dos primeras también declaran `X-Accel-Expires: 0` desde la aplicación. `/api/media-search` usa caché privada del navegador durante 60 s y una caché de proceso de 5 min para coalescer consultas equivalentes; los errores usan `no-store`. Además, el proxy tiene cuota local por proveedor: iTunes 18 llamadas/minuto (cada búsqueda de audio puede hacer dos), Steam y Open Library 30 llamadas/minuto. Al agotarla responde 429 con `Retry-After`; estos contadores son por instancia y no equivalen a una cuota global entre Workers. HTML estático usa `no-cache`; assets `public, max-age=300`. Los estáticos comprimibles y las respuestas JSON con variantes declaran `Vary: Accept-Encoding`. `sendJsonPayload` negocia gzip y traduce la política de caché a `X-Accel-Expires` cuando corresponde.
 
 En Cloudflare la red sirve los estáticos y puede aplicar su propia caché; las cabeceras declaradas por el Worker deben revisarse con el deploy efectivo. No se debe afirmar que la red guarda o ignora una respuesta sin inspeccionar el deploy efectivo. La meta SHA de la portada y `deploy-revision.json` permiten detectar una mezcla de artefactos anterior y nuevo.
 

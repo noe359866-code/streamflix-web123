@@ -1,5 +1,5 @@
-/* Estilos base del catálogo de Torrent Pro. experience.css aplica la
-   presentación sobria y retira el hero cinematográfico heredado. */
+/* Estilos base del catálogo de Torrent Pro. combined.css y experience.css
+   aplican el hero cinematográfico con backdrops y metadatos reales. */
 
 /* ---------- Hero / carrusel de destacados ---------- */
 .hero {
@@ -418,8 +418,14 @@
   color: var(--text);
   font: inherit;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
+.card:hover { color: var(--text); }
+.card--unavailable { cursor: default; }
+.card--unavailable:hover .card-media img,
+.card--unavailable:focus-visible .card-media img { transform: none; }
+.card--unavailable .card-media::after { content: none; }
 .card img { display: block; }
 .card-media { position: relative; display: block; overflow: hidden; background: #141a21; }
 .card-media img {
@@ -454,6 +460,7 @@
   opacity: 1;
   transform: translate(-50%, -50%) scale(1);
 }
+a.card .card-media::after { content: "→"; }
 
 /* Insignias de nota por puntuación */
 .card-badge {

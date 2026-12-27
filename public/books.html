@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/css/site.css">
   <link rel="stylesheet" href="/css/experience.css">
 </head>
-<body>
+<body data-media-category="books">
   <a class="skip-link" href="#category-content">Saltar al contenido</a>
   <header class="site-header" data-site-header><div class="wrap header-inner">
     <a class="home-brand" href="/" aria-label="Torrent Pro, inicio"><img class="home-brand-mark" src="/images/torrent-pro-mark.png" alt="" width="48" height="48"><span class="home-brand-copy"><strong>Torrent Pro</strong><small>BUSCADOR / ES</small></span></a>
@@ -27,27 +27,38 @@
     <section class="page-hero" aria-labelledby="category-title"><div class="wrap">
       <nav class="page-breadcrumb" aria-label="Migas de pan"><a href="/">Inicio</a><span aria-hidden="true">/</span><span aria-current="page">Libros</span></nav>
       <p class="section-index">CATEGORÍA / LIBROS</p><h1 id="category-title">Libros</h1>
-      <p class="page-lead">Sumérgete en el universo de los libros. Torrent Pro muestra el estado real de las fuentes: si una categoría todavía no está integrada, lo indicamos sin inventar títulos.</p>
-      <div class="page-hero-actions"><a class="xp-button" href="/search">Buscar películas y series</a><a class="xp-button xp-button--secondary" href="/faqs">Preguntas frecuentes</a></div>
+      <p class="page-lead">Busca libros en Open Library con portadas y metadatos reales. Abre cada tarjeta para ver la obra en la fuente.</p>
+      <div class="page-hero-actions"><a class="xp-button" href="#media-search">Buscar libros</a><a class="xp-button xp-button--secondary" href="/search">Películas y series</a></div>
     </div></section>
     <div class="wrap page-content" id="category-content">
       <nav class="category-tabs" aria-label="Categorías de contenido"><a class="category-tab" href="/movies">Películas</a><a class="category-tab" href="/tv">Series</a><a class="category-tab" href="/games">Juegos</a><a class="category-tab" href="/music">Música</a><a class="category-tab" href="/audio">Audio</a><a class="category-tab is-active" href="/books" aria-current="page">Libros</a><a class="category-tab" href="/torrents">Torrents</a></nav>
-      <section class="unavailable-panel" aria-labelledby="unavailable-title">
-        <div class="unavailable-icon" aria-hidden="true">◌</div><p class="section-index">FUENTE NO INTEGRADA</p><h2 id="unavailable-title">Aún no podemos mostrar un catálogo de libros</h2>
-        <p>Torrent Pro todavía no tiene un backend público integrado para libros, novelas y textos. Por eso esta página no muestra tarjetas, resultados ni datos de ejemplo.</p>
-        <div class="unavailable-actions"><a class="xp-button" href="/movies">Explorar películas</a><a class="xp-button xp-button--secondary" href="/tv">Explorar series</a><a class="xp-button xp-button--secondary" href="/search">Ir al buscador</a></div>
+      <section class="explorer media-explorer" id="media-search" aria-labelledby="media-search-title">
+        <div class="explorer-head">
+          <div><p class="section-index">FUENTE EN DIRECTO · OPEN LIBRARY SEARCH API Y COVERS API</p><h2 id="media-search-title">Busca un libro en Open Library</h2><p>Consulta obras reales y sus portadas por título, autor o ISBN. No se descargan catálogos masivos.</p></div>
+          <span class="explorer-status">Fuente externa</span>
+        </div>
+        <form class="explorer-form" id="media-search-form" role="search">
+          <div class="xp-field"><label for="media-search-input">Título, autor o ISBN</label><input id="media-search-input" name="q" type="search" maxlength="120" autocomplete="off" spellcheck="false" placeholder="Ej.: Cien años de soledad, ISBN…" required></div>
+          <button class="xp-button" type="submit">Buscar</button>
+        </form>
+        <p class="explorer-note">Fuente: Open Library Search API y Covers API. Las tarjetas abren Open Library en una ventana nueva; no buscan torrents.</p>
       </section>
+      <div class="explorer-results-head" id="media-results-head" hidden><h3 id="media-results-title">Resultados</h3><span class="explorer-count" id="media-results-count"></span></div>
+      <div class="media-grid media-grid--books" id="media-results" aria-live="polite"></div>
+      <p class="catalog-unavailable" id="media-status" role="status">Escribe un título, autor o ISBN y pulsa Buscar.</p>
+      <noscript><p class="catalog-unavailable">Activa JavaScript para consultar Open Library. También puedes usar el buscador de películas y series en /search.</p></noscript>
       <div class="faq-layout category-info">
         <div class="faq-list">
-          <details class="faq-item" open><summary>¿Qué contenido sí está disponible?</summary><p>La web actual busca películas y series entre las fuentes de torrents configuradas. El catálogo de TMDb sólo está habilitado para esas dos categorías.</p></details>
-          <details class="faq-item"><summary>¿Por qué no aparece una búsqueda de libros?</summary><p>Para no mezclar resultados de otro tipo de contenido ni simular una fuente, la categoría se mantiene visible con su estado real hasta que se integre un servicio verificable.</p></details>
-          <details class="faq-item"><summary>¿Puedo seguir usando Torrent Pro?</summary><p>Sí. Puedes buscar una película o serie por título en <a href="/search">el buscador</a> y consultar los resultados reales con sus filtros.</p></details>
+          <details class="faq-item" open><summary>¿Qué fuente se usa?</summary><p>Open Library Search API para metadatos y Covers API para las imágenes. Se solicitan campos acotados y un máximo de 12 resultados por búsqueda.</p></details>
+          <details class="faq-item"><summary>¿Por qué algunas obras no aparecen?</summary><p>Mostramos resultados que tienen una portada válida. Si no hay coincidencias con portada, la página lo indica en lugar de inventar una imagen.</p></details>
+          <details class="faq-item"><summary>¿Puedo buscar torrents desde aquí?</summary><p>No. Esta sección enlaza a Open Library. El buscador de películas y series sigue disponible en /search.</p></details>
         </div>
-        <aside class="faq-aside"><h2>Todo en un solo lugar</h2><p>La navegación y el buscador siguen los mismos patrones en todo el sitio, pero cada sección indica con honestidad qué servicios están activos.</p><nav aria-label="Accesos útiles"><a href="/movies">Catálogo de películas →</a><a href="/tv">Catálogo de series →</a><a href="/torrents">Explorar torrents →</a><a href="/legal">Información legal →</a></nav></aside>
+        <aside class="faq-aside"><h2>Libros con portada</h2><p>Open Library proporciona los metadatos y las URLs de portada. No copiamos ni alojamos sus imágenes.</p><nav aria-label="Accesos útiles"><a href="/movies">Catálogo de películas →</a><a href="/tv">Catálogo de series →</a><a href="/search">Buscador de torrents →</a><a href="/legal">Información legal →</a></nav></aside>
       </div>
     </div>
   </main>
   <footer class="site-footer"><div class="wrap footer-inner"><div class="footer-brand"><img src="/images/torrent-pro-mark.png" alt="" width="44" height="44"><div><strong>Torrent Pro</strong><p>Metadatos y enlaces de terceros. No alojamos archivos de vídeo.</p></div></div><nav class="footer-nav" aria-label="Enlaces legales"><a href="/legal">Aviso legal</a><a href="/terms">Términos</a><a href="/privacy">Privacidad</a><a href="/cookies">Cookies</a><a href="/dmca">DMCA</a></nav><nav class="footer-nav footer-nav--categories" aria-label="Categorías"><a href="/movies">Películas</a><a href="/tv">Series</a><a href="/games">Juegos</a><a href="/music">Música</a><a href="/audio">Audio</a><a href="/books">Libros</a><a href="/faqs">Ayuda</a></nav><div class="footer-bottom"><span>© 2026 Torrent Pro</span><span>Sin cuentas · Sin rastreadores publicitarios</span></div></div></footer>
   <script defer src="/js/site.js"></script>
+  <script defer src="/js/media-catalog.js"></script>
 </body>
 </html>
