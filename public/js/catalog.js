@@ -635,7 +635,7 @@
       if (hero) hero.hidden = true;
       const container = document.getElementById('catalog-rows');
       if (container && !container.querySelector('.catalog-unavailable')) {
-        container.appendChild(make('p', 'catalog-unavailable', 'El catálogo en directo no está disponible ahora. El servidor necesita la credencial de TMDb (TMDB_API_KEY o TMDB_READ_ACCESS_TOKEN) y conexión con TMDB; el buscador de abajo sigue funcionando por título o IMDb.'));
+        container.appendChild(make('p', 'catalog-unavailable', 'El catálogo en directo no está disponible ahora. El servidor necesita la credencial de TMDb (TMDB_API_KEY o TMDB_READ_ACCESS_TOKEN) y conexión con TMDB; el buscador de abajo sigue funcionando por título.'));
       }
     }
   }

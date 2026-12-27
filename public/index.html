@@ -5,21 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#070b16">
   <meta name="color-scheme" content="dark">
-  <meta name="description" content="Torrent Pro reúne índices y addons integrados para buscar torrents. Ficha con póster y descripción tipo Netflix, filtros opcionales de idioma y calidad. Busca por título, TMDb o IMDb.">
+  <meta name="description" content="Torrent Pro reúne índices y addons integrados para buscar torrents. Ficha con póster y descripción tipo Netflix, filtros opcionales de idioma y calidad. Busca por título.">
   <meta name="robots" content="index,follow">
   <title>Torrent Pro · Búsqueda de torrents con ficha y filtros</title>
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Torrent Pro">
   <meta property="og:locale" content="es_ES">
   <meta property="og:title" content="Torrent Pro · Búsqueda de torrents con ficha y filtros">
-  <meta property="og:description" content="Una búsqueda, muchas fuentes integradas, ficha tipo Netflix con póster y descripción, y filtros opcionales de idioma y calidad. Sin cuenta.">
+  <meta property="og:description" content="Una sola búsqueda, ficha tipo Netflix con póster y descripción, y filtros opcionales de idioma y calidad. Sin cuenta.">
   <meta property="og:url" content="https://www.torrent-pro.top/">
   <meta property="og:image" content="https://www.torrent-pro.top/images/torrent-pro-og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Torrent Pro · Búsqueda de torrents">
-  <meta name="twitter:description" content="Torrentio, FreeClaw y más fuentes integradas, con ficha tipo Netflix y filtros opcionales de idioma y calidad.">
+  <meta name="twitter:description" content="Ficha tipo Netflix con póster y sinopsis, y filtros opcionales de idioma y calidad.">
   <meta name="twitter:image" content="https://www.torrent-pro.top/images/torrent-pro-og.png">
   <link rel="icon" type="image/png" href="/images/torrent-pro-favicon.png">
   <link rel="apple-touch-icon" href="/images/torrent-pro-apple-touch-icon.png">
@@ -28,7 +28,6 @@
   <link rel="stylesheet" href="/css/site.css">
   <link rel="stylesheet" href="/css/torrent-search.css">
   <link rel="stylesheet" href="/css/catalog.css">
-  <link rel="stylesheet" href="/css/background-music.css">
 </head>
 <body>
   <a class="skip-link" href="#torrent-search">Saltar al buscador</a>
@@ -44,7 +43,6 @@
         <a href="#torrent-search">Buscar</a>
         <a href="#cat-peliculas">Películas</a>
         <a href="#cat-series">Series</a>
-        <a href="#fuentes">Fuentes</a>
         <a href="/legal">Legal</a>
       </nav>
       <form class="header-search" id="site-search-form" role="search">
@@ -79,7 +77,7 @@
       </div>
       <div class="highlights-bar">
         <div class="highlights-left">
-          <p class="home-kicker"><span aria-hidden="true"></span> TMDB · OPENPOSTERDB · FUENTES INTEGRADAS</p>
+          <p class="home-kicker"><span aria-hidden="true"></span> TMDB · OPENPOSTERDB</p>
           <div class="highlights-title">
             <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M12 2c1.2 3.8-2.8 5.4-2.8 8.8a2.8 2.8 0 0 0 5.6 0c0-1-.4-1.9-.4-1.9s2.8 1.6 2.8 4.3A5.2 5.2 0 0 1 12 18.5a5.2 5.2 0 0 1-5.2-5.2C6.8 8.8 10.2 6.9 12 2z"/></svg>
             <h2>Destacado y novedades</h2>
@@ -170,7 +168,7 @@
           <ul class="row-track"></ul>
         </section>
       </div>
-      <p class="catalog-note">Catálogo en directo desde TMDb (tendencias, películas populares, series mejor valoradas y próximos estrenos), con el Top 10 de hoy y tu historial de búsqueda en este dispositivo. Al pulsar una tarjeta se busca esa obra exacta entre las fuentes integradas; si una ficha no está disponible, usa el buscador por título o ID.</p>
+      <p class="catalog-note">Catálogo en directo desde TMDb (tendencias, películas populares, series mejor valoradas y próximos estrenos), con el Top 10 de hoy y tu historial de búsqueda en este dispositivo. Al pulsar una tarjeta se busca esa obra exacta entre las fuentes integradas; si una ficha no está disponible, usa el buscador por título.</p>
       <noscript><p class="catalog-note">Activa JavaScript para cargar el catálogo de portada. El buscador también lo requiere.</p></noscript>
 
       <section class="tsearch-card detail-card" id="torrent-search" aria-labelledby="search-title">
@@ -178,7 +176,6 @@
           <div>
             <h2 id="search-title" class="sr-only">Buscar torrents</h2>
           </div>
-          <span class="strict-chip">TMDB · OPENPOSTERDB</span>
         </div>
         <p class="tsearch-language-policy" role="note"><span aria-hidden="true">◉</span><span><strong>Filtros opcionales.</strong> Sin seleccionar nada, ves todos los resultados. Elige idioma (inglés, español, ruso, coreano, japonés…) o calidad si quieres acotar la lista.</span></p>
 
@@ -195,12 +192,12 @@
               <small class="tsearch-hint" id="ts-name-hint">Escribe título y, si sabes, el año. Te ayudaremos a elegir la ficha exacta.</small>
               <ul class="tsearch-suggestions" id="ts-suggestions" role="listbox" aria-label="Sugerencias de títulos" hidden></ul>
             </div>
-            <div class="tsearch-field">
+            <div class="tsearch-field" hidden>
               <label for="ts-tmdb">ID TMDb <span>opcional</span></label>
               <input id="ts-tmdb" name="tmdb" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="438631" aria-describedby="ts-tmdb-hint">
               <small class="tsearch-hint" id="ts-tmdb-hint">Número o enlace de TMDb.</small>
             </div>
-            <div class="tsearch-field">
+            <div class="tsearch-field" hidden>
               <label for="ts-imdb">ID IMDb <span>opcional</span></label>
               <input id="ts-imdb" name="imdb" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="tt1160419" aria-describedby="ts-imdb-hint">
               <small class="tsearch-hint" id="ts-imdb-hint">Con prefijo tt o URL de IMDb.</small>
@@ -216,7 +213,6 @@
           <div class="tsearch-actions">
             <button class="ts-btn ts-btn--primary" type="submit" id="ts-submit">Buscar torrents</button>
             <button class="ts-btn" type="button" id="ts-clear">Limpiar</button>
-            <span class="key-hint" aria-hidden="true">Pulsa / para buscar</span>
           </div>
           <p class="tsearch-form-note">Completa al menos un campo. Si usas varios, deben corresponder a la misma obra. Al buscar aceptas los <a href="/terms">Términos</a>; consulta el procedimiento <a href="/dmca">DMCA</a>.</p>
         </form>
@@ -275,43 +271,9 @@
         <div class="ts-table-head" aria-hidden="true"><span>Título / Lanzamiento</span><span>Calidad · Tamaño · Seeders</span></div>
         <ol class="ts-results" id="ts-results"></ol>
         <p class="ts-empty-filter" id="ts-filter-empty" hidden>Ningún resultado cumple esos filtros locales. Prueba otra fuente, calidad o texto.</p>
-        <details class="ts-diagnostics" id="ts-diagnostics" hidden><summary id="ts-diag-summary"></summary><ul id="ts-diag-list"></ul></details>
         <div class="ts-copy-fallback" id="ts-copy-fallback" hidden><label for="ts-copy-fallback-input">Copia manualmente este valor (Ctrl+C o Cmd+C):</label><input id="ts-copy-fallback-input" type="text" readonly></div>
       </section>
 
-      <section class="sources-section" id="fuentes" aria-labelledby="sources-title">
-        <div class="section-heading">
-          <div><p class="section-index">Fuentes integradas</p><h2 id="sources-title">Muchas fuentes. Una sola búsqueda.</h2></div>
-          <p>El servidor consulta los adaptadores registrados y normaliza cada resultado antes de mostrarlo. Los orígenes se fusionan en privado: tú ves la obra, los torrents y sus enlaces, sin preocuparte por de dónde viene cada uno.</p>
-        </div>
-        <div class="source-grid">
-          <article class="source-card source-card--featured"><p>ADDON INTEGRADO</p><h3>Torrentio</h3><span>Streams por IMDb, convertidos en resultados magnet con infohash validado.</span></article>
-          <article class="source-card source-card--featured"><p>ADDON INTEGRADO</p><h3>FreeClaw</h3><span>Resultados P2P con calidad, tamaño, seeders e idioma cuando los publica.</span></article>
-          <article class="source-card"><p>ADDONS INTEGRADOS</p><h3>Peerflix · TorrentsDB</h3><span>Más cobertura para películas y episodios mediante sus endpoints compatibles.</span></article>
-          <article class="source-card"><p>ADDONS INTEGRADOS</p><h3>Magnetio · Comet</h3><span>Fuentes adicionales sujetas a su perfil público y disponibilidad.</span></article>
-          <article class="source-card"><p>ADDONS INTEGRADOS</p><h3>MediaFusion · LatinoBox</h3><span>Resultados normalizados antes de aplicar título, calidad y audio.</span></article>
-          <article class="source-card"><p>ADDONS INTEGRADOS</p><h3>TorrentClaw · Meteor</h3><span>Agregación y verificación de releases con atribución de origen.</span></article>
-          <article class="source-card"><p>ADDONS INTEGRADOS</p><h3>Spanish Streams · StremThru Torz</h3><span>Fuentes P2P que se normalizan antes de mostrar calidad, tamaño e idioma.</span></article>
-          <article class="source-card source-card--wide"><p>ÍNDICES Y CONFIGURACIÓN PRIVADA</p><h3>Knaben, índices torrent y Torznab</h3><span>Las credenciales del servidor nunca se envían al navegador ni se aceptan mediante la URL.</span></article>
-        </div>
-        <p class="sources-note"><strong>Disponibilidad honesta:</strong> integrar una fuente no garantiza que responda. Si alguna falla, Torrent Pro lo indica en el diagnóstico y marca los resultados como parciales en lugar de inventarlos.</p>
-      </section>
-
-      <section class="home-secondary" aria-label="Estado del servicio">
-        <div class="server-uptime" id="server-uptime" data-state="loading">
-          <div class="status-copy">
-            <p class="section-index">Estado del servicio</p>
-            <h2 id="server-uptime-label">Tiempo en línea del servidor</h2>
-            <p id="server-uptime-note">Consultando el estado de esta instancia…</p>
-          </div>
-          <div class="counter-card">
-            <span class="status-beacon" aria-hidden="true"></span>
-            <p class="counter-label" id="server-uptime-eyebrow">En vivo</p>
-            <p class="counter-value" id="server-uptime-value">--:--:--</p>
-            <p class="footer-line">Actualizado en vivo cada segundo</p>
-          </div>
-        </div>
-      </section>
     </div>
   </main>
 
@@ -325,10 +287,7 @@
     </div>
   </footer>
 
-  <div id="soundtrack"></div>
   <script defer src="/js/torrent-search.js"></script>
-  <script defer src="/js/server-status.js"></script>
-  <script defer src="/js/background-music.js"></script>
   <script defer src="/js/catalog.js"></script>
 </body>
 </html>

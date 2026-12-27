@@ -531,7 +531,7 @@ test('UI de búsqueda muestra botón Reintentar ante 503 + Retry-After, desglose
   retryBtn.click();
   await new Promise(resolve => setTimeout(resolve, 40));
   assert.equal(errorBox.hidden, true);
-  assert.match(doc.getElementById('ts-diag-summary').textContent, /\[2 tiempo agotado\]/);
+  assert.equal(doc.getElementById('ts-diagnostics'), null, 'sin panel de diagnóstico por fuente');
 
   // Filtrar por el nombre de una fuente secundaria fusionada ("solidtorrents") mantiene la tarjeta visible.
   const textFilter = doc.getElementById('ts-filter-text');

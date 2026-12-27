@@ -15,10 +15,8 @@ No hay SPA de catálogo, reproductor de iframes, configurador público ni addon 
 | --- | --- |
 | `public/index.html`, `public/css/site.css`, `public/css/torrent-search.css`, `public/js/torrent-search.js` | Portada `/`: identidad Torrent Pro oscura, búsqueda por Nombre/TMDb/IMDb, película/serie y S/E, sugerencias, desambiguación, filtros locales por texto/calidad/idioma/fuente, atribución de orígenes y copia de magnet/hash |
 | `public/js/catalog.js`, `public/css/catalog.css` | Catálogo de portada estilo referencia: hero en carrusel a pleno ancho y filas horizontales de tarjetas (anchas 16:9 y póster 2:3) con carátulas de TMDb; al pulsar una tarjeta se rellena el buscador (`torrent-search.js`) con título e ID de TMDb y se lanza la búsqueda. El catálogo llega en directo desde `GET /api/catalog` (`addon/web-catalog.js`, proxy con credenciales TMDB del servidor y caché de 5 min); sin credencial responde 503 y la portada muestra un aviso |
-| `public/js/server-status.js` | Uptime de `/api/status`: cuenta en el cliente y pausa con la pestaña oculta |
 | `public/legal.html`, `terms.html`, `privacy.html`, `cookies.html`, `dmca.html`, `public/css/legal.css` | Rutas `/legal`, `/terms`, `/privacy`, `/cookies` y `/dmca`, con pie común y datos del operador pendientes explícitos |
 | `public/images/torrent-pro-*.png` | Logotipo RGBA transparente, icono, favicon, Apple Touch Icon y imagen social 1200×630 |
-| `public/js/background-music.js`, `public/css/background-music.css` | Audio opcional sólo con su control; cada carga empieza sin reproducir y sólo se recuerda el silencio en `localStorage` |
 
 La antigua página y los assets de apoyo fueron eliminados; `/donation` responde 404. La CSP no conserva excepciones de Ko-fi y el router histórico tampoco inserta sellos de Discord. Los documentos legales no inventan razón social, jurisdicción ni correo DMCA: esos datos aparecen como pendientes.
 

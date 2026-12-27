@@ -95,7 +95,7 @@ test('la portada ofrece el buscador, filtro de fuentes, estado y navegación leg
   }
   assert.equal(doc.getElementById('ts-episode-fields').hidden, true);
   assert.equal(doc.querySelectorAll('#ts-form input[name="debrid"], #ts-form input[name="token"], #ts-form input[name="providers"]').length, 0);
-  for (const id of ['server-uptime', 'server-uptime-label', 'server-uptime-value', 'ts-work-backdrop', 'ts-work-genres', 'ts-work-desc']) {
+  for (const id of ['ts-work-backdrop', 'ts-work-genres', 'ts-work-desc']) {
     assert.ok(doc.getElementById(id), id);
   }
   for (const route of ['/legal', '/terms', '/privacy', '/cookies', '/dmca']) {
@@ -106,7 +106,7 @@ test('la portada ofrece el buscador, filtro de fuentes, estado y navegación leg
   assert.match(doc.querySelector('.tsearch-language-policy').textContent, /opcional/);
   assert.doesNotMatch(html, /Stremio|stremio:|href="\/configure"|Orden del addon/i);
   assert.doesNotMatch(html, /\bVPS\b/i);
-  assert.ok(doc.querySelector('script[src="/js/server-status.js"]'));
+  assert.equal(doc.querySelector('script[src="/js/server-status.js"]'), null);
   assert.doesNotMatch(html, /<script\s*>/i);
   assert.ok(css.length > 3000);
 });
@@ -193,11 +193,10 @@ test('busca por URL de IMDb + TMDb, pinta sin inyectar HTML, muestra seeders nul
   assert.ok(cards[0].querySelector('details.ts-torrent-detail a.ts-btn--magnet').getAttribute('href').startsWith(`magnet:?xt=urn:btih:${H1}`));
   assert.match(cards[0].querySelector('details.ts-torrent-detail code.ts-hash').textContent, new RegExp(`^${H1}$`));
 
-  // Diagnóstico parcial honesto.
-  assert.equal(doc.getElementById('ts-diagnostics').hidden, false);
-  assert.match(doc.getElementById('ts-diag-summary').textContent, /parciales/);
-  assert.match(doc.getElementById('ts-diag-list').textContent, /btdirectory: no disponible/);
-  assert.match(doc.getElementById('ts-diag-list').textContent, /torrentsome: límite temporal/);
+  // Sin panel de diagnóstico por fuente (las referencias tampoco lo tienen):
+  // el aviso de resultado parcial sigue en el estado.
+  assert.equal(doc.getElementById('ts-diagnostics'), null);
+  assert.match(doc.getElementById('ts-status').textContent, /Resultados parciales/);
 
   // Filtros cliente: cero peticiones adicionales.
   const quality = doc.getElementById('ts-filter-quality');

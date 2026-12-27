@@ -74,11 +74,10 @@ Antes de añadir funciones o fuentes, comprobar:
 1. Buscar una película y una serie por nombre, TMDb e IMDb; resolver homónimos y comprobar temporada/episodio.
 2. Comprobar que Torrentio, FreeClaw y otras fuentes muestran su origen y que el filtro local por fuente no genera otra petición.
 3. Verificar español genérico/latino/castellano y releases duales; inglés, otros idiomas y `unknown` deben quedar fuera.
-4. Simular una fuente caída y otra válida: debe existir diagnóstico parcial honesto, sin inventar resultados ni cachear la respuesta degradada.
+4. Simular una fuente caída y otra válida: debe existir aviso de resultados parciales, sin inventar resultados ni cachear la respuesta degradada.
 5. Hacer una búsqueda sin coincidencias y otra sin conexión: deben mostrar estados distintos y permitir reintentar.
 6. Abrir las cinco páginas legales desde el pie, comprobar sus anclas y confirmar que `/donation` y las rutas addon responden 404.
-7. Comprobar que un clic en el buscador no inicia música; el audio sólo debe sonar con su control y cada carga comienza sin reproducción.
-8. Revisar anchos de 320, 390, 768 y 1440 px, teclado, foco visible y movimiento reducido, sin desbordamiento horizontal.
+7. Revisar anchos de 320, 390, 768 y 1440 px, teclado, foco visible y movimiento reducido, sin desbordamiento horizontal.
 
 ## Proveedores y producción
 

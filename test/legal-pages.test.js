@@ -48,11 +48,12 @@ test('los textos no inventan identidad, jurisdicción ni canal DMCA y explican n
   assert.match(privacy, /Torrentio/);
   assert.match(privacy, /FreeClaw/);
   assert.match(privacy, /hash truncado de la IP/);
-  assert.match(privacy, /torrent-pro-background-music/);
+  assert.doesNotMatch(privacy, /background-music|preferencia de silencio/i);
+  assert.match(privacy, /tp-recent-works-v1/);
   const cookies = await read('../public/cookies.html');
   assert.match(cookies, /no establece cookies propias/i);
-  assert.match(cookies, /torrent-pro-background-music/);
-  assert.match(cookies, /la reproducción no se recuerda entre cargas/i);
+  assert.doesNotMatch(cookies, /background-music|preferencia de silencio/i);
+  assert.match(cookies, /tp-recent-works-v1/);
   const dmca = await read('../public/dmca.html');
   assert.match(dmca, /Canal DMCA todavía no activo/);
   assert.match(dmca, /Correo DMCA/);

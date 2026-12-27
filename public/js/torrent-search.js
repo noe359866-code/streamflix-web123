@@ -43,21 +43,11 @@
   const sortSel = $('ts-sort');
   const resultsEl = $('ts-results');
   const filterEmptyEl = $('ts-filter-empty');
-  const diagEl = $('ts-diagnostics');
-  const diagSummary = $('ts-diag-summary');
-  const diagList = $('ts-diag-list');
   const copyFallback = $('ts-copy-fallback');
   const copyFallbackInput = $('ts-copy-fallback-input');
 
   const FIELD_INPUTS = { name: nameInput, tmdb: tmdbInput, imdb: imdbInput, season: seasonInput, episode: episodeInput };
   const QUALITY_RANK = { '2160p': 3, '1080p': 2, '720p': 1, other: 0 };
-  const CODE_LABELS = {
-    UPSTREAM_UNAVAILABLE: 'no disponible',
-    UPSTREAM_TIMEOUT: 'tiempo agotado',
-    RATE_LIMITED: 'límite temporal de la fuente',
-    SOURCE_ACCESS_DENIED: 'acceso denegado o anti-bot',
-    INVALID_RESPONSE: 'respuesta no reconocida'
-  };
   const CLIENT_TIMEOUT_MS = 45_000;
   const SUGGEST_DEBOUNCE_MS = 280;
 
@@ -325,7 +315,6 @@
     const recommended = document.getElementById('ts-recommended');
     if (recommended) recommended.hidden = true;
     if (filterEmptyEl) filterEmptyEl.hidden = true;
-    if (diagEl) diagEl.hidden = true;
     if (copyFallback) copyFallback.hidden = true;
   }
 
@@ -854,31 +843,6 @@
     toolbar.hidden = false;
   }
 
-  function renderDiagnostics(stats) {
-    if (!diagEl || !diagSummary || !diagList || !stats || typeof stats !== 'object') return;
-    const succeeded = Number.isInteger(stats.succeeded) ? stats.succeeded : 0;
-    const failed = Number.isInteger(stats.failed) ? stats.failed : 0;
-    if (!succeeded && !failed) { diagEl.hidden = true; return; }
-    let breakdown = '';
-    if (failed > 0 && stats.byCode && typeof stats.byCode === 'object') {
-      const parts = Object.entries(stats.byCode)
-        .filter(([, n]) => Number.isInteger(n) && n > 0)
-        .map(([code, n]) => `${n} ${CODE_LABELS[code] || 'error'}`);
-      if (parts.length) breakdown = ` [${parts.join(', ')}]`;
-    }
-    diagSummary.textContent = `${succeeded} ${succeeded === 1 ? 'fuente respondió' : 'fuentes respondieron'} · ${failed} ${failed === 1 ? 'falló' : 'fallaron'}${breakdown}${stats.degraded ? ' (resultados parciales, sin cachear)' : ''}`;
-    diagList.replaceChildren();
-    for (const f of Array.isArray(stats.failures) ? stats.failures.slice(0, 80) : []) {
-      if (!f || typeof f.source !== 'string') continue;
-      const li = make('li');
-      li.appendChild(make('strong', '', f.source.slice(0, 40)));
-      li.appendChild(document.createTextNode(`: ${CODE_LABELS[f.code] || 'error de la fuente'}`));
-      diagList.appendChild(li);
-    }
-    diagEl.open = false;
-    diagEl.hidden = false;
-  }
-
   function closeSuggestions() {
     state.suggestions = [];
     state.activeSuggestion = -1;
@@ -1035,7 +999,6 @@
           if (Number.isFinite(retry) && retry > 0) message += ` Reintenta en unos ${Math.ceil(retry)} s.`;
         }
         if (data?.work) renderWork(data.work);
-        renderDiagnostics(data?.stats);
         if (Array.isArray(data?.candidates) && data.candidates.length) {
           renderCandidates(data.candidates, 'Coincidencias y sugerencias');
         }
@@ -1065,9 +1028,8 @@
       if (textFilterInput) textFilterInput.value = '';
       populateLanguageFilter();
       renderResults();
-      renderDiagnostics(data?.stats);
 
-      const degradedNote = data?.stats?.degraded ? ' Resultados parciales: alguna fuente no respondió (detalle abajo).' : '';
+      const degradedNote = data?.stats?.degraded ? ' Resultados parciales: alguna fuente no respondió.' : '';
       if (data?.status === 'empty' || !torrents.length) {
         setStatus(`Sin torrents encontrados para «${data?.work?.name || 'esta obra'}». Prueba a cambiar el idioma o la calidad del filtro.${degradedNote}`);
       } else {
