@@ -13,137 +13,43 @@
 
   const img = (size, path) => `${TMDB}${size}/${path}`;
 
-  /* Destacados del hero: backdrop original + sinopsis breve */
-  const HERO = [
-    {
-      title: 'Dune: Part Two', type: 'movie', rating: 8.1, year: 2024, tmdb: 693134,
-      backdrop: '24Ov8wnusgnzXwjV1eDm0Lzo5da.jpg',
-      overview: 'Paul Atreides se une a Chani y a los Fremen mientras emprende un camino de venganza contra los conspiradores que destruyeron a su familia, ante una elección entre el amor de su vida y el destino del universo.'
-    },
-    {
-      title: 'Jumanji: Open World', type: 'movie', rating: 7.2, year: 2026, tmdb: 1260649,
-      backdrop: 'a8xudyesPoFALJ7l56MY27MJivu.jpg',
-      overview: 'Un nuevo mundo de juego abre sus puertas y el equipo deberá recorrer niveles cada vez más peligrosos hasta encontrar la salida.'
-    },
-    {
-      title: 'Werwulf', type: 'movie', rating: 7.8, year: 2026, tmdb: 1421903,
-      backdrop: 'jmW9NkzbpI9vhyxJU2x644Nj7VU.jpg',
-      overview: 'En un bosque prohibido, algo despierta tras la luna llena y la frontera entre el hombre y la bestia empieza a desdibujarse.'
-    },
-    {
-      title: 'The Remarried Empress', type: 'series', rating: 8.8, year: 2026, tmdb: 279246,
-      backdrop: 'fNcpHmuZLKoyhNMBEzdqzX8iIvg.jpg',
-      overview: 'Una emperatriz traicionada abandona el palacio y rehace su vida e influencia lejos de la corte que la despreció.'
-    },
-    {
-      title: 'Mission: Cross 2', type: 'movie', rating: 7.2, year: 2026, tmdb: 1579433,
-      backdrop: 'hzEDpvrYkhSzNhT6Y51JoHMUUjV.jpg',
-      overview: 'Vuelve la misión encubierta: una operación imposible, un equipo reducido y un margen de error de cero.'
-    }
-  ];
+  /* Catálogo en directo: este módulo no incluye datos de demostración;
+     las listas llegan de GET /api/catalog (proxy TMDB del servidor). */
+  const SECTION_IDS = ['cat-tendencias', 'cat-peliculas', 'cat-series', 'cat-proximos'];
+  const MONTHS_SHORT = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+  const MONTHS_SHORT_LOWER = MONTHS_SHORT.map(month => month.toLowerCase());
 
-  /* Filas: las 4 primeras tarjetas de cada fila son anchas (backdrop 16:9). */
-  const ROWS = [
-    {
-      id: 'cat-tendencias',
-      heading: 'Tendencias en películas y series',
-      items: [
-        { t: 'Mission: Cross 2', r: 7.2, y: 2026, type: 'movie', date: '25 dic 2026', tmdb: 1579433, img: 'hzEDpvrYkhSzNhT6Y51JoHMUUjV.jpg', wide: true },
-        { t: 'On Your Ground', r: 2.0, y: 2026, type: 'series', date: '25 dic 2026', tmdb: 302986, img: 'u6lLmH2AyIHhi2gRS7eOoYAbMF7.jpg', wide: true },
-        { t: 'Werwulf', r: 7.8, y: 2026, type: 'movie', date: '24 dic 2026', tmdb: 1421903, img: 'jmW9NkzbpI9vhyxJU2x644Nj7VU.jpg', wide: true },
-        { t: 'King', r: 5.8, y: 2026, type: 'movie', date: '23 dic 2026', tmdb: 1145110, img: 'tInyP783MTHruydmJMSo7mfag1U.jpg', wide: true },
-        { t: 'Jumanji: Open World', r: 7.2, y: 2026, type: 'movie', date: 'Dic 2026', tmdb: 1260649, img: 'qGFuvcXqQdXS5ZNblDlVTOmK6mq.jpg' },
-        { t: 'Tantara', r: 8.0, y: 2026, type: 'series', date: 'Dic 2026', tmdb: 256726, img: '63basY5kmrmqYRsgV2K6WToZdnl.jpg' },
-        { t: 'Ray Gunn', r: 7.9, y: 2026, type: 'movie', date: 'Dic 2026', tmdb: 940009, img: 'rpP29aOKpHy1FhX8OZQdUICEs2j.jpg' },
-        { t: 'Club Kid', r: 7.8, y: 2026, type: 'movie', date: 'Nov 2026', tmdb: 1585239, img: 'o1qMU0ZB5XDX8IXJFFu3AkhOqjh.jpg' },
-        { t: 'Wildwood', r: 8.2, y: 2026, type: 'movie', date: 'Oct 2026', tmdb: 791523, img: 'snFM00mpNAfUzUtkdEW0uDEvXA0.jpg' },
-        { t: 'Resident Evil', r: 7.5, y: 2026, type: 'movie', date: 'Sep 2026', tmdb: 1423191, img: 'gAgWJhUSQWCgtKR8170nMkYlBda.jpg' },
-        { t: 'Spider-Man: Brand New Day', r: 8.4, y: 2026, type: 'movie', date: 'Jul 2026', tmdb: 969681, img: 'bjiS5ipwxb9JFy3XRRN4OAilSeX.jpg' },
-        { t: 'The Odyssey', r: 8.0, y: 2026, type: 'movie', date: 'Jul 2026', tmdb: 1368337, img: '5rhTDKUhPYvpdQIijFIs5VoWsON.jpg' },
-        { t: 'Obsession', r: 8.1, y: 2026, type: 'movie', date: 'May 2026', tmdb: 1339713, img: 'bRwnj8WEKBCvmfeUNOukJPwB43K.jpg' },
-        { t: 'Dexter: Resurrection', r: 8.6, y: 2025, type: 'series', date: 'Jul 2025', tmdb: 259909, img: 'o2Oyi3boT100bY5kCP4MBiTeetO.jpg' },
-        { t: 'Black Clover', r: 8.5, y: 2017, type: 'series', date: 'Oct 2017', tmdb: 73223, img: 'uZUtoVChBGhNj9OfrM2LYpwBm8E.jpg' }
-      ]
-    },
-    {
-      id: 'cat-peliculas',
-      heading: 'Películas populares',
-      items: [
-        { t: 'Avengers: Secret Wars', r: null, y: 2027, type: 'movie', date: '15 dic 2027', tmdb: 1003598, img: 'rytc6Lf4447C0CDncwFa4gxe0vY.jpg', wide: true },
-        { t: 'Revenge', r: 4.7, y: 2026, type: 'movie', date: '23 dic 2026', tmdb: 1620334, img: '9yYJleNiTZYsdFkHh9pV1EK3DhO.jpg', wide: true },
-        { t: 'King', r: 5.9, y: 2026, type: 'movie', date: '23 dic 2026', tmdb: 1145110, img: 'tInyP783MTHruydmJMSo7mfag1U.jpg', wide: true },
-        { t: 'Jumanji: Open World', r: 7.5, y: 2026, type: 'movie', date: '23 dic 2026', tmdb: 1260649, img: 'a8xudyesPoFALJ7l56MY27MJivu.jpg', wide: true },
-        { t: 'Avengers: Doomsday', r: 6.6, y: 2026, type: 'movie', date: 'Dic 2026', tmdb: 1003596, img: '3DSrNTHvf7Kiaz6yCqx1665pm9T.jpg' },
-        { t: 'Dune: Part Three', r: 7.4, y: 2026, type: 'movie', date: 'Dic 2026', tmdb: 1170608, img: 'd43fvHQsIMa4kpyhKXw0haEJIvI.jpg' },
-        { t: 'Proxies', r: 7.8, y: 2026, type: 'movie', date: 'Dic 2026', tmdb: 1623160, img: '3WZXLIvgxsz2S9DcGEgsg4mYa5l.jpg' },
-        { t: 'Recep Ivedik 8 - Part 1', r: 5.2, y: 2026, type: 'movie', date: 'Dic 2026', tmdb: 1584720, img: 'ceBi43r8lBssQ59hFqWxzN1tJ0s.jpg' },
-        { t: 'Ray Gunn', r: 7.9, y: 2026, type: 'movie', date: 'Dic 2026', tmdb: 940009, img: 'rpP29aOKpHy1FhX8OZQdUICEs2j.jpg' },
-        { t: 'The Further Mis-Adventures of Cliff Booth', r: 7.4, y: 2026, type: 'movie', date: 'Nov 2026', tmdb: 1457866, img: 'thX8Rs7nfgmPHfCgjoFuRovy49l.jpg' },
-        { t: 'The Hunger Games: Sunrise on the Reaping', r: 7.6, y: 2026, type: 'movie', date: 'Nov 2026', tmdb: 1300968, img: '5ffVOGY3x3Sn3jovzvycJeizpks.jpg' },
-        { t: 'Ramayana: Rise of a Legend', r: 7.4, y: 2026, type: 'movie', date: 'Nov 2026', tmdb: 656908, img: 'vBQ7wks68OhJKlb3RnXSl2yXBXK.jpg' },
-        { t: 'Spider-Man: Brand New Day', r: 8.4, y: 2026, type: 'movie', date: 'Jul 2026', tmdb: 969681, img: 'bjiS5ipwxb9JFy3XRRN4OAilSeX.jpg' },
-        { t: 'The Odyssey', r: 8.0, y: 2026, type: 'movie', date: 'Jul 2026', tmdb: 1368337, img: '5rhTDKUhPYvpdQIijFIs5VoWsON.jpg' },
-        { t: 'War of the Worlds', r: 4.0, y: 2025, type: 'movie', date: 'Jul 2025', tmdb: 755898, img: 'yvirUYrva23IudARHn3mMGVxWqM.jpg' },
-        { t: 'Dune: Part Two', r: 8.1, y: 2024, type: 'movie', date: 'Feb 2024', tmdb: 693134, img: '6izwz7rsy95ARzTR3poZ8H6c5pp.jpg' },
-        { t: 'Dune', r: 7.8, y: 2021, type: 'movie', date: 'Sep 2021', tmdb: 438631, img: 'v1tRXZ4JtD2Iv6fjkPvT4GiwslV.jpg' },
-        { t: 'Avengers: Infinity War', r: 8.2, y: 2018, type: 'movie', date: 'Abr 2018', tmdb: 299536, img: '7WsyChQLEftFiDOVTGkv3hFpyyt.jpg' },
-        { t: 'Home Alone 2: Lost in New York', r: 6.8, y: 1992, type: 'movie', date: 'Nov 1992', tmdb: 772, img: 'uuitWHpJwxD1wruFl2nZHIb4UGN.jpg' },
-        { t: 'Home Alone', r: 7.5, y: 1990, type: 'movie', date: 'Nov 1990', tmdb: 771, img: 'onTSipZ8R3bliBdKfPtsDuHTdlL.jpg' }
-      ]
-    },
-    {
-      id: 'cat-series',
-      heading: 'Series mejor valoradas',
-      items: [
-        { t: 'The Remarried Empress', r: 8.8, y: 2026, type: 'series', date: '3 nov 2026', tmdb: 279246, img: 'fNcpHmuZLKoyhNMBEzdqzX8iIvg.jpg', wide: true },
-        { t: 'Dragon Ball Super: Beerus', r: 9.6, y: 2026, type: 'series', date: '11 oct 2026', tmdb: 312359, img: 'kIDWT8gOEu6AufLKvT3Zq0gRodh.jpg', wide: true },
-        { t: 'Avatar: Seven Havens', r: 8.8, y: 2026, type: 'series', date: '9 oct 2026', tmdb: 284833, img: 't2KFGH07Al4XuIZLHRlF1Hj9IJB.jpg', wide: true },
-        { t: 'The Polygamist', r: 8.8, y: 2026, type: 'series', date: '12 jun 2026', tmdb: 322430, img: 'hGCQ0tsJMpKjfrnCyYY0kMY2kY1.jpg', wide: true },
-        { t: 'Teach You a Lesson', r: 9.3, y: 2026, type: 'series', date: 'Jun 2026', tmdb: 276161, img: 'fMECSPrTmRClSViMsXFYmiYIcWP.jpg' },
-        { t: 'Among Us', r: 8.9, y: 2026, type: 'series', date: 'Jun 2026', tmdb: 229544, img: 'ourBbG4B1dAjfFUCzuUYEZpR101.jpg' },
-        { t: 'Dutton Ranch', r: 9.1, y: 2026, type: 'series', date: 'May 2026', tmdb: 299167, img: 'xsiecCxd8lkcAluw0wWwbW5CwSv.jpg' },
-        { t: 'Off Campus', r: 8.8, y: 2026, type: 'series', date: 'May 2026', tmdb: 273240, img: 'tcPc5ZMBO4y2BtCJMe3o2nwZb2B.jpg' },
-        { t: 'Perfect Crown', r: 8.9, y: 2026, type: 'series', date: 'Abr 2026', tmdb: 278573, img: 'ocXkHSslrSWMz2ZJGl5MjF6dQr3.jpg' },
-        { t: 'When Life Gives You Tangerines', r: 8.8, y: 2025, type: 'series', date: 'Mar 2025', tmdb: 219246, img: '1VC3sEFxYXYDqQUCAnvWfUsYg1s.jpg' },
-        { t: 'Wizards Beyond Waverly Place', r: 8.8, y: 2024, type: 'series', date: 'Oct 2024', tmdb: 245026, img: '5hrBpjFzIqmN9k7QxEC610gwZGw.jpg' },
-        { t: 'No One Will Miss Us', r: 8.8, y: 2024, type: 'series', date: 'Ago 2024', tmdb: 259666, img: 'jMWihiG2mY8RLJNEe1fehtQn3o6.jpg' },
-        { t: "Frieren: Beyond Journey's End", r: 8.8, y: 2023, type: 'series', date: 'Sep 2023', tmdb: 209867, img: 'dqZENchTd7lp5zht7BdlqM7RBhD.jpg' },
-        { t: 'The Good Bad Mother', r: 8.9, y: 2023, type: 'series', date: 'Abr 2023', tmdb: 214999, img: 'm3xAWhl5Au7EYm6d2EQ26lPjuQF.jpg' },
-        { t: 'Arcane', r: 8.7, y: 2021, type: 'series', date: 'Nov 2021', tmdb: 94605, img: '87C0wecB8bHb1PsrKBI4kJiEkgV.jpg' },
-        { t: 'Chernobyl', r: 8.7, y: 2019, type: 'series', date: 'May 2019', tmdb: 87108, img: 'hlLXt2tOPT6RRnjiUmoxyG1LTFi.jpg' },
-        { t: 'The Chosen', r: 8.9, y: 2019, type: 'series', date: 'Abr 2019', tmdb: 85077, img: 'nr0r7YTn1l84KLG1iCSO5ofHTvO.jpg' },
-        { t: 'Breaking Bad', r: 9.0, y: 2008, type: 'series', date: 'Ene 2008', tmdb: 1396, img: 'anFx9aTOOYqgS3v7x3R84Kz67ly.jpg' },
-        { t: 'Avatar: The Last Airbender', r: 8.8, y: 2005, type: 'series', date: 'Feb 2005', tmdb: 246, img: 'yaGt4GIutpbXHsv48tWceWg6s56.jpg' },
-        { t: 'One Piece', r: 8.8, y: 1999, type: 'series', date: 'Oct 1999', tmdb: 37854, img: 'dB4EDhre2dsC2kxYDavyKWqLQwi.jpg' }
-      ]
-    },
-    {
-      id: 'cat-proximos',
-      heading: 'Próximos estrenos',
-      items: [
-        { t: 'Werwulf', r: 7.8, y: 2026, type: 'movie', date: '24 dic 2026', tmdb: 1421903, img: 'jmW9NkzbpI9vhyxJU2x644Nj7VU.jpg', wide: true },
-        { t: 'King', r: 5.6, y: 2026, type: 'movie', date: '23 dic 2026', tmdb: 1145110, img: 'tInyP783MTHruydmJMSo7mfag1U.jpg', wide: true },
-        { t: 'Jumanji: Open World', r: 7.3, y: 2026, type: 'movie', date: '23 dic 2026', tmdb: 1260649, img: 'a8xudyesPoFALJ7l56MY27MJivu.jpg', wide: true },
-        { t: 'The Angry Birds Movie 3', r: 7.4, y: 2026, type: 'movie', date: '23 dic 2026', tmdb: 1300926, img: 'ieAytQ8YcWEZGQpbBy7vHVddwd.jpg', wide: true },
-        { t: 'Avengers: Doomsday', r: 6.6, y: 2026, type: 'movie', date: 'Dic 2026', tmdb: 1003596, img: '3DSrNTHvf7Kiaz6yCqx1665pm9T.jpg' },
-        { t: 'Zero A.D.: The Birth of Christ', r: 7.8, y: 2026, type: 'movie', date: 'Dic 2026', tmdb: 1408207, img: 'dUeEofJFpp04OjRr2hatZGCFrlR.jpg' },
-        { t: 'Focker In-Law', r: 7.0, y: 2026, type: 'movie', date: 'Nov 2026', tmdb: 1400336, img: 'bZhYdECsSuCrmbfYhKAc2bgsNz.jpg' },
-        { t: 'Inherit', r: 8.0, y: 2026, type: 'movie', date: 'Nov 2026', tmdb: 1480276, img: 'mcHtO8g68IESEsoAwg4kJzztMlV.jpg' },
-        { t: 'Paper Tiger', r: 7.1, y: 2026, type: 'movie', date: 'Nov 2026', tmdb: 1381273, img: 'p6oLmq5KmuWY6uRXBQBL2q30jia.jpg' },
-        { t: 'I Play Rocky', r: 8.1, y: 2026, type: 'movie', date: 'Nov 2026', tmdb: 1286656, img: 'dvIH9e3WyiyRwFaZF6D8k3FBJgp.jpg' },
-        { t: 'Ramayana: Rise of a Legend', r: 7.4, y: 2026, type: 'movie', date: 'Nov 2026', tmdb: 656908, img: 'vBQ7wks68OhJKlb3RnXSl2yXBXK.jpg' },
-        { t: 'Club Kid', r: 7.8, y: 2026, type: 'movie', date: 'Nov 2026', tmdb: 1585239, img: 'o1qMU0ZB5XDX8IXJFFu3AkhOqjh.jpg' },
-        { t: 'The Cat in the Hat', r: 7.0, y: 2026, type: 'movie', date: 'Oct 2026', tmdb: 1117898, img: 'mWN6knIVJ2o7eGwSm7mOgSCwNUc.jpg' },
-        { t: 'Wildwood', r: 8.2, y: 2026, type: 'movie', date: 'Oct 2026', tmdb: 791523, img: 'snFM00mpNAfUzUtkdEW0uDEvXA0.jpg' },
-        { t: 'You Can See Everything', r: 8.2, y: 2026, type: 'movie', date: 'Oct 2026', tmdb: 1765072, img: 'mVh3qkw2NUFxWWyF0G1hg2Wh0K5.jpg' },
-        { t: 'The Only Living Pickpocket in New York', r: 7.1, y: 2026, type: 'movie', date: 'Oct 2026', tmdb: 1458099, img: 'zNh3rksFBTAGC426LBTwQlhehdB.jpg' },
-        { t: 'La Bola Negra', r: 7.8, y: 2026, type: 'movie', date: 'Sep 2026', tmdb: 1422041, img: 'jT5SR5qc9KvVg7HUEmjMWEUYMce.jpg' },
-        { t: 'Runner', r: 8.0, y: 2026, type: 'movie', date: 'Sep 2026', tmdb: 1377237, img: 'vJk2TW1QZAmBiD7oj9ZF9EPTYY1.jpg' },
-        { t: 'Coyote vs. Acme', r: 8.1, y: 2026, type: 'movie', date: 'Ago 2026', tmdb: 1204680, img: 'kYDCl2y0VPvhT5eYWbMRInPoB03.jpg' },
-        { t: 'Spider-Man: Brand New Day', r: 8.4, y: 2026, type: 'movie', date: 'Jul 2026', tmdb: 969681, img: 'bjiS5ipwxb9JFy3XRRN4OAilSeX.jpg' }
-      ]
-    }
-  ];
+  function parseIsoDate(iso) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return null;
+    const [year, month, day] = iso.split('-').map(Number);
+    return { year, month, day };
+  }
+
+  function shortDate(iso) {
+    const parsed = parseIsoDate(iso);
+    return parsed && MONTHS_SHORT[parsed.month - 1] ? `${MONTHS_SHORT[parsed.month - 1]} ${parsed.year}` : 'Sin fecha';
+  }
+
+  function fullDate(iso) {
+    const parsed = parseIsoDate(iso);
+    return parsed && MONTHS_SHORT_LOWER[parsed.month - 1] ? `${parsed.day} ${MONTHS_SHORT_LOWER[parsed.month - 1]} ${parsed.year}` : 'Sin fecha';
+  }
+
+  function toCardItem(raw, wide) {
+    return {
+      t: String(raw.title || 'Sin título'),
+      r: Number(raw.rating) > 0 ? Number(raw.rating) : null,
+      y: raw.year || parseIsoDate(raw.date)?.year || '',
+      type: raw.type === 'tv' ? 'series' : 'movie',
+      date: raw.date || null,
+      tmdb: raw.id,
+      poster: raw.posterPath || null,
+      backdrop: raw.backdropPath || null,
+      posterUrl: raw.posterUrl || null,
+      backdropUrl: raw.backdropUrl || null,
+      wide: Boolean(wide)
+    };
+  }
 
   const typeLabel = type => (type === 'series' ? 'Serie' : 'Película');
 
@@ -155,11 +61,9 @@
   }
 
   function ratingBadge(rating) {
-    if (rating == null) {
-      const none = make('span', 'card-badge card-badge--none', 'Próximamente');
-      return none;
-    }
-    const badge = make('span', 'card-badge');
+    if (rating == null) return make('span', 'card-badge card-badge--none', 'Próximamente');
+    const variant = rating >= 7 ? 'card-badge--ok' : rating >= 5 ? 'card-badge--warn' : 'card-badge--bad';
+    const badge = make('span', `card-badge ${variant}`);
     badge.appendChild(make('span', 'star', '★'));
     badge.appendChild(make('span', '', rating.toFixed(1)));
     return badge;
@@ -200,23 +104,52 @@
     fireEvent(form, 'submit');
   }
 
+
+  /* OpenPosterDB primero; si una imagen falla, se prueba la siguiente
+     fuente (respaldo TMDB) y solo se oculta la imagen si ninguna carga. */
+  function applyImage(image, sources) {
+    const list = sources.filter(Boolean);
+    if (!list.length) {
+      image.hidden = true;
+      return;
+    }
+    let index = 0;
+    image.onerror = () => {
+      index++;
+      if (index < list.length) {
+        image.src = list[index];
+      } else {
+        image.onerror = null;
+        image.hidden = true;
+        image.removeAttribute('src');
+      }
+    };
+    image.hidden = false;
+    image.src = list[0];
+  }
+
   /* ---------- Hero en carrusel ---------- */
-  function buildHero() {
+  function buildHero(items) {
     const track = document.getElementById('hero-track');
     const dotsBox = document.getElementById('hero-dots');
     const hero = document.getElementById('hero');
-    if (!track || !dotsBox || !HERO.length) return;
+    if (!track || !dotsBox || !items?.length) { if (hero) hero.hidden = true; return; }
 
     const slides = [];
     const dots = [];
-    HERO.forEach((item, index) => {
+    items.forEach((item, index) => {
       const slide = make('article', 'hero-slide');
       slide.setAttribute('aria-roledescription', 'slide');
-      slide.setAttribute('aria-label', `${index + 1} de ${HERO.length}: ${item.title}`);
+      slide.setAttribute('aria-label', `${index + 1} de ${items.length}: ${item.title}`);
       slide.setAttribute('aria-hidden', index === 0 ? 'false' : 'true');
 
       const bg = make('img', 'hero-bg');
-      bg.src = img('w1280', item.backdrop);
+      applyImage(bg, [
+        item.backdropUrl,
+        item.backdrop ? img('w1280', item.backdrop) : null,
+        item.posterUrl,
+        item.poster ? img('w780', item.poster) : null
+      ]);
       bg.alt = '';
       bg.loading = index === 0 ? 'eager' : 'lazy';
       bg.decoding = 'async';
@@ -231,8 +164,7 @@
       rating.appendChild(make('span', 'star', '★'));
       rating.appendChild(make('span', '', item.rating.toFixed(1)));
       badges.appendChild(rating);
-      badges.appendChild(make('span', 'hero-badge', typeLabel(item.type)));
-      badges.appendChild(make('span', 'hero-badge', String(item.year)));
+      badges.appendChild(make('span', 'hero-badge hero-badge--type', typeLabel(item.type)));
       textBox.appendChild(badges);
       textBox.appendChild(make('h2', 'hero-title', item.title));
       textBox.appendChild(make('p', 'hero-overview', item.overview));
@@ -287,7 +219,7 @@
       timer = window.setInterval(() => {
         if (document.hidden) return;
         show(current + 1);
-      }, 6500);
+      }, 6000);
     }
 
     show(0);
@@ -309,56 +241,80 @@
 
   /* ---------- Tarjetas y filas ---------- */
   function buildCard(item) {
-    const li = make('li');
+    const li = make('li', item.wide ? 'is-wide' : 'is-poster');
+    li.dataset.type = item.type;
+    li.dataset.year = String(item.y);
+    li.dataset.rating = item.r == null ? '0' : String(item.r);
+    li.dataset.title = item.t.toLowerCase();
     const button = make('button', item.wide ? 'card card--wide' : 'card card--poster');
     button.type = 'button';
     button.setAttribute('aria-label', `${item.t} (${item.y}): obtener torrents`);
 
     const media = make('span', 'card-media');
     const image = make('img');
-    image.src = img(item.wide ? 'w780' : 'w500', item.img);
+    applyImage(image, item.wide
+      ? [item.backdropUrl, item.backdrop ? img('w780', item.backdrop) : null, item.posterUrl, item.poster ? img('w500', item.poster) : null]
+      : [item.posterUrl, item.poster ? img('w500', item.poster) : null, item.backdropUrl, item.backdrop ? img('w780', item.backdrop) : null]);
     image.alt = '';
     image.loading = 'lazy';
     image.decoding = 'async';
     image.referrerPolicy = 'no-referrer';
     media.appendChild(image);
-    media.appendChild(ratingBadge(item.r));
 
     if (item.wide) {
+      const badges = make('span', 'card-wide-badges');
+      badges.appendChild(ratingBadge(item.r));
+      badges.appendChild(make('span', 'card-badge card-badge--torrents', 'Torrents'));
+      media.appendChild(badges);
       media.appendChild(make('span', 'card-shade'));
-      const torrents = make('span', 'card-badge card-badge--torrents', 'Torrents');
-      media.appendChild(torrents);
       const body = make('span', 'card-body');
-      body.appendChild(make('span', 'card-meta', `${typeLabel(item.type)} • ${item.y} • ${item.date}`));
+      const meta = make('span', 'card-meta');
+      meta.appendChild(make('span', 'card-typechip', typeLabel(item.type)));
+      meta.appendChild(make('span', 'card-metasep', `• ${item.y} • ${fullDate(item.date)}`));
+      body.appendChild(meta);
       body.appendChild(make('span', 'card-title', item.t));
-      body.appendChild(make('span', 'card-cta', 'Obtener torrents'));
+      const cta = make('span', 'card-cta');
+      cta.appendChild(make('span', 'card-cta-icon', '↓'));
+      cta.appendChild(make('span', '', 'Obtener torrents'));
+      body.appendChild(cta);
       media.appendChild(body);
-    }
-
-    button.appendChild(media);
-    if (!item.wide) {
+      button.appendChild(media);
+    } else {
+      media.appendChild(ratingBadge(item.r));
+      if (item.y) media.appendChild(make('span', 'card-yearbadge', String(item.y)));
+      button.appendChild(media);
       button.appendChild(make('span', 'card-title', item.t));
-      button.appendChild(make('span', 'card-meta', `${item.y} · ${typeLabel(item.type)} · ${item.date}`));
+      const meta = make('span', 'card-meta');
+      meta.appendChild(make('span', `card-type card-type--${item.type}`, typeLabel(item.type)));
+      meta.appendChild(make('span', 'card-date', shortDate(item.date)));
+      button.appendChild(meta);
     }
     button.addEventListener('click', () => openInSearch(item));
     li.appendChild(button);
     return li;
   }
 
-  function buildRows() {
+  function buildRows(sections) {
     // Las cabeceras de fila viven en el HTML (anclas válidas sin JS);
     // aquí solo se rellenan las tarjetas y se cablean las flechas.
-    for (const row of ROWS) {
-      const section = document.getElementById(row.id);
+    const ordered = [
+      ['cat-tendencias', sections.trending, 5],
+      ['cat-peliculas', sections.popularMovies, 0],
+      ['cat-series', sections.topRatedTv, 0],
+      ['cat-proximos', sections.upcoming, 0]
+    ];
+    for (const [id, rawItems, skip] of ordered) {
+      const section = document.getElementById(id);
       const track = section?.querySelector('.row-track');
       if (!section || !track) continue;
 
-      const heading = section.querySelector('h2')?.textContent?.trim() || row.heading;
+      const items = (Array.isArray(rawItems) ? rawItems.slice(skip) : []);
       const count = section.querySelector('.row-count');
-      if (count) count.textContent = String(row.items.length);
+      if (count) count.textContent = String(items.length);
 
-      for (const item of row.items) track.appendChild(buildCard(item));
+      items.forEach((raw, index) => track.appendChild(buildCard(toCardItem(raw, index < 4))));
 
+      const heading = section.querySelector('h2')?.textContent?.trim() || id;
       const page = direction => {
         if (typeof track.scrollBy !== 'function') return;
         track.scrollBy({ left: direction * Math.max(320, (track.clientWidth || 640) * 0.85), behavior: reducedMotion ? 'auto' : 'smooth' });
@@ -367,6 +323,96 @@
         const direction = arrow.dataset.dir === '-1' ? -1 : 1;
         arrow.setAttribute('aria-label', `Desplazar ${heading} hacia ${direction < 0 ? 'atrás' : 'adelante'}`);
         arrow.addEventListener('click', () => page(direction));
+      }
+    }
+  }
+
+  function applyCatalogFilter(filter) {
+    for (const id of SECTION_IDS) {
+      const section = document.getElementById(id);
+      if (!section) continue;
+      section.hidden = (filter === 'movie' && id === 'cat-series')
+        || (filter === 'series' && (id === 'cat-peliculas' || id === 'cat-proximos'));
+      let visible = 0;
+      for (const li of section.querySelectorAll('.row-track > li')) {
+        const show = filter === 'all' || li.dataset.type === filter;
+        li.hidden = !show;
+        if (show) visible++;
+      }
+      if (id === 'cat-tendencias') {
+        const count = section.querySelector('.row-count');
+        if (count) count.textContent = String(visible);
+      }
+    }
+  }
+
+  function sortCatalogRows(mode) {
+    const comparators = {
+      recent: (a, b) => (Number(b.dataset.year || 0) - Number(a.dataset.year || 0)) || (Number(b.dataset.rating || 0) - Number(a.dataset.rating || 0)),
+      top: (a, b) => Number(b.dataset.rating || 0) - Number(a.dataset.rating || 0),
+      az: (a, b) => (a.dataset.title || '').localeCompare(b.dataset.title || '', 'es')
+    };
+    const compare = comparators[mode];
+    if (!compare) return;
+    for (const track of document.querySelectorAll('.row-track')) {
+      const items = [...track.children];
+      items.sort(compare);
+      for (const li of items) track.appendChild(li);
+    }
+  }
+
+  function buildCatalogChrome() {
+    for (const tab of document.querySelectorAll('.catalog-tab')) {
+      tab.addEventListener('click', () => {
+        for (const other of document.querySelectorAll('.catalog-tab')) {
+          const active = other === tab;
+          other.classList.toggle('is-active', active);
+          other.setAttribute('aria-pressed', active ? 'true' : 'false');
+        }
+        applyCatalogFilter(tab.dataset.filter || 'all');
+      });
+    }
+    const sort = document.getElementById('catalog-sort');
+    if (sort) sort.addEventListener('change', () => sortCatalogRows(sort.value));
+    const form = document.getElementById('catalog-search-form');
+    const input = document.getElementById('catalog-search');
+    if (form) {
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        const query = (input?.value || '').replace(/\s+/g, ' ').trim();
+        if (!query) { input?.focus(); return; }
+        openInSearch({ title: query, type: 'movie', tmdb: '' });
+      });
+    }
+  }
+
+  async function loadCatalog() {
+    try {
+      if (typeof fetch !== 'function') throw new Error('sin fetch');
+      const response = await fetch('/api/catalog', { headers: { Accept: 'application/json' } });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      const sections = data?.sections || {};
+      const heroItems = (Array.isArray(data?.hero) ? data.hero : []).map(raw => ({
+        title: String(raw.title || 'Sin título'),
+        type: raw.type === 'tv' ? 'series' : 'movie',
+        rating: Number(raw.rating) || 0,
+        year: raw.year || '',
+        tmdb: raw.id,
+        backdrop: raw.backdropPath || null,
+        poster: raw.posterPath || null,
+        backdropUrl: raw.backdropUrl || null,
+        posterUrl: raw.posterUrl || null,
+        overview: String(raw.overview || '')
+      }));
+      buildHero(heroItems);
+      buildRows(sections);
+    } catch {
+      const hero = document.getElementById('hero');
+      if (hero) hero.hidden = true;
+      const container = document.getElementById('catalog-rows');
+      if (container && !container.querySelector('.catalog-unavailable')) {
+        container.appendChild(make('p', 'catalog-unavailable', 'El catálogo en directo no está disponible ahora. El servidor necesita la credencial de TMDb (TMDB_API_KEY o TMDB_READ_ACCESS_TOKEN) y conexión con TMDB; el buscador de abajo sigue funcionando por título o IMDb.'));
       }
     }
   }
@@ -384,7 +430,7 @@
     });
   }
 
-  buildHero();
-  buildRows();
+  buildCatalogChrome();
   buildHeaderSearch();
+  loadCatalog();
 })();

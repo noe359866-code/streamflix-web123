@@ -5,6 +5,7 @@ import { AddonError, REQUEST_BUDGET_MS, getRequestSignal, runWithRequestContext,
 import { sendJsonPayload } from './http-payload.js';
 import { providerGateStats } from './index.js';
 import { handleWebTorrentSearch } from './web-torrents.js';
+import { handleWebCatalogRequest } from './web-catalog.js';
 import { WEB_VERSION } from './web-version.js';
 import { deployRevisionFields } from './deploy-info.js';
 import {
@@ -25,7 +26,8 @@ const PUBLIC_WEB_API_ROUTES = new Set([
   '/api/status',
   '/api/metrics',
   '/api/torrent-search',
-  '/api/torrent-search/titles'
+  '/api/torrent-search/titles',
+  '/api/catalog'
 ]);
 const REMOVED_ADDON_ROUTE_RE = /^\/(?:[A-Za-z0-9_-]+\/)?(?:manifest\.json(?:\/|$)|(?:stream|catalog|meta)(?:\/|$))/;
 const REMOVED_CONFIGURATOR_RE = /^\/(?:(?:[A-Za-z0-9_-]+\/)?configure\/?|(?:[A-Za-z0-9_-]+\/)?addon\.html|js\/config-[^/]+\.js|css\/config(?:-[^/]+)?\.css)$/;
@@ -224,6 +226,11 @@ export async function handleWebApiRequest(req, res, fetcher = runtimeFetch, opti
     if (decision && !decision.exempt) {
       for (const [name, value] of Object.entries(rateLimitHeaders(decision))) res.setHeader?.(name, value);
     }
+  }
+
+  // Catálogo de portada en directo desde TMDB (proxy con la credencial del servidor).
+  if (url.pathname === '/api/catalog') {
+    return await handleWebCatalogRequest(req, res, url, { fetcher });
   }
 
   // Buscador de la portada: solo nombre + ID TMDb + ID IMDb; ya pasó por `global` + `stream`/`catalog`.

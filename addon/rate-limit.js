@@ -83,6 +83,7 @@ export function classifyInboundRoute(pathname = '') {
   const path = String(pathname || '');
   if (path === '/health') return null;
   if (path === '/api/torrent-search' || /(?:^|\/)stream\/(?:movie|series)\//.test(path)) return 'stream';
+  if (path === '/api/catalog') return 'catalog';
   if (path === '/api/metrics') return 'metrics';
   if (
     path === '/api/torrent-search/titles'
@@ -102,6 +103,7 @@ export function classifyWebInboundRoute(pathname = '') {
   if (path === '/health') return null;
   if (path === '/api/torrent-search') return 'stream';
   if (path === '/api/torrent-search/titles') return 'catalog';
+  if (path === '/api/catalog') return 'catalog';
   if (path === '/api/metrics') return 'metrics';
   return 'default';
 }

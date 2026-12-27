@@ -18,6 +18,7 @@ import { TUNGTUBE_STREAM_NAME } from './tungtube.js';
 import { PENCARIMOVIE_STREAM_NAME, isPencariMovieConfigured } from './pencarimovie.js';
 import { YOUPLEX_STREAM_NAME, isYouplexConfigured } from './youplex-direct.js';
 import { handleWebTorrentSearch } from './web-torrents.js';
+import { handleWebCatalogRequest } from './web-catalog.js';
 import { deployRevisionFields } from './deploy-info.js';
 import { fitManifestToStremio } from './manifest.js';
 import {
@@ -257,6 +258,11 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       youplex: { configured: isYouplexConfigured(), imdbLookupConfigured: hasTmdbCredentials() }
     }));
     return true;
+  }
+
+  // Catálogo de portada en directo desde TMDB (proxy con la credencial del servidor).
+  if (url.pathname === '/api/catalog') {
+    return await handleWebCatalogRequest(req, res, url, { fetcher });
   }
 
   // Buscador de la portada: solo nombre + ID TMDb + ID IMDb; ya pasó por `global` + `stream`/`catalog`.
