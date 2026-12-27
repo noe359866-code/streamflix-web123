@@ -1,5 +1,4 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
-import { isIP } from 'node:net';
 import ipaddr from 'ipaddr.js';
 import { isPublicAddress, isPublicHttpUrl } from './destinations.js';
 import { getDefaultRateLimiter, resetDefaultRateLimiter } from './rate-limit.js';
@@ -7,6 +6,14 @@ import { getAuditLogger } from './audit.js';
 import { REQUEST_BUDGET_MS, runWithRequestContext } from './errors.js';
 
 const PROCESS_STARTED_AT_MS = Date.now();
+
+/** ¿El host ya es una IP (v4 o v6)? Evita `node:net` en runtimes sin sockets. */
+function isIP(host) {
+  try {
+    const parsed = ipaddr.parse(String(host).replace(/^\[|\]$/g, ''));
+    return parsed.kind() === 'ipv4' || parsed.kind() === 'ipv6';
+  } catch { return false; }
+}
 
 /**
  * Small bounded response cache with in-process request coalescing.

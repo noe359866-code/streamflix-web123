@@ -1,7 +1,8 @@
 /**
- * Comprueba la identidad real de una instancia Netlify.
+ * Comprueba la identidad real de una instancia desplegada (Netlify o
+ * Cloudflare Workers): versión, SHA, metadata estática y portada.
  *
- *   node scripts/live-version.js https://torrent-pro.netlify.app
+ *   node scripts/live-version.js https://magnetar.workers.dev
  *   node scripts/live-version.js --expect-commit SHA URL
  *
  * Códigos: 0 = versión, SHA, metadata estático y portada coinciden; 10 = la
@@ -24,7 +25,7 @@ const rawExpectedRevision = optionValue('--expect-commit') || String(process.env
 const expectedRevision = normalizeDeployRevision(rawExpectedRevision);
 const optionValues = new Set([optionValue('--expect'), optionValue('--expect-commit')]);
 const explicitUrl = args.find(arg => !arg.startsWith('--') && !optionValues.has(arg)) || '';
-const origin = explicitUrl || String(process.env.NETLIFY_URL || process.env.WEB_URL || '').trim();
+const origin = explicitUrl || String(process.env.NETLIFY_URL || process.env.CLOUDFLARE_WORKER_URL || process.env.WEB_URL || '').trim();
 const log = message => { if (!quiet) console.log(message); };
 const finish = (code, message) => {
   if (message) console.log(message);
@@ -32,7 +33,7 @@ const finish = (code, message) => {
 };
 
 if (rawExpectedRevision && !expectedRevision) finish(20, 'EXPECTED_COMMIT debe ser un SHA hexadecimal de 7 a 40 caracteres');
-if (!origin) finish(20, 'sin URL: pasa la URL de Netlify o define NETLIFY_URL/WEB_URL');
+if (!origin) finish(20, 'sin URL: pasa la URL del despliegue o define NETLIFY_URL/CLOUDFLARE_WORKER_URL/WEB_URL');
 
 class ResponseError extends Error {
   constructor(message, publicResponse = true) {

@@ -40,13 +40,13 @@ jobs:
           done
           exit "$failed"
   web-contract:
-    # Sonda manual de producción. El workflow netlify-verify.yml hace esta
+    # Sonda manual de producción. El workflow cloudflare-verify.yml hace esta
     # comprobación automáticamente tras cada push a main y en cada preview.
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 4
     env:
-      WEB_URL: ${{ vars.NETLIFY_URL || 'https://torrent-pro.netlify.app' }}
+      WEB_URL: ${{ vars.CLOUDFLARE_WORKER_URL || 'https://magnetar.workers.dev' }}
       EXPECTED_COMMIT: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v5

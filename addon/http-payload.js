@@ -1,8 +1,30 @@
-import { promisify } from 'node:util';
-import { constants as zlibConstants, gzip } from 'node:zlib';
+import { Buffer } from 'node:buffer';
 
-const gzipAsync = promisify(gzip);
 const GZIP_MIN_BYTES = 1024;
+
+/**
+ * Comprime un cuerpo para `Content-Encoding: gzip`. En Cloudflare Workers no
+ * existe `node:zlib`: se usa el `CompressionStream` global de la plataforma.
+ * En Node se carga `node:zlib` dinámicamente (sólo cuando hay cuerpo
+ * comprimible, es decir, siempre en el servidor Node).
+ */
+async function gzipBody(body) {
+  if (typeof CompressionStream === 'function') {
+    const stream = new CompressionStream('gzip');
+    const writer = stream.writable.getWriter();
+    writer.write(new TextEncoder().encode(body));
+    writer.close();
+    const chunks = [];
+    for await (const chunk of stream.readable) chunks.push(chunk);
+    // Se convierte a bytes: en Node `res.end` no serializa un Blob y en
+    // Workers la Response acepta Uint8Array igual.
+    const bytes = await new Blob(chunks).arrayBuffer();
+    return typeof Buffer !== 'undefined' ? Buffer.from(bytes) : new Uint8Array(bytes);
+  }
+  const { promisify } = await import('node:util');
+  const { constants: zlibConstants, gzip } = await import('node:zlib');
+  return promisify(gzip)(body, { level: zlibConstants.Z_BEST_SPEED });
+}
 
 export function acceptsGzip(req) {
   const raw = String(req?.headers?.['accept-encoding'] || '');
@@ -65,12 +87,12 @@ export async function sendJsonPayload(req, res, status, headers, body, method = 
   }
   const variedHeaders = withEncodingVariance(effectiveHeaders);
   if (typeof body === 'string' && Buffer.byteLength(body) >= GZIP_MIN_BYTES && acceptsGzip(req)) {
-    const compressed = await gzipAsync(body, { level: zlibConstants.Z_BEST_SPEED });
+    const compressed = await gzipBody(body);
     if (res.headersSent || res.writableEnded) return;
     res.writeHead(status, {
       ...variedHeaders,
       'Content-Encoding': 'gzip',
-      'Content-Length': String(compressed.byteLength)
+      'Content-Length': String(compressed.byteLength ?? compressed.size)
     });
     res.end(compressed);
     return;

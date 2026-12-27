@@ -1,0 +1,33 @@
+# Magnetar en Cloudflare Workers.
+#
+# `npm run cf:build` prepara dist/ (Workers Assets) y genera
+# worker/generated/deploy-meta.js con SHA, versión y origen público.
+# `npm run cf:deploy` publica el Worker; el deploy sigue siendo por
+# Cloudflare (Wrangler) y no por Netlify. La identidad del despliegue
+# (version, commit, revision) se incrusta en el build y se expone en
+# /health, /api/status y /deploy-revision.json.
+name = "magnetar"
+main = "worker/index.js"
+compatibility_date = "2026-06-01"
+# El motor usa `node:crypto` (hash de IPs en auditoría) y `node:async_hooks`
+# (AsyncLocalStorage de contexto de deadline). Workers ofrece ambos con este
+# flag; no se usan sockets ni archivos.
+compatibility_flags = ["nodejs_compat"]
+
+# Workers Assets: sirve dist/ (copia de public/ con el SHA y el origen
+# inyectados). Los static assets ya incluyen Cache-Control por tipo; el
+# Worker remata la política de cache del Worker por las rutas dinámicas.
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+
+# El runtime es el de Workers: sin Node APIs, así que el código de la
+# aplicación solo puede usar la Fetch API y la API de Workers.
+[observability]
+enabled = true
+
+[vars]
+# El origen público del Worker. PUBLIC_ORIGIN del entorno (ver
+# scripts/cloudflare-build.js) lo incrusta en el HTML; este valor es el
+# recurso por defecto si no se inyecta durante el build.
+MAGNETAR_WEB_ORIGIN = "https://magnetar.workers.dev"

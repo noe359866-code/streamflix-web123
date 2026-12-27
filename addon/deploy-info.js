@@ -9,13 +9,15 @@ export function normalizeDeployRevision(value) {
 /**
  * Lee la identidad del despliegue sin aceptar texto arbitrario del entorno.
  * Dokku usa GIT_REV; Netlify incrusta NETLIFY_DEPLOY_REVISION durante el build
- * porque COMMIT_REF no está garantizado dentro de una Function. COMMIT_REF se
- * conserva como respaldo para runtimes que sí lo exponen.
+ * porque COMMIT_REF no está garantizado dentro de una Function. Cloudflare
+ * incrusta CF_DEPLOY_REVISION por el mismo motivo. COMMIT_REF se conserva
+ * como respaldo para runtimes que sí lo exponen.
  */
 export function readDeployRevision(env = process.env) {
   for (const name of [
     'GIT_REV',
     'NETLIFY_DEPLOY_REVISION',
+    'CF_DEPLOY_REVISION',
     'COMMIT_REF',
     'SOURCE_COMMIT',
     'GIT_COMMIT_SHA',

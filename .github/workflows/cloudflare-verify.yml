@@ -1,8 +1,8 @@
-name: Verificar despliegue en Netlify
+name: Verificar despliegue en Cloudflare Workers
 
-# Netlify publica main y las Deploy Previews mediante su integración Git.
-# Este workflow no publica ni reintenta: comprueba que la URL sirve exactamente
-# el SHA esperado, su metadata estático y el contenido web-only.
+# Cloudflare publica main y los deploy previews mediante su integración Git.
+# Este workflow no publica ni reintenta: comprueba que el Worker sirve exactamente
+# el SHA esperado, su metadata estática y el contenido web-only.
 on:
   push:
     branches: [main]
@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       url:
-        description: 'URL de Netlify que debe comprobarse (opcional)'
+        description: 'URL del Worker que debe comprobarse (opcional)'
         required: false
         type: string
       commit:
@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: netlify-verify-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: cloudflare-verify-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      WEB_URL: ${{ github.event_name == 'pull_request' && format('https://deploy-preview-{0}--{1}.netlify.app', github.event.pull_request.number, vars.NETLIFY_PROJECT || 'torrent-pro') || inputs.url || vars.NETLIFY_URL || 'https://torrent-pro.netlify.app' }}
+      WEB_URL: ${{ github.event_name == 'pull_request' && format('https://deploy-preview-{0}--{1}.workers.dev', github.event.pull_request.number, vars.CLOUDFLARE_ACCOUNT_ID || 'magnetar') || inputs.url || vars.CLOUDFLARE_WORKER_URL || 'https://magnetar.workers.dev' }}
       EXPECTED_COMMIT: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.commit || github.sha }}
     steps:
       - uses: actions/checkout@v5
@@ -47,7 +47,7 @@ jobs:
       - name: Instalar dependencias de producción
         run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
-      - name: Esperar a que Netlify sirva ESTE commit y contenido
+      - name: Esperar a que Cloudflare sirva ESTE commit y contenido
         id: live
         run: |
           servido=no
@@ -59,18 +59,18 @@ jobs:
             printf '%s\n' "$salida"
             if [ "$estado" -eq 0 ]; then
               servido=sí
-              echo "ok   Netlify acredita versión, SHA, metadata y portada (intento $intento)"
+              echo "ok   Cloudflare acredita versión, SHA, metadata y portada (intento $intento)"
               break
             fi
             if [ "$estado" -eq 20 ]; then
-              echo "Intento $intento/90: Netlify todavía no responde o la red no permite conocer el estado"
+              echo "Intento $intento/90: Cloudflare todavía no responde o la red no permite conocer el estado"
             else
               echo "Intento $intento/90: la instancia responde, pero aún no acredita este despliegue"
             fi
             sleep 10
           done
           if [ "$servido" != "sí" ]; then
-            echo "::error::Netlify no sirvió $EXPECTED_COMMIT con metadata y portada coincidentes en $WEB_URL tras 15 minutos. Revisa el deploy de Netlify; este workflow no relanza builds."
+            echo "::error::Cloudflare no sirvió $EXPECTED_COMMIT con metadata y portada coincidentes en $WEB_URL tras 15 minutos. Revisa el deploy del Worker; este workflow no relanza builds."
             exit 1
           fi
 
@@ -81,7 +81,7 @@ jobs:
         if: always()
         run: |
           {
-            echo "## Verificación de Netlify"
+            echo "## Verificación de Cloudflare Workers"
             echo
             echo "| Dato | Valor |"
             echo "| --- | --- |"
@@ -89,5 +89,5 @@ jobs:
             echo "| SHA esperado | \`$EXPECTED_COMMIT\` |"
             echo "| Identidad y portada | \`${{ steps.live.outcome }}\` |"
             echo
-            echo "Netlify realiza el despliegue; este job sólo verifica y nunca lanza reintentos."
+            echo "Cloudflare realiza el despliegue; este job sólo verifica y nunca lanza reintentos."
           } >> "$GITHUB_STEP_SUMMARY"

@@ -99,13 +99,13 @@ test('el mount público solo admite búsqueda y estado; addon, catálogos y conf
 
 test('la versión pública se lee del paquete web aunque el manifiesto interno tenga otra versión', async t => {
   const dir = await mkdtemp(path.join(tmpdir(), 'streamflix-web-version-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
   const fixture = path.join(dir, 'package.json');
   const fixtureVersion = internalManifest.version === '99.88.77' ? '99.88.78' : '99.88.77';
   await writeFile(fixture, JSON.stringify({ name: 'web-fixture', version: fixtureVersion }));
-  assert.equal(readWebVersion(pathToFileURL(fixture)), fixtureVersion);
+  assert.equal(await readWebVersion(pathToFileURL(fixture)), fixtureVersion);
   assert.notEqual(fixtureVersion, internalManifest.version);
   assert.equal(WEB_VERSION, JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version);
+  t.after(() => rm(dir, { recursive: true, force: true }));
 });
 
 test('la API pública fuerza audio ES aunque la URL pida otro idioma y nunca consulta catálogos públicos', async t => {

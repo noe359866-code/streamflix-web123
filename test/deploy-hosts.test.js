@@ -8,16 +8,17 @@ import { budgetMs, defaultRequestBudgetMs, REQUEST_BUDGET_MS } from '../addon/er
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = file => readFile(path.join(ROOT, file), 'utf8');
 
-test('package.json mantiene Node compatible y declara el adaptador de Netlify', async () => {
+test('package.json mantiene Node compatible y declara el adaptador de Cloudflare', async () => {
   const pkg = JSON.parse(await read('package.json'));
   assert.match(pkg.engines.node, /^>=18\.(1[7-9]|[2-9]\d)/);
   assert.match(pkg.dependencies.undici, /^6\./);
-  assert.deepEqual(Object.keys(pkg.dependencies).sort(), ['ipaddr.js', 'serverless-http', 'undici']);
-  assert.match(pkg.dependencies['serverless-http'], /^\^4\./);
+  assert.deepEqual(Object.keys(pkg.dependencies).sort(), ['ipaddr.js', 'undici'], 'el Worker usa el fetch de la plataforma: sin adaptadores HTTP de Node');
+  assert.equal(pkg.dependencies['serverless-http'], undefined, 'serverless-http era del adaptador Netlify, retirado');
   assert.match(pkg.devDependencies.jsdom, /^\^26\./);
   assert.match(pkg.devDependencies['stremio-addon-linter'], /^\^1\./);
   assert.equal(pkg.devDependencies['netlify-cli'], undefined, 'el CLI no debe imponer Node 22 a la matriz de pruebas');
-  assert.match(pkg.scripts['netlify:build'], /npx --yes netlify-cli@27\.33\.0 build --offline/);
+  assert.match(pkg.scripts['cf:build'], /cloudflare-build\.js/);
+  assert.match(pkg.scripts['cf:deploy'], /wrangler@4\.\d+\.\d+ deploy/);
   assert.equal(pkg.scripts.start, 'node server.js');
   assert.match(pkg.scripts.build, /netlify-build\.js/);
 });
@@ -54,18 +55,19 @@ test('el presupuesto por petición acota los deadlines internos', () => {
   assert.equal(defaultRequestBudgetMs({ REQUEST_BUDGET_MS: '999999' }), 120_000);
 });
 
-test('Netlify declara build, Function y verificación sin credenciales en el repo', async () => {
-  const netlify = await read('netlify.toml');
-  assert.match(netlify, /command\s*=\s*"npm run build"/);
-  assert.match(netlify, /publish\s*=\s*"dist"/);
-  assert.match(netlify, /directory\s*=\s*"netlify\/functions"/);
-  assert.match(netlify, /from\s*=\s*"\/health"/);
-  assert.match(netlify, /from\s*=\s*"\/api\/\*"/);
-  assert.doesNotMatch(netlify, /NETLIFY_AUTH_TOKEN|BEAMUP_GH_TOKEN/);
-  const fn = await read('netlify/functions/server.js');
-  assert.match(fn, /serverless-http/);
-  assert.match(fn, /handleWebApiRequest/);
-  assert.doesNotMatch(fn, /legacy-http|handleApiRequest/);
+test('Cloudflare Workers declara handler, assets y verificación sin credenciales en el repo', async () => {
+  const wrangler = await read('wrangler.toml');
+  assert.match(wrangler, /main\s*=\s*"worker\/index\.js"/);
+  assert.match(wrangler, /directory\s*=\s*"\.\/dist"/);
+  assert.match(wrangler, /binding\s*=\s*"ASSETS"/);
+  assert.doesNotMatch(wrangler, /CLOUDFLARE_API_TOKEN|NETLIFY_AUTH_TOKEN|BEAMUP_GH_TOKEN/);
+  const worker = await read('worker/index.js');
+  assert.match(worker, /createCloudflareHandler/);
+  assert.match(worker, /handleWebApiRequest/);
+  assert.match(worker, /ASSETS/);
+  assert.match(worker, /node-shim\.js/);
+  const shim = await read('worker/node-shim.js');
+  assert.match(shim, /cf-connecting-ip/i);
   const http = await read('addon/web-http.js');
   assert.match(http, /url\.pathname === '\/health'/);
   const server = await read('server.js');
@@ -74,9 +76,10 @@ test('Netlify declara build, Function y verificación sin credenciales en el rep
   const check = await read('scripts/deploy-check.js');
   assert.match(check, /addon\/web-http\.js/);
   assert.doesNotMatch(check, /stremio-addon-linter|localBaseManifest/);
-  for (const retired of ['Procfile', 'CHECKS', 'app.json', 'beamup.json']) {
-    await assert.rejects(() => access(path.join(ROOT, retired)), `${retired} es configuración del antiguo host`);
+  for (const retired of ['Procfile', 'CHECKS', 'app.json', 'beamup.json', 'netlify.toml']) {
+    await assert.rejects(() => access(path.join(ROOT, retired)), `${retired} es configuración del antiguo host Netlify`);
   }
+  await assert.rejects(() => access(path.join(ROOT, 'netlify/functions/server.js')), 'la Function de Netlify fue reemplazado por el Worker');
 });
 
 test('el host público de la web ignora los hosts locales del proxy', async () => {
@@ -97,7 +100,7 @@ test('el host público de la web ignora los hosts locales del proxy', async () =
   assert.equal(url({ host: 'evil\"><script>' }).origin, 'http://localhost');
 });
 
-test('el motor interno conserva la compatibilidad de hosts Beamup sin montarlos en Netlify', async () => {
+test('el motor interno conserva la compatibilidad de hosts Beamup sin montarlos en la entrada pública', async () => {
   const { resolveRequestUrl } = await import('../addon/http.js');
   const internal = '7e2a912be9c9-magnetar';
   const external = `${internal}.baby-beamup.club`;

@@ -15,9 +15,14 @@
  * Es el mismo motor en todas las versiones y acepta el `dispatcher` con
  * lookup/DNS validado. En Node 18 el fetch global ignora ese lookup cuando la
  * URL es un nombre de host; el de undici no.
+ *
+ * En Cloudflare Workers `undici` no puede funcionar (no hay sockets reales:
+ * `node:net`/`node:tls` son shims que lanzan al usarse) y la plataforma ya
+ * bloquea las salidas a IPs privadas/loopback, así que el transporte es el
+ * `fetch` global y no se importa `undici` en absoluto. La detección usa el
+ * `navigator.userAgent` que el runtime de Workers expone (`Cloudflare-Workers`).
  */
 import { File as BufferFile } from 'node:buffer';
-import { fetch as undiciFetch } from 'undici';
 
 if (typeof globalThis.File === 'undefined') globalThis.File = BufferFile;
 
@@ -44,6 +49,26 @@ if (typeof AbortSignal.any !== 'function') {
   };
 }
 
+export const IS_CLOUDFLARE_WORKERS = typeof navigator !== 'undefined'
+  && /Cloudflare-Workers/i.test(String(navigator.userAgent || ''));
+
+// El especificador va en una variable para que el bundler del Worker
+// (esbuild vía wrangler) no incluya `undici` en el artefacto: en Workers la
+// rama nunca se ejecuta y en Node se resuelve desde node_modules. Si la
+// importación falla, el transporte es el fetch global.
+const UNDICI_SPECIFIER = 'undici';
+let undiciModule = null;
+if (!IS_CLOUDFLARE_WORKERS) {
+  try {
+    undiciModule = await import(UNDICI_SPECIFIER);
+  } catch {
+    undiciModule = null;
+  }
+}
+
+/** Módulo `undici` cuando el runtime lo soporta (Node); `null` en Workers. */
+export { undiciModule };
+
 /**
  * Fetch del transporte del servidor. Debe usarse en el servidor (addon/API)
  * para que el `dispatcher` con DNS validado se aplique en cualquier Node.
@@ -51,7 +76,7 @@ if (typeof AbortSignal.any !== 'function') {
  * Es un binding vivo: las pruebas pueden sustituirlo con `setRuntimeFetch`
  * y los consumidores (parámetros por defecto incluidos) ven el cambio.
  */
-export let runtimeFetch = undiciFetch;
+export let runtimeFetch = undiciModule?.fetch || globalThis.fetch;
 
 /**
  * Sustituye el transporte. Solo para pruebas: devuelve la función que
@@ -60,7 +85,7 @@ export let runtimeFetch = undiciFetch;
  */
 export function setRuntimeFetch(fetcher) {
   const previous = runtimeFetch;
-  runtimeFetch = typeof fetcher === 'function' ? fetcher : undiciFetch;
+  runtimeFetch = typeof fetcher === 'function' ? fetcher : (undiciModule?.fetch || globalThis.fetch);
   return () => { runtimeFetch = previous; };
 }
 
@@ -74,8 +99,8 @@ export function isLiveFetcher(fetcher) {
 }
 
 export const runtime = {
-  node: process.versions.node,
-  undici: process.versions.undici,
+  node: typeof process !== 'undefined' && process.versions?.node ? process.versions.node : (IS_CLOUDFLARE_WORKERS ? 'cloudflare-workers' : 'unknown'),
+  undici: typeof process !== 'undefined' && process.versions?.undici ? process.versions.undici : undefined,
   hasFile: typeof globalThis.File !== 'undefined',
   hasAbortSignalAny: typeof AbortSignal.any === 'function'
 };

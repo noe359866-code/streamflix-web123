@@ -1,11 +1,12 @@
 /**
- * Preflight y verificación en vivo para la web publicada en Netlify.
+ * Preflight y verificación en vivo para la web publicada (Netlify o
+ * Cloudflare Workers).
  *
  *   node scripts/deploy-check.js --offline
- *   node scripts/deploy-check.js --strict https://torrent-pro.netlify.app
+ *   node scripts/deploy-check.js --strict https://magnetar.workers.dev
  *
- * No valida ni publica un addon de Stremio. La superficie esperada es web-only;
- * las rutas addon y las antiguas APIs deben responder 404.
+ * No valida ni publica un addon de Stremio. La superficie esperada es
+ * web-only; las rutas addon y las antiguas APIs deben responder 404.
  */
 import { readFile, access } from 'node:fs/promises';
 import path from 'node:path';
@@ -14,6 +15,7 @@ import { WEB_VERSION } from '../addon/web-version.js';
 import { normalizeDeployRevision, sameDeployRevision } from '../addon/deploy-info.js';
 import '../addon/web-http.js';
 import { resolveDeployOrigin } from './netlify-build.js';
+import { resolveCloudflareOrigin } from './cloudflare-build.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = file => readFile(path.join(ROOT, file), 'utf8');
@@ -24,12 +26,14 @@ const fail = message => { failures++; console.log(`FALLA ${message}`); };
 const warn = message => console.log(`aviso ${message}`);
 
 const pkg = JSON.parse(await read('package.json'));
-if (pkg.scripts?.build?.includes('netlify-build.js')) ok('package.json declara el build de Netlify');
+if (pkg.scripts?.build?.includes('netlify-build.js')) ok('package.json declara el build general');
 else fail('package.json.scripts.build debe ejecutar scripts/netlify-build.js');
-if (pkg.scripts?.pretest?.includes('netlify-build.js')) ok('npm test genera la identidad antes de importar la Function');
-else fail('package.json.scripts.pretest debe preparar metadatos de Netlify');
-if (pkg.dependencies?.['serverless-http']) ok('serverless-http es una dependencia de producción');
-else fail('falta serverless-http en dependencies');
+if (pkg.scripts?.pretest?.includes('netlify-build.js')) ok('npm test genera la identidad antes de importar la aplicación');
+else fail('package.json.scripts.pretest debe preparar metadatos de despliegue');
+if (pkg.scripts?.['cf:build']?.includes('cloudflare-build.js')) ok('package.json declara el build de Cloudflare Workers');
+else fail('package.json.scripts.cf:build debe ejecutar scripts/cloudflare-build.js');
+if (!pkg.dependencies?.['serverless-http']) ok('serverless-http retirado: el Worker usa la Fetch API de la plataforma');
+else fail('serverless-http era del adaptador Netlify y debe retirarse');
 if (pkg.engines?.node) ok(`engines.node = ${pkg.engines.node}`);
 else fail('package.json no declara engines.node');
 if (pkg.version !== WEB_VERSION) fail(`web-version.js no coincide con package.json (${WEB_VERSION} != ${pkg.version})`);
@@ -38,21 +42,21 @@ const lock = JSON.parse(await read('package-lock.json'));
 if (lock.version === pkg.version && lock.packages?.['']?.version === pkg.version) ok(`versión web sincronizada (${WEB_VERSION})`);
 else fail('package.json y package-lock.json tienen versiones desincronizadas');
 
-const netlify = await read('netlify.toml');
+const wrangler = await read('wrangler.toml');
 for (const [pattern, label] of [
-  [/publish\s*=\s*"dist"/, 'publica dist/'],
-  [/directory\s*=\s*"netlify\/functions"/, 'declara netlify/functions'],
-  [/node_bundler\s*=\s*"esbuild"/, 'usa el bundler esbuild'],
-  [/from\s*=\s*"\/api\/\*"/, 'reescribe /api/*'],
-  [/from\s*=\s*"\/\*"[\s\S]*?to\s*=\s*"\/\.netlify\/functions\/server\/:splat"[\s\S]*?force\s*=\s*false/, 'conserva los estáticos y envía el resto a la Function']
+  [/main\s*=\s*"worker\/index\.js"/, 'declara worker/index.js como entrada'],
+  [/directory\s*=\s*"\.\/dist"/, 'sirve dist/ como Workers Assets'],
+  [/binding\s*=\s*"ASSETS"/, 'expone los assets como binding ASSETS']
 ]) {
-  if (pattern.test(netlify)) ok(`netlify.toml ${label}`);
-  else fail(`netlify.toml no ${label}`);
+  if (pattern.test(wrangler)) ok(`wrangler.toml ${label}`);
+  else fail(`wrangler.toml no ${label}`);
 }
-const functionSource = await read('netlify/functions/server.js');
-if (/serverless-http/.test(functionSource) && /handleWebApiRequest/.test(functionSource) && !/legacy-http|handleApiRequest/.test(functionSource)) {
-  ok('la Function monta solamente la entrada pública web');
-} else fail('netlify/functions/server.js debe usar serverless-http y handleWebApiRequest, nunca el router histórico');
+const workerSource = await read('worker/index.js');
+const workerShim = await read('worker/node-shim.js');
+if (/createCloudflareHandler/.test(workerSource) && /handleWebApiRequest/.test(workerSource) && /ASSETS/.test(workerSource)
+  && /cf-connecting-ip/i.test(workerShim)) {
+  ok('el Worker monta solamente la entrada pública web');
+} else fail('worker/index.js debe usar createCloudflareHandler y handleWebApiRequest, nunca el router histórico');
 
 for (const file of ['public/addon.html', 'public/js/config-main.js', 'public/css/config.css']) {
   if (await exists(file)) fail(`${file} no debe publicarse en la web-only`);
@@ -72,34 +76,45 @@ for (const [route, file] of [['/legal', 'legal.html'], ['/terms', 'terms.html'],
   else fail(`${route} no cumple el contrato de pie legal o conserva apoyos externos`);
 }
 
-if (await exists('netlify/functions/generated/deploy-meta.js')) {
-  const generated = await read('netlify/functions/generated/deploy-meta.js');
-  const revision = generated.match(/NETLIFY_BUILD_REVISION\s*=\s*"([a-f0-9]{7,40})"/i)?.[1] || '';
-  if (normalizeDeployRevision(revision)) ok(`módulo de despliegue generado (${revision})`);
+if (await exists('worker/generated/deploy-meta.js')) {
+  const generated = await read('worker/generated/deploy-meta.js');
+  const revision = generated.match(/CF_BUILD_REVISION\s*=\s*"([a-f0-9]{7,40})"/i)?.[1] || '';
+  if (normalizeDeployRevision(revision)) ok(`módulo de despliegue del Worker generado (${revision})`);
   else fail('el módulo generado no contiene un SHA válido');
-} else warn('no hay módulo generado: ejecuta npm run netlify:prepare antes de empaquetar');
+} else warn('no hay módulo generado: ejecuta npm run cf:build antes de empaquetar');
 
-if (await exists('dist/deploy-revision.json')) {
-  try {
-    const metadata = JSON.parse(await read('dist/deploy-revision.json'));
-    const revision = normalizeDeployRevision(metadata.revision);
-    if (metadata.ok === true && metadata.version === WEB_VERSION && revision) ok(`artefacto dist/ identificado como ${revision}`);
-    else fail('dist/deploy-revision.json no coincide con la versión o no tiene SHA');
-    const builtHome = await read('dist/index.html');
-    if (revision && builtHome.includes(`<meta name="magnetar-deploy-revision" content="${revision}">`)) ok('la portada de dist/ lleva la misma identidad');
-    else fail('la portada de dist/ no lleva el SHA de deploy-revision.json');
-    if (/baby-beamup\.club/i.test(builtHome)) fail('el artefacto dist/ conserva URLs del antiguo host Beamup');
-    const artifactOrigin = resolveDeployOrigin();
-    const artifactSocialImage = `${artifactOrigin}/images/magnetar-og.png`;
-    const artifactSocialTags = [
-      `<meta property="og:url" content="${artifactOrigin}/">`,
-      `<meta property="og:image" content="${artifactSocialImage}">`,
-      `<meta name="twitter:image" content="${artifactSocialImage}">`
-    ];
-    if (artifactSocialTags.some(tag => !builtHome.includes(tag))) fail(`el artefacto dist/ no publica Open Graph/Twitter con el origen ${artifactOrigin}`);
-    else ok(`Open Graph/Twitter del artefacto usan ${artifactOrigin}`);
-  } catch (error) { fail(`no se pudo validar dist/: ${error?.message || error}`); }
-} else warn('dist/ aún no existe: ejecuta npm run netlify:prepare para probar el artefacto');
+if (await exists('worker/generated/pages.js')) {
+  const pages = await read('worker/generated/pages.js');
+  if (/export const PAGES = \{/.test(pages) && /index\.html/.test(pages)) ok('HTML del Worker incrustado en el bundle');
+  else fail('worker/generated/pages.js no contiene los HTML esperados');
+} else warn('no hay HTML incrustado: ejecuta npm run cf:build antes de empaquetar');
+
+if (await exists('dist')) {
+  // dist/ es el directorio de Workers Assets (CSS, JS e imágenes). Los HTML
+  // y deploy-revision.json se sirven dinámicamente: el assets layer
+  // reemplazaba sus cabeceras (CSP, no-store) en las rutas que coincidían
+  // con un archivo.
+  if (await exists('dist/deploy-revision.json')) fail('dist/deploy-revision.json se sirve dinámicamente: no debe existir como asset');
+  else ok('deploy-revision.json se sirve dinámicamente con no-store');
+  const pagesSource = await read('worker/generated/pages.js');
+  const pagesMatch = pagesSource.match(/export const PAGES = (\{[\s\S]*\});/);
+  const pages = pagesMatch ? JSON.parse(pagesMatch[1]) : {};
+  const generated = await read('worker/generated/deploy-meta.js');
+  const revision = normalizeDeployRevision(generated.match(/CF_BUILD_REVISION\s*=\s*"([a-f0-9]{7,40})"/i)?.[1]);
+  const builtHome = pages['/index.html'] || '';
+  if (revision && builtHome.includes(`<meta name="magnetar-deploy-revision" content="${revision}">`)) ok('la portada del bundle lleva la misma identidad');
+  else fail('la portada del bundle no lleva el SHA del módulo generado');
+  if (/baby-beamup\.club/i.test(builtHome)) fail('el bundle del Worker conserva URLs del antiguo host Beamup');
+  const artifactOrigin = resolveCloudflareOrigin(process.env);
+  const artifactSocialImage = `${artifactOrigin}/images/magnetar-og.png`;
+  const artifactSocialTags = [
+    `<meta property="og:url" content="${artifactOrigin}/">`,
+    `<meta property="og:image" content="${artifactSocialImage}">`,
+    `<meta name="twitter:image" content="${artifactSocialImage}">`
+  ];
+  if (artifactSocialTags.some(tag => !builtHome.includes(tag))) fail(`el bundle del Worker no publica Open Graph/Twitter con el origen ${artifactOrigin}`);
+  else ok(`Open Graph/Twitter del bundle usan ${artifactOrigin}`);
+} else warn('dist/ aún no existe: ejecuta npm run cf:build para probar el artefacto');
 
 const offlineOnly = process.argv.includes('--offline');
 const strict = process.argv.includes('--strict');
@@ -112,7 +127,7 @@ if (rawExpectedRevision && !expectedRevision) fail('EXPECTED_COMMIT debe ser un 
 if (offlineOnly) {
   ok('modo --offline: comprobaciones de red omitidas');
 } else if (!origin) {
-  warn('sin URL pública: pasa la URL de Netlify o define NETLIFY_URL/WEB_URL');
+  warn('sin URL pública: pasa la URL del despliegue o define NETLIFY_URL/CLOUDFLARE_WORKER_URL/WEB_URL');
 } else {
   const get = pathname => fetch(new URL(pathname, origin), {
     headers: { 'cache-control': 'no-cache', pragma: 'no-cache' },
@@ -152,7 +167,7 @@ if (offlineOnly) {
       const metadata = await metadataRes.json();
       identity(metadata, '/deploy-revision.json');
       if (metadataRes.headers.get('cache-control') !== 'no-store') liveProblem('/deploy-revision.json debe responder no-store');
-      else ok('metadata estático y Function pueden compararse por separado');
+      else ok('metadata estático y el Worker pueden compararse por separado');
     }
 
     const homeRes = await get(`/?_=${Date.now()}`);
@@ -215,5 +230,5 @@ if (offlineOnly) {
 
 console.log(failures
   ? `\n${failures} problema(s): corrige el despliegue web antes de publicarlo.`
-  : '\nSin problemas bloqueantes: web lista para Netlify.');
+  : '\nSin problemas bloqueantes: web lista para Cloudflare Workers.');
 process.exit(failures ? 1 : 0);

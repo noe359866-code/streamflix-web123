@@ -16,7 +16,7 @@ El limitador usa una ventana deslizante ponderada sobre la ventana actual y la a
 | `static` | Archivos y 404 estáticos de `server.js` local | 600/min | `RATE_LIMIT_STATIC_PER_MIN` |
 | — | `/health` | exento | — |
 
-En Netlify los archivos existentes de `dist/` los sirve la CDN antes de invocar la Function; por tanto, el límite `static` se aplica al servidor local, no a cada asset cacheado en el borde. Las APIs y los 404 dinámicos sí pasan por el limitador de la Function.
+En Cloudflare los archivos existentes de `dist/` los sirve Workers Assets; por tanto, el límite `static` se aplica al servidor local y al Worker, no a cada asset cacheado en el borde. Las APIs y los 404 dinámicos sí pasan por el limitador del Worker.
 
 `addon/rate-limit.js` conserva `classifyInboundRoute` para el motor interno y añade `classifyWebInboundRoute` para esta allowlist. Las rutas addon retiradas se rechazan antes de consultar fuentes; no deben usarse como endpoint alternativo.
 
@@ -24,7 +24,7 @@ Límites por IP de cliente:
 
 - IPv4 usa la dirección; IPv6 agrupa por prefijo `/64` para evitar rotación de direcciones de privacidad.
 - `TRUSTED_PROXY_CIDRS` define qué proxies pueden aportar `X-Forwarded-For`; `CLIENT_IP_HEADER` permite una cabecera explícita de la plataforma.
-- En Netlify no se activa automáticamente la confianza de Beamup. Configura `CLIENT_IP_HEADER` con la cabecera de IP que Netlify documente para tu deploy o `TRUSTED_PROXY_CIDRS` para el proxy correspondiente; si falta, todos los clientes pueden compartir la IP del proxy. Verifica la cabecera efectiva antes de endurecer los límites.
+- En Cloudflare Workers la IP del cliente se toma de `CF-Connecting-IP`, que la plataforma escribe y no se puede suplantar tras el proxy, sin necesidad de `TRUSTED_PROXY_CIDRS`. Si usas otro proxy o dominio, Configura `CLIENT_IP_HEADER` con la cabecera de IP correspondiente o `TRUSTED_PROXY_CIDRS` para el proxy de confianza; si falta, todos los clientes pueden compartir la IP del proxy. Verifica la cabecera efectiva antes de endurecer los límites.
 - `RATE_LIMIT_DISABLED=1` es una salida de emergencia, no una configuración recomendada de producción.
 
 ## Memoria y Redis distribuido
@@ -56,7 +56,7 @@ La clave de búsqueda incluye obra, episodio, fuentes/idiomas/calidades internos
 
 `/health`, `/api/status` y `/deploy-revision.json` usan `no-store`; las dos primeras también declaran `X-Accel-Expires: 0` desde la aplicación. HTML estático usa `no-cache`; assets `public, max-age=300`. Los estáticos comprimibles y las respuestas JSON con variantes declaran `Vary: Accept-Encoding`. `sendJsonPayload` negocia gzip y traduce la política de caché a `X-Accel-Expires` cuando corresponde.
 
-En Netlify la CDN sirve los estáticos y puede aplicar su propia caché; las cabeceras de `netlify.toml` y de la aplicación deben revisarse juntas. No se debe afirmar que la CDN guarda o ignora una respuesta sin inspeccionar el deploy efectivo. La meta SHA de la portada y `deploy-revision.json` permiten detectar una mezcla de artefactos anterior y nuevo.
+En Cloudflare la red sirve los estáticos y puede aplicar su propia caché; las cabeceras declaradas por el Worker deben revisarse con el deploy efectivo. No se debe afirmar que la red guarda o ignora una respuesta sin inspeccionar el deploy efectivo. La meta SHA de la portada y `deploy-revision.json` permiten detectar una mezcla de artefactos anterior y nuevo.
 
 ## Presupuesto absoluto y timeouts
 
@@ -73,8 +73,8 @@ Cada timeout emite `api.request_timeout` con `requestId`, status, método y `rou
 
 ## Monitorización
 
-- **Salud:** sondea `GET /health` cada 30–60 s; espera 200, `ok: true`, `service`, `version` y modo del limitador. Está exento del limitador por IP. En Netlify publica `commit` (siete caracteres) y `revision` (SHA completo) desde la identidad generada durante el build; `GIT_REV` conserva prioridad en runtimes legacy.
-- **Estado de la web:** `GET /api/status` devuelve `ok`, `version`, `startedAt`, `startedAtMs`, `now`, `nowMs`, `uptimeSeconds` y `commit`/`revision` cuando la plataforma proporciona un SHA válido. En Netlify se compara además con `/deploy-revision.json` y la meta SHA de `/`.
+- **Salud:** sondea `GET /health` cada 30–60 s; espera 200, `ok: true`, `service`, `version` y modo del limitador. Está exento del limitador por IP. En Cloudflare Workers publica `commit` (siete caracteres) y `revision` (SHA completo) desde la identidad generada durante el build; `GIT_REV` conserva prioridad en runtimes legacy.
+- **Estado de la web:** `GET /api/status` devuelve `ok`, `version`, `startedAt`, `startedAtMs`, `now`, `nowMs`, `uptimeSeconds` y `commit`/`revision` cuando la plataforma proporciona un SHA válido. En Cloudflare se compara además con `/deploy-revision.json` y la meta SHA de `/`.
 - **Métricas:** sin `METRICS_TOKEN`, `/api/metrics` responde 404. Con token, exige `Authorization: Bearer …`, comparación en tiempo constante, y responde 401 con `WWW-Authenticate: Bearer` si falta o no coincide.
 
 ```bash
@@ -95,7 +95,7 @@ No se registran IPs en claro, tokens, queries ni URLs completas. La IP se guarda
 
 ```bash
 node scripts/http-smoke.js
-npm run netlify:prepare
+npm run cf:build
 node scripts/deploy-check.js --offline
 EXPECTED_COMMIT="$(git rev-parse HEAD)" node scripts/live-version.js https://TU-HOST
 EXPECTED_COMMIT="$(git rev-parse HEAD)" node scripts/deploy-check.js --strict https://TU-HOST

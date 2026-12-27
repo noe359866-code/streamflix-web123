@@ -1,9 +1,15 @@
-import './compat.js'; // Antes que undici: en Node 18 falta el global File.
-import { lookup as dnsLookup } from 'node:dns';
-import { isIP } from 'node:net';
+import { undiciModule } from './compat.js'; // Antes que undici: en Node 18 falta el global File.
 import ipaddr from 'ipaddr.js';
-import { Agent } from 'undici';
 import { AddonError } from './errors.js';
+
+// Cloudflare Workers no expone `node:dns` (ni sockets): el DNS con validación
+// de destinos solo se usa para el `dispatcher` de undici en Node. La carga
+// dinámica evita que el módulo falle al cargar en Workers, donde el
+// `dispatcher` nunca se construye.
+let dnsLookup;
+try {
+  ({ lookup: dnsLookup } = await import('node:dns'));
+} catch { dnsLookup = undefined; }
 
 const blocked = () => new AddonError('INVALID_RESPONSE', 'La fuente indicó un destino de red no permitido.', 502);
 
@@ -15,12 +21,20 @@ export function isPublicAddress(address) {
   } catch { return false; }
 }
 
+/** ¿El host ya es una IP (v4 o v6)? Evita `node:net` en runtimes sin sockets. */
+export function isIPAddress(host) {
+  try {
+    const parsed = ipaddr.parse(String(host).replace(/^\[|\]$/g, ''));
+    return parsed.kind() === 'ipv4' || parsed.kind() === 'ipv6';
+  } catch { return false; }
+}
+
 export function isPublicHttpUrl(value) {
   try {
     const url = new URL(String(value));
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return false;
     const host = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase();
-    if (isIP(host)) return isPublicAddress(host);
+    if (isIPAddress(host)) return isPublicAddress(host);
     return host.includes('.') && !/(?:^|\.)(?:localhost|local|internal|localhost\.localdomain|home\.arpa)$/.test(host);
   } catch { return false; }
 }
@@ -40,7 +54,12 @@ export function createPublicLookup(lookup = dnsLookup) {
   };
 }
 
-export const publicDispatcher = new Agent({ connect: { lookup: createPublicLookup() } });
+// En Cloudflare Workers no hay `undici` ni sockets: la plataforma bloquea las
+// salidas a IPs privadas/loopback y el `dispatcher` se ignora, así que el
+// dispatcher es `undefined` y `fetchUpstream` pasa el fetch global tal cual.
+export const publicDispatcher = undiciModule
+  ? new undiciModule.Agent({ connect: { lookup: createPublicLookup() } })
+  : undefined;
 
 /*
  * El DNS se valida en el `lookup` del socket, no con una resolución previa:

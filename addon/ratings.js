@@ -7,8 +7,7 @@
 //   3. Búsqueda pública opcional (Wikidata CC0 + páginas públicas de RT, Metacritic,
 //      Letterboxd y FilmAffinity). La resolución automática la ejecuta en paralelo como respaldo
 
-import { readFile, stat } from 'node:fs/promises';
-import path from 'node:path';
+import { Buffer } from 'node:buffer';
 import { isLiveFetcher, runtimeFetch } from './compat.js';
 import { isPublicHttpUrl } from './destinations.js';
 import { fetchUpstream } from './request.js';
@@ -827,6 +826,9 @@ async function fetchTmdbRatings({ type, imdbId, tmdbId, season, episode, wantEpi
 async function loadLocalFileRatings(env) {
   const configuredPath = env?.RATINGS_LOCAL_FILE;
   if (typeof configuredPath !== 'string' || !configuredPath.trim()) return [];
+  // `node:fs` y `node:path` no existen en Cloudflare Workers: solo se cargan
+  // cuando el operador configura un archivo local de ratings (modo Node).
+  const [{ readFile, stat }, path] = await Promise.all([import('node:fs/promises'), import('node:path')]);
   const filePath = path.resolve(configuredPath.trim());
   try {
     const stats = await stat(filePath);

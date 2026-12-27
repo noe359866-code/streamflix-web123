@@ -38,15 +38,17 @@ Los query parameters no son una API de configuración: `languages`, `providers` 
 | Módulo | Responsabilidad |
 | --- | --- |
 | `server.js` | Servidor local: estáticos, SPA inexistente, 404 sencillo, CSP y demás cabeceras; delega la API pública en `handleWebApiRequest` |
-| `netlify/functions/server.js` | Adaptador `serverless-http` para Netlify: APIs y 404 dinámicos; los estáticos de `dist/` los sirve la CDN |
-| `addon/web-security.js` | CSP, HSTS y cabeceras compartidas por el servidor local y la Function |
+| `worker/index.js` | Entrada de Cloudflare Workers (Fetch API): APIs, 404 dinámicos y routing; los estáticos de `dist/` los sirve Workers Assets |
+| `worker/node-shim.js` | Adapta `Request`/`Response` de Workers al `req`/`res` estilo Node que usa el motor; la IP del cliente sale de `CF-Connecting-IP` |
+| `addon/web-security.js` | CSP, HSTS y cabeceras compartidas por el servidor local y el Worker |
 | `addon/web-http.js` | **Allowlist pública**: `/health`, `/api/status`, `/api/metrics`, `/api/torrent-search` y `/api/torrent-search/titles`; todo lo demás conocido o desconocido de la API es 404 `no-store` |
 | `addon/http-shared.js` | Utilidades comunes de JSON, compresión, caché, tareas, cabeceras y presupuesto |
 | `addon/legacy-http.js` | Router histórico interno para pruebas y herramientas; `server.js` no lo monta |
 | `addon/http.js` | Fachada de compatibilidad sobre `legacy-http.js`; tampoco es la entrada pública |
 | `addon/web-version.js` | Lee la versión de `package.json`; es la única fuente de versión pública |
-| `addon/deploy-info.js` | Lee `NETLIFY_DEPLOY_REVISION` generada en build (o `GIT_REV` legacy) y normaliza el SHA corto/completo para verificar el contenido desplegado |
+| `addon/deploy-info.js` | Lee `CF_DEPLOY_REVISION`/`NETLIFY_DEPLOY_REVISION` generadas en build (o `GIT_REV` legacy) y normaliza el SHA corto/completo para verificar el contenido desplegado |
 | `scripts/netlify-build.js` | Captura `COMMIT_REF`, genera el módulo de identidad, copia `public/` a `dist/` y marca HTML/metadata con el SHA |
+| `scripts/cloudflare-build.js` | Build del Worker: SHA/versión, `worker/generated/deploy-meta.js`, `dist/` con SHA y origen público inyectados |
 | `addon/rate-limit.js` | Categorías históricas internas y `classifyWebInboundRoute` para la superficie web |
 
 La allowlist evita que añadir una ruta al router legado la exponga accidentalmente. Las respuestas JSON conservan `Vary: Accept-Encoding` cuando corresponde, caché explícita y `no-store` en errores/degradación. El presupuesto, timeouts, cancelación, rate limiting y métricas siguen en los módulos compartidos.
@@ -80,11 +82,11 @@ El resto de módulos de catálogos, manifiesto, debrid, HLS, ratings y proveedor
 
 La diferencia esencial es que Umbra puede pedir `unknown` o un conjunto concreto de idiomas; la web siempre exige español detectado. Véase [umbra-aportar.md](umbra-aportar.md).
 
-## Despliegue en Netlify
+## Despliegue en Cloudflare Workers
 
-`server.js` sigue sirviendo la web local en `0.0.0.0:$PORT`, con CSP sin inline, `Referrer-Policy`, `Permissions-Policy`, protección de framing y HSTS en las condiciones verificadas por las pruebas. En Netlify, `netlify.toml` publica `dist/` en la CDN y `netlify/functions/server.js` atiende las APIs y los 404 dinámicos mediante **Netlify Functions**. Los archivos estáticos tienen prioridad sobre el catch-all; no se monta el router histórico.
+`server.js` sigue sirviendo la web local en `0.0.0.0:$PORT`, con CSP sin inline, `Referrer-Policy`, `Permissions-Policy`, protección de framing y HSTS en las condiciones verificadas por las pruebas. En producción, `wrangler.toml` publica `dist/` como Workers Assets y `worker/index.js` atiende las APIs y los 404 dinámicos mediante **Cloudflare Workers** (Fetch API, con el adaptador `worker/node-shim.js` para el motor `req`/`res`). Los archivos estáticos tienen prioridad; no se monta el router histórico.
 
-El build captura `COMMIT_REF` y genera un módulo ignorado con `NETLIFY_DEPLOY_REVISION`, la versión y el contexto antes de empaquetar la Function. También marca los HTML y `deploy-revision.json` con el mismo SHA. Los scripts comprueban `WEB_VERSION` contra `package.json` y el lock. En vivo exigen `/health`, `/api/status`, `/deploy-revision.json`, `/`, las cinco rutas legales y el autocompletado, y comprueban 404 en manifiesto/configurador/stream/catalog/meta y `/donation`. Cuando Actions indica `EXPECTED_COMMIT`, comparan el SHA en Function, metadata estático y portada; una versión idéntica no basta para declarar el contenido actualizado. No ejecutan `stremio-addon-linter`: no hay addon público que validar; los adaptadores son sólo fuentes internas de búsqueda. Detalles en [deploy.md](deploy.md) y [netlify-actions.md](netlify-actions.md).
+El build captura `COMMIT_REF` y genera un módulo ignorado con `CF_DEPLOY_REVISION`, la versión y `NODE_ENV=production` antes de empaquetar el Worker. También marca los HTML y `deploy-revision.json` con el mismo SHA. Los scripts comprueban `WEB_VERSION` contra `package.json` y el lock. En vivo exigen `/health`, `/api/status`, `/deploy-revision.json`, `/`, las cinco rutas legales y el autocompletado, y comprueban 404 en manifiesto/configurador/stream/catalog/meta y `/donation`. Cuando Actions indica `EXPECTED_COMMIT`, comparan el SHA en el Worker, metadata estático y portada; una versión idéntica no basta para declarar el contenido actualizado. No ejecutan `stremio-addon-linter`: no hay addon público que validar; los adaptadores son sólo fuentes internas de búsqueda. Detalles en [deploy.md](deploy.md) y [cloudflare-actions.md](cloudflare-actions.md).
 
 ## Verificación
 
@@ -92,7 +94,7 @@ El build captura `COMMIT_REF` y genera un módulo ignorado con `NETLIFY_DEPLOY_R
 npm ci --ignore-scripts --no-audit --no-fund
 npm test
 node scripts/http-smoke.js
-npm run netlify:prepare
+npm run cf:build
 node scripts/deploy-check.js --offline
 ```
 

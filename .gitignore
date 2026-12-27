@@ -6,6 +6,7 @@ build/
 dist/
 .netlify/
 netlify/functions/generated/
+worker/generated/
 coverage/
 .nyc_output/
 
@@ -39,3 +40,6 @@ Thumbs.db
 .umbra-estado.json
 # Sesión de UMBRA cifrada entre ejecuciones
 .umbra-sesion.json
+
+# Estado local de Wrangler/miniflare
+.wrangler/

@@ -1,88 +1,85 @@
-# Build y despliegue de la web en Netlify
+# Build y despliegue de la web en Cloudflare Workers
 
-La web se publica como **sitio estático + Netlify Function**. `public/` es la fuente de los estáticos; `dist/` es un artefacto generado y no se confirma en Git. La Function reutiliza `addon/web-http.js`, por lo que no se monta `addon/legacy-http.js` ni se publica un addon de Stremio.
+La web se publica como **Cloudflare Worker + Workers Assets**. `public/` es la fuente de los estáticos; `dist/` es un artefacto generado y no se confirma en Git. El Worker reutiliza `addon/web-http.js`, por lo que no se monta `addon/legacy-http.js` ni se publica un addon de Stremio.
 
 ## Contrato del proyecto
 
 | Pieza | Valor |
 | --- | --- |
-| Node.js | `.nvmrc` fija 22; Netlify recibe `NODE_VERSION=22` en el build |
-| Build | `npm run build` |
-| Publicación | `dist/`, generado desde `public/` |
-| Function | `netlify/functions/server.js`, adaptada con `serverless-http` |
-| Bundler | esbuild; `serverless-http`, `undici` e `ipaddr.js` se conservan como módulos externos |
-| Entrada pública | Function → `handleWebApiRequest`; estáticos → CDN |
+| Node.js | `.nvmrc` fija 22 para el build; el runtime del Worker no es Node |
+| Build | `npm run build` (build general) / `npm run cf:build` (artefacto del Worker) |
+| Publicación | `dist/`, generado desde `public/`; `wrangler.toml` lo declara como assets |
+| Entrada | `worker/index.js` (Cloudflare Workers Fetch API), con `worker/node-shim.js` como adaptador a `req`/`res` del motor |
+| Runtime | Workers Fetch API: sin `node:net`/`node:tls`/`node:fs`; `undici` se importa sólo en Node |
 | Salud | `GET /health`, con `"ok":true` y `Cache-Control: no-store` |
-| Versión | `addon/web-version.js` lee `package.json`; el build inyecta la misma versión en la Function |
-| Identidad | `COMMIT_REF` se captura durante el build y se incrusta como `NETLIFY_DEPLOY_REVISION` |
+| Versión | `addon/web-version.js`; el build inyecta la misma versión en el Worker |
+| Identidad | `COMMIT_REF` se captura durante el build y se incrusta como `CF_DEPLOY_REVISION` |
 | Verificación | `scripts/live-version.js` + `scripts/deploy-check.js --strict` |
 
-`COMMIT_REF` es una variable de build de Netlify, no una variable runtime garantizada para Functions. Por eso `scripts/netlify-build.js` genera `netlify/functions/generated/deploy-meta.js` (ignorada por Git) antes del bundling. El módulo inicializa SHA, versión y contexto antes de importar la aplicación. No hay que copiar secretos ni tokens en ese archivo: sólo contiene la versión pública, el SHA y el contexto.
+`COMMIT_REF` es una variable de build, no una variable runtime garantizada dentro de un Worker. Por eso `scripts/cloudflare-build.js` genera `worker/generated/deploy-meta.js` (ignorado por Git) antes del bundling. El módulo inicializa SHA, versión y `NODE_ENV=production` antes de importar la aplicación. No hay que copiar secretos ni tokens en ese archivo: sólo contiene la versión pública y el SHA.
 
 ## Qué hace el build
 
 ```bash
 npm ci --include=dev --ignore-scripts --no-audit --no-fund
-npm run build
+npm run cf:build
 ```
 
-El comando encadena:
+`npm run cf:build` (`scripts/cloudflare-build.js`) encadena:
 
-1. `node scripts/netlify-build.js`: determina el SHA desde `COMMIT_REF` (o `NETLIFY_DEPLOY_REVISION`/`GITHUB_SHA` en CI, o Git en local), genera el módulo de identidad, copia `public/` a `dist/`, añade `<meta name="magnetar-deploy-revision" content="…">` a los HTML y crea `dist/deploy-revision.json`. También sustituye el origen predeterminado de `og:url`, `og:image` y `twitter:image` por `DEPLOY_PRIME_URL` (o el origen HTTPS del deploy), para que una preview no quede enlazada a Beamup ni al dominio de producción.
-2. `npm test`: su `pretest` vuelve a generar sólo el módulo para que las pruebas que importan la Function tengan identidad. Ejecuta toda la suite sin fuentes externas reales.
-3. `node scripts/http-smoke.js`: levanta HTTP real con upstreams simulados y comprueba filtro strict, atribución, `fileIdx`, DMCA y rutas retiradas.
-4. `node scripts/deploy-check.js --offline`: valida configuración, contrato web-only y, si existe, la identidad de `dist/`.
+1. Determina el SHA desde `COMMIT_REF` (o `GITHUB_SHA`/`GIT_REV` en CI, o Git en local) y lo valida.
+2. Genera `worker/generated/deploy-meta.js` con el SHA y la versión del `package.json`.
+3. Copia `public/` a `dist/`, añade `<meta name="magnetar-deploy-revision" content="…">` a los HTML y crea `dist/deploy-revision.json`. También sustituye el origen predeterminado de `og:url`, `og:image` y `twitter:image` por `PUBLIC_ORIGIN` (o `MAGNETAR_WEB_ORIGIN`), para que una preview no quede enlazada a Beamup ni al dominio de producción.
+4. `npm run build` ejecuta además `npm test`, el smoke HTTP y `deploy-check.js --offline` antes de cualquier publicación.
 
-Después Netlify empaqueta la Function. Si falta un SHA válido, el build falla deliberadamente: no se publica un artefacto que no pueda distinguirse de una versión anterior.
+Si falta un SHA válido, el build falla deliberadamente: no se publica un artefacto que no pueda distinguirse de una versión anterior.
 
 Para preparar y probar localmente sin publicar:
 
 ```bash
-npm run netlify:prepare
+npm run cf:build
 node scripts/deploy-check.js --offline
-npm run netlify:build       # npx netlify-cli@27.33.0 build --offline
-npm run netlify:dev         # http://localhost:8888
+npm run cf:dev         # wrangler dev en http://localhost:8787 (workers.dev simulado)
 ```
 
-Los comandos `netlify:*` fijan el CLI con `npx`, sin añadirlo a las dependencias de la aplicación. El CLI 27.33.0 exige Node 22.13 o superior sólo cuando se invoca; las pruebas de la aplicación conservan su compatibilidad con Node 18.17+. La primera ejecución puede necesitar acceso al registro npm. Además, `netlify dev` prepara su emulador Deno aunque este proyecto no tenga Edge Functions; si la red bloquea esa descarga, hay que permitirla o validar mediante el build y una Deploy Preview, no interpretar ese fallo del emulador como un error de la Function.
+Los comandos `cf:*` fijan Wrangler con `npx`, sin añadirlo a las dependencias de la aplicación. Las pruebas de la aplicación conservan su compatibilidad con Node 18.17+. La primera ejecución puede necesitar acceso al registro npm.
 
-`dist/` y `netlify/functions/generated/` están en `.gitignore`. No edites esos archivos a mano. Si importas `netlify/functions/server.js` directamente fuera de `npm test`, ejecuta antes `node scripts/netlify-build.js --functions-only`.
+`dist/` y `worker/generated/` están en `.gitignore`. No edites esos archivos a mano.
 
 ## Routing y cabeceras
 
-`netlify.toml` define:
+`wrangler.toml` declara la entrada `worker/index.js` y Workers Assets (`dist/`, binding `ASSETS`). El Worker aplica el routing equivalente al que tenía `netlify.toml`:
 
-- `/legal`, `/terms`, `/privacy`, `/cookies` y `/dmca` como reescrituras internas a sus HTML; la URL visible no cambia.
-- `/health` y `/api/*` hacia `/.netlify/functions/server`.
-- Un catch-all `/*` **no forzado** hacia la misma Function. Los archivos existentes de `dist/` tienen prioridad; las rutas desconocidas y las addon retiradas llegan a la Function y conservan sus 404.
-- CSP, `nosniff`, `Referrer-Policy`, `Permissions-Policy` y protección de framing en los estáticos. La Function aplica además su política por petición y HSTS sólo en producción HTTPS.
+- `/legal`, `/terms`, `/privacy`, `/cookies` y `/dmca` se reescriben internamente a sus HTML; la URL visible no cambia.
+- `/health` y `/api/*` van al Worker; las rutas addon retiradas responden 404 JSON `no-store`.
+- El resto de rutas se sirve desde `dist/`; las rutas desconocidas devuelven un 404 real, nunca la portada con estado 200.
+- CSP, `nosniff`, `Referrer-Policy`, `Permissions-Policy` y protección de framing en todas las respuestas, dinámicas y estáticas. HSTS sólo en producción HTTPS.
 - HTML con `no-cache`, assets con `public, max-age=300`, y `/health`, `/api/status` y `/deploy-revision.json` con `no-store`.
 
-No existe una regla que publique `/manifest.json`, `/configure`, `/stream`, `/catalog` o `/meta`. El catch-all no debe cambiarse a `force = true`: hacerlo haría que la Function intentara servir estáticos y eludiría la CDN.
+No existe una regla que publique `/manifest.json`, `/configure`, `/stream`, `/catalog` o `/meta`.
 
 ## Publicar con la integración Git
 
-El proyecto Netlify de este repositorio es **`torrent-pro`**. En **Project configuration → Build & deploy**:
+En **Workers & Pages** del proyecto de Cloudflare:
 
 1. Repositorio: `noe359866-code/streamflix-web123`.
 2. Production branch: `main`.
-3. Build command: `npm run build` (ya está en `netlify.toml`).
-4. Publish directory: `dist`.
-5. Functions directory: `netlify/functions`.
-6. Activar deploys automáticos de producción y Deploy Previews.
+3. Build command: `npm run cf:build` (ya está en `wrangler.toml`); el bundler de Wrangler empaqueta `worker/index.js`.
+4. El artefacto de assets es `dist/` (directorio declarado en `wrangler.toml`).
+5. Activar deploys automáticos de producción y deploy previews.
 
-`build.ignore = "exit 1"` fuerza una identidad nueva para cada commit en vez de omitir cambios por rutas. No hace falta `NETLIFY_AUTH_TOKEN` ni `NETLIFY_SITE_ID` en GitHub cuando Netlify publica mediante su integración Git. Una publicación manual con CLI sí requiere autenticación y no es el flujo principal.
+No hace falta `CLOUDFLARE_API_TOKEN` en GitHub cuando Cloudflare publica mediante su integración Git. Una publicación manual con Wrangler sí requiere autenticación y no es el flujo principal.
 
-Las variables privadas de proveedores se configuran en **Netlify → Project configuration → Environment variables**, con alcance **Functions** cuando se pueda elegir. No se declaran en `netlify.toml`: la documentación de Netlify señala que esas declaraciones no llegan a las Functions. `NODE_ENV=production` se deriva del contexto generado; no hace falta duplicarla como secreto.
+Las variables privadas de proveedores se configuran como variables o secretos del Worker (Bindings/Variables en Cloudflare dashboard), no en `wrangler.toml`. `NODE_ENV=production` se deriva del módulo generado; no hace falta duplicarla como secreto.
 
 ## Verificación después de publicar
 
 ```bash
 EXPECTED_COMMIT="$(git rev-parse HEAD)" \
-  node scripts/live-version.js https://torrent-pro.netlify.app
+  node scripts/live-version.js https://magnetar.workers.dev
 
 EXPECTED_COMMIT="$(git rev-parse HEAD)" \
-  node scripts/deploy-check.js --strict https://torrent-pro.netlify.app
+  node scripts/deploy-check.js --strict https://magnetar.workers.dev
 ```
 
 La primera comprobación exige:
@@ -93,12 +90,12 @@ La primera comprobación exige:
 
 La segunda comprueba `/api/status`, portada y CSP, las cinco páginas legales, la declaración DMCA exacta, autocompletado, `/donation` y 404 JSON `no-store` en manifiesto, configurador, stream, catálogo, meta y APIs retiradas. Códigos de `live-version.js`: **0** coincide todo; **10** responde pero está atrasada/no acredita contenido; **20** no se pudo conocer el estado por URL o red. No se interpreta un error de red como autorización para desplegar a ciegas.
 
-`.github/workflows/netlify-verify.yml` ejecuta esta comprobación en `main` y en Deploy Previews. Espera hasta 15 minutos porque el build de Netlify es asíncrono respecto a Actions; después falla con la URL y el SHA. **No hace `git push`, no llama a `gh workflow run` y no reintenta despliegues.**
+`.github/workflows/cloudflare-verify.yml` ejecuta esta comprobación en `main` y en deploy previews. Espera hasta 15 minutos porque el deploy de Cloudflare es asíncrono respecto a Actions; después falla con la URL y el SHA. **No hace `git push`, no llama a `gh workflow run` y no reintenta despliegues.**
 
 ## Rollback y límites operativos
 
-Para rollback, selecciona un deploy anterior en Netlify y publícalo; después verifica su SHA explícito. Si `main` exige un SHA más reciente, el workflow debe seguir fallando hasta que se vuelva a publicar ese commit: es una detección intencional, no un fallo que deba silenciarse.
+Para rollback, selecciona un deploy anterior en Cloudflare y publícalo; después verifica su SHA explícito. Si `main` exige un SHA más reciente, el workflow debe seguir fallando hasta que se vuelva a publicar ese commit: es una detección intencional, no un fallo que deba silenciarse.
 
-Las Functions tienen límites de ejecución, memoria y payload propios del plan. El presupuesto interno predeterminado es 24 s (`REQUEST_BUDGET_MS`), pero debe revisarse contra el límite síncrono efectivo de Netlify. La caché y los contadores en memoria son por instancia y no comparten estado entre lambdas; usa Upstash/Redis para límites distribuidos y no prometas totales globales sin agregar métricas. Los estáticos servidos por CDN no consumen el limitador de la Function. La disponibilidad de proveedores externos y la capacidad real del plan siguen requiriendo sondas en vivo.
+Los Workers tienen límites de ejecución, memoria y payload propios del plan. El presupuesto interno predeterminado es 24 s (`REQUEST_BUDGET_MS`), pero debe revisarse contra el límite síncrono efectivo de Cloudflare. La caché y los contadores en memoria son por instancia y no comparten estado entre ensayos; usa Upstash/Redis para límites distribuidos y no prometas totales globales sin agregar métricas. Los estáticos servidos por la red Cloudflare no consumen el limitador del Worker. La disponibilidad de proveedores externos y la capacidad real del plan siguen requiriendo sondas en vivo.
 
 Las variables de proveedores, TMDb, Redis, caché, presupuesto, métricas y auditoría se documentan en [operations.md](operations.md). Las credenciales son privadas del servidor: no se aceptan por query ni se devuelven al navegador.
