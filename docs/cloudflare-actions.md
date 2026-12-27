@@ -41,6 +41,7 @@ En Cloudflare Workers & Pages comprueba:
 - rama de producción `main`;
 - builder `worker` (configuración en `wrangler.toml`: entrada `worker/index.js`, assets `dist/`);
 - Build command vacío (o `npm run cf:build`) y Deploy command `npx wrangler deploy`;
+- `keep_vars = true` en `wrangler.toml`, para que los deploys desde Git no eliminen Variables de texto creadas en el dashboard. Las credenciales de TMDb y de otros proveedores deben guardarse como **Secretos** y publicarse con **Deploy** después de crearlos o editarlos;
 - deploys automáticos de producción y, si se quieren previews, Worker Previews configurado (los Workers conectados a Builds antes de Worker Previews deben completar el cambio único en el banner del dashboard; el nombre de preview por defecto es la rama).
 
 No hace falta guardar `CLOUDFLARE_API_TOKEN` en Actions para el flujo Git. Si decides publicar manualmente con Wrangler, instala las dependencias (`npm ci`), autentícate en tu propia cuenta con `npx wrangler login` (usa la versión fijada en `devDependencies`) y usa `npm run cf:deploy`; no compartas ese token ni lo escribas en el repositorio o en el chat.

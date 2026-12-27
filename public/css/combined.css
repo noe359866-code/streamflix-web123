@@ -1,10 +1,5 @@
-/*
- * Torrent Pro · capa visual combinada.
- * Cinejoy aporta el hero cinematográfico y la navegación flotante; YouPlex
- * aporta la rejilla, los filtros y las tarjetas; CineHax aporta las
- * secciones y la terminología en español. La identidad y los recursos son
- * propios de Torrent Pro y los metadatos proceden de TMDb.
- */
+/* Capa visual heredada del sitio. experience.css aplica la presentación
+ * actual de Torrent Pro y retira el hero cinematográfico de la portada. */
 
 :root {
   --bg: #050505;

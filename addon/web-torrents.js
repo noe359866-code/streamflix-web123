@@ -630,9 +630,9 @@ export async function searchWebTorrents(input, fetcher, {
           const yd = String(data.release_date).match(/^\d{4}/);
           if (yd) work.year = Number(yd[0]);
         }
-        // Ficha completa estilo Youplex/Cinejoy, solo con datos reales:
-        // reparto con foto, duración y fecha de estreno. Sin datos TMDB
-        // estas claves ni aparecen (la ficha queda como estaba).
+        // Ficha completa solo con datos reales de TMDb: reparto con foto,
+        // duración y fecha de estreno. Sin datos TMDB estas claves no
+        // aparecen y la ficha queda como estaba.
         if (!Array.isArray(work.cast) && Array.isArray(data.credits?.cast)) {
           const cast = data.credits.cast.slice(0, 12).map(person => ({
             name: cleanSpace(person?.name || '').slice(0, 80),

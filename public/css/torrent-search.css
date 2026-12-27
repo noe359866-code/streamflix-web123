@@ -1,6 +1,6 @@
-/* Buscador y ficha estilo Youplex: tarjeta sobre el hero, ficha con
-   backdrop y póster, y resultados en filas tipo tabla. La base común
-   (cabecera, pie, variables) está en site.css; el catálogo, en catalog.css. */
+/* Buscador y ficha de Torrent Pro. La base común (cabecera, pie y
+   variables) está en site.css; la presentación visual se completa en
+   experience.css. */
 
 .detail-card {
   position: relative;
@@ -188,7 +188,7 @@
 .ts-status[data-kind="error"]::before { background: var(--danger); }
 .ts-status:empty { display: none; }
 
-/* Ficha de la obra (detalle tipo Youplex) */
+/* Ficha de la obra */
 .ts-work {
   position: relative;
   margin-top: 22px;
@@ -525,8 +525,8 @@ a.ts-cast-name:hover { color: var(--accent-soft); }
 .ts-loading { padding: 18px 20px; border: 1px dashed var(--line-strong); border-radius: 14px; background: var(--panel); color: var(--muted); font-size: 13.5px; list-style: none; }
 
 /* Resultados v3: recommendations + table-like rows + visible magnet actions.
-   La estructura es propia de Torrent Pro; no copia la hoja de estilos de
-   YouPlex. Los datos ausentes se muestran como «Sin dato», nunca se inventan. */
+   La estructura y la hoja de estilos son propias de Torrent Pro. Los datos
+   ausentes se muestran como «Sin dato», nunca se inventan. */
 .ts-table-head {
   grid-template-columns: minmax(0, 1fr) 190px 210px;
   padding: 11px 16px;

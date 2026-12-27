@@ -228,9 +228,9 @@ export async function handleWebApiRequest(req, res, fetcher = runtimeFetch, opti
     }
   }
 
-  // Catálogo de portada en directo desde TMDB (proxy con la credencial del servidor).
+  // Catálogos y fichas en directo desde TMDb (proxy con la credencial del servidor).
   if (url.pathname === '/api/catalog') {
-    return await handleWebCatalogRequest(req, res, url, { fetcher });
+    return await handleWebCatalogRequest(req, res, url, { fetcher, env: options.env });
   }
 
   // Buscador de la portada: solo nombre + ID TMDb + ID IMDb; ya pasó por `global` + `stream`/`catalog`.
@@ -238,7 +238,8 @@ export async function handleWebApiRequest(req, res, fetcher = runtimeFetch, opti
     return await handleWebTorrentSearch(req, res, url, {
       fetcher,
       cache: streamResponseCache,
-      runShared: task => runSharedStreamTask(task)
+      runShared: task => runSharedStreamTask(task),
+      env: options.env
     });
   }
 

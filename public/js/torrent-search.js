@@ -357,7 +357,7 @@
 
   /*
    * Ficha instantánea al tocar una tarjeta del catálogo (como la página
-   * de detalle de Youplex): se pinta con los datos de la propia tarjeta —
+   * de la ficha: se pinta con los datos de la propia tarjeta —
    * póster, fondo y sinopsis— sin esperar al servidor, y la búsqueda de
    * torrents arranca sola debajo. Cuando el servidor responde con su
    * ficha, manda la suya, pero si viene sin sinopsis o sin imágenes se
@@ -378,13 +378,16 @@
       type,
       year: Number.isInteger(detail.year) ? detail.year : (Number.isInteger(Number(detail.year)) && Number(detail.year) > 0 ? Number(detail.year) : undefined),
       tmdbId: Number.isSafeInteger(detail.tmdb) && detail.tmdb > 0 ? detail.tmdb : undefined,
+      imdbId: /^tt\d{1,14}$/i.test(String(detail.imdbId || '')) ? String(detail.imdbId).toLowerCase() : undefined,
       poster: detail.posterUrl || tmdbPoster,
       posterFallback: tmdbPoster,
       backdrop: detail.backdropUrl || tmdbBackdrop,
       backdropFallback: tmdbBackdrop,
-      genres: [],
+      genres: Array.isArray(detail.genres) ? detail.genres.filter(genre => typeof genre === 'string').slice(0, 8) : [],
       description: String(detail.overview || '').trim().slice(0, 1200),
       releaseDate: /^\d{4}-\d{2}-\d{2}$/.test(String(detail.date || '')) ? String(detail.date).slice(0, 10) : undefined,
+      runtimeMinutes: Number.isSafeInteger(detail.runtimeMinutes) && detail.runtimeMinutes > 0 ? detail.runtimeMinutes : undefined,
+      cast: Array.isArray(detail.cast) ? detail.cast.slice(0, 12) : [],
       preview: true
     };
     if (type === 'series') { work.season = 1; work.episode = 1; }
@@ -407,6 +410,10 @@
         : preview.name.toLowerCase() === String(work.name).trim().toLowerCase();
       if (sameWork) {
         if (!String(work.description || '').trim() && preview.description) work.description = preview.description;
+        if ((!Array.isArray(work.genres) || !work.genres.length) && Array.isArray(preview.genres)) work.genres = preview.genres;
+        if ((!Array.isArray(work.cast) || !work.cast.length) && Array.isArray(preview.cast)) work.cast = preview.cast;
+        if (!work.runtimeMinutes && preview.runtimeMinutes) work.runtimeMinutes = preview.runtimeMinutes;
+        if (!work.imdbId && preview.imdbId) work.imdbId = preview.imdbId;
         if (!safePoster(work.poster) && !safePoster(work.posterFallback) && preview.poster) {
           work.poster = preview.poster;
           work.posterFallback = preview.posterFallback;
@@ -490,7 +497,7 @@
       workDesc.hidden = !desc;
     }
 
-    // Reparto principal (Youplex/Cinejoy/CineHax lo enseñan siempre):
+    // Reparto principal cuando TMDb lo publica:
     // foto TMDB validada o inicial, nombre y personaje. Sin datos, oculto.
     if (castBox && castList) {
       const cast = Array.isArray(work.cast) ? work.cast : [];

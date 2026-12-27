@@ -1,8 +1,5 @@
-/* Portada con el diseño de Youplex: hero en carrusel con radio, pestañas
-   de categoría, barra de destacados con búsqueda y orden, y secciones con
-   4 tarjetas anchas destacadas + rejilla de pósters (en móvil, deslizador).
-   Implementación propia en CSS vanilla a partir de las medidas del diseño
-   de referencia (paleta #00A76F/#050505, hero 560px, anchas 380px). */
+/* Estilos base del catálogo de Torrent Pro. experience.css aplica la
+   presentación sobria y retira el hero cinematográfico heredado. */
 
 /* ---------- Hero / carrusel de destacados ---------- */
 .hero {
@@ -58,7 +55,7 @@
   padding: 48px;
 }
 .hero-text { max-width: 640px; }
-/* Póster en cristal junto a la ficha (toque CineHax del hero) */
+/* Póster junto a la ficha */
 .hero-poster-wrap {
   flex: 0 0 208px;
   aspect-ratio: 2 / 3;
@@ -89,7 +86,7 @@
 .hero-badge .star { color: var(--star); font-size: 13px; }
 .hero-badge--type { font-size: 11px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; }
 .hero-badge--type::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-soft); }
-/* Nota ámbar de cristal, como las chips de Cinejoy */
+/* Nota ámbar de la valoración */
 .hero-badge--rating { color: #ffc24b; border-color: rgba(255, 171, 0, 0.38); background: rgba(0, 0, 0, 0.45); }
 /* Proveedores reales (TMDB watch_providers) bajo la sinopsis */
 .hero-providers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 18px; }
@@ -115,7 +112,7 @@
   line-height: 1.1;
   text-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
 }
-/* Logo del título sobre el backdrop (Cinejoy/CineHax); si no hay logo
+/* Logo del título sobre el backdrop; si no hay logo
    se ve el título de texto grande de .hero-title. */
 .hero-logo {
   display: block;
@@ -348,7 +345,7 @@
 .row-arrow:hover { border-color: var(--accent); background: var(--accent); color: #fff; }
 .row-sub { margin: -14px 0 18px; color: var(--muted); font-size: 13px; }
 
-/* ---------- Top 10 hoy (Cinejoy): número gigante + póster, en deslizador ---------- */
+/* Top 10 de las tendencias devueltas por TMDb. */
 #cat-top10 .row-arrows { display: flex; }
 #cat-top10 .row-arrow {
   width: 32px;
@@ -494,7 +491,7 @@
   letter-spacing: 0.5px;
   backdrop-filter: blur(8px);
 }
-/* Fecha de estreno (CineHax): «Estreno 15 ene» en verde suave */
+/* Fecha de estreno en verde suave */
 .card-badge--release {
   background: rgba(0, 0, 0, 0.68);
   border: 1px solid rgba(91, 228, 155, 0.4);

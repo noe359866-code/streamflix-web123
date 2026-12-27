@@ -6,6 +6,7 @@ import { constants as zlibConstants, gzipSync } from 'node:zlib';
 import { acceptsGzip } from './addon/http-payload.js';
 import { checkInboundRateLimit, inboundRequestId, resolveRequestUrl } from './addon/http-shared.js';
 import { handleWebApiRequest } from './addon/web-http.js';
+import { pageAssetForPath } from './addon/web-pages.js';
 import { SECURITY_HEADERS, securityHeadersFor } from './addon/web-security.js';
 
 export { securityHeadersFor } from './addon/web-security.js';
@@ -177,16 +178,8 @@ export async function handleRequest(req, res) {
       return;
     }
 
-    if (pathname === '/') pathname = '/index.html';
-    const pageRoutes = new Map([
-      ['/legal', '/legal.html'],
-      ['/terms', '/terms.html'],
-      ['/privacy', '/privacy.html'],
-      ['/cookies', '/cookies.html'],
-      ['/dmca', '/dmca.html']
-    ]);
-    const normalizedPath = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
-    pathname = pageRoutes.get(normalizedPath) || pathname;
+    const pageAsset = pageAssetForPath(pathname);
+    if (pageAsset) pathname = pageAsset;
 
     const filePath = path.resolve(PUBLIC_DIR, `.${pathname}`);
 

@@ -7,14 +7,18 @@ El repositorio contiene dos cosas que no deben confundirse:
 1. **Una aplicación web pública de búsqueda**, servida por `server.js` y `addon/web-http.js`.
 2. **Un motor interno de torrents/configuración/proveedores**, usado por esa búsqueda, las pruebas y las herramientas de Umbra. No es una superficie de instalación y no debe montarse en el servidor público.
 
-No hay SPA de catálogo, reproductor de iframes, configurador público ni addon de Stremio. `addon/index.js` y `addon/config.js` se conservan porque el motor y los scripts internos los importan. Su existencia no implica que `/manifest.json`, `/configure`, `/stream`, `/catalog` o `/meta` estén publicados: el router web los devuelve 404.
+No hay reproductor de iframes, configurador público ni addon de Stremio. La interfaz sí tiene catálogos reales de películas/series y fichas limpias, pero no inventa contenido para las categorías sin backend. `addon/index.js` y `addon/config.js` se conservan porque el motor y los scripts internos los importan. Su existencia no implica que `/manifest.json`, `/configure`, `/stream`, `/catalog` o `/meta` estén publicados: el router web los devuelve 404.
 
 ## Frontend sin build
 
 | Archivo | Responsabilidad |
 | --- | --- |
 | `public/index.html`, `public/css/site.css`, `public/css/torrent-search.css`, `public/js/torrent-search.js` | Portada `/`: identidad Torrent Pro oscura, búsqueda por Nombre/TMDb/IMDb, película/serie y S/E, sugerencias, desambiguación, filtros locales por texto/calidad/idioma/fuente, atribución de orígenes y copia de magnet/hash |
-| `public/js/catalog.js`, `public/css/catalog.css` | Catálogo de portada estilo referencia: hero en carrusel a pleno ancho y filas horizontales de tarjetas (anchas 16:9 y póster 2:3) con carátulas de TMDb; al pulsar una tarjeta se rellena el buscador (`torrent-search.js`) con título e ID de TMDb y se lanza la búsqueda. El catálogo llega en directo desde `GET /api/catalog` (`addon/web-catalog.js`, proxy con credenciales TMDB del servidor y caché de 5 min); sin credencial responde 503 y la portada muestra un aviso |
+| `public/js/catalog.js`, `public/css/catalog.css` | Catálogo de portada con filas de tarjetas y carátulas de TMDb; la presentación actual no muestra el hero cinematográfico heredado; al pulsar una tarjeta se rellena el buscador (`torrent-search.js`) con título e ID de TMDb y se lanza la búsqueda. El catálogo llega en directo desde `GET /api/catalog` (`addon/web-catalog.js`, proxy con credenciales TMDB del servidor y caché de 5 min); sin credencial responde 503 y la portada muestra un aviso |
+| `public/catalog.html`, `public/js/category-catalog.js` | Rutas `/movies` y `/tv`: rejillas de tarjetas reales con orden local y enlaces a `/torrent/...`; no hay fixtures de catálogo en el cliente |
+| `public/js/site.js`, `search.js`, `detail.js`, `public/css/experience.css` | Navegación compartida, menú móvil, `/search` y `/torrents`, fichas limpias y sistema visual español común |
+| `public/games.html`, `music.html`, `audio.html`, `books.html`, `faqs.html` | Páginas estáticas en español; las cuatro categorías sin backend declaran `FUENTE NO INTEGRADA` en lugar de mostrar datos ficticios |
+| `addon/web-pages.js` | Mapa único de rutas limpias para `server.js` y `worker/index.js`; las rutas desconocidas no caen en la portada |
 | `public/legal.html`, `terms.html`, `privacy.html`, `cookies.html`, `dmca.html`, `public/css/legal.css` | Rutas `/legal`, `/terms`, `/privacy`, `/cookies` y `/dmca`, con pie común y datos del operador pendientes explícitos |
 | `public/images/torrent-pro-*.png` | Logotipo RGBA transparente, icono, favicon, Apple Touch Icon y imagen social 1200×630 |
 
@@ -34,11 +38,11 @@ El motor conserva el parámetro `strictSpanish` para los scripts internos de Umb
 
 | Módulo | Responsabilidad |
 | --- | --- |
-| `server.js` | Servidor local: estáticos, SPA inexistente, 404 sencillo, CSP y demás cabeceras; delega la API pública en `handleWebApiRequest` |
+| `server.js` | Servidor local: estáticos, rutas limpias mediante `pageAssetForPath`, 404 sencillo, CSP y demás cabeceras; delega la API pública en `handleWebApiRequest` |
 | `worker/index.js` | Entrada de Cloudflare Workers (Fetch API): APIs, 404 dinámicos y routing; los estáticos de `dist/` los sirve Workers Assets |
 | `worker/node-shim.js` | Adapta `Request`/`Response` de Workers al `req`/`res` estilo Node que usa el motor; la IP del cliente sale de `CF-Connecting-IP` |
 | `addon/web-security.js` | CSP, HSTS y cabeceras compartidas por el servidor local y el Worker |
-| `addon/web-http.js` | **Allowlist pública**: `/health`, `/api/status`, `/api/metrics`, `/api/torrent-search` y `/api/torrent-search/titles`; todo lo demás conocido o desconocido de la API es 404 `no-store` |
+| `addon/web-http.js` | **Allowlist pública**: `/health`, `/api/status`, `/api/metrics`, `/api/torrent-search`, `/api/torrent-search/titles` y `/api/catalog` (listas y ficha individual); todo lo demás conocido o desconocido de la API es 404 `no-store` |
 | `addon/http-shared.js` | Utilidades comunes de JSON, compresión, caché, tareas, cabeceras y presupuesto |
 | `addon/legacy-http.js` | Router histórico interno para pruebas y herramientas; `server.js` no lo monta |
 | `addon/http.js` | Fachada de compatibilidad sobre `legacy-http.js`; tampoco es la entrada pública |

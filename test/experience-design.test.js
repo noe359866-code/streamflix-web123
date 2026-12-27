@@ -22,8 +22,7 @@ test('la portada presenta el buscador, las fuentes y el pie legal sin apoyo exte
   for (const id of ['ts-form', 'ts-name', 'ts-tmdb', 'ts-imdb', 'ts-work-backdrop', 'ts-work-genres', 'ts-work-desc']) {
     assert.ok(doc.getElementById(id), id);
   }
-  // Paridad con las referencias: sin sección de fuentes, sin contador de
-  // uptime y sin música de fondo en la portada.
+  // Sin sección de fuentes, contador de uptime ni música de fondo.
   assert.equal(doc.getElementById('fuentes'), null, 'sin sección de fuentes en portada');
   assert.equal(doc.getElementById('server-uptime'), null, 'sin contador de uptime');
   assert.equal(doc.querySelector('script[src="/js/server-status.js"]'), null);
@@ -33,6 +32,25 @@ test('la portada presenta el buscador, las fuentes y el pie legal sin apoyo exte
   }
   assert.doesNotMatch(html, /discord|ko-fi|kofi|donation|donaci[oó]n|cripto|crypto|\bVPS\b|magnetar-animado|orbit\.jpg/i);
   assert.doesNotMatch(html, /<script\s*>/i);
+
+  // Capturas actuales: se retira el hero cinematográfico, pero se conservan
+  // el buscador, las filas y el Top 10 cuando la API tiene datos.
+  const css = await read('../public/css/experience.css', 'utf8');
+  assert.match(css, /\.hero\s*\{ display: none !important; \}/);
+  assert.match(css, /\.site-header\s*\{[^}]*position: sticky;/s, 'la cabecera queda en flujo y no se solapa');
+  assert.match(css, /grid-template-columns: auto minmax\(0, 1fr\) auto;/, 'cabecera con logotipo, navegación y buscador separados');
+  assert.match(css, /\.catalog-tabs\s*\{[^}]*clear: both;/s, 'los filtros quedan en flujo normal');
+  assert.ok(!/YouPlex|Youplex|Cinejoy|CineHax/i.test(css), 'sin referencias de otros diseños en el CSS');
+});
+
+test('la portada conserva los filtros y la navegación sin bloquear las secciones', async () => {
+  const html = await read('../public/index.html', 'utf8');
+  const doc = new JSDOM(html).window.document;
+  assert.equal(doc.querySelectorAll('.catalog-tab[data-filter]').length >= 3, true);
+  assert.equal(doc.querySelector('#cat-peliculas .row-track') !== null, true);
+  assert.equal(doc.querySelector('#cat-series .row-track') !== null, true);
+  assert.equal(doc.querySelector('#cat-proximos .row-track') !== null, true);
+  assert.equal(doc.querySelector('#site-search-form') !== null, true);
 });
 
 test('la identidad PNG es reusable, transparente y tiene favicon e imagen social', async () => {
@@ -64,6 +82,11 @@ test('la identidad PNG es reusable, transparente y tiene favicon e imagen social
     assert.equal(img.getAttribute('alt'), '', 'el enlace ya tiene nombre accesible');
     assert.match(img.closest('a').getAttribute('aria-label'), /Torrent Pro/);
     assert.ok(doc.querySelector('link[rel="icon"][href="/images/torrent-pro-favicon.png"]'), page);
+    if (page !== 'index.html') {
+      const navLabels = [...doc.querySelectorAll('header .home-nav a')].map(link => link.textContent.trim());
+      assert.deepEqual(navLabels, ['Inicio', 'Buscador', 'Legal'], `${page}: navegación sin duplicados`);
+      assert.ok(doc.querySelector('header .home-nav a[href="/#torrent-search"]'), page);
+    }
   }
   const home = await read('../public/index.html', 'utf8');
   assert.match(home, /property="og:image" content="https:\/\/[^"]+\/images\/torrent-pro-og\.png"/);
