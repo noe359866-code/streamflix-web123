@@ -41,7 +41,7 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { min-height: 100%; scroll-behavior: smooth; scroll-padding-top: 84px; }
+html { min-height: 100%; scroll-behavior: smooth; scroll-padding-top: 84px; scrollbar-width: thin; scrollbar-color: #22332b transparent; }
 body {
   min-width: 320px;
   min-height: 100vh;
@@ -62,6 +62,10 @@ a:hover { color: #bbf7d0; }
 img { max-width: 100%; }
 [hidden] { display: none !important; }
 ::selection { background: rgba(0, 167, 111, 0.5); color: #fff; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #22332b; border: 2px solid var(--bg); border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: var(--accent-dark); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 .sr-only {

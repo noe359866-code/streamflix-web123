@@ -183,3 +183,35 @@ test('el buscador de la cabecera busca solo por título', async t => {
   assert.equal(calls.find(call => call.pathname === '/api/torrent-search').searchParams.get('tmdb'), null);
   assert.equal(doc.getElementById('ts-name').value, 'La matriz');
 });
+
+test('fusión de referencias: Top 10 con puestos, estreno en próximos, póster en el hero y seguir explorando', async t => {
+  const { doc, calls, waitFor } = await boot(t);
+  await waitFor(() => doc.querySelectorAll('#cat-top10 .top10-rank').length === 10, 'Top 10 desde tendencias');
+
+  assert.deepEqual(
+    [...doc.querySelectorAll('#cat-top10 .top10-rank')].map(node => node.textContent),
+    ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'],
+    'puestos del Top 10 en orden'
+  );
+  assert.equal(doc.getElementById('cat-top10').hidden, false, 'el Top 10 se muestra con datos');
+  assert.equal(doc.querySelectorAll('#cat-top10 .card').length, 10);
+  assert.match(doc.querySelectorAll('#cat-top10 .card')[0].getAttribute('aria-label') || '', /Puesto 1 de 10/);
+  assert.match(doc.querySelector('#cat-proximos .card-releasebadge')?.textContent || '', /^Estreno 15 ene$/, 'próximos estrenos: insignia de estreno');
+  assert.ok(doc.querySelector('#hero-track .hero-poster'), 'hero con póster visible');
+  assert.match(doc.querySelector('#hero-track .hero-poster')?.getAttribute('src') || '', /^https:\/\/openposterdb\.com\//, 'póster del hero: OpenPosterDB primero');
+
+  // Seguir explorando: al buscar una obra desde una tarjeta queda guardada
+  // en este dispositivo, y su tarjeta vuelve a lanzar la búsqueda exacta.
+  await waitFor(() => [...doc.querySelectorAll('#cat-peliculas .card')].some(b => b.getAttribute('aria-label')?.includes('Dune: Part Two')), 'tarjeta Dune');
+  [...doc.querySelectorAll('#cat-peliculas .card')].find(b => b.getAttribute('aria-label').includes('Dune: Part Two')).click();
+  await waitFor(
+    () => doc.getElementById('cat-recientes').hidden === false
+      && (doc.querySelector('#cat-recientes .card-title')?.textContent || '').includes('Dune: Part Two'),
+    'historial tras buscar la obra'
+  );
+  const searchesBefore = calls.filter(call => call.pathname === '/api/torrent-search').length;
+  doc.querySelector('#cat-recientes .card').click();
+  await waitFor(() => calls.filter(call => call.pathname === '/api/torrent-search').length > searchesBefore, 'búsqueda desde el historial');
+  const lastSearch = calls.filter(call => call.pathname === '/api/torrent-search').at(-1);
+  assert.equal(lastSearch.searchParams.get('tmdb'), '693134', 'el historial rebusca por su ID de TMDb');
+});

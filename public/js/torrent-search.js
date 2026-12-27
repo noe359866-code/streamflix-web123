@@ -307,9 +307,47 @@
     if (copyFallback) copyFallback.hidden = true;
   }
 
+  /*
+   * «Seguir explorando»: guarda la obra identificada en este dispositivo
+   * (localStorage, misma clave que lee catalog.js) para reabrirla con un
+   * clic. Solo URLs ya validadas por safePoster; si el almacenamiento no
+   * está disponible, la búsqueda sigue igual y no se guarda nada.
+   */
+  const RECENT_KEY = 'tp-recent-works-v1';
+
+  function rememberWork(work) {
+    try {
+      const title = String(work?.name || '').trim().slice(0, 200);
+      if (!title) return;
+      const poster = safePoster(work.poster);
+      const fallback = safePoster(work.posterFallback);
+      const entry = {
+        t: title,
+        type: work.type === 'series' ? 'series' : 'movie',
+        y: Number.isInteger(work.year) ? work.year : '',
+        tmdb: Number.isSafeInteger(work.tmdbId) && work.tmdbId > 0 ? work.tmdbId : '',
+        imdb: /^tt\d{1,14}$/.test(work.imdbId || '') ? work.imdbId : '',
+        poster: poster || fallback,
+        posterFallback: poster && fallback !== poster ? fallback : '',
+        ts: Date.now()
+      };
+      let list = [];
+      try {
+        const parsed = JSON.parse(window.localStorage.getItem(RECENT_KEY) || '[]');
+        if (Array.isArray(parsed)) list = parsed;
+      } catch { list = []; }
+      const keyOf = item => item?.tmdb ? `tmdb:${item.type}:${item.tmdb}` : item?.imdb ? `imdb:${item.imdb}` : `name:${String(item?.t || '').toLowerCase()}`;
+      list = list.filter(item => item && typeof item === 'object' && keyOf(item) !== keyOf(entry));
+      list.unshift(entry);
+      window.localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 12)));
+      try { window.dispatchEvent(new window.CustomEvent('tp:recent', { detail: entry })); } catch { /* sin aviso en vivo */ }
+    } catch { /* el historial es opcional */ }
+  }
+
   function renderWork(work) {
     if (!workEl || !work || typeof work.name !== 'string') return;
     state.work = work;
+    rememberWork(work);
     workTitle.textContent = work.name.slice(0, 200);
     const parts = [];
     if (Number.isInteger(work.year)) parts.push(String(work.year));

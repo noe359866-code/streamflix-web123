@@ -102,6 +102,29 @@
         </div>
       </div>
       <div class="catalog-rows" id="catalog-rows">
+        <section class="catalog-row" id="cat-recientes" aria-labelledby="cat-recientes-title" hidden>
+          <div class="row-head">
+            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3.5 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><h2 id="cat-recientes-title">Seguir explorando</h2>
+            <span class="row-count">–</span>
+            <div class="row-arrows">
+              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Seguir explorando hacia atrás">‹</button>
+              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Seguir explorando hacia adelante">›</button>
+            </div>
+          </div>
+          <p class="row-sub">Lo último que buscaste, guardado solo en este dispositivo.</p>
+          <ul class="row-track recent-track"></ul>
+        </section>
+        <section class="catalog-row" id="cat-top10" aria-labelledby="cat-top10-title" hidden>
+          <div class="row-head">
+            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M4 20h3.5V10H4v10zm5.5 0H13V4H9.5v16zm5.5 0h3.5v-7H15v7zm5.5 0h3V9h-3v11z"/></svg></span><h2 id="cat-top10-title">Top 10 hoy</h2>
+            <span class="row-count">–</span>
+            <div class="row-arrows">
+              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Top 10 hoy hacia atrás">‹</button>
+              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Top 10 hoy hacia adelante">›</button>
+            </div>
+          </div>
+          <ul class="top10-track"></ul>
+        </section>
         <section class="catalog-row" id="cat-tendencias" aria-labelledby="cat-tendencias-title">
           <div class="row-head">
             <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 2c1.2 3.8-2.8 5.4-2.8 8.8a2.8 2.8 0 0 0 5.6 0c0-1-.4-1.9-.4-1.9s2.8 1.6 2.8 4.3A5.2 5.2 0 0 1 12 18.5a5.2 5.2 0 0 1-5.2-5.2C6.8 8.8 10.2 6.9 12 2z"/></svg></span><h2 id="cat-tendencias-title">Tendencias en películas y series</h2>
@@ -147,7 +170,7 @@
           <ul class="row-track"></ul>
         </section>
       </div>
-      <p class="catalog-note">Catálogo en directo desde TMDb (tendencias, películas populares, series mejor valoradas y próximos estrenos). Al pulsar una tarjeta se busca esa obra exacta entre las fuentes integradas; si una ficha no está disponible, usa el buscador por título o ID.</p>
+      <p class="catalog-note">Catálogo en directo desde TMDb (tendencias, películas populares, series mejor valoradas y próximos estrenos), con el Top 10 de hoy y tu historial de búsqueda en este dispositivo. Al pulsar una tarjeta se busca esa obra exacta entre las fuentes integradas; si una ficha no está disponible, usa el buscador por título o ID.</p>
       <noscript><p class="catalog-note">Activa JavaScript para cargar el catálogo de portada. El buscador también lo requiere.</p></noscript>
 
       <section class="tsearch-card detail-card" id="torrent-search" aria-labelledby="search-title">

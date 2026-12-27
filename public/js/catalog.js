@@ -35,7 +35,37 @@
     return parsed && MONTHS_SHORT_LOWER[parsed.month - 1] ? `${parsed.day} ${MONTHS_SHORT_LOWER[parsed.month - 1]} ${parsed.year}` : 'Sin fecha';
   }
 
-  function toCardItem(raw, wide) {
+  /* «Seguir explorando»: historial de obras buscadas, guardado solo en
+     este dispositivo por torrent-search.js (misma clave) y leído aquí. */
+  const RECENT_KEY = 'tp-recent-works-v1';
+  let catalogFilter = 'all';
+
+  function isSafeRecentUrl(value) {
+    if (typeof value !== 'string' || value.length > 400) return false;
+    try {
+      const url = new URL(value);
+      return url.protocol === 'https:' && !url.username && !url.password
+        && ['image.tmdb.org', 'openposterdb.com', 'images.metahub.space'].includes(url.hostname);
+    } catch { return false; }
+  }
+
+  function readRecents() {
+    try {
+      const parsed = JSON.parse(window.localStorage.getItem(RECENT_KEY) || '[]');
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter(entry => entry && typeof entry === 'object'
+        && typeof entry.t === 'string' && entry.t.trim()
+        && (entry.type === 'movie' || entry.type === 'series')).slice(0, 12);
+    } catch { return []; }
+  }
+
+  /* Insignia estilo CineHax para próximos estrenos: «Estreno 15 ene». */
+  function releaseBadgeText(iso) {
+    const parsed = parseIsoDate(iso);
+    return parsed && MONTHS_SHORT_LOWER[parsed.month - 1] ? `Estreno ${parsed.day} ${MONTHS_SHORT_LOWER[parsed.month - 1]}` : null;
+  }
+
+  function toCardItem(raw, wide, options = {}) {
     return {
       t: String(raw.title || 'Sin título'),
       r: Number(raw.rating) > 0 ? Number(raw.rating) : null,
@@ -47,7 +77,8 @@
       backdrop: raw.backdropPath || null,
       posterUrl: raw.posterUrl || null,
       backdropUrl: raw.backdropUrl || null,
-      wide: Boolean(wide)
+      wide: Boolean(wide),
+      upcoming: Boolean(options.upcoming)
     };
   }
 
@@ -165,9 +196,34 @@
       rating.appendChild(make('span', '', item.rating.toFixed(1)));
       badges.appendChild(rating);
       badges.appendChild(make('span', 'hero-badge hero-badge--type', typeLabel(item.type)));
+      if (item.year) badges.appendChild(make('span', 'hero-badge hero-badge--year', String(item.year)));
       textBox.appendChild(badges);
       textBox.appendChild(make('h2', 'hero-title', item.title));
       textBox.appendChild(make('p', 'hero-overview', item.overview));
+
+      // Proveedores reales de la ficha (TMDB watch_providers, solo hero):
+      // logos w154 en chips de cristal; sin datos, no se pinta nada.
+      const providers = (Array.isArray(item.providers) ? item.providers : [])
+        .filter(provider => provider && provider.name && typeof provider.logoPath === 'string' && provider.logoPath.startsWith('/'))
+        .slice(0, 4);
+      if (providers.length) {
+        const provBox = make('div', 'hero-providers');
+        provBox.setAttribute('aria-label', `Disponible en ${providers.map(provider => provider.name).join(', ')}`);
+        provBox.appendChild(make('span', 'hero-providers-label', 'Disponible en'));
+        providers.forEach(provider => {
+          const chip = make('span', 'hero-provider');
+          chip.title = provider.name;
+          const logo = make('img');
+          logo.src = img('w154', provider.logoPath.replace(/^\//, ''));
+          logo.alt = '';
+          logo.loading = 'lazy';
+          logo.decoding = 'async';
+          logo.referrerPolicy = 'no-referrer';
+          chip.appendChild(logo);
+          provBox.appendChild(chip);
+        });
+        textBox.appendChild(provBox);
+      }
 
       const actions = make('div', 'hero-actions');
       const cta = make('button', 'hero-cta');
@@ -181,6 +237,20 @@
       actions.appendChild(more);
       textBox.appendChild(actions);
 
+      // Póster visible en cristal junto al texto (CineHax); en móvil se
+      // oculta por CSS para que la ficha respire. OpenPosterDB primero.
+      const posterWrap = make('div', 'hero-poster-wrap');
+      const heroPoster = make('img', 'hero-poster');
+      applyImage(heroPoster, [
+        item.posterUrl,
+        item.poster ? img('w500', item.poster) : null
+      ]);
+      heroPoster.alt = '';
+      heroPoster.loading = 'lazy';
+      heroPoster.decoding = 'async';
+      heroPoster.referrerPolicy = 'no-referrer';
+      posterWrap.appendChild(heroPoster);
+      content.appendChild(posterWrap);
       content.appendChild(textBox);
       slide.appendChild(content);
       track.appendChild(slide);
@@ -263,6 +333,8 @@
 
     if (item.wide) {
       const badges = make('span', 'card-wide-badges');
+      const release = item.upcoming ? releaseBadgeText(item.date) : null;
+      if (release) badges.appendChild(make('span', 'card-badge card-badge--release', release));
       badges.appendChild(ratingBadge(item.r));
       badges.appendChild(make('span', 'card-badge card-badge--torrents', 'Torrents'));
       media.appendChild(badges);
@@ -281,7 +353,9 @@
       button.appendChild(media);
     } else {
       media.appendChild(ratingBadge(item.r));
-      if (item.y) media.appendChild(make('span', 'card-yearbadge', String(item.y)));
+      const release = item.upcoming ? releaseBadgeText(item.date) : null;
+      if (release) media.appendChild(make('span', 'card-yearbadge card-releasebadge', release));
+      else if (item.y) media.appendChild(make('span', 'card-yearbadge', String(item.y)));
       button.appendChild(media);
       button.appendChild(make('span', 'card-title', item.t));
       const meta = make('span', 'card-meta');
@@ -301,9 +375,9 @@
       ['cat-tendencias', sections.trending, 5],
       ['cat-peliculas', sections.popularMovies, 0],
       ['cat-series', sections.topRatedTv, 0],
-      ['cat-proximos', sections.upcoming, 0]
+      ['cat-proximos', sections.upcoming, 0, true]
     ];
-    for (const [id, rawItems, skip] of ordered) {
+    for (const [id, rawItems, skip, upcoming] of ordered) {
       const section = document.getElementById(id);
       const track = section?.querySelector('.row-track');
       if (!section || !track) continue;
@@ -312,7 +386,7 @@
       const count = section.querySelector('.row-count');
       if (count) count.textContent = String(items.length);
 
-      items.forEach((raw, index) => track.appendChild(buildCard(toCardItem(raw, index < 4))));
+      items.forEach((raw, index) => track.appendChild(buildCard(toCardItem(raw, index < 4, { upcoming: Boolean(upcoming) }))));
 
       const heading = section.querySelector('h2')?.textContent?.trim() || id;
       const page = direction => {
@@ -327,7 +401,98 @@
     }
   }
 
+  /* Cablea las flechas de una fila para desplazar su pista. */
+  function wireRowArrows(section, track) {
+    if (!section || !track || track.dataset.arrowsWired) return;
+    track.dataset.arrowsWired = 'true';
+    const heading = section.querySelector('h2')?.textContent?.trim() || 'catálogo';
+    const page = direction => {
+      if (typeof track.scrollBy !== 'function') return;
+      track.scrollBy({ left: direction * Math.max(320, (track.clientWidth || 640) * 0.85), behavior: reducedMotion ? 'auto' : 'smooth' });
+    };
+    for (const arrow of section.querySelectorAll('.row-arrow')) {
+      const direction = arrow.dataset.dir === '-1' ? -1 : 1;
+      arrow.setAttribute('aria-label', `Desplazar ${heading} hacia ${direction < 0 ? 'atrás' : 'adelante'}`);
+      arrow.addEventListener('click', () => page(direction));
+    }
+  }
+
+  /* ---------- Top 10 hoy (Cinejoy): las 10 primeras de tendencias ---------- */
+  function buildTop10(rawItems) {
+    const section = document.getElementById('cat-top10');
+    const track = section?.querySelector('.top10-track');
+    if (!section || !track) return;
+    const items = (Array.isArray(rawItems) ? rawItems.slice(0, 10) : []);
+    if (!items.length) return;
+    const count = section.querySelector('.row-count');
+    if (count) count.textContent = String(items.length);
+    items.forEach((raw, index) => {
+      const cardItem = toCardItem(raw, false);
+      const li = buildCard(cardItem);
+      const rank = make('span', 'top10-rank', String(index + 1));
+      rank.setAttribute('aria-hidden', 'true');
+      li.appendChild(rank);
+      const button = li.querySelector('button');
+      if (button) button.setAttribute('aria-label', `Puesto ${index + 1} de ${items.length}: ${cardItem.t} (${cardItem.y}): obtener torrents`);
+      track.appendChild(li);
+    });
+    section.hidden = catalogFilter !== 'all';
+    wireRowArrows(section, track);
+  }
+
+  /* ---------- Seguir explorando: tarjetas del historial local ---------- */
+  function buildRecentCard(entry) {
+    const type = entry.type === 'series' ? 'series' : 'movie';
+    const year = entry.y || '';
+    const li = make('li', 'is-poster');
+    li.dataset.type = type;
+    li.dataset.year = String(year);
+    li.dataset.rating = '0';
+    li.dataset.title = entry.t.toLowerCase();
+    const button = make('button', 'card card--poster');
+    button.type = 'button';
+    button.setAttribute('aria-label', year ? `${entry.t} (${year}): obtener torrents` : `${entry.t}: obtener torrents`);
+    const media = make('span', 'card-media');
+    const image = make('img');
+    applyImage(image, [
+      isSafeRecentUrl(entry.poster) ? entry.poster : null,
+      isSafeRecentUrl(entry.posterFallback) ? entry.posterFallback : null
+    ]);
+    image.alt = '';
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.referrerPolicy = 'no-referrer';
+    media.appendChild(image);
+    button.appendChild(media);
+    button.appendChild(make('span', 'card-title', entry.t));
+    const meta = make('span', 'card-meta');
+    meta.appendChild(make('span', `card-type card-type--${type}`, typeLabel(type)));
+    meta.appendChild(make('span', 'card-date', year ? String(year) : 'Buscado'));
+    button.appendChild(meta);
+    button.addEventListener('click', () => openInSearch({ title: entry.t, type, tmdb: entry.tmdb || '' }));
+    li.appendChild(button);
+    return li;
+  }
+
+  function renderRecents() {
+    const section = document.getElementById('cat-recientes');
+    const track = section?.querySelector('.recent-track');
+    if (!section || !track) return;
+    const entries = readRecents();
+    track.replaceChildren();
+    if (!entries.length) {
+      section.hidden = true;
+      return;
+    }
+    entries.forEach(entry => track.appendChild(buildRecentCard(entry)));
+    const count = section.querySelector('.row-count');
+    if (count) count.textContent = String(entries.length);
+    section.hidden = catalogFilter !== 'all';
+    wireRowArrows(section, track);
+  }
+
   function applyCatalogFilter(filter) {
+    catalogFilter = filter;
     for (const id of SECTION_IDS) {
       const section = document.getElementById(id);
       if (!section) continue;
@@ -344,6 +509,14 @@
         if (count) count.textContent = String(visible);
       }
     }
+    // El Top 10 y tu historial solo se muestran en «Todo»: al filtrar por
+    // tipo dejarían de tener sentido (orden y orden de búsqueda propios).
+    for (const id of ['cat-top10', 'cat-recientes']) {
+      const section = document.getElementById(id);
+      if (section && section.querySelector('.top10-track > li, .recent-track > li')) {
+        section.hidden = filter !== 'all';
+      }
+    }
   }
 
   function sortCatalogRows(mode) {
@@ -355,6 +528,8 @@
     const compare = comparators[mode];
     if (!compare) return;
     for (const track of document.querySelectorAll('.row-track')) {
+      // Tu historial conserva su orden de búsqueda: no se ordena con el catálogo.
+      if (track.classList.contains('recent-track')) continue;
       const items = [...track.children];
       items.sort(compare);
       for (const li of items) track.appendChild(li);
@@ -403,10 +578,13 @@
         poster: raw.posterPath || null,
         backdropUrl: raw.backdropUrl || null,
         posterUrl: raw.posterUrl || null,
+        date: raw.date || null,
+        providers: Array.isArray(raw.providers) ? raw.providers : [],
         overview: String(raw.overview || '')
       }));
       buildHero(heroItems);
       buildRows(sections);
+      buildTop10(sections.trending);
     } catch {
       const hero = document.getElementById('hero');
       if (hero) hero.hidden = true;
@@ -432,5 +610,8 @@
 
   buildCatalogChrome();
   buildHeaderSearch();
+  renderRecents();
+  // El buscador avisa al identificar una obra: la fila se actualiza en vivo.
+  try { window.addEventListener('tp:recent', () => renderRecents()); } catch { /* sin historial en vivo */ }
   loadCatalog();
 })();
