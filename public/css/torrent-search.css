@@ -523,3 +523,125 @@ a.ts-cast-name:hover { color: var(--accent-soft); }
 #ts-results-title, #ts-candidates, #torrent-search, #ts-work { scroll-margin-top: 88px; }
 /* Fila provisional mientras llegan los torrents de la ficha instantánea */
 .ts-loading { padding: 18px 20px; border: 1px dashed var(--line-strong); border-radius: 14px; background: var(--panel); color: var(--muted); font-size: 13.5px; list-style: none; }
+
+/* Resultados v3: recommendations + table-like rows + visible magnet actions.
+   La estructura es propia de Torrent Pro; no copia la hoja de estilos de
+   YouPlex. Los datos ausentes se muestran como «Sin dato», nunca se inventan. */
+.ts-table-head {
+  grid-template-columns: minmax(0, 1fr) 190px 210px;
+  padding: 11px 16px;
+}
+.ts-results:not(:empty) { overflow: visible; }
+.ts-torrent {
+  grid-template-columns: minmax(0, 1fr) 190px 210px;
+  grid-template-areas:
+    "main stats actions"
+    "detail detail detail";
+  gap: 12px 16px;
+  padding: 16px;
+}
+.ts-torrent-main { grid-area: main; min-width: 0; }
+.ts-torrent-main .ts-badges { justify-content: flex-start; margin-top: 8px; }
+.ts-torrent-name { font-size: 13px; line-height: 1.5; }
+.ts-torrent-source {
+  display: block;
+  margin-top: 8px;
+  color: var(--faint);
+  font-size: 10.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.ts-torrent-stats {
+  grid-area: stats;
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  min-width: 0;
+}
+.ts-stat { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ts-stat-label {
+  color: var(--faint);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.ts-stat-value {
+  color: var(--text-soft);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.ts-magnet-actions { display: flex; align-items: center; gap: 7px; }
+.ts-torrent-actions {
+  grid-area: actions;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+}
+.ts-torrent-actions .ts-btn { width: 100%; min-height: 34px; padding: 7px 10px; }
+.ts-torrent-detail { grid-area: detail; margin-top: 0; }
+.ts-torrent-detail-body { padding: 2px 0 4px; }
+
+/* Recomendados con la misma acción directa que la tabla. */
+.ts-recommended {
+  margin-top: 22px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.018);
+}
+.ts-recommended h3 { margin-bottom: 14px; font-size: 16px; }
+.ts-recommended-grid { gap: 14px; }
+.ts-rec-card {
+  padding: 18px;
+  border-color: var(--line-strong);
+  border-radius: 16px;
+  background: var(--panel-raised);
+}
+.ts-rec-label { color: var(--accent-soft); }
+.ts-rec-meta { color: var(--muted); }
+.ts-rec-name { color: var(--text-soft); }
+.ts-rec-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.ts-rec-actions .ts-btn { align-self: auto; margin-top: 0; }
+
+@media (max-width: 1100px) {
+  .ts-table-head { grid-template-columns: minmax(0, 1fr) 160px 180px; }
+  .ts-torrent { grid-template-columns: minmax(0, 1fr) 160px 180px; }
+  .ts-torrent-stats { gap: 12px; }
+}
+
+@media (max-width: 900px) {
+  .ts-table-head { display: none; }
+  .ts-torrent {
+    grid-template-columns: minmax(0, 1fr) 170px;
+    grid-template-areas:
+      "main main"
+      "stats actions"
+      "detail detail";
+  }
+  .ts-torrent-actions { flex-direction: row; justify-content: flex-end; }
+  .ts-torrent-actions .ts-btn { width: auto; }
+}
+
+@media (max-width: 640px) {
+  .ts-recommended { padding: 13px; }
+  .ts-recommended-grid { grid-template-columns: 1fr; }
+  .ts-torrent {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "main"
+      "stats"
+      "actions"
+      "detail";
+    gap: 12px;
+    padding: 14px;
+  }
+  .ts-torrent-stats { gap: 24px; }
+  .ts-torrent-actions { justify-content: flex-start; }
+  .ts-torrent-actions .ts-btn { flex: 1; }
+  .ts-magnet-actions { flex-wrap: wrap; }
+  .ts-magnet-input { flex-basis: 100%; }
+  .ts-detail-row { align-items: flex-start; }
+}

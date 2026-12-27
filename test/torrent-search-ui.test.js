@@ -188,8 +188,12 @@ test('busca por URL de IMDb + TMDb, pinta sin inyectar HTML, muestra seeders nul
   assert.match(cards[0].textContent, /💬 Sub 🇰🇷 Coreano/);
   assert.match(cards[1].textContent, /Seeders sin dato/);
   assert.match(cards[1].textContent, /Castellano/);
-  assert.equal(cards[1].querySelector('.ts-badge--source'), null, 'ningún resultado muestra el origen de la fuente');
+  assert.equal(cards[1].querySelector('.ts-badge--source'), null, 'la fuente no se pinta como insignia ni como filtro de diagnóstico');
   assert.equal(doc.getElementById('ts-filter-source'), null, 'no hay filtro por proveedor');
+  assert.match(cards[0].querySelector('.ts-torrent-source')?.textContent || '', /Fuente: Knaben/, 'la fuente real sí se muestra como metadato');
+  assert.match(cards[0].querySelector('.ts-torrent-stats')?.textContent || '', /2\.00 GB/, 'tamaño visible sin abrir el detalle');
+  assert.ok(cards[0].querySelector('.ts-torrent-actions a.ts-btn--magnet'), 'abrir magnet está visible en la fila');
+  assert.ok(cards[0].querySelector('.ts-torrent-actions button'), 'copiar magnet está visible en la fila');
   assert.ok(cards[0].querySelector('details.ts-torrent-detail a.ts-btn--magnet').getAttribute('href').startsWith(`magnet:?xt=urn:btih:${H1}`));
   assert.match(cards[0].querySelector('details.ts-torrent-detail code.ts-hash').textContent, new RegExp(`^${H1}$`));
 

@@ -13,6 +13,11 @@ function catalogFixture() {
     posterUrl: `https://openposterdb.com/t0-free-rpdb/tmdb/poster-default/${type === 'tv' ? 'series' : 'movie'}-${id}.jpg`,
     backdropUrl: `https://openposterdb.com/t0-free-rpdb/tmdb/backdrop-default/${type === 'tv' ? 'series' : 'movie'}-${id}.jpg`,
     logoPath: id === 1579433 ? '/mission-cross-logo.jpg' : null,
+    providers: id === 1579433 ? [
+      { id: 8, name: 'Netflix', logoPath: '/netflix-logo.png' },
+      { id: 9, name: 'Prime Video', logoPath: '/prime-logo.png' }
+    ] : [],
+    genres: id === 1579433 ? ['Acción', 'Ciencia ficción'] : [],
     overview: `Sinopsis de ${title}`
   });
   const trending = Array.from({ length: 20 }, (_, i) => item(1000 + i, `Tendencia ${i + 1}`, i === 1 ? 'tv' : 'movie', 7.5, '2026-12-25'));
@@ -86,7 +91,9 @@ test('la portada copia la estructura de referencia: hero en carrusel y filas con
   const doc = new JSDOM(html).window.document;
   assert.ok(doc.querySelector('link[href="/css/catalog.css"]'));
   assert.ok(doc.querySelector('script[src="/js/catalog.js"]'));
-  assert.ok(doc.querySelector('.site-header'), 'cabecera fija');
+  assert.ok(doc.querySelector('.site-header'), 'cabecera flotante');
+  assert.ok(doc.querySelector('.mobile-nav'), 'navegación inferior para móvil');
+  assert.ok(doc.querySelector('link[href="/css/combined.css"]'), 'capa visual combinada');
   assert.ok(doc.getElementById('site-search-form'), 'buscador en cabecera');
   assert.ok(doc.getElementById('hero-track'), 'hero en carrusel');
   assert.ok(doc.querySelector('.ts-table-head'), 'cabecera de tabla de resultados');
@@ -185,7 +192,7 @@ test('el buscador de la cabecera busca solo por título', async t => {
   assert.equal(doc.getElementById('ts-name').value, 'La matriz');
 });
 
-test('fusión de referencias: Top 10 con puestos, estreno en próximos, póster en el hero y seguir explorando', async t => {
+test('fusión de referencias: Top 10, proveedores, estreno en próximos y seguir explorando', async t => {
   const { doc, calls, waitFor } = await boot(t);
   await waitFor(() => doc.querySelectorAll('#cat-top10 .top10-rank').length === 10, 'Top 10 desde tendencias');
 
@@ -196,10 +203,14 @@ test('fusión de referencias: Top 10 con puestos, estreno en próximos, póster 
   );
   assert.equal(doc.getElementById('cat-top10').hidden, false, 'el Top 10 se muestra con datos');
   assert.equal(doc.querySelectorAll('#cat-top10 .card').length, 10);
+  assert.ok(doc.querySelector('#cat-top10 .top10-rank')?.parentElement?.classList.contains('card-media'), 'el numeral queda dentro del póster, no sobre el título');
   assert.match(doc.querySelectorAll('#cat-top10 .card')[0].getAttribute('aria-label') || '', /Puesto 1 de 10/);
   assert.match(doc.querySelector('#cat-proximos .card-releasebadge')?.textContent || '', /^Estreno 15 ene$/, 'próximos estrenos: insignia de estreno');
-  assert.ok(doc.querySelector('#hero-track .hero-poster'), 'hero con póster visible');
-  assert.match(doc.querySelector('#hero-track .hero-poster')?.getAttribute('src') || '', /^https:\/\/openposterdb\.com\//, 'póster del hero: OpenPosterDB primero');
+  assert.ok(doc.querySelector('#hero-track .hero-bg'), 'hero con backdrop a sangre completa');
+  assert.equal(doc.querySelector('#hero-track .hero-poster'), null, 'el póster no reduce el hero');
+  assert.equal(doc.querySelectorAll('#hero-track .hero-provider').length, 0, 'los proveedores no se duplican en el hero');
+  assert.equal(doc.querySelectorAll('#provider-track .provider-tile').length, 2, 'fila compacta de proveedores');
+  assert.match(doc.querySelector('#provider-track .provider-logo')?.getAttribute('src') || '', /image\.tmdb\.org\/t\/p\/w154\/netflix-logo\.png/, 'logo TMDB del proveedor');
   assert.match(doc.querySelector('#hero-track .hero-logo')?.getAttribute('src') || '', /image\.tmdb\.org\/t\/p\/w500\/mission-cross-logo\.jpg/, 'logo del título en el hero cuando TMDB lo trae');
   assert.ok(doc.querySelector('#hero-track .hero-title')?.classList.contains('sr-only'), 'el título de texto queda para lectores cuando hay logo');
 
@@ -217,6 +228,21 @@ test('fusión de referencias: Top 10 con puestos, estreno en próximos, póster 
   await waitFor(() => calls.filter(call => call.pathname === '/api/torrent-search').length > searchesBefore, 'búsqueda desde el historial');
   const lastSearch = calls.filter(call => call.pathname === '/api/torrent-search').at(-1);
   assert.equal(lastSearch.searchParams.get('tmdb'), '693134', 'el historial rebusca por su ID de TMDb');
+});
+
+test('la navegación móvil marca la sección seleccionada', async t => {
+  const { doc } = await boot(t);
+  const link = doc.querySelector('.mobile-nav a[href="#cat-series"]');
+  link.dispatchEvent(new doc.defaultView.Event('click', { bubbles: true, cancelable: true }));
+  assert.ok(link.classList.contains('is-active'));
+  assert.equal(link.getAttribute('aria-current'), 'location');
+  assert.equal(doc.querySelector('.mobile-nav a[href="#hero"]').classList.contains('is-active'), false);
+
+  doc.querySelector('.catalog-tab[data-filter="movie"]').click();
+  assert.equal(doc.getElementById('cat-series').hidden, true, 'el filtro oculta series');
+  link.dispatchEvent(new doc.defaultView.Event('click', { bubbles: true, cancelable: true }));
+  assert.equal(doc.getElementById('cat-series').hidden, false, 'el menú restaura Todo para mostrar el destino');
+  assert.equal(doc.querySelector('.catalog-tab[data-filter="all"]').getAttribute('aria-pressed'), 'true');
 });
 
 test('tocar el póster: la sinopsis de la tarjeta se pinta al instante y los torrents llegan solos debajo', async t => {
@@ -237,4 +263,16 @@ test('tocar el póster: la sinopsis de la tarjeta se pinta al instante y los tor
   await waitFor(() => (doc.getElementById('ts-status').textContent || '').includes('Sin torrents encontrados'), 'respuesta del servidor');
   assert.match(doc.getElementById('ts-work-desc').textContent, /Sinopsis de Dune: Part Two/, 'la sinopsis se conserva tras la respuesta');
   assert.equal(doc.querySelector('.ts-loading'), null, 'sin fila de carga huérfana al terminar');
+});
+
+test('el respaldo TMDB no duplica la barra antes del archivo de imagen', async t => {
+  const { doc, waitFor } = await boot(t);
+  await waitFor(() => doc.querySelector('#hero-track .hero-bg')?.getAttribute('src'), 'backdrop del hero');
+  const image = doc.querySelector('#hero-track .hero-bg');
+  image.onerror();
+  assert.equal(
+    image.getAttribute('src'),
+    'https://image.tmdb.org/t/p/w1280/backdrop-1579433.jpg',
+    'la ruta de TMDB ya trae su propia barra inicial'
+  );
 });
