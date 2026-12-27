@@ -536,3 +536,14 @@
   .card-media img, .card-media::after { transition: none; }
   .card:hover .card-media img { transform: none; }
 }
+
+.catalog-unavailable {
+  margin: 0;
+  padding: 18px 20px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+}

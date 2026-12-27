@@ -105,7 +105,7 @@
         <section class="catalog-row" id="cat-tendencias" aria-labelledby="cat-tendencias-title">
           <div class="row-head">
             <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2c1.2 3.8-2.8 5.4-2.8 8.8a2.8 2.8 0 0 0 5.6 0c0-1-.4-1.9-.4-1.9s2.8 1.6 2.8 4.3A5.2 5.2 0 0 1 12 18.5a5.2 5.2 0 0 1-5.2-5.2C6.8 8.8 10.2 6.9 12 2z"/></svg></span><h2 id="cat-tendencias-title">Tendencias en películas y series</h2>
-            <span class="row-count">15</span>
+            <span class="row-count">–</span>
             <div class="row-arrows">
               <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Tendencias en películas y series hacia atrás">‹</button>
               <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Tendencias en películas y series hacia adelante">›</button>
@@ -116,7 +116,7 @@
         <section class="catalog-row" id="cat-peliculas" aria-labelledby="cat-peliculas-title">
           <div class="row-head">
             <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M8 5v14l11-7z"/></svg></span><h2 id="cat-peliculas-title">Películas populares</h2>
-            <span class="row-count">20</span>
+            <span class="row-count">–</span>
             <div class="row-arrows">
               <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Películas populares hacia atrás">‹</button>
               <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Películas populares hacia adelante">›</button>
@@ -127,7 +127,7 @@
         <section class="catalog-row" id="cat-series" aria-labelledby="cat-series-title">
           <div class="row-head">
             <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.2 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg></span><h2 id="cat-series-title">Series mejor valoradas</h2>
-            <span class="row-count">20</span>
+            <span class="row-count">–</span>
             <div class="row-arrows">
               <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Series mejor valoradas hacia atrás">‹</button>
               <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Series mejor valoradas hacia adelante">›</button>
@@ -138,7 +138,7 @@
         <section class="catalog-row" id="cat-proximos" aria-labelledby="cat-proximos-title">
           <div class="row-head">
             <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 2v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2V2h-2v2H9V2H7zm-2 6h14v12H5V8z"/></svg></span><h2 id="cat-proximos-title">Próximos estrenos</h2>
-            <span class="row-count">20</span>
+            <span class="row-count">–</span>
             <div class="row-arrows">
               <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Próximos estrenos hacia atrás">‹</button>
               <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Próximos estrenos hacia adelante">›</button>
@@ -147,14 +147,13 @@
           <ul class="row-track"></ul>
         </section>
       </div>
-      <p class="catalog-note">Las carátulas proceden de TMDb. Al pulsar una tarjeta se busca esa obra exacta entre las fuentes integradas; si una ficha no está disponible, usa el buscador por título o ID.</p>
+      <p class="catalog-note">Catálogo en directo desde TMDb (tendencias, películas populares, series mejor valoradas y próximos estrenos). Al pulsar una tarjeta se busca esa obra exacta entre las fuentes integradas; si una ficha no está disponible, usa el buscador por título o ID.</p>
       <noscript><p class="catalog-note">Activa JavaScript para cargar el catálogo de portada. El buscador también lo requiere.</p></noscript>
 
       <section class="tsearch-card detail-card" id="torrent-search" aria-labelledby="search-title">
         <div class="tsearch-head">
           <div>
-            <p class="section-index">01 / Buscador</p>
-            <h2 id="search-title">¿Qué quieres encontrar?</h2>
+            <h2 id="search-title" class="sr-only">Buscar torrents</h2>
           </div>
           <span class="strict-chip">TMDB · OPENPOSTERDB</span>
         </div>
@@ -255,7 +254,7 @@
 
       <section class="sources-section" id="fuentes" aria-labelledby="sources-title">
         <div class="section-heading">
-          <div><p class="section-index">02 / Fuentes integradas</p><h2 id="sources-title">Muchas fuentes. Una sola búsqueda.</h2></div>
+          <div><p class="section-index">Fuentes integradas</p><h2 id="sources-title">Muchas fuentes. Una sola búsqueda.</h2></div>
           <p>El servidor consulta los adaptadores registrados y normaliza cada resultado antes de mostrarlo. Los orígenes se fusionan en privado: tú ves la obra, los torrents y sus enlaces, sin preocuparte por de dónde viene cada uno.</p>
         </div>
         <div class="source-grid">
@@ -274,7 +273,7 @@
       <section class="home-secondary" aria-label="Estado del servicio">
         <div class="server-uptime" id="server-uptime" data-state="loading">
           <div class="status-copy">
-            <p class="section-index">03 / Estado del servicio</p>
+            <p class="section-index">Estado del servicio</p>
             <h2 id="server-uptime-label">Tiempo en línea del servidor</h2>
             <p id="server-uptime-note">Consultando el estado de esta instancia…</p>
           </div>
