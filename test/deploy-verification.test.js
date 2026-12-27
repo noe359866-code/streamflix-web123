@@ -52,7 +52,7 @@ async function mockNetlify(t, state = {}) {
     if (pathname === '/') {
       res.setHeader('content-type', 'text/html');
       const socialImage = `${current.homeOrigin}/images/torrent-pro-og.png`;
-      res.end(`<!doctype html><html><head><meta name="magnetar-deploy-revision" content="${current.homeRevision}"><meta property="og:url" content="${current.homeOrigin}/"><meta property="og:image" content="${socialImage}"><meta name="twitter:image" content="${socialImage}">${current.homeExtra}</head><body><form id="ts-form"></form><p>Filtro de idioma fijo y estricto</p></body></html>`);
+      res.end(`<!doctype html><html><head><meta name="magnetar-deploy-revision" content="${current.homeRevision}"><meta property="og:url" content="${current.homeOrigin}/"><meta property="og:image" content="${socialImage}"><meta name="twitter:image" content="${socialImage}">${current.homeExtra}</head><body><form id="ts-form"></form><p>Filtros opcionales</p></body></html>`);
       return;
     }
     res.statusCode = 404;
@@ -155,5 +155,14 @@ test('el validador estricto comprueba metadata, HTML y DMCA además de health', 
   assert.match(check, /sameDeployRevision/);
   assert.match(check, /baby-beamup\\\.club/);
   assert.match(check, /--strict/);
+  // Anti-deriva: el marcador que live-version exige en la portada debe ser
+  // el texto actual de public/index.html. Con el texto viejo («Filtro de
+  // idioma fijo y estricto») la sonda rechazaba cada despliegue correcto
+  // y el job de verificación quedaba siempre en rojo tras 15 minutos.
+  const liveVersion = await readFile(path.join(ROOT, 'scripts/live-version.js'), 'utf8');
+  const homeSource = await readFile(path.join(ROOT, 'public/index.html'), 'utf8');
+  assert.ok(homeSource.includes('Filtros opcionales'), 'la portada real anuncia los filtros opcionales');
+  assert.ok(liveVersion.includes('Filtros opcionales'), 'live-version espera el texto actual de la portada');
+  assert.doesNotMatch(liveVersion, /Filtro de idioma fijo y estricto/);
   assert.doesNotMatch(check, /beamup-live-version|BEAMUP_GH_TOKEN|git push/);
 });

@@ -88,7 +88,7 @@ try {
     const { body: home } = await request('/', 'text/html');
     const marker = home.match(/<meta\s+name=["']magnetar-deploy-revision["']\s+content=["']([a-f0-9]{7,40})["'][^>]*>/i);
     homeRevision = normalizeDeployRevision(marker?.[1]);
-    if (!home.includes('id="ts-form"') || !home.includes('Filtro de idioma fijo y estricto')) {
+    if (!home.includes('id="ts-form"') || !home.includes('Filtros opcionales')) {
       throw new ResponseError('la portada no contiene el buscador web-only esperado');
     }
     if (/baby-beamup\.club/i.test(home)) {

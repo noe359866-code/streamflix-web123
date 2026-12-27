@@ -1,8 +1,20 @@
 name: Verificar despliegue en Cloudflare Workers
 
-# Cloudflare publica main y los deploy previews mediante su integración Git.
-# Este workflow no publica ni reintenta: comprueba que el Worker sirve exactamente
-# el SHA esperado, su metadata estática y el contenido web-only.
+# Cloudflare publica main mediante su integración Git (Workers Builds):
+# Build command (dashboard, vacío recomendado) + Deploy command
+# `npx wrangler deploy`, que usa el Wrangler fijado en devDependencies y
+# dispara el paso de build de wrangler.toml (`npm run cf:build`).
+#
+# Este workflow no publica ni reintenta:
+# - En pull_request comprueba que el artefacto es construible tal cual lo
+#   hará Cloudflare (npm ci + cf:build + wrangler deploy --dry-run). No
+#   espera ninguna URL de preview: la URL real de una preview de Workers la
+#   publica Cloudflare en un comentario del PR y no sigue un patrón
+#   derivable (el antiguo `deploy-preview-<PR>--<cuenta>.workers.dev` era
+#   un patrón de Pages que aquí no existe; esperar ese host condenaba el
+#   job a agotar los 15 minutos en cada PR).
+# - En push a main (y en dispatch manual con url/commit) espera a que
+#   producción sirva exactamente ese SHA y lo verifica en vivo.
 on:
   push:
     branches: [main]
@@ -27,17 +39,44 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify:
+  build-check:
+    name: Construir artefacto y dry-run de Wrangler
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    env:
-      WEB_URL: ${{ github.event_name == 'pull_request' && format('https://deploy-preview-{0}--{1}.workers.dev', github.event.pull_request.number, vars.CLOUDFLARE_ACCOUNT_ID || 'torrent-pro') || inputs.url || vars.CLOUDFLARE_WORKER_URL || 'https://www.torrent-pro.top' }}
-      EXPECTED_COMMIT: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.commit || github.sha }}
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
         with:
-          repository: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name || github.repository }}
-          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: '.nvmrc'
+          cache: npm
+
+      - name: Instalar dependencias (incluido Wrangler fijado)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Generar el artefacto del Worker
+        run: npm run cf:build
+
+      - name: Simular el despliegue sin publicar
+        run: npx wrangler deploy --dry-run
+
+  verify:
+    name: Verificar producción en vivo
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      WEB_URL: ${{ inputs.url || vars.CLOUDFLARE_WORKER_URL || 'https://www.torrent-pro.top' }}
+      EXPECTED_COMMIT: ${{ inputs.commit || github.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ github.sha }}
 
       - uses: actions/setup-node@v5
         with:

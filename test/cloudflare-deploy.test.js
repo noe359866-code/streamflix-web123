@@ -123,7 +123,13 @@ test('el workflow verifica Cloudflare sin volver a desplegar ni reintentar Beamu
   assert.match(workflow, /node scripts\/live-version\.js "\$WEB_URL"/);
   assert.match(workflow, /node scripts\/deploy-check\.js --strict "\$WEB_URL"/);
   assert.match(workflow, /EXPECTED_COMMIT:/);
-  assert.match(workflow, /workers\.dev/);
+  // En PRs no se espera ninguna preview: se construye el artefacto y se
+  // simula el despliegue. La URL de preview real la publica Cloudflare.
+  assert.match(workflow, /build-check:/);
+  assert.match(workflow, /npm run cf:build/);
+  assert.match(workflow, /npx wrangler deploy --dry-run/);
+  assert.doesNotMatch(workflow, /format\('https:\/\/deploy-preview-/, 'el patrón deploy-preview-…workers.dev es de Pages y aquí no existe');
+  assert.doesNotMatch(workflow, /CLOUDFLARE_ACCOUNT_ID/);
   assert.doesNotMatch(workflow, /gh workflow run|git push|BEAMUP|beamup-retry|NETLIFY_AUTH_TOKEN|CLOUDFLARE_API_TOKEN/);
   for (const retired of ['.github/workflows/beamup-deploy.yml', '.github/workflows/beamup-retry.yml', '.github/workflows/netlify-verify.yml']) {
     await assert.rejects(() => read(retired), `${retired} no debe seguir activo`);
