@@ -41,9 +41,9 @@
       </a>
       <nav class="home-nav" aria-label="Navegación principal">
         <a href="/">Inicio</a>
+        <a href="#torrent-search">Buscar</a>
         <a href="#cat-peliculas">Películas</a>
         <a href="#cat-series">Series</a>
-        <a href="#torrent-search">Buscar</a>
         <a href="#fuentes">Fuentes</a>
         <a href="/legal">Legal</a>
       </nav>
@@ -61,7 +61,6 @@
     <!-- Hero en carrusel a pleno ancho, como la portada de referencia -->
     <section class="hero" id="hero" aria-roledescription="carrusel" aria-label="Destacados">
       <h1 id="ts-heading" class="sr-only">Tu próxima historia,<br><em>a tu medida.</em></h1>
-      <p class="home-kicker hero-kicker"><span aria-hidden="true"></span> TMDB · OPENPOSTERDB · FUENTES INTEGRADAS</p>
       <div class="hero-track" id="hero-track"></div>
       <button class="hero-arrow hero-arrow--prev" id="hero-prev" type="button" aria-label="Destacado anterior">‹</button>
       <button class="hero-arrow hero-arrow--next" id="hero-next" type="button" aria-label="Destacado siguiente">›</button>
@@ -70,6 +69,87 @@
 
     <div class="wrap">
       <!-- Buscador y ficha de la obra -->
+      <!-- Catálogo de portada -->
+      <div class="catalog-tabs">
+        <div class="catalog-tabs-inner" role="group" aria-label="Filtrar catálogo por tipo">
+          <button type="button" class="catalog-tab is-active" data-filter="all" aria-pressed="true">Todo</button>
+          <button type="button" class="catalog-tab" data-filter="movie" aria-pressed="false">Películas</button>
+          <button type="button" class="catalog-tab" data-filter="series" aria-pressed="false">Series</button>
+        </div>
+      </div>
+      <div class="highlights-bar">
+        <div class="highlights-left">
+          <p class="home-kicker"><span aria-hidden="true"></span> TMDB · OPENPOSTERDB · FUENTES INTEGRADAS</p>
+          <div class="highlights-title">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2c1.2 3.8-2.8 5.4-2.8 8.8a2.8 2.8 0 0 0 5.6 0c0-1-.4-1.9-.4-1.9s2.8 1.6 2.8 4.3A5.2 5.2 0 0 1 12 18.5a5.2 5.2 0 0 1-5.2-5.2C6.8 8.8 10.2 6.9 12 2z"/></svg>
+            <h2>Destacado y novedades</h2>
+          </div>
+        </div>
+        <div class="catalog-tools">
+          <form class="catalog-search" id="catalog-search-form" role="search">
+            <label class="sr-only" for="catalog-search">Buscar en el catálogo</label>
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <input id="catalog-search" type="search" maxlength="120" autocomplete="off" spellcheck="false" placeholder="Buscar título...">
+          </form>
+          <label class="catalog-sort">
+            <span class="sr-only">Ordenar catálogo</span>
+            <select id="catalog-sort">
+              <option value="recent">Más recientes</option>
+              <option value="top">Mejor valoradas</option>
+              <option value="az">Título A-Z</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <div class="catalog-rows" id="catalog-rows">
+        <section class="catalog-row" id="cat-tendencias" aria-labelledby="cat-tendencias-title">
+          <div class="row-head">
+            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2c1.2 3.8-2.8 5.4-2.8 8.8a2.8 2.8 0 0 0 5.6 0c0-1-.4-1.9-.4-1.9s2.8 1.6 2.8 4.3A5.2 5.2 0 0 1 12 18.5a5.2 5.2 0 0 1-5.2-5.2C6.8 8.8 10.2 6.9 12 2z"/></svg></span><h2 id="cat-tendencias-title">Tendencias en películas y series</h2>
+            <span class="row-count">15</span>
+            <div class="row-arrows">
+              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Tendencias en películas y series hacia atrás">‹</button>
+              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Tendencias en películas y series hacia adelante">›</button>
+            </div>
+          </div>
+          <ul class="row-track"></ul>
+        </section>
+        <section class="catalog-row" id="cat-peliculas" aria-labelledby="cat-peliculas-title">
+          <div class="row-head">
+            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M8 5v14l11-7z"/></svg></span><h2 id="cat-peliculas-title">Películas populares</h2>
+            <span class="row-count">20</span>
+            <div class="row-arrows">
+              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Películas populares hacia atrás">‹</button>
+              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Películas populares hacia adelante">›</button>
+            </div>
+          </div>
+          <ul class="row-track"></ul>
+        </section>
+        <section class="catalog-row" id="cat-series" aria-labelledby="cat-series-title">
+          <div class="row-head">
+            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.2 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg></span><h2 id="cat-series-title">Series mejor valoradas</h2>
+            <span class="row-count">20</span>
+            <div class="row-arrows">
+              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Series mejor valoradas hacia atrás">‹</button>
+              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Series mejor valoradas hacia adelante">›</button>
+            </div>
+          </div>
+          <ul class="row-track"></ul>
+        </section>
+        <section class="catalog-row" id="cat-proximos" aria-labelledby="cat-proximos-title">
+          <div class="row-head">
+            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 2v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2V2h-2v2H9V2H7zm-2 6h14v12H5V8z"/></svg></span><h2 id="cat-proximos-title">Próximos estrenos</h2>
+            <span class="row-count">20</span>
+            <div class="row-arrows">
+              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Próximos estrenos hacia atrás">‹</button>
+              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Próximos estrenos hacia adelante">›</button>
+            </div>
+          </div>
+          <ul class="row-track"></ul>
+        </section>
+      </div>
+      <p class="catalog-note">Las carátulas proceden de TMDb. Al pulsar una tarjeta se busca esa obra exacta entre las fuentes integradas; si una ficha no está disponible, usa el buscador por título o ID.</p>
+      <noscript><p class="catalog-note">Activa JavaScript para cargar el catálogo de portada. El buscador también lo requiere.</p></noscript>
+
       <section class="tsearch-card detail-card" id="torrent-search" aria-labelledby="search-title">
         <div class="tsearch-head">
           <div>
@@ -142,7 +222,22 @@
           <ul class="ts-candidate-grid" id="ts-candidate-list"></ul>
         </section>
 
+        <h2 class="ts-results-title" id="ts-results-title" hidden></h2>
+
+        <section class="ts-recommended" id="ts-recommended" aria-label="Recomendados" hidden>
+          <h3>Recomendados</h3>
+          <ul class="ts-recommended-grid" id="ts-recommended-list"></ul>
+        </section>
+
         <div class="ts-toolbar" id="ts-toolbar" aria-label="Filtrar resultados" hidden>
+          <div class="ts-filter-chips" role="group" aria-label="Filtros rápidos de calidad y salud">
+            <button type="button" class="ts-filter-chip is-active" data-chip="all">Todos</button>
+            <button type="button" class="ts-filter-chip" data-chip="2160p">4K</button>
+            <button type="button" class="ts-filter-chip" data-chip="1080p">1080p</button>
+            <button type="button" class="ts-filter-chip" data-chip="720p">720p</button>
+            <button type="button" class="ts-filter-chip" data-chip="x265">x265</button>
+            <button type="button" class="ts-filter-chip" data-chip="healthy">Saludables</button>
+          </div>
           <p class="ts-count" id="ts-count"></p>
           <label class="ts-control ts-control--search"><span>Filtro rápido</span><input class="ts-select ts-filter-input" id="ts-filter-text" type="search" maxlength="80" autocomplete="off" spellcheck="false" placeholder="HDR, HEVC, REMUX…"></label>
           <label class="ts-control"><span>Calidad</span><select class="ts-select" id="ts-filter-quality"><option value="all">Todas</option><option value="2160p">2160p / 4K</option><option value="1080p">1080p</option><option value="720p">720p</option><option value="other">Otras</option></select></label>
@@ -157,61 +252,6 @@
         <details class="ts-diagnostics" id="ts-diagnostics" hidden><summary id="ts-diag-summary"></summary><ul id="ts-diag-list"></ul></details>
         <div class="ts-copy-fallback" id="ts-copy-fallback" hidden><label for="ts-copy-fallback-input">Copia manualmente este valor (Ctrl+C o Cmd+C):</label><input id="ts-copy-fallback-input" type="text" readonly></div>
       </section>
-
-      <!-- Catálogo de portada -->
-      <div class="catalog-intro">
-        <p class="section-index">Destacado y novedades</p>
-        <h2>Explora el catálogo</h2>
-        <p>Pulsa cualquier tarjeta para ver sus torrents al momento: pasamos la ficha exacta al buscador, con póster, descrição y enlaces listos para copiar o abrir.</p>
-      </div>
-      <div class="catalog-rows" id="catalog-rows">
-        <section class="catalog-row" id="cat-tendencias" aria-labelledby="cat-tendencias-title">
-          <div class="row-head">
-            <h2 id="cat-tendencias-title">Tendencias en películas y series</h2>
-            <span class="row-count">15</span>
-            <div class="row-arrows">
-              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Tendencias en películas y series hacia atrás">‹</button>
-              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Tendencias en películas y series hacia adelante">›</button>
-            </div>
-          </div>
-          <ul class="row-track"></ul>
-        </section>
-        <section class="catalog-row" id="cat-peliculas" aria-labelledby="cat-peliculas-title">
-          <div class="row-head">
-            <h2 id="cat-peliculas-title">Películas populares</h2>
-            <span class="row-count">20</span>
-            <div class="row-arrows">
-              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Películas populares hacia atrás">‹</button>
-              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Películas populares hacia adelante">›</button>
-            </div>
-          </div>
-          <ul class="row-track"></ul>
-        </section>
-        <section class="catalog-row" id="cat-series" aria-labelledby="cat-series-title">
-          <div class="row-head">
-            <h2 id="cat-series-title">Series mejor valoradas</h2>
-            <span class="row-count">20</span>
-            <div class="row-arrows">
-              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Series mejor valoradas hacia atrás">‹</button>
-              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Series mejor valoradas hacia adelante">›</button>
-            </div>
-          </div>
-          <ul class="row-track"></ul>
-        </section>
-        <section class="catalog-row" id="cat-proximos" aria-labelledby="cat-proximos-title">
-          <div class="row-head">
-            <h2 id="cat-proximos-title">Próximos estrenos</h2>
-            <span class="row-count">20</span>
-            <div class="row-arrows">
-              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Próximos estrenos hacia atrás">‹</button>
-              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Próximos estrenos hacia adelante">›</button>
-            </div>
-          </div>
-          <ul class="row-track"></ul>
-        </section>
-      </div>
-      <p class="catalog-note">Las carátulas proceden de TMDb. Al pulsar una tarjeta se busca esa obra exacta entre las fuentes integradas; si una ficha no está disponible, usa el buscador por título o ID.</p>
-      <noscript><p class="catalog-note">Activa JavaScript para cargar el catálogo de portada. El buscador también lo requiere.</p></noscript>
 
       <section class="sources-section" id="fuentes" aria-labelledby="sources-title">
         <div class="section-heading">

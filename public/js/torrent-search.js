@@ -298,6 +298,10 @@
     if (candidatesEl) candidatesEl.hidden = true;
     if (toolbar) toolbar.hidden = true;
     if (resultsEl) resultsEl.replaceChildren();
+    const resultsTitle = document.getElementById('ts-results-title');
+    if (resultsTitle) resultsTitle.hidden = true;
+    const recommended = document.getElementById('ts-recommended');
+    if (recommended) recommended.hidden = true;
     if (filterEmptyEl) filterEmptyEl.hidden = true;
     if (diagEl) diagEl.hidden = true;
     if (copyFallback) copyFallback.hidden = true;
@@ -313,7 +317,16 @@
     if (work.type === 'series' && Number.isInteger(work.season) && Number.isInteger(work.episode)) {
       parts.push(`T${work.season} · E${work.episode} (S${String(work.season).padStart(2, '0')}E${String(work.episode).padStart(2, '0')})`);
     }
-    workMeta.textContent = parts.join(' · ');
+    workMeta.replaceChildren();
+    parts.forEach((part, index) => {
+      if (index > 0) workMeta.appendChild(document.createTextNode(' · '));
+      workMeta.appendChild(make('span', 'ts-meta-chip', part));
+    });
+    const resultsTitle = document.getElementById('ts-results-title');
+    if (resultsTitle) {
+      resultsTitle.textContent = `Torrents para ${work.name.slice(0, 160)}`;
+      resultsTitle.hidden = false;
+    }
 
     // Fondo tipo Netflix: backdrop de OpenPosterDB/TMDb si hay. El fallback
     // (MetaHub/TMDb) se prueba en el manejador `error` si OpenPosterDB falla.
@@ -634,8 +647,40 @@
     return li;
   }
 
+  function renderRecommended() {
+    const box = document.getElementById('ts-recommended');
+    const list = document.getElementById('ts-recommended-list');
+    if (!box || !list) return;
+    const seedValue = torrent => (torrent.seeders == null ? -1 : torrent.seeders);
+    const pick = quality => state.torrents
+      .filter(torrent => torrent.quality === quality)
+      .sort((a, b) => seedValue(b) - seedValue(a))[0];
+    const picks = [
+      { label: 'Best 4K UHD', item: pick('2160p') },
+      { label: 'Best 1080p', item: pick('1080p') }
+    ].filter(entry => entry.item);
+    list.replaceChildren();
+    for (const { label, item } of picks) {
+      const li = make('li', 'ts-rec-card');
+      li.appendChild(make('span', 'ts-rec-label', label));
+      const metaParts = [];
+      const size = formatBytes(item.sizeBytes);
+      if (size) metaParts.push(size);
+      metaParts.push(item.seeders == null ? 'Seeders sin dato' : `${item.seeders.toLocaleString('es')} seeds`);
+      li.appendChild(make('span', 'ts-rec-meta', metaParts.join(' · ')));
+      li.appendChild(make('span', 'ts-rec-name', item.name));
+      const link = make('a', 'ts-btn ts-btn--magnet ts-btn--sm', 'Abrir magnet');
+      link.href = item.magnet;
+      link.rel = 'noopener noreferrer';
+      li.appendChild(link);
+      list.appendChild(li);
+    }
+    box.hidden = picks.length === 0;
+  }
+
   function renderResults() {
     if (!resultsEl || !toolbar) return;
+    renderRecommended();
     const total = state.torrents.length;
     if (!total) {
       toolbar.hidden = true;
@@ -943,6 +988,27 @@
     control?.addEventListener('change', renderResults);
   }
   textFilterInput?.addEventListener('input', renderResults);
+
+  for (const chip of document.querySelectorAll('.ts-filter-chip')) {
+    chip.addEventListener('click', () => {
+      for (const other of document.querySelectorAll('.ts-filter-chip')) {
+        other.classList.toggle('is-active', other === chip);
+      }
+      const kind = chip.dataset.chip || 'all';
+      if (qualitySel) {
+        qualitySel.value = kind === '2160p' || kind === '1080p' || kind === '720p' ? kind : 'all';
+        qualitySel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      if (textFilterInput) {
+        textFilterInput.value = kind === 'x265' ? 'x265' : '';
+        textFilterInput.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      if (seededChk) {
+        seededChk.checked = kind === 'healthy';
+        seededChk.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+  }
 
   document.addEventListener('keydown', event => {
     if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey) {

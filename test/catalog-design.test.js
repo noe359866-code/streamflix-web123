@@ -55,6 +55,11 @@ test('la portada copia la estructura de referencia: hero en carrusel y filas con
   assert.ok(doc.getElementById('site-search-form'), 'buscador en cabecera');
   assert.ok(doc.getElementById('hero-track'), 'hero en carrusel');
   assert.ok(doc.querySelector('.ts-table-head'), 'cabecera de tabla de resultados');
+  assert.ok(doc.querySelector('.catalog-tabs'), 'pestañas de categoría tipo Youplex');
+  assert.ok(doc.getElementById('catalog-sort'), 'orden del catálogo');
+  assert.ok(doc.getElementById('catalog-search-form'), 'buscador de la barra de destacados');
+  assert.ok(doc.getElementById('ts-recommended'), 'recomendados de la ficha');
+  assert.equal(doc.querySelectorAll('.ts-filter-chip').length, 6, 'chips de filtro rápido');
   for (const id of ['cat-tendencias', 'cat-peliculas', 'cat-series', 'cat-proximos']) {
     assert.ok(doc.getElementById(id), id);
   }
@@ -67,7 +72,7 @@ test('el catálogo pinta el hero y las filas 15/20/20/20 con tarjetas anchas y d
   assert.equal(slides.length, 5);
   assert.ok(slides[0].classList.contains('is-active'));
   assert.equal(doc.querySelectorAll('#hero-dots .hero-dot').length, 5);
-  assert.match(slides[0].querySelector('.hero-title').textContent, /Dune: Part Two/);
+  assert.match(slides[0].querySelector('.hero-title').textContent, /Mission: Cross 2/);
 
   doc.getElementById('hero-next').click();
   assert.ok(slides[1].classList.contains('is-active'), 'la flecha avanza el carrusel');
@@ -80,6 +85,13 @@ test('el catálogo pinta el hero y las filas 15/20/20/20 con tarjetas anchas y d
     assert.equal(row.querySelectorAll('.card--wide').length, 4, `${id}: 4 anchas`);
     assert.equal(row.querySelector('.row-count').textContent, String(count), `${id}: conteo visible`);
   }
+
+  const movieTab = doc.querySelector('.catalog-tab[data-filter="movie"]');
+  movieTab.click();
+  assert.equal(doc.getElementById('cat-series').hidden, true, 'la pestaña Películas oculta series');
+  assert.equal(doc.getElementById('cat-peliculas').hidden, false);
+  doc.querySelector('.catalog-tab[data-filter="all"]').click();
+  assert.equal(doc.getElementById('cat-series').hidden, false, 'la pestaña Todo restaura las secciones');
 
   const poster = doc.querySelector('#cat-tendencias .card--poster img');
   assert.match(poster.src, /^https:\/\/image\.tmdb\.org\/t\/p\/w500\//);

@@ -16,29 +16,29 @@
   /* Destacados del hero: backdrop original + sinopsis breve */
   const HERO = [
     {
-      title: 'Dune: Part Two', type: 'movie', rating: 8.1, year: 2024, tmdb: 693134,
-      backdrop: '24Ov8wnusgnzXwjV1eDm0Lzo5da.jpg',
-      overview: 'Paul Atreides se une a Chani y a los Fremen mientras emprende un camino de venganza contra los conspiradores que destruyeron a su familia, ante una elección entre el amor de su vida y el destino del universo.'
+      title: 'Mission: Cross 2', type: 'movie', rating: 7.1, year: 2026, tmdb: 1579433,
+      backdrop: 'hzEDpvrYkhSzNhT6Y51JoHMUUjV.jpg',
+      overview: 'Vuelve la misión encubierta: una operación imposible, un equipo reducido y cero margen de error.'
     },
     {
-      title: 'Jumanji: Open World', type: 'movie', rating: 7.2, year: 2026, tmdb: 1260649,
-      backdrop: 'a8xudyesPoFALJ7l56MY27MJivu.jpg',
-      overview: 'Un nuevo mundo de juego abre sus puertas y el equipo deberá recorrer niveles cada vez más peligrosos hasta encontrar la salida.'
+      title: 'On Your Ground', type: 'series', rating: 2.0, year: 2026, tmdb: 302986,
+      backdrop: 'u6lLmH2AyIHhi2gRS7eOoYAbMF7.jpg',
+      overview: 'Una historia de resistencia y de volver a empezar, en el lugar donde todo empezó.'
     },
     {
-      title: 'Werwulf', type: 'movie', rating: 7.8, year: 2026, tmdb: 1421903,
+      title: 'Werwulf', type: 'movie', rating: 7.6, year: 2026, tmdb: 1421903,
       backdrop: 'jmW9NkzbpI9vhyxJU2x644Nj7VU.jpg',
       overview: 'En un bosque prohibido, algo despierta tras la luna llena y la frontera entre el hombre y la bestia empieza a desdibujarse.'
     },
     {
-      title: 'The Remarried Empress', type: 'series', rating: 8.8, year: 2026, tmdb: 279246,
-      backdrop: 'fNcpHmuZLKoyhNMBEzdqzX8iIvg.jpg',
-      overview: 'Una emperatriz traicionada abandona el palacio y rehace su vida e influencia lejos de la corte que la despreció.'
+      title: 'King', type: 'movie', rating: 5.9, year: 2026, tmdb: 1145110,
+      backdrop: 'tInyP783MTHruydmJMSo7mfag1U.jpg',
+      overview: 'Un trono en disputa y una corte donde cada paso puede ser el último.'
     },
     {
-      title: 'Mission: Cross 2', type: 'movie', rating: 7.2, year: 2026, tmdb: 1579433,
-      backdrop: 'hzEDpvrYkhSzNhT6Y51JoHMUUjV.jpg',
-      overview: 'Vuelve la misión encubierta: una operación imposible, un equipo reducido y un margen de error de cero.'
+      title: 'Jumanji: Open World', type: 'movie', rating: 7.1, year: 2026, tmdb: 1260649,
+      backdrop: 'a8xudyesPoFALJ7l56MY27MJivu.jpg',
+      overview: 'Un nuevo mundo de juego abre sus puertas y el equipo deberá recorrer niveles cada vez más peligrosos hasta encontrar la salida.'
     }
   ];
 
@@ -53,16 +53,21 @@
         { t: 'Werwulf', r: 7.8, y: 2026, type: 'movie', date: '24 dic 2026', tmdb: 1421903, img: 'jmW9NkzbpI9vhyxJU2x644Nj7VU.jpg', wide: true },
         { t: 'King', r: 5.8, y: 2026, type: 'movie', date: '23 dic 2026', tmdb: 1145110, img: 'tInyP783MTHruydmJMSo7mfag1U.jpg', wide: true },
         { t: 'Jumanji: Open World', r: 7.2, y: 2026, type: 'movie', date: 'Dic 2026', tmdb: 1260649, img: 'qGFuvcXqQdXS5ZNblDlVTOmK6mq.jpg' },
-        { t: 'Tantara', r: 8.0, y: 2026, type: 'series', date: 'Dic 2026', tmdb: 256726, img: '63basY5kmrmqYRsgV2K6WToZdnl.jpg' },
-        { t: 'Ray Gunn', r: 7.9, y: 2026, type: 'movie', date: 'Dic 2026', tmdb: 940009, img: 'rpP29aOKpHy1FhX8OZQdUICEs2j.jpg' },
+        { t: 'Tantara', r: 8.0, y: 2026, type: 'series', date: 'Dic 2026', tmdb: 256726, img: '63basY5kmrmqYRsgV2K6WToZdnl.jpg', wide: true },
+        { t: 'Ray Gunn', r: 7.9, y: 2026, type: 'movie', date: 'Dic 2026', tmdb: 940009, img: 'rpP29aOKpHy1FhX8OZQdUICEs2j.jpg', wide: true },
+        { t: 'Aakasamlo Oka Tara', r: 8.1, y: 2026, type: 'movie', date: 'Nov 2026', tmdb: 1322273, img: 'tN7NLrqxwhDsAgXuJSMg3CPmtTj.jpg', wide: true },
+        { t: 'Ebenezer', r: 7.5, y: 2026, type: 'movie', date: 'Nov 2026', tmdb: 1567605, img: 'dW6CyAIlQTsvdJ3bLrCxY2SSchn.jpg', wide: true },
         { t: 'Club Kid', r: 7.8, y: 2026, type: 'movie', date: 'Nov 2026', tmdb: 1585239, img: 'o1qMU0ZB5XDX8IXJFFu3AkhOqjh.jpg' },
         { t: 'Wildwood', r: 8.2, y: 2026, type: 'movie', date: 'Oct 2026', tmdb: 791523, img: 'snFM00mpNAfUzUtkdEW0uDEvXA0.jpg' },
         { t: 'Resident Evil', r: 7.5, y: 2026, type: 'movie', date: 'Sep 2026', tmdb: 1423191, img: 'gAgWJhUSQWCgtKR8170nMkYlBda.jpg' },
         { t: 'Spider-Man: Brand New Day', r: 8.4, y: 2026, type: 'movie', date: 'Jul 2026', tmdb: 969681, img: 'bjiS5ipwxb9JFy3XRRN4OAilSeX.jpg' },
         { t: 'The Odyssey', r: 8.0, y: 2026, type: 'movie', date: 'Jul 2026', tmdb: 1368337, img: '5rhTDKUhPYvpdQIijFIs5VoWsON.jpg' },
         { t: 'Obsession', r: 8.1, y: 2026, type: 'movie', date: 'May 2026', tmdb: 1339713, img: 'bRwnj8WEKBCvmfeUNOukJPwB43K.jpg' },
+        { t: 'Fatherland', r: 7.1, y: 2026, type: 'movie', date: 'Jun 2026', tmdb: 1437696, img: 'oNejN1l69nBF8LdQwy5FkAQZT44.jpg' },
+        { t: 'The Åre Murders', r: 6.7, y: 2025, type: 'series', date: 'Feb 2025', tmdb: 224021, img: '9hUh2yK71us4uO3cKeDq9ONu69.jpg' },
         { t: 'Dexter: Resurrection', r: 8.6, y: 2025, type: 'series', date: 'Jul 2025', tmdb: 259909, img: 'o2Oyi3boT100bY5kCP4MBiTeetO.jpg' },
-        { t: 'Black Clover', r: 8.5, y: 2017, type: 'series', date: 'Oct 2017', tmdb: 73223, img: 'uZUtoVChBGhNj9OfrM2LYpwBm8E.jpg' }
+        { t: 'Black Clover', r: 8.5, y: 2017, type: 'series', date: 'Oct 2017', tmdb: 73223, img: 'uZUtoVChBGhNj9OfrM2LYpwBm8E.jpg' },
+        { t: 'Proxies', r: 7.8, y: 2026, type: 'movie', date: 'Dic 2026', tmdb: 1623160, img: '3WZXLIvgxsz2S9DcGEgsg4mYa5l.jpg' }
       ]
     },
     {
@@ -155,11 +160,9 @@
   }
 
   function ratingBadge(rating) {
-    if (rating == null) {
-      const none = make('span', 'card-badge card-badge--none', 'Próximamente');
-      return none;
-    }
-    const badge = make('span', 'card-badge');
+    if (rating == null) return make('span', 'card-badge card-badge--none', 'Próximamente');
+    const variant = rating >= 7 ? 'card-badge--ok' : rating >= 5 ? 'card-badge--warn' : 'card-badge--bad';
+    const badge = make('span', `card-badge ${variant}`);
     badge.appendChild(make('span', 'star', '★'));
     badge.appendChild(make('span', '', rating.toFixed(1)));
     return badge;
@@ -231,8 +234,7 @@
       rating.appendChild(make('span', 'star', '★'));
       rating.appendChild(make('span', '', item.rating.toFixed(1)));
       badges.appendChild(rating);
-      badges.appendChild(make('span', 'hero-badge', typeLabel(item.type)));
-      badges.appendChild(make('span', 'hero-badge', String(item.year)));
+      badges.appendChild(make('span', 'hero-badge hero-badge--type', typeLabel(item.type)));
       textBox.appendChild(badges);
       textBox.appendChild(make('h2', 'hero-title', item.title));
       textBox.appendChild(make('p', 'hero-overview', item.overview));
@@ -287,7 +289,7 @@
       timer = window.setInterval(() => {
         if (document.hidden) return;
         show(current + 1);
-      }, 6500);
+      }, 6000);
     }
 
     show(0);
@@ -309,7 +311,11 @@
 
   /* ---------- Tarjetas y filas ---------- */
   function buildCard(item) {
-    const li = make('li');
+    const li = make('li', item.wide ? 'is-wide' : 'is-poster');
+    li.dataset.type = item.type;
+    li.dataset.year = String(item.y);
+    li.dataset.rating = item.r == null ? '0' : String(item.r);
+    li.dataset.title = item.t.toLowerCase();
     const button = make('button', item.wide ? 'card card--wide' : 'card card--poster');
     button.type = 'button';
     button.setAttribute('aria-label', `${item.t} (${item.y}): obtener torrents`);
@@ -322,23 +328,34 @@
     image.decoding = 'async';
     image.referrerPolicy = 'no-referrer';
     media.appendChild(image);
-    media.appendChild(ratingBadge(item.r));
 
     if (item.wide) {
+      const badges = make('span', 'card-wide-badges');
+      badges.appendChild(ratingBadge(item.r));
+      badges.appendChild(make('span', 'card-badge card-badge--torrents', 'Torrents'));
+      media.appendChild(badges);
       media.appendChild(make('span', 'card-shade'));
-      const torrents = make('span', 'card-badge card-badge--torrents', 'Torrents');
-      media.appendChild(torrents);
       const body = make('span', 'card-body');
-      body.appendChild(make('span', 'card-meta', `${typeLabel(item.type)} • ${item.y} • ${item.date}`));
+      const meta = make('span', 'card-meta');
+      meta.appendChild(make('span', 'card-typechip', typeLabel(item.type)));
+      meta.appendChild(make('span', 'card-metasep', `• ${item.y} • ${item.date}`));
+      body.appendChild(meta);
       body.appendChild(make('span', 'card-title', item.t));
-      body.appendChild(make('span', 'card-cta', 'Obtener torrents'));
+      const cta = make('span', 'card-cta');
+      cta.appendChild(make('span', 'card-cta-icon', '↓'));
+      cta.appendChild(make('span', '', 'Obtener torrents'));
+      body.appendChild(cta);
       media.appendChild(body);
-    }
-
-    button.appendChild(media);
-    if (!item.wide) {
+      button.appendChild(media);
+    } else {
+      media.appendChild(ratingBadge(item.r));
+      media.appendChild(make('span', 'card-yearbadge', String(item.y)));
+      button.appendChild(media);
       button.appendChild(make('span', 'card-title', item.t));
-      button.appendChild(make('span', 'card-meta', `${item.y} · ${typeLabel(item.type)} · ${item.date}`));
+      const meta = make('span', 'card-meta');
+      meta.appendChild(make('span', `card-type card-type--${item.type}`, typeLabel(item.type)));
+      meta.appendChild(make('span', 'card-date', item.date));
+      button.appendChild(meta);
     }
     button.addEventListener('click', () => openInSearch(item));
     li.appendChild(button);
@@ -354,10 +371,11 @@
       if (!section || !track) continue;
 
       const heading = section.querySelector('h2')?.textContent?.trim() || row.heading;
+      const items = row.id === 'cat-tendencias' ? row.items.slice(5) : row.items;
       const count = section.querySelector('.row-count');
-      if (count) count.textContent = String(row.items.length);
+      if (count) count.textContent = String(items.length);
 
-      for (const item of row.items) track.appendChild(buildCard(item));
+      for (const item of items) track.appendChild(buildCard(item));
 
       const page = direction => {
         if (typeof track.scrollBy !== 'function') return;
@@ -368,6 +386,65 @@
         arrow.setAttribute('aria-label', `Desplazar ${heading} hacia ${direction < 0 ? 'atrás' : 'adelante'}`);
         arrow.addEventListener('click', () => page(direction));
       }
+    }
+  }
+
+  function applyCatalogFilter(filter) {
+    for (const row of ROWS) {
+      const section = document.getElementById(row.id);
+      if (!section) continue;
+      section.hidden = (filter === 'movie' && row.id === 'cat-series')
+        || (filter === 'series' && (row.id === 'cat-peliculas' || row.id === 'cat-proximos'));
+      let visible = 0;
+      for (const li of section.querySelectorAll('.row-track > li')) {
+        const show = filter === 'all' || li.dataset.type === filter;
+        li.hidden = !show;
+        if (show) visible++;
+      }
+      if (row.id === 'cat-tendencias') {
+        const count = section.querySelector('.row-count');
+        if (count) count.textContent = String(visible);
+      }
+    }
+  }
+
+  function sortCatalogRows(mode) {
+    const comparators = {
+      recent: (a, b) => (Number(b.dataset.year || 0) - Number(a.dataset.year || 0)) || (Number(b.dataset.rating || 0) - Number(a.dataset.rating || 0)),
+      top: (a, b) => Number(b.dataset.rating || 0) - Number(a.dataset.rating || 0),
+      az: (a, b) => (a.dataset.title || '').localeCompare(b.dataset.title || '', 'es')
+    };
+    const compare = comparators[mode];
+    if (!compare) return;
+    for (const track of document.querySelectorAll('.row-track')) {
+      const items = [...track.children];
+      items.sort(compare);
+      for (const li of items) track.appendChild(li);
+    }
+  }
+
+  function buildCatalogChrome() {
+    for (const tab of document.querySelectorAll('.catalog-tab')) {
+      tab.addEventListener('click', () => {
+        for (const other of document.querySelectorAll('.catalog-tab')) {
+          const active = other === tab;
+          other.classList.toggle('is-active', active);
+          other.setAttribute('aria-pressed', active ? 'true' : 'false');
+        }
+        applyCatalogFilter(tab.dataset.filter || 'all');
+      });
+    }
+    const sort = document.getElementById('catalog-sort');
+    if (sort) sort.addEventListener('change', () => sortCatalogRows(sort.value));
+    const form = document.getElementById('catalog-search-form');
+    const input = document.getElementById('catalog-search');
+    if (form) {
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        const query = (input?.value || '').replace(/\s+/g, ' ').trim();
+        if (!query) { input?.focus(); return; }
+        openInSearch({ title: query, type: 'movie', tmdb: '' });
+      });
     }
   }
 
@@ -386,5 +463,6 @@
 
   buildHero();
   buildRows();
+  buildCatalogChrome();
   buildHeaderSearch();
 })();
