@@ -52,7 +52,7 @@ Wrangler está fijado con versión exacta en `devDependencies` (lo leen `npx wra
 
 - `/legal`, `/terms`, `/privacy`, `/cookies` y `/dmca` se reescriben internamente a sus HTML; la URL visible no cambia.
 - `/search`, `/torrents`, `/movies`, `/tv`, `/games`, `/music`, `/audio`, `/books` y `/faqs` tienen rutas limpias propias. `/torrent/movie/:id` y `/torrent/tv/:id` (con slug opcional) reutilizan la plantilla de la portada para compartir el buscador; `addon/web-pages.js` mantiene el mapa común con Node y Worker.
-- `/health` y `/api/*` van al Worker; las rutas addon retiradas responden 404 JSON `no-store`. `/api/catalog` admite las listas y la ficha individual `?type=movie|tv&id=...`.
+- `/health` y `/api/*` van al Worker; las rutas addon retiradas responden 404 JSON `no-store`. `/api/catalog` admite las listas y la ficha individual `?type=movie|tv&id=...`; `/api/media-search` atiende las búsquedas explícitas de juegos, música, audio y libros.
 - El resto de rutas se sirve desde `dist/`; las rutas desconocidas devuelven un 404 real, nunca la portada con estado 200. `run_worker_first = true` hace que incluso los assets pasen antes por el Worker (si no, Cloudflare los sirve directamente y no se aplicarían sus cabeceras, su `Cache-Control` ni su rate limit).
 - CSP, `nosniff`, `Referrer-Policy`, `Permissions-Policy` y protección de framing en todas las respuestas, dinámicas y estáticas. HSTS sólo en producción HTTPS.
 - HTML con `no-cache`, assets con `public, max-age=300`, y `/health`, `/api/status` y `/deploy-revision.json` con `no-store`.

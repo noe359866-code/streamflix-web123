@@ -1,5 +1,5 @@
-/* Capa visual heredada del sitio. experience.css aplica la presentación
- * actual de Torrent Pro y retira el hero cinematográfico de la portada. */
+/* Capa visual cinematográfica del sitio. Experience.css conserva este hero
+ * con backdrops reales, degradados y controles accesibles en la portada. */
 
 :root {
   --bg: #050505;

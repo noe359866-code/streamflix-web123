@@ -35,11 +35,12 @@ function jsonResponse(payload, status = 200) {
   return { ok: status >= 200 && status < 300, status, headers: { get: () => null }, json: async () => payload };
 }
 
-async function domFor(file, route, scripts, fetch) {
+async function domFor(file, route, scripts, fetch, setup) {
   const dom = new JSDOM(await read(file), {
     url: `https://app.example${route}`, runScripts: 'outside-only', pretendToBeVisual: true
   });
   dom.window.fetch = fetch;
+  if (setup) setup(dom.window);
   for (const script of scripts) dom.window.eval(await readScript(script));
   return dom;
 }
@@ -75,14 +76,19 @@ test('el servidor Node sirve todas las URLs limpias y mantiene un 404 real para 
   assert.equal(await missing.text(), 'Not found');
 });
 
-test('las páginas de categorías están en español y declaran la falta de fuente sin datos ficticios', async () => {
-  for (const [file, label] of [['games.html', 'Juegos'], ['music.html', 'Música'], ['audio.html', 'Audio'], ['books.html', 'Libros']]) {
+test('las páginas de categorías montan búsqueda externa sin datos ficticios ni torrents automáticos', async () => {
+  for (const [file, label, category] of [['games.html', 'Juegos', 'games'], ['music.html', 'Música', 'music'], ['audio.html', 'Audio', 'audio'], ['books.html', 'Libros', 'books']]) {
     const html = await read(file);
     const doc = new JSDOM(html, { url: `https://app.example/${file.replace('.html', '')}` }).window.document;
     assert.equal(doc.documentElement.lang, 'es');
     assert.equal(doc.querySelector('h1')?.textContent, label);
-    assert.match(doc.querySelector('.unavailable-panel')?.textContent || '', /FUENTE NO INTEGRADA/);
-    assert.match(doc.querySelector('.unavailable-panel')?.textContent || '', /no muestra tarjetas, resultados ni datos de ejemplo/);
+    assert.equal(doc.body.dataset.mediaCategory, category);
+    assert.equal(doc.querySelector('.unavailable-panel'), null);
+    assert.ok(doc.querySelector('#media-search-form'));
+    assert.ok(doc.querySelector('#media-search-input'));
+    assert.ok(doc.querySelector('#media-results'));
+    assert.ok(doc.querySelector('script[src="/js/media-catalog.js"]'));
+    assert.match(doc.querySelector('.explorer-note')?.textContent || '', /no.*torrents/i);
     assert.ok(doc.querySelector('footer.site-footer nav[aria-label="Enlaces legales"] a[href="/dmca"]'));
     assert.doesNotMatch(html, /Mission: Cross 2|Dune: Part Two|Breaking Bad/);
   }
@@ -117,27 +123,40 @@ test('la ruta /search reutiliza el buscador y no solicita el catálogo de portad
   await waitFor(() => calls.some(url => url.pathname === '/api/torrent-search'), 'búsqueda desde la URL');
   assert.equal(calls.some(url => url.pathname === '/api/catalog'), false);
   assert.equal(dom.window.document.body.classList.contains('is-search-page'), true);
+  assert.equal(dom.window.document.body.classList.contains('is-home-page'), false, 'el hero de portada no se monta en la búsqueda');
   assert.equal(dom.window.document.getElementById('search-page-hero').hidden, false);
   assert.equal(dom.window.document.getElementById('ts-name').value, 'Dune');
   assert.equal(calls.find(url => url.pathname === '/api/torrent-search').searchParams.get('name'), 'Dune');
 });
 
-test('una ficha directa carga metadatos reales y arranca la búsqueda existente', async t => {
+test('una ficha directa carga metadatos sin buscar torrents ni desplazarse', async t => {
   const calls = [];
+  let scrolls = 0;
   const dom = await domFor('index.html', '/torrent/movie/693134', ['site.js', 'torrent-search.js', 'catalog.js', 'detail.js'], async raw => {
     const url = new URL(String(raw), 'https://app.example');
     calls.push(url);
     if (url.pathname === '/api/catalog') return jsonResponse({ ok: true, item: movie });
     return jsonResponse({ ok: true, status: 'empty', work: { type: 'movie', name: movie.title, year: 2024 }, torrents: [], stats: {} });
+  }, window => {
+    window.HTMLElement.prototype.scrollIntoView = () => { scrolls++; };
   });
   t.after(() => dom.window.close());
-  await waitFor(() => calls.some(url => url.pathname === '/api/torrent-search'), 'búsqueda de la ficha');
+  await waitFor(() => dom.window.document.getElementById('detail-page-title').textContent === movie.title, 'metadatos de la ficha');
+  await delay(30);
   assert.equal(dom.window.document.body.classList.contains('is-detail-page'), true);
-  assert.equal(dom.window.document.getElementById('detail-page-title').textContent, movie.title);
+  assert.equal(dom.window.document.body.classList.contains('is-home-page'), false, 'el hero de portada no se monta en una ficha');
   assert.equal(dom.window.document.getElementById('ts-work-desc').textContent, movie.overview);
+  assert.equal(dom.window.document.getElementById('ts-work').hidden, false, 'la ficha conserva sus metadatos');
+  assert.equal(dom.window.document.getElementById('ts-results-title').hidden, true, 'no hay resultados antes de buscar');
   assert.equal(dom.window.document.getElementById('ts-tmdb').value, '693134');
   assert.equal(calls.find(url => url.pathname === '/api/catalog').searchParams.get('id'), '693134');
+  assert.equal(calls.some(url => url.pathname === '/api/torrent-search'), false, 'la apertura no envía el buscador');
   assert.equal(calls.some(url => url.pathname === '/api/catalog' && !url.searchParams.has('id')), false, 'no se carga el catálogo general en una ficha');
+  assert.equal(scrolls, 0, 'abrir la ficha no baja al panel del buscador');
+
+  // La búsqueda sigue disponible cuando el usuario la solicita expresamente.
+  dom.window.document.getElementById('ts-form').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => calls.some(url => url.pathname === '/api/torrent-search'), 'búsqueda manual desde la ficha');
 });
 
 test('una ficha con ceros iniciales canonicaliza el ID TMDb', async t => {

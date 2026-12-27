@@ -94,7 +94,7 @@
 
   <main>
     <h1 id="ts-heading" class="sr-only">Tu próxima historia, <em>a tu medida.</em></h1>
-    <!-- Bloque legacy conservado para compatibilidad; experience.css lo oculta. -->
+    <!-- Hero cinematográfico alimentado con backdrops y metadatos reales de TMDb. -->
     <section class="hero" id="hero" aria-roledescription="carrusel" aria-label="Destacados">
       <div class="hero-fallback" id="hero-fallback">
         <div class="hero-fallback-content wrap">
@@ -108,9 +108,9 @@
         </div>
       </div>
       <div class="hero-track" id="hero-track"></div>
-      <button class="hero-arrow hero-arrow--prev" id="hero-prev" type="button" aria-label="Destacado anterior">‹</button>
-      <button class="hero-arrow hero-arrow--next" id="hero-next" type="button" aria-label="Destacado siguiente">›</button>
-      <div class="hero-dots" id="hero-dots"></div>
+      <button class="hero-arrow hero-arrow--prev" id="hero-prev" type="button" aria-label="Destacado anterior" hidden>‹</button>
+      <button class="hero-arrow hero-arrow--next" id="hero-next" type="button" aria-label="Destacado siguiente" hidden>›</button>
+      <div class="hero-dots" id="hero-dots" hidden></div>
     </section>
 
     <section class="page-hero" id="search-page-hero" aria-labelledby="search-page-title" hidden>
@@ -128,7 +128,7 @@
         <nav class="page-breadcrumb" aria-label="Migas de pan"><a href="/">Inicio</a><span aria-hidden="true">/</span><a href="/movies" id="detail-breadcrumb-category">Catálogo</a><span aria-hidden="true">/</span><span aria-current="page">Ficha</span></nav>
         <p class="section-index">FICHA DE LA OBRA</p>
         <h1 id="detail-page-title">Cargando ficha…</h1>
-        <p class="page-lead" id="detail-page-description">Estamos obteniendo la información real de TMDb. Los torrents se buscarán con los mismos filtros del buscador.</p>
+        <p class="page-lead" id="detail-page-description">Estamos obteniendo la información real de TMDb. Busca torrents cuando lo necesites con los filtros del buscador.</p>
         <p class="explorer-error" id="detail-page-error" role="alert" hidden></p>
         <div class="page-hero-actions"><button class="xp-button" id="detail-retry" type="button" hidden>Reintentar</button><a class="xp-button xp-button--secondary" href="/search">Buscar otra obra</a></div>
       </div>
@@ -248,7 +248,7 @@
           <ul class="row-track"></ul>
         </section>
       </div>
-      <p class="catalog-note">Catálogo en directo desde TMDb (tendencias, películas populares, series mejor valoradas y próximos estrenos), con los más buscados de hoy y tu historial de búsqueda en este dispositivo. Al pulsar una tarjeta se busca esa obra exacta entre las fuentes integradas; si una ficha no está disponible, usa el buscador por título.</p>
+      <p class="catalog-note">Catálogo en directo desde TMDb (tendencias, películas populares, series mejor valoradas y próximos estrenos), con los más buscados de hoy y tu historial de búsqueda en este dispositivo. Las tarjetas con identidad TMDb abren su ficha `/torrent/movie/:id` o `/torrent/tv/:id`, sin buscar torrents automáticamente; sin ID válido se marcan como «ficha no disponible» y no ejecutan ninguna acción. Los controles «Buscar torrents» y el buscador por título siguen funcionando cuando los usas expresamente.</p>
       <noscript><p class="catalog-note">Activa JavaScript para cargar el catálogo de portada. El buscador también lo requiere.</p></noscript>
 
       <section class="tsearch-card detail-card" id="torrent-search" aria-labelledby="search-title">

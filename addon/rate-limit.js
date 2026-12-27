@@ -103,7 +103,7 @@ export function classifyWebInboundRoute(pathname = '') {
   if (path === '/health') return null;
   if (path === '/api/torrent-search') return 'stream';
   if (path === '/api/torrent-search/titles') return 'catalog';
-  if (path === '/api/catalog') return 'catalog';
+  if (path === '/api/catalog' || path === '/api/media-search') return 'catalog';
   if (path === '/api/metrics') return 'metrics';
   return 'default';
 }

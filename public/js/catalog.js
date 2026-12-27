@@ -1,7 +1,6 @@
-/* Catálogo de portada de Torrent Pro. Las secciones usan datos reales de
- * TMDb y al pulsar una tarjeta se rellena el buscador existente (título +
- * ID de TMDb + episodio 1 en series). La portada no muestra el hero
- * cinematográfico heredado; las filas conservan sus controles. */
+/* Catálogo de portada de Torrent Pro. Las secciones y el hero usan datos reales
+ * de TMDb; las tarjetas con identidad enlazan a sus fichas limpias. Los controles
+ * explícitos de búsqueda conservan el buscador existente y las filas sus controles. */
 (() => {
   'use strict';
 
@@ -10,6 +9,9 @@
     && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
   const isHomeRoute = currentPath === '/' || currentPath === '/index.html';
+  // La plantilla se comparte con /search y las fichas. Esta clase evita que el
+  // hero parpadee en esas rutas antes de que sus scripts marquen el body.
+  if (isHomeRoute) document.body?.classList.add('is-home-page');
 
   // TMDB devuelve `poster_path` y `backdrop_path` con una `/` inicial.
   // No la duplicemos al construir las URLs de respaldo.
@@ -91,6 +93,19 @@
 
   const typeLabel = type => (type === 'series' ? 'Serie' : 'Película');
 
+  // Las tarjetas con identidad TMDb abren la ruta de ficha real. El ID se
+  // valida igual que en la API para no crear rutas inventadas desde el historial.
+  function detailPathFor(item) {
+    const type = item?.type === 'series' || item?.type === 'tv' ? 'tv'
+      : item?.type === 'movie' ? 'movie' : '';
+    const rawId = item?.tmdb;
+    if (!type || (typeof rawId !== 'number' && typeof rawId !== 'string')) return '';
+    if (typeof rawId === 'string' && !/^\d+$/.test(rawId)) return '';
+    const id = Number(rawId);
+    if (!Number.isSafeInteger(id) || id <= 0 || id > 2_147_483_647) return '';
+    return `/torrent/${type}/${id}`;
+  }
+
   function make(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -107,7 +122,7 @@
     return badge;
   }
 
-  /* ---------- Abrir una obra en el buscador ---------- */
+  /* ---------- Abrir una obra en el buscador cuando se solicita expresamente ---------- */
   function fireEvent(element, type) {
     const view = element.ownerDocument?.defaultView || window;
     const Ctor = view.Event || window.Event;
@@ -141,10 +156,9 @@
     if (seasonInput) seasonInput.value = '1';
     if (episodeInput) episodeInput.value = '1';
 
-    // Al tocar el póster: si la tarjeta trae su ficha (ID de
-    // TMDB), el buscador la pinta al instante —sinopsis arriba— y los
-    // torrents llegan automáticamente debajo. Sin ficha (búsqueda escrita
-    // a mano), se baja al panel como siempre.
+    // En los accesos explícitos al buscador, si la obra trae su ficha (ID de
+    // TMDB), se pinta al instante —sinopsis arriba— y los torrents llegan
+    // automáticamente debajo. Sin ficha, se baja al panel como siempre.
     if (item.tmdb) {
       try {
         const view = document.defaultView || window;
@@ -280,14 +294,16 @@
       cta.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 5 11 7-11 7V5Z" fill="currentColor"/></svg>';
       cta.appendChild(make('span', '', 'Buscar torrents'));
       cta.addEventListener('click', () => openInSearch(item));
+      // Este CTA explícito sigue la búsqueda; el póster y «Ver ficha» usan
+      // su enlace real en lugar de simularla.
       actions.appendChild(cta);
       const more = make('a', 'hero-more');
-      const tmdbType = item.type === 'series' ? 'tv' : 'movie';
-      more.href = item.tmdb ? `/torrent/${tmdbType}/${encodeURIComponent(String(item.tmdb))}` : '#torrent-search';
-      more.setAttribute('aria-label', `Ver ficha de ${item.title}`);
+      const detailPath = detailPathFor(item);
+      more.href = detailPath || '#torrent-search';
+      more.setAttribute('aria-label', detailPath ? `Ver ficha de ${item.title}` : `Buscar torrents de ${item.title}`);
       more.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v6M12 7.5v.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-      more.appendChild(make('span', '', 'Ver ficha'));
-      if (item.tmdb) more.addEventListener('click', event => { event.preventDefault(); openInSearch(item); });
+      more.appendChild(make('span', '', detailPath ? 'Ver ficha' : 'Buscar torrents'));
+      if (!detailPath) more.addEventListener('click', event => { event.preventDefault(); openInSearch(item); });
       actions.appendChild(more);
       textBox.appendChild(actions);
 
@@ -391,9 +407,16 @@
     li.dataset.year = String(item.y);
     li.dataset.rating = item.r == null ? '0' : String(item.r);
     li.dataset.title = item.t.toLowerCase();
-    const button = make('button', item.wide ? 'card card--wide' : 'card card--poster');
-    button.type = 'button';
-    button.setAttribute('aria-label', `${item.t} (${item.y}): obtener torrents`);
+    const href = detailPathFor(item);
+    const card = make(href ? 'a' : 'button', `${item.wide ? 'card card--wide' : 'card card--poster'}${href ? '' : ' card--unavailable'}`);
+    if (href) card.href = href;
+    else {
+      card.type = 'button';
+      card.disabled = true;
+    }
+    card.setAttribute('aria-label', href
+      ? `Ver ficha de ${item.t}${item.y ? ` (${item.y})` : ''}`
+      : `${item.t} (${item.y || 'sin año'}): ficha no disponible`);
 
     const media = make('span', 'card-media');
     const image = make('img');
@@ -411,7 +434,7 @@
       const release = item.upcoming ? releaseBadgeText(item.date) : null;
       if (release) badges.appendChild(make('span', 'card-badge card-badge--release', release));
       badges.appendChild(ratingBadge(item.r));
-      badges.appendChild(make('span', 'card-badge card-badge--torrents', 'Torrents'));
+      badges.appendChild(make('span', 'card-badge card-badge--torrents', href ? 'Ficha' : 'Sin ficha'));
       media.appendChild(badges);
       media.appendChild(make('span', 'card-shade'));
       const body = make('span', 'card-body');
@@ -421,25 +444,26 @@
       body.appendChild(meta);
       body.appendChild(make('span', 'card-title', item.t));
       const cta = make('span', 'card-cta');
-      cta.appendChild(make('span', 'card-cta-icon', '↓'));
-      cta.appendChild(make('span', '', 'Obtener torrents'));
+      cta.appendChild(make('span', 'card-cta-icon', href ? '→' : '—'));
+      cta.appendChild(make('span', '', href ? 'Ver ficha' : 'Ficha no disponible'));
       body.appendChild(cta);
       media.appendChild(body);
-      button.appendChild(media);
+      card.appendChild(media);
     } else {
       media.appendChild(ratingBadge(item.r));
       const release = item.upcoming ? releaseBadgeText(item.date) : null;
       if (release) media.appendChild(make('span', 'card-yearbadge card-releasebadge', release));
       else if (item.y) media.appendChild(make('span', 'card-yearbadge', String(item.y)));
-      button.appendChild(media);
-      button.appendChild(make('span', 'card-title', item.t));
+      card.appendChild(media);
+      card.appendChild(make('span', 'card-title', item.t));
       const meta = make('span', 'card-meta');
       meta.appendChild(make('span', `card-type card-type--${item.type}`, typeLabel(item.type)));
       meta.appendChild(make('span', 'card-date', shortDate(item.date)));
-      button.appendChild(meta);
+      card.appendChild(meta);
     }
-    button.addEventListener('click', () => openInSearch(item));
-    li.appendChild(button);
+    // Sin una identidad TMDb válida no existe una ruta de ficha que podamos
+    // garantizar. La tarjeta queda desactivada: nunca inicia una búsqueda.
+    li.appendChild(card);
     return li;
   }
 
@@ -510,8 +534,8 @@
       const media = li.querySelector('.card-media');
       if (media) media.appendChild(rank);
       else li.appendChild(rank);
-      const button = li.querySelector('button');
-      if (button) button.setAttribute('aria-label', `Puesto ${index + 1} de ${items.length}: ${cardItem.t} (${cardItem.y}): obtener torrents`);
+      const card = li.querySelector('.card');
+      if (card) card.setAttribute('aria-label', `Puesto ${index + 1} de ${items.length}: ${cardItem.t} (${cardItem.y}): ${card.tagName === 'A' ? 'Ver ficha' : 'ficha no disponible'}`);
       track.appendChild(li);
     });
     section.hidden = catalogFilter !== 'all';
@@ -527,9 +551,23 @@
     li.dataset.year = String(year);
     li.dataset.rating = '0';
     li.dataset.title = entry.t.toLowerCase();
-    const button = make('button', 'card card--poster');
-    button.type = 'button';
-    button.setAttribute('aria-label', year ? `${entry.t} (${year}): obtener torrents` : `${entry.t}: obtener torrents`);
+    const item = {
+      title: entry.t,
+      type,
+      tmdb: entry.tmdb || '',
+      posterUrl: isSafeRecentUrl(entry.poster) ? entry.poster : '',
+      poster: ''
+    };
+    const href = detailPathFor(item);
+    const card = make(href ? 'a' : 'button', `card card--poster${href ? '' : ' card--unavailable'}`);
+    if (href) card.href = href;
+    else {
+      card.type = 'button';
+      card.disabled = true;
+    }
+    card.setAttribute('aria-label', href
+      ? (year ? `Ver ficha de ${entry.t} (${year})` : `Ver ficha de ${entry.t}`)
+      : (year ? `${entry.t} (${year}): ficha no disponible` : `${entry.t}: ficha no disponible`));
     const media = make('span', 'card-media');
     const image = make('img');
     applyImage(image, [
@@ -541,20 +579,13 @@
     image.decoding = 'async';
     image.referrerPolicy = 'no-referrer';
     media.appendChild(image);
-    button.appendChild(media);
-    button.appendChild(make('span', 'card-title', entry.t));
+    card.appendChild(media);
+    card.appendChild(make('span', 'card-title', entry.t));
     const meta = make('span', 'card-meta');
     meta.appendChild(make('span', `card-type card-type--${type}`, typeLabel(type)));
     meta.appendChild(make('span', 'card-date', year ? String(year) : 'Buscado'));
-    button.appendChild(meta);
-    button.addEventListener('click', () => openInSearch({
-      title: entry.t,
-      type,
-      tmdb: entry.tmdb || '',
-      posterUrl: isSafeRecentUrl(entry.poster) ? entry.poster : '',
-      poster: ''
-    }));
-    li.appendChild(button);
+    card.appendChild(meta);
+    li.appendChild(card);
     return li;
   }
 
