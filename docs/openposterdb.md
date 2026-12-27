@@ -2,7 +2,7 @@
 
 ## Estado y fuente de verdad
 
-Revisión documental realizada el **20 de diciembre de 2026** contra OpenPosterDB **1.4.1**, commit oficial [`5b19cba8090f85da97992920b6044702fe7b6da9`](https://github.com/PNRxA/openposterdb/tree/5b19cba8090f85da97992920b6044702fe7b6da9). La instancia pública anuncia la misma versión en `/docs`.
+Revisión documental realizada el **20 de diciembre de 2026** contra OpenPosterDB **1.4.1**, commit oficial [`5b19cba8090f85da97992920b6044702fe7b6da9`](https://github.com/PNRxA/openposterdb/tree/5b19cba8090f85da97992920b6044702fe7b6da9). Contraste posterior con la instancia pública **v1.12.0** (`/api/free-key/settings`) y su `docs/api.md` vigente: los defaults curados por tipo de imagen no han cambiado (`bc`/3 en póster, `tr`/`v`/5 en backdrop) y la API admite además `fit`, `imageSize`, `font_size` e insets de borde, que el builder de Magnetar fija desde entonces. La instancia pública anuncia la misma versión en `/docs`.
 
 Hay que distinguir tres planos:
 
@@ -62,7 +62,7 @@ Esta es una **allowlist local**, no una copia de todos los parámetros de OpenPo
 | `badgeSize` | `xs,s,m,l,xl` | `badge_size` | `m` |
 | `badgeShape` | `r,p` | `badge_shape` | `r` |
 | `badgeBackground` | `d,k,t,n` | `badge_background` | `d` |
-| `ratingsLimit` | entero `0..10` | `ratings_limit` | `4` |
+| `ratingsLimit` | entero `0..10` | `ratings_limit` | `3` |
 | `backdrops` | booleano | **Sólo local:** decide si también se sustituye `background`; no se envía como query param | `false` |
 
 La UI omite del token los valores que coinciden con estos predeterminados. Al leer el token, el backend completa los ausentes y el builder **envía todos los parámetros visuales y de límite**, incluso cuando coinciden con el predeterminado local. Por tanto, «sparse en el token» no significa «se heredan todos los defaults del operador público».
@@ -73,13 +73,13 @@ Claves desconocidas, valores fuera de lista, límites fraccionarios/fuera de ran
 
 La respuesta pública de settings puede cambiar cuando el operador modifica la instancia. El **20 de diciembre de 2026** mostraba estas diferencias relevantes:
 
-| Ajuste | Default público de póster | Default público de backdrop | Default enviado por Magnetar para ambos |
+| Ajuste | Default público de póster | Default público de backdrop | Default enviado por Magnetar |
 | --- | --- | --- | --- |
-| Límite de ratings | `3` | `5` | `4` |
-| Posición | `bc` | `tr` | `bc` |
-| Estilo | `d` | `v` | `h` |
+| Límite de ratings | `3` | `5` | `3` en póster, `5` en backdrop |
+| Posición | `bc` | `tr` | `bc` en póster, `tr` en backdrop |
+| Estilo | `d` | `v` | `h` en póster, `v` en backdrop |
 
-En esa misma respuesta, etiqueta `o`, tamaño `m`, forma `r` y fondo `d` coincidían con los valores locales. Magnetar también aplica su `position`, `badgeStyle` y `ratingsLimit` al backdrop: no conserva los defaults separados que OpenPosterDB tiene para ese tipo de imagen.
+En esa misma respuesta, etiqueta `o`, tamaño `m`, forma `r` y fondo `d` coincidían con los valores locales. Magnetar aplica ahora **un diseño curado por tipo de imagen** (`OPEN_POSTERDB_POSTER_DESIGN` / `OPEN_POSTERDB_BACKDROP_DESIGN` en `addon/catalog-options.js`), los mismos de los ejemplos oficiales: fila inferior centrada de 3 badges en el póster y columna superior derecha en el backdrop. Con los valores predeterminados del póster, el backdrop usa su diseño propio (`tr`/`v`/5); una opción explícita distinta del default en posición, estilo o límite se respeta tal cual en ambas imágenes, como antes. El builder fija además `fit=blur` e `imageSize=medium` en el póster (marco 2:3 exacto, sin recortes del contenedor) y `imageSize=medium` con `edge_inset_x=2`/`edge_inset_y=5` en el backdrop (margen frente al recorte del cliente), junto con `font_size=m` en ambos.
 
 ## Rutas y IDs generados
 
@@ -90,7 +90,7 @@ Rutas construidas:
 - Póster IMDb: `/t0-free-rpdb/imdb/poster-default/{ttID}.jpg?...`.
 - Póster TMDb, si no hay IMDb: `/t0-free-rpdb/tmdb/poster-default/{movie|series}-{id}.jpg?...`.
 - Backdrop: prefiere `/tmdb/backdrop-default/{movie|series}-{id}.jpg` y usa `/imdb/backdrop-default/{ttID}.jpg` como fallback.
-- La query incluye los parámetros visuales, `ratings_limit`, `ratings_order` y `ratings_exclude`.
+- La query incluye los parámetros visuales del diseño por tipo, `font_size=m`, `ratings_limit`, `ratings_order` y `ratings_exclude`; el póster añade `fit=blur` e `imageSize=medium` y el backdrop `imageSize=medium`, `edge_inset_x=2` y `edge_inset_y=5`.
 
 El formato TMDb con prefijo `movie-` o `series-` es el exigido por la referencia y por `resolve_tmdb` en el commit revisado; no se envía un número TMDb aislado. IMDb se prefiere para póster y TMDb para backdrop, con fallback al otro tipo. La selección local acepta IDs IMDb `tt` de 5–12 dígitos y IDs TMDb numéricos de 1–12 dígitos, con tipo `movie`, `series` o su alias local `tv` (este último se convierte a `series-`).
 
@@ -100,12 +100,15 @@ El formato TMDb con prefijo `movie-` o `series-` es el exigido por la referencia
 
 ## Qué parámetros oficiales no exponen Magnetar
 
-La API oficial también admite TVDB, logos y episodios, además de `lang`, `imageSize`, `image_source`, `font_size`, `badge_direction`, `textless`, `fit`, `split`, `edge_inset_x`, `edge_inset_y`, `blur` y `fallback`. **Magnetar no los expone ni los añade actualmente.** En particular:
+La API oficial también admite TVDB, logos y episodios, además de `lang`, `imageSize`, `image_source`, `font_size`, `badge_direction`, `textless`, `fit`, `split`, `edge_inset_x`, `edge_inset_y`, `blur` y `fallback`. **Magnetar no los expone en el token**; el builder sí fija los del diseño curado (`fit`, `imageSize`, `font_size`, insets de backdrop) para que la URL no dependa de la configuración cambiante del operador público. En particular:
 
 - No envía `badge_direction`; se conserva el valor configurado en la instancia para ese tipo de imagen.
-- No envía `imageSize`; en el commit revisado, `resolve_image_size(None)` usa `medium`, valor también documentado en la referencia de API y `/docs`.
-- No envía `image_source`, `lang`, `textless` ni `fit`; esos ajustes públicos pueden cambiar el arte aunque la URL de Magnetar no cambie.
+- No envía `image_source`, `lang`, `textless` ni `split` en el addon; esos ajustes públicos pueden cambiar el arte aunque la URL de Magnetar no cambie. La ficha web sí pide `lang=es` en el póster y `imageSize=small` en el backdrop (ver abajo).
 - La preview 2:3/16:9 es una aproximación visual, no una garantía de dimensiones, recorte, dirección o composición píxel a píxel.
+
+## Ficha web (`addon/web-torrents.js`)
+
+La portada comparte las constantes de diseño con el addon, pero con dos adaptaciones a su tarjeta: el backdrop se pide en `small` (1280×720) y con límite de 3 badges —una columna de cinco sería amputada por el `object-fit: cover` de la tarjeta corta— y el póster pide `lang=es`. Las fuentes son fijas en la web: orden `imdb,tmdb,rt` con el resto excluido, en vez del orden público de la instancia (que empezaba en `mal`). OpenPosterDB es la fuente principal de póster y fondo; la carátula de MetaHub/TMDb viaja como `posterFallback`/`backdropFallback` y el cliente la usa una sola vez si la imagen de OpenPosterDB no carga, en lugar de quedarse sin carátula ante un 500.
 
 ## Fuentes de notas
 

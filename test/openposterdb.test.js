@@ -94,14 +94,19 @@ test('OpenPosterDB construye URLs públicas allowlistadas, orden y exclusiones d
   assert.equal(url.searchParams.get('ratings_order'), 'tmdb,imdb');
   assert.deepEqual(url.searchParams.get('ratings_exclude').split(',').sort(),
     ['rt', 'rta', 'mc', 'trakt', 'lb', 'mal', 'mdblist', 'ebert'].sort());
-  // Contrato deliberadamente limitado frente a OpenPosterDB 1.4.1 / 5b19cba.
+  // Contrato deliberadamente limitado: diseño curado del póster (fit=blur
+  // para el marco 2:3 exacto, imageSize medium y font_size explícitos).
+  assert.equal(url.searchParams.get('font_size'), 'm');
+  assert.equal(url.searchParams.get('fit'), 'blur');
+  assert.equal(url.searchParams.get('imageSize'), 'medium');
   assert.deepEqual([...url.searchParams.keys()].sort(), [
     'position', 'badge_style', 'label_style', 'badge_size', 'badge_shape',
-    'badge_background', 'ratings_limit', 'ratings_order', 'ratings_exclude'
+    'badge_background', 'font_size', 'ratings_limit', 'ratings_order', 'ratings_exclude',
+    'fit', 'imageSize'
   ].sort());
   for (const unsupported of [
-    'backdrops', 'badge_direction', 'font_size', 'imageSize', 'image_source',
-    'lang', 'textless', 'fit', 'split', 'edge_inset_x', 'edge_inset_y', 'api_key'
+    'backdrops', 'badge_direction', 'image_source',
+    'lang', 'textless', 'split', 'blur', 'api_key'
   ]) {
     assert.equal(url.searchParams.has(unsupported), false, unsupported);
   }
@@ -120,10 +125,16 @@ test('OpenPosterDB usa IMDb para póster y conserva TMDb para backdrop sin inven
   assert.equal(new URL(result.poster).pathname, '/t0-free-rpdb/imdb/poster-default/tt0133093.jpg');
   const backdropUrl = new URL(result.background);
   assert.equal(backdropUrl.pathname, '/t0-free-rpdb/tmdb/backdrop-default/movie-603.jpg');
-  // Los defaults locales también sobrescriben los defaults separados del backdrop público.
-  assert.equal(backdropUrl.searchParams.get('position'), 'bc');
-  assert.equal(backdropUrl.searchParams.get('badge_style'), 'h');
-  assert.equal(backdropUrl.searchParams.get('ratings_limit'), '4');
+  // Con los defaults del póster, el backdrop usa su diseño curado propio
+  // (tr/v/5, insets) en vez de heredar la fila inferior del póster.
+  assert.equal(backdropUrl.searchParams.get('position'), 'tr');
+  assert.equal(backdropUrl.searchParams.get('badge_style'), 'v');
+  assert.equal(backdropUrl.searchParams.get('ratings_limit'), '5');
+  assert.equal(backdropUrl.searchParams.get('font_size'), 'm');
+  assert.equal(backdropUrl.searchParams.get('imageSize'), 'medium');
+  assert.equal(backdropUrl.searchParams.get('edge_inset_x'), '2');
+  assert.equal(backdropUrl.searchParams.get('edge_inset_y'), '5');
+  assert.equal(backdropUrl.searchParams.has('fit'), false, 'fit es sólo de póster');
   assert.equal(backdropUrl.searchParams.has('backdrops'), false);
   assert.equal(result.id, 'tt0133093');
   assert.equal(result.tmdbId, 603);
@@ -131,6 +142,14 @@ test('OpenPosterDB usa IMDb para póster y conserva TMDb para backdrop sin inven
   const series = applyOpenPosterDb([{ id: 'tmdb:1399', type: 'series', poster: 'original' }], config)[0];
   assert.equal(new URL(series.poster).pathname, '/t0-free-rpdb/tmdb/poster-default/series-1399.jpg');
   assert.equal(new URL(series.background).pathname, '/t0-free-rpdb/tmdb/backdrop-default/series-1399.jpg');
+
+  // Una opción explícita distinta del default manda también en el backdrop.
+  const customBackdrop = new URL(applyOpenPosterDb([meta], providerConfig({
+    posterOptions: { ...DEFAULT_OPEN_POSTERDB_OPTIONS, position: 'br', badgeStyle: 'h', ratingsLimit: 4, backdrops: true }
+  }))[0].background);
+  assert.equal(customBackdrop.searchParams.get('position'), 'br');
+  assert.equal(customBackdrop.searchParams.get('badge_style'), 'h');
+  assert.equal(customBackdrop.searchParams.get('ratings_limit'), '4');
 
   const withoutBackdrops = applyOpenPosterDb([meta], providerConfig({
     posterOptions: { ...DEFAULT_OPEN_POSTERDB_OPTIONS, backdrops: false }

@@ -14,6 +14,15 @@ compatibility_date = "2026-06-01"
 # flag; no se usan sockets ni archivos.
 compatibility_flags = ["nodejs_compat"]
 
+# Paso de build que ejecuta Wrangler antes de empaquetar y publicar. Genera
+# dist/ (Workers Assets, copia de public/ con el SHA y el origen inyectados) y
+# worker/generated/ (deploy-meta.js y pages.js). Sin esto, `npx wrangler deploy`
+# falla porque dist/ está ignorado por Git y nunca se crea. La integración Git
+# de Cloudflare usa `npx wrangler deploy` como comando de despliegue, así que
+# este paso corre automáticamente en cada build.
+[build]
+command = "npm run cf:build"
+
 # Workers Assets: sirve dist/ (copia de public/ con el SHA y el origen
 # inyectados). Los static assets ya incluyen Cache-Control por tipo; el
 # Worker remata la política de cache del Worker por las rutas dinámicas.

@@ -9,7 +9,10 @@ import { checkCancellation } from './provider-support.js';
 import { hasTmdbCredentials, requestTmdb } from './platforms.js';
 import { assertCompleteResponse, fetchUpstream } from './request.js';
 import { SPANISH_AUDIO } from './languages.js';
-import { OPEN_POSTERDB_ORIGIN, OPEN_POSTERDB_PUBLIC_KEY } from './catalog-options.js';
+import {
+  OPEN_POSTERDB_BACKDROP_DESIGN, OPEN_POSTERDB_ORIGIN, OPEN_POSTERDB_POSTER_DESIGN,
+  OPEN_POSTERDB_PUBLIC_KEY
+} from './catalog-options.js';
 
 // Buscador de la web principal (`/`): identifica la obra SOLO por nombre, ID TMDb
 // e ID IMDb (sin tokens, debrid ni parámetros de proveedores) y reutiliza el motor
@@ -186,7 +189,7 @@ export function safePosterUrl(value) {
     if (url.hostname === 'images.metahub.space') {
       return url.href.replace('/poster/small/', '/poster/medium/');
     }
-    if (url.hostname === 'image.tmdb.org' && /^\/t\/p\/(?:w185|w342|w500|original)\/[A-Za-z0-9._-]+$/.test(url.pathname)) return url.href;
+    if (url.hostname === 'image.tmdb.org' && /^\/t\/p\/(?:w185|w342|w500|w780|original)\/[A-Za-z0-9._-]+$/.test(url.pathname)) return url.href;
     return null;
   } catch { return null; }
 }
@@ -228,19 +231,68 @@ function previewOf(raw, type) {
 
 /**
  * Póster tipo Netflix para la ficha: OpenPosterDB (clave pública, sin
- * credenciales) como fuente principal y TMDb como respaldo cuando hay
- * clave de servidor. Devuelve `{ poster, backdrop }` saneados o null.
+ * credenciales) con sus diseños curados por tipo de imagen — fila inferior
+ * centrada (bc/h) en el póster y columna superior derecha (tr/v) en el
+ * backdrop — en vez de heredar los defaults del operador público, cuyo
+ * orden de fuentes empieza en `mal`: trío fijo IMDb→TMDb→RT y el resto
+ * excluido; `fit=blur` fija el marco 2:3 del póster y el backdrop se pide
+ * en `small` (1280×720, suficiente para la tarjeta y más ligero). El póster
+ * prefiere IMDb y el backdrop TMDb, con el otro ID como respaldo, igual que
+ * en el addon. TMDb/MetaHub quedan como fallback en el cliente si la imagen
+ * de OpenPosterDB no carga. Devuelve `{ poster, backdrop }` o null.
  */
+const WEB_POSTER_RATING_ORDER = 'imdb,tmdb,rt';
+const WEB_POSTER_RATING_EXCLUDE = 'rta,mc,trakt,lb,mal,mdblist,ebert';
+
 export function openPosterDbWorkImages(work) {
   if (!work || typeof work !== 'object') return null;
-  const imdbId = String(work.imdbId || '').toLowerCase();
+  const imdbId = /^tt\d{5,12}$/.test(String(work.imdbId || '').toLowerCase())
+    ? String(work.imdbId).toLowerCase() : null;
   const tmdbId = Number.isSafeInteger(work.tmdbId) && work.tmdbId > 0 ? work.tmdbId : null;
-  const isSeries = work.type === 'series' || work.type === 'tv';
-  const tmdbType = isSeries ? 'series' : 'movie';
-  const idType = tmdbId ? 'tmdb' : (/^tt\d{5,12}$/.test(imdbId) ? 'imdb' : null);
-  if (!idType) return null;
-  const idValue = idType === 'tmdb' ? `${tmdbType}-${tmdbId}` : imdbId;
-  const build = kind => `${OPEN_POSTERDB_ORIGIN}/${encodeURIComponent(OPEN_POSTERDB_PUBLIC_KEY)}/${idType}/${kind}-default/${encodeURIComponent(idValue)}.jpg`;
+  if (!imdbId && !tmdbId) return null;
+  const tmdbType = work.type === 'series' || work.type === 'tv' ? 'series' : 'movie';
+  const identityFor = kind => {
+    const preferTmdb = kind === 'backdrop';
+    if (preferTmdb && tmdbId) return { idType: 'tmdb', idValue: `${tmdbType}-${tmdbId}` };
+    if (!preferTmdb && imdbId) return { idType: 'imdb', idValue: imdbId };
+    if (tmdbId) return { idType: 'tmdb', idValue: `${tmdbType}-${tmdbId}` };
+    return { idType: 'imdb', idValue: imdbId };
+  };
+  const build = kind => {
+    const design = kind === 'poster' ? OPEN_POSTERDB_POSTER_DESIGN : OPEN_POSTERDB_BACKDROP_DESIGN;
+    const { idType, idValue } = identityFor(kind);
+    const path = [
+      OPEN_POSTERDB_ORIGIN,
+      encodeURIComponent(OPEN_POSTERDB_PUBLIC_KEY),
+      idType,
+      `${kind}-default`,
+      `${encodeURIComponent(idValue)}.jpg`
+    ].join('/');
+    const query = new URLSearchParams({
+      position: design.position,
+      badge_style: design.badgeStyle,
+      label_style: design.labelStyle,
+      badge_size: design.badgeSize,
+      badge_shape: design.badgeShape,
+      badge_background: design.badgeBackground,
+      font_size: design.fontSize,
+      // La tarjeta web es corta: tres badges bastan y los del backdrop no
+      // forman una columna de cinco que el recorte `cover` pueda amputar.
+      ratings_limit: '3',
+      ratings_order: WEB_POSTER_RATING_ORDER,
+      ratings_exclude: WEB_POSTER_RATING_EXCLUDE
+    });
+    if (kind === 'poster') {
+      query.set('fit', design.fit);
+      query.set('imageSize', design.imageSize);
+      query.set('lang', 'es');
+    } else {
+      query.set('imageSize', 'small');
+      query.set('edge_inset_x', String(design.edgeInsetX));
+      query.set('edge_inset_y', String(design.edgeInsetY));
+    }
+    return `${path}?${query.toString()}`;
+  };
   return { poster: build('poster'), backdrop: build('backdrop') };
 }
 
@@ -525,13 +577,19 @@ export async function searchWebTorrents(input, fetcher, {
     };
   }
   const { work } = resolved;
-  // Enriquecimiento de la ficha: OpenPosterDB (clave pública) para el póster y
-  // el fondo tipo Netflix. Sin credenciales ni red adicional: es una URL pública.
+  // Enriquecimiento de la ficha: OpenPosterDB (clave pública) con sus mejores
+  // diseños es la fuente principal del póster y del fondo tipo Netflix. La
+  // carátula de MetaHub/TMDb ya resuelta viaja como fallback para que el
+  // cliente la use si la imagen de OpenPosterDB no llega a cargar. Es una
+  // URL pública: sin credenciales ni red adicional del servidor.
   const opdb = openPosterDbWorkImages(work);
   if (opdb) {
-    if (!work.poster) work.poster = opdb.poster;
-    if (!work.backdrop) work.backdrop = opdb.backdrop;
+    if (work.poster && work.poster !== opdb.poster) work.posterFallback = work.poster;
+    if (work.backdrop && work.backdrop !== opdb.backdrop) work.backdropFallback = work.backdrop;
+    work.poster = opdb.poster;
     work.posterSource = 'openposterdb';
+    work.backdrop = opdb.backdrop;
+    work.backdropSource = 'openposterdb';
   }
   // Con credencial de servidor, TMDb completa la ficha: póster/fondo oficiales
   // y descripción. Se usa solo cuando OpenPosterDB no cubre la imagen.
@@ -546,7 +604,7 @@ export async function searchWebTorrents(input, fetcher, {
           work.posterSource = 'tmdb';
         }
         if (!work.backdrop && data.backdrop_path) {
-          work.backdrop = safePosterUrl(`https://image.tmdb.org/t/p/w500${data.backdrop_path}`);
+          work.backdrop = safePosterUrl(`https://image.tmdb.org/t/p/w780${data.backdrop_path}`);
         }
         if (!work.description && data.overview) {
           work.description = cleanSpace(data.overview).slice(0, 1200);

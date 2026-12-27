@@ -367,3 +367,34 @@ test('errores HTTP 409/404/429/503 se distinguen de un vacío y pageshow persist
   assert.equal(doc.getElementById('ts-imdb').value, '');
   assert.equal(doc.getElementById('ts-form-error').hidden, true);
 });
+
+test('ficha: si OpenPosterDB no carga el póster o el fondo, se usa el fallback TMDB/MetaHub una sola vez', async t => {
+  const payload = basePayload();
+  payload.work = {
+    ...payload.work,
+    poster: 'https://openposterdb.com/t0-free-rpdb/imdb/poster-default/tt0133093.jpg?position=bc&badge_style=h',
+    posterFallback: 'https://images.metahub.space/poster/medium/tt0133093/img',
+    backdrop: 'https://openposterdb.com/t0-free-rpdb/tmdb/backdrop-default/movie-603.jpg?position=tr&badge_style=v',
+    backdropFallback: 'https://image.tmdb.org/t/p/w780/backdrop.jpg'
+  };
+  const ui = await boot(t, async () => jsonResponse(payload));
+  const { doc, submit, input, waitFor } = ui;
+  input(doc.getElementById('ts-imdb'), 'tt0133093');
+  submit();
+  await waitFor(() => doc.getElementById('ts-work').hidden === false, 'ficha visible');
+  const poster = doc.getElementById('ts-work-poster');
+  const backdrop = doc.getElementById('ts-work-backdrop');
+  assert.match(poster.src, /openposterdb\.com/);
+  assert.match(backdrop.src, /openposterdb\.com/);
+  poster.dispatchEvent(new ui.window.Event('error'));
+  assert.equal(poster.src, 'https://images.metahub.space/poster/medium/tt0133093/img', 'el póster cae al fallback');
+  assert.equal(poster.hidden, false);
+  backdrop.dispatchEvent(new ui.window.Event('error'));
+  assert.equal(backdrop.src, 'https://image.tmdb.org/t/p/w780/backdrop.jpg', 'el fondo cae al fallback de TMDb');
+  assert.equal(backdrop.hidden, false);
+  // Un segundo fallo ya no reintenta: se oculta sin bucle.
+  poster.dispatchEvent(new ui.window.Event('error'));
+  assert.equal(poster.hidden, true);
+  backdrop.dispatchEvent(new ui.window.Event('error'));
+  assert.equal(backdrop.hidden, true);
+});
