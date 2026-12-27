@@ -3,7 +3,11 @@
 # `npm run cf:build` prepara dist/ (Workers Assets) y genera
 # worker/generated/deploy-meta.js con SHA, versión y origen público.
 # `npm run cf:deploy` publica el Worker; el deploy sigue siendo por
-# Cloudflare (Wrangler) y no por Netlify. La identidad del despliegue
+# Cloudflare (Wrangler) y no por Netlify. La versión de Wrangler está fijada
+# en `devDependencies` de package.json a propósito: Workers Builds anuncia
+# que usa la versión de Wrangler declarada ahí para sus comandos
+# `npx wrangler …`; sin declararla, el dashboard ejecutaría la última
+# versión publicada ese día, distinta de la probada localmente. La identidad del despliegue
 # (version, commit, revision) se incrusta en el build y se expone en
 # /health, /api/status y /deploy-revision.json.
 name = "torrent-pro"
@@ -17,18 +21,30 @@ compatibility_flags = ["nodejs_compat"]
 # Paso de build que ejecuta Wrangler antes de empaquetar y publicar. Genera
 # dist/ (Workers Assets, copia de public/ con el SHA y el origen inyectados) y
 # worker/generated/ (deploy-meta.js y pages.js). Sin esto, `npx wrangler deploy`
-# falla porque dist/ está ignorado por Git y nunca se crea. La integración Git
-# de Cloudflare usa `npx wrangler deploy` como comando de despliegue, así que
-# este paso corre automáticamente en cada build.
+# falla porque dist/ está ignorado por Git y nunca se crea.
+#
+# OJO con la integración Git de Cloudflare (Workers Builds): su «Build
+# command» es un ajuste del dashboard y NO lee esta sección; aquí solo corre
+# porque el «Deploy command» (`npx wrangler deploy`) dispara el paso de
+# build de Wrangler. Recomendado en el dashboard: Build command vacío (este
+# paso ya genera el artefacto) o `npm run cf:build` (se ejecuta dos veces,
+# es idempotente y tarda segundos). Nunca una pipeline de tests: para eso
+# están test.yml y `npm run build:full`.
 [build]
 command = "npm run cf:build"
 
 # Workers Assets: sirve dist/ (copia de public/ con el SHA y el origen
-# inyectados). Los static assets ya incluyen Cache-Control por tipo; el
-# Worker remata la política de cache del Worker por las rutas dinámicas.
+# inyectados). `run_worker_first` es imprescindible: por defecto Cloudflare
+# sirve el asset que coincida SIN ejecutar el Worker, y entonces ni las
+# cabeceras de seguridad ni el Cache-Control del Worker (ni su rate limit)
+# se aplicarían a CSS/JS/imágenes en producción — el código de
+# worker/index.js que estampa esas cabeceras quedaba muerto para los
+# estáticos reales. Con `true`, toda petición pasa primero por el Worker,
+# que sirve el asset vía el binding manteniendo su política.
 [assets]
 directory = "./dist"
 binding = "ASSETS"
+run_worker_first = true
 
 # El runtime es el de Workers: sin Node APIs, así que el código de la
 # aplicación solo puede usar la Fetch API y la API de Workers.

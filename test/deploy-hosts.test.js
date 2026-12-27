@@ -18,9 +18,11 @@ test('package.json mantiene Node compatible y declara el adaptador de Cloudflare
   assert.match(pkg.devDependencies['stremio-addon-linter'], /^\^1\./);
   assert.equal(pkg.devDependencies['netlify-cli'], undefined, 'el CLI no debe imponer Node 22 a la matriz de pruebas');
   assert.match(pkg.scripts['cf:build'], /cloudflare-build\.js/);
-  assert.match(pkg.scripts['cf:deploy'], /wrangler@4\.\d+\.\d+ deploy/);
+  assert.match(pkg.scripts['cf:deploy'], /npx wrangler deploy/);
+  assert.match(pkg.devDependencies.wrangler, /^\d+\.\d+\.\d+$/, 'wrangler fijado exacto: Workers Builds usa la versión de package.json');
   assert.equal(pkg.scripts.start, 'node server.js');
-  assert.match(pkg.scripts.build, /netlify-build\.js/);
+  assert.match(pkg.scripts.build, /cloudflare-build\.js/, 'build genera el artefacto del Worker, seguro ante el Build command del dashboard');
+  assert.match(pkg.scripts['build:full'], /netlify-build\.js/, 'build:full conserva la pipeline completa');
 });
 
 test('addon/compat.js rellena lo que falta en Node 18 y expone el transporte pinneado', async () => {
@@ -60,6 +62,8 @@ test('Cloudflare Workers declara handler, assets y verificación sin credenciale
   assert.match(wrangler, /main\s*=\s*"worker\/index\.js"/);
   assert.match(wrangler, /directory\s*=\s*"\.\/dist"/);
   assert.match(wrangler, /binding\s*=\s*"ASSETS"/);
+  assert.match(wrangler, /run_worker_first\s*=\s*true/, 'sin esto los assets se sirven sin Worker y sin sus cabeceras');
+  assert.match(wrangler, /\[build\][\s\S]*?command\s*=\s*"npm run cf:build"/);
   assert.doesNotMatch(wrangler, /CLOUDFLARE_API_TOKEN|NETLIFY_AUTH_TOKEN|BEAMUP_GH_TOKEN/);
   const worker = await read('worker/index.js');
   assert.match(worker, /createCloudflareHandler/);

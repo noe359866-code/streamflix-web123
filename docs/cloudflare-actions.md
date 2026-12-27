@@ -4,23 +4,18 @@ La publicación de esta web la realiza **Cloudflare Workers**, no Netlify ni un 
 
 ## Flujo de producción y previews
 
-1. Cloudflare detecta un push a `main`, ejecuta `npm run cf:build`, empaqueta `worker/index.js` y publica `dist/` como Workers Assets.
-2. En un PR, Cloudflare crea un deploy preview con el SHA de la cabeza del PR.
-3. `.github/workflows/cloudflare-verify.yml` se ejecuta en ambos casos. No publica: espera a que la URL corresponda al SHA esperado y comprueba el contenido.
-4. Si la identidad o el contenido no coinciden, el workflow falla y señala la URL y el SHA. No relanza el build.
+1. Cloudflare detecta un push a `main` y ejecuta, en este orden, el Build command del dashboard (vacío recomendado; es un ajuste del dashboard, no el `[build]` de `wrangler.toml`) y el Deploy command `npx wrangler deploy` con el Wrangler fijado en `devDependencies`. Ese deploy dispara el paso `[build]` de `wrangler.toml` (`npm run cf:build`), que genera `dist/` y `worker/generated/`, empaqueta `worker/index.js` y publica `dist/` como Workers Assets.
+2. En un PR, Cloudflare puede crear una preview (Worker Previews, comando `npx wrangler preview`; requiere Wrangler ≥4.135, la versión fijada lo cumple) y publica su URL real en un comentario del PR. Esa URL no sigue un patrón derivable de forma fiable.
+3. `.github/workflows/cloudflare-verify.yml` no publica: en PRs comprueba que el artefacto se construye y que `wrangler deploy --dry-run` pasa (sin esperar ninguna URL inventada); en `main` espera a que producción corresponda al SHA esperado y comprueba el contenido en vivo.
+4. Si la identidad o el contenido no coinciden, el workflow de `main` falla y señala la URL y el SHA. No relanza el build.
 
-La URL de producción predeterminada es `https://www.torrent-pro.top`. La de una preview se construye como `https://deploy-preview-<PR>--<cuenta>.workers.dev`. Para otro proyecto, dominio propio o cuenta, define variables de Actions (no secretos):
-
-| Variable | Uso |
-| --- | --- |
-| `CLOUDFLARE_ACCOUNT_ID` | Cuenta Cloudflare para construir URLs de preview; defecto `magnetar` |
-| `CLOUDFLARE_WORKER_URL` | URL de producción o dominio personalizado; defecto `https://www.torrent-pro.top` |
+La URL de producción predeterminada es `https://www.torrent-pro.top`. Para otro proyecto o dominio propio, define la variable de Actions (no secreta) `CLOUDFLARE_WORKER_URL` (URL de producción o dominio personalizado; defecto `https://www.torrent-pro.top`). No hay variable de cuenta para previews: el job de PR ya no construye URLs de preview (el antiguo esquema `deploy-preview-<PR>--<cuenta>.workers.dev` corresponde a Pages, no a Workers).
 
 También se puede abrir **Actions → Verificar despliegue en Cloudflare Workers → Run workflow** e indicar `url` y `commit`. Sin esos inputs se usa `github.sha` y la URL de producción.
 
 ## Qué comprueba el workflow
 
-El job instala sólo dependencias de producción y ejecuta:
+El job de `main` instala sólo dependencias de producción y ejecuta:
 
 ```bash
 node scripts/live-version.js "$WEB_URL"
@@ -45,9 +40,10 @@ En Cloudflare Workers & Pages comprueba:
 - repositorio conectado a `noe359866-code/streamflix-web123`;
 - rama de producción `main`;
 - builder `worker` (configuración en `wrangler.toml`: entrada `worker/index.js`, assets `dist/`);
-- deploys automáticos de producción y deploy previews activados.
+- Build command vacío (o `npm run cf:build`) y Deploy command `npx wrangler deploy`;
+- deploys automáticos de producción y, si se quieren previews, Worker Previews configurado (los Workers conectados a Builds antes de Worker Previews deben completar el cambio único en el banner del dashboard; el nombre de preview por defecto es la rama).
 
-No hace falta guardar `CLOUDFLARE_API_TOKEN` en Actions para el flujo Git. Si decides publicar manualmente con Wrangler, autentícate en tu propia cuenta con `npx --yes wrangler@4.177.0 login` y usa `npm run cf:deploy`; no compartas ese token ni lo escribas en el repositorio o en el chat.
+No hace falta guardar `CLOUDFLARE_API_TOKEN` en Actions para el flujo Git. Si decides publicar manualmente con Wrangler, instala las dependencias (`npm ci`), autentícate en tu propia cuenta con `npx wrangler login` (usa la versión fijada en `devDependencies`) y usa `npm run cf:deploy`; no compartas ese token ni lo escribas en el repositorio o en el chat.
 
 ## Migración desde Netlify y Beamup
 

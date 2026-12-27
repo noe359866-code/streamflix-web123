@@ -8,7 +8,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "build": "node scripts/netlify-build.js && npm test && node scripts/http-smoke.js && node scripts/deploy-check.js --offline",
+    "build": "node scripts/cloudflare-build.js",
     "pretest": "node scripts/netlify-build.js --functions-only && node scripts/cloudflare-build.js --functions-only",
     "test": "node --test",
     "netlify:prepare": "node scripts/netlify-build.js",
@@ -16,13 +16,14 @@
     "netlify:build": "npx --yes netlify-cli@27.33.0 build --offline",
     "netlify:verify": "node scripts/deploy-check.js --strict",
     "cf:build": "node scripts/cloudflare-build.js",
-    "cf:dev": "npm run cf:build && npx --yes wrangler@4.177.0 dev --ip 0.0.0.0 --port 8787",
-    "cf:deploy": "npm run cf:build && npx --yes wrangler@4.177.0 deploy",
+    "cf:dev": "npm run cf:build && npx wrangler dev --ip 0.0.0.0 --port 8787",
+    "cf:deploy": "npm run cf:build && npx wrangler deploy",
     "cf:verify": "node scripts/deploy-check.js --strict",
     "umbra:aportar": "node scripts/umbra-aportar-api.js",
     "umbra:doctor": "node scripts/umbra-doctor.js",
     "umbra:estado": "node scripts/umbra-estado.js",
-    "umbra:resumen": "node scripts/umbra-resumen.js"
+    "umbra:resumen": "node scripts/umbra-resumen.js",
+    "build:full": "node scripts/netlify-build.js && npm test && node scripts/http-smoke.js && node scripts/deploy-check.js --offline"
   },
   "engines": {
     "node": ">=18.17.0"
@@ -31,6 +32,7 @@
   "devDependencies": {
     "jsdom": "^26.1.0",
     "stremio-addon-linter": "^1.7.0",
+    "wrangler": "4.177.0",
     "yaml": "^2.9.1"
   },
   "dependencies": {

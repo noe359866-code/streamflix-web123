@@ -7,7 +7,7 @@ La web se publica como **Cloudflare Worker + Workers Assets**. `public/` es la f
 | Pieza | Valor |
 | --- | --- |
 | Node.js | `.nvmrc` fija 22 para el build; el runtime del Worker no es Node |
-| Build | `npm run build` (build general) / `npm run cf:build` (artefacto del Worker) |
+| Build | `npm run build` = `npm run cf:build` (artefacto del Worker, rápido e idempotente) / `npm run build:full` (pipeline completa con tests) |
 | Publicación | `dist/`, generado desde `public/`; `wrangler.toml` lo declara como assets |
 | Entrada | `worker/index.js` (Cloudflare Workers Fetch API), con `worker/node-shim.js` como adaptador a `req`/`res` del motor |
 | Runtime | Workers Fetch API: sin `node:net`/`node:tls`/`node:fs`; `undici` se importa sólo en Node |
@@ -29,8 +29,8 @@ npm run cf:build
 
 1. Determina el SHA desde `COMMIT_REF` (o `GITHUB_SHA`/`GIT_REV` en CI, o Git en local) y lo valida.
 2. Genera `worker/generated/deploy-meta.js` con el SHA y la versión del `package.json`.
-3. Copia `public/` a `dist/`, añade `<meta name="magnetar-deploy-revision" content="…">` a los HTML y crea `dist/deploy-revision.json`. También sustituye el origen predeterminado de `og:url`, `og:image` y `twitter:image` por `PUBLIC_ORIGIN` (o `MAGNETAR_WEB_ORIGIN`), para que una preview no quede enlazada a Beamup ni al dominio de producción.
-4. `npm run build` ejecuta además `npm test`, el smoke HTTP y `deploy-check.js --offline` antes de cualquier publicación.
+3. Copia `public/` a `dist/` (sin los HTML: van incrustados en `worker/generated/pages.js` para conservar CSP y `no-cache`, y `/deploy-revision.json` se sirve dinámicamente con `no-store`), añade `<meta name="magnetar-deploy-revision" content="…">` a los HTML incrustados. También sustituye el origen predeterminado de `og:url`, `og:image` y `twitter:image` por `PUBLIC_ORIGIN` (o `MAGNETAR_WEB_ORIGIN`), para que una preview no quede enlazada a Beamup ni al dominio de producción.
+4. `npm run build:full` ejecuta además la pipeline completa (`netlify-build.js`, `npm test`, smoke HTTP y `deploy-check.js --offline`) antes de una publicación manual. En CI los tests ya corren en `test.yml` en cada push/PR, así que el `build` de despliegue no los repite: generar el artefacto es rápido y cualquier `Build command` del dashboard que apunte a `npm run build` no puede romper el deploy por un test lento o por falta de dependencias de desarrollo.
 
 Si falta un SHA válido, el build falla deliberadamente: no se publica un artefacto que no pueda distinguirse de una versión anterior.
 
@@ -42,7 +42,7 @@ node scripts/deploy-check.js --offline
 npm run cf:dev         # wrangler dev en http://localhost:8787 (workers.dev simulado)
 ```
 
-Los comandos `cf:*` fijan Wrangler con `npx`, sin añadirlo a las dependencias de la aplicación. Las pruebas de la aplicación conservan su compatibilidad con Node 18.17+. La primera ejecución puede necesitar acceso al registro npm.
+Wrangler está fijado con versión exacta en `devDependencies` (lo leen `npx wrangler …` en local y Workers Builds en el dashboard, que usa la versión de `package.json` para sus comandos; sin declararlo ejecutaría la última versión publicada ese día). Requiere Node ≥22.19 para los comandos `cf:*`; las pruebas de la aplicación conservan su compatibilidad con Node 18.17+ porque no ejecutan Wrangler (en la matriz 18/20 `npm ci` lo instala sin correrlo, con `--ignore-scripts`).
 
 `dist/` y `worker/generated/` están en `.gitignore`. No edites esos archivos a mano.
 
@@ -52,7 +52,7 @@ Los comandos `cf:*` fijan Wrangler con `npx`, sin añadirlo a las dependencias d
 
 - `/legal`, `/terms`, `/privacy`, `/cookies` y `/dmca` se reescriben internamente a sus HTML; la URL visible no cambia.
 - `/health` y `/api/*` van al Worker; las rutas addon retiradas responden 404 JSON `no-store`.
-- El resto de rutas se sirve desde `dist/`; las rutas desconocidas devuelven un 404 real, nunca la portada con estado 200.
+- El resto de rutas se sirve desde `dist/`; las rutas desconocidas devuelven un 404 real, nunca la portada con estado 200. `run_worker_first = true` hace que incluso los assets pasen antes por el Worker (si no, Cloudflare los sirve directamente y no se aplicarían sus cabeceras, su `Cache-Control` ni su rate limit).
 - CSP, `nosniff`, `Referrer-Policy`, `Permissions-Policy` y protección de framing en todas las respuestas, dinámicas y estáticas. HSTS sólo en producción HTTPS.
 - HTML con `no-cache`, assets con `public, max-age=300`, y `/health`, `/api/status` y `/deploy-revision.json` con `no-store`.
 
@@ -64,7 +64,7 @@ En **Workers & Pages** del proyecto de Cloudflare:
 
 1. Repositorio: `noe359866-code/streamflix-web123`.
 2. Production branch: `main`.
-3. Build command: `npm run cf:build` (ya está en `wrangler.toml`); el bundler de Wrangler empaqueta `worker/index.js`.
+3. Build command: **vacío** (recomendado). El «Deploy command» `npx wrangler deploy` dispara el paso `[build]` de `wrangler.toml`, que ejecuta `npm run cf:build` y genera `dist/` + `worker/generated/` antes de empaquetar `worker/index.js`. El Build command del dashboard es un ajuste independiente (Workers Builds no lee `[build]` como su build command): si se pone `npm run cf:build`, el artefacto se genera dos veces, sin daño. Nunca pongas aquí la pipeline de tests; `npm run build` ya es solo el artefacto.
 4. El artefacto de assets es `dist/` (directorio declarado en `wrangler.toml`).
 5. Activar deploys automáticos de producción y deploy previews.
 
@@ -90,7 +90,7 @@ La primera comprobación exige:
 
 La segunda comprueba `/api/status`, portada y CSP, las cinco páginas legales, la declaración DMCA exacta, autocompletado, `/donation` y 404 JSON `no-store` en manifiesto, configurador, stream, catálogo, meta y APIs retiradas. Códigos de `live-version.js`: **0** coincide todo; **10** responde pero está atrasada/no acredita contenido; **20** no se pudo conocer el estado por URL o red. No se interpreta un error de red como autorización para desplegar a ciegas.
 
-`.github/workflows/cloudflare-verify.yml` ejecuta esta comprobación en `main` y en deploy previews. Espera hasta 15 minutos porque el deploy de Cloudflare es asíncrono respecto a Actions; después falla con la URL y el SHA. **No hace `git push`, no llama a `gh workflow run` y no reintenta despliegues.**
+`.github/workflows/cloudflare-verify.yml` ejecuta esta comprobación en vivo solo en `main` (espera hasta 15 minutos porque el deploy de Cloudflare es asíncrono respecto a Actions; después falla con la URL y el SHA). En pull requests no espera ninguna URL: construye el artefacto y corre `wrangler deploy --dry-run` con el Wrangler fijado, que es exactamente lo que Cloudflare ejecutará. La URL real de una preview de Workers la publica Cloudflare en un comentario del PR; no existe un patrón `deploy-preview-<PR>--<cuenta>.workers.dev` derivable para Workers (ese esquema es de Pages y esperar ese host condenaba el job a agotar el timeout en cada PR). **No hace `git push`, no llama a `gh workflow run` y no reintenta despliegues.**
 
 ## Rollback y límites operativos
 

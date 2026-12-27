@@ -26,8 +26,10 @@ const fail = message => { failures++; console.log(`FALLA ${message}`); };
 const warn = message => console.log(`aviso ${message}`);
 
 const pkg = JSON.parse(await read('package.json'));
-if (pkg.scripts?.build?.includes('netlify-build.js')) ok('package.json declara el build general');
-else fail('package.json.scripts.build debe ejecutar scripts/netlify-build.js');
+if (pkg.scripts?.build?.includes('cloudflare-build.js')) ok('package.json declara el build del artefacto del Worker');
+else fail('package.json.scripts.build debe ejecutar scripts/cloudflare-build.js (seguro ante cualquier Build command del dashboard)');
+if (pkg.scripts?.['build:full']?.includes('netlify-build.js') && pkg.scripts?.['build:full']?.includes('npm test')) ok('build:full conserva la pipeline completa de verificación');
+else fail('package.json.scripts.build:full debe conservar netlify-build + npm test + smoke + deploy-check');
 if (pkg.scripts?.pretest?.includes('netlify-build.js')) ok('npm test genera la identidad antes de importar la aplicación');
 else fail('package.json.scripts.pretest debe preparar metadatos de despliegue');
 if (pkg.scripts?.['cf:build']?.includes('cloudflare-build.js')) ok('package.json declara el build de Cloudflare Workers');
@@ -37,6 +39,8 @@ else fail('serverless-http era del adaptador Netlify y debe retirarse');
 if (pkg.engines?.node) ok(`engines.node = ${pkg.engines.node}`);
 else fail('package.json no declara engines.node');
 if (pkg.version !== WEB_VERSION) fail(`web-version.js no coincide con package.json (${WEB_VERSION} != ${pkg.version})`);
+if (/^\d+\.\d+\.\d+$/.test(pkg.devDependencies?.wrangler || '')) ok(`wrangler fijado en devDependencies (${pkg.devDependencies.wrangler})`);
+else fail('wrangler debe estar fijado (versión exacta) en devDependencies para que Workers Builds use la versión probada');
 
 const lock = JSON.parse(await read('package-lock.json'));
 if (lock.version === pkg.version && lock.packages?.['']?.version === pkg.version) ok(`versión web sincronizada (${WEB_VERSION})`);
@@ -46,7 +50,9 @@ const wrangler = await read('wrangler.toml');
 for (const [pattern, label] of [
   [/main\s*=\s*"worker\/index\.js"/, 'declara worker/index.js como entrada'],
   [/directory\s*=\s*"\.\/dist"/, 'sirve dist/ como Workers Assets'],
-  [/binding\s*=\s*"ASSETS"/, 'expone los assets como binding ASSETS']
+  [/binding\s*=\s*"ASSETS"/, 'expone los assets como binding ASSETS'],
+  [/run_worker_first\s*=\s*true/, 'ejecuta el Worker antes de servir assets'],
+  [/\[build\][\s\S]*?command\s*=\s*"npm run cf:build"/, 'genera dist/ y worker/generated/ al desplegar']
 ]) {
   if (pattern.test(wrangler)) ok(`wrangler.toml ${label}`);
   else fail(`wrangler.toml no ${label}`);
