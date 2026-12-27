@@ -234,15 +234,20 @@ function previewOf(raw, type) {
  * credenciales) con sus diseños curados por tipo de imagen — fila inferior
  * centrada (bc/h) en el póster y columna superior derecha (tr/v) en el
  * backdrop — en vez de heredar los defaults del operador público, cuyo
- * orden de fuentes empieza en `mal`: trío fijo IMDb→TMDb→RT y el resto
- * excluido; `fit=blur` fija el marco 2:3 del póster y el backdrop se pide
- * en `small` (1280×720, suficiente para la tarjeta y más ligero). El póster
- * prefiere IMDb y el backdrop TMDb, con el otro ID como respaldo, igual que
- * en el addon. TMDb/MetaHub quedan como fallback en el cliente si la imagen
- * de OpenPosterDB no carga. Devuelve `{ poster, backdrop }` o null.
+ * orden de fuentes empieza en `mal`: cinco plataformas en el póster
+ * (IMDb→TMDb→RT→Metacritic→Letterboxd) y el resto excluido; `fit=blur`
+ * fija el marco 2:3 del póster y el backdrop se pide en `small`
+ * (1280×720, suficiente para la tarjeta y más ligero), con solo tres
+ * badges en su columna para que el recorte `cover` no los ampute. La
+ * disponibilidad de cada nota depende de la instancia y del título: si
+ * una fuente no trae nota, OpenPosterDB simplemente dibuja menos badges.
+ * El póster prefiere IMDb y el backdrop TMDb, con el otro ID como respaldo,
+ * igual que en el addon. TMDb/MetaHub quedan como fallback en el cliente
+ * si la imagen de OpenPosterDB no carga. Devuelve `{ poster, backdrop }`
+ * o null.
  */
-const WEB_POSTER_RATING_ORDER = 'imdb,tmdb,rt';
-const WEB_POSTER_RATING_EXCLUDE = 'rta,mc,trakt,lb,mal,mdblist,ebert';
+const WEB_POSTER_RATING_ORDER = 'imdb,tmdb,rt,mc,lb';
+const WEB_POSTER_RATING_EXCLUDE = 'rta,trakt,mal,mdblist,ebert';
 
 export function openPosterDbWorkImages(work) {
   if (!work || typeof work !== 'object') return null;
@@ -276,9 +281,10 @@ export function openPosterDbWorkImages(work) {
       badge_shape: design.badgeShape,
       badge_background: design.badgeBackground,
       font_size: design.fontSize,
-      // La tarjeta web es corta: tres badges bastan y los del backdrop no
-      // forman una columna de cinco que el recorte `cover` pueda amputar.
-      ratings_limit: '3',
+      // El póster lleva las cinco plataformas en su fila inferior; el
+      // backdrop se queda en tres para que el recorte `cover` de la
+      // tarjeta ancha o el hero no ampute la columna superior derecha.
+      ratings_limit: kind === 'poster' ? '5' : '3',
       ratings_order: WEB_POSTER_RATING_ORDER,
       ratings_exclude: WEB_POSTER_RATING_EXCLUDE
     });
