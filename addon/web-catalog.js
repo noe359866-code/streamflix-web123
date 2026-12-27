@@ -1,6 +1,7 @@
 import { runtimeFetch } from './compat.js';
 import { sendJsonPayload } from './http-payload.js';
 import { hasTmdbCredentials, requestTmdb } from './platforms.js';
+import { openPosterDbWorkImages } from './web-torrents.js';
 
 /*
  * Catálogo de portada en directo desde TMDB.
@@ -37,6 +38,10 @@ function normalizeItem(raw, forcedType) {
   if (!title) return null;
   const dateText = String(raw.release_date || raw.first_air_date || '').slice(0, 10);
   const date = /^\d{4}-\d{2}-\d{2}$/.test(dateText) ? dateText : null;
+  // Carátula principal: OpenPosterDB (clave pública, diseño con insignias)
+  // construida solo con el ID de TMDB; `posterPath`/`backdropPath` quedan
+  // como respaldo TMDB en el cliente si OpenPosterDB no responde.
+  const opdb = openPosterDbWorkImages({ type, imdbId: null, tmdbId: raw.id });
   return {
     id: raw.id,
     title,
@@ -44,6 +49,8 @@ function normalizeItem(raw, forcedType) {
     rating: Number.isFinite(raw.vote_average) ? Math.round(raw.vote_average * 10) / 10 : 0,
     year: date ? Number(date.slice(0, 4)) : null,
     date,
+    posterUrl: opdb?.poster || null,
+    backdropUrl: opdb?.backdrop || null,
     posterPath: safeImagePath(raw.poster_path),
     backdropPath: safeImagePath(raw.backdrop_path),
     overview: String(raw.overview || '').trim().slice(0, 600)

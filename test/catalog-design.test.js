@@ -10,6 +10,8 @@ function catalogFixture() {
   const item = (id, title, type, rating, date) => ({
     id, title, type, rating, year: Number(date.slice(0, 4)), date,
     posterPath: `/poster-${id}.jpg`, backdropPath: `/backdrop-${id}.jpg`,
+    posterUrl: `https://openposterdb.com/t0-free-rpdb/tmdb/poster-default/${type === 'tv' ? 'series' : 'movie'}-${id}.jpg`,
+    backdropUrl: `https://openposterdb.com/t0-free-rpdb/tmdb/backdrop-default/${type === 'tv' ? 'series' : 'movie'}-${id}.jpg`,
     overview: `Sinopsis de ${title}`
   });
   const trending = Array.from({ length: 20 }, (_, i) => item(1000 + i, `Tendencia ${i + 1}`, i === 1 ? 'tv' : 'movie', 7.5, '2026-12-25'));
@@ -106,6 +108,9 @@ test('el catálogo pinta el hero y las filas 15/20/20/20 con tarjetas anchas y d
   await waitFor(() => doc.querySelectorAll('#hero-track .hero-slide').length === 5, 'hero desde la API');
   await waitFor(() => doc.querySelectorAll('#cat-tendencias .card').length === 15, 'filas desde la API');
 
+  assert.match(doc.querySelector('#hero-track .hero-bg')?.getAttribute('src') || '', /^https:\/\/openposterdb\.com\//, 'hero: OpenPosterDB primero (TMDB de respaldo)');
+  assert.match(doc.querySelector('#cat-peliculas .card--poster img')?.getAttribute('src') || '', /^https:\/\/openposterdb\.com\//, 'tarjeta póster: OpenPosterDB primero (TMDB de respaldo)');
+
   const slides = doc.querySelectorAll('#hero-track .hero-slide');
   assert.equal(slides.length, 5);
   assert.ok(slides[0].classList.contains('is-active'));
@@ -132,9 +137,9 @@ test('el catálogo pinta el hero y las filas 15/20/20/20 con tarjetas anchas y d
   assert.equal(doc.getElementById('cat-series').hidden, false, 'la pestaña Todo restaura las secciones');
 
   const poster = doc.querySelector('#cat-tendencias .card--poster img');
-  assert.match(poster.src, /^https:\/\/image\.tmdb\.org\/t\/p\/w500\//);
+  assert.match(poster.src, /^https:\/\/openposterdb\.com\/[^/]+\/tmdb\/poster-default\//, 'póster: OpenPosterDB primero, TMDB w500 de respaldo');
   const wide = doc.querySelector('#cat-tendencias .card--wide img');
-  assert.match(wide.src, /^https:\/\/image\.tmdb\.org\/t\/p\/w780\//);
+  assert.match(wide.src, /^https:\/\/openposterdb\.com\/[^/]+\/tmdb\/backdrop-default\//, 'ancha: OpenPosterDB primero, TMDB w780 de respaldo');
 });
 
 test('pulsar una tarjeta de película rellena el buscador y busca por su ID de TMDb', async t => {

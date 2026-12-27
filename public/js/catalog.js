@@ -45,6 +45,8 @@
       tmdb: raw.id,
       poster: raw.posterPath || null,
       backdrop: raw.backdropPath || null,
+      posterUrl: raw.posterUrl || null,
+      backdropUrl: raw.backdropUrl || null,
       wide: Boolean(wide)
     };
   }
@@ -102,6 +104,30 @@
     fireEvent(form, 'submit');
   }
 
+
+  /* OpenPosterDB primero; si una imagen falla, se prueba la siguiente
+     fuente (respaldo TMDB) y solo se oculta la imagen si ninguna carga. */
+  function applyImage(image, sources) {
+    const list = sources.filter(Boolean);
+    if (!list.length) {
+      image.hidden = true;
+      return;
+    }
+    let index = 0;
+    image.onerror = () => {
+      index++;
+      if (index < list.length) {
+        image.src = list[index];
+      } else {
+        image.onerror = null;
+        image.hidden = true;
+        image.removeAttribute('src');
+      }
+    };
+    image.hidden = false;
+    image.src = list[0];
+  }
+
   /* ---------- Hero en carrusel ---------- */
   function buildHero(items) {
     const track = document.getElementById('hero-track');
@@ -118,9 +144,12 @@
       slide.setAttribute('aria-hidden', index === 0 ? 'false' : 'true');
 
       const bg = make('img', 'hero-bg');
-      const heroSrc = item.backdrop || item.poster;
-      if (heroSrc) bg.src = img(item.backdrop ? 'w1280' : 'w780', heroSrc);
-      else bg.hidden = true;
+      applyImage(bg, [
+        item.backdropUrl,
+        item.backdrop ? img('w1280', item.backdrop) : null,
+        item.posterUrl,
+        item.poster ? img('w780', item.poster) : null
+      ]);
       bg.alt = '';
       bg.loading = index === 0 ? 'eager' : 'lazy';
       bg.decoding = 'async';
@@ -223,9 +252,9 @@
 
     const media = make('span', 'card-media');
     const image = make('img');
-    const imagePath = item.wide ? (item.backdrop || item.poster) : (item.poster || item.backdrop);
-    if (imagePath) image.src = img(item.wide ? 'w780' : 'w500', imagePath);
-    else image.hidden = true;
+    applyImage(image, item.wide
+      ? [item.backdropUrl, item.backdrop ? img('w780', item.backdrop) : null, item.posterUrl, item.poster ? img('w500', item.poster) : null]
+      : [item.posterUrl, item.poster ? img('w500', item.poster) : null, item.backdropUrl, item.backdrop ? img('w780', item.backdrop) : null]);
     image.alt = '';
     image.loading = 'lazy';
     image.decoding = 'async';
@@ -372,6 +401,8 @@
         tmdb: raw.id,
         backdrop: raw.backdropPath || null,
         poster: raw.posterPath || null,
+        backdropUrl: raw.backdropUrl || null,
+        posterUrl: raw.posterUrl || null,
         overview: String(raw.overview || '')
       }));
       buildHero(heroItems);

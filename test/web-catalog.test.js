@@ -66,6 +66,10 @@ test('getHomeCatalog normaliza TMDB: hero con las 5 primeras de tendencias y sec
   assert.equal(data.sections.topRatedTv[0].type, 'tv');
   assert.equal(data.sections.popularMovies[0].type, 'movie');
   assert.equal(data.sections.popularMovies[0].posterPath, '/poster-400.jpg');
+  assert.match(data.sections.popularMovies[0].posterUrl, /openposterdb\.com\/[^/]+\/tmdb\/poster-default\/movie-400\.jpg/, 'póster principal desde OpenPosterDB');
+  assert.match(data.sections.popularMovies[0].backdropUrl, /openposterdb\.com\/[^/]+\/tmdb\/backdrop-default\/movie-400\.jpg/, 'fondo principal desde OpenPosterDB');
+  assert.match(data.sections.topRatedTv[0].posterUrl, /\/tmdb\/poster-default\/series-300\.jpg/, 'series: identidad TMDB en OpenPosterDB');
+  assert.equal(data.sections.popularMovies[0].backdropPath, '/backdrop-400.jpg', 'ruta TMDB como respaldo');
   assert.equal(data.sections.popularMovies[0].rating, 7.4);
   assert.equal(data.sections.popularMovies[0].year, 2026);
 });
