@@ -215,3 +215,23 @@ test('fusión de referencias: Top 10 con puestos, estreno en próximos, póster 
   const lastSearch = calls.filter(call => call.pathname === '/api/torrent-search').at(-1);
   assert.equal(lastSearch.searchParams.get('tmdb'), '693134', 'el historial rebusca por su ID de TMDb');
 });
+
+test('tocar el póster: la sinopsis de la tarjeta se pinta al instante y los torrents llegan solos debajo', async t => {
+  const { doc, calls, waitFor } = await boot(t);
+  await waitFor(() => [...doc.querySelectorAll('#cat-peliculas .card')].some(b => b.getAttribute('aria-label')?.includes('Dune: Part Two')), 'tarjeta Dune');
+  const card = [...doc.querySelectorAll('#cat-peliculas .card')].find(b => b.getAttribute('aria-label').includes('Dune: Part Two'));
+  card.click();
+
+  // Sin esperar a la red: la ficha ya está pintada con los datos de la tarjeta.
+  assert.equal(doc.getElementById('ts-work').hidden, false, 'ficha visible al tocar el póster');
+  assert.match(doc.getElementById('ts-work-title').textContent, /Dune: Part Two/);
+  assert.match(doc.getElementById('ts-work-desc').textContent, /Sinopsis de Dune: Part Two/, 'sinopsis inmediata desde la tarjeta');
+  assert.match(doc.getElementById('ts-work-poster').getAttribute('src') || '', /^https:\/\/openposterdb\.com\//, 'póster inmediato desde OpenPosterDB');
+  assert.ok(doc.querySelector('.ts-loading'), 'los torrents se están buscando debajo de la sinopsis');
+
+  await waitFor(() => calls.some(call => call.pathname === '/api/torrent-search' && call.searchParams.get('tmdb') === '693134'), 'búsqueda automática de torrents');
+  // La ficha del servidor de prueba viene sin sinopsis: se conserva la de la tarjeta.
+  await waitFor(() => (doc.getElementById('ts-status').textContent || '').includes('Sin torrents encontrados'), 'respuesta del servidor');
+  assert.match(doc.getElementById('ts-work-desc').textContent, /Sinopsis de Dune: Part Two/, 'la sinopsis se conserva tras la respuesta');
+  assert.equal(doc.querySelector('.ts-loading'), null, 'sin fila de carga huérfana al terminar');
+});

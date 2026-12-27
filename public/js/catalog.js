@@ -77,6 +77,7 @@
       backdrop: raw.backdropPath || null,
       posterUrl: raw.posterUrl || null,
       backdropUrl: raw.backdropUrl || null,
+      overview: String(raw.overview || '').trim().slice(0, 1200),
       wide: Boolean(wide),
       upcoming: Boolean(options.upcoming)
     };
@@ -128,9 +129,34 @@
     if (seasonInput) seasonInput.value = '1';
     if (episodeInput) episodeInput.value = '1';
 
-    const target = document.getElementById('torrent-search');
-    if (target && typeof target.scrollIntoView === 'function') {
-      try { target.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' }); } catch { /* sin scroll */ }
+    // Como Youplex al tocar el póster: si la tarjeta trae su ficha (ID de
+    // TMDB), el buscador la pinta al instante —sinopsis arriba— y los
+    // torrents llegan automáticamente debajo. Sin ficha (búsqueda escrita
+    // a mano), se baja al panel como siempre.
+    if (item.tmdb) {
+      try {
+        const view = document.defaultView || window;
+        if (view && typeof view.CustomEvent === 'function') {
+          view.dispatchEvent(new view.CustomEvent('tp:preview-work', {
+            detail: {
+              title: String(item.title || item.t || ''),
+              type,
+              tmdb: item.tmdb,
+              year: item.year || item.y || '',
+              overview: String(item.overview || ''),
+              posterUrl: item.posterUrl || '',
+              posterPath: item.poster || '',
+              backdropUrl: item.backdropUrl || '',
+              backdropPath: item.backdrop || ''
+            }
+          }));
+        }
+      } catch { /* sin ficha instantánea: la búsqueda sigue igual */ }
+    } else {
+      const target = document.getElementById('torrent-search');
+      if (target && typeof target.scrollIntoView === 'function') {
+        try { target.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' }); } catch { /* sin scroll */ }
+      }
     }
     fireEvent(form, 'submit');
   }
@@ -469,7 +495,13 @@
     meta.appendChild(make('span', `card-type card-type--${type}`, typeLabel(type)));
     meta.appendChild(make('span', 'card-date', year ? String(year) : 'Buscado'));
     button.appendChild(meta);
-    button.addEventListener('click', () => openInSearch({ title: entry.t, type, tmdb: entry.tmdb || '' }));
+    button.addEventListener('click', () => openInSearch({
+      title: entry.t,
+      type,
+      tmdb: entry.tmdb || '',
+      posterUrl: isSafeRecentUrl(entry.poster) ? entry.poster : '',
+      poster: ''
+    }));
     li.appendChild(button);
     return li;
   }

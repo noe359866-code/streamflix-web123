@@ -72,7 +72,9 @@
     searchCtrl: null,
     searchTimer: null,
     suggestTimer: null,
-    busy: false
+    busy: false,
+    preview: null,
+    previewFromCard: false
   };
 
   function make(tag, className, text) {
@@ -344,10 +346,64 @@
     } catch { /* el historial es opcional */ }
   }
 
+  /*
+   * Ficha instantánea al tocar una tarjeta del catálogo (como la página
+   * de detalle de Youplex): se pinta con los datos de la propia tarjeta —
+   * póster, fondo y sinopsis— sin esperar al servidor, y la búsqueda de
+   * torrents arranca sola debajo. Cuando el servidor responde con su
+   * ficha, manda la suya, pero si viene sin sinopsis o sin imágenes se
+   * conserva lo que la tarjeta ya mostraba.
+   */
+  function showPreviewWork(detail) {
+    if (!detail || typeof detail.title !== 'string' || !detail.title.trim()) return;
+    const type = detail.type === 'series' ? 'series' : 'movie';
+    const tmdbPoster = typeof detail.posterPath === 'string' && detail.posterPath.startsWith('/')
+      ? `https://image.tmdb.org/t/p/w500${detail.posterPath}` : '';
+    const tmdbBackdrop = typeof detail.backdropPath === 'string' && detail.backdropPath.startsWith('/')
+      ? `https://image.tmdb.org/t/p/w1280${detail.backdropPath}` : '';
+    const work = {
+      name: detail.title.trim().slice(0, 200),
+      type,
+      year: Number.isInteger(detail.year) ? detail.year : (Number.isInteger(Number(detail.year)) && Number(detail.year) > 0 ? Number(detail.year) : undefined),
+      tmdbId: Number.isSafeInteger(detail.tmdb) && detail.tmdb > 0 ? detail.tmdb : undefined,
+      poster: detail.posterUrl || tmdbPoster,
+      posterFallback: tmdbPoster,
+      backdrop: detail.backdropUrl || tmdbBackdrop,
+      backdropFallback: tmdbBackdrop,
+      genres: [],
+      description: String(detail.overview || '').trim().slice(0, 1200),
+      preview: true
+    };
+    if (type === 'series') { work.season = 1; work.episode = 1; }
+    state.preview = work;
+    state.previewFromCard = true;
+    renderWork(work);
+    scrollToOutcome(workEl);
+  }
+
   function renderWork(work) {
     if (!workEl || !work || typeof work.name !== 'string') return;
     state.work = work;
     rememberWork(work);
+    // Respaldo de la ficha de tarjeta: si el servidor identifica la MISMA
+    // obra pero sin sinopsis/imágenes, no se pierde lo ya mostrado.
+    const preview = state.preview;
+    if (preview && preview !== work) {
+      const sameWork = (preview.tmdbId && work.tmdbId)
+        ? preview.tmdbId === work.tmdbId
+        : preview.name.toLowerCase() === String(work.name).trim().toLowerCase();
+      if (sameWork) {
+        if (!String(work.description || '').trim() && preview.description) work.description = preview.description;
+        if (!safePoster(work.poster) && !safePoster(work.posterFallback) && preview.poster) {
+          work.poster = preview.poster;
+          work.posterFallback = preview.posterFallback;
+        }
+        if (!safePoster(work.backdrop) && !safePoster(work.backdropFallback) && preview.backdrop) {
+          work.backdrop = preview.backdrop;
+          work.backdropFallback = preview.backdropFallback;
+        }
+      }
+    }
     workTitle.textContent = work.name.slice(0, 200);
     const parts = [];
     if (Number.isInteger(work.year)) parts.push(String(work.year));
@@ -877,7 +933,16 @@
     state.searchCtrl?.abort();
     if (state.searchTimer) window.clearTimeout(state.searchTimer);
     state.suggestCtrl?.abort();
+    // Ficha de tarjeta en curso: se conserva visible mientras los torrents
+    // llegan (sinopsis arriba, «Buscando torrents…» justo debajo).
+    const previewWork = state.previewFromCard ? state.preview : null;
+    state.previewFromCard = false;
     clearOutput();
+    if (previewWork) {
+      state.preview = previewWork;
+      renderWork(previewWork);
+      if (resultsEl) resultsEl.appendChild(make('li', 'ts-loading', 'Buscando torrents…'));
+    }
     clearFieldErrors();
 
     const seq = ++state.searchSeq;
@@ -947,7 +1012,10 @@
       } else {
         setStatus(`${torrents.length} ${torrents.length === 1 ? 'torrent encontrado' : 'torrents encontrados'} para «${data?.work?.name || 'la obra'}». Puedes filtrar por idioma o calidad sin volver a consultar.${degradedNote}`, 'done');
       }
-      scrollToResults();
+      // Con ficha de tarjeta ya estás viendo la sinopsis: los torrents
+      // aparecen justo debajo sin saltar la vista. La búsqueda manual
+      // (botón Buscar) sigue bajando hasta los resultados.
+      if (!previewWork) scrollToResults();
     } catch (error) {
       if (seq !== state.searchSeq) return;
       if (ctrl.signal.aborted && timedOut) {
@@ -960,7 +1028,12 @@
       scrollToPanel();
     } finally {
       if (state.searchTimer) { window.clearTimeout(state.searchTimer); state.searchTimer = null; }
-      if (seq === state.searchSeq) setBusy(false);
+      if (seq === state.searchSeq) {
+        setBusy(false);
+        // El «Buscando torrents…» de la ficha instantánea no debe quedar
+        // huérfano si hubo candidatos o error en vez de resultados.
+        try { resultsEl?.querySelectorAll('.ts-loading').forEach(node => node.remove()); } catch { /* sin limpieza */ }
+      }
     }
   }
 
@@ -968,6 +1041,13 @@
     event.preventDefault();
     startSearch();
   });
+
+  // Ficha instantánea desde las tarjetas del catálogo (ver showPreviewWork).
+  try {
+    window.addEventListener('tp:preview-work', event => {
+      try { showPreviewWork(event.detail); } catch { /* la búsqueda sigue sin ficha */ }
+    });
+  } catch { /* sin eventos: flujo manual de siempre */ }
 
   clearBtn?.addEventListener('click', () => {
     state.searchSeq++;

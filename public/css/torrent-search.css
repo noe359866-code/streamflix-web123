@@ -544,4 +544,6 @@
 
 /* Al terminar una búsqueda la vista baja hasta el resultado: sin esto, en
    móvil los torrents quedaban pintados fuera de pantalla. */
-#ts-results-title, #ts-candidates, #torrent-search { scroll-margin-top: 88px; }
+#ts-results-title, #ts-candidates, #torrent-search, #ts-work { scroll-margin-top: 88px; }
+/* Fila provisional mientras llegan los torrents de la ficha instantánea */
+.ts-loading { padding: 18px 20px; border: 1px dashed var(--line-strong); border-radius: 14px; background: var(--panel); color: var(--muted); font-size: 13.5px; list-style: none; }
