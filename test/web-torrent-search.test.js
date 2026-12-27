@@ -152,13 +152,14 @@ test('GET /api/torrent-search devuelve todos los resultados por defecto y filtra
   assert.equal(posterUrl.searchParams.get('position'), 'bc');
   assert.equal(posterUrl.searchParams.get('badge_style'), 'h');
   assert.equal(posterUrl.searchParams.get('fit'), 'blur');
-  assert.equal(posterUrl.searchParams.get('ratings_limit'), '3');
-  assert.equal(posterUrl.searchParams.get('ratings_order'), 'imdb,tmdb,rt');
+  assert.equal(posterUrl.searchParams.get('ratings_limit'), '5');
+  assert.equal(posterUrl.searchParams.get('ratings_order'), 'imdb,tmdb,rt,mc,lb');
   const backdropUrl = new URL(data.work.backdrop);
   assert.equal(backdropUrl.pathname, '/t0-free-rpdb/tmdb/backdrop-default/movie-603.jpg');
   assert.equal(backdropUrl.searchParams.get('position'), 'tr');
   assert.equal(backdropUrl.searchParams.get('badge_style'), 'v');
   assert.equal(backdropUrl.searchParams.get('imageSize'), 'small');
+  assert.equal(backdropUrl.searchParams.get('ratings_limit'), '3');
   assert.deepEqual({ ...data.work, poster: data.work.poster, backdrop: data.work.backdrop }, {
     type: 'movie', name: 'The Matrix', year: 1999, imdbId: 'tt0133093', tmdbId: 603,
     poster: data.work.poster,
@@ -226,12 +227,15 @@ test('openPosterDbWorkImages construye póster y fondo públicos sin credenciale
   assert.equal(posterUrl.searchParams.get('fit'), 'blur');
   assert.equal(posterUrl.searchParams.get('imageSize'), 'medium');
   assert.equal(posterUrl.searchParams.get('lang'), 'es');
-  assert.equal(posterUrl.searchParams.get('ratings_limit'), '3');
-  assert.equal(posterUrl.searchParams.get('ratings_order'), 'imdb,tmdb,rt');
-  assert.equal(posterUrl.searchParams.get('ratings_exclude'), 'rta,mc,trakt,lb,mal,mdblist,ebert');
+  assert.equal(posterUrl.searchParams.get('ratings_limit'), '5');
+  assert.equal(posterUrl.searchParams.get('ratings_order'), 'imdb,tmdb,rt,mc,lb');
+  assert.equal(posterUrl.searchParams.get('ratings_exclude'), 'rta,trakt,mal,mdblist,ebert');
   assert.equal(backdropUrl.searchParams.get('position'), 'tr');
   assert.equal(backdropUrl.searchParams.get('badge_style'), 'v');
   assert.equal(backdropUrl.searchParams.get('imageSize'), 'small');
+  assert.equal(backdropUrl.searchParams.get('ratings_limit'), '3');
+  assert.equal(backdropUrl.searchParams.get('ratings_order'), 'imdb,tmdb,rt,mc,lb');
+  assert.equal(backdropUrl.searchParams.get('ratings_exclude'), 'rta,trakt,mal,mdblist,ebert');
   assert.equal(backdropUrl.searchParams.get('edge_inset_x'), '2');
   assert.equal(backdropUrl.searchParams.get('edge_inset_y'), '5');
   assert.equal(backdropUrl.searchParams.has('fit'), false);

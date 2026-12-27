@@ -108,7 +108,7 @@ La API oficial también admite TVDB, logos y episodios, además de `lang`, `imag
 
 ## Ficha web (`addon/web-torrents.js`)
 
-La portada comparte las constantes de diseño con el addon, pero con dos adaptaciones a su tarjeta: el backdrop se pide en `small` (1280×720) y con límite de 3 badges —una columna de cinco sería amputada por el `object-fit: cover` de la tarjeta corta— y el póster pide `lang=es`. Las fuentes son fijas en la web: orden `imdb,tmdb,rt` con el resto excluido, en vez del orden público de la instancia (que empezaba en `mal`). OpenPosterDB es la fuente principal de póster y fondo; la carátula de MetaHub/TMDb viaja como `posterFallback`/`backdropFallback` y el cliente la usa una sola vez si la imagen de OpenPosterDB no carga, en lugar de quedarse sin carátula ante un 500.
+La portada comparte las constantes de diseño con el addon, pero con dos adaptaciones a su tarjeta: el backdrop se pide en `small` (1280×720) y con límite de 3 badges —una columna de cinco sería amputada por el `object-fit: cover` de la tarjeta corta— y el póster pide `lang=es` con hasta 5 badges. Las fuentes son fijas en la web: orden `imdb,tmdb,rt,mc,lb` con el resto excluido, en vez del orden público de la instancia (que empezaba en `mal`); el límite de 5 solo aplica al póster, mientras el backdrop conserva el de 3, así que en la práctica solo los tres primeros pueden salir en el fondo. Si la instancia no tiene nota de una fuente para un título, dibuja menos badges: nunca se inventa una puntuación. OpenPosterDB es la fuente principal de póster y fondo; la carátula de MetaHub/TMDb viaja como `posterFallback`/`backdropFallback` y el cliente la usa una sola vez si la imagen de OpenPosterDB no carga, en lugar de quedarse sin carátula ante un 500.
 
 ## Fuentes de notas
 
