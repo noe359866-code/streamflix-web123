@@ -18,16 +18,63 @@ const tmdbQueue = [];
 export const DEFAULT_REGION = 'NI';
 export const isValidRegion = (region) => typeof region === 'string' && /^[A-Z]{2}$/.test(region);
 
-function credentials(env = process.env) {
-  return {
-    apiKey: String(env.TMDB_API_KEY || '').trim(),
-    readToken: String(env.TMDB_READ_ACCESS_TOKEN || env.TMDB_ACCESS_TOKEN || '').trim()
+// Pegados habituales al configurar el secreto: comillas envolventes, el
+// prefijo `Bearer ` del token v4 o la línea completa `NOMBRE=valor`. Ninguna
+// credencial TMDB lleva espacios, así que se retiran todos.
+function normalizeTmdbCredential(value) {
+  let text = String(value || '').trim();
+  text = text.replace(/^(?:TMDB_API_KEY|TMDB_READ_ACCESS_TOKEN|TMDB_ACCESS_TOKEN)\s*=\s*/i, '');
+  const stripQuotes = () => {
+    if (text.length >= 2
+      && ((text.startsWith('"') && text.endsWith('"')) || (text.startsWith("'") && text.endsWith("'")))) {
+      text = text.slice(1, -1).trim();
+    }
   };
+  stripQuotes();
+  text = text.replace(/^Bearer\s+/i, '');
+  text = text.replace(/\s+/g, '');
+  stripQuotes();
+  return text;
+}
+
+const TMDB_V3_KEY_RE = /^[0-9a-f]{32}$/i;
+const TMDB_JWT_RE = /^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+
+// Intentos ordenados de credencial. Se manda el token de lectura (Bearer)
+// primero, pero la clasificación manda la FORMA real del valor, no la
+// variable donde cayó: la clave v3 es hexadecimal de 32 y el token v4 un JWT
+// `eyJ…`, así que una clave puesta en la variable del token (o al revés) se
+// usa igual y no se pierde el catálogo con un 401. Lo ambiguo conserva el
+// significado histórico de su variable.
+function tmdbCredentialAttempts(env = process.env) {
+  const bearer = [];
+  const apiKeys = [];
+  for (const raw of [env?.TMDB_READ_ACCESS_TOKEN, env?.TMDB_ACCESS_TOKEN]) {
+    const value = normalizeTmdbCredential(raw);
+    if (!value) continue;
+    if (TMDB_V3_KEY_RE.test(value)) apiKeys.push(value);
+    else bearer.push(value);
+  }
+  const apiValue = normalizeTmdbCredential(env?.TMDB_API_KEY);
+  if (apiValue) {
+    if (TMDB_JWT_RE.test(apiValue)) bearer.push(apiValue);
+    else apiKeys.push(apiValue);
+  }
+  const attempts = [];
+  const seen = new Set();
+  for (const [mode, values] of [['bearer', bearer], ['apiKey', apiKeys]]) {
+    for (const value of values) {
+      const key = `${mode}:${value}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      attempts.push({ mode, value });
+    }
+  }
+  return attempts;
 }
 
 export function hasTmdbCredentials(env = process.env) {
-  const { apiKey, readToken } = credentials(env);
-  return Boolean(apiKey || readToken);
+  return tmdbCredentialAttempts(env).length > 0;
 }
 
 // Comparte cola de concurrencia y prioridad Bearer > api_key con los catálogos por plataforma;
@@ -37,37 +84,49 @@ export async function requestTmdb(path, fetcher = runtimeFetch, env = process.en
 }
 
 async function tmdb(path, fetcher = runtimeFetch, env = process.env) {
-  const { apiKey, readToken } = credentials(env);
-  if (!apiKey && !readToken) throw new Error('Falta la credencial de TMDb en el servidor');
-  const url = new URL(`${TMDB_BASE}${path}`);
-  // El token de lectura tiene prioridad; no mezclar credenciales distintas.
-  if (!readToken && apiKey) url.searchParams.set('api_key', apiKey);
+  const attempts = tmdbCredentialAttempts(env);
+  if (!attempts.length) throw new Error('Falta la credencial de TMDb en el servidor');
   if (activeTmdbRequests >= MAX_TMDB_CONCURRENCY) await new Promise(resolve => tmdbQueue.push(resolve));
   else activeTmdbRequests++;
   try {
-    const response = await fetchUpstream(fetcher, url, {
-      headers: { Accept: 'application/json', ...(readToken ? { Authorization: `Bearer ${readToken}` } : {}) },
-      signal: AbortSignal.timeout(Math.max(1, budgetMs(8000)))
-    });
-    if (!response.ok) {
-      const error = new Error(`TMDb HTTP ${response.status}`);
-      error.status = response.status;
-      throw error;
+    // El token de lectura tiene prioridad y no se mezcla con la clave v3 en
+    // la misma petición, pero un 401/403 de la primera credencial (copiada
+    // mal, caducada o intercambiada) ya no tumba el catálogo si la otra
+    // credencial configurada sí es válida: se reintenta con ella.
+    for (let index = 0; index < attempts.length; index++) {
+      const attempt = attempts[index];
+      const url = new URL(`${TMDB_BASE}${path}`);
+      if (attempt.mode === 'apiKey') url.searchParams.set('api_key', attempt.value);
+      const response = await fetchUpstream(fetcher, url, {
+        headers: {
+          Accept: 'application/json',
+          ...(attempt.mode === 'bearer' ? { Authorization: `Bearer ${attempt.value}` } : {})
+        },
+        signal: AbortSignal.timeout(Math.max(1, budgetMs(8000)))
+      });
+      if (!response.ok) {
+        const error = new Error(`TMDb HTTP ${response.status}`);
+        error.status = response.status;
+        if ([401, 403].includes(response.status) && index < attempts.length - 1) continue;
+        throw error;
+      }
+      let data;
+      try {
+        data = await response.json();
+      } catch {
+        const error = new SyntaxError('TMDb JSON inválido');
+        error.status = 502;
+        throw error;
+      }
+      if (!data || typeof data !== 'object') {
+        const error = new SyntaxError('TMDb JSON inválido');
+        error.status = 502;
+        throw error;
+      }
+      return data;
     }
-    let data;
-    try {
-      data = await response.json();
-    } catch {
-      const error = new SyntaxError('TMDb JSON inválido');
-      error.status = 502;
-      throw error;
-    }
-    if (!data || typeof data !== 'object') {
-      const error = new SyntaxError('TMDb JSON inválido');
-      error.status = 502;
-      throw error;
-    }
-    return data;
+    // Inalcanzable: con intentos no vacíos siempre hay return o throw arriba.
+    throw new Error('Falta la credencial de TMDb en el servidor');
   } finally {
     const next = tmdbQueue.shift();
     if (next) next(); // La plaza se entrega directamente al siguiente solicitante.

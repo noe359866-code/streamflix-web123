@@ -630,12 +630,18 @@
       buildHero(heroItems);
       buildRows(sections);
       buildTop10(sections.trending);
-    } catch {
+    } catch (error) {
       const hero = document.getElementById('hero');
       if (hero) hero.hidden = true;
       const container = document.getElementById('catalog-rows');
       if (container && !container.querySelector('.catalog-unavailable')) {
-        container.appendChild(make('p', 'catalog-unavailable', 'El catálogo en directo no está disponible ahora. El servidor necesita la credencial de TMDb (TMDB_API_KEY o TMDB_READ_ACCESS_TOKEN) y conexión con TMDB; el buscador de abajo sigue funcionando por título.'));
+        const status = /HTTP (\d{3})/.exec(String(error?.message || ''))?.[1] || '';
+        const detail = status === '503'
+          ? 'Falta la credencial de TMDb en el servidor: revísala en los secretos del Worker (TMDB_NOT_CONFIGURED).'
+          : status
+            ? `El servidor no pudo obtener el catálogo de TMDb (HTTP ${status}): la credencial configurada fue rechazada o TMDB no respondió.`
+            : 'El servidor necesita la credencial de TMDb (TMDB_API_KEY o TMDB_READ_ACCESS_TOKEN) y conexión con TMDB.';
+        container.appendChild(make('p', 'catalog-unavailable', `El catálogo en directo no está disponible ahora. ${detail} El buscador de abajo sigue funcionando por título.`));
       }
     }
   }

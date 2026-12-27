@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clearPlatformCache, getPlatformCatalog, platformCatalogs } from '../addon/platforms.js';
+import { clearPlatformCache, getPlatformCatalog, platformCatalogs, requestTmdb } from '../addon/platforms.js';
 
 const env = { TMDB_API_KEY: 'test-key' };
 const response = body => ({ ok: true, json: async () => body });
@@ -152,6 +152,65 @@ test('read access token is sent as a bearer token without adding the API key to 
     assert.equal(url.searchParams.has('api_key'), false);
     assert.equal(new Headers(options.headers).get('authorization'), 'Bearer my-token');
   }
+});
+
+const V3_KEY = '0123456789abcdef0123456789abcdef';
+const V4_TOKEN = 'eyJhbGciOiJIUzI1NiJ9.payloadpart.signaturepart';
+
+test('credenciales intercambiadas se clasifican por su forma: la v3 va como api_key y el JWT como Bearer', async () => {
+  clearPlatformCache();
+  const onlyV3InTokenSlot = [];
+  await requestTmdb('/movie/popular', async (url, options) => {
+    onlyV3InTokenSlot.push([url, options]);
+    return response({ results: [] });
+  }, { TMDB_READ_ACCESS_TOKEN: V3_KEY });
+  assert.equal(onlyV3InTokenSlot.length, 1);
+  assert.equal(onlyV3InTokenSlot[0][0].searchParams.get('api_key'), V3_KEY);
+  assert.equal(new Headers(onlyV3InTokenSlot[0][1].headers).get('authorization'), null);
+
+  const swappedBoth = [];
+  await requestTmdb('/movie/popular', async (url, options) => {
+    swappedBoth.push([url, options]);
+    return response({ results: [] });
+  }, { TMDB_API_KEY: V4_TOKEN, TMDB_READ_ACCESS_TOKEN: V3_KEY });
+  assert.equal(swappedBoth.length, 1);
+  assert.equal(swappedBoth[0][0].searchParams.has('api_key'), false);
+  assert.equal(new Headers(swappedBoth[0][1].headers).get('authorization'), `Bearer ${V4_TOKEN}`);
+
+  const jwtOnlyInApiSlot = [];
+  await requestTmdb('/movie/popular', async (url, options) => {
+    jwtOnlyInApiSlot.push([url, options]);
+    return response({ results: [] });
+  }, { TMDB_API_KEY: V4_TOKEN });
+  assert.equal(jwtOnlyInApiSlot.length, 1);
+  assert.equal(jwtOnlyInApiSlot[0][0].searchParams.has('api_key'), false);
+  assert.equal(new Headers(jwtOnlyInApiSlot[0][1].headers).get('authorization'), `Bearer ${V4_TOKEN}`);
+});
+
+test('un token pegado con comillas y prefijo Bearer se limpia antes de enviarlo', async () => {
+  clearPlatformCache();
+  const calls = [];
+  await requestTmdb('/movie/popular', async (url, options) => {
+    calls.push([url, options]);
+    return response({ results: [] });
+  }, { TMDB_READ_ACCESS_TOKEN: `"Bearer ${V4_TOKEN}"` });
+  assert.equal(calls.length, 1);
+  assert.equal(new Headers(calls[0][1].headers).get('authorization'), `Bearer ${V4_TOKEN}`);
+});
+
+test('si TMDB rechaza la primera credencial (401) se reintenta con la otra configurada', async () => {
+  clearPlatformCache();
+  const calls = [];
+  const data = await requestTmdb('/movie/popular', async (url, options) => {
+    calls.push([url, options]);
+    if (calls.length === 1) return { ok: false, status: 401 };
+    return response({ results: [{ id: 1 }] });
+  }, { TMDB_READ_ACCESS_TOKEN: 'token-rechazado', TMDB_API_KEY: V3_KEY });
+  assert.deepEqual(data, { results: [{ id: 1 }] });
+  assert.equal(calls.length, 2);
+  assert.equal(new Headers(calls[0][1].headers).get('authorization'), 'Bearer token-rechazado');
+  assert.equal(calls[1][0].searchParams.get('api_key'), V3_KEY);
+  assert.equal(new Headers(calls[1][1].headers).get('authorization'), null);
 });
 
 
