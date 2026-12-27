@@ -27,6 +27,8 @@
   const workMeta = $('ts-work-meta');
   const workGenres = $('ts-work-genres');
   const workDesc = $('ts-work-desc');
+  const castBox = $('ts-cast');
+  const castList = $('ts-cast-list');
   const workIds = $('ts-work-ids');
   const workNote = $('ts-work-note');
   const candidatesEl = $('ts-candidates');
@@ -41,21 +43,11 @@
   const sortSel = $('ts-sort');
   const resultsEl = $('ts-results');
   const filterEmptyEl = $('ts-filter-empty');
-  const diagEl = $('ts-diagnostics');
-  const diagSummary = $('ts-diag-summary');
-  const diagList = $('ts-diag-list');
   const copyFallback = $('ts-copy-fallback');
   const copyFallbackInput = $('ts-copy-fallback-input');
 
   const FIELD_INPUTS = { name: nameInput, tmdb: tmdbInput, imdb: imdbInput, season: seasonInput, episode: episodeInput };
   const QUALITY_RANK = { '2160p': 3, '1080p': 2, '720p': 1, other: 0 };
-  const CODE_LABELS = {
-    UPSTREAM_UNAVAILABLE: 'no disponible',
-    UPSTREAM_TIMEOUT: 'tiempo agotado',
-    RATE_LIMITED: 'límite temporal de la fuente',
-    SOURCE_ACCESS_DENIED: 'acceso denegado o anti-bot',
-    INVALID_RESPONSE: 'respuesta no reconocida'
-  };
   const CLIENT_TIMEOUT_MS = 45_000;
   const SUGGEST_DEBOUNCE_MS = 280;
 
@@ -72,7 +64,9 @@
     searchCtrl: null,
     searchTimer: null,
     suggestTimer: null,
-    busy: false
+    busy: false,
+    preview: null,
+    previewFromCard: false
   };
 
   function make(tag, className, text) {
@@ -245,6 +239,24 @@
     return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   }
 
+  const MONTHS_ES_SHORT = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+  /* Duración de la ficha: 136 → «2h 16m»; menos de una hora, «52m». */
+  function formatRuntime(minutes) {
+    if (!Number.isInteger(minutes) || minutes <= 0) return '';
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    return hours ? `${hours}h ${rest}m` : `${rest}m`;
+  }
+
+  /* Fecha de estreno de la ficha: «2026-12-25» → «25 dic 2026». */
+  function formatReleaseDate(iso) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+    if (!match) return '';
+    const month = MONTHS_ES_SHORT[Number(match[2]) - 1];
+    return month ? `${Number(match[3])} ${month} ${match[1]}` : '';
+  }
+
   function validSeeders(value) {
     return Number.isSafeInteger(value) && value >= 0 ? value : null;
   }
@@ -303,17 +315,113 @@
     const recommended = document.getElementById('ts-recommended');
     if (recommended) recommended.hidden = true;
     if (filterEmptyEl) filterEmptyEl.hidden = true;
-    if (diagEl) diagEl.hidden = true;
     if (copyFallback) copyFallback.hidden = true;
+  }
+
+  /*
+   * «Seguir explorando»: guarda la obra identificada en este dispositivo
+   * (localStorage, misma clave que lee catalog.js) para reabrirla con un
+   * clic. Solo URLs ya validadas por safePoster; si el almacenamiento no
+   * está disponible, la búsqueda sigue igual y no se guarda nada.
+   */
+  const RECENT_KEY = 'tp-recent-works-v1';
+
+  function rememberWork(work) {
+    try {
+      const title = String(work?.name || '').trim().slice(0, 200);
+      if (!title) return;
+      const poster = safePoster(work.poster);
+      const fallback = safePoster(work.posterFallback);
+      const entry = {
+        t: title,
+        type: work.type === 'series' ? 'series' : 'movie',
+        y: Number.isInteger(work.year) ? work.year : '',
+        tmdb: Number.isSafeInteger(work.tmdbId) && work.tmdbId > 0 ? work.tmdbId : '',
+        imdb: /^tt\d{1,14}$/.test(work.imdbId || '') ? work.imdbId : '',
+        poster: poster || fallback,
+        posterFallback: poster && fallback !== poster ? fallback : '',
+        ts: Date.now()
+      };
+      let list = [];
+      try {
+        const parsed = JSON.parse(window.localStorage.getItem(RECENT_KEY) || '[]');
+        if (Array.isArray(parsed)) list = parsed;
+      } catch { list = []; }
+      const keyOf = item => item?.tmdb ? `tmdb:${item.type}:${item.tmdb}` : item?.imdb ? `imdb:${item.imdb}` : `name:${String(item?.t || '').toLowerCase()}`;
+      list = list.filter(item => item && typeof item === 'object' && keyOf(item) !== keyOf(entry));
+      list.unshift(entry);
+      window.localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 12)));
+      try { window.dispatchEvent(new window.CustomEvent('tp:recent', { detail: entry })); } catch { /* sin aviso en vivo */ }
+    } catch { /* el historial es opcional */ }
+  }
+
+  /*
+   * Ficha instantánea al tocar una tarjeta del catálogo (como la página
+   * de detalle de Youplex): se pinta con los datos de la propia tarjeta —
+   * póster, fondo y sinopsis— sin esperar al servidor, y la búsqueda de
+   * torrents arranca sola debajo. Cuando el servidor responde con su
+   * ficha, manda la suya, pero si viene sin sinopsis o sin imágenes se
+   * conserva lo que la tarjeta ya mostraba.
+   */
+  function showPreviewWork(detail) {
+    if (!detail || typeof detail.title !== 'string' || !detail.title.trim()) return;
+    const type = detail.type === 'series' ? 'series' : 'movie';
+    const tmdbPoster = typeof detail.posterPath === 'string' && detail.posterPath.startsWith('/')
+      ? `https://image.tmdb.org/t/p/w500${detail.posterPath}` : '';
+    const tmdbBackdrop = typeof detail.backdropPath === 'string' && detail.backdropPath.startsWith('/')
+      ? `https://image.tmdb.org/t/p/w1280${detail.backdropPath}` : '';
+    const work = {
+      name: detail.title.trim().slice(0, 200),
+      type,
+      year: Number.isInteger(detail.year) ? detail.year : (Number.isInteger(Number(detail.year)) && Number(detail.year) > 0 ? Number(detail.year) : undefined),
+      tmdbId: Number.isSafeInteger(detail.tmdb) && detail.tmdb > 0 ? detail.tmdb : undefined,
+      poster: detail.posterUrl || tmdbPoster,
+      posterFallback: tmdbPoster,
+      backdrop: detail.backdropUrl || tmdbBackdrop,
+      backdropFallback: tmdbBackdrop,
+      genres: [],
+      description: String(detail.overview || '').trim().slice(0, 1200),
+      releaseDate: /^\d{4}-\d{2}-\d{2}$/.test(String(detail.date || '')) ? String(detail.date).slice(0, 10) : undefined,
+      preview: true
+    };
+    if (type === 'series') { work.season = 1; work.episode = 1; }
+    state.preview = work;
+    state.previewFromCard = true;
+    renderWork(work);
+    scrollToOutcome(workEl);
   }
 
   function renderWork(work) {
     if (!workEl || !work || typeof work.name !== 'string') return;
     state.work = work;
+    rememberWork(work);
+    // Respaldo de la ficha de tarjeta: si el servidor identifica la MISMA
+    // obra pero sin sinopsis/imágenes, no se pierde lo ya mostrado.
+    const preview = state.preview;
+    if (preview && preview !== work) {
+      const sameWork = (preview.tmdbId && work.tmdbId)
+        ? preview.tmdbId === work.tmdbId
+        : preview.name.toLowerCase() === String(work.name).trim().toLowerCase();
+      if (sameWork) {
+        if (!String(work.description || '').trim() && preview.description) work.description = preview.description;
+        if (!safePoster(work.poster) && !safePoster(work.posterFallback) && preview.poster) {
+          work.poster = preview.poster;
+          work.posterFallback = preview.posterFallback;
+        }
+        if (!safePoster(work.backdrop) && !safePoster(work.backdropFallback) && preview.backdrop) {
+          work.backdrop = preview.backdrop;
+          work.backdropFallback = preview.backdropFallback;
+        }
+      }
+    }
     workTitle.textContent = work.name.slice(0, 200);
     const parts = [];
     if (Number.isInteger(work.year)) parts.push(String(work.year));
     parts.push(work.type === 'series' ? 'Serie' : 'Película');
+    const releaseText = formatReleaseDate(work.releaseDate);
+    if (releaseText) parts.push(releaseText);
+    const runtimeText = formatRuntime(work.runtimeMinutes);
+    if (runtimeText) parts.push(runtimeText);
     if (work.type === 'series' && Number.isInteger(work.season) && Number.isInteger(work.episode)) {
       parts.push(`T${work.season} · E${work.episode} (S${String(work.season).padStart(2, '0')}E${String(work.episode).padStart(2, '0')})`);
     }
@@ -377,6 +485,42 @@
       const desc = String(work.description || '').trim();
       workDesc.textContent = desc;
       workDesc.hidden = !desc;
+    }
+
+    // Reparto principal (Youplex/Cinejoy/CineHax lo enseñan siempre):
+    // foto TMDB validada o inicial, nombre y personaje. Sin datos, oculto.
+    if (castBox && castList) {
+      const cast = Array.isArray(work.cast) ? work.cast : [];
+      castList.replaceChildren();
+      cast.slice(0, 12).forEach(person => {
+        if (!person || typeof person.name !== 'string' || !person.name.trim()) return;
+        const li = make('li', 'ts-cast-item');
+        const photo = safePoster(person.photo);
+        if (photo) {
+          const img = make('img', 'ts-cast-photo');
+          img.src = photo;
+          img.alt = '';
+          img.loading = 'lazy';
+          img.decoding = 'async';
+          img.referrerPolicy = 'no-referrer';
+          li.appendChild(img);
+        } else {
+          li.appendChild(make('span', 'ts-cast-photo ts-cast-photo--initials', person.name.trim()[0].toUpperCase()));
+        }
+        const hasPersonId = Number.isSafeInteger(person.personId) && person.personId > 0;
+        const nameNode = make(hasPersonId ? 'a' : 'span', 'ts-cast-name', person.name.trim().slice(0, 80));
+        if (hasPersonId) {
+          nameNode.href = `https://www.themoviedb.org/person/${person.personId}`;
+          nameNode.target = '_blank';
+          nameNode.rel = 'noopener';
+        }
+        li.appendChild(nameNode);
+        if (typeof person.character === 'string' && person.character.trim()) {
+          li.appendChild(make('span', 'ts-cast-character', person.character.trim().slice(0, 80)));
+        }
+        castList.appendChild(li);
+      });
+      castBox.hidden = castList.children.length === 0;
     }
 
     workIds.replaceChildren();
@@ -483,8 +627,13 @@
     const infoHash = String(raw.infoHash || '').toLowerCase();
     if (!/^[a-f\d]{40}$/.test(infoHash)) return null;
     const name = String(raw.name || '').trim().slice(0, 300);
-    const magnet = safeMagnet(raw.magnet, infoHash);
-    if (!name || !magnet) return null;
+    // Magnet ausente: se construye desde el infohash ya validado y el
+    // torrent no se pierde. Magnet presente pero ajeno (xt de otra obra):
+    // se rechaza, como hasta ahora, porque la fuente miente sobre el enlace.
+    const rawMagnet = typeof raw.magnet === 'string' ? raw.magnet.trim() : '';
+    const safeMagnetValue = safeMagnet(rawMagnet, infoHash);
+    if (!name || (rawMagnet && !safeMagnetValue)) return null;
+    const magnet = safeMagnetValue || `magnet:?xt=urn:btih:${infoHash}`;
     const quality = ['2160p', '1080p', '720p', 'other'].includes(raw.quality) ? raw.quality : 'other';
     const sizeBytes = Number.isSafeInteger(raw.sizeBytes) && raw.sizeBytes > 0 ? raw.sizeBytes : null;
     const totalSizeBytes = Number.isSafeInteger(raw.totalSizeBytes) && raw.totalSizeBytes > 0 ? raw.totalSizeBytes : null;
@@ -656,8 +805,8 @@
       .filter(torrent => torrent.quality === quality)
       .sort((a, b) => seedValue(b) - seedValue(a))[0];
     const picks = [
-      { label: 'Best 4K UHD', item: pick('2160p') },
-      { label: 'Best 1080p', item: pick('1080p') }
+      { label: 'Mejor 4K UHD', item: pick('2160p') },
+      { label: 'Mejor 1080p', item: pick('1080p') }
     ].filter(entry => entry.item);
     list.replaceChildren();
     for (const { label, item } of picks) {
@@ -692,31 +841,6 @@
     if (countEl) countEl.textContent = shown.length === total ? `${total} ${total === 1 ? 'torrent' : 'torrents'}` : `Mostrando ${shown.length} de ${total} torrents`;
     if (filterEmptyEl) filterEmptyEl.hidden = shown.length > 0;
     toolbar.hidden = false;
-  }
-
-  function renderDiagnostics(stats) {
-    if (!diagEl || !diagSummary || !diagList || !stats || typeof stats !== 'object') return;
-    const succeeded = Number.isInteger(stats.succeeded) ? stats.succeeded : 0;
-    const failed = Number.isInteger(stats.failed) ? stats.failed : 0;
-    if (!succeeded && !failed) { diagEl.hidden = true; return; }
-    let breakdown = '';
-    if (failed > 0 && stats.byCode && typeof stats.byCode === 'object') {
-      const parts = Object.entries(stats.byCode)
-        .filter(([, n]) => Number.isInteger(n) && n > 0)
-        .map(([code, n]) => `${n} ${CODE_LABELS[code] || 'error'}`);
-      if (parts.length) breakdown = ` [${parts.join(', ')}]`;
-    }
-    diagSummary.textContent = `${succeeded} ${succeeded === 1 ? 'fuente respondió' : 'fuentes respondieron'} · ${failed} ${failed === 1 ? 'falló' : 'fallaron'}${breakdown}${stats.degraded ? ' (resultados parciales, sin cachear)' : ''}`;
-    diagList.replaceChildren();
-    for (const f of Array.isArray(stats.failures) ? stats.failures.slice(0, 80) : []) {
-      if (!f || typeof f.source !== 'string') continue;
-      const li = make('li');
-      li.appendChild(make('strong', '', f.source.slice(0, 40)));
-      li.appendChild(document.createTextNode(`: ${CODE_LABELS[f.code] || 'error de la fuente'}`));
-      diagList.appendChild(li);
-    }
-    diagEl.open = false;
-    diagEl.hidden = false;
   }
 
   function closeSuggestions() {
@@ -798,6 +922,32 @@
     }, SUGGEST_DEBOUNCE_MS);
   }
 
+  function scrollToOutcome(target) {
+    try {
+      if (!target || typeof target.scrollIntoView !== 'function') return;
+      let behavior = 'smooth';
+      try {
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) behavior = 'auto';
+      } catch { /* sin matchMedia: desplazamiento estándar */ }
+      target.scrollIntoView({ behavior, block: 'start' });
+    } catch { /* ventana cerrada o sin scroll */ }
+  }
+
+  function scrollToPanel() {
+    try {
+      scrollToOutcome(candidatesEl && !candidatesEl.hidden ? candidatesEl : $('torrent-search'));
+    } catch { /* ventana cerrada */ }
+  }
+
+  function scrollToResults() {
+    try {
+      const title = $('ts-results-title');
+      if (title && !title.hidden) return scrollToOutcome(title);
+      if (candidatesEl && !candidatesEl.hidden) return scrollToOutcome(candidatesEl);
+      scrollToOutcome(title || candidatesEl || $('torrent-search'));
+    } catch { /* ventana cerrada */ }
+  }
+
   async function startSearch() {
     closeSuggestions();
     const criteria = readCriteria();
@@ -808,7 +958,16 @@
     state.searchCtrl?.abort();
     if (state.searchTimer) window.clearTimeout(state.searchTimer);
     state.suggestCtrl?.abort();
+    // Ficha de tarjeta en curso: se conserva visible mientras los torrents
+    // llegan (sinopsis arriba, «Buscando torrents…» justo debajo).
+    const previewWork = state.previewFromCard ? state.preview : null;
+    state.previewFromCard = false;
     clearOutput();
+    if (previewWork) {
+      state.preview = previewWork;
+      renderWork(previewWork);
+      if (resultsEl) resultsEl.appendChild(make('li', 'ts-loading', 'Buscando torrents…'));
+    }
     clearFieldErrors();
 
     const seq = ++state.searchSeq;
@@ -840,12 +999,12 @@
           if (Number.isFinite(retry) && retry > 0) message += ` Reintenta en unos ${Math.ceil(retry)} s.`;
         }
         if (data?.work) renderWork(data.work);
-        renderDiagnostics(data?.stats);
         if (Array.isArray(data?.candidates) && data.candidates.length) {
           renderCandidates(data.candidates, 'Coincidencias y sugerencias');
         }
         showError(message, data?.field, { retryable });
         setStatus(response.status >= 500 ? 'La búsqueda no terminó por un fallo de las fuentes; no es un resultado vacío.' : 'Revisa los datos de búsqueda.', 'error');
+        scrollToPanel();
         return;
       }
 
@@ -857,6 +1016,7 @@
       if (data?.status === 'choose') {
         renderCandidates(data.candidates, 'Varias obras tienen ese nombre exacto: elige una');
         setStatus('No se consultaron torrents todavía para no mezclar películas o series distintas del mismo nombre.');
+        scrollToOutcome(candidatesEl);
         return;
       }
 
@@ -868,14 +1028,17 @@
       if (textFilterInput) textFilterInput.value = '';
       populateLanguageFilter();
       renderResults();
-      renderDiagnostics(data?.stats);
 
-      const degradedNote = data?.stats?.degraded ? ' Resultados parciales: alguna fuente no respondió (detalle abajo).' : '';
+      const degradedNote = data?.stats?.degraded ? ' Resultados parciales: alguna fuente no respondió.' : '';
       if (data?.status === 'empty' || !torrents.length) {
         setStatus(`Sin torrents encontrados para «${data?.work?.name || 'esta obra'}». Prueba a cambiar el idioma o la calidad del filtro.${degradedNote}`);
       } else {
         setStatus(`${torrents.length} ${torrents.length === 1 ? 'torrent encontrado' : 'torrents encontrados'} para «${data?.work?.name || 'la obra'}». Puedes filtrar por idioma o calidad sin volver a consultar.${degradedNote}`, 'done');
       }
+      // Con ficha de tarjeta ya estás viendo la sinopsis: los torrents
+      // aparecen justo debajo sin saltar la vista. La búsqueda manual
+      // (botón Buscar) sigue bajando hasta los resultados.
+      if (!previewWork) scrollToResults();
     } catch (error) {
       if (seq !== state.searchSeq) return;
       if (ctrl.signal.aborted && timedOut) {
@@ -885,9 +1048,15 @@
         showError('No se pudo contactar con el servidor de búsqueda. Comprueba tu conexión e inténtalo otra vez.', undefined, { retryable: true });
         setStatus('Error de conexión.', 'error');
       }
+      scrollToPanel();
     } finally {
       if (state.searchTimer) { window.clearTimeout(state.searchTimer); state.searchTimer = null; }
-      if (seq === state.searchSeq) setBusy(false);
+      if (seq === state.searchSeq) {
+        setBusy(false);
+        // El «Buscando torrents…» de la ficha instantánea no debe quedar
+        // huérfano si hubo candidatos o error en vez de resultados.
+        try { resultsEl?.querySelectorAll('.ts-loading').forEach(node => node.remove()); } catch { /* sin limpieza */ }
+      }
     }
   }
 
@@ -895,6 +1064,13 @@
     event.preventDefault();
     startSearch();
   });
+
+  // Ficha instantánea desde las tarjetas del catálogo (ver showPreviewWork).
+  try {
+    window.addEventListener('tp:preview-work', event => {
+      try { showPreviewWork(event.detail); } catch { /* la búsqueda sigue sin ficha */ }
+    });
+  } catch { /* sin eventos: flujo manual de siempre */ }
 
   clearBtn?.addEventListener('click', () => {
     state.searchSeq++;

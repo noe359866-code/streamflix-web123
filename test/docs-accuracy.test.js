@@ -69,7 +69,7 @@ test('README y arquitectura declaran el alcance web-only y strict', async () => 
   assert.match(architecture, /Cloudflare Workers/);
   assert.match(await read('docs/deploy.md'), /COMMIT_REF/);
   assert.match(await read('docs/cloudflare-actions.md'), /cloudflare-verify\.yml/);
-  for (const file of ['README.md', ...CURRENT_DOCS.slice(1), 'docs/reliability.md', 'docs/debrid.md', 'docs/background-music.md', 'docs/provider-history.md', 'docs/torrent-provider-audit.md']) {
+  for (const file of ['README.md', ...CURRENT_DOCS.slice(1), 'docs/reliability.md', 'docs/debrid.md', 'docs/provider-history.md', 'docs/torrent-provider-audit.md']) {
     assert.doesNotMatch(await read(file), /\bVPS\b/i, `${file} no debe mencionar VPS`);
   }
 });

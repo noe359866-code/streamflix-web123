@@ -57,6 +57,61 @@ function normalizeItem(raw, forcedType) {
   };
 }
 
+/*
+ * Proveedores de streaming de cada destacado (hero), leídos de
+ * `watch_providers` de TMDB (región ES → MX → US). Solo son 5 fichas
+ * y cada fallo se degrada a «sin proveedores»: nunca tumba el catálogo.
+ * Los logos llegan como ruta TMDB; el cliente los pide en w154.
+ */
+function normalizeProviders(detail) {
+  const results = detail?.watch_providers?.results;
+  if (!results || typeof results !== 'object') return [];
+  const bucket = results.ES || results.MX || results.US || Object.values(results)[0];
+  const flatrate = Array.isArray(bucket?.flatrate) ? bucket.flatrate : [];
+  const seen = new Set();
+  const providers = [];
+  for (const raw of flatrate) {
+    if (!raw || !Number.isSafeInteger(raw.provider_id) || seen.has(raw.provider_id)) continue;
+    const logoPath = safeImagePath(raw.logo_path);
+    const name = String(raw.provider_name || '').trim().slice(0, 80);
+    if (!logoPath || !name) continue;
+    seen.add(raw.provider_id);
+    providers.push({ id: raw.provider_id, name, logoPath });
+    if (providers.length >= 4) break;
+  }
+  return providers;
+}
+
+/*
+ * Logo del título (la imagen PNG que Cinejoy/CineHax ponen sobre el
+ * backdrop en vez del texto): se elige en español, luego inglés, luego
+ * sin idioma. Llega como ruta TMDB; el cliente lo pide en w500.
+ */
+function normalizeLogo(detail) {
+  const logos = Array.isArray(detail?.images?.logos) ? detail.images.logos : [];
+  if (!logos.length) return null;
+  const pick = logos.find(logo => logo?.iso_639_1 === 'es')
+    || logos.find(logo => logo?.iso_639_1 === 'en')
+    || logos.find(logo => !logo?.iso_639_1)
+    || logos[0];
+  return safeImagePath(pick?.file_path);
+}
+
+async function fetchHeroDetails(heroItems, { fetcher, env }) {
+  await Promise.all(heroItems.map(async item => {
+    item.providers = [];
+    item.logoPath = null;
+    try {
+      const detail = await requestTmdb(`/${item.type}/${item.id}?append_to_response=watch_providers,images&include_image_language=es,en,null&language=es-ES`, fetcher, env);
+      item.providers = normalizeProviders(detail);
+      item.logoPath = normalizeLogo(detail);
+    } catch {
+      item.providers = [];
+      item.logoPath = null;
+    }
+  }));
+}
+
 export async function getHomeCatalog({ fetcher = runtimeFetch, env = process.env } = {}) {
   if (!hasTmdbCredentials(env)) {
     const error = new Error('Falta la credencial de TMDb en el servidor');
@@ -78,7 +133,9 @@ export async function getHomeCatalog({ fetcher = runtimeFetch, env = process.env
       return [section.key, items];
     }));
     const sections = Object.fromEntries(entries);
-    const value = { hero: (sections.trending || []).slice(0, 5), sections };
+    const hero = (sections.trending || []).slice(0, 5);
+    await fetchHeroDetails(hero, { fetcher, env });
+    const value = { hero, sections };
     cache = { expiresAt: Date.now() + CACHE_TTL_MS, promise: null, value };
     return value;
   })();

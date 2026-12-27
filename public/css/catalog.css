@@ -11,9 +11,11 @@
   height: 560px;
   margin: 16px auto 0;
   overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 24px;
   background: #000;
   color: #fff;
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55);
   isolation: isolate;
 }
 .hero-track { position: absolute; inset: 0; }
@@ -44,7 +46,7 @@
   inset: 0;
   background:
     linear-gradient(to top, #0a0a0a 0%, rgba(10, 10, 10, 0.55) 45%, rgba(10, 10, 10, 0.12) 78%, rgba(10, 10, 10, 0.45) 100%),
-    linear-gradient(to right, #0a0a0a 0%, rgba(10, 10, 10, 0.4) 40%, rgba(10, 10, 10, 0.05) 70%, transparent 85%);
+    linear-gradient(to right, #0a0a0a 0%, rgba(10, 10, 10, 0.55) 45%, rgba(10, 10, 10, 0.08) 72%, transparent 88%);
 }
 .hero-content {
   position: relative;
@@ -52,9 +54,23 @@
   display: flex;
   height: 100%;
   align-items: center;
+  gap: 44px;
   padding: 48px;
 }
 .hero-text { max-width: 640px; }
+/* Póster en cristal junto a la ficha (toque CineHax del hero) */
+.hero-poster-wrap {
+  flex: 0 0 208px;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 18px;
+  background: rgba(0, 0, 0, 0.35);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(6px);
+}
+.hero-poster-wrap:has(.hero-poster[hidden]) { display: none; }
+.hero-poster { display: block; width: 100%; height: 100%; object-fit: cover; }
 .hero-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
 .hero-badge {
   display: inline-flex;
@@ -73,6 +89,23 @@
 .hero-badge .star { color: var(--star); font-size: 13px; }
 .hero-badge--type { font-size: 11px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; }
 .hero-badge--type::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-soft); }
+/* Nota ámbar de cristal, como las chips de Cinejoy */
+.hero-badge--rating { color: #ffc24b; border-color: rgba(255, 171, 0, 0.38); background: rgba(0, 0, 0, 0.45); }
+/* Proveedores reales (TMDB watch_providers) bajo la sinopsis */
+.hero-providers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 18px; }
+.hero-providers-label { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255, 255, 255, 0.65); }
+.hero-provider {
+  display: inline-grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(8px);
+}
+.hero-provider img { width: 100%; height: 100%; object-fit: cover; }
 .hero-title {
   margin: 0;
   max-width: 600px;
@@ -81,6 +114,17 @@
   font-weight: 800;
   line-height: 1.1;
   text-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+/* Logo del título sobre el backdrop (Cinejoy/CineHax); si no hay logo
+   se ve el título de texto grande de .hero-title. */
+.hero-logo {
+  display: block;
+  width: min(430px, 85%);
+  max-height: 118px;
+  margin-bottom: 18px;
+  object-fit: contain;
+  object-position: left center;
+  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.55));
 }
 .hero-overview {
   display: -webkit-box;
@@ -162,9 +206,11 @@
   transform: translateX(-50%);
 }
 .hero-dot {
-  width: 24px;
+  position: relative;
+  width: 26px;
   height: 4px;
   padding: 0;
+  overflow: hidden;
   border: 0;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.35);
@@ -172,7 +218,17 @@
   transition: background 200ms ease, width 200ms ease;
 }
 .hero-dot:hover { background: rgba(255, 255, 255, 0.7); }
-.hero-dot.is-active { width: 40px; background: var(--accent); }
+.hero-dot.is-active { width: 52px; background: rgba(255, 255, 255, 0.22); }
+/* Barra de progreso del destacado activo (se rellena en los 6 s del carrusel) */
+.hero-dot.is-active::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 0;
+  background: linear-gradient(90deg, var(--accent), var(--accent-soft));
+  animation: hero-progress 6s linear forwards;
+}
+@keyframes hero-progress { to { width: 100%; } }
 
 /* ---------- Pestañas de categoría y barra de destacados ---------- */
 .catalog-tabs { display: flex; justify-content: center; margin-top: 36px; }
@@ -290,6 +346,55 @@
   cursor: pointer;
 }
 .row-arrow:hover { border-color: var(--accent); background: var(--accent); color: #fff; }
+.row-sub { margin: -14px 0 18px; color: var(--muted); font-size: 13px; }
+
+/* ---------- Top 10 hoy (Cinejoy): número gigante + póster, en deslizador ---------- */
+#cat-top10 .row-arrows { display: flex; }
+#cat-top10 .row-arrow {
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.75);
+  backdrop-filter: blur(8px);
+}
+#cat-top10 .row-arrow:hover { border-color: var(--accent); background: var(--accent); color: #fff; }
+.top10-track {
+  display: flex;
+  gap: 18px;
+  margin: 0;
+  padding: 6px 2px 14px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  list-style: none;
+}
+.top10-track::-webkit-scrollbar { display: none; }
+.top10-track > li {
+  position: relative;
+  flex: 0 0 auto;
+  width: 178px;
+  padding-left: 44px;
+  scroll-snap-align: start;
+}
+.top10-rank {
+  position: absolute;
+  bottom: 52px;
+  left: 0;
+  z-index: 6;
+  color: transparent;
+  background: linear-gradient(to top, #0a0a0a 0%, var(--accent-soft) 55%, #ffffff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-stroke: 1.5px rgba(255, 255, 255, 0.38);
+  filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.75)) drop-shadow(0 2px 8px rgba(0, 167, 111, 0.35));
+  font-size: 88px;
+  font-weight: 900;
+  line-height: 0.78;
+  letter-spacing: -0.04em;
+  pointer-events: none;
+}
 
 /* Rejilla de escritorio: 4 anchas (3/12) + pósters de 6 en fila (2/12) */
 .row-track {
@@ -389,6 +494,15 @@
   letter-spacing: 0.5px;
   backdrop-filter: blur(8px);
 }
+/* Fecha de estreno (CineHax): «Estreno 15 ene» en verde suave */
+.card-badge--release {
+  background: rgba(0, 0, 0, 0.68);
+  border: 1px solid rgba(91, 228, 155, 0.4);
+  color: var(--accent-soft);
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+}
+.card-releasebadge { border: 1px solid rgba(91, 228, 155, 0.4); color: var(--accent-soft); font-size: 10.5px; }
 
 /* Tarjeta ancha destacada (380px) */
 .card--wide { height: 380px; border-radius: 24px; }
@@ -477,6 +591,7 @@
 
 @media (max-width: 1200px) {
   .hero { height: 520px; }
+  .hero-poster-wrap { flex-basis: 176px; }
   .card--wide { height: 320px; }
   .row-track > li.is-wide { grid-column: span 6; }
   .row-track > li.is-poster { grid-column: span 3; }
@@ -487,6 +602,7 @@
 @media (max-width: 900px) {
   .hero { height: 480px; }
   .hero-content { padding: 24px; }
+  .hero-poster-wrap { display: none; }
   .catalog-tabs { justify-content: flex-start; }
   .catalog-rows { gap: 44px; }
   .row-arrows { display: flex; }
@@ -502,6 +618,8 @@
   .row-track > li { flex: 0 0 auto; scroll-snap-align: start; }
   .row-track > li.is-wide, .row-track > li.is-poster { grid-column: auto; }
   .card--poster { width: 148px; }
+  .top10-track > li { width: 150px; padding-left: 36px; }
+  .top10-rank { bottom: 48px; font-size: 72px; }
   .card--wide {
     width: 148px;
     height: auto;
@@ -533,6 +651,7 @@
 @media (prefers-reduced-motion: reduce) {
   .hero-slide.is-active .hero-bg { animation: none; }
   .hero-cta { animation: none; }
+  .hero-dot.is-active::after { animation: none; width: 100%; }
   .card-media img, .card-media::after { transition: none; }
   .card:hover .card-media img { transform: none; }
 }

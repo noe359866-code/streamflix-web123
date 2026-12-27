@@ -69,13 +69,11 @@ try {
   assert.doesNotMatch(csp.match(/script-src [^;]+/)[0], /'unsafe-inline'/);
   assert.doesNotMatch(csp, /strem\.io/i);
   const homeHtml = await homeRes.text();
-  for (const id of ['id="ts-form"', 'id="ts-name"', 'id="ts-tmdb"', 'id="ts-imdb"', 'id="ts-work-backdrop"', 'id="server-uptime"']) {
+  for (const id of ['id="ts-form"', 'id="ts-name"', 'id="ts-tmdb"', 'id="ts-imdb"', 'id="ts-work-backdrop"']) {
     assert.ok(homeHtml.includes(id), id);
   }
   assert.match(homeHtml, /Filtros opcionales/);
-  assert.match(homeHtml, /Torrentio/);
-  assert.match(homeHtml, /FreeClaw/);
-  assert.match(homeHtml, /StremThru Torz/);
+  assert.doesNotMatch(homeHtml, /id="fuentes"|id="server-uptime"|background-music|server-status\.js/, 'sin secciones ajenas a las referencias');
   assert.doesNotMatch(homeHtml, /Stremio|stremio:|href="\/configure"|\bVPS\b|discord|ko-fi|kofi|donation|donaci[oó]n|cripto|crypto/i);
 
   for (const route of ['/legal', '/terms', '/privacy', '/cookies', '/dmca']) {
@@ -99,7 +97,7 @@ try {
     ['/css/torrent-search.css', /text\/css/],
     ['/css/legal.css', /text\/css/],
     ['/js/torrent-search.js', /javascript/],
-    ['/js/server-status.js', /javascript/],
+    ['/js/catalog.js', /javascript/],
     ['/images/torrent-pro-icon.png', /image\/png/],
     ['/images/torrent-pro-logo.png', /image\/png/],
     ['/images/torrent-pro-mark.png', /image\/png/],

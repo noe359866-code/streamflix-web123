@@ -13,21 +13,21 @@ test('la portada presenta el buscador, las fuentes y el pie legal sin apoyo exte
   assert.equal(doc.querySelector('meta[name="theme-color"]')?.getAttribute('content'), '#070b16');
   assert.equal(doc.querySelector('.home-brand img')?.getAttribute('src'), '/images/torrent-pro-mark.png');
   assert.equal(doc.querySelectorAll('link[rel="icon"]').length, 1, 'no debe haber favicons duplicados');
-  assert.match(doc.querySelector('.home-kicker')?.textContent || '', /TMDB · OPENPOSTERDB · FUENTES INTEGRADAS/);
+  assert.match(doc.querySelector('.home-kicker')?.textContent || '', /TMDB · OPENPOSTERDB/);
   assert.match(doc.querySelector('#ts-heading')?.textContent || '', /Tu próxima historia/);
   assert.match(doc.querySelector('#ts-heading')?.textContent || '', /a tu medida/);
   assert.ok(doc.querySelector('link[href="/css/site.css"]'));
   assert.ok(doc.querySelector('link[href="/css/torrent-search.css"]'));
   assert.ok(doc.querySelector('script[src="/js/torrent-search.js"]'));
-  for (const id of ['ts-form', 'ts-name', 'ts-tmdb', 'ts-imdb', 'ts-work-backdrop', 'ts-work-genres', 'ts-work-desc', 'server-uptime', 'server-uptime-label', 'server-uptime-value']) {
+  for (const id of ['ts-form', 'ts-name', 'ts-tmdb', 'ts-imdb', 'ts-work-backdrop', 'ts-work-genres', 'ts-work-desc']) {
     assert.ok(doc.getElementById(id), id);
   }
-  assert.equal(doc.querySelector('#server-uptime-label')?.textContent, 'Tiempo en línea del servidor');
-  assert.ok(doc.querySelector('script[src="/js/server-status.js"]'));
-  const sourceText = doc.querySelector('#fuentes')?.textContent || '';
-  for (const source of ['Torrentio', 'FreeClaw', 'Peerflix', 'TorrentsDB', 'MediaFusion', 'LatinoBox']) {
-    assert.match(sourceText, new RegExp(source, 'i'), source);
-  }
+  // Paridad con las referencias: sin sección de fuentes, sin contador de
+  // uptime y sin música de fondo en la portada.
+  assert.equal(doc.getElementById('fuentes'), null, 'sin sección de fuentes en portada');
+  assert.equal(doc.getElementById('server-uptime'), null, 'sin contador de uptime');
+  assert.equal(doc.querySelector('script[src="/js/server-status.js"]'), null);
+  assert.equal(doc.querySelector('script[src="/js/background-music.js"]'), null);
   for (const route of ['/legal', '/terms', '/privacy', '/cookies', '/dmca']) {
     assert.ok(doc.querySelector(`.site-footer a[href="${route}"]`), route);
   }

@@ -177,7 +177,7 @@ test('createRequestGate aplica LRU real al acertar en caché y limpia expiradas 
   assert.deepEqual(await shortGate('live1', async () => ['miss']), ['s2']);
 });
 
-test('servidor HTTP soporta ETag/304, compresión gzip negociada y peticiones Range 206/416 en audio', async t => {
+test('servidor HTTP soporta ETag/304, compresión gzip negociada y y Range ignorado fuera de medios', async t => {
   const server = http.createServer(handleRequest);
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
@@ -200,22 +200,24 @@ test('servidor HTTP soporta ETag/304, compresión gzip negociada y peticiones Ra
   assert.equal(plainRes.status, 200);
   assert.equal(plainRes.headers.get('content-encoding'), null);
 
-  // Audio con soporte HTTP Range (Safari/WebKit loop)
-  const rangeRes = await fetch(`${origin}/audio/background-demo.wav`, { headers: { Range: 'bytes=0-31' } });
-  assert.equal(rangeRes.status, 206);
-  assert.equal(rangeRes.headers.get('accept-ranges'), 'bytes');
-  assert.match(rangeRes.headers.get('content-range') || '', /^bytes 0-31\/\d+$/);
-  assert.equal((await rangeRes.arrayBuffer()).byteLength, 32);
+  // Range solo aplica a medios (.mp3/.ogg/.wav): en imágenes se ignora
+  // y se sirve el archivo completo, sin Accept-Ranges.
+  const rangeRes = await fetch(`${origin}/images/torrent-pro-logo.png`, { headers: { Range: 'bytes=0-31' } });
+  assert.equal(rangeRes.status, 200);
+  assert.equal(rangeRes.headers.get('accept-ranges'), null);
+  const logoBytes = await readFile(new URL('../public/images/torrent-pro-logo.png', import.meta.url));
+  assert.equal((await rangeRes.arrayBuffer()).byteLength, logoBytes.length);
 
-  const badRangeRes = await fetch(`${origin}/audio/background-demo.wav`, { headers: { Range: 'bytes=999999999-999999999' } });
-  assert.equal(badRangeRes.status, 416);
+  const badRangeRes = await fetch(`${origin}/images/torrent-pro-logo.png`, { headers: { Range: 'bytes=999999999-999999999' } });
+  assert.equal(badRangeRes.status, 200);
+  await badRangeRes.arrayBuffer();
 
   // Los recursos binarios no deben confundirse con una respuesta de error del API.
   for (const [asset, mime] of [
     ['/images/torrent-pro-icon.png', 'image/png'],
     ['/images/torrent-pro-og.png', 'image/png'],
     ['/css/legal.css', 'text/css; charset=utf-8'],
-    ['/audio/background-demo.wav', 'audio/wav']
+    ['/images/torrent-pro-logo.png', 'image/png']
   ]) {
     const assetRes = await fetch(origin + asset);
     assert.equal(assetRes.status, 200, asset);

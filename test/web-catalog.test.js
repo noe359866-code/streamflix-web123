@@ -33,6 +33,28 @@ function tmdbTv(id, extra = {}) {
 function fakeFetcher() {
   return async rawUrl => {
     const url = new URL(String(rawUrl));
+    if (url.pathname.endsWith('/movie/101')) {
+      return {
+        ok: true, status: 200,
+        json: async () => ({
+          images: { logos: [
+            { iso_639_1: 'en', file_path: '/logo-en.jpg' },
+            { iso_639_1: 'es', file_path: '/logo-es.jpg' }
+          ] },
+          watch_providers: {
+            results: {
+              ES: {
+                flatrate: [
+                  { provider_id: 8, provider_name: 'Netflix', logo_path: '/netflix.jpg' },
+                  { provider_id: 119, provider_name: 'Prime Video', logo_path: '/prime.jpg' },
+                  { provider_id: 8, provider_name: 'Netflix duplicado', logo_path: '/dup.jpg' }
+                ]
+              }
+            }
+          }
+        })
+      };
+    }
     let results;
     if (url.pathname.includes('/trending/')) {
       results = [
@@ -58,6 +80,13 @@ test('getHomeCatalog normaliza TMDB: hero con las 5 primeras de tendencias y sec
   assert.equal(data.hero[1].title, 'Serie 102');
   assert.equal(data.hero[1].type, 'tv');
   assert.equal(data.hero[1].date, '2026-01-02');
+  assert.deepEqual(data.hero[0].providers, [
+    { id: 8, name: 'Netflix', logoPath: '/netflix.jpg' },
+    { id: 119, name: 'Prime Video', logoPath: '/prime.jpg' }
+  ], 'hero: proveedores reales de watch_providers, sin duplicados');
+  assert.deepEqual(data.hero[1].providers, [], 'sin ficha de proveedores: lista vacía sin romper el catálogo');
+  assert.equal(data.hero[0].logoPath, '/logo-es.jpg', 'hero: logo del título en español primero');
+  assert.equal(data.hero[1].logoPath, null, 'sin logo en TMDB: null y el cliente usa el título de texto');
 
   assert.equal(data.sections.trending.length, 20);
   assert.equal(data.sections.popularMovies.length, 20);
