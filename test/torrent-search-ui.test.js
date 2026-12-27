@@ -398,3 +398,25 @@ test('ficha: si OpenPosterDB no carga el póster o el fondo, se usa el fallback 
   backdrop.dispatchEvent(new ui.window.Event('error'));
   assert.equal(backdrop.hidden, true);
 });
+
+test('pinta torrents reales: el magnet ausente se construye desde el infohash y la vista se desplaza a los resultados', async t => {
+  const payload = basePayload();
+  payload.torrents = [
+    { infoHash: H1, name: 'The.Matrix.1999.1080p.BluRay.Latino', magnet: magnet(H1, 'The.Matrix.1999.1080p'), quality: '1080p', sizeBytes: 2000000000, totalSizeBytes: null, seeders: 25, languages: [{ id: 'castellano', label: 'Castellano' }], subtitles: [], source: 'knaben', fileIdx: null },
+    { infoHash: H2, name: 'The.Matrix.1999.2160p.WEB-DL', quality: '2160p', sizeBytes: null, totalSizeBytes: null, seeders: null, languages: [], subtitles: [], source: null, fileIdx: null }
+  ];
+  payload.stats = { total: 2, succeeded: 1, failed: 0, skipped: 0, degraded: false, failures: [] };
+  const { window: win, doc, submit, waitFor } = await boot(t, async () => jsonResponse(payload));
+  const scrolled = [];
+  win.HTMLElement.prototype.scrollIntoView = function () { scrolled.push(this.id || ''); };
+
+  doc.getElementById('ts-name').value = 'The Matrix';
+  submit();
+  await waitFor(() => doc.querySelectorAll('#ts-results > li').length === 2, 'los dos torrents pintados');
+
+  const magnets = [...doc.querySelectorAll('.ts-magnet-input')].map(el => el.value);
+  assert.ok(magnets[0].startsWith(`magnet:?xt=urn:btih:${H1}`), 'el magnet de la fuente se conserva');
+  assert.equal(magnets[1], `magnet:?xt=urn:btih:${H2}`, 'sin magnet en la respuesta se construye desde el infohash');
+  assert.ok([...doc.querySelectorAll('.ts-hash--full')].some(el => el.textContent === H2), 'el infohash se muestra');
+  assert.ok(scrolled.includes('ts-results-title'), 'la vista se desplaza hasta los resultados');
+});

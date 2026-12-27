@@ -483,8 +483,13 @@
     const infoHash = String(raw.infoHash || '').toLowerCase();
     if (!/^[a-f\d]{40}$/.test(infoHash)) return null;
     const name = String(raw.name || '').trim().slice(0, 300);
-    const magnet = safeMagnet(raw.magnet, infoHash);
-    if (!name || !magnet) return null;
+    // Magnet ausente: se construye desde el infohash ya validado y el
+    // torrent no se pierde. Magnet presente pero ajeno (xt de otra obra):
+    // se rechaza, como hasta ahora, porque la fuente miente sobre el enlace.
+    const rawMagnet = typeof raw.magnet === 'string' ? raw.magnet.trim() : '';
+    const safeMagnetValue = safeMagnet(rawMagnet, infoHash);
+    if (!name || (rawMagnet && !safeMagnetValue)) return null;
+    const magnet = safeMagnetValue || `magnet:?xt=urn:btih:${infoHash}`;
     const quality = ['2160p', '1080p', '720p', 'other'].includes(raw.quality) ? raw.quality : 'other';
     const sizeBytes = Number.isSafeInteger(raw.sizeBytes) && raw.sizeBytes > 0 ? raw.sizeBytes : null;
     const totalSizeBytes = Number.isSafeInteger(raw.totalSizeBytes) && raw.totalSizeBytes > 0 ? raw.totalSizeBytes : null;
@@ -798,6 +803,32 @@
     }, SUGGEST_DEBOUNCE_MS);
   }
 
+  function scrollToOutcome(target) {
+    try {
+      if (!target || typeof target.scrollIntoView !== 'function') return;
+      let behavior = 'smooth';
+      try {
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) behavior = 'auto';
+      } catch { /* sin matchMedia: desplazamiento estándar */ }
+      target.scrollIntoView({ behavior, block: 'start' });
+    } catch { /* ventana cerrada o sin scroll */ }
+  }
+
+  function scrollToPanel() {
+    try {
+      scrollToOutcome(candidatesEl && !candidatesEl.hidden ? candidatesEl : $('torrent-search'));
+    } catch { /* ventana cerrada */ }
+  }
+
+  function scrollToResults() {
+    try {
+      const title = $('ts-results-title');
+      if (title && !title.hidden) return scrollToOutcome(title);
+      if (candidatesEl && !candidatesEl.hidden) return scrollToOutcome(candidatesEl);
+      scrollToOutcome(title || candidatesEl || $('torrent-search'));
+    } catch { /* ventana cerrada */ }
+  }
+
   async function startSearch() {
     closeSuggestions();
     const criteria = readCriteria();
@@ -846,6 +877,7 @@
         }
         showError(message, data?.field, { retryable });
         setStatus(response.status >= 500 ? 'La búsqueda no terminó por un fallo de las fuentes; no es un resultado vacío.' : 'Revisa los datos de búsqueda.', 'error');
+        scrollToPanel();
         return;
       }
 
@@ -857,6 +889,7 @@
       if (data?.status === 'choose') {
         renderCandidates(data.candidates, 'Varias obras tienen ese nombre exacto: elige una');
         setStatus('No se consultaron torrents todavía para no mezclar películas o series distintas del mismo nombre.');
+        scrollToOutcome(candidatesEl);
         return;
       }
 
@@ -876,6 +909,7 @@
       } else {
         setStatus(`${torrents.length} ${torrents.length === 1 ? 'torrent encontrado' : 'torrents encontrados'} para «${data?.work?.name || 'la obra'}». Puedes filtrar por idioma o calidad sin volver a consultar.${degradedNote}`, 'done');
       }
+      scrollToResults();
     } catch (error) {
       if (seq !== state.searchSeq) return;
       if (ctrl.signal.aborted && timedOut) {
@@ -885,6 +919,7 @@
         showError('No se pudo contactar con el servidor de búsqueda. Comprueba tu conexión e inténtalo otra vez.', undefined, { retryable: true });
         setStatus('Error de conexión.', 'error');
       }
+      scrollToPanel();
     } finally {
       if (state.searchTimer) { window.clearTimeout(state.searchTimer); state.searchTimer = null; }
       if (seq === state.searchSeq) setBusy(false);

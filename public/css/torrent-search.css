@@ -541,3 +541,7 @@
 @media (max-width: 640px) {
   .ts-recommended-grid { grid-template-columns: 1fr; }
 }
+
+/* Al terminar una búsqueda la vista baja hasta el resultado: sin esto, en
+   móvil los torrents quedaban pintados fuera de pantalla. */
+#ts-results-title, #ts-candidates, #torrent-search { scroll-margin-top: 88px; }
