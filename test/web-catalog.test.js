@@ -62,7 +62,9 @@ function fakeFetcher() {
       };
     }
     let results;
-    if (url.pathname.includes('/trending/')) {
+    if (url.pathname.endsWith('/trending/tv/day')) {
+      results = Array.from({ length: 20 }, (_, i) => tmdbTv(600 + i, { media_type: 'tv' }));
+    } else if (url.pathname.includes('/trending/')) {
       results = [
         tmdbMovie(101, { media_type: 'movie' }),
         tmdbTv(102, { media_type: 'tv' }),
@@ -70,6 +72,11 @@ function fakeFetcher() {
       ];
     } else if (url.pathname.includes('/top_rated')) {
       results = Array.from({ length: 20 }, (_, i) => tmdbTv(300 + i));
+    } else if (url.pathname.endsWith('/tv/popular') || url.pathname.endsWith('/tv/airing_today')) {
+      results = Array.from({ length: 20 }, (_, i) => tmdbTv(500 + i, { media_type: 'tv' }));
+    } else if (url.pathname.endsWith('/discover/tv')) {
+      // Anime: animación en japonés.
+      results = Array.from({ length: 20 }, (_, i) => tmdbTv(700 + i, { media_type: 'tv', name: `Anime ${700 + i}` }));
     } else {
       results = Array.from({ length: 20 }, (_, i) => tmdbMovie(400 + i));
     }
@@ -109,6 +116,15 @@ test('getHomeCatalog normaliza TMDB: hero con las 5 primeras de tendencias y sec
   assert.equal(data.sections.popularMovies[0].backdropPath, '/backdrop-400.jpg', 'ruta TMDB como respaldo');
   assert.equal(data.sections.popularMovies[0].rating, 7.4);
   assert.equal(data.sections.popularMovies[0].year, 2026);
+
+  // Series y anime: las páginas /tv y /anime usan listas propias de TMDb.
+  assert.equal(data.sections.popularTv[0].type, 'tv');
+  assert.equal(data.sections.trendingTv[0].type, 'tv');
+  assert.equal(data.sections.airingNow[0].type, 'tv');
+  assert.equal(data.sections.popularAnime[0].type, 'tv');
+  assert.equal(data.sections.popularAnime[0].title, 'Anime 700');
+  assert.equal(data.sections.popularTv.length, 20);
+  assert.equal(data.sections.popularAnime.length, 20);
 });
 
 test('sin credencial TMDB en el servidor rechaza con TMDB_NOT_CONFIGURED', async () => {

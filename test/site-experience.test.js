@@ -48,7 +48,7 @@ async function domFor(file, route, scripts, fetch, setup) {
 test('las rutas limpias del sitio nuevo resuelven HTML real y no caen en la portada', () => {
   const expected = new Map([
     ['/', '/index.html'], ['/search', '/index.html'], ['/torrents', '/index.html'],
-    ['/movies', '/movies.html'], ['/tv', '/tv.html'], ['/games', '/games.html'],
+    ['/movies', '/movies.html'], ['/tv', '/tv.html'], ['/anime', '/anime.html'], ['/games', '/games.html'],
     ['/music', '/music.html'], ['/audio', '/audio.html'], ['/books', '/books.html'],
     ['/faqs', '/faqs.html'], ['/torrent/movie/693134', '/index.html'],
     ['/torrent/movie/0693134', '/index.html'],

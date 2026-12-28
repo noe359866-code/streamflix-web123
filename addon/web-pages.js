@@ -11,6 +11,7 @@ const PAGE_ROUTES = new Map([
   // el HTML, sin depender de JavaScript para distinguir una categoría de otra.
   ['/movies', '/movies.html'],
   ['/tv', '/tv.html'],
+  ['/anime', '/anime.html'],
   ['/games', '/games.html'],
   ['/music', '/music.html'],
   ['/audio', '/audio.html'],

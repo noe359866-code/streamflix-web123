@@ -1,4 +1,4 @@
-/* Catálogos /movies y /tv: sólo pinta listas devueltas por /api/catalog.
+/* Catálogos /movies, /tv y /anime: sólo pinta listas devueltas por /api/catalog.
    Las tarjetas enlazan a las fichas limpias, que a su vez usan el buscador
    existente. No hay títulos, pósters ni resultados de demostración. */
 (() => {
@@ -7,28 +7,69 @@
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
   // /catalog.html es la plantilla accesible también como asset directo; sin
   // esta rama quedaría mostrando indefinidamente «Consultando el catálogo».
-  if (!['/movies', '/tv', '/catalog.html'].includes(path)) return;
-  const isMovies = path !== '/tv';
-  const tmdbType = isMovies ? 'movie' : 'tv';
+  if (!['/movies', '/tv', '/anime', '/catalog.html'].includes(path)) return;
+  const category = path === '/tv' ? 'tv' : path === '/anime' ? 'anime' : 'movies';
+  // /catalog.html no tiene categoría propia: se comporta como Películas.
+  const isTv = category === 'tv';
+  const isAnime = category === 'anime';
+  const tmdbType = isTv || isAnime ? 'tv' : 'movie';
+  const label = isAnime ? 'Anime' : isTv ? 'Series' : 'Películas';
+
+  const CONFIG = {
+    movies: {
+      lead: 'Explora películas populares, próximos estrenos y tendencias con información real de TMDb. Abre una tarjeta para ver su ficha y buscar torrents.',
+      badge: 'Top 10 · #1 in Movies',
+      heroFrom: ['popularMovies', 'trending'],
+      sections: [
+        ['trending', 'Top 10 Movies Today'],
+        ['popularMovies', 'Popular Movies'],
+        ['upcoming', 'In Theaters']
+      ]
+    },
+    tv: {
+      lead: 'Explora series populares, mejor valoradas y los nuevos episodios de la semana con información real de TMDb. Abre una tarjeta para ver su ficha y buscar torrents.',
+      badge: 'Hot pick · #1 in Series',
+      heroFrom: ['trendingTv', 'popularTv', 'topRatedTv'],
+      sections: [
+        ['trendingTv', 'Top 10 TV Shows Today'],
+        ['popularTv', 'Popular Series'],
+        ['airingNow', 'New Episodes This Week'],
+        ['topRatedTv', 'Series mejor valoradas']
+      ]
+    },
+    anime: {
+      lead: 'Anime en emisión y las series de animación más populares, con información real de TMDb. Abre una tarjeta para ver su ficha y buscar torrents.',
+      badge: 'Hot pick · #1 in Anime',
+      heroFrom: ['popularAnime', 'airingNow', 'trendingTv'],
+      sections: [
+        ['popularAnime', 'Top 10 Anime'],
+        ['airingNow', 'Airing Now'],
+        ['trendingTv', 'Trending Anime']
+      ]
+    }
+  }[category];
+
   const title = document.getElementById('catalog-title');
   const lead = document.getElementById('catalog-lead');
   const breadcrumb = document.getElementById('catalog-breadcrumb');
   const kicker = document.getElementById('catalog-kicker');
+  const hero = document.getElementById('catalog-hero');
   const container = document.getElementById('catalog-sections');
   const status = document.getElementById('catalog-status');
+  const sectionTitle = document.getElementById('catalog-section-title');
+  const sectionDescription = document.getElementById('catalog-section-description');
   const sort = document.getElementById('catalog-sort');
 
-  document.title = `${isMovies ? 'Películas' : 'Series'} · Torrent Pro`;
-  if (title) title.textContent = isMovies ? 'Películas' : 'Series';
-  if (lead) lead.textContent = isMovies
-    ? 'Explora películas populares, próximos estrenos y tendencias con información real de TMDb. Abre una tarjeta para ver su ficha y buscar torrents.'
-    : 'Explora series mejor valoradas y en tendencia con información real de TMDb. Abre una tarjeta para ver su ficha y buscar torrents.';
-  if (breadcrumb) breadcrumb.textContent = isMovies ? 'Películas' : 'Series';
+  document.title = `${label} · Torrent Pro`;
+  if (title) title.textContent = label;
+  if (lead) lead.textContent = CONFIG.lead;
+  if (breadcrumb) breadcrumb.textContent = label;
   if (kicker) kicker.textContent = 'CATÁLOGO EN DIRECTO · TMDb';
   for (const link of document.querySelectorAll('[data-category-link]')) {
-    const active = link.dataset.categoryLink === (isMovies ? 'movies' : 'tv');
+    const active = link.dataset.categoryLink === category;
     link.classList.toggle('is-active', active);
     if (active) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
   }
 
   const make = (tag, className, text) => {
@@ -50,7 +91,10 @@
     if (typeof pathValue !== 'string' || !/^\/[\w./-]+$/.test(pathValue)) return '';
     return `https://image.tmdb.org/t/p/${size}${pathValue}`;
   };
-  const imageSources = item => [
+  const backdropSources = item => [
+    safeUrl(item.backdropUrl), tmdbImage('w1280', item.backdropPath)
+  ].filter(Boolean);
+  const posterSources = item => [
     safeUrl(item.posterUrl), tmdbImage('w500', item.posterPath),
     safeUrl(item.backdropUrl), tmdbImage('w780', item.backdropPath)
   ].filter(Boolean);
@@ -78,12 +122,55 @@
       rating: Number.isFinite(Number(raw.rating)) ? Number(raw.rating) : 0,
       year: raw.year || (typeof raw.date === 'string' ? raw.date.slice(0, 4) : ''),
       date: raw.date || '',
+      overview: typeof raw.overview === 'string' ? raw.overview.trim().slice(0, 400) : '',
       posterUrl: raw.posterUrl || '',
       posterPath: raw.posterPath || '',
       backdropUrl: raw.backdropUrl || '',
       backdropPath: raw.backdropPath || ''
     };
   };
+
+  /* Destacado con fondo, como la portada de la referencia: la primera obra de
+     la sección principal, con su año, valoración, sinopsis y acceso a ficha. */
+  function renderHero(candidates) {
+    if (!hero) return;
+    const pick = (Array.isArray(candidates) ? candidates : [])
+      .map(items => (Array.isArray(items) ? items : []))
+      .flat()
+      .map(normalize)
+      .filter(Boolean)[0];
+    if (!pick) { hero.hidden = true; hero.replaceChildren(); return; }
+    const sources = backdropSources(pick);
+    if (!sources.length) { hero.hidden = true; hero.replaceChildren(); return; }
+    hero.replaceChildren();
+    hero.hidden = false;
+    const media = make('div', 'catalog-hero-media');
+    const image = make('img');
+    image.alt = `Fondo de ${pick.title}`;
+    image.loading = 'eager';
+    image.decoding = 'async';
+    image.referrerPolicy = 'no-referrer';
+    applyImage(image, sources);
+    media.appendChild(image);
+    hero.appendChild(media);
+    hero.appendChild(make('div', 'catalog-hero-shade'));
+
+    const body = make('div', 'catalog-hero-body');
+    body.appendChild(make('p', 'catalog-hero-badge', CONFIG.badge));
+    body.appendChild(make('h2', 'catalog-hero-title', pick.title));
+    const meta = make('p', 'catalog-hero-meta');
+    if (pick.year) meta.appendChild(make('span', 'is-year', String(pick.year)));
+    if (pick.rating) meta.appendChild(make('span', 'is-rating', `★ ${pick.rating.toFixed(1)}`));
+    meta.appendChild(make('span', '', pick.type === 'tv' ? 'Series' : 'Película'));
+    body.appendChild(meta);
+    if (pick.overview) body.appendChild(make('p', 'catalog-hero-overview', pick.overview));
+    const actions = make('div', 'catalog-hero-actions');
+    const cta = make('a', 'xp-button', 'Ver ficha y torrents');
+    cta.href = `/torrent/${pick.type}/${pick.id}?auto=1`;
+    actions.appendChild(cta);
+    body.appendChild(actions);
+    hero.appendChild(body);
+  }
 
   function buildCard(raw) {
     const item = normalize(raw);
@@ -100,15 +187,19 @@
     image.loading = 'lazy';
     image.decoding = 'async';
     image.referrerPolicy = 'no-referrer';
-    applyImage(image, imageSources(item));
+    applyImage(image, posterSources(item));
     media.appendChild(image);
     if (item.rating > 0) media.appendChild(make('span', 'media-card-rating', `★ ${item.rating.toFixed(1)}`));
     media.appendChild(make('span', 'media-card-type', item.type === 'tv' ? 'Serie' : 'Película'));
     card.appendChild(media);
     const body = make('span', 'media-card-body');
+    body.appendChild(make('span', 'media-card-facts'));
+    const facts = body.querySelector('.media-card-facts');
+    if (item.year) facts.appendChild(make('span', 'is-year', String(item.year)));
+    if (item.rating > 0) facts.appendChild(make('span', 'is-rating', item.rating.toFixed(1)));
     body.appendChild(make('span', 'media-card-title', item.title));
-    body.appendChild(make('span', 'media-card-meta', `${item.year || 'Sin año'}${item.date ? ` · ${item.date.slice(0, 10)}` : ''}`));
-    body.appendChild(make('span', 'media-card-cta', 'Ver ficha y torrents →'));
+    if (item.date) body.appendChild(make('span', 'media-card-meta', item.date.slice(0, 10)));
+    body.appendChild(make('span', 'media-card-cta', 'Ver ficha y torrents'));
     card.appendChild(body);
     return card;
   }
@@ -140,18 +231,15 @@
     if (!container) return;
     container.replaceChildren();
     const sections = data?.sections || {};
-    const trending = Array.isArray(sections.trending) ? sections.trending : [];
-    if (isMovies) {
-      renderSection('popular', 'Películas populares', sections.popularMovies);
-      renderSection('upcoming', 'Próximos estrenos', sections.upcoming);
-      renderSection('trending', 'Películas en tendencia', trending);
-    } else {
-      renderSection('top-rated', 'Series mejor valoradas', sections.topRatedTv);
-      renderSection('trending', 'Series en tendencia', trending);
-    }
+    renderHero((Array.isArray(CONFIG.heroFrom) ? CONFIG.heroFrom : [CONFIG.heroFrom])
+      .map(key => sections[key]));
+    for (const [key, heading] of CONFIG.sections) renderSection(key, heading, sections[key]);
     if (!container.children.length) {
       const empty = make('p', 'catalog-unavailable', 'TMDb respondió, pero no hay títulos disponibles en esta categoría ahora.');
       container.appendChild(empty);
+    } else if (sectionTitle) {
+      sectionTitle.textContent = 'Explorar';
+      if (sectionDescription) sectionDescription.textContent = `${container.querySelectorAll('.media-card').length} títulos de TMDb en esta categoría.`;
     }
     if (status) status.hidden = true;
     applySort();
@@ -187,6 +275,7 @@
       render(data);
     } catch (error) {
       container?.replaceChildren();
+      if (hero) { hero.hidden = true; hero.replaceChildren(); }
       if (status) {
         status.textContent = String(error?.message || 'El catálogo no está disponible.').slice(0, 400);
         status.hidden = false;

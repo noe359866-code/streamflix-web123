@@ -1,0 +1,165 @@
+/* ==========================================================================
+   Páginas de catálogo (/movies, /tv, /anime).
+   Lenguaje visual de las secciones de series y anime: un destacado con fondo
+   a pantalla ancha y secciones con tarjetas de póster, año y valoración.
+   Se carga después de experience.css en las tres plantillas.
+   ========================================================================== */
+
+/* ---------- Destacado (hero de la categoría) ---------- */
+.catalog-hero {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-end;
+  min-height: clamp(320px, 34vw, 430px);
+  margin: 26px 0 8px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: #070807;
+}
+.catalog-hero-media { position: absolute; inset: 0; }
+.catalog-hero-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+}
+.catalog-hero-shade {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(5, 6, 5, 0.95) 0%, rgba(5, 6, 5, 0.72) 42%, rgba(5, 6, 5, 0.2) 78%, rgba(5, 6, 5, 0.32) 100%),
+    linear-gradient(0deg, #050605 0%, rgba(5, 6, 5, 0.68) 26%, rgba(5, 6, 5, 0.05) 62%, rgba(5, 6, 5, 0.25) 100%);
+}
+.catalog-hero-body {
+  position: relative;
+  width: 100%;
+  max-width: 660px;
+  padding: clamp(20px, 4vw, 44px);
+}
+.catalog-hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 14px;
+  padding: 5px 11px;
+  border: 1px solid rgba(0, 167, 111, 0.45);
+  border-radius: 999px;
+  background: rgba(0, 167, 111, 0.14);
+  color: var(--accent-soft);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.catalog-hero-badge::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  content: "";
+}
+.catalog-hero-title {
+  margin: 0;
+  color: #fff;
+  font-size: clamp(28px, 4.6vw, 48px);
+  font-weight: 820;
+  letter-spacing: -0.045em;
+  line-height: 1.03;
+  text-shadow: 0 4px 26px rgba(0, 0, 0, 0.5);
+}
+.catalog-hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 13px 0 0;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.catalog-hero-meta .is-rating { color: var(--amber); }
+.catalog-hero-overview {
+  margin: 12px 0 0;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 13.5px;
+  line-height: 1.7;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.catalog-hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.catalog-hero-actions .xp-button { min-height: 44px; }
+
+/* La cabecera de página cede protagonismo al destacado. */
+.page-hero { padding: 44px 0 30px; border-bottom: 0; }
+.page-hero::after { display: none; }
+.page-hero h1 { font-size: clamp(30px, 4vw, 46px); }
+.page-hero .page-lead { margin-top: 12px; font-size: 14px; }
+/* Las acciones de la cabecera solo aparecen si el destacado no pudo pintarse:
+   con el héroe visible, el acceso a la ficha vive dentro del propio héroe. */
+.catalog-hero:not([hidden]) ~ .page-hero-actions { display: none; }
+
+/* ---------- Tarjetas de póster (películas, series y anime) ---------- */
+.media-card { border-radius: 16px; }
+.media-card-facts {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  color: var(--xp-muted);
+  font-size: 11px;
+  font-weight: 650;
+}
+.media-card-facts .is-rating { color: var(--amber); font-weight: 750; }
+.media-card-facts .is-year { color: var(--xp-faint); }
+.media-card-body { padding: 12px 13px 13px; }
+.media-card-title {
+  margin-top: 6px;
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.media-card-meta { margin-top: 4px; padding-top: 0; color: var(--xp-faint); font-size: 10.5px; }
+.media-card-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin-top: 12px;
+  padding: 8px 10px;
+  border: 1px solid rgba(0, 167, 111, 0.5);
+  border-radius: 11px;
+  background: rgba(0, 167, 111, 0.14);
+  color: var(--accent-soft);
+  font-size: 11.5px;
+  font-weight: 750;
+}
+.media-card:hover .media-card-cta {
+  border-color: var(--accent);
+  background: rgba(0, 167, 111, 0.24);
+  color: #8affc9;
+}
+
+/* Secciones: el encabezado deja más aire antes de la siguiente. */
+.catalog-section + .catalog-section { margin-top: 44px; }
+.catalog-section-head { margin-bottom: 18px; }
+.catalog-section-head .section-index { margin-bottom: 6px; }
+
+@media (max-width: 900px) {
+  .catalog-hero { min-height: 300px; }
+  .catalog-hero-body { padding: 20px; }
+  .catalog-hero-overview { -webkit-line-clamp: 2; }
+  .catalog-hero-actions .xp-button { flex: 1 1 auto; }
+}
+@media (max-width: 640px) {
+  .page-hero { padding: 28px 0 20px; }
+  .catalog-hero { min-height: 260px; border-radius: 16px; }
+  .catalog-hero-title { font-size: clamp(24px, 7vw, 32px); }
+  .catalog-hero-meta { font-size: 11.5px; }
+  .catalog-hero-overview { font-size: 12.5px; }
+  .catalog-section + .catalog-section { margin-top: 34px; }
+}

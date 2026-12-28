@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#050505">
   <meta name="color-scheme" content="dark">
-  <meta name="description" content="Catálogo en directo de series de Torrent Pro: mejor valoradas y en tendencia con información real de TMDb y acceso a la búsqueda de torrents.">
+  <meta name="description" content="Catálogo en directo de series de Torrent Pro: populares, mejor valoradas y nuevos episodios con información real de TMDb y acceso a la búsqueda de torrents.">
   <meta name="robots" content="index,follow">
   <title>Series · Torrent Pro</title>
   <link rel="icon" type="image/png" href="/images/torrent-pro-favicon.png">
@@ -13,6 +13,7 @@
   <link rel="preload" href="/css/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/css/site.css">
   <link rel="stylesheet" href="/css/experience.css">
+  <link rel="stylesheet" href="/css/catalog-pages.css">
 </head>
 <body data-media-category="tv">
   <a class="skip-link" href="#catalog-content">Saltar al catálogo</a>
@@ -21,7 +22,7 @@
       <a class="home-brand" href="/" aria-label="Torrent Pro, inicio"><img class="home-brand-mark" src="/images/torrent-pro-mark.png" alt="" width="48" height="48"><span class="home-brand-copy"><strong>Torrent Pro</strong><small>BUSCADOR / ES</small></span></a>
       <button class="nav-toggle" type="button" aria-label="Abrir menú" aria-expanded="false" aria-controls="main-navigation" data-nav-toggle><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
       <nav class="home-nav" id="main-navigation" aria-label="Navegación principal" data-main-nav>
-        <a href="/">Inicio</a><a href="/movies">Películas</a><a href="/tv">Series</a><a href="/games">Juegos</a><a href="/music">Música</a><a href="/torrents">Torrents</a><a href="/faqs">Ayuda</a>
+        <a href="/">Inicio</a><a href="/movies">Películas</a><a href="/tv">Series</a><a href="/anime">Anime</a><a href="/games">Juegos</a><a href="/music">Música</a><a href="/torrents">Torrents</a><a href="/faqs">Ayuda</a>
       </nav>
       <form class="header-search" id="site-search-form" role="search"><label class="sr-only" for="site-search">Buscar por título</label><input id="site-search" type="search" maxlength="120" autocomplete="off" spellcheck="false" placeholder="Buscar título..."><button type="submit" aria-label="Buscar"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></form>
     </div>
@@ -37,10 +38,11 @@
   <main>
     <section class="page-hero" aria-labelledby="catalog-title">
       <div class="wrap">
-        <nav class="page-breadcrumb" aria-label="Migas de pan"><a href="/">Inicio</a><span aria-hidden="true">/</span><span aria-current="page" id="catalog-breadcrumb">Series</span></nav>
+        <nav class="page-breadcrumb" aria-label="Migas de pan"><a href="/">Inicio</a><span aria-hidden="true">/</span><span aria-current="page" id="catalog-breadcrumb">Catálogo</span></nav>
         <p class="section-index" id="catalog-kicker">CATÁLOGO EN DIRECTO · TMDb</p>
         <h1 id="catalog-title">Series</h1>
-        <p class="page-lead" id="catalog-lead">Explora series mejor valoradas y en tendencia con información real de TMDb. Abre una tarjeta para ver su ficha y buscar torrents.</p>
+        <p class="page-lead" id="catalog-lead">Explora series populares, mejor valoradas y los nuevos episodios de la semana con información real de TMDb. Abre una tarjeta para ver su ficha y buscar torrents.</p>
+        <div class="catalog-hero" id="catalog-hero" hidden></div>
         <div class="page-hero-actions"><a class="xp-button" href="/search">Buscar por título</a><a class="xp-button xp-button--secondary" href="/torrents">Explorar torrents</a></div>
       </div>
     </section>
@@ -48,6 +50,7 @@
       <nav class="category-tabs" aria-label="Categorías de contenido">
         <a class="category-tab" href="/movies" data-category-link="movies">Películas</a>
         <a class="category-tab is-active" href="/tv" data-category-link="tv" aria-current="page">Series</a>
+        <a class="category-tab" href="/anime" data-category-link="anime">Anime</a>
         <a class="category-tab" href="/games">Juegos</a>
         <a class="category-tab" href="/music">Música</a>
         <a class="category-tab" href="/audio">Audio</a>
@@ -66,7 +69,7 @@
   <footer class="site-footer"><div class="wrap footer-inner">
     <div class="footer-brand"><img src="/images/torrent-pro-mark.png" alt="" width="44" height="44"><div><strong>Torrent Pro</strong><p>Metadatos y enlaces de terceros. No alojamos archivos de vídeo.</p></div></div>
     <nav class="footer-nav" aria-label="Enlaces legales"><a href="/legal">Aviso legal</a><a href="/terms">Términos</a><a href="/privacy">Privacidad</a><a href="/cookies">Cookies</a><a href="/dmca">DMCA</a></nav>
-    <nav class="footer-nav footer-nav--categories" aria-label="Categorías"><a href="/movies">Películas</a><a href="/tv">Series</a><a href="/games">Juegos</a><a href="/music">Música</a><a href="/audio">Audio</a><a href="/books">Libros</a><a href="/faqs">Ayuda</a></nav>
+    <nav class="footer-nav footer-nav--categories" aria-label="Categorías"><a href="/movies">Películas</a><a href="/tv">Series</a><a href="/anime">Anime</a><a href="/games">Juegos</a><a href="/music">Música</a><a href="/audio">Audio</a><a href="/books">Libros</a><a href="/faqs">Ayuda</a></nav>
     <div class="footer-bottom"><span>© 2026 Torrent Pro</span><span>Sin cuentas · Sin rastreadores publicitarios</span></div>
   </div></footer>
   <script defer src="/js/site.js"></script>
