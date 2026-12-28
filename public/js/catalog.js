@@ -22,7 +22,7 @@
 
   /* Catálogo en directo: este módulo no incluye datos de demostración;
      las listas llegan de GET /api/catalog (proxy TMDB del servidor). */
-  const SECTION_IDS = ['cat-tendencias', 'cat-peliculas', 'cat-series', 'cat-anime', 'cat-proximos'];
+  const SECTION_IDS = ['cat-tendencias', 'cat-peliculas', 'cat-series', 'cat-anime', 'cat-proximos', 'cat-netflix', 'cat-disneyplus'];
   const MONTHS_SHORT = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
   const MONTHS_SHORT_LOWER = MONTHS_SHORT.map(month => month.toLowerCase());
 
@@ -478,7 +478,9 @@
       ['cat-peliculas', sections.popularMovies, 0],
       ['cat-series', sections.topRatedTv, 0],
       ['cat-anime', sections.popularAnime, 0],
-      ['cat-proximos', sections.upcoming, 0, true]
+      ['cat-proximos', sections.upcoming, 0, true],
+      ['cat-netflix', sections.popularNetflix, 0],
+      ['cat-disneyplus', sections.popularDisney, 0]
     ];
     for (const [id, rawItems, skip, upcoming] of ordered) {
       const section = document.getElementById(id);
@@ -619,7 +621,7 @@
       // El anime es televisión: se oculta con la pestaña Películas y vuelve
       // con Series o con Todo.
       section.hidden = (filter === 'movie' && (id === 'cat-series' || id === 'cat-anime'))
-        || (filter === 'series' && (id === 'cat-peliculas' || id === 'cat-proximos'));
+        || (filter === 'series' && (id === 'cat-peliculas' || id === 'cat-proximos' || id === 'cat-netflix' || id === 'cat-disneyplus'));
       let visible = 0;
       for (const li of section.querySelectorAll('.row-track > li')) {
         const show = filter === 'all' || li.dataset.type === filter;

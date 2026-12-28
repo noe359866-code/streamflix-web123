@@ -125,6 +125,9 @@ test('getHomeCatalog normaliza TMDB: hero con las 5 primeras de tendencias y sec
   assert.equal(data.sections.popularAnime[0].title, 'Anime 700');
   assert.equal(data.sections.popularTv.length, 20);
   assert.equal(data.sections.popularAnime.length, 20);
+  assert.equal(data.sections.popularNetflix.length, 20, 'fila Popular en Netflix desde el discover por proveedor');
+  assert.equal(data.sections.popularDisney.length, 20, 'fila Popular en Disney+ desde el discover por proveedor');
+  assert.equal(data.sections.popularNetflix[0].type, 'movie');
 });
 
 test('la ficha de serie incluye los episodios reales de la temporada pedida', async () => {

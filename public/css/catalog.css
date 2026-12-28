@@ -351,6 +351,15 @@
   font-size: 12px;
   font-weight: 700;
 }
+.row-seeall {
+  color: var(--accent-soft);
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.row-seeall:hover { text-decoration: underline; text-underline-offset: 3px; }
+.row-seeall:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 2px; border-radius: 6px; }
 .row-arrows { display: none; gap: 8px; margin-left: auto; }
 .row-arrow {
   display: grid;

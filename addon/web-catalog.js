@@ -546,6 +546,18 @@ export async function getHomeCatalog({ fetcher = runtimeFetch, env = process.env
       return [section.key, items];
     }));
     const sections = Object.fromEntries(entries);
+    // Filas por plataforma («Popular en Netflix/Disney+»): si su discover
+    // falla, la portada sigue sirviéndose con el resto de secciones.
+    sections.popularNetflix = [];
+    sections.popularDisney = [];
+    try {
+      const [netflix, disney] = await Promise.all([
+        getCatalogByProvider({ type: 'movie', providerId: 8, fetcher, env }),
+        getCatalogByProvider({ type: 'movie', providerId: 337, fetcher, env })
+      ]);
+      sections.popularNetflix = netflix.items;
+      sections.popularDisney = disney.items;
+    } catch { /* degradado a sin filas de plataforma */ }
     const hero = (sections.trending || []).slice(0, 5);
     await fetchHeroDetails(hero, { fetcher, env });
     const value = { hero, sections };

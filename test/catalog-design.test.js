@@ -517,6 +517,21 @@ test('la portada enlaza las plataformas con sus catálogos por servicio', async 
   assert.ok(links.some(([href, text]) => href === '/anime' && /Crunchyroll/.test(text)), 'Crunchyroll enlaza al anime');
 });
 
+test('la portada tiene filas Popular en Netflix y Disney+ con Ver todo a su catálogo', async () => {
+  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  const doc = new JSDOM(html).window.document;
+  for (const [id, href, title] of [
+    ['cat-netflix', '/movies?provider=8', 'Popular en Netflix'],
+    ['cat-disneyplus', '/movies?provider=337', 'Popular en Disney+']
+  ]) {
+    const section = doc.getElementById(id);
+    assert.ok(section, `${id} existe`);
+    assert.equal(doc.getElementById(`${id}-title`)?.textContent, title);
+    assert.equal(section.querySelector('.row-seeall')?.getAttribute('href'), href, `${id}: Ver todo al catálogo de la plataforma`);
+    assert.ok(section.querySelector('.row-track'), `${id}: tiene pista de tarjetas`);
+  }
+});
+
 test('el respaldo TMDB no duplica la barra antes del archivo de imagen', async t => {
   const { doc, waitFor } = await boot(t);
   await waitFor(() => doc.querySelector('#hero-track .hero-bg')?.getAttribute('src'), 'backdrop del hero');
