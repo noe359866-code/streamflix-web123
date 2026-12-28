@@ -157,14 +157,31 @@ test('ordenar por Más recientes pone primero las fechas reales publicadas', asy
     publishedAt: new Date(Date.now() - 5 * 3_600_000).toISOString(),
     languages: [], subtitles: [], source: 'RARBG', fileIdx: null
   });
+  payload.torrents.push({
+    // 31 de febrero no existe: Date.parse lo rodaría a marzo, pero la celda
+    // debe decir «Sin dato» en vez de enseñar una fecha inventada.
+    infoHash: 'f'.repeat(40), name: 'The.Matrix.1999.720p.WEB', magnet: magnet('f'.repeat(40)),
+    quality: '720p', sizeBytes: null, totalSizeBytes: null, seeders: 1,
+    publishedAt: '2025-02-31T10:00:00.000Z',
+    languages: [], subtitles: [], source: 'RARBG', fileIdx: null
+  });
+  payload.torrents.push({
+    infoHash: '9'.repeat(40), name: 'The.Matrix.1999.720p.WEB-DL', magnet: magnet('9'.repeat(40)),
+    quality: '720p', sizeBytes: null, totalSizeBytes: null, seeders: 1,
+    publishedAt: '2100-01-01T10:00:00.000Z',
+    languages: [], subtitles: [], source: 'RARBG', fileIdx: null
+  });
   const ui = await boot(t, async () => jsonResponse(payload));
   const { doc, submit, input, waitFor } = ui;
   input(doc.getElementById('ts-name'), 'The Matrix');
   submit();
-  await waitFor(() => doc.querySelectorAll('#ts-results .ts-torrent').length === 4, 'resultados iniciales');
-  const recentCard = [...doc.querySelectorAll('#ts-results .ts-torrent')]
-    .find(card => /UHD/.test(card.querySelector('.ts-torrent-name')?.textContent || ''));
+  await waitFor(() => doc.querySelectorAll('#ts-results .ts-torrent').length === 6, 'resultados iniciales');
+  const cardByName = name => [...doc.querySelectorAll('#ts-results .ts-torrent')]
+    .find(card => card.querySelector('.ts-torrent-name')?.textContent === name);
+  const recentCard = cardByName('The.Matrix.1999.2160p.UHD');
   assert.match(recentCard?.querySelector('.ts-torrent-cell--age')?.textContent || '', /hace 5 horas/, 'la hora real se muestra como en la referencia');
+  assert.match(cardByName('The.Matrix.1999.720p.WEB')?.querySelector('.ts-torrent-cell--age')?.textContent || '', /Sin dato/, 'la fecha imposible no se rueda a otro día');
+  assert.match(cardByName('The.Matrix.1999.720p.WEB-DL')?.querySelector('.ts-torrent-cell--age')?.textContent || '', /Sin dato/, 'una fecha muy futura no se lee «hoy»');
   const sort = doc.getElementById('ts-sort');
   assert.ok([...sort.options].some(option => option.value === 'recent'), 'la opción Más recientes existe');
   sort.value = 'recent';

@@ -148,7 +148,11 @@
     const input = FIELD_INPUTS[field];
     if (input) {
       input.setAttribute('aria-invalid', 'true');
-      try { input.focus(); } catch { /* jsdom / navegador sin foco */ }
+      // Con focus:false (fallo de una búsqueda automática) se marca el campo
+      // sin robarle el foco a la ficha, que también desplazaría la vista.
+      if (options?.focus !== false) {
+        try { input.focus(); } catch { /* jsdom / navegador sin foco */ }
+      }
     }
   }
 
@@ -313,11 +317,28 @@
   // cuando la fuente la publica, o solo fecha normalizada). Cualquier otro
   // valor se descarta y la celda enseña «Sin dato».
   function validPublishedAt(value) {
-    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.test(value)) return null;
+    const match = typeof value === 'string'
+      ? value.match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/)
+      : null;
+    if (!match) return null;
     const time = Date.parse(value);
     if (!Number.isFinite(time)) return null;
-    const year = new Date(time).getUTCFullYear();
-    return year >= 1990 && year <= 2100 ? new Date(time).toISOString() : null;
+    const date = new Date(time);
+    const year = date.getUTCFullYear();
+    if (year < 1990 || year > 2100) return null;
+    // Date.parse rueda las fechas imposibles (31 de febrero → 3 de marzo):
+    // con «Z» o sin hora los componentes UTC deben ser los publicados.
+    if (!value.includes('T') || value.endsWith('Z')) {
+      if (date.getUTCFullYear() !== Number(match[1])
+        || date.getUTCMonth() + 1 !== Number(match[2])
+        || date.getUTCDate() !== Number(match[3])
+        || (match[4] && (date.getUTCHours() !== Number(match[4]) || date.getUTCMinutes() !== Number(match[5])))) return null;
+    }
+    // Una «publicación» a más de 48 h en el futuro (margen para zonas y
+    // relojes desviados) es un dato dudoso: se trata como sin fecha, para
+    // que tampoco ordene primera en «Más recientes».
+    if (time > Date.now() + 172_800_000) return null;
+    return date.toISOString();
   }
 
   // Edad relativa en español desde la fecha publicada por la fuente. Con hora
@@ -327,6 +348,9 @@
     const time = Date.parse(publishedAt);
     if (!Number.isFinite(time)) return '';
     const diffMs = Date.now() - time;
+    // Una fecha más de un día en el futuro es un dato dudoso de la fuente,
+    // no «hoy»: sin edad que afirmar, la celda enseña «Sin dato».
+    if (diffMs < -86_400_000) return '';
     const midnightExact = String(publishedAt).endsWith('T00:00:00.000Z');
     if (!midnightExact && diffMs >= 0) {
       if (diffMs < 60_000) return 'ahora mismo';
@@ -1441,8 +1465,9 @@
     const previewWork = state.previewFromCard ? state.preview : null;
     // Al terminar la búsqueda NO se desplaza la vista cuando venía lanzada
     // sola (póster pulsado o auto=1 en la ficha): la persona está leyendo la
-    // ficha y un salto automático a los resultados la desorienta. La búsqueda
-    // escrita a mano sí lleva a los resultados, como hasta ahora.
+    // ficha y un salto automático a los resultados la desorienta. Esto vale
+    // también si la consulta falla o pide elegir entre coincidencias. La
+    // búsqueda escrita a mano sí lleva a los resultados, como hasta ahora.
     const shouldScrollToResults = !previewWork;
     state.previewFromCard = false;
     clearOutput();
@@ -1485,9 +1510,9 @@
         if (Array.isArray(data?.candidates) && data.candidates.length) {
           renderCandidates(data.candidates, 'Coincidencias y sugerencias');
         }
-        showError(message, data?.field, { retryable });
+        showError(message, data?.field, { retryable, focus: shouldScrollToResults });
         setStatus(response.status >= 500 ? 'La búsqueda no terminó por un fallo de las fuentes; no es un resultado vacío.' : 'Revisa los datos de búsqueda.', 'error');
-        scrollToPanel();
+        if (shouldScrollToResults) scrollToPanel();
         return;
       }
 
@@ -1499,7 +1524,7 @@
       if (data?.status === 'choose') {
         renderCandidates(data.candidates, 'Varias obras tienen ese nombre exacto: elige una');
         setStatus('No se consultaron torrents todavía para no mezclar películas o series distintas del mismo nombre.');
-        scrollToOutcome(candidatesEl);
+        if (shouldScrollToResults) scrollToOutcome(candidatesEl);
         return;
       }
 
@@ -1531,7 +1556,7 @@
         showError('No se pudo contactar con el servidor de búsqueda. Comprueba tu conexión e inténtalo otra vez.', undefined, { retryable: true });
         setStatus('Error de conexión.', 'error');
       }
-      scrollToPanel();
+      if (shouldScrollToResults) scrollToPanel();
     } finally {
       if (state.searchTimer) { window.clearTimeout(state.searchTimer); state.searchTimer = null; }
       if (seq === state.searchSeq) {

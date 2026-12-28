@@ -478,7 +478,8 @@ test('la página de persona pinta biografía y créditos con enlaces a fichas', 
       ok: true,
       person: {
         id: 6384, name: 'Keanu Reeves', profilePath: '/keanu.jpg', biography: 'Actor canadiense.',
-        birthday: '1964-09-02', deathday: null, placeOfBirth: 'Beirut, Líbano', knownForDepartment: 'Acting',
+        // Fallecimiento imposible a propósito: no debe rodar a marzo ni mostrarse.
+        birthday: '1964-09-02', deathday: '2026-02-31', placeOfBirth: 'Beirut, Líbano', knownForDepartment: 'Acting',
         credits: [
           { id: 603, type: 'movie', title: 'The Matrix', year: 1999, date: '1999-03-31', posterPath: '/matrix.jpg', character: 'Neo' },
           { id: 1396, type: 'tv', title: 'Serie derivada', year: 2020, date: '2020-01-01', posterPath: null, character: null }
@@ -497,6 +498,7 @@ test('la página de persona pinta biografía y créditos con enlaces a fichas', 
   assert.match(doc.querySelector('.person-photo')?.getAttribute('src') || '', /\/t\/p\/w500\/keanu\.jpg/);
   assert.match(doc.querySelector('.person-facts')?.textContent || '', /Beirut, Líbano/);
   assert.match(doc.querySelector('.person-facts')?.textContent || '', /Actuación/);
+  assert.doesNotMatch(doc.querySelector('.person-facts')?.textContent || '', /Fallecimiento/, 'la fecha imposible se omite entera, no se rueda a marzo');
   assert.equal(doc.getElementById('person-bio').hidden, false);
   const cards = [...doc.querySelectorAll('#person-credits .media-card')];
   assert.equal(cards.length, 2);

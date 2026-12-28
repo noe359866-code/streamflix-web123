@@ -67,7 +67,8 @@
     let dateText = '';
     if (/^\d{4}-\d{2}-\d{2}$/.test(episode?.airDate || '')) {
       const date = new Date(`${episode.airDate}T00:00:00Z`);
-      if (Number.isFinite(date.getTime())) {
+      // Una fecha imposible (31 de febrero) rodaría a otro día: sin fecha en el pie.
+      if (Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === episode.airDate) {
         dateText = ` (${date.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })})`;
       }
     }

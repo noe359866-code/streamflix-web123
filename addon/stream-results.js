@@ -293,11 +293,21 @@ function subtitleBadges(raw) {
 function itemPublishedAt(item) {
   const raw = typeof item?.publishedAt === 'string' ? item.publishedAt
     : typeof item?.pubDate === 'string' ? item.pubDate : '';
-  if (!raw.trim()) return null;
-  const time = Date.parse(raw.trim());
+  const text = raw.trim();
+  if (!text) return null;
+  const time = Date.parse(text);
   if (!Number.isFinite(time)) return null;
   const date = new Date(time);
   const year = date.getUTCFullYear();
+  // Date.parse rueda las fechas ISO imposibles (31 de febrero → 3 de marzo).
+  // Si el valor trae prefijo ISO en UTC o es solo fecha, los componentes
+  // UTC deben coincidir con los publicados; en otro formato (RSS con zona
+  // propia) manda el parseo, como hasta ahora.
+  const iso = text.match(/^(\d{4})-(\d{2})-(\d{2})(?=$|[T\s])/);
+  const utcIso = text.endsWith('Z') || /^\d{4}-\d{2}-\d{2}$/.test(text);
+  if (iso && utcIso && (year !== Number(iso[1]) || date.getUTCMonth() + 1 !== Number(iso[2]) || date.getUTCDate() !== Number(iso[3]))) {
+    return null;
+  }
   // ISO completa: las fuentes con hora (RARBG, RSS) conservan la hora real
   // para que la edad pueda decir «hace 3 horas»; las de solo fecha llegan a
   // medianoche UTC y el cliente las muestra por días.

@@ -627,6 +627,19 @@ test('la selección conserva calidad, reserva de español y detalles del archivo
   assert.equal(collect[2].publishedAt, null);
 });
 
+test('la selección descarta la fecha ISO imposible en vez de rodarla a otro día', () => {
+  const hash = 'c'.repeat(40);
+  const collect = [];
+  const result = selectStreams([
+    { name: 'Example 1080p English', hash, seeders: 10, verified: true, publishedAt: '2025-02-31T10:00:00.000Z' }
+  ], {
+    meta: { name: 'Example' }, type: 'series', season: 1, episode: 1,
+    config: { qualities: ['1080p'], languages: ['ingles'], sort: 'quality', limit: 1 }, collect
+  });
+  assert.deepEqual(result.map(item => item.infoHash), [hash]);
+  assert.equal(collect[0].publishedAt, null, 'el 31 de febrero no se convierte en 3 de marzo');
+});
+
 test('la ficha de una serie muy larga cabe; el límite sigue existiendo y no cambia en películas', async () => {
   const { resolveWebWork } = await import('../addon/web-torrents.js');
   const resolver = (type, bytes) => {

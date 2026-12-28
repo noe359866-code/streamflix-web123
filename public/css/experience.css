@@ -640,14 +640,17 @@
 .footer-nav--categories a { font-size: 11px; }
 
 /* Las rutas limpias reutilizan la plantilla de la portada, pero ocultan sus
-   bloques de catálogo. El buscador y la ficha conservan todos sus IDs. */
+   bloques de catálogo y su H1 sr-only (no debe convivir con el H1 propio de
+   la ruta). El buscador y la ficha conservan todos sus IDs. */
 body.is-search-page #hero,
+body.is-search-page #ts-heading,
 body.is-search-page .provider-section,
 body.is-search-page .catalog-tabs,
 body.is-search-page .highlights-bar,
 body.is-search-page #catalog-rows,
 body.is-search-page .catalog-note,
 body.is-detail-page #hero,
+body.is-detail-page #ts-heading,
 body.is-detail-page .provider-section,
 body.is-detail-page .catalog-tabs,
 body.is-detail-page .highlights-bar,

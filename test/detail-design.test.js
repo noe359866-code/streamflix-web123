@@ -162,6 +162,33 @@ test('auto=1 conserva la ficha y sus recomendaciones mientras llega la búsqueda
   assert.equal(scrolled.includes('ts-results-title'), false, 'auto=1 ya no baja a los resultados al terminar: la vista se queda en la ficha');
 });
 
+test('auto=1 con error tampoco desplaza la vista; la misma búsqueda escrita a mano sí baja al panel', async t => {
+  let resolveSearch;
+  const pendingSearch = new Promise(resolve => { resolveSearch = resolve; });
+  const { doc, calls, waitFor } = await bootDetail(t, {
+    auto: true,
+    searchHandler: () => pendingSearch
+  });
+  await waitFor(() => calls.some(call => call.pathname === '/api/torrent-search'), 'búsqueda automática');
+  const scrolled = [];
+  doc.defaultView.HTMLElement.prototype.scrollIntoView = function () { scrolled.push(this.id || ''); };
+  resolveSearch(jsonResponse({ ok: false, error: 'Las fuentes no responden ahora mismo.' }, 503));
+  await waitFor(() => doc.getElementById('ts-form').getAttribute('aria-busy') === 'false', 'búsqueda fallida terminada');
+  assert.match(doc.getElementById('ts-form-error')?.textContent || '', /Las fuentes no responden/, 'el error queda visible en el panel');
+  assert.equal(scrolled.includes('torrent-search'), false, 'auto=1 fallido no salta al panel: la vista se queda en la ficha');
+  assert.equal(scrolled.includes('ts-results-title'), false);
+  assert.equal(scrolled.includes('ts-candidates'), false);
+
+  const before = calls.filter(call => call.pathname === '/api/torrent-search').length;
+  doc.getElementById('ts-form').dispatchEvent(new doc.defaultView.Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(
+    () => calls.filter(call => call.pathname === '/api/torrent-search').length === before + 1
+      && doc.getElementById('ts-form').getAttribute('aria-busy') === 'false',
+    'búsqueda manual terminada'
+  );
+  assert.ok(scrolled.includes('torrent-search'), 'la búsqueda manual fallida sí baja al panel');
+});
+
 test('getCatalogItem normaliza idiomas y recomendaciones sin duplicados ni la obra actual', async () => {
   let requested;
   const raw = {
@@ -309,7 +336,10 @@ test('la ficha de serie muestra los episodios reales de la temporada y pulsar un
     seasonNumber: 1,
     episodes: [
       { number: 1, title: 'Pilot', overview: 'Un profesor de química se convierte en delincuente.', stillPath: '/still-pilot.jpg', airDate: '2008-01-20', runtimeMinutes: 58, voteAverage: 8.5 },
-      { number: 2, title: "Cat's in the Bag...", overview: '', stillPath: null, airDate: '2008-01-27', runtimeMinutes: 48, voteAverage: null }
+      { number: 2, title: "Cat's in the Bag...", overview: '', stillPath: null, airDate: '2008-01-27', runtimeMinutes: 48, voteAverage: null },
+      // Fecha imposible (no existe un 31 de febrero): el pie omite la fecha
+      // en vez de «rodarla» al 2 de marzo, que sería inventarla.
+      { number: 3, title: 'Gray Matter', overview: '', stillPath: null, airDate: '2008-02-31', runtimeMinutes: 48, voteAverage: null }
     ]
   };
   const { doc, calls, waitFor } = await bootDetail(t, {
@@ -320,9 +350,9 @@ test('la ficha de serie muestra los episodios reales de la temporada y pulsar un
 
   const catalogCall = calls.find(call => call.pathname === '/api/catalog');
   assert.equal(catalogCall.searchParams.get('season'), '1', 'la ficha pide la temporada inicial');
-  assert.equal(doc.getElementById('ts-episodes-title').textContent, 'Episodios · Temporada 1 · 2 episodios');
+  assert.equal(doc.getElementById('ts-episodes-title').textContent, 'Episodios · Temporada 1 · 3 episodios');
   const rows = [...doc.querySelectorAll('#ts-episodes-list .ts-episode-row')];
-  assert.equal(rows.length, 2);
+  assert.equal(rows.length, 3);
   assert.match(rows[0].textContent, /1\. Pilot/);
   assert.match(rows[0].querySelector('.ts-episode-still')?.getAttribute('src') || '', /\/t\/p\/w300\/still-pilot\.jpg/);
   assert.match(rows[0].textContent, /2008-01-20 · 58 min · ★ 8\.5/);
@@ -336,6 +366,11 @@ test('la ficha de serie muestra los episodios reales de la temporada y pulsar un
   assert.equal(doc.getElementById('detail-episode').value, '2', 'el episodio pulsado va al selector');
   assert.equal(doc.getElementById('ts-episode').value, '2', 'y al campo oculto del buscador');
   assert.equal(rows[1].classList.contains('is-current'), true);
+
+  rows[2].click();
+  assert.equal(doc.getElementById('detail-episode').value, '3');
+  assert.match(doc.getElementById('detail-episode-current').textContent, /«Gray Matter»/, 'el pie nombra el episodio pulsado');
+  assert.doesNotMatch(doc.getElementById('detail-episode-current').textContent, /mar 2008/, 'la fecha imposible se omite, no se rueda a marzo');
 });
 
 test('los géneros con ID enlazan a su categoría filtrada y el tagline se muestra si TMDb lo publica', async t => {
