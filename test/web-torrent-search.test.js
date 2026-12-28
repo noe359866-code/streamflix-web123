@@ -21,7 +21,8 @@ const H5 = 'd'.repeat(40);
 const matrixMeta = {
   id: 'tt0133093', imdb_id: 'tt0133093', moviedb_id: 603, type: 'movie',
   name: 'The Matrix', year: '1999', releaseInfo: '1999', genre: ['Action', 'Sci-Fi'],
-  poster: 'https://images.metahub.space/poster/small/tt0133093/img'
+  poster: 'https://images.metahub.space/poster/small/tt0133093/img',
+  background: 'https://images.metahub.space/background/medium/tt0133093/img'
 };
 
 function mockRes() {
@@ -155,19 +156,18 @@ test('GET /api/torrent-search devuelve todos los resultados por defecto y filtra
   assert.equal(posterUrl.searchParams.get('fit'), 'blur');
   assert.equal(posterUrl.searchParams.get('ratings_limit'), '5');
   assert.equal(posterUrl.searchParams.get('ratings_order'), 'imdb,tmdb,rt,mc,lb');
-  const backdropUrl = new URL(data.work.backdrop);
-  assert.equal(backdropUrl.pathname, '/t0-free-rpdb/tmdb/backdrop-default/movie-603.jpg');
-  assert.equal(backdropUrl.searchParams.get('position'), 'tr');
-  assert.equal(backdropUrl.searchParams.get('badge_style'), 'v');
-  assert.equal(backdropUrl.searchParams.get('imageSize'), 'small');
-  assert.equal(backdropUrl.searchParams.get('ratings_limit'), '3');
+  // El fondo es el de Cinemeta (MetaHub por IMDb), no el de OpenPosterDB: el
+  // póster manda OpenPosterDB y el fondo queda libre para Cinemeta/TMDB.
+  assert.equal(data.work.backdrop, 'https://images.metahub.space/background/medium/tt0133093/img');
+  assert.equal(data.work.backdropSource, 'cinemeta');
   assert.deepEqual({ ...data.work, poster: data.work.poster, backdrop: data.work.backdrop }, {
     type: 'movie', name: 'The Matrix', year: 1999, imdbId: 'tt0133093', tmdbId: 603,
     poster: data.work.poster,
     posterFallback: 'https://images.metahub.space/poster/medium/tt0133093/img',
+    posterFallbacks: ['https://images.metahub.space/poster/medium/tt0133093/img'],
     posterSource: 'openposterdb',
     backdrop: data.work.backdrop,
-    backdropSource: 'openposterdb',
+    backdropSource: 'cinemeta',
     description: '',
     genres: ['Action', 'Sci-Fi'], nameMatch: null
   });

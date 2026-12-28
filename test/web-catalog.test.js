@@ -111,9 +111,10 @@ test('getHomeCatalog normaliza TMDB: hero con las 5 primeras de tendencias y sec
   assert.equal(data.sections.popularMovies[0].type, 'movie');
   assert.equal(data.sections.popularMovies[0].posterPath, '/poster-400.jpg');
   assert.match(data.sections.popularMovies[0].posterUrl, /openposterdb\.com\/[^/]+\/tmdb\/poster-default\/movie-400\.jpg/, 'póster principal desde OpenPosterDB');
-  assert.match(data.sections.popularMovies[0].backdropUrl, /openposterdb\.com\/[^/]+\/tmdb\/backdrop-default\/movie-400\.jpg/, 'fondo principal desde OpenPosterDB');
+  assert.equal(data.sections.popularMovies[0].backdropUrl, null, 'en listas el fondo no es OpenPosterDB: llega por backdropPath');
+  assert.equal(data.sections.popularMovies[0].backdropSource, 'tmdb', 'fondo de listas desde TMDB');
   assert.match(data.sections.topRatedTv[0].posterUrl, /\/tmdb\/poster-default\/series-300\.jpg/, 'series: identidad TMDB en OpenPosterDB');
-  assert.equal(data.sections.popularMovies[0].backdropPath, '/backdrop-400.jpg', 'ruta TMDB como respaldo');
+  assert.equal(data.sections.popularMovies[0].backdropPath, '/backdrop-400.jpg', 'ruta TMDB del fondo');
   assert.equal(data.sections.popularMovies[0].rating, 7.4);
   assert.equal(data.sections.popularMovies[0].year, 2026);
 
@@ -165,6 +166,41 @@ test('la ficha de serie incluye los episodios reales de la temporada pedida', as
 
   const sinTemporada = await getCatalogItem({ type: 'tv', id: 1396, fetcher, env: ENV });
   assert.equal(sinTemporada.episodes, undefined, 'sin season no se piden episodios');
+});
+
+test('la ficha pide el fondo a Cinemeta por IMDb y deja TMDB de respaldo; sin Cinemeta manda TMDB', async () => {
+  const cinemetaStatus = { value: 200 };
+  const fetcher = async rawUrl => {
+    const url = new URL(String(rawUrl));
+    if (url.hostname === 'v3-cinemeta.strem.io') {
+      if (cinemetaStatus.value !== 200) return { ok: false, status: 503, json: async () => ({}) };
+      return {
+        ok: true, status: 200,
+        json: async () => ({
+          meta: {
+            id: 'tt0133093', imdb_id: 'tt0133093', type: 'movie', name: 'The Matrix',
+            background: 'https://images.metahub.space/background/medium/tt0133093/img'
+          }
+        })
+      };
+    }
+    return {
+      ok: true, status: 200,
+      json: async () => tmdbMovie(603, { external_ids: { imdb_id: 'tt0133093' } })
+    };
+  };
+
+  const conCinemeta = await getCatalogItem({ type: 'movie', id: 603, fetcher, env: ENV });
+  assert.match(conCinemeta.posterUrl, /openposterdb\.com\/[^/]+\/tmdb\/poster-default\/movie-603\.jpg/, 'el póster de la ficha sigue siendo OpenPosterDB');
+  assert.equal(conCinemeta.backdropUrl, 'https://images.metahub.space/background/medium/tt0133093/img', 'fondo principal desde Cinemeta');
+  assert.equal(conCinemeta.backdropSource, 'cinemeta');
+  assert.equal(conCinemeta.backdropFallbackUrl, 'https://image.tmdb.org/t/p/w1280/backdrop-603.jpg', 'TMDB w1280 de respaldo');
+
+  cinemetaStatus.value = 503;
+  const sinCinemeta = await getCatalogItem({ type: 'movie', id: 603, fetcher, env: ENV });
+  assert.equal(sinCinemeta.backdropUrl, 'https://image.tmdb.org/t/p/w1280/backdrop-603.jpg', 'sin Cinemeta el fondo es TMDB');
+  assert.equal(sinCinemeta.backdropSource, 'tmdb');
+  assert.equal(sinCinemeta.backdropFallbackUrl, null);
 });
 
 test('el catálogo por plataforma consulta discover con watch_providers y cae a US si ES no devuelve', async () => {

@@ -597,34 +597,55 @@ export async function searchWebTorrents(input, fetcher, {
     };
   }
   const { work, metadata: resolvedMetadata } = resolved;
-  // Enriquecimiento de la ficha: OpenPosterDB (clave pública) con sus mejores
-  // diseños es la fuente principal del póster y del fondo tipo Netflix. La
-  // carátula de MetaHub/TMDb ya resuelta viaja como fallback para que el
-  // cliente la use si la imagen de OpenPosterDB no llega a cargar. Es una
-  // URL pública: sin credenciales ni red adicional del servidor.
+  // Enriquecimiento de la ficha: el póster principal es OpenPosterDB (clave
+  // pública, diseños curados); el fondo NO se pide a OpenPosterDB: se conserva
+  // el de Cinemeta ya resuelto (MetaHub por IMDb) y, si no existe, el oficial
+  // de TMDb. Las demás carátulas reales (MetaHub/Cinemeta y TMDb) viajan como
+  // cadena de fallbacks para que el cliente las pruebe una tras otra si la
+  // imagen principal no carga (antes solo había un reintento y la ficha se
+  // quedaba sin póster). Sin credenciales ni red adicional salvo el cruce
+  // TMDb ya previsto.
+  const posterCandidates = [work.poster || null];
+  const backdropCandidates = [work.backdrop || null];
   const opdb = openPosterDbWorkImages(work);
-  if (opdb) {
-    if (work.poster && work.poster !== opdb.poster) work.posterFallback = work.poster;
-    if (work.backdrop && work.backdrop !== opdb.backdrop) work.backdropFallback = work.backdrop;
+  if (opdb?.poster) {
     work.poster = opdb.poster;
     work.posterSource = 'openposterdb';
-    work.backdrop = opdb.backdrop;
-    work.backdropSource = 'openposterdb';
+  } else if (work.poster) {
+    work.posterSource = String(work.poster).includes('images.metahub.space') ? 'cinemeta' : 'tmdb';
+  }
+  if (work.backdrop) {
+    // El fondo que trae `work` viene de la meta de Cinemeta (workFromMeta).
+    work.backdropSource = 'cinemeta';
+  } else {
+    work.backdrop = null;
+    delete work.backdropSource;
   }
   // Con credencial de servidor, TMDb completa la ficha: póster/fondo oficiales
-  // y descripción. Se usa solo cuando OpenPosterDB no cubre la imagen.
+  // y descripción. El póster de TMDb solo manda si OpenPosterDB no cubre la
+  // imagen; su fondo manda solo si Cinemeta no trajo ninguno. En ambos casos
+  // las URLs de TMDb quedan en la cadena de fallbacks.
   if (tmdbLookup && work.tmdbId) {
     try {
       const tmdbType = work.type === 'series' ? 'tv' : 'movie';
       const hit = await fetchTmdbWork(fetcher, env, work.tmdbId, [work.type]);
       const data = hit?.data;
       if (data) {
-        if (!work.poster && data.poster_path) {
-          work.poster = safePosterUrl(`https://image.tmdb.org/t/p/w342${data.poster_path}`);
+        const tmdbPoster = data.poster_path ? safePosterUrl(`https://image.tmdb.org/t/p/w342${data.poster_path}`) : null;
+        const tmdbPosterLarge = data.poster_path ? safePosterUrl(`https://image.tmdb.org/t/p/w500${data.poster_path}`) : null;
+        const tmdbBackdrop = data.backdrop_path ? safePosterUrl(`https://image.tmdb.org/t/p/w780${data.backdrop_path}`) : null;
+        const tmdbBackdropLarge = data.backdrop_path ? safePosterUrl(`https://image.tmdb.org/t/p/w1280${data.backdrop_path}`) : null;
+        if (tmdbPoster) posterCandidates.push(tmdbPoster);
+        if (tmdbPosterLarge) posterCandidates.push(tmdbPosterLarge);
+        if (tmdbBackdrop) backdropCandidates.push(tmdbBackdrop);
+        if (tmdbBackdropLarge) backdropCandidates.push(tmdbBackdropLarge);
+        if (!work.poster && tmdbPoster) {
+          work.poster = tmdbPoster;
           work.posterSource = 'tmdb';
         }
-        if (!work.backdrop && data.backdrop_path) {
-          work.backdrop = safePosterUrl(`https://image.tmdb.org/t/p/w780${data.backdrop_path}`);
+        if (!work.backdrop && tmdbBackdrop) {
+          work.backdrop = tmdbBackdrop;
+          work.backdropSource = 'tmdb';
         }
         if (!work.description && data.overview) {
           work.description = cleanSpace(data.overview).slice(0, 1200);
@@ -659,6 +680,32 @@ export async function searchWebTorrents(input, fetcher, {
         }
       }
     } catch { /* sin credencial o sin red: la ficha conserva lo ya resuelto */ }
+  }
+  // Cadena de fallbacks (únicas, sin la imagen principal): el cliente las
+  // prueba en orden ante cada error de carga antes de ocultar la carátula.
+  const finalizeFallbacks = (primary, candidates) => [...new Set(
+    candidates.map(value => safePosterUrl(value || '')).filter(Boolean)
+  )].filter(url => url !== primary);
+  const posterChain = finalizeFallbacks(work.poster, posterCandidates);
+  if (posterChain.length) {
+    work.posterFallback = posterChain[0];
+    work.posterFallbacks = posterChain;
+  } else {
+    delete work.posterFallback;
+    delete work.posterFallbacks;
+  }
+  const backdropChain = finalizeFallbacks(work.backdrop, backdropCandidates);
+  if (backdropChain.length) {
+    work.backdropFallback = backdropChain[0];
+    work.backdropFallbacks = backdropChain;
+  } else {
+    delete work.backdropFallback;
+    delete work.backdropFallbacks;
+  }
+  if (!work.poster) delete work.posterSource;
+  if (!work.backdrop) {
+    work.backdrop = null;
+    delete work.backdropSource;
   }
   const streamId = work.type === 'series' ? `${work.imdbId}:${work.season}:${work.episode}` : work.imdbId;
   const produce = async () => {

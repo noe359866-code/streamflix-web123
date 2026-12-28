@@ -193,7 +193,7 @@
   /* OpenPosterDB primero; si una imagen falla, se prueba la siguiente
      fuente (respaldo TMDB) y solo se oculta la imagen si ninguna carga. */
   function applyImage(image, sources) {
-    const list = sources.filter(Boolean);
+    const list = [...new Set(sources.filter(Boolean))];
     if (!list.length) {
       image.hidden = true;
       return;

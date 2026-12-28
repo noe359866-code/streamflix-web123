@@ -515,8 +515,10 @@
       imdbId: /^tt\d{1,14}$/i.test(String(detail.imdbId || '')) ? String(detail.imdbId).toLowerCase() : undefined,
       poster: detail.posterUrl || tmdbPoster,
       posterFallback: tmdbPoster,
+      posterFallbacks: tmdbPoster ? [tmdbPoster] : [],
       backdrop: detail.backdropUrl || tmdbBackdrop,
-      backdropFallback: tmdbBackdrop,
+      backdropFallback: detail.backdropFallbackUrl || tmdbBackdrop,
+      backdropFallbacks: [detail.backdropFallbackUrl, tmdbBackdrop].filter(Boolean),
       genres: Array.isArray(detail.genres) ? detail.genres.filter(genre => typeof genre === 'string').slice(0, 8) : [],
       genreIds: Array.isArray(detail.genreIds)
         ? detail.genreIds.slice(0, 8).map(id => (Number.isSafeInteger(id) && id > 0 ? id : null))
@@ -602,10 +604,12 @@
         if (!safePoster(work.poster) && !safePoster(work.posterFallback) && preview.poster) {
           work.poster = preview.poster;
           work.posterFallback = preview.posterFallback;
+          work.posterFallbacks = preview.posterFallbacks;
         }
         if (!safePoster(work.backdrop) && !safePoster(work.backdropFallback) && preview.backdrop) {
           work.backdrop = preview.backdrop;
           work.backdropFallback = preview.backdropFallback;
+          work.backdropFallbacks = preview.backdropFallbacks;
         }
       }
     }
@@ -646,13 +650,23 @@
       resultsTitle.hidden = false;
     }
 
-    // Fondo tipo Netflix: backdrop de OpenPosterDB/TMDb si hay. El fallback
-    // (MetaHub/TMDb) se prueba en el manejador `error` si OpenPosterDB falla.
+    // Fondo tipo Netflix: Cinemeta (MetaHub) o TMDB si hay; nunca se inventa.
+    // La cadena de fallbacks se prueba en orden en el manejador `error`, así
+    // que un 404 en la primera fuente no deja la ficha sin póster ni sin fondo.
+    const imageChain = (primary, fallback, fallbacks) => [...new Set(
+      [primary, fallback, ...(Array.isArray(fallbacks) ? fallbacks : [])]
+        .map(value => safePoster(value)).filter(Boolean)
+    )];
+    const backdropChain = imageChain(work.backdrop, work.backdropFallback, work.backdropFallbacks);
+    const backdrop = backdropChain[0] || '';
     if (workBackdrop) {
-      const backdrop = safePoster(work.backdrop) || safePoster(work.backdropFallback);
-      const backdropFallback = safePoster(work.backdropFallback);
-      if (backdropFallback && backdropFallback !== backdrop) workBackdrop.dataset.fallback = backdropFallback;
-      else delete workBackdrop.dataset.fallback;
+      if (backdropChain.length > 1) {
+        workBackdrop.dataset.fallback = backdropChain[1];
+        workBackdrop.dataset.fallbacks = JSON.stringify(backdropChain.slice(1));
+      } else {
+        delete workBackdrop.dataset.fallback;
+        delete workBackdrop.dataset.fallbacks;
+      }
       if (backdrop) {
         workBackdrop.src = backdrop;
         workBackdrop.alt = '';
@@ -663,7 +677,7 @@
       }
     }
 
-    workEl.classList.toggle('has-backdrop', Boolean(safePoster(work.backdrop) || safePoster(work.backdropFallback)));
+    workEl.classList.toggle('has-backdrop', backdropChain.length > 0);
 
     // Logo del título: en las fichas sustituye visualmente al h2 (que queda
     // como nombre accesible), igual que en la referencia.
@@ -681,11 +695,16 @@
     }
     workEl.classList.toggle('has-logo', Boolean(logo));
 
-    const poster = safePoster(work.poster) || safePoster(work.posterFallback);
-    const posterFallback = safePoster(work.posterFallback);
+    const posterChain = imageChain(work.poster, work.posterFallback, work.posterFallbacks);
+    const poster = posterChain[0] || '';
     if (workPoster) {
-      if (posterFallback && posterFallback !== poster) workPoster.dataset.fallback = posterFallback;
-      else delete workPoster.dataset.fallback;
+      if (posterChain.length > 1) {
+        workPoster.dataset.fallback = posterChain[1];
+        workPoster.dataset.fallbacks = JSON.stringify(posterChain.slice(1));
+      } else {
+        delete workPoster.dataset.fallback;
+        delete workPoster.dataset.fallbacks;
+      }
     }
     if (poster && workPoster) {
       workPoster.src = poster;
@@ -1664,15 +1683,33 @@
   });
 
   nameInput.addEventListener('blur', hideSuggestionsSoon);
-  // Si la imagen principal (OpenPosterDB) no carga, se prueba una sola vez
-  // el fallback de MetaHub/TMDb antes de ocultar/abandonar la carátula.
+  // Si la imagen principal (OpenPosterDB en el póster, Cinemeta/TMDB en el
+  // fondo) no carga, se prueban en orden los fallbacks reales (MetaHub y
+  // TMDB) antes de ocultar/abandonar la carátula. Sin cadena, se conserva el
+  // comportamiento de un único reintento vía `dataset.fallback`.
   function applyImageError(img) {
     if (!img) return false;
-    const fallback = img.dataset?.fallback || '';
-    if (fallback && img.src !== fallback) {
-      img.src = fallback;
+    let fallbacks = [];
+    try {
+      const parsed = JSON.parse(img.dataset?.fallbacks || '[]');
+      if (Array.isArray(parsed)) fallbacks = parsed;
+    } catch { fallbacks = []; }
+    if (!fallbacks.length && img.dataset?.fallback) fallbacks = [img.dataset.fallback];
+    const next = safePoster(fallbacks[0] || '');
+    if (next && img.src !== next) {
+      const rest = fallbacks.slice(1).map(value => safePoster(value)).filter(Boolean);
+      if (rest.length) {
+        img.dataset.fallback = rest[0];
+        img.dataset.fallbacks = JSON.stringify(rest);
+      } else {
+        delete img.dataset.fallback;
+        delete img.dataset.fallbacks;
+      }
+      img.src = next;
       return true;
     }
+    delete img.dataset?.fallback;
+    delete img.dataset?.fallbacks;
     return false;
   }
   workPoster?.addEventListener('error', () => {

@@ -128,10 +128,16 @@
       const recHref = recType === 'tv'
         ? `/torrent/tv/${numericId}?auto=1&season=1&episode=1`
         : `/torrent/movie/${numericId}`;
-      // Tarjeta ancha como la referencia: fondo 16:9 primero, póster de
-      // respaldo si la obra no tiene fondo publicado.
-      const backdrop = safeImage(raw.backdropUrl) || tmdbImage('w780', raw.backdropPath);
-      const poster = backdrop || safeImage(raw.posterUrl) || tmdbImage('w342', raw.posterPath);
+      // Tarjeta ancha como la referencia: fondo 16:9 primero (TMDB en las
+      // listas) y póster OpenPosterDB/TMDB de respaldo si no hay fondo. La
+      // cadena se prueba en orden ante cada error de carga.
+      const imageSources = [...new Set([
+        safeImage(raw.backdropUrl),
+        tmdbImage('w780', raw.backdropPath),
+        safeImage(raw.posterUrl),
+        tmdbImage('w342', raw.posterPath)
+      ].filter(Boolean))];
+      const backdrop = imageSources[0] || '';
       const rating = Number(raw.rating);
       const year = Number.isInteger(raw.year) ? raw.year : (/^\d{4}/.test(String(raw.date || '')) ? Number(String(raw.date).slice(0, 4)) : null);
 
@@ -141,9 +147,20 @@
       card.href = recHref;
       const media = document.createElement('span');
       media.className = 'detail-rec-media';
-      if (poster) {
+      if (imageSources.length) {
         const image = document.createElement('img');
-        image.src = poster;
+        let sourceIndex = 0;
+        image.onerror = () => {
+          sourceIndex += 1;
+          if (sourceIndex < imageSources.length) {
+            image.src = imageSources[sourceIndex];
+          } else {
+            image.onerror = null;
+            image.hidden = true;
+            image.removeAttribute('src');
+          }
+        };
+        image.src = imageSources[0];
         image.alt = backdrop ? `Fondo de ${titleText}` : `Póster de ${titleText}`;
         image.loading = 'lazy';
         image.decoding = 'async';

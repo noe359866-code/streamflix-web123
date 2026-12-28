@@ -228,11 +228,15 @@ test('getCatalogItem normaliza la ficha TMDb y valida tipo e identificador', asy
   const item = await getCatalogItem({
     type: 'movie', id: '693134', env: { TMDB_API_KEY: 'a'.repeat(32) },
     fetcher: async rawUrl => {
-      requested = new URL(String(rawUrl));
+      const url = new URL(String(rawUrl));
+      if (url.hostname === 'v3-cinemeta.strem.io') return jsonResponse({ meta: null });
+      requested = url;
       return jsonResponse(raw);
     }
   });
   assert.equal(item.title, movie.title);
+  assert.equal(item.backdropUrl, 'https://image.tmdb.org/t/p/w1280/backdrop.jpg', 'sin fondo de Cinemeta, el fondo de la ficha es TMDB');
+  assert.equal(item.backdropSource, 'tmdb');
   assert.equal(item.imdbId, movie.imdbId);
   assert.equal(item.runtimeMinutes, 166);
   assert.equal(item.genres[0], 'Acción');

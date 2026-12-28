@@ -1,7 +1,8 @@
 import { runtimeFetch } from './compat.js';
 import { sendJsonPayload } from './http-payload.js';
 import { hasTmdbCredentials, requestTmdb } from './platforms.js';
-import { openPosterDbWorkImages } from './web-torrents.js';
+import { getCinemetaMetadata } from './cinemeta-meta.js';
+import { openPosterDbWorkImages, safePosterUrl } from './web-torrents.js';
 
 /*
  * Catálogo de portada en directo desde TMDB.
@@ -47,9 +48,14 @@ function normalizeItem(raw, forcedType) {
   const dateText = String(raw.release_date || raw.first_air_date || '').slice(0, 10);
   const date = /^\d{4}-\d{2}-\d{2}$/.test(dateText) ? dateText : null;
   // Carátula principal: OpenPosterDB (clave pública, diseño con insignias)
-  // construida solo con el ID de TMDB; `posterPath`/`backdropPath` quedan
-  // como respaldo TMDB en el cliente si OpenPosterDB no responde.
+  // construida solo con el ID de TMDB; `posterPath` queda como respaldo TMDB
+  // en el cliente si OpenPosterDB no responde (títulos sin cobertura en
+  // OPDB). El fondo de las listas NO es de OpenPosterDB: sin IMDb aquí (las
+  // listas de TMDB no traen `external_ids`) no hay Cinemeta por título, así
+  // que el fondo es el oficial de TMDB vía `backdropPath` y el cliente pide
+  // el tamaño que necesita; la ficha sí lo pide a Cinemeta por IMDb.
   const opdb = openPosterDbWorkImages({ type, imdbId: null, tmdbId: raw.id });
+  const backdropPath = safeImagePath(raw.backdrop_path);
   return {
     id: raw.id,
     title,
@@ -58,9 +64,10 @@ function normalizeItem(raw, forcedType) {
     year: date ? Number(date.slice(0, 4)) : null,
     date,
     posterUrl: opdb?.poster || null,
-    backdropUrl: opdb?.backdrop || null,
+    backdropUrl: null,
+    backdropSource: backdropPath ? 'tmdb' : null,
     posterPath: safeImagePath(raw.poster_path),
-    backdropPath: safeImagePath(raw.backdrop_path),
+    backdropPath,
     overview: String(raw.overview || '').trim().slice(0, 600)
   };
 }
@@ -256,7 +263,8 @@ function normalizeRecommendations(detail, type, currentId) {
       posterUrl: item.posterUrl,
       // Fondo ancho para las tarjetas «Más como esta» de la ficha.
       backdropPath: item.backdropPath,
-      backdropUrl: item.backdropUrl
+      backdropUrl: item.backdropUrl,
+      backdropSource: item.backdropSource
     });
     if (recommendations.length >= 12) break;
   }
@@ -372,6 +380,22 @@ export async function getCatalogItem({ type, id, season, fetcher = runtimeFetch,
     error.status = 404;
     throw error;
   }
+  // Fondo de la ficha: Cinemeta por IMDb (MetaHub) cuando la obra lo trae,
+  // con el backdrop oficial de TMDB (w1280) como respaldo; si Cinemeta falla
+  // o no trae fondo, manda TMDB. Nunca OpenPosterDB para el fondo ni un fondo
+  // inventado: sin ambas fuentes, `backdropUrl` queda null.
+  const tmdbBackdrop = item.backdropPath ? `https://image.tmdb.org/t/p/w1280${item.backdropPath}` : null;
+  let cinemetaBackdrop = null;
+  if (item.imdbId) {
+    try {
+      const [meta] = await getCinemetaMetadata(tmdbType === 'tv' ? 'series' : 'movie', item.imdbId, fetcher);
+      const echoed = String(meta?.imdb_id || meta?.id || '').toLowerCase();
+      if (echoed === item.imdbId) cinemetaBackdrop = safePosterUrl(meta.background || meta.backdrop);
+    } catch { /* degradado al fondo de TMDB */ }
+  }
+  item.backdropUrl = cinemetaBackdrop || tmdbBackdrop;
+  item.backdropSource = cinemetaBackdrop ? 'cinemeta' : tmdbBackdrop ? 'tmdb' : null;
+  item.backdropFallbackUrl = cinemetaBackdrop && tmdbBackdrop && tmdbBackdrop !== cinemetaBackdrop ? tmdbBackdrop : null;
   // Episodios de la temporada pedida (solo series): si TMDb no publica esa
   // temporada, la ficha sigue valiendo con la lista vacía; no se inventa.
   const seasonNumber = Number(season);

@@ -432,14 +432,22 @@ test('errores HTTP 409/404/429/503 se distinguen de un vacío y pageshow persist
   assert.equal(doc.getElementById('ts-form-error').hidden, true);
 });
 
-test('ficha: si OpenPosterDB no carga el póster o el fondo, se usa el fallback TMDB/MetaHub una sola vez', async t => {
+test('ficha: si la imagen principal no carga, se recorre la cadena de fallbacks antes de ocultar', async t => {
   const payload = basePayload();
   payload.work = {
     ...payload.work,
     poster: 'https://openposterdb.com/t0-free-rpdb/imdb/poster-default/tt0133093.jpg?position=bc&badge_style=h',
     posterFallback: 'https://images.metahub.space/poster/medium/tt0133093/img',
-    backdrop: 'https://openposterdb.com/t0-free-rpdb/tmdb/backdrop-default/movie-603.jpg?position=tr&badge_style=v',
-    backdropFallback: 'https://image.tmdb.org/t/p/w780/backdrop.jpg'
+    posterFallbacks: [
+      'https://images.metahub.space/poster/medium/tt0133093/img',
+      'https://image.tmdb.org/t/p/w500/poster.jpg'
+    ],
+    backdrop: 'https://images.metahub.space/background/medium/tt0133093/img',
+    backdropFallback: 'https://image.tmdb.org/t/p/w780/backdrop.jpg',
+    backdropFallbacks: [
+      'https://image.tmdb.org/t/p/w780/backdrop.jpg',
+      'https://image.tmdb.org/t/p/w1280/backdrop.jpg'
+    ]
   };
   const ui = await boot(t, async () => jsonResponse(payload));
   const { doc, submit, input, waitFor } = ui;
@@ -448,15 +456,22 @@ test('ficha: si OpenPosterDB no carga el póster o el fondo, se usa el fallback 
   await waitFor(() => doc.getElementById('ts-work').hidden === false, 'ficha visible');
   const poster = doc.getElementById('ts-work-poster');
   const backdrop = doc.getElementById('ts-work-backdrop');
-  assert.match(poster.src, /openposterdb\.com/);
-  assert.match(backdrop.src, /openposterdb\.com/);
+  assert.match(poster.src, /openposterdb\.com/, 'el póster principal es OpenPosterDB');
+  assert.equal(backdrop.src, 'https://images.metahub.space/background/medium/tt0133093/img', 'el fondo principal es Cinemeta');
   poster.dispatchEvent(new ui.window.Event('error'));
-  assert.equal(poster.src, 'https://images.metahub.space/poster/medium/tt0133093/img', 'el póster cae al fallback');
+  assert.equal(poster.src, 'https://images.metahub.space/poster/medium/tt0133093/img', 'el póster cae al primer fallback (MetaHub)');
   assert.equal(poster.hidden, false);
   backdrop.dispatchEvent(new ui.window.Event('error'));
-  assert.equal(backdrop.src, 'https://image.tmdb.org/t/p/w780/backdrop.jpg', 'el fondo cae al fallback de TMDb');
+  assert.equal(backdrop.src, 'https://image.tmdb.org/t/p/w780/backdrop.jpg', 'el fondo cae al primer fallback (TMDB)');
   assert.equal(backdrop.hidden, false);
-  // Un segundo fallo ya no reintenta: se oculta sin bucle.
+  // La cadena sigue: el siguiente fallo prueba la segunda URL real.
+  poster.dispatchEvent(new ui.window.Event('error'));
+  assert.equal(poster.src, 'https://image.tmdb.org/t/p/w500/poster.jpg', 'el póster llega al último fallback (TMDB)');
+  assert.equal(poster.hidden, false);
+  backdrop.dispatchEvent(new ui.window.Event('error'));
+  assert.equal(backdrop.src, 'https://image.tmdb.org/t/p/w1280/backdrop.jpg', 'el fondo llega al último fallback (TMDB)');
+  assert.equal(backdrop.hidden, false);
+  // Agotada la cadena: se oculta sin bucle.
   poster.dispatchEvent(new ui.window.Event('error'));
   assert.equal(poster.hidden, true);
   backdrop.dispatchEvent(new ui.window.Event('error'));

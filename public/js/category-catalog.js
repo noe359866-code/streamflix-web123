@@ -144,7 +144,8 @@
     safeUrl(item.posterUrl), tmdbImage('w500', item.posterPath),
     safeUrl(item.backdropUrl), tmdbImage('w780', item.backdropPath)
   ].filter(Boolean);
-  const applyImage = (image, sources) => {
+  const applyImage = (image, rawSources) => {
+    const sources = [...new Set(rawSources.filter(Boolean))];
     if (!sources.length) { image.hidden = true; return; }
     let index = 0;
     image.hidden = false;

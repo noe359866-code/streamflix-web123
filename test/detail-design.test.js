@@ -220,7 +220,9 @@ test('getCatalogItem normaliza idiomas y recomendaciones sin duplicados ni la ob
   const normalized = await getCatalogItem({
     type: 'movie', id: String(item.id), env: { TMDB_API_KEY: 'a'.repeat(32) },
     fetcher: async rawUrl => {
-      requested = new URL(String(rawUrl));
+      const url = new URL(String(rawUrl));
+      if (url.hostname === 'v3-cinemeta.strem.io') return jsonResponse({ meta: null });
+      requested = url;
       return jsonResponse(raw);
     }
   });
@@ -229,6 +231,8 @@ test('getCatalogItem normaliza idiomas y recomendaciones sin duplicados ni la ob
   assert.equal(normalized.recommendations[0].id, 438631);
   assert.equal(normalized.recommendations[0].type, 'movie');
   assert.equal(normalized.recommendations[0].backdropPath, '/dune-backdrop.jpg');
+  assert.equal(normalized.recommendations[0].backdropUrl, null, 'las recomendaciones no usan fondo OpenPosterDB');
+  assert.equal(normalized.recommendations[0].backdropSource, 'tmdb');
   // Datos de la ficha estilo referencia, validados y sin inventar.
   assert.equal(normalized.director, 'Denis Villeneuve');
   assert.equal(normalized.certification, 'PG-13');
