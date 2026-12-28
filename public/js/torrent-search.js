@@ -26,6 +26,7 @@
   const workTitle = $('ts-work-title');
   const workMeta = $('ts-work-meta');
   const workGenres = $('ts-work-genres');
+  const workTagline = $('ts-work-tagline');
   const workLogo = $('ts-work-logo');
   const workDirector = $('ts-work-director');
   const workDesc = $('ts-work-desc');
@@ -396,6 +397,7 @@
     }
     if (workLogo) { workLogo.hidden = true; workLogo.removeAttribute('src'); }
     if (workDirector) { workDirector.hidden = true; workDirector.replaceChildren(); }
+    if (workTagline) { workTagline.hidden = true; workTagline.textContent = ''; }
     if (workFacts) { workFacts.hidden = true; workFacts.replaceChildren(); }
     if (workCompanies) { workCompanies.hidden = true; workCompanies.replaceChildren(); }
     if (workProviders) workProviders.hidden = true;
@@ -480,6 +482,10 @@
       backdrop: detail.backdropUrl || tmdbBackdrop,
       backdropFallback: tmdbBackdrop,
       genres: Array.isArray(detail.genres) ? detail.genres.filter(genre => typeof genre === 'string').slice(0, 8) : [],
+      genreIds: Array.isArray(detail.genreIds)
+        ? detail.genreIds.slice(0, 8).map(id => (Number.isSafeInteger(id) && id > 0 ? id : null))
+        : [],
+      tagline: typeof detail.tagline === 'string' ? detail.tagline.trim().replace(/\s+/g, ' ').slice(0, 200) : '',
       description: String(detail.overview || '').trim().slice(0, 1200),
       releaseDate: /^\d{4}-\d{2}-\d{2}$/.test(String(detail.date || '')) ? String(detail.date).slice(0, 10) : undefined,
       runtimeMinutes: Number.isSafeInteger(detail.runtimeMinutes) && detail.runtimeMinutes > 0 ? detail.runtimeMinutes : undefined,
@@ -538,6 +544,8 @@
       if (sameWork) {
         if (!String(work.description || '').trim() && preview.description) work.description = preview.description;
         if ((!Array.isArray(work.genres) || !work.genres.length) && Array.isArray(preview.genres)) work.genres = preview.genres;
+        if ((!Array.isArray(work.genreIds) || !work.genreIds.length) && Array.isArray(preview.genreIds)) work.genreIds = preview.genreIds;
+        if (!String(work.tagline || '').trim() && preview.tagline) work.tagline = preview.tagline;
         if ((!Array.isArray(work.cast) || !work.cast.length) && Array.isArray(preview.cast)) work.cast = preview.cast;
         if (!work.runtimeMinutes && preview.runtimeMinutes) work.runtimeMinutes = preview.runtimeMinutes;
         if (!work.rating && preview.rating) work.rating = preview.rating;
@@ -652,12 +660,30 @@
       }
     }
 
-    // Géneros.
+    // Géneros: enlazan a su categoría filtrada cuando traen el ID de TMDb.
     if (workGenres) {
       const genres = Array.isArray(work.genres) ? work.genres : [];
+      const genreIds = Array.isArray(work.genreIds) ? work.genreIds : [];
+      const genreBase = work.type === 'series' ? '/tv' : '/movies';
       workGenres.replaceChildren();
-      genres.forEach(g => workGenres.appendChild(make('span', 'ts-genre-chip', g)));
+      genres.forEach((genre, index) => {
+        const genreId = genreIds[index];
+        if (Number.isSafeInteger(genreId) && genreId > 0) {
+          const link = make('a', 'ts-genre-chip', genre);
+          link.href = `${genreBase}?genre=${genreId}`;
+          workGenres.appendChild(link);
+        } else {
+          workGenres.appendChild(make('span', 'ts-genre-chip', genre));
+        }
+      });
       workGenres.hidden = genres.length === 0;
+    }
+
+    // Tagline publicado por TMDb para la obra, si lo hay.
+    if (workTagline) {
+      const tagline = typeof work.tagline === 'string' ? work.tagline.trim() : '';
+      workTagline.textContent = tagline;
+      workTagline.hidden = !tagline;
     }
 
     // Dirección o creación, como la línea «Director:» de la referencia.
@@ -770,9 +796,7 @@
         const hasPersonId = Number.isSafeInteger(person.personId) && person.personId > 0;
         const nameNode = make(hasPersonId ? 'a' : 'span', 'ts-cast-name', person.name.trim().slice(0, 80));
         if (hasPersonId) {
-          nameNode.href = `https://www.themoviedb.org/person/${person.personId}`;
-          nameNode.target = '_blank';
-          nameNode.rel = 'noopener';
+          nameNode.href = `/person/${person.personId}`;
         }
         li.appendChild(nameNode);
         if (typeof person.character === 'string' && person.character.trim()) {

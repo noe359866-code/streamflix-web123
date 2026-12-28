@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getCatalogByProvider, getCatalogItem, getHomeCatalog } from '../addon/web-catalog.js';
+import { getCatalogByGenre, getCatalogByProvider, getCatalogItem, getCatalogPerson, getHomeCatalog } from '../addon/web-catalog.js';
 
 const ENV = { TMDB_API_KEY: 'test-key' };
 
@@ -192,6 +192,69 @@ test('el catálogo por plataforma consulta discover con watch_providers y cae a 
   await assert.rejects(
     () => getCatalogByProvider({ type: 'movie', providerId: 8, fetcher, env: {} }),
     error => error.code === 'TMDB_NOT_CONFIGURED' && error.status === 503
+  );
+});
+
+test('el catálogo por género consulta discover con with_genres', async () => {
+  const calls = [];
+  const fetcher = async rawUrl => {
+    const url = new URL(String(rawUrl));
+    calls.push(url);
+    return { ok: true, status: 200, json: async () => ({ results: [tmdbMovie(603)] }) };
+  };
+  const data = await getCatalogByGenre({ type: 'movie', genreId: 28, fetcher, env: ENV });
+  assert.equal(data.type, 'movie');
+  assert.equal(data.genre, 28);
+  assert.equal(data.items.length, 1);
+  assert.equal(data.items[0].id, 603);
+  assert.equal(calls[0].pathname.endsWith('/discover/movie'), true);
+  assert.equal(calls[0].searchParams.get('with_genres'), '28');
+
+  await assert.rejects(
+    () => getCatalogByGenre({ type: 'movie', genreId: 0, fetcher, env: ENV }),
+    error => error.code === 'INVALID_CATALOG_ITEM' && error.status === 400
+  );
+});
+
+test('la ficha de persona trae biografía y créditos reales ordenados por popularidad', async () => {
+  const fetcher = async rawUrl => {
+    const url = new URL(String(rawUrl));
+    assert.equal(url.pathname.endsWith('/person/6384'), true);
+    return {
+      ok: true, status: 200,
+      json: async () => ({
+        id: 6384,
+        name: 'Keanu Reeves',
+        profile_path: '/keanu.jpg',
+        biography: 'Actor canadiense.',
+        birthday: '1964-09-02',
+        place_of_birth: 'Beirut, Líbano',
+        known_for_department: 'Acting',
+        combined_credits: {
+          cast: [
+            { id: 245891, media_type: 'movie', title: 'John Wick 4', poster_path: '/jw4.jpg', release_date: '2023-03-22', character: 'John Wick', popularity: 40 },
+            { id: 603, media_type: 'movie', title: 'The Matrix', poster_path: '/matrix.jpg', release_date: '1999-03-31', character: 'Neo', popularity: 90 },
+            { id: 603, media_type: 'movie', title: 'The Matrix', poster_path: '/matrix.jpg', release_date: '1999-03-31', character: 'Neo (duplicate)', popularity: 10 },
+            { id: 1396, media_type: 'tv', name: 'Serie derivada', first_air_date: '2020-01-01', poster_path: null, character: null, popularity: 5 }
+          ]
+        }
+      })
+    };
+  };
+  const person = await getCatalogPerson({ id: 6384, fetcher, env: ENV });
+  assert.equal(person.name, 'Keanu Reeves');
+  assert.equal(person.profilePath, '/keanu.jpg');
+  assert.equal(person.birthday, '1964-09-02');
+  assert.equal(person.knownForDepartment, 'Acting');
+  assert.equal(person.credits.length, 3, 'sin duplicados por obra');
+  assert.equal(person.credits[0].title, 'The Matrix', 'primero el crédito más popular');
+  assert.equal(person.credits[0].character, 'Neo');
+  assert.equal(person.credits[0].year, 1999);
+  assert.equal(person.credits[2].type, 'tv');
+
+  await assert.rejects(
+    () => getCatalogPerson({ id: 'abc', fetcher, env: ENV }),
+    error => error.code === 'INVALID_CATALOG_ITEM' && error.status === 400
   );
 });
 

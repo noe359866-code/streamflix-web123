@@ -515,7 +515,7 @@ test('ficha completa: reparto con foto/personaje y metadatos de duración y estr
   assert.match(first.querySelector('.ts-cast-name').textContent, /Keanu Reeves/);
   assert.match(first.querySelector('.ts-cast-character').textContent, /^Neo$/);
   assert.match(first.querySelector('img.ts-cast-photo')?.getAttribute('src') || '', /image\.tmdb\.org\/t\/p\/w185\/keanu\.jpg/, 'foto TMDB w185');
-  assert.equal(first.querySelector('a.ts-cast-name')?.getAttribute('href'), 'https://www.themoviedb.org/person/6384', 'enlace a la persona en TMDB');
+  assert.equal(first.querySelector('a.ts-cast-name')?.getAttribute('href'), '/person/6384', 'enlace interno a la ficha de la persona');
   assert.match(second.querySelector('.ts-cast-name').textContent, /Laurence Fishburne/);
   assert.equal(second.querySelector('a.ts-cast-name'), null, 'sin ID de persona no hay enlace inventado');
   assert.match(second.querySelector('.ts-cast-photo--initials')?.textContent || '', /^L$/, 'sin foto se muestra la inicial');

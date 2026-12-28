@@ -220,6 +220,16 @@ body.is-detail-page #ts-work-genres .ts-genre-chip:not(:last-child)::after {
   margin: 0 10px;
   color: #7f8a80;
 }
+/* Los géneros con ID enlazan a su categoría filtrada, con el mismo aspecto. */
+body.is-detail-page #ts-work-genres a.ts-genre-chip {
+  color: inherit;
+  text-decoration: none;
+}
+body.is-detail-page #ts-work-genres a.ts-genre-chip:hover {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 
 /* Fila de metadatos como texto; la nota en ámbar y la clasificación en el
    recuadro con borde, igual que en la referencia. */
@@ -254,8 +264,16 @@ body.is-detail-page #ts-work-meta .ts-meta-chip--cert {
   vertical-align: 1px;
 }
 
-body.is-detail-page #ts-work-director {
+body.is-detail-page #ts-work-tagline {
   order: 7;
+  margin-top: 10px;
+  color: #a7b0a8;
+  font-size: 14px;
+  font-style: italic;
+}
+
+body.is-detail-page #ts-work-director {
+  order: 8;
   margin-top: 15px;
   font-size: 14px;
   color: #c8cec8;
@@ -263,7 +281,7 @@ body.is-detail-page #ts-work-director {
 body.is-detail-page #ts-work-director strong { color: #fff; font-weight: 700; }
 
 body.is-detail-page #ts-work-desc {
-  order: 8;
+  order: 9;
   max-width: 680px;
   margin: 15px 0 0;
   color: #d9dcd9;
@@ -275,7 +293,7 @@ body.is-detail-page #ts-work-desc {
    título, sinopsis y datos reales de TMDb; pulsar una fila carga ese
    episodio en el selector y en la tabla. */
 body.is-detail-page #ts-episodes {
-  order: 9;
+  order: 10;
   margin-top: 34px;
   padding-top: 24px;
   border-top: 1px solid rgba(255, 255, 255, 0.14);
@@ -356,7 +374,7 @@ body.is-detail-page .ts-episode-overview {
 }
 
 body.is-detail-page #ts-cast {
-  order: 10;
+  order: 11;
   margin-top: 34px;
   padding-top: 24px;
   border-top: 1px solid rgba(255, 255, 255, 0.14);
@@ -385,7 +403,7 @@ body.is-detail-page #ts-cast-list .ts-cast-character { color: #a7b0a8; font-size
 
 /* Plataformas en streaming publicadas por TMDb: logos reales del servicio. */
 body.is-detail-page #ts-work-providers {
-  order: 11;
+  order: 12;
   margin-top: 24px;
 }
 body.is-detail-page .ts-work-providers-label {
@@ -416,7 +434,7 @@ body.is-detail-page .ts-work-provider-logo {
 }
 
 body.is-detail-page #ts-work-ids {
-  order: 12;
+  order: 13;
   margin-top: 24px;
 }
 body.is-detail-page #ts-work-ids .ts-id-chip {
@@ -427,7 +445,7 @@ body.is-detail-page #ts-work-ids .ts-id-chip {
   backdrop-filter: blur(8px);
 }
 body.is-detail-page #ts-work-note {
-  order: 13;
+  order: 14;
   margin-top: 13px;
   color: #9da69e;
 }

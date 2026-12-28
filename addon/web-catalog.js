@@ -266,6 +266,18 @@ function normalizeRecommendations(detail, type, currentId) {
 function normalizeDetail(raw, type) {
   const base = normalizeItem(raw, type);
   if (!base) return null;
+  // Géneros con su ID de TMDb (nombre e id alineados): el cliente enlaza cada
+  // género a su página de categoría filtrada. Sin nombre o sin id no se lista.
+  const genrePairs = (Array.isArray(raw?.genres) ? raw.genres : [])
+    .map(genre => {
+      const id = Number(genre?.id);
+      return {
+        id: Number.isSafeInteger(id) && id > 0 ? id : null,
+        name: String(genre?.name || '').trim().slice(0, 40)
+      };
+    })
+    .filter(genre => genre.name)
+    .slice(0, 8);
   const external = raw?.external_ids && typeof raw.external_ids === 'object' ? raw.external_ids : {};
   const imdbId = /^tt\d{1,14}$/i.test(String(external.imdb_id || '')) ? String(external.imdb_id).toLowerCase() : null;
   const runtime = Number(raw?.runtime || raw?.episode_run_time?.[0]);
@@ -274,9 +286,9 @@ function normalizeDetail(raw, type) {
     tmdbId: raw.id,
     imdbId,
     runtimeMinutes: Number.isSafeInteger(runtime) && runtime > 0 && runtime <= 1440 ? runtime : null,
-    genres: Array.isArray(raw?.genres)
-      ? raw.genres.map(genre => String(genre?.name || '').trim().slice(0, 40)).filter(Boolean).slice(0, 8)
-      : [],
+    genres: genrePairs.map(genre => genre.name),
+    genreIds: genrePairs.map(genre => genre.id),
+    tagline: String(raw?.tagline || '').trim().replace(/\s+/g, ' ').slice(0, 200) || null,
     providers: normalizeProviders(raw),
     logoPath: normalizeLogo(raw),
     // Datos de la ficha estilo referencia: dirección, clasificación,
@@ -405,6 +417,114 @@ export async function getCatalogByProvider({ type, providerId, fetcher = runtime
   return { type: tmdbType, provider: providerId, items };
 }
 
+/* Catálogo de un género en TMDb (`with_genres`), por popularidad: es el
+   destino de los enlaces de género de la ficha y de las pastillas de las
+   páginas de categoría. */
+export async function getCatalogByGenre({ type, genreId, fetcher = runtimeFetch, env = process.env } = {}) {
+  const tmdbType = type === 'tv' ? 'tv' : type === 'movie' ? 'movie' : null;
+  if (!tmdbType || !Number.isSafeInteger(genreId) || genreId <= 0 || genreId > 99999) {
+    const error = new Error('Género o tipo no válido');
+    error.code = 'INVALID_CATALOG_ITEM';
+    error.status = 400;
+    throw error;
+  }
+  if (!hasTmdbCredentials(env)) {
+    const error = new Error('Falta la credencial de TMDb en el servidor');
+    error.code = 'TMDB_NOT_CONFIGURED';
+    error.status = 503;
+    throw error;
+  }
+  const raw = await requestTmdb(
+    `/discover/${tmdbType}?with_genres=${genreId}&language=es-ES&sort_by=popularity.desc&page=1`,
+    fetcher,
+    env
+  );
+  const rows = Array.isArray(raw?.results) ? raw.results : [];
+  const items = rows
+    .map(row => normalizeItem(row, tmdbType))
+    .filter(Boolean)
+    .slice(0, 20);
+  return { type: tmdbType, genre: genreId, items };
+}
+
+/* Persona (reparto) de TMDb: ficha con biografía y créditos de actuación
+   publicados. Es el destino interno de los nombres del reparto. */
+function normalizePerson(raw) {
+  const id = Number(raw?.id);
+  if (!Number.isSafeInteger(id) || id <= 0) return null;
+  const name = String(raw?.name || '').trim().slice(0, 120);
+  if (!name) return null;
+  const yearOf = date => (/^\d{4}-\d{2}-\d{2}$/.test(date || '') ? Number(date.slice(0, 4)) : null);
+  const credits = [];
+  const seen = new Set();
+  const cast = Array.isArray(raw?.combined_credits?.cast) ? raw.combined_credits.cast : [];
+  const sorted = cast
+    .filter(credit => credit && Number.isSafeInteger(Number(credit.id)) && Number(credit.id) > 0)
+    .sort((a, b) => (Number(b.popularity) || 0) - (Number(a.popularity) || 0));
+  for (const credit of sorted) {
+    const type = credit.media_type === 'tv' ? 'tv' : credit.media_type === 'movie' ? 'movie' : null;
+    if (!type) continue;
+    const key = `${type}:${Number(credit.id)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const title = String(credit.title || credit.name || '').trim().slice(0, 200);
+    if (!title) continue;
+    const date = String(credit.release_date || credit.first_air_date || '');
+    credits.push({
+      id: Number(credit.id),
+      type,
+      title,
+      year: yearOf(date),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null,
+      posterPath: safeImagePath(credit.poster_path),
+      character: String(credit.character || '').trim().slice(0, 100) || null
+    });
+    if (credits.length >= 30) break;
+  }
+  return {
+    id,
+    name,
+    profilePath: safeImagePath(raw.profile_path),
+    biography: String(raw.biography || '').trim().replace(/\s+/g, ' ').slice(0, 2000) || null,
+    birthday: /^\d{4}-\d{2}-\d{2}$/.test(raw?.birthday || '') ? raw.birthday : null,
+    deathday: /^\d{4}-\d{2}-\d{2}$/.test(raw?.deathday || '') ? raw.deathday : null,
+    placeOfBirth: String(raw?.place_of_birth || '').trim().slice(0, 120) || null,
+    knownForDepartment: String(raw?.known_for_department || '').trim().slice(0, 60) || null,
+    credits
+  };
+}
+
+export async function getCatalogPerson({ id, fetcher = runtimeFetch, env = process.env } = {}) {
+  const numericId = Number(id);
+  if (!Number.isSafeInteger(numericId) || numericId <= 0 || numericId > 2_147_483_647) {
+    const error = new Error('Identificador de persona no válido');
+    error.code = 'INVALID_CATALOG_ITEM';
+    error.status = 400;
+    throw error;
+  }
+  if (!hasTmdbCredentials(env)) {
+    const error = new Error('Falta la credencial de TMDb en el servidor');
+    error.code = 'TMDB_NOT_CONFIGURED';
+    error.status = 503;
+    throw error;
+  }
+  let raw;
+  try {
+    raw = await requestTmdb(`/person/${numericId}?append_to_response=combined_credits&language=es-ES`, fetcher, env);
+  } catch (error) {
+    if (error?.status === 404 && !error.code) error.code = 'CATALOG_ITEM_NOT_FOUND';
+    throw error;
+  }
+  const person = normalizePerson(raw);
+  if (!person || person.id !== numericId) {
+    const error = new Error('La persona no está disponible en TMDb');
+    error.code = 'CATALOG_ITEM_NOT_FOUND';
+    error.status = 404;
+    throw error;
+  }
+  return person;
+}
+
 export async function getHomeCatalog({ fetcher = runtimeFetch, env = process.env } = {}) {
   if (!hasTmdbCredentials(env)) {
     const error = new Error('Falta la credencial de TMDb en el servidor');
@@ -464,6 +584,25 @@ export async function handleWebCatalogRequest(req, res, url, { fetcher = runtime
       }
       const data = await getCatalogByProvider({ type: providerType, providerId: Number(rawProvider), fetcher, env });
       await sendJsonPayload(req, res, 200, { ...base, 'Cache-Control': 'public, max-age=300' }, JSON.stringify({ ok: true, source: 'tmdb', ...data }), method);
+      return true;
+    }
+    if (url.searchParams.has('genre')) {
+      const rawGenre = url.searchParams.get('genre') || '';
+      const genreType = url.searchParams.get('type') || 'movie';
+      if (!/^\d{1,5}$/.test(rawGenre) || (genreType !== 'movie' && genreType !== 'tv')) {
+        throw Object.assign(new Error('Género o tipo no válido'), { code: 'INVALID_CATALOG_ITEM', status: 400 });
+      }
+      const data = await getCatalogByGenre({ type: genreType, genreId: Number(rawGenre), fetcher, env });
+      await sendJsonPayload(req, res, 200, { ...base, 'Cache-Control': 'public, max-age=300' }, JSON.stringify({ ok: true, source: 'tmdb', ...data }), method);
+      return true;
+    }
+    if (url.searchParams.has('person')) {
+      const rawPerson = url.searchParams.get('person') || '';
+      if (!/^\d{1,10}$/.test(rawPerson)) {
+        throw Object.assign(new Error('Identificador de persona no válido'), { code: 'INVALID_CATALOG_ITEM', status: 400 });
+      }
+      const person = await getCatalogPerson({ id: rawPerson, fetcher, env });
+      await sendJsonPayload(req, res, 200, { ...base, 'Cache-Control': 'public, max-age=300' }, JSON.stringify({ ok: true, source: 'tmdb', person }), method);
       return true;
     }
     if (hasDetailQuery) {

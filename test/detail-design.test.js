@@ -334,6 +334,26 @@ test('la ficha de serie muestra los episodios reales de la temporada y pulsar un
   assert.equal(rows[1].classList.contains('is-current'), true);
 });
 
+test('los géneros con ID enlazan a su categoría filtrada y el tagline se muestra si TMDb lo publica', async t => {
+  const genreItem = {
+    ...item,
+    genreIds: [28, 878],
+    tagline: 'Long live the fighters.'
+  };
+  const { doc, waitFor } = await bootDetail(t, { item: genreItem });
+  await waitFor(() => doc.getElementById('detail-page-title').textContent === item.title, 'ficha con géneros');
+
+  const genreLinks = [...doc.querySelectorAll('#ts-work-genres a.ts-genre-chip')];
+  assert.deepEqual(
+    genreLinks.map(link => link.getAttribute('href')),
+    ['/movies?genre=28', '/movies?genre=878'],
+    'cada género enlaza a Películas filtradas por ese género'
+  );
+  assert.deepEqual(genreLinks.map(link => link.textContent), ['Acción', 'Ciencia ficción']);
+  assert.equal(doc.getElementById('ts-work-tagline').hidden, false);
+  assert.equal(doc.getElementById('ts-work-tagline').textContent, 'Long live the fighters.');
+});
+
 test('la ficha muestra las plataformas de streaming reales que publica TMDb', async t => {
   const streamingItem = {
     ...item,

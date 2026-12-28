@@ -355,6 +355,8 @@
           backdropUrl: item.backdropUrl || '',
           backdropPath: item.backdropPath || '',
           genres: item.genres || [],
+          genreIds: Array.isArray(item.genreIds) ? item.genreIds : [],
+          tagline: item.tagline || '',
           rating: item.rating || 0,
           // Ficha estilo referencia: logo, dirección, clasificación, votos,
           // presupuesto/ingresos y productoras cuando TMDb los publica.

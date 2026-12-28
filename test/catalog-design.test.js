@@ -431,6 +431,80 @@ test('movies?provider=8 pinta el catálogo de la plataforma pedido', async t => 
   assert.match(doc.querySelector('.catalog-section h2')?.textContent || '', /Películas en Netflix/);
 });
 
+test('movies?genre=28 pinta el género pedido y las pastillas de género', async t => {
+  const [html, catalogJs] = await Promise.all([
+    readFile(new URL('../public/movies.html', import.meta.url), 'utf8'),
+    readFile(new URL('../public/js/category-catalog.js', import.meta.url), 'utf8')
+  ]);
+  const calls = [];
+  const dom = new JSDOM(html, { url: 'https://app.example/movies?genre=28', runScripts: 'outside-only', pretendToBeVisual: true });
+  const item = {
+    id: 603, type: 'movie', title: 'The Matrix', rating: 8.3, year: 1999,
+    date: '1999-03-31', overview: 'Neo descubre la verdad.', posterPath: '/poster.jpg', backdropPath: '/backdrop.jpg'
+  };
+  dom.window.fetch = async raw => {
+    const url = new URL(String(raw), 'https://app.example');
+    calls.push(url);
+    return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ ok: true, type: 'movie', genre: 28, items: [item] }) };
+  };
+  dom.window.eval(catalogJs);
+  t.after(() => dom.window.close());
+  const doc = dom.window.document;
+  for (let i = 0; i < 150 && !doc.querySelector('.media-card'); i++) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.ok(doc.querySelector('.media-card'), 'tarjeta del género pintada');
+  const catalogCall = calls.find(call => call.pathname === '/api/catalog');
+  assert.equal(catalogCall.searchParams.get('genre'), '28');
+  assert.equal(doc.title, 'Acción · Películas · Torrent Pro');
+  assert.equal(doc.getElementById('catalog-title').textContent, 'Acción en Películas');
+  const pills = [...doc.querySelectorAll('#catalog-genres .catalog-genre-pill')];
+  assert.ok(pills.length > 5, 'pastillas de géneros visibles');
+  assert.equal(doc.getElementById('catalog-genres').hidden, false);
+  const active = pills.find(pill => pill.classList.contains('is-active'));
+  assert.equal(active?.textContent, 'Acción');
+  assert.equal(active?.getAttribute('href'), '?genre=28');
+});
+
+test('la página de persona pinta biografía y créditos con enlaces a fichas', async t => {
+  const [html, personJs] = await Promise.all([
+    readFile(new URL('../public/person.html', import.meta.url), 'utf8'),
+    readFile(new URL('../public/js/person.js', import.meta.url), 'utf8')
+  ]);
+  const dom = new JSDOM(html, { url: 'https://app.example/person/6384', runScripts: 'outside-only', pretendToBeVisual: true });
+  dom.window.fetch = async () => ({
+    ok: true, status: 200, headers: { get: () => null },
+    json: async () => ({
+      ok: true,
+      person: {
+        id: 6384, name: 'Keanu Reeves', profilePath: '/keanu.jpg', biography: 'Actor canadiense.',
+        birthday: '1964-09-02', deathday: null, placeOfBirth: 'Beirut, Líbano', knownForDepartment: 'Acting',
+        credits: [
+          { id: 603, type: 'movie', title: 'The Matrix', year: 1999, date: '1999-03-31', posterPath: '/matrix.jpg', character: 'Neo' },
+          { id: 1396, type: 'tv', title: 'Serie derivada', year: 2020, date: '2020-01-01', posterPath: null, character: null }
+        ]
+      }
+    })
+  });
+  dom.window.eval(personJs);
+  t.after(() => dom.window.close());
+  const doc = dom.window.document;
+  for (let i = 0; i < 150 && !doc.querySelector('.media-card'); i++) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.equal(doc.title, 'Keanu Reeves · Torrent Pro');
+  assert.equal(doc.getElementById('person-name').textContent, 'Keanu Reeves');
+  assert.match(doc.querySelector('.person-photo')?.getAttribute('src') || '', /\/t\/p\/w500\/keanu\.jpg/);
+  assert.match(doc.querySelector('.person-facts')?.textContent || '', /Beirut, Líbano/);
+  assert.match(doc.querySelector('.person-facts')?.textContent || '', /Actuación/);
+  assert.equal(doc.getElementById('person-bio').hidden, false);
+  const cards = [...doc.querySelectorAll('#person-credits .media-card')];
+  assert.equal(cards.length, 2);
+  assert.equal(cards[0].getAttribute('href'), '/torrent/movie/603?auto=1');
+  assert.equal(cards[1].getAttribute('href'), '/torrent/tv/1396?auto=1&season=1&episode=1');
+  assert.match(cards[0].textContent, /Neo/);
+});
+
 test('la portada enlaza las plataformas con sus catálogos por servicio', async () => {
   const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
   const doc = new JSDOM(html).window.document;
