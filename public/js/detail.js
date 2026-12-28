@@ -103,7 +103,10 @@
       const recHref = recType === 'tv'
         ? `/torrent/tv/${numericId}?auto=1&season=1&episode=1`
         : `/torrent/movie/${numericId}`;
-      const poster = safeImage(raw.posterUrl) || tmdbImage('w342', raw.posterPath);
+      // Tarjeta ancha como la referencia: fondo 16:9 primero, póster de
+      // respaldo si la obra no tiene fondo publicado.
+      const backdrop = safeImage(raw.backdropUrl) || tmdbImage('w780', raw.backdropPath);
+      const poster = backdrop || safeImage(raw.posterUrl) || tmdbImage('w342', raw.posterPath);
       const rating = Number(raw.rating);
       const year = Number.isInteger(raw.year) ? raw.year : (/^\d{4}/.test(String(raw.date || '')) ? Number(String(raw.date).slice(0, 4)) : null);
 
@@ -116,7 +119,7 @@
       if (poster) {
         const image = document.createElement('img');
         image.src = poster;
-        image.alt = `Póster de ${titleText}`;
+        image.alt = backdrop ? `Fondo de ${titleText}` : `Póster de ${titleText}`;
         image.loading = 'lazy';
         image.decoding = 'async';
         image.referrerPolicy = 'no-referrer';
@@ -246,6 +249,15 @@
           backdropPath: item.backdropPath || '',
           genres: item.genres || [],
           rating: item.rating || 0,
+          // Ficha estilo referencia: logo, dirección, clasificación, votos,
+          // presupuesto/ingresos y productoras cuando TMDb los publica.
+          logoPath: item.logoPath || '',
+          director: item.director || '',
+          certification: item.certification || '',
+          voteCount: item.voteCount || 0,
+          budget: item.budget || null,
+          revenue: item.revenue || null,
+          companies: item.companies || [],
           languages: item.languages || [],
           runtimeMinutes: item.runtimeMinutes || null,
           cast: item.cast || [],

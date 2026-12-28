@@ -174,7 +174,8 @@
               posterUrl: item.posterUrl || '',
               posterPath: item.poster || '',
               backdropUrl: item.backdropUrl || '',
-              backdropPath: item.backdrop || ''
+              backdropPath: item.backdrop || '',
+              logoPath: item.logoPath || ''
             }
           }));
         }

@@ -237,6 +237,10 @@ test('getCatalogItem normaliza la ficha TMDb y valida tipo e identificador', asy
   assert.equal(item.runtimeMinutes, 166);
   assert.equal(item.genres[0], 'Acción');
   assert.equal(item.cast[0].name, 'Actor real');
+  assert.equal(item.director, null, 'sin créditos de dirección no se inventa');
+  assert.equal(item.certification, null);
+  assert.equal(item.budget, null);
+  assert.deepEqual(item.companies, []);
   assert.match(requested.pathname, /\/movie\/693134$/);
   assert.match(requested.searchParams.get('append_to_response'), /credits/);
   await assert.rejects(() => getCatalogItem({ type: 'game', id: '1', env: {} }), error => error.code === 'INVALID_CATALOG_ITEM');

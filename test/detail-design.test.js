@@ -25,6 +25,14 @@ const item = {
   runtimeMinutes: 166,
   genres: ['Acción', 'Ciencia ficción'],
   languages: ['Inglés', 'Español'],
+  // Datos de la ficha estilo referencia (logo, dirección, clasificación…).
+  logoPath: '/logo.jpg',
+  director: 'Denis Villeneuve',
+  certification: 'PG-13',
+  voteCount: 5200,
+  budget: 190000000,
+  revenue: 714000000,
+  companies: [{ name: 'Legendary Pictures', logoPath: '/legendary.png' }],
   cast: [{ personId: 7, name: 'Actor real', character: 'Personaje', photo: 'https://image.tmdb.org/t/p/w185/actor.jpg' }],
   recommendations: [{
     id: 438631,
@@ -34,7 +42,9 @@ const item = {
     year: 2021,
     date: '2021-09-15',
     posterPath: '/dune.jpg',
-    posterUrl: 'https://image.tmdb.org/t/p/w342/dune.jpg'
+    posterUrl: 'https://image.tmdb.org/t/p/w342/dune.jpg',
+    backdropPath: '/dune-backdrop.jpg',
+    backdropUrl: null
   }]
 };
 
@@ -99,12 +109,23 @@ test('la ficha directa usa un único nodo en el hero con metadatos, reparto y re
   assert.ok(doc.getElementById('detail-page-hero').classList.contains('has-work'));
   assert.match(doc.getElementById('ts-work-meta').textContent, /★ 8\.1\/10/);
   assert.match(doc.getElementById('ts-work-meta').textContent, /Inglés · Español/);
+  // Ficha estilo referencia: clasificación, votos, logo, dirección y datos.
+  assert.match(doc.getElementById('ts-work-meta').textContent, /PG-13/);
+  assert.match(doc.getElementById('ts-work-meta').textContent, /5 mil votos/);
+  assert.equal(doc.getElementById('ts-work-logo').hidden, false);
+  assert.match(doc.getElementById('ts-work-logo').getAttribute('src') || '', /image\.tmdb\.org\/t\/p\/w500\/logo\.jpg/);
+  assert.match(doc.getElementById('ts-work-director').textContent, /Dirección: Denis Villeneuve/);
+  assert.match(doc.getElementById('ts-work-facts').textContent, /Presupuesto/);
+  assert.match(doc.getElementById('ts-work-facts').textContent, /\$190,000,000/);
+  assert.match(doc.getElementById('ts-work-facts').textContent, /\$714,000,000/);
+  assert.match(doc.querySelector('.ts-work-company-logo')?.getAttribute('src') || '', /w154\/legendary\.png/);
   assert.equal(doc.getElementById('ts-work-desc').textContent, item.overview);
   assert.equal(doc.querySelectorAll('#ts-cast-list .ts-cast-item').length, 1);
   assert.equal(doc.getElementById('detail-recommendations').hidden, false);
   const recommendation = doc.querySelector('#detail-recommendations-list .detail-rec-card');
   assert.equal(recommendation.getAttribute('href'), '/torrent/movie/438631');
   assert.match(recommendation.textContent, /Dune/);
+  assert.match(recommendation.querySelector('.detail-rec-media img')?.getAttribute('src') || '', /w780\/dune-backdrop\.jpg/, 'tarjeta ancha con fondo 16:9');
   assert.equal(calls.some(call => call.pathname === '/api/torrent-search'), false, 'una ruta directa no busca sola');
   assert.ok(doc.getElementById('ts-form'), 'el buscador sigue disponible debajo');
 });
@@ -148,13 +169,22 @@ test('getCatalogItem normaliza idiomas y recomendaciones sin duplicados ni la ob
     title: item.title,
     release_date: item.date,
     vote_average: item.rating,
+    vote_count: 5200,
+    budget: 190000000,
+    revenue: 714000000,
     poster_path: item.posterPath,
     backdrop_path: item.backdropPath,
     overview: item.overview,
     external_ids: { imdb_id: item.imdbId },
+    credits: { crew: [{ name: 'Denis Villeneuve', job: 'Director' }, { name: 'Someone Else', job: 'Producer' }] },
+    release_dates: { results: [{ iso_3166_1: 'ES', release_dates: [{ certification: 'PG-13', type: 3 }] }] },
+    production_companies: [
+      { name: 'Legendary Pictures', logo_path: '/legendary.png' },
+      { name: 'Sin logo', logo_path: null }
+    ],
     spoken_languages: [{ name: 'Inglés' }, { name: 'Inglés' }, { english_name: 'Español' }],
     recommendations: { results: [
-      { id: 438631, title: 'Dune', release_date: '2021-09-15', vote_average: 8, poster_path: '/dune.jpg' },
+      { id: 438631, title: 'Dune', release_date: '2021-09-15', vote_average: 8, poster_path: '/dune.jpg', backdrop_path: '/dune-backdrop.jpg' },
       { id: item.id, title: item.title, release_date: item.date },
       { id: 438631, title: 'Dune duplicada' },
       { id: 999, title: '', release_date: '2024-01-01' }
@@ -171,7 +201,16 @@ test('getCatalogItem normaliza idiomas y recomendaciones sin duplicados ni la ob
   assert.equal(normalized.recommendations.length, 1);
   assert.equal(normalized.recommendations[0].id, 438631);
   assert.equal(normalized.recommendations[0].type, 'movie');
+  assert.equal(normalized.recommendations[0].backdropPath, '/dune-backdrop.jpg');
+  // Datos de la ficha estilo referencia, validados y sin inventar.
+  assert.equal(normalized.director, 'Denis Villeneuve');
+  assert.equal(normalized.certification, 'PG-13');
+  assert.equal(normalized.voteCount, 5200);
+  assert.equal(normalized.budget, 190000000);
+  assert.equal(normalized.revenue, 714000000);
+  assert.deepEqual(normalized.companies, [{ name: 'Legendary Pictures', logoPath: '/legendary.png' }]);
   assert.match(requested.searchParams.get('append_to_response'), /recommendations/);
+  assert.match(requested.searchParams.get('append_to_response'), /release_dates/);
 });
 
 const episodeTorrent = index => {

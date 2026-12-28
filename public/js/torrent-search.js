@@ -26,7 +26,11 @@
   const workTitle = $('ts-work-title');
   const workMeta = $('ts-work-meta');
   const workGenres = $('ts-work-genres');
+  const workLogo = $('ts-work-logo');
+  const workDirector = $('ts-work-director');
   const workDesc = $('ts-work-desc');
+  const workFacts = $('ts-work-facts');
+  const workCompanies = $('ts-work-companies');
   const castBox = $('ts-cast');
   const castList = $('ts-cast-list');
   const workIds = $('ts-work-ids');
@@ -242,7 +246,7 @@
       const url = new URL(raw);
       if (url.protocol !== 'https:' || url.username || url.password) return '';
       if (url.hostname === 'images.metahub.space') return url.href;
-      if (url.hostname === 'image.tmdb.org' && /^\/t\/p\/(?:w185|w342|w500|w780|w1280|original)\//.test(url.pathname)) return url.href;
+      if (url.hostname === 'image.tmdb.org' && /^\/t\/p\/(?:w92|w154|w185|w342|w500|w780|w1280|original)\//.test(url.pathname)) return url.href;
       if (url.hostname === 'openposterdb.com' && /^\/[^/]+\/(?:imdb|tmdb)\/(?:poster|backdrop)-default\//.test(url.pathname)) return url.href;
       return '';
     } catch { return ''; }
@@ -274,6 +278,19 @@
     const hours = Math.floor(minutes / 60);
     const rest = minutes % 60;
     return hours ? `${hours}h ${rest}m` : `${rest}m`;
+  }
+
+  /* Votos compactos de la ficha: 5200 → «5 mil», 271000 → «271 mil». */
+  function formatVoteCount(count) {
+    if (!Number.isSafeInteger(count) || count <= 0) return '';
+    if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1).replace('.', ',')} M`;
+    if (count >= 1_000) return `${Math.round(count / 1000)} mil`;
+    return String(count);
+  }
+
+  /* Presupuesto e ingresos tal como los publica TMDb: $400,383,733. */
+  function formatMoney(amount) {
+    return Number.isSafeInteger(amount) && amount > 0 ? `$${amount.toLocaleString('en-US')}` : '';
   }
 
   /* Fecha de estreno de la ficha: «2026-12-25» → «25 dic 2026». */
@@ -333,7 +350,14 @@
   function clearOutput() {
     state.work = null;
     state.torrents = [];
-    if (workEl) workEl.hidden = true;
+    if (workEl) {
+      workEl.hidden = true;
+      workEl.classList.remove('has-logo', 'has-backdrop');
+    }
+    if (workLogo) { workLogo.hidden = true; workLogo.removeAttribute('src'); }
+    if (workDirector) { workDirector.hidden = true; workDirector.replaceChildren(); }
+    if (workFacts) { workFacts.hidden = true; workFacts.replaceChildren(); }
+    if (workCompanies) { workCompanies.hidden = true; workCompanies.replaceChildren(); }
     if (candidatesEl) candidatesEl.hidden = true;
     if (toolbar) toolbar.hidden = true;
     if (resultsEl) resultsEl.replaceChildren();
@@ -417,6 +441,19 @@
       releaseDate: /^\d{4}-\d{2}-\d{2}$/.test(String(detail.date || '')) ? String(detail.date).slice(0, 10) : undefined,
       runtimeMinutes: Number.isSafeInteger(detail.runtimeMinutes) && detail.runtimeMinutes > 0 ? detail.runtimeMinutes : undefined,
       rating: Number.isFinite(Number(detail.rating)) && Number(detail.rating) > 0 ? Number(detail.rating) : undefined,
+      // Ficha estilo referencia: logo, dirección, clasificación, votos,
+      // presupuesto/ingresos y logos de producción, sólo si vienen reales.
+      logo: detail.logoUrl || tmdbImage('w500', detail.logoPath),
+      director: typeof detail.director === 'string' ? detail.director.trim().slice(0, 160) : '',
+      certification: /^[A-Za-z0-9 .+-]{1,12}$/.test(String(detail.certification || '').trim()) ? String(detail.certification).trim() : '',
+      voteCount: Number.isSafeInteger(detail.voteCount) && detail.voteCount > 0 ? detail.voteCount : null,
+      budget: Number.isSafeInteger(detail.budget) && detail.budget > 0 ? detail.budget : null,
+      revenue: Number.isSafeInteger(detail.revenue) && detail.revenue > 0 ? detail.revenue : null,
+      companies: (Array.isArray(detail.companies) ? detail.companies : [])
+        .filter(company => company && typeof company.name === 'string' && company.name.trim())
+        .slice(0, 5)
+        .map(company => ({ name: company.name.trim().slice(0, 80), logo: company.logoUrl || tmdbImage('w154', company.logoPath) }))
+        .filter(company => company.logo),
       languages: Array.isArray(detail.languages) ? detail.languages.filter(language => typeof language === 'string' && language.trim()).slice(0, 3) : [],
       cast: Array.isArray(detail.cast) ? detail.cast.slice(0, 12) : [],
       preview: true
@@ -457,6 +494,13 @@
         if (!work.runtimeMinutes && preview.runtimeMinutes) work.runtimeMinutes = preview.runtimeMinutes;
         if (!work.rating && preview.rating) work.rating = preview.rating;
         if ((!Array.isArray(work.languages) || !work.languages.length) && Array.isArray(preview.languages)) work.languages = preview.languages;
+        if (!String(work.director || '').trim() && preview.director) work.director = preview.director;
+        if (!work.budget && preview.budget) work.budget = preview.budget;
+        if (!work.revenue && preview.revenue) work.revenue = preview.revenue;
+        if (!work.voteCount && preview.voteCount) work.voteCount = preview.voteCount;
+        if (!String(work.certification || '').trim() && preview.certification) work.certification = preview.certification;
+        if ((!Array.isArray(work.companies) || !work.companies.length) && Array.isArray(preview.companies)) work.companies = preview.companies;
+        if (!safePoster(work.logo) && preview.logo) work.logo = preview.logo;
         if (!work.imdbId && preview.imdbId) work.imdbId = preview.imdbId;
         if (!safePoster(work.poster) && !safePoster(work.posterFallback) && preview.poster) {
           work.poster = preview.poster;
@@ -470,22 +514,29 @@
     }
     workTitle.textContent = work.name.slice(0, 200);
     const parts = [];
-    if (Number.isInteger(work.year)) parts.push(String(work.year));
-    parts.push(work.type === 'series' ? 'Serie' : 'Película');
+    if (Number.isInteger(work.year)) parts.push({ text: String(work.year) });
+    parts.push({ text: work.type === 'series' ? 'Serie' : 'Película' });
     const releaseText = formatReleaseDate(work.releaseDate);
-    if (releaseText) parts.push(releaseText);
+    if (releaseText) parts.push({ text: releaseText });
     const runtimeText = formatRuntime(work.runtimeMinutes);
-    if (runtimeText) parts.push(runtimeText);
+    if (runtimeText) parts.push({ text: runtimeText });
+    // Recuadro de clasificación por edades, como el «R» de la referencia.
+    const certification = /^[A-Za-z0-9 .+-]{1,12}$/.test(String(work.certification || '').trim()) ? String(work.certification).trim() : '';
+    if (certification) parts.push({ text: certification, kind: 'cert' });
     const rating = Number(work.rating);
-    if (Number.isFinite(rating) && rating > 0) parts.push(`★ ${rating.toFixed(1)}/10`);
-    if (Array.isArray(work.languages) && work.languages.length) parts.push(work.languages.join(' · '));
+    if (Number.isFinite(rating) && rating > 0) {
+      const votesText = formatVoteCount(work.voteCount);
+      parts.push({ text: `★ ${rating.toFixed(1)}/10${votesText ? ` · ${votesText} votos` : ''}`, kind: 'rating' });
+    }
+    if (Array.isArray(work.languages) && work.languages.length) parts.push({ text: work.languages.join(' · ') });
     if (work.type === 'series' && Number.isInteger(work.season) && Number.isInteger(work.episode)) {
-      parts.push(`T${work.season} · E${work.episode} (S${String(work.season).padStart(2, '0')}E${String(work.episode).padStart(2, '0')})`);
+      parts.push({ text: `T${work.season} · E${work.episode} (S${String(work.season).padStart(2, '0')}E${String(work.episode).padStart(2, '0')})` });
     }
     workMeta.replaceChildren();
     parts.forEach((part, index) => {
       if (index > 0) workMeta.appendChild(document.createTextNode(' · '));
-      workMeta.appendChild(make('span', `ts-meta-chip${part.startsWith('★') ? ' ts-meta-chip--rating' : ''}`, part));
+      const kindClass = part.kind === 'rating' ? ' ts-meta-chip--rating' : part.kind === 'cert' ? ' ts-meta-chip--cert' : '';
+      workMeta.appendChild(make('span', `ts-meta-chip${kindClass}`, part.text));
     });
     const resultsTitle = document.getElementById('ts-results-title');
     if (resultsTitle) {
@@ -515,6 +566,24 @@
       }
     }
 
+    workEl.classList.toggle('has-backdrop', Boolean(safePoster(work.backdrop) || safePoster(work.backdropFallback)));
+
+    // Logo del título: en las fichas sustituye visualmente al h2 (que queda
+    // como nombre accesible), igual que en la referencia.
+    const logo = safePoster(work.logo);
+    if (workLogo) {
+      if (logo) {
+        workLogo.src = logo;
+        workLogo.alt = '';
+        workLogo.hidden = false;
+      } else {
+        workLogo.hidden = true;
+        workLogo.removeAttribute('src');
+        workLogo.alt = '';
+      }
+    }
+    workEl.classList.toggle('has-logo', Boolean(logo));
+
     const poster = safePoster(work.poster) || safePoster(work.posterFallback);
     const posterFallback = safePoster(work.posterFallback);
     if (workPoster) {
@@ -542,11 +611,61 @@
       workGenres.hidden = genres.length === 0;
     }
 
+    // Dirección o creación, como la línea «Director:» de la referencia.
+    if (workDirector) {
+      const directorText = typeof work.director === 'string' ? work.director.trim().slice(0, 160) : '';
+      workDirector.replaceChildren();
+      if (directorText) {
+        workDirector.appendChild(document.createTextNode(work.type === 'series' ? 'Creación: ' : 'Dirección: '));
+        workDirector.appendChild(make('strong', '', directorText));
+        workDirector.hidden = false;
+      } else {
+        workDirector.hidden = true;
+      }
+    }
+
     // Descripción.
     if (workDesc) {
       const desc = String(work.description || '').trim();
       workDesc.textContent = desc;
       workDesc.hidden = !desc;
+    }
+
+    // Datos de la ficha (duración, idioma, estreno, presupuesto y
+    // recaudación) y logos de producción: sólo valores reales de TMDb.
+    if (workFacts) {
+      const facts = [];
+      const factRuntime = formatRuntime(work.runtimeMinutes);
+      if (factRuntime) facts.push(['Duración', factRuntime]);
+      if (Array.isArray(work.languages) && work.languages.length) facts.push(['Idioma', work.languages.join(' · ')]);
+      const factRelease = formatReleaseDate(work.releaseDate);
+      if (factRelease) facts.push(['Estreno', factRelease]);
+      const budgetText = formatMoney(work.budget);
+      if (budgetText) facts.push(['Presupuesto', budgetText]);
+      const revenueText = formatMoney(work.revenue);
+      if (revenueText) facts.push(['Recaudación', revenueText]);
+      workFacts.replaceChildren(...facts.flatMap(([label, value]) => [
+        make('dt', '', label),
+        make('dd', '', value)
+      ]));
+      workFacts.hidden = facts.length === 0;
+    }
+    if (workCompanies) {
+      workCompanies.replaceChildren();
+      const companies = Array.isArray(work.companies) ? work.companies : [];
+      for (const company of companies.slice(0, 5)) {
+        const src = safePoster(company?.logo);
+        if (!src || typeof company.name !== 'string' || !company.name.trim()) continue;
+        const img = make('img', 'ts-work-company-logo');
+        img.src = src;
+        img.alt = company.name.trim().slice(0, 80);
+        img.title = img.alt;
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.referrerPolicy = 'no-referrer';
+        workCompanies.appendChild(img);
+      }
+      workCompanies.hidden = workCompanies.children.length === 0;
     }
 
     // Reparto principal cuando TMDb lo publica:

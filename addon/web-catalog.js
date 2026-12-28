@@ -164,6 +164,79 @@ function normalizeLanguages(detail) {
   return names;
 }
 
+/*
+ * Dirección de la ficha, con el mismo criterio que la referencia: en
+ * películas el director (créditos), en series sus creadores. Máximo dos
+ * nombres; sin datos, null (nunca se inventa).
+ */
+function normalizeDirector(detail, type) {
+  const names = [];
+  const seen = new Set();
+  const push = value => {
+    const name = String(value || '').trim().slice(0, 100);
+    const key = name.toLocaleLowerCase('es');
+    if (!name || seen.has(key)) return;
+    seen.add(key);
+    names.push(name);
+  };
+  if (type === 'tv' && Array.isArray(detail?.created_by)) {
+    for (const creator of detail.created_by) push(creator?.name);
+  }
+  const crew = Array.isArray(detail?.credits?.crew) ? detail.credits.crew : [];
+  const wantedJob = type === 'tv' ? 'Creator' : 'Director';
+  for (const person of crew) {
+    if (person?.job === wantedJob) push(person?.name);
+  }
+  return names.length ? names.slice(0, 2).join(', ') : null;
+}
+
+/*
+ * Clasificación por edades (el recuadro «R» de la ficha de referencia):
+ * películas desde release_dates (prefiere estreno en sala) y series desde
+ * content_ratings, con preferencia ES → MX → US. Token corto validado.
+ */
+function normalizeCertification(detail, type) {
+  const valid = value => {
+    const text = String(value || '').trim().slice(0, 12);
+    return /^[A-Za-z0-9 .+-]+$/.test(text) ? text : '';
+  };
+  if (type === 'tv') {
+    const entries = Array.isArray(detail?.content_ratings?.results) ? detail.content_ratings.results : [];
+    for (const region of ['ES', 'MX', 'US']) {
+      const found = entries.find(entry => entry?.iso_3166_1 === region);
+      const rating = valid(found?.rating);
+      if (rating) return rating;
+    }
+    const any = entries.find(entry => valid(entry?.rating));
+    return valid(any?.rating) || null;
+  }
+  const regions = Array.isArray(detail?.release_dates?.results) ? detail.release_dates.results : [];
+  for (const region of ['ES', 'MX', 'US']) {
+    const match = regions.find(entry => entry?.iso_3166_1 === region);
+    const releases = Array.isArray(match?.release_dates) ? match.release_dates : [];
+    const theatrical = releases.find(release => Number(release?.type) === 3 && valid(release?.certification));
+    const found = theatrical || releases.find(release => valid(release?.certification));
+    const certification = valid(found?.certification);
+    if (certification) return certification;
+  }
+  return null;
+}
+
+/* Logos de las productoras, como la fila de logos de la referencia. Solo
+ * compañías con logo publicado; sin logo no se pinta nada. */
+function normalizeCompanies(detail) {
+  const raw = Array.isArray(detail?.production_companies) ? detail.production_companies : [];
+  const companies = [];
+  for (const company of raw) {
+    const name = String(company?.name || '').trim().slice(0, 80);
+    const logoPath = safeImagePath(company?.logo_path);
+    if (!name || !logoPath) continue;
+    companies.push({ name, logoPath });
+    if (companies.length >= 5) break;
+  }
+  return companies;
+}
+
 function normalizeRecommendations(detail, type, currentId) {
   const results = Array.isArray(detail?.recommendations?.results) ? detail.recommendations.results : [];
   const seen = new Set();
@@ -180,7 +253,10 @@ function normalizeRecommendations(detail, type, currentId) {
       year: item.year,
       date: item.date,
       posterPath: item.posterPath,
-      posterUrl: item.posterUrl
+      posterUrl: item.posterUrl,
+      // Fondo ancho para las tarjetas «Más como esta» de la ficha.
+      backdropPath: item.backdropPath,
+      backdropUrl: item.backdropUrl
     });
     if (recommendations.length >= 12) break;
   }
@@ -203,6 +279,15 @@ function normalizeDetail(raw, type) {
       : [],
     providers: normalizeProviders(raw),
     logoPath: normalizeLogo(raw),
+    // Datos de la ficha estilo referencia: dirección, clasificación,
+    // votos, presupuesto/ingresos y logos de producción. Todo null/vacío
+    // cuando TMDb no lo publica; nunca estimado.
+    director: normalizeDirector(raw, type),
+    certification: normalizeCertification(raw, type),
+    voteCount: Number.isSafeInteger(raw?.vote_count) && raw.vote_count > 0 ? raw.vote_count : null,
+    budget: Number.isSafeInteger(raw?.budget) && raw.budget > 0 ? raw.budget : null,
+    revenue: Number.isSafeInteger(raw?.revenue) && raw.revenue > 0 ? raw.revenue : null,
+    companies: normalizeCompanies(raw),
     cast: normalizeCast(raw),
     languages: normalizeLanguages(raw),
     recommendations: normalizeRecommendations(raw, type, raw.id)
@@ -229,7 +314,8 @@ export async function getCatalogItem({ type, id, fetcher = runtimeFetch, env = p
   }
   let raw;
   try {
-    raw = await requestTmdb(`/${tmdbType}/${numericId}?append_to_response=credits,watch_providers,images,external_ids,recommendations&include_image_language=es,en,null&language=es-ES`, fetcher, env);
+    const ageRatings = tmdbType === 'tv' ? 'content_ratings' : 'release_dates';
+    raw = await requestTmdb(`/${tmdbType}/${numericId}?append_to_response=credits,watch_providers,images,external_ids,recommendations,${ageRatings}&include_image_language=es,en,null&language=es-ES`, fetcher, env);
   } catch (error) {
     if (error?.status === 404 && !error.code) error.code = 'CATALOG_ITEM_NOT_FOUND';
     throw error;
