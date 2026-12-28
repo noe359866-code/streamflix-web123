@@ -1144,7 +1144,9 @@
     li.dataset.infohash = t.infoHash;
 
     const main = make('div', 'ts-torrent-main');
-    main.appendChild(make('p', 'ts-torrent-name', t.name));
+    const nameNode = make('p', 'ts-torrent-name', t.name);
+    nameNode.title = t.name;
+    main.appendChild(nameNode);
     const badges = make('div', 'ts-badges');
     const qualityBadge = make('span', 'ts-badge ts-badge--quality', t.quality === 'other' ? 'Otra calidad' : t.quality);
     qualityBadge.dataset.quality = t.quality;
@@ -1185,7 +1187,7 @@
       : t.seeders >= 25 ? 'high' : t.seeders >= 5 ? 'mid' : t.seeders >= 1 ? 'low' : 'zero';
     seedStat.appendChild(make('span', 'ts-stat-label sr-only', 'Seeders'));
     seedStat.appendChild(make('strong', 'ts-stat-value', t.seeders === null
-      ? 'Seeders sin dato'
+      ? 'Sin dato'
       : `${t.seeders.toLocaleString('es')} ${t.seeders === 1 ? 'seeder' : 'seeders'}`));
     if (t.seeders === null) seedStat.title = 'La fuente no publica un número real de seeders; no se estima.';
     seedCell.appendChild(seedStat);
@@ -1203,10 +1205,15 @@
     li.appendChild(leechCell);
 
     const sourceCell = make('div', 'ts-torrent-cell ts-torrent-cell--source');
-    const sourceLabel = [...new Set([t.source, ...(t.sources || [])].filter(Boolean))].join(' · ');
+    // La API ya resume la fusión («Knaben +2»); aquí no se repite el primer
+    // nombre junto a ese resumen, que ocupaba dos líneas en la celda.
+    const sourceNames = [...new Set((t.sources || []).filter(Boolean))];
+    const sourceLabel = sourceNames.length > 1
+      ? `${sourceNames[0]} +${sourceNames.length - 1}`
+      : (sourceNames[0] || t.source || '');
     if (sourceLabel) {
       const sourceNode = make('span', 'ts-torrent-source', `Fuente: ${sourceLabel}`);
-      if (t.sources && t.sources.length > 1) sourceNode.title = `Fuentes fusionadas: ${t.sources.join(' · ')}`;
+      sourceNode.title = sourceNames.length > 1 ? `Fuentes fusionadas: ${sourceNames.join(' · ')}` : sourceLabel;
       sourceCell.appendChild(sourceNode);
     } else {
       const sourceNode = make('span', 'ts-torrent-source ts-torrent-source--empty', 'Sin dato');

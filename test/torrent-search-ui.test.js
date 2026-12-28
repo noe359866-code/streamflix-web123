@@ -236,11 +236,13 @@ test('busca por URL de IMDb + TMDb, pinta sin inyectar HTML, muestra seeders nul
   assert.match(cards[1].querySelector('.ts-torrent-cell--age')?.textContent || '', /Sin dato/, 'sin fecha ni edad publicada no se inventa ninguna');
   assert.match(cards[2].querySelector('.ts-torrent-cell--age')?.textContent || '', /2 years ago/, 'edad relativa literal tal como la publica la fuente');
   assert.match(cards[0].textContent, /💬 Sub 🇰🇷 Coreano/);
-  assert.match(cards[1].textContent, /Seeders sin dato/);
+  assert.match(cards[1].querySelector('.ts-torrent-cell--seeders')?.textContent || '', /Sin dato/, 'sin seeders publicados la celda muestra el dato ausente, sin repetir la cabecera');
   assert.match(cards[1].textContent, /Castellano/);
   assert.equal(cards[1].querySelector('.ts-badge--source'), null, 'la fuente no se pinta como insignia ni como filtro de diagnóstico');
   assert.equal(doc.getElementById('ts-filter-source'), null, 'no hay filtro por proveedor');
   assert.match(cards[0].querySelector('.ts-torrent-source')?.textContent || '', /Fuente: Knaben/, 'la fuente real sí se muestra como metadato');
+  assert.match(cards[1].querySelector('.ts-torrent-source')?.textContent || '', /Fuente: Torrentio \+2/, 'la fuente fusionada se resume sin repetir nombres');
+  assert.equal(cards[1].querySelector('.ts-torrent-source')?.title, 'Fuentes fusionadas: Torrentio · FreeClaw · StremThru Torz');
   assert.match(cards[0].querySelector('.ts-torrent-stats')?.textContent || '', /2\.00 GB/, 'tamaño visible sin abrir el detalle');
   assert.ok(cards[0].querySelector('.ts-torrent-actions a.ts-btn--magnet'), 'abrir magnet está visible en la fila');
   assert.ok(cards[0].querySelector('.ts-torrent-actions button'), 'copiar magnet está visible en la fila');
@@ -605,6 +607,13 @@ test('la tabla muestra las columnas de la referencia y pagina de 10 en 10', asyn
   assert.match(first.querySelector('.ts-torrent-cell--age').textContent, /Sin dato/);
   assert.match(first.querySelector('.ts-torrent-cell--source').textContent, /Sin dato/);
   assert.equal(first.querySelector('.ts-torrent-source--empty')?.getAttribute('title') || '', 'La fuente no identifica el indexador de este release.');
+
+  // La capa final de estilos manda la tabla de siete columnas: sin áreas
+  // nombradas heredadas, «Fuente» alineada con su celda y acciones en fila.
+  const searchUiCss = await readFile(new URL('../public/css/search-ui.css', import.meta.url), 'utf8');
+  assert.match(searchUiCss, /\.ts-torrent \{[^}]*grid-template-areas: none;/s);
+  assert.match(searchUiCss, /\.ts-table-head span:nth-child\(5\) \{ text-align: left; \}/);
+  assert.match(searchUiCss, /\.ts-torrent-actions \{ flex-direction: row;/);
 
   // Paginación: 10 filas por página, con rango y botones.
   assert.equal(doc.getElementById('ts-pager').hidden, false);
