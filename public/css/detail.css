@@ -10,7 +10,8 @@ body.is-detail-page .detail-page-hero {
     radial-gradient(ellipse at 88% 4%, rgba(0, 167, 111, 0.1), transparent 38%),
     #050505;
 }
-body.is-detail-page .detail-page-wrap { width: min(1440px, calc(100% - 64px)); }
+/* La ficha usa el mismo contenedor canónico que el resto del sitio. */
+body.is-detail-page .detail-page-wrap { width: min(1440px, calc(100% - 48px)); }
 body.is-detail-page .detail-page-hero .page-breadcrumb { margin-bottom: 25px; }
 body.is-detail-page .detail-page-intro { max-width: 850px; }
 body.is-detail-page .detail-page-intro h1 {
@@ -282,7 +283,7 @@ body.is-detail-page .site-footer { margin-top: 42px; }
   body.is-detail-page .detail-recommendations-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (max-width: 900px) {
-  body.is-detail-page .detail-page-wrap { width: calc(100% - 40px); }
+  body.is-detail-page .detail-page-wrap { width: calc(100% - 44px); }
   body.is-detail-page #ts-work .ts-work-body {
     grid-template-columns: 170px minmax(0, 1fr);
     column-gap: 27px;
@@ -345,3 +346,17 @@ body.is-detail-page .site-footer { margin-top: 42px; }
   body.is-detail-page .detail-rec-card { transition: none; }
   body.is-detail-page .detail-rec-card:hover { transform: none; }
 }
+
+/* Pulido de la ficha cinematográfica: misma información, jerarquía más clara
+   y tarjetas de recomendación coherentes con el buscador. */
+body.is-detail-page #ts-work { box-shadow: 0 40px 110px rgba(0, 0, 0, 0.55); }
+body.is-detail-page #ts-work-title { text-shadow: 0 4px 24px rgba(0, 0, 0, 0.45); }
+body.is-detail-page #ts-work-meta .ts-meta-chip { padding: 6px 13px; }
+body.is-detail-page #ts-work-genres .ts-genre-chip { padding: 6px 13px; }
+body.is-detail-page #ts-work-ids .ts-id-chip { padding: 7px 12px; }
+body.is-detail-page #ts-cast .ts-cast-title { letter-spacing: 0.14em; }
+body.is-detail-page .detail-recommendations { border-radius: 22px; }
+body.is-detail-page .detail-recommendations-head h2 { letter-spacing: -0.04em; }
+body.is-detail-page .detail-rec-card { border-radius: 14px; }
+body.is-detail-page .detail-rec-card:hover { box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4); }
+body.is-detail-page #torrent-search .ts-results:not(:empty) { background: rgba(255, 255, 255, 0.012); }

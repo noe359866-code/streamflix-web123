@@ -7,8 +7,10 @@ const PAGE_ROUTES = new Map([
   ['/', '/index.html'],
   ['/search', '/index.html'],
   ['/torrents', '/index.html'],
-  ['/movies', '/catalog.html'],
-  ['/tv', '/catalog.html'],
+  // Películas y series tienen plantilla propia: título, meta y H1 reales en
+  // el HTML, sin depender de JavaScript para distinguir una categoría de otra.
+  ['/movies', '/movies.html'],
+  ['/tv', '/tv.html'],
   ['/games', '/games.html'],
   ['/music', '/music.html'],
   ['/audio', '/audio.html'],

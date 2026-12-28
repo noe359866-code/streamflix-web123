@@ -487,3 +487,41 @@ test('ficha completa: reparto con foto/personaje y metadatos de duración y estr
   assert.equal(second.querySelector('a.ts-cast-name'), null, 'sin ID de persona no hay enlace inventado');
   assert.match(second.querySelector('.ts-cast-photo--initials')?.textContent || '', /^L$/, 'sin foto se muestra la inicial');
 });
+
+test('el buscador revela los ID opcionales y etiqueta calidad y salud de seeders', async t => {
+  const ui = await boot(t, async url => {
+    if (url.pathname === '/api/torrent-search/titles') {
+      return jsonResponse({ ok: true, tmdbLookup: false, titles: [] });
+    }
+    return jsonResponse(basePayload());
+  });
+  const { doc, submit, input, waitFor } = ui;
+
+  // Los ID arrancan ocultos y el botón los revela sin lanzar ninguna consulta.
+  assert.equal(doc.getElementById('ts-field-tmdb').hidden, true);
+  assert.equal(doc.getElementById('ts-field-imdb').hidden, true);
+  assert.equal(doc.getElementById('ts-grid').classList.contains('is-advanced'), false);
+  doc.getElementById('ts-id-toggle').click();
+  assert.equal(doc.getElementById('ts-field-tmdb').hidden, false);
+  assert.equal(doc.getElementById('ts-field-imdb').hidden, false);
+  assert.equal(doc.getElementById('ts-id-toggle').getAttribute('aria-expanded'), 'true');
+  assert.equal(doc.getElementById('ts-grid').classList.contains('is-advanced'), true);
+  doc.getElementById('ts-id-toggle').click();
+  assert.equal(doc.getElementById('ts-field-tmdb').hidden, true);
+  assert.equal(doc.getElementById('ts-grid').classList.contains('is-advanced'), false);
+
+  input(doc.getElementById('ts-name'), 'The Matrix');
+  submit();
+  await waitFor(() => doc.querySelectorAll('#ts-results .ts-torrent').length === 3, 'resultados pintados');
+
+  // La calidad y la salud del enjambre quedan como metadatos pintables por CSS.
+  assert.equal(doc.querySelector('.ts-badge--quality').dataset.quality, '1080p');
+  assert.equal(doc.querySelector('.ts-stat--seeders').dataset.health, 'mid');
+
+  // «Limpiar filtros» restaura la tabla sin volver a consultar.
+  doc.getElementById('ts-filter-quality').value = '2160p';
+  doc.getElementById('ts-filter-quality').dispatchEvent(new ui.window.Event('change', { bubbles: true }));
+  assert.equal(doc.querySelectorAll('#ts-results .ts-torrent').length, 1);
+  doc.getElementById('ts-filter-clear').click();
+  assert.equal(doc.querySelectorAll('#ts-results .ts-torrent').length, 3);
+});

@@ -31,6 +31,7 @@
   <link rel="stylesheet" href="/css/combined.css">
   <link rel="stylesheet" href="/css/experience.css">
   <link rel="stylesheet" href="/css/detail.css">
+  <link rel="stylesheet" href="/css/search-ui.css">
 </head>
 <body>
   <a class="skip-link" href="#torrent-search">Saltar al buscador</a>
@@ -278,23 +279,31 @@
             <label class="tsearch-type"><input type="radio" name="ts-type" value="series"><span>Serie</span></label>
           </div>
 
-          <div class="tsearch-grid">
-            <div class="tsearch-field">
+          <div class="tsearch-grid" id="ts-grid">
+            <div class="tsearch-field tsearch-field--name">
               <label for="ts-name">Título</label>
               <input id="ts-name" name="name" type="search" maxlength="120" autocomplete="off" spellcheck="false" placeholder="Dune 2021" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ts-suggestions" aria-describedby="ts-name-hint">
               <small class="tsearch-hint" id="ts-name-hint">Escribe título y, si sabes, el año. Te ayudaremos a elegir la ficha exacta.</small>
               <ul class="tsearch-suggestions" id="ts-suggestions" role="listbox" aria-label="Sugerencias de títulos" hidden></ul>
             </div>
-            <div class="tsearch-field" hidden>
+            <div class="tsearch-field tsearch-field--id" id="ts-field-tmdb" hidden>
               <label for="ts-tmdb">ID TMDb <span>opcional</span></label>
               <input id="ts-tmdb" name="tmdb" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="438631" aria-describedby="ts-tmdb-hint">
               <small class="tsearch-hint" id="ts-tmdb-hint">Número o enlace de TMDb.</small>
             </div>
-            <div class="tsearch-field" hidden>
+            <div class="tsearch-field tsearch-field--id" id="ts-field-imdb" hidden>
               <label for="ts-imdb">ID IMDb <span>opcional</span></label>
               <input id="ts-imdb" name="imdb" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="tt1160419" aria-describedby="ts-imdb-hint">
               <small class="tsearch-hint" id="ts-imdb-hint">Con prefijo tt o URL de IMDb.</small>
             </div>
+          </div>
+
+          <div class="tsearch-id-toggle-row">
+            <button type="button" class="tsearch-id-toggle" id="ts-id-toggle" aria-expanded="false" aria-controls="ts-field-tmdb ts-field-imdb">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="18.5" cy="16.5" r="2.2" stroke="currentColor" stroke-width="2"/></svg>
+              <span>Buscar por ID</span>
+              <span class="tsearch-id-toggle-chevron" aria-hidden="true">▾</span>
+            </button>
           </div>
 
           <div class="tsearch-ep-row" id="ts-episode-fields" hidden>
@@ -359,6 +368,7 @@
           <label class="ts-control"><span>Audio / subtítulos</span><select class="ts-select" id="ts-filter-language"><option value="all">Todos los resultados</option></select></label>
           <label class="ts-control"><span>Orden</span><select class="ts-select" id="ts-sort"><option value="default">Orden del buscador</option><option value="seeders">Seeders conocidos</option><option value="quality">Calidad</option><option value="size">Tamaño (mayor)</option><option value="size-asc">Tamaño (menor)</option></select></label>
           <label class="ts-check"><input type="checkbox" id="ts-filter-seeded"><span>Solo con seeders conocidos</span></label>
+          <button type="button" class="ts-btn ts-btn--sm ts-filter-clear" id="ts-filter-clear">Limpiar filtros</button>
         </div>
 
         <div class="ts-table-head" aria-hidden="true"><span>Título / lanzamiento</span><span>Tamaño · Seeders</span><span>Acciones</span></div>

@@ -42,6 +42,9 @@
   if (query && name) name.value = query;
   if (params.get('tmdb') && tmdb) tmdb.value = params.get('tmdb').slice(0, 200);
   if (params.get('imdb') && imdb) imdb.value = params.get('imdb').slice(0, 200);
+  if (tmdb?.value || imdb?.value) {
+    window.dispatchEvent(new window.CustomEvent('tp:ids-loaded'));
+  }
   if (params.get('type')) setType(params.get('type'));
   if (season && /^\d{1,3}$/.test(params.get('season') || '')) season.value = params.get('season');
   if (episode && /^\d{1,3}$/.test(params.get('episode') || '')) episode.value = params.get('episode');

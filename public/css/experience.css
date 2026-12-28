@@ -3,17 +3,20 @@
    y controles accesibles; las filas conservan sus controles. */
 
 :root {
-  --xp-bg: #050505;
-  --xp-panel: #0a0a0a;
-  --xp-raised: #111311;
-  --xp-text: #f7f8f7;
-  --xp-muted: #a0aaa3;
-  --xp-faint: #707b73;
-  --xp-line: rgba(255, 255, 255, 0.11);
-  --xp-line-strong: rgba(255, 255, 255, 0.22);
-  --xp-green: #00a76f;
-  --xp-green-soft: #5be49b;
-  --xp-radius: 18px;
+  /* Alias de los tokens canónicos de site.css. Se conservan los nombres --xp-*
+     porque experience.css, detail.css y las fichas los usan en decenas de
+     reglas; los valores son los mismos para que no existan dos paletas. */
+  --xp-bg: var(--bg);
+  --xp-panel: var(--panel);
+  --xp-raised: var(--panel-raised);
+  --xp-text: var(--text);
+  --xp-muted: var(--muted);
+  --xp-faint: var(--faint);
+  --xp-line: var(--line);
+  --xp-line-strong: var(--line-strong);
+  --xp-green: var(--accent);
+  --xp-green-soft: var(--accent-soft);
+  --xp-radius: var(--radius);
 }
 
 /* Cabecera común a portada, catálogos, búsqueda y documentos. */
@@ -34,10 +37,9 @@
   background: rgba(5, 5, 5, 0.94);
   pointer-events: auto;
 }
-.wrap.header-inner {
-  width: min(1440px, calc(100% - 64px));
+/* El ancho del contenedor se define una sola vez en site.css. */
+.header-inner {
   min-height: 76px;
-  margin: 0 auto;
   padding: 14px 0;
   gap: 22px;
   pointer-events: none;
@@ -896,7 +898,6 @@ body.is-home-page .hero {
   box-shadow: none;
 }
 body.is-home-page .hero-content {
-  width: min(1400px, calc(100% - 96px));
   height: 100%;
   align-items: flex-end;
   padding: 120px 0 76px;
@@ -910,17 +911,14 @@ body.is-home-page .hero-shade {
 body.is-home-page .provider-section { padding: 26px 0 8px; }
 body.is-home-page .catalog-rows { gap: 54px; }
 
-@media (max-width: 1200px) {
-  body.is-home-page .wrap.header-inner { width: calc(100% - 44px); }
-  body.is-home-page .hero-content { width: calc(100% - 64px); }
-}
+/* En 1200px el contenedor común ya estrecha a 100% - 44px en site.css. */
 @media (max-width: 1020px) {
   body.is-home-page .header-search { display: none; }
   body.is-home-page .header-inner .home-nav { margin-left: auto; }
 }
 @media (max-width: 900px) {
   body.is-home-page .hero { height: clamp(620px, 85svh, 720px); }
-  body.is-home-page .hero-content { width: calc(100% - 40px); padding: 110px 0 70px; }
+  body.is-home-page .hero-content { padding: 110px 0 70px; }
   body.is-home-page .hero-title { font-size: clamp(36px, 7vw, 52px); }
   body.is-home-page .hero-overview { max-width: 520px; }
   body.is-home-page .card--wide {

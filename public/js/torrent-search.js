@@ -45,6 +45,10 @@
   const filterEmptyEl = $('ts-filter-empty');
   const copyFallback = $('ts-copy-fallback');
   const copyFallbackInput = $('ts-copy-fallback-input');
+  const idToggle = $('ts-id-toggle');
+  const idFields = [$('ts-field-tmdb'), $('ts-field-imdb')];
+  const searchGrid = $('ts-grid');
+  const clearFiltersBtn = $('ts-filter-clear');
 
   const FIELD_INPUTS = { name: nameInput, tmdb: tmdbInput, imdb: imdbInput, season: seasonInput, episode: episodeInput };
   const QUALITY_RANK = { '2160p': 3, '1080p': 2, '720p': 1, other: 0 };
@@ -88,6 +92,21 @@
 
   function syncTypeFields() {
     if (epRow) epRow.hidden = currentType() !== 'series';
+  }
+
+  /* Los campos de ID vienen ocultos para no abrumar: el botón «Buscar por ID»
+     los revela sin lanzar ninguna consulta y sin perder el contexto. */
+  function setAdvancedSearch(open) {
+    const visible = Boolean(open);
+    for (const field of idFields) if (field) field.hidden = !visible;
+    if (searchGrid) searchGrid.classList.toggle('is-advanced', visible);
+    if (idToggle) {
+      idToggle.setAttribute('aria-expanded', String(visible));
+      idToggle.classList.toggle('is-open', visible);
+    }
+    if (visible) {
+      try { tmdbInput?.focus(); } catch { /* jsdom / navegador sin foco */ }
+    }
   }
 
   function clearFieldErrors() {
@@ -778,7 +797,9 @@
     const main = make('div', 'ts-torrent-main');
     main.appendChild(make('p', 'ts-torrent-name', t.name));
     const badges = make('div', 'ts-badges');
-    badges.appendChild(make('span', 'ts-badge ts-badge--quality', t.quality === 'other' ? 'Otra calidad' : t.quality));
+    const qualityBadge = make('span', 'ts-badge ts-badge--quality', t.quality === 'other' ? 'Otra calidad' : t.quality);
+    qualityBadge.dataset.quality = t.quality;
+    badges.appendChild(qualityBadge);
     for (const spec of t.specs || []) {
       const cls = spec === 'CAM/TS' ? 'ts-badge ts-badge--warn' : 'ts-badge ts-badge--spec';
       badges.appendChild(make('span', cls, spec));
@@ -804,7 +825,11 @@
     sizeStat.appendChild(make('span', 'ts-stat-label', 'Tamaño'));
     sizeStat.appendChild(make('strong', 'ts-stat-value', size || 'Sin dato'));
     stats.appendChild(sizeStat);
-    const seedStat = make('span', 'ts-stat');
+    const seedStat = make('span', 'ts-stat ts-stat--seeders');
+    // Salud del enjambre: la fuente manda; si no publica seeders, no se estima.
+    seedStat.dataset.health = t.seeders === null
+      ? 'unknown'
+      : t.seeders >= 25 ? 'high' : t.seeders >= 5 ? 'mid' : t.seeders >= 1 ? 'low' : 'zero';
     seedStat.appendChild(make('span', 'ts-stat-label', 'Seeders'));
     seedStat.appendChild(make('strong', 'ts-stat-value', t.seeders === null
       ? 'Seeders sin dato'
@@ -1154,6 +1179,23 @@
     radio.addEventListener('change', syncTypeFields);
   }
 
+  idToggle?.addEventListener('click', () => {
+    setAdvancedSearch(idToggle.getAttribute('aria-expanded') !== 'true');
+  });
+
+  clearFiltersBtn?.addEventListener('click', () => {
+    if (qualitySel) qualitySel.value = 'all';
+    if (languageSel) languageSel.value = 'all';
+    if (textFilterInput) textFilterInput.value = '';
+    if (seededChk) seededChk.checked = false;
+    if (sortSel) sortSel.value = 'default';
+    for (const chip of document.querySelectorAll('.ts-filter-chip')) {
+      chip.classList.toggle('is-active', chip.dataset.chip === 'all');
+    }
+    renderResults();
+    setStatus('Filtros restaurados: se vuelven a mostrar todos los resultados de la última búsqueda.');
+  });
+
   nameInput.addEventListener('input', () => {
     clearFieldErrors();
     if (state.picking) return;
@@ -1271,4 +1313,10 @@
   });
 
   syncTypeFields();
+  // Una URL con IDs hace visible el campo que se está usando, sin lanzar nada.
+  try {
+    window.addEventListener('tp:ids-loaded', () => {
+      if (tmdbInput?.value || imdbInput?.value) setAdvancedSearch(true);
+    });
+  } catch { /* sin eventos: el botón «Buscar por ID» sigue funcionando */ }
 })();

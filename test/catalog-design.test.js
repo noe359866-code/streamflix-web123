@@ -304,6 +304,70 @@ test('el CTA Buscar torrents del hero sigue iniciando una búsqueda explícita',
   assert.equal(url.searchParams.get('type'), 'movie');
 });
 
+test('/movies y /tv se distinguen en el HTML, no solo con JavaScript', async t => {
+  const movie = { id: 693134, type: 'movie', title: 'Dune: Part Two', rating: 8.1, date: '2024-02-27', posterPath: '/poster.jpg', backdropPath: '/backdrop.jpg' };
+  const series = { id: 1396, type: 'tv', title: 'Breaking Bad', rating: 9, date: '2008-01-20', posterPath: '/poster.jpg', backdropPath: '/backdrop.jpg' };
+  const [moviesHtml, tvHtml] = await Promise.all([
+    readFile(new URL('../public/movies.html', import.meta.url), 'utf8'),
+    readFile(new URL('../public/tv.html', import.meta.url), 'utf8')
+  ]);
+  const movies = new JSDOM(moviesHtml).window.document;
+  const tv = new JSDOM(tvHtml).window.document;
+  assert.match(movies.title, /^Películas · Torrent Pro$/);
+  assert.match(tv.title, /^Series · Torrent Pro$/);
+  assert.equal(movies.querySelector('#catalog-title').textContent, 'Películas');
+  assert.equal(tv.querySelector('#catalog-title').textContent, 'Series');
+  assert.equal(movies.body.dataset.mediaCategory, 'movies');
+  assert.equal(tv.body.dataset.mediaCategory, 'tv');
+  assert.match(movies.querySelector('meta[name="description"]')?.getAttribute('content') || '', /películas/i);
+  assert.match(tv.querySelector('meta[name="description"]')?.getAttribute('content') || '', /series/i);
+  assert.equal(movies.querySelector('.category-tab.is-active')?.getAttribute('href'), '/movies');
+  assert.equal(tv.querySelector('.category-tab.is-active')?.getAttribute('href'), '/tv');
+  assert.match(movies.querySelector('#catalog-lead')?.textContent || '', /populares, próximos estrenos/);
+  assert.match(tv.querySelector('#catalog-lead')?.textContent || '', /mejor valoradas/);
+  // Ambas rutas comparten la misma estructura: mismos IDs y mismas tarjetas.
+  const ids = html => [...new JSDOM(html).window.document.querySelectorAll('[id]')].map(node => node.id).sort();
+  assert.deepEqual(ids(moviesHtml), ids(tvHtml), 'mismos IDs en ambas categorías');
+
+  const [catalogJs, siteJs] = await Promise.all([
+    readFile(new URL('../public/js/category-catalog.js', import.meta.url), 'utf8'),
+    readFile(new URL('../public/js/site.js', import.meta.url), 'utf8')
+  ]);
+  const shape = [];
+  for (const [file, route, type, href] of [['movies.html', '/movies', 'movie', '/torrent/movie/693134?auto=1'], ['tv.html', '/tv', 'tv', '/torrent/tv/1396?auto=1']]) {
+    const html = await readFile(new URL(`../public/${file}`, import.meta.url), 'utf8');
+    const dom = new JSDOM(html, { url: `https://app.example${route}`, runScripts: 'outside-only', pretendToBeVisual: true });
+    dom.window.fetch = async () => ({
+      ok: true, status: 200, headers: { get: () => null },
+      json: async () => ({
+        ok: true,
+        sections: {
+          popularMovies: type === 'movie' ? [movie] : [],
+          upcoming: [],
+          topRatedTv: type === 'tv' ? [series] : [],
+          trending: []
+        }
+      })
+    });
+    dom.window.eval(siteJs);
+    dom.window.eval(catalogJs);
+    await new Promise(resolve => {
+      const timer = setInterval(() => {
+        if (dom.window.document.querySelector('.media-card')) { clearInterval(timer); resolve(); }
+      }, 10);
+      setTimeout(() => { clearInterval(timer); resolve(); }, 2000);
+    });
+    const card = dom.window.document.querySelector('.media-card');
+    assert.ok(card, `${route}: tarjeta pintada desde el HTML propio`);
+    assert.equal(card.getAttribute('href'), href, `${route}: ficha limpia de su tipo`);
+    shape.push([card.className, [...card.querySelectorAll('span')].map(node => node.className).join(','), card.getAttribute('aria-label')?.replace(/^\w+/, 'Ver')]);
+    assert.equal(dom.window.document.title, `${type === 'movie' ? 'Películas' : 'Series'} · Torrent Pro`);
+    dom.window.close();
+  }
+  assert.equal(shape[0][0], shape[1][0], 'la misma clase de tarjeta en ambas rutas');
+  assert.equal(shape[0][1], shape[1][1], 'la misma estructura interna de tarjeta');
+});
+
 test('el respaldo TMDB no duplica la barra antes del archivo de imagen', async t => {
   const { doc, waitFor } = await boot(t);
   await waitFor(() => doc.querySelector('#hero-track .hero-bg')?.getAttribute('src'), 'backdrop del hero');
