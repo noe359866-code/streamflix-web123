@@ -39,7 +39,8 @@ function catalogFixture() {
     ...Array.from({ length: 15 }, (_, i) => item(3000 + i, `Serie ${i + 6}`, 'tv', 7.5, '2025-06-15'))
   ];
   const upcoming = Array.from({ length: 20 }, (_, i) => item(4000 + i, `Próxima ${i + 1}`, 'movie', 7, '2027-01-15'));
-  const sections = { trending, popularMovies, topRatedTv, upcoming };
+  const popularAnime = Array.from({ length: 20 }, (_, i) => item(5000 + i, `Anime ${i + 1}`, 'tv', 8.4, '2026-03-15'));
+  const sections = { trending, popularMovies, topRatedTv, upcoming, popularAnime };
   return { ok: true, source: 'tmdb', hero: trending.slice(0, 5), sections };
 }
 
@@ -170,6 +171,13 @@ test('el catálogo pinta las secciones y tarjetas devueltas por la API', async t
   assert.equal(doc.getElementById('cat-peliculas').hidden, false);
   doc.querySelector('.catalog-tab[data-filter="all"]').click();
   assert.equal(doc.getElementById('cat-series').hidden, false, 'la pestaña Todo restaura las secciones');
+
+  assert.equal(doc.getElementById('cat-anime').querySelectorAll('.row-track .card').length, 20, 'cat-anime');
+  assert.equal(doc.getElementById('cat-anime').querySelector('.row-count').textContent, '20', 'cat-anime: conteo');
+  doc.querySelector('.catalog-tab[data-filter="movie"]').click();
+  assert.equal(doc.getElementById('cat-anime').hidden, true, 'la pestaña Películas oculta el anime');
+  doc.querySelector('.catalog-tab[data-filter="series"]').click();
+  assert.equal(doc.getElementById('cat-anime').hidden, false, 'la pestaña Series muestra el anime');
 
   const poster = doc.querySelector('#cat-tendencias .card--poster img');
   assert.match(poster.src, /^https:\/\/openposterdb\.com\/[^/]+\/tmdb\/poster-default\//, 'póster: OpenPosterDB primero, TMDB w500 de respaldo');
