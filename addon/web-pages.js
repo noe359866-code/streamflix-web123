@@ -12,8 +12,6 @@ const PAGE_ROUTES = new Map([
   ['/movies', '/movies.html'],
   ['/tv', '/tv.html'],
   ['/anime', '/anime.html'],
-  ['/games', '/games.html'],
-  ['/music', '/music.html'],
   ['/audio', '/audio.html'],
   ['/books', '/books.html'],
   ['/faqs', '/faqs.html'],

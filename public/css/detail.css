@@ -1,12 +1,12 @@
 /* Ficha de /torrent/(movie|tv|anime)/:id con el diseño de la referencia:
-   fondo a pantalla completa, logo del título, géneros en línea, fila de
-   metadatos con clasificación y nota, dirección, sinopsis corta, datos de
-   la obra, logos de producción, reparto y «Más como esta» en tarjetas
-   anchas. Todo acotado a las rutas de detalle: la portada y el buscador
-   general conservan su disposición y todos los controles.
+   banner de fondo arriba y el contenido debajo en su mismo orden (datos de
+   la obra, logos de producción, logo del título, géneros, metadatos con
+   clasificación y nota, dirección, sinopsis, reparto) y «Más como esta»
+   en tarjetas anchas 16:9. Todo acotado a las rutas de detalle: la portada
+   y el buscador general conservan su disposición y todos los controles.
 
-   Debajo del héroe sigue la búsqueda de torrents con su tabla: la ficha es
-   la portada de la obra y la tabla, su segunda etapa. */
+   Debajo de la ficha sigue la búsqueda de torrents con su tabla: la ficha
+   es la portada de la obra y la tabla, su segunda etapa. */
 
 body.is-detail-page .detail-page-hero {
   padding: 28px 0 0;
@@ -44,7 +44,7 @@ body.is-detail-page .detail-page-hero.has-work #detail-page-title {
   white-space: nowrap;
   border: 0;
 }
-/* El héroe de la ficha sangra a todo el ancho de la ventana, como el de la
+/* El banner de la ficha sangra a todo el ancho de la ventana, como el de la
    referencia; el contenido interior conserva el ancho canónico. */
 body.is-detail-page .detail-hero-work {
   width: 100vw;
@@ -56,9 +56,16 @@ body.is-detail-page .detail-page-actions { margin-top: 24px; }
 body.is-detail-page .detail-page-actions .xp-button { min-height: 42px; }
 body.is-detail-page .detail-search-jump { border-color: rgba(0, 167, 111, 0.45); color: var(--xp-green-soft); }
 
-/* Selector de temporada/episodio del hero en series y anime: elige el episodio
-   cuya tabla de torrents se muestra debajo, sin bajar al formulario. */
-body.is-detail-page .detail-episode-picker { margin-top: 22px; max-width: 760px; }
+/* Selector de temporada/episodio de las fichas de serie/anime: el bloque
+   destacado sobre las recomendaciones, como el «Select Season & Episode»
+   de la referencia. Elige el episodio cuya tabla se muestra debajo. */
+body.is-detail-page .detail-episode-picker {
+  margin-top: 22px;
+  padding: 18px 20px;
+  border: 1px solid var(--xp-line);
+  border-radius: 16px;
+  background: rgba(10, 12, 10, 0.78);
+}
 body.is-detail-page .detail-episode-picker-label {
   margin: 0 0 10px; color: var(--xp-green-soft); font-size: 12px;
   font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
@@ -79,37 +86,42 @@ body.is-detail-page .detail-episode-current:empty { display: none; }
   body.is-detail-page .detail-episode-picker-fields .xp-button { width: 100%; }
 }
 
-/* Héroe a pantalla completa: fondo con degradados y el contenido anclado
-   abajo a la izquierda, sobre el fondo, como en la página de la referencia. */
+/* Banner de fondo arriba; el contenido va debajo, en el orden de la
+   referencia: datos y logos primero, después logo, géneros, metadatos,
+   dirección, sinopsis y reparto. Sin fondo publicado no hay banner y el
+   póster hace de cabecera. */
 body.is-detail-page #ts-work {
+  --detail-banner: clamp(320px, 52vh, 580px);
+  --detail-banner: clamp(320px, 52svh, 580px);
   margin: 0;
   overflow: hidden;
   border: 0;
   border-radius: 0;
   background: #050505;
 }
+body.is-detail-page #ts-work.has-backdrop { padding-top: var(--detail-banner); }
 body.is-detail-page #ts-work-backdrop {
   opacity: 1;
-  object-position: center 16%;
+  height: var(--detail-banner);
+  object-position: center 18%;
 }
 body.is-detail-page #ts-work .ts-work-scrim {
+  height: var(--detail-banner);
+  bottom: auto;
   background:
-    linear-gradient(90deg, rgba(5, 5, 5, 0.9) 0%, rgba(5, 5, 5, 0.55) 42%, rgba(5, 5, 5, 0.12) 78%),
-    linear-gradient(0deg, #050505 0%, rgba(5, 5, 5, 0.55) 26%, rgba(5, 5, 5, 0.08) 58%, rgba(5, 5, 5, 0.32) 100%);
+    linear-gradient(0deg, #050505 0%, rgba(5, 5, 5, 0.35) 42%, rgba(5, 5, 5, 0.08) 100%),
+    linear-gradient(90deg, rgba(5, 5, 5, 0.45) 0%, rgba(5, 5, 5, 0) 55%);
 }
 body.is-detail-page #ts-work .ts-work-body {
   position: relative;
   z-index: 1;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
   width: min(1440px, calc(100% - 48px));
-  min-height: clamp(560px, 92vh, 940px);
-  min-height: clamp(560px, 92svh, 940px);
   margin-inline: auto;
-  padding: clamp(110px, 16vh, 170px) 0 46px;
+  padding: 26px 0 46px;
 }
-/* Con fondo, la referencia no muestra póster: sólo fondo y logo. El póster
+/* Con fondo, la referencia no muestra póster: sólo banner y logo. El póster
    queda como respaldo cuando la obra no tiene fondo publicado. */
 body.is-detail-page #ts-work.has-backdrop #ts-work-poster,
 body.is-detail-page #ts-work.has-backdrop #ts-work-placeholder { display: none; }
@@ -126,29 +138,50 @@ body.is-detail-page #ts-work-placeholder {
 body.is-detail-page #ts-work-placeholder { font-size: 56px; }
 body.is-detail-page #ts-work .section-index { display: none; }
 
-/* Logo del título sobre el fondo; el h2 queda como nombre accesible. */
-body.is-detail-page #ts-work-logo {
+/* Datos de la obra (duración, idioma, estreno, presupuesto, recaudación)
+   y logos de producción: la primera fila bajo el banner. */
+body.is-detail-page #ts-work-facts {
   order: 1;
+  max-width: 1020px;
+  margin-top: 0;
+  padding-top: 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+body.is-detail-page #ts-work-facts dt { color: #8f978f; }
+body.is-detail-page #ts-work-facts dd { color: #fff; font-size: 14px; }
+body.is-detail-page #ts-work-companies {
+  order: 2;
+  margin-top: 20px;
+}
+body.is-detail-page .ts-work-company-logo {
+  height: 26px;
+  max-width: 130px;
+  opacity: 0.92;
+  filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.5));
+}
+
+/* Logo del título; el h2 queda como nombre accesible cuando hay logo. */
+body.is-detail-page #ts-work-logo {
+  order: 3;
   max-width: min(540px, 74vw);
   max-height: 160px;
   width: auto;
   height: auto;
   object-fit: contain;
   object-position: left center;
-  margin: 0 0 20px;
+  margin: 26px 0 18px;
   filter: drop-shadow(0 6px 22px rgba(0, 0, 0, 0.55));
 }
 body.is-detail-page #ts-work-title {
-  order: 2;
+  order: 4;
   max-width: 980px;
-  margin: 0;
+  margin: 22px 0 0;
   color: #fff;
   font-size: clamp(40px, 6vw, 78px);
   font-weight: 850;
   letter-spacing: -0.045em;
   line-height: 1.02;
   overflow-wrap: anywhere;
-  text-shadow: 0 4px 28px rgba(0, 0, 0, 0.5);
 }
 body.is-detail-page #ts-work.has-logo #ts-work-title {
   position: absolute;
@@ -165,7 +198,7 @@ body.is-detail-page #ts-work.has-logo #ts-work-title {
 
 /* Géneros en línea, separados por «•», como en la referencia. */
 body.is-detail-page #ts-work-genres {
-  order: 3;
+  order: 5;
   display: block;
   margin-top: 16px;
   font-size: 13px;
@@ -191,7 +224,7 @@ body.is-detail-page #ts-work-genres .ts-genre-chip:not(:last-child)::after {
 /* Fila de metadatos como texto; la nota en ámbar y la clasificación en el
    recuadro con borde, igual que en la referencia. */
 body.is-detail-page #ts-work-meta {
-  order: 4;
+  order: 6;
   margin-top: 13px;
   color: #e6e9e6;
   font-size: 13px;
@@ -222,7 +255,7 @@ body.is-detail-page #ts-work-meta .ts-meta-chip--cert {
 }
 
 body.is-detail-page #ts-work-director {
-  order: 5;
+  order: 7;
   margin-top: 15px;
   font-size: 14px;
   color: #c8cec8;
@@ -230,33 +263,12 @@ body.is-detail-page #ts-work-director {
 body.is-detail-page #ts-work-director strong { color: #fff; font-weight: 700; }
 
 body.is-detail-page #ts-work-desc {
-  order: 6;
+  order: 8;
   max-width: 680px;
   margin: 15px 0 0;
   color: #d9dcd9;
   font-size: 15px;
   line-height: 1.72;
-}
-
-/* Datos de la obra y logos de producción, bajo la sinopsis. */
-body.is-detail-page #ts-work-facts {
-  order: 7;
-  max-width: 1020px;
-  margin-top: 30px;
-  padding-top: 22px;
-  border-top: 1px solid rgba(255, 255, 255, 0.14);
-}
-body.is-detail-page #ts-work-facts dt { color: #8f978f; }
-body.is-detail-page #ts-work-facts dd { color: #fff; font-size: 14px; }
-body.is-detail-page #ts-work-companies {
-  order: 8;
-  margin-top: 22px;
-}
-body.is-detail-page .ts-work-company-logo {
-  height: 26px;
-  max-width: 130px;
-  opacity: 0.92;
-  filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.5));
 }
 
 body.is-detail-page #ts-cast {
@@ -403,12 +415,11 @@ body.is-detail-page .site-footer { margin-top: 42px; }
 }
 @media (max-width: 900px) {
   body.is-detail-page .detail-page-wrap { width: calc(100% - 44px); }
-  body.is-detail-page #ts-work .ts-work-body {
-    width: calc(100% - 44px);
-    min-height: clamp(520px, 88vh, 760px);
-    min-height: clamp(520px, 88svh, 760px);
-    padding-top: 88px;
+  body.is-detail-page #ts-work {
+    --detail-banner: clamp(280px, 46vh, 440px);
+    --detail-banner: clamp(280px, 46svh, 440px);
   }
+  body.is-detail-page #ts-work .ts-work-body { width: calc(100% - 44px); }
   body.is-detail-page #ts-work-logo { max-height: 104px; }
   body.is-detail-page #ts-work-title { font-size: clamp(34px, 6.5vw, 52px); }
   body.is-detail-page #ts-work-desc { font-size: 14px; }
@@ -420,14 +431,17 @@ body.is-detail-page .site-footer { margin-top: 42px; }
   body.is-detail-page .detail-page-hero .page-breadcrumb { margin-bottom: 18px; }
   body.is-detail-page .detail-page-intro h1 { font-size: 38px; }
   body.is-detail-page .detail-hero-work { margin-top: 18px; }
+  body.is-detail-page #ts-work {
+    --detail-banner: clamp(220px, 38vh, 330px);
+    --detail-banner: clamp(220px, 38svh, 330px);
+  }
   body.is-detail-page #ts-work .ts-work-body {
     width: calc(100% - 28px);
-    min-height: 0;
-    padding: 72px 0 30px;
+    padding: 20px 0 30px;
   }
   body.is-detail-page #ts-work-poster,
   body.is-detail-page #ts-work-placeholder { width: min(150px, 42vw); margin-bottom: 16px; }
-  body.is-detail-page #ts-work-logo { max-width: 82vw; max-height: 92px; margin-bottom: 14px; }
+  body.is-detail-page #ts-work-logo { max-width: 82vw; max-height: 92px; margin: 20px 0 14px; }
   body.is-detail-page #ts-work-title { font-size: clamp(30px, 9vw, 42px); }
   body.is-detail-page #ts-work-genres { margin-top: 13px; font-size: 12.5px; }
   body.is-detail-page #ts-work-genres .ts-genre-chip { font-size: 12.5px; }
@@ -439,8 +453,7 @@ body.is-detail-page .site-footer { margin-top: 42px; }
   body.is-detail-page #ts-work-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 15px 20px;
-    margin-top: 22px;
-    padding-top: 18px;
+    padding-top: 16px;
   }
   body.is-detail-page #ts-work-facts dd { font-size: 13px; }
   body.is-detail-page #ts-work-companies { margin-top: 16px; gap: 10px 18px; }
@@ -452,6 +465,7 @@ body.is-detail-page .site-footer { margin-top: 42px; }
   body.is-detail-page #ts-cast-list .ts-cast-name { font-size: 11px; }
   body.is-detail-page #ts-cast-list .ts-cast-character { font-size: 10px; }
   body.is-detail-page #ts-work-ids { margin-top: 18px; }
+  body.is-detail-page .detail-episode-picker { padding: 16px; }
   body.is-detail-page .detail-recommendations { margin-top: 30px; }
   body.is-detail-page .detail-recommendations-head h2 { font-size: 22px; }
   body.is-detail-page .detail-rec-body { padding: 26px 10px 10px; }

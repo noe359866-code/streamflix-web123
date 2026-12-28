@@ -43,7 +43,7 @@ test('el Worker sirve los HTML del bundle con no-cache, CSP y X-Request-Id', asy
 
 test('el Worker resuelve las rutas limpias nuevas y rechaza IDs inválidos', async () => {
   const handler = createCloudflareHandler({ assetsFetch: fakeAssets() });
-  for (const route of ['/search', '/torrents', '/movies', '/tv', '/games', '/music', '/audio', '/books', '/faqs', '/torrent/movie/693134', '/torrent/tv/1396/breaking-bad']) {
+  for (const route of ['/search', '/torrents', '/movies', '/tv', '/audio', '/books', '/faqs', '/torrent/movie/693134', '/torrent/tv/1396/breaking-bad']) {
     const response = await invoke(handler, route);
     assert.equal(response.status, 200, route);
     assert.match(await response.text(), /Torrent Pro/, route);

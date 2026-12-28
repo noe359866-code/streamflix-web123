@@ -6,14 +6,6 @@
 
   const category = document.body.dataset.mediaCategory;
   const configs = {
-    games: {
-      label: 'juegos', source: 'Steam', hosts: ['steampowered.com', 'steamstatic.com', 'akamaihd.net'],
-      placeholder: 'Ej.: Portal, Zelda, Minecraft…', empty: 'No hay juegos con portada para esa búsqueda.'
-    },
-    music: {
-      label: 'álbumes', source: 'Apple Music', hosts: ['apple.com', 'mzstatic.com'],
-      placeholder: 'Ej.: Daft Punk, Bad Bunny…', empty: 'No hay álbumes con portada para esa búsqueda.'
-    },
     audio: {
       label: 'pódcasts y audiolibros', source: 'Apple Podcasts / Books', hosts: ['apple.com', 'mzstatic.com'],
       placeholder: 'Ej.: pódcast de tecnología, audiolibro…', empty: 'No hay pódcasts o audiolibros con portada para esa búsqueda.'

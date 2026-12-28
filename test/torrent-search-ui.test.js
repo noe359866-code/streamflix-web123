@@ -230,6 +230,17 @@ test('busca por URL de IMDb + TMDb, pinta sin inyectar HTML, muestra seeders nul
   lang.value = 'all';
   lang.dispatchEvent(new ui.window.Event('change', { bubbles: true }));
   assert.equal(doc.querySelectorAll('#ts-results .ts-torrent').length, 3);
+
+  // Selector de idiomas en chips: visible con las lenguas de los resultados,
+  // sincronizado con el desplegable y sin nuevas consultas.
+  const languageChips = doc.getElementById('ts-language-chips');
+  assert.equal(languageChips.hidden, false);
+  const latinoChip = languageChips.querySelector('[data-language="latino"]');
+  assert.ok(latinoChip, 'chip del idioma latino presente');
+  latinoChip.click();
+  assert.equal(lang.value, 'latino');
+  assert.equal(latinoChip.classList.contains('is-active'), true);
+  assert.equal(doc.querySelectorAll('#ts-results .ts-torrent').length, 1);
   assert.equal(calls.length, 1, 'filtrar en local no vuelve a consultar los proveedores');
 
   // Sin clipboard ni execCommand: fallback seleccionable con el magnet exacto.

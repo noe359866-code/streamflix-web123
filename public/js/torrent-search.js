@@ -43,6 +43,7 @@
   const textFilterInput = $('ts-filter-text');
   const qualitySel = $('ts-filter-quality');
   const languageSel = $('ts-filter-language');
+  const languageChipsEl = $('ts-language-chips');
   const seededChk = $('ts-filter-seeded');
   const sortSel = $('ts-sort');
   const resultsEl = $('ts-results');
@@ -358,6 +359,7 @@
     if (workDirector) { workDirector.hidden = true; workDirector.replaceChildren(); }
     if (workFacts) { workFacts.hidden = true; workFacts.replaceChildren(); }
     if (workCompanies) { workCompanies.hidden = true; workCompanies.replaceChildren(); }
+    if (languageChipsEl) { languageChipsEl.hidden = true; languageChipsEl.replaceChildren(); }
     if (candidatesEl) candidatesEl.hidden = true;
     if (toolbar) toolbar.hidden = true;
     if (resultsEl) resultsEl.replaceChildren();
@@ -878,6 +880,44 @@
       languageSel.appendChild(opt);
     }
     languageSel.value = options.has(previous) ? previous : 'all';
+    renderLanguageChips(options);
+  }
+
+  // Selector de idiomas en chips, como los filtros de calidad de la
+  // referencia: refleja sólo las lenguas presentes en los resultados y
+  // comparte estado con el desplegable «Audio / subtítulos».
+  function renderLanguageChips(options) {
+    if (!languageChipsEl) return;
+    languageChipsEl.replaceChildren();
+    if (!options || options.size === 0) {
+      languageChipsEl.hidden = true;
+      return;
+    }
+    const current = languageSel?.value || 'all';
+    const entries = [['all', 'Todos los idiomas'], ...options.entries()];
+    for (const [id, label] of entries) {
+      const chip = make('button', `ts-language-chip${id === current ? ' is-active' : ''}`, label);
+      chip.type = 'button';
+      chip.dataset.language = id;
+      chip.setAttribute('aria-pressed', id === current ? 'true' : 'false');
+      chip.addEventListener('click', () => {
+        if (!languageSel || languageSel.value === id) return;
+        languageSel.value = id;
+        languageSel.dispatchEvent(new window.Event('change', { bubbles: true }));
+      });
+      languageChipsEl.appendChild(chip);
+    }
+    languageChipsEl.hidden = false;
+  }
+
+  function syncLanguageChips() {
+    if (!languageChipsEl) return;
+    const current = languageSel?.value || 'all';
+    for (const chip of languageChipsEl.querySelectorAll('.ts-language-chip')) {
+      const active = chip.dataset.language === current;
+      chip.classList.toggle('is-active', active);
+      chip.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
   }
 
   function filteredTorrents() {
@@ -1402,6 +1442,7 @@
     for (const chip of document.querySelectorAll('.ts-filter-chip')) {
       chip.classList.toggle('is-active', chip.dataset.chip === 'all');
     }
+    syncLanguageChips();
     state.page = 1;
     renderResults();
     setStatus('Filtros restaurados: se vuelven a mostrar todos los resultados de la última búsqueda.');
@@ -1475,6 +1516,7 @@
   for (const control of [qualitySel, languageSel, seededChk, sortSel]) {
     control?.addEventListener('change', () => {
       state.page = 1;
+      syncLanguageChips();
       renderResults();
     });
   }

@@ -48,14 +48,14 @@ async function domFor(file, route, scripts, fetch, setup) {
 test('las rutas limpias del sitio nuevo resuelven HTML real y no caen en la portada', () => {
   const expected = new Map([
     ['/', '/index.html'], ['/search', '/index.html'], ['/torrents', '/index.html'],
-    ['/movies', '/movies.html'], ['/tv', '/tv.html'], ['/anime', '/anime.html'], ['/games', '/games.html'],
-    ['/music', '/music.html'], ['/audio', '/audio.html'], ['/books', '/books.html'],
+    ['/movies', '/movies.html'], ['/tv', '/tv.html'], ['/anime', '/anime.html'],
+    ['/audio', '/audio.html'], ['/books', '/books.html'],
     ['/faqs', '/faqs.html'], ['/torrent/movie/693134', '/index.html'],
     ['/torrent/movie/0693134', '/index.html'],
     ['/torrent/tv/1396/breaking-bad/', '/index.html'], ['/legal', '/legal.html']
   ]);
   for (const [route, asset] of expected) assert.equal(pageAssetForPath(route), asset, route);
-  for (const route of ['/ruta-inexistente', '/torrent/game/1', '/api/catalog', '/torrent/movie/no-es-id', '/torrent/movie/0', '/torrent/movie/2147483648']) {
+  for (const route of ['/ruta-inexistente', '/games', '/music', '/torrent/game/1', '/api/catalog', '/torrent/movie/no-es-id', '/torrent/movie/0', '/torrent/movie/2147483648']) {
     assert.equal(pageAssetForPath(route), null, route);
   }
   // Fichas de episodio con slug e ID en la consulta, como la referencia:
@@ -75,7 +75,7 @@ test('el servidor Node sirve todas las URLs limpias y mantiene un 404 real para 
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   const origin = `http://127.0.0.1:${server.address().port}`;
-  for (const route of ['/search', '/torrents', '/movies', '/tv', '/games', '/music', '/audio', '/books', '/faqs', '/torrent/movie/693134', '/torrent/tv/1396/breaking-bad', '/torrent/tv/fantstico?id=19538&season=1&episode=1', '/torrent/anime/1396?auto=1&season=1&episode=1']) {
+  for (const route of ['/search', '/torrents', '/movies', '/tv', '/audio', '/books', '/faqs', '/torrent/movie/693134', '/torrent/tv/1396/breaking-bad', '/torrent/tv/fantstico?id=19538&season=1&episode=1', '/torrent/anime/1396?auto=1&season=1&episode=1']) {
     const response = await fetch(origin + route);
     assert.equal(response.status, 200, route);
     assert.match(response.headers.get('content-type') || '', /text\/html/, route);
@@ -87,7 +87,7 @@ test('el servidor Node sirve todas las URLs limpias y mantiene un 404 real para 
 });
 
 test('las páginas de categorías montan búsqueda externa sin datos ficticios ni torrents automáticos', async () => {
-  for (const [file, label, category] of [['games.html', 'Juegos', 'games'], ['music.html', 'Música', 'music'], ['audio.html', 'Audio', 'audio'], ['books.html', 'Libros', 'books']]) {
+  for (const [file, label, category] of [['audio.html', 'Audio', 'audio'], ['books.html', 'Libros', 'books']]) {
     const html = await read(file);
     const doc = new JSDOM(html, { url: `https://app.example/${file.replace('.html', '')}` }).window.document;
     assert.equal(doc.documentElement.lang, 'es');

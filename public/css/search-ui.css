@@ -329,6 +329,24 @@
   background: var(--su-green);
   color: #04120c;
 }
+.ts-language-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.ts-language-chip {
+  padding: 6px 13px;
+  border: 1px solid var(--su-line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--su-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ts-language-chip:hover { border-color: var(--su-green); color: var(--su-text); }
+.ts-language-chip.is-active {
+  border-color: var(--su-green);
+  background: var(--su-green);
+  color: #04120c;
+}
 .ts-check { color: var(--su-muted); }
 .ts-filter-clear { margin-left: auto; }
 
