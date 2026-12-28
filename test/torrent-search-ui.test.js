@@ -488,6 +488,77 @@ test('ficha completa: reparto con foto/personaje y metadatos de duración y estr
   assert.match(second.querySelector('.ts-cast-photo--initials')?.textContent || '', /^L$/, 'sin foto se muestra la inicial');
 });
 
+test('la tabla muestra las columnas de la referencia y pagina de 10 en 10', async t => {
+  const hashes = Array.from({ length: 14 }, (_, i) => (i + 1).toString(16).padStart(40, '0'));
+  const payload = basePayload();
+  payload.torrents = hashes.map((hash, index) => ({
+    infoHash: hash,
+    name: `The.Matrix.1999.${index + 1}.${index % 2 ? '2160p.WEB-DL' : '1080p.BluRay'}.Latino`,
+    magnet: magnet(hash),
+    quality: index % 2 ? '2160p' : '1080p',
+    sizeBytes: (index + 1) * 1024 ** 3,
+    totalSizeBytes: null,
+    seeders: index * 5,
+    languages: index % 3 === 0 ? [] : [{ id: 'latino', label: '🇲🇽 Latino' }],
+    subtitles: [],
+    source: index % 4 === 0 ? null : 'Knaben',
+    fileIdx: null
+  }));
+  payload.stats = { total: 14, succeeded: 14, failed: 0, skipped: 0, degraded: false, failures: [] };
+  const ui = await boot(t, async () => jsonResponse(payload));
+  const { doc, submit, waitFor, window } = ui;
+  doc.getElementById('ts-name').value = 'The Matrix';
+  submit();
+  await waitFor(() => doc.querySelectorAll('#ts-results .ts-torrent').length === 10, 'primera página de 10 filas');
+
+  // Cabecera con las siete columnas de Youplex.
+  const headCells = [...doc.querySelectorAll('.ts-table-head span')].map(cell => cell.textContent.trim());
+  assert.deepEqual(headCells, ['Título / lanzamiento', 'Tamaño', 'Seeders', 'Leechers', 'Fuente', 'Edad', 'Acciones']);
+
+  const first = doc.querySelector('#ts-results .ts-torrent');
+  for (const selector of [
+    '.ts-torrent-main', '.ts-torrent-cell--size', '.ts-torrent-cell--seeders',
+    '.ts-torrent-cell--leechers', '.ts-torrent-cell--source', '.ts-torrent-cell--age',
+    '.ts-torrent-actions'
+  ]) {
+    assert.ok(first.querySelector(selector), `la fila incluye ${selector}`);
+  }
+  assert.match(first.querySelector('.ts-torrent-cell--size').textContent, /1\.00 GB/);
+  assert.match(first.querySelector('.ts-torrent-cell--seeders').textContent, /0 seeders/);
+  // Leechers y edad no los publica la fuente: se marcan como dato ausente.
+  assert.match(first.querySelector('.ts-torrent-cell--leechers').textContent, /Sin dato/);
+  assert.match(first.querySelector('.ts-torrent-cell--age').textContent, /Sin dato/);
+  assert.match(first.querySelector('.ts-torrent-cell--source').textContent, /Sin dato/);
+  assert.equal(first.querySelector('.ts-torrent-source--empty')?.getAttribute('title') || '', 'La fuente no identifica el indexador de este release.');
+
+  // Paginación: 10 filas por página, con rango y botones.
+  assert.equal(doc.getElementById('ts-pager').hidden, false);
+  assert.equal(doc.getElementById('ts-pager-range').textContent, '1–10 de 14');
+  assert.equal(doc.getElementById('ts-page-prev').disabled, true);
+  assert.equal(doc.getElementById('ts-page-next').disabled, false);
+
+  doc.getElementById('ts-page-next').click();
+  await waitFor(() => doc.querySelectorAll('#ts-results .ts-torrent').length === 4, 'segunda página');
+  assert.equal(doc.getElementById('ts-pager-range').textContent, '11–14 de 14');
+  assert.equal(doc.getElementById('ts-page-prev').disabled, false);
+  assert.equal(doc.getElementById('ts-page-next').disabled, true);
+
+  // Filtrar reduce el conjunto y vuelve a la primera página sin paginar.
+  const quality = doc.getElementById('ts-filter-quality');
+  quality.value = '2160p';
+  quality.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await waitFor(() => doc.querySelectorAll('#ts-results .ts-torrent').length === 7, 'solo 2160p');
+  assert.equal(doc.getElementById('ts-pager').hidden, true);
+
+  // Ampliar las filas por página muestra las 7 y oculta el paginador.
+  const size = doc.getElementById('ts-page-size');
+  size.value = '20';
+  size.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await waitFor(() => doc.querySelectorAll('#ts-results .ts-torrent').length === 7, 'las 7 filas en una página');
+  assert.equal(doc.getElementById('ts-pager').hidden, true);
+  assert.equal(doc.getElementById('ts-page-size').value, '20');
+});
+
 test('el buscador revela los ID opcionales y etiqueta calidad y salud de seeders', async t => {
   const ui = await boot(t, async url => {
     if (url.pathname === '/api/torrent-search/titles') {

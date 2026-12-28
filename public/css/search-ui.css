@@ -334,6 +334,8 @@
 
 /* ---------- Tabla de resultados ---------- */
 .ts-table-head {
+  grid-template-columns: minmax(0, 1fr) 104px 116px 96px minmax(120px, 180px) 84px 176px;
+  gap: 12px;
   border-color: var(--su-line);
   border-radius: 14px 14px 0 0;
   background: rgba(255, 255, 255, 0.03);
@@ -341,15 +343,19 @@
   font-size: 9.5px;
   letter-spacing: 0.1em;
 }
+/* Las columnas de números y acciones se alinean a la derecha, como en la
+   referencia: facilita comparar releases de un vistazo. */
+.ts-table-head span:not(:first-child) { text-align: right; }
 .ts-results:not(:empty) {
   border: 1px solid var(--su-line);
   border-top: 0;
   border-radius: 0 0 14px 14px;
-  background: #090b09;
+  background: var(--su-bg);
 }
 .ts-torrent {
-  grid-template-columns: minmax(0, 1fr) 190px 190px;
-  gap: 14px 18px;
+  grid-template-columns: minmax(0, 1fr) 104px 116px 96px minmax(120px, 180px) 84px 176px;
+  gap: 12px;
+  align-items: start;
   padding: 16px 18px;
   background: transparent;
   border-top: 1px solid var(--su-line);
@@ -409,7 +415,31 @@
   color: #fde68a;
 }
 .ts-badge--muted { color: var(--su-faint); }
-.ts-torrent-source { color: var(--su-faint); }
+.ts-torrent-source { color: var(--su-faint); font-size: 11px; overflow-wrap: anywhere; }
+.ts-torrent-source--empty { opacity: 0.7; }
+
+/* Celdas de la tabla: cada métrica en su columna, alineada a la derecha y
+   con su etiqueta oculta en pantalla (la cabecera ya la nombra). */
+.ts-torrent-cell { min-width: 0; text-align: right; }
+.ts-torrent-cell--source { text-align: left; }
+.ts-torrent-cell--source .ts-torrent-source { display: inline-block; }
+.ts-torrent-cell .ts-stat,
+.ts-torrent-cell .ts-torrent-stats { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.ts-torrent-cell--source .ts-torrent-stats { align-items: flex-start; }
+.ts-torrent-cell .ts-stat-label {
+  color: var(--su-faint);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.ts-torrent-cell .ts-stat-value { color: var(--su-text); font-size: 13px; font-weight: 700; }
+.ts-torrent-cell .ts-stat-value:empty::before { content: "—"; }
+.ts-torrent-cell--leechers .ts-stat-value,
+.ts-torrent-cell--age .ts-stat-value {
+  color: var(--su-faint);
+  font-weight: 500;
+}
 
 .ts-torrent-stats { gap: 20px; }
 .ts-stat-label { color: var(--su-faint); }
@@ -487,26 +517,68 @@
   color: var(--su-text);
 }
 
+/* ---------- Paginación ---------- */
+.ts-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px 14px;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--su-line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--su-muted);
+  font-size: 11px;
+}
+.ts-pager-range { margin-right: auto; font-weight: 650; }
+.ts-pager-size { display: inline-flex; align-items: center; gap: 8px; }
+.ts-pager-size .ts-select { width: auto; min-height: 34px; padding: 5px 30px 5px 10px; font-size: 11px; }
+.ts-pager .ts-btn { min-height: 34px; }
+.ts-pager .ts-btn:disabled { opacity: 0.45; cursor: default; }
+
 /* ---------- Adaptación ---------- */
 @media (max-width: 1100px) {
   .ts-table-head,
-  .ts-torrent { grid-template-columns: minmax(0, 1fr) 160px 170px; }
-  .ts-torrent-stats { gap: 14px; }
+  .ts-torrent { grid-template-columns: minmax(0, 1fr) 92px 104px 86px minmax(110px, 150px) 76px 156px; }
 }
 
 @media (max-width: 900px) {
   .tsearch-grid.is-advanced { grid-template-columns: 1fr 1fr; }
   .tsearch-grid.is-advanced .tsearch-field--name { grid-column: 1 / -1; }
   .ts-table-head { display: none; }
+  /* Por debajo de 900px la tabla se convierte en tarjeta: el título arriba
+     y las métricas en una fila compacta bajo él. */
   .ts-torrent {
-    grid-template-columns: minmax(0, 1fr) 170px;
-    grid-template-areas:
-      "main main"
-      "stats actions"
-      "detail detail";
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    padding: 14px;
   }
-  .ts-torrent-actions { flex-direction: row; justify-content: flex-end; }
+  .ts-torrent-main { grid-column: 1 / -1; }
+  .ts-torrent-cell { text-align: left; }
+  .ts-torrent-cell .ts-stat,
+  .ts-torrent-cell .ts-torrent-stats { align-items: flex-start; }
+  /* Sin cabecera a la vista, cada celda vuelve a nombrar su métrica. */
+  .ts-torrent-cell .ts-stat-label {
+    position: static;
+    width: auto;
+    height: auto;
+    padding: 0;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+  }
+  .ts-torrent-cell--source { grid-column: 1 / -1; }
+  .ts-torrent-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: row;
+    justify-content: flex-end;
+  }
   .ts-torrent-actions .ts-btn { width: auto; }
+  .ts-torrent-detail { grid-column: 1 / -1; }
   .ts-work-poster,
   .ts-work-placeholder {
     width: 128px;
@@ -514,6 +586,8 @@
     margin-right: 18px;
   }
   .ts-filter-clear { width: 100%; }
+  .ts-pager { justify-content: flex-start; }
+  .ts-pager-range { margin-right: 0; flex: 1 1 100%; }
 }
 
 @media (max-width: 640px) {
@@ -531,17 +605,13 @@
   }
   .ts-work-placeholder { font-size: 38px; }
   .ts-torrent {
-    grid-template-columns: 1fr;
-    grid-template-areas:
-      "main"
-      "stats"
-      "actions"
-      "detail";
-    gap: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
     padding: 14px;
   }
+  .ts-torrent-cell--source { grid-column: 1 / -1; }
   .ts-torrent-stats { gap: 24px; }
-  .ts-torrent-actions { justify-content: flex-start; }
+  .ts-torrent-actions { grid-column: 1 / -1; justify-content: flex-start; }
   .ts-torrent-actions .ts-btn { flex: 1; }
   .ts-magnet-actions { flex-wrap: wrap; }
   .ts-magnet-input { flex-basis: 100%; }
