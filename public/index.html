@@ -31,6 +31,7 @@
   <link rel="stylesheet" href="/css/combined.css">
   <link rel="stylesheet" href="/css/experience.css">
   <link rel="stylesheet" href="/css/detail.css">
+  <link rel="stylesheet" href="/css/search-ui.css">
 </head>
 <body>
   <a class="skip-link" href="#torrent-search">Saltar al buscador</a>
@@ -48,6 +49,7 @@
         <a href="/" aria-current="page">Inicio</a>
         <a href="/movies">Películas</a>
         <a href="/tv">Series</a>
+        <a href="/anime">Anime</a>
         <a href="/games">Juegos</a>
         <a href="/music">Música</a>
         <a href="/torrents">Torrents</a>
@@ -79,6 +81,10 @@
     <a href="/tv" aria-label="Series" title="Series">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="m8 2 4 4 4-4"/></svg>
       <span>Series</span>
+    </a>
+    <a href="/anime" aria-label="Anime" title="Anime">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/><circle cx="18.5" cy="17.5" r="1.5"/></svg>
+      <span>Anime</span>
     </a>
     <a href="/torrents" aria-label="Torrents" title="Torrents">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/><circle cx="18" cy="17" r="2"/></svg>
@@ -135,6 +141,18 @@
         <!-- torrent-search.js conserva este nodo y detail.js lo coloca aquí sólo
              en las rutas de detalle. Así no hay dos fichas ni datos duplicados. -->
         <div class="detail-hero-work" id="detail-hero-work"></div>
+        <!-- Selector de episodio de las fichas de serie/anime: detail.js lo
+             muestra sólo en esas rutas y sincroniza temporada/episodio con
+             la URL (?season=&episode=) y con el buscador de debajo. -->
+        <form class="detail-episode-picker" id="detail-episode-picker" aria-label="Seleccionar temporada y episodio" hidden>
+          <p class="detail-episode-picker-label">Temporada y episodio</p>
+          <div class="detail-episode-picker-fields">
+            <label class="detail-episode-field"><span>Temporada</span><input id="detail-season" name="detail-season" type="number" min="1" max="999" step="1" value="1" inputmode="numeric"></label>
+            <label class="detail-episode-field"><span>Episodio</span><input id="detail-episode" name="detail-episode" type="number" min="1" max="999" step="1" value="1" inputmode="numeric"></label>
+            <button class="xp-button" type="submit">Buscar episodio</button>
+          </div>
+          <p class="detail-episode-current" id="detail-episode-current" aria-live="polite"></p>
+        </form>
         <section class="detail-recommendations" id="detail-recommendations" aria-labelledby="detail-recommendations-title" hidden>
           <div class="detail-recommendations-head">
             <p class="section-index">SIGUE EXPLORANDO</p>
@@ -249,7 +267,18 @@
           </div>
           <ul class="row-track"></ul>
         </section>
-        <section class="catalog-row" id="cat-proximos" aria-labelledby="cat-proximos-title">
+        <section class="catalog-row" id="cat-anime" aria-labelledby="cat-anime-title">
+      <div class="row-head">
+        <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/><circle cx="18.5" cy="17.5" r="1.5"/></svg></span><h2 id="cat-anime-title">Anime popular</h2>
+        <span class="row-count">–</span>
+        <div class="row-arrows">
+          <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Anime popular hacia atrás">‹</button>
+          <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Anime popular hacia adelante">›</button>
+        </div>
+      </div>
+      <ul class="row-track"></ul>
+    </section>
+    <section class="catalog-row" id="cat-proximos" aria-labelledby="cat-proximos-title">
           <div class="row-head">
             <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M7 2v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2V2h-2v2H9V2H7zm-2 6h14v12H5V8z"/></svg></span><h2 id="cat-proximos-title">Próximos estrenos</h2>
             <span class="row-count">–</span>
@@ -278,23 +307,31 @@
             <label class="tsearch-type"><input type="radio" name="ts-type" value="series"><span>Serie</span></label>
           </div>
 
-          <div class="tsearch-grid">
-            <div class="tsearch-field">
+          <div class="tsearch-grid" id="ts-grid">
+            <div class="tsearch-field tsearch-field--name">
               <label for="ts-name">Título</label>
               <input id="ts-name" name="name" type="search" maxlength="120" autocomplete="off" spellcheck="false" placeholder="Dune 2021" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ts-suggestions" aria-describedby="ts-name-hint">
               <small class="tsearch-hint" id="ts-name-hint">Escribe título y, si sabes, el año. Te ayudaremos a elegir la ficha exacta.</small>
               <ul class="tsearch-suggestions" id="ts-suggestions" role="listbox" aria-label="Sugerencias de títulos" hidden></ul>
             </div>
-            <div class="tsearch-field" hidden>
+            <div class="tsearch-field tsearch-field--id" id="ts-field-tmdb" hidden>
               <label for="ts-tmdb">ID TMDb <span>opcional</span></label>
               <input id="ts-tmdb" name="tmdb" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="438631" aria-describedby="ts-tmdb-hint">
               <small class="tsearch-hint" id="ts-tmdb-hint">Número o enlace de TMDb.</small>
             </div>
-            <div class="tsearch-field" hidden>
+            <div class="tsearch-field tsearch-field--id" id="ts-field-imdb" hidden>
               <label for="ts-imdb">ID IMDb <span>opcional</span></label>
               <input id="ts-imdb" name="imdb" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="tt1160419" aria-describedby="ts-imdb-hint">
               <small class="tsearch-hint" id="ts-imdb-hint">Con prefijo tt o URL de IMDb.</small>
             </div>
+          </div>
+
+          <div class="tsearch-id-toggle-row">
+            <button type="button" class="tsearch-id-toggle" id="ts-id-toggle" aria-expanded="false" aria-controls="ts-field-tmdb ts-field-imdb">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="18.5" cy="16.5" r="2.2" stroke="currentColor" stroke-width="2"/></svg>
+              <span>Buscar por ID</span>
+              <span class="tsearch-id-toggle-chevron" aria-hidden="true">▾</span>
+            </button>
           </div>
 
           <div class="tsearch-ep-row" id="ts-episode-fields" hidden>
@@ -359,10 +396,17 @@
           <label class="ts-control"><span>Audio / subtítulos</span><select class="ts-select" id="ts-filter-language"><option value="all">Todos los resultados</option></select></label>
           <label class="ts-control"><span>Orden</span><select class="ts-select" id="ts-sort"><option value="default">Orden del buscador</option><option value="seeders">Seeders conocidos</option><option value="quality">Calidad</option><option value="size">Tamaño (mayor)</option><option value="size-asc">Tamaño (menor)</option></select></label>
           <label class="ts-check"><input type="checkbox" id="ts-filter-seeded"><span>Solo con seeders conocidos</span></label>
+          <button type="button" class="ts-btn ts-btn--sm ts-filter-clear" id="ts-filter-clear">Limpiar filtros</button>
         </div>
 
-        <div class="ts-table-head" aria-hidden="true"><span>Título / lanzamiento</span><span>Tamaño · Seeders</span><span>Acciones</span></div>
+        <div class="ts-table-head" aria-hidden="true"><span>Título / lanzamiento</span><span>Tamaño</span><span>Seeders</span><span>Leechers</span><span>Fuente</span><span>Edad</span><span>Acciones</span></div>
         <ol class="ts-results" id="ts-results"></ol>
+        <div class="ts-pager" id="ts-pager" hidden>
+          <span class="ts-pager-range" id="ts-pager-range"></span>
+          <label class="ts-pager-size"><span>Filas por página</span><select id="ts-page-size"><option value="10">10</option><option value="20">20</option><option value="50">50</option></select></label>
+          <button type="button" class="ts-btn ts-btn--sm" id="ts-page-prev">Anterior</button>
+          <button type="button" class="ts-btn ts-btn--sm" id="ts-page-next">Siguiente</button>
+        </div>
         <p class="ts-empty-filter" id="ts-filter-empty" hidden>Ningún resultado cumple esos filtros locales. Prueba otro idioma, calidad o texto.</p>
         <div class="ts-copy-fallback" id="ts-copy-fallback" hidden><label for="ts-copy-fallback-input">Copia manualmente este valor (Ctrl+C o Cmd+C):</label><input id="ts-copy-fallback-input" type="text" readonly></div>
       </section>
@@ -374,7 +418,7 @@
     <div class="wrap footer-inner">
       <div class="footer-brand"><img src="/images/torrent-pro-mark.png" alt="" width="44" height="44"><div><strong>Torrent Pro</strong><p>Metadatos y enlaces de terceros. No alojamos archivos de vídeo.</p></div></div>
       <nav class="footer-nav" aria-label="Enlaces legales"><a href="/legal">Aviso legal</a><a href="/terms">Términos</a><a href="/privacy">Privacidad</a><a href="/cookies">Cookies</a><a href="/dmca">DMCA</a></nav>
-      <nav class="footer-nav footer-nav--categories" aria-label="Categorías"><a href="/movies">Películas</a><a href="/tv">Series</a><a href="/games">Juegos</a><a href="/music">Música</a><a href="/audio">Audio</a><a href="/books">Libros</a><a href="/faqs">Ayuda</a></nav>
+      <nav class="footer-nav footer-nav--categories" aria-label="Categorías"><a href="/movies">Películas</a><a href="/tv">Series</a><a href="/anime">Anime</a><a href="/games">Juegos</a><a href="/music">Música</a><a href="/audio">Audio</a><a href="/books">Libros</a><a href="/faqs">Ayuda</a></nav>
       <div class="footer-bottom"><span>© 2026 Torrent Pro</span><span>Sin cuentas · Sin rastreadores publicitarios</span></div>
     </div>
   </footer>

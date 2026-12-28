@@ -55,8 +55,8 @@ Una credencial TMDb del servidor es necesaria para los catálogos y las fichas; 
 | --- | --- |
 | `GET /` | Portada, buscador, fuentes y estado; el build añade una meta con el SHA |
 | `GET /search`, `GET /torrents` | Buscador universal reutilizable; admite `q`, `type`, `tmdb`, `imdb`, `season` y `episode` en la URL |
-| `GET /movies`, `GET /tv` | Catálogos en directo de películas y series desde `/api/catalog` |
-| `GET /torrent/movie/:id`, `GET /torrent/tv/:id` | Ficha limpia con metadatos TMDb y búsqueda de torrents; el slug final es opcional |
+| `GET /movies`, `GET /tv`, `GET /anime` | Catálogos en directo de películas, series y anime desde `/api/catalog` |
+| `GET /torrent/movie/:id`, `GET /torrent/tv/:id`, `GET /torrent/anime/:id` | Ficha limpia con metadatos TMDb y búsqueda de torrents; el slug final es opcional y se acepta el formato con slug e ID en la consulta (`/torrent/tv/fantstico?id=19538&season=1&episode=1`). En series y anime la ficha incluye el selector de temporada/episodio y la tabla de torrents de ese episodio |
 | `GET /games`, `/music`, `/audio`, `/books` | Buscadores explícitos de metadatos/portadas: Steam, Apple iTunes y Open Library; las tarjetas abren la fuente externa, no torrents |
 | `GET /faqs` | Preguntas frecuentes en español |
 | `GET /legal` | Centro legal y estado de los datos del operador |

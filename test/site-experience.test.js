@@ -48,7 +48,7 @@ async function domFor(file, route, scripts, fetch, setup) {
 test('las rutas limpias del sitio nuevo resuelven HTML real y no caen en la portada', () => {
   const expected = new Map([
     ['/', '/index.html'], ['/search', '/index.html'], ['/torrents', '/index.html'],
-    ['/movies', '/catalog.html'], ['/tv', '/catalog.html'], ['/games', '/games.html'],
+    ['/movies', '/movies.html'], ['/tv', '/tv.html'], ['/anime', '/anime.html'], ['/games', '/games.html'],
     ['/music', '/music.html'], ['/audio', '/audio.html'], ['/books', '/books.html'],
     ['/faqs', '/faqs.html'], ['/torrent/movie/693134', '/index.html'],
     ['/torrent/movie/0693134', '/index.html'],
@@ -58,6 +58,16 @@ test('las rutas limpias del sitio nuevo resuelven HTML real y no caen en la port
   for (const route of ['/ruta-inexistente', '/torrent/game/1', '/api/catalog', '/torrent/movie/no-es-id', '/torrent/movie/0', '/torrent/movie/2147483648']) {
     assert.equal(pageAssetForPath(route), null, route);
   }
+  // Fichas de episodio con slug e ID en la consulta, como la referencia:
+  // /torrent/tv/fantstico?id=19538&season=1&episode=1. El anime abre la
+  // misma ficha de serie. Sin un ID válido en la query sigue siendo 404.
+  assert.equal(pageAssetForPath('/torrent/tv/fantstico', '?id=19538&season=1&episode=1'), '/index.html');
+  assert.equal(pageAssetForPath('/torrent/anime/fantstico', '?id=19538&season=1&episode=1'), '/index.html');
+  assert.equal(pageAssetForPath('/torrent/anime/1396'), '/index.html');
+  assert.equal(pageAssetForPath('/torrent/tv/fantstico'), null, 'slug sin ID en la consulta');
+  assert.equal(pageAssetForPath('/torrent/tv/fantstico', '?season=1&episode=1'), null, 'sin ID no hay ficha');
+  assert.equal(pageAssetForPath('/torrent/tv/fantstico', '?id=0'), null);
+  assert.equal(pageAssetForPath('/torrent/tv/fantstico', '?id=abc'), null);
 });
 
 test('el servidor Node sirve todas las URLs limpias y mantiene un 404 real para rutas desconocidas', async t => {
@@ -65,7 +75,7 @@ test('el servidor Node sirve todas las URLs limpias y mantiene un 404 real para 
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   const origin = `http://127.0.0.1:${server.address().port}`;
-  for (const route of ['/search', '/torrents', '/movies', '/tv', '/games', '/music', '/audio', '/books', '/faqs', '/torrent/movie/693134', '/torrent/tv/1396/breaking-bad']) {
+  for (const route of ['/search', '/torrents', '/movies', '/tv', '/games', '/music', '/audio', '/books', '/faqs', '/torrent/movie/693134', '/torrent/tv/1396/breaking-bad', '/torrent/tv/fantstico?id=19538&season=1&episode=1', '/torrent/anime/1396?auto=1&season=1&episode=1']) {
     const response = await fetch(origin + route);
     assert.equal(response.status, 200, route);
     assert.match(response.headers.get('content-type') || '', /text\/html/, route);

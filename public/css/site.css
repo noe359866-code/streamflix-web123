@@ -17,26 +17,28 @@
   --bg: #050505;
   --bg-deep: #050505;
   --panel: #0a0a0a;
-  --panel-raised: #1a1a24;
+  --panel-raised: #141714;
   --panel-soft: rgba(10, 10, 10, 0.82);
   --text: #ffffff;
   --text-soft: #dfe3e8;
-  --muted: #919eab;
-  --faint: #637381;
-  --line: rgba(145, 158, 171, 0.2);
-  --line-strong: rgba(145, 158, 171, 0.35);
+  --muted: #a7b0a8;
+  --faint: #7f8a80;
+  --line: rgba(255, 255, 255, 0.11);
+  --line-strong: rgba(255, 255, 255, 0.22);
   --accent: #00a76f;
   --accent-dark: #007867;
   --accent-soft: #5be49b;
   --star: #ffab00;
+  /* --violet/--cyan son alias heredados de las capas antiguas: el acento es
+     uno solo (verde) para que ninguna página quede con un color distinto. */
   --violet: #00a76f;
   --violet-bright: #5be49b;
-  --cyan: #00b8d9;
-  --cyan-soft: #61f3f3;
+  --cyan: #00a76f;
+  --cyan-soft: #5be49b;
   --green: #22c55e;
   --amber: #ffab00;
   --danger: #ff5630;
-  --radius: 20px;
+  --radius: 18px;
   --shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
 }
 
@@ -94,8 +96,21 @@ img { max-width: 100%; }
 }
 .skip-link:focus { transform: translateY(0); }
 
-/* Contenedor ancho de la portada */
-.wrap { width: min(1440px, calc(100% - 48px)); margin: 0 auto; }
+/* Contenedor canónico: cabecera, contenido y hero comparten ancho y huecos
+   en todas las rutas. Antes la portada usaba 1400px/96px y la cabecera
+   1440px/48px, lo que dejaba el logotipo desalineado del resto del contenido. */
+.wrap,
+.wrap.header-inner,
+.hero-content {
+  width: min(1440px, calc(100% - 48px));
+  margin: 0 auto;
+}
+@media (max-width: 1200px) {
+  .wrap, .wrap.header-inner, .hero-content { width: calc(100% - 44px); }
+}
+@media (max-width: 800px) {
+  .wrap, .wrap.header-inner, .hero-content { width: calc(100% - 28px); }
+}
 /* Contenedor estrecho de las páginas legales */
 .site-shell { width: min(1180px, calc(100% - 40px)); margin: 0 auto; }
 
@@ -236,7 +251,6 @@ img { max-width: 100%; }
   .header-inner .home-nav { justify-content: flex-end; }
 }
 @media (max-width: 760px) {
-  .wrap { width: calc(100% - 28px); }
   .site-shell { width: calc(100% - 28px); }
   .header-inner, .home-topbar { min-height: 62px; gap: 12px; }
   .home-brand-mark { width: 36px; height: 36px; }

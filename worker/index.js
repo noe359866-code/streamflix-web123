@@ -89,7 +89,7 @@ export function createCloudflareHandler({ assetsFetch } = {}) {
       } catch {
         return plainTextResponse(req, requestId, 400, 'Bad request');
       }
-      const pageAsset = pageAssetForPath(pathname);
+      const pageAsset = pageAssetForPath(pathname, url.search);
       const assetPath = pageAsset || pathname;
 
       // Los estáticos también tienen límite por IP, como en server.js.

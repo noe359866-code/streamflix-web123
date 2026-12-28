@@ -357,11 +357,13 @@ a.ts-cast-name:hover { color: var(--accent-soft); }
 .ts-check { display: inline-flex; flex: 1 0 100%; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; cursor: pointer; }
 .ts-check input { width: 15px; height: 15px; accent-color: var(--accent); }
 
-/* Resultados como tabla: Título / Lanzamiento | Calidad · Tamaño · Seeders */
+/* Resultados como tabla: Título / Lanzamiento | Tamaño | Seeders | Leechers |
+   Fuente | Edad | Acciones. La capa final (search-ui.css) ajusta anchos y
+   tipografía; aquí se fija la parrilla base. */
 .ts-table-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(230px, auto);
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) 104px 116px 96px minmax(120px, 180px) 84px 176px;
+  gap: 12px;
   margin-top: 20px;
   padding: 10px 16px;
   border: 1px solid var(--line);
@@ -387,8 +389,8 @@ a.ts-cast-name:hover { color: var(--accent-soft); }
 .ts-results:not(:empty) { border: 1px solid var(--line); border-top: 0; border-radius: 0 0 12px 12px; overflow: hidden; }
 .ts-torrent {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(230px, auto);
-  column-gap: 16px;
+  grid-template-columns: minmax(0, 1fr) 104px 116px 96px minmax(120px, 180px) 84px 176px;
+  gap: 12px;
   align-items: start;
   padding: 14px 16px;
   background: var(--panel);
@@ -404,7 +406,7 @@ a.ts-cast-name:hover { color: var(--accent-soft); }
   overflow-wrap: anywhere;
   word-break: break-word;
 }
-.ts-badges { display: flex; flex-wrap: wrap; gap: 5px; justify-content: flex-end; }
+.ts-badges { display: flex; flex-wrap: wrap; gap: 5px; justify-content: flex-start; }
 .ts-badge {
   display: inline-flex;
   align-items: center;

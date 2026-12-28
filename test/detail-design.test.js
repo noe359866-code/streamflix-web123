@@ -42,20 +42,20 @@ function jsonResponse(payload, status = 200) {
   return { ok: status >= 200 && status < 300, status, headers: { get: () => null }, json: async () => payload };
 }
 
-async function bootDetail(t, { auto = false, searchHandler } = {}) {
+async function bootDetail(t, { auto = false, searchHandler, route: customRoute, item: customItem = item } = {}) {
   const [html, searchScript, detailScript] = await Promise.all([htmlPromise, searchScriptPromise, detailScriptPromise]);
-  const route = `/torrent/movie/693134${auto ? '?auto=1' : ''}`;
+  const route = customRoute || `/torrent/movie/693134${auto ? '?auto=1' : ''}`;
   const dom = new JSDOM(html, { url: `https://app.example${route}`, runScripts: 'outside-only', pretendToBeVisual: true });
   const calls = [];
   dom.window.fetch = async raw => {
     const url = new URL(String(raw), 'https://app.example');
     calls.push(url);
-    if (url.pathname === '/api/catalog') return jsonResponse({ ok: true, item });
+    if (url.pathname === '/api/catalog') return jsonResponse({ ok: true, item: customItem });
     if (url.pathname === '/api/torrent-search') {
       return searchHandler ? searchHandler(url) : jsonResponse({
         ok: true,
         status: 'empty',
-        work: { type: 'movie', name: item.title, year: item.year, imdbId: item.imdbId, tmdbId: item.id },
+        work: { type: customItem.type === 'tv' ? 'series' : 'movie', name: customItem.title, year: customItem.year, imdbId: customItem.imdbId, tmdbId: customItem.id },
         torrents: [],
         stats: {}
       });
@@ -172,4 +172,99 @@ test('getCatalogItem normaliza idiomas y recomendaciones sin duplicados ni la ob
   assert.equal(normalized.recommendations[0].id, 438631);
   assert.equal(normalized.recommendations[0].type, 'movie');
   assert.match(requested.searchParams.get('append_to_response'), /recommendations/);
+});
+
+const episodeTorrent = index => {
+  const hash = index.toString(16).padStart(40, '0');
+  return {
+    infoHash: hash,
+    name: `Fantástico S02E05 release ${index} 1080p WEB-DL`,
+    magnet: `magnet:?xt=urn:btih:${hash}`,
+    quality: '1080p',
+    specs: ['WEB-DL'],
+    sizeBytes: 2_000_000_000,
+    totalSizeBytes: null,
+    seeders: 20 + index,
+    languages: [],
+    subtitles: [],
+    source: 'TheRARBG',
+    sources: ['TheRARBG'],
+    fileIdx: null
+  };
+};
+
+test('la ficha de serie por slug muestra el selector de episodio y la tabla de ese episodio', async t => {
+  const tvItem = { ...item, id: 19538, title: 'Fantástico', type: 'tv', year: 1973, date: '1973-08-05', recommendations: [] };
+  const { doc, calls, waitFor } = await bootDetail(t, {
+    route: '/torrent/tv/fantstico?id=19538&season=2&episode=5&auto=1',
+    item: tvItem,
+    searchHandler: async () => jsonResponse({
+      ok: true,
+      status: 'results',
+      work: { type: 'series', name: tvItem.title, year: tvItem.year, tmdbId: tvItem.id, season: 2, episode: 5 },
+      torrents: Array.from({ length: 12 }, (_, index) => episodeTorrent(index)),
+      stats: { total: 12 }
+    })
+  });
+  await waitFor(() => doc.querySelectorAll('#ts-results > li').length === 10, 'primera página de la tabla del episodio');
+
+  const catalogCall = calls.find(call => call.pathname === '/api/catalog');
+  assert.equal(catalogCall.searchParams.get('type'), 'tv');
+  assert.equal(catalogCall.searchParams.get('id'), '19538');
+  const searchCall = calls.find(call => call.pathname === '/api/torrent-search');
+  assert.equal(searchCall.searchParams.get('type'), 'series');
+  assert.equal(searchCall.searchParams.get('season'), '2');
+  assert.equal(searchCall.searchParams.get('episode'), '5');
+
+  const picker = doc.getElementById('detail-episode-picker');
+  assert.equal(picker.hidden, false, 'selector de temporada/episodio visible en series');
+  assert.equal(doc.getElementById('detail-season').value, '2');
+  assert.equal(doc.getElementById('detail-episode').value, '5');
+  assert.match(doc.getElementById('ts-results-title').textContent, /S02E05/);
+  assert.equal(doc.querySelectorAll('.ts-table-head span').length, 7, 'la tabla de la serie tiene las 7 columnas');
+  assert.equal(doc.getElementById('ts-pager').hidden, false);
+  assert.match(doc.getElementById('ts-pager-range').textContent, /1–10 de 12/);
+
+  // Cambiar de episodio desde el hero relanza la búsqueda de ese episodio
+  // y deja la URL compartible con el nuevo episodio.
+  doc.getElementById('detail-episode').value = '6';
+  picker.dispatchEvent(new doc.defaultView.Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => {
+    const searchCalls = calls.filter(call => call.pathname === '/api/torrent-search');
+    return searchCalls.length > 1 && searchCalls.at(-1).searchParams.get('episode') === '6';
+  }, 'búsqueda del episodio 6 desde el selector');
+  assert.match(doc.defaultView.location.search, /episode=6/);
+});
+
+test('la ruta de anime abre la ficha de serie con su tabla de episodio y su miga', async t => {
+  const animeItem = { ...item, id: 1396, title: 'Breaking Bad', type: 'tv', year: 2008, date: '2008-01-20', recommendations: [] };
+  const { doc, calls, waitFor } = await bootDetail(t, {
+    route: '/torrent/anime/1396?auto=1&season=1&episode=1',
+    item: animeItem,
+    searchHandler: async () => jsonResponse({
+      ok: true,
+      status: 'results',
+      work: { type: 'series', name: animeItem.title, tmdbId: animeItem.id, season: 1, episode: 1 },
+      torrents: Array.from({ length: 3 }, (_, index) => episodeTorrent(index)),
+      stats: { total: 3 }
+    })
+  });
+  await waitFor(() => doc.querySelectorAll('#ts-results > li').length === 3, 'tabla del episodio en la ficha de anime');
+
+  assert.equal(doc.getElementById('detail-breadcrumb-category').textContent, 'Anime');
+  assert.equal(doc.getElementById('detail-breadcrumb-category').getAttribute('href'), '/anime');
+  const catalogCall = calls.find(call => call.pathname === '/api/catalog');
+  assert.equal(catalogCall.searchParams.get('type'), 'tv');
+  const searchCall = calls.find(call => call.pathname === '/api/torrent-search');
+  assert.equal(searchCall.searchParams.get('type'), 'series');
+  assert.equal(searchCall.searchParams.get('season'), '1');
+  assert.equal(searchCall.searchParams.get('episode'), '1');
+  assert.equal(doc.getElementById('detail-episode-picker').hidden, false, 'selector de episodio también en anime');
+  assert.match(doc.getElementById('ts-results-title').textContent, /S01E01/);
+});
+
+test('la ficha de película no muestra el selector de episodio', async t => {
+  const { doc, waitFor } = await bootDetail(t);
+  await waitFor(() => doc.getElementById('detail-page-title').textContent === item.title, 'ficha de película');
+  assert.equal(doc.getElementById('detail-episode-picker').hidden, true);
 });

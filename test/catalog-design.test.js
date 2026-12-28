@@ -39,7 +39,8 @@ function catalogFixture() {
     ...Array.from({ length: 15 }, (_, i) => item(3000 + i, `Serie ${i + 6}`, 'tv', 7.5, '2025-06-15'))
   ];
   const upcoming = Array.from({ length: 20 }, (_, i) => item(4000 + i, `Próxima ${i + 1}`, 'movie', 7, '2027-01-15'));
-  const sections = { trending, popularMovies, topRatedTv, upcoming };
+  const popularAnime = Array.from({ length: 20 }, (_, i) => item(5000 + i, `Anime ${i + 1}`, 'tv', 8.4, '2026-03-15'));
+  const sections = { trending, popularMovies, topRatedTv, upcoming, popularAnime };
   return { ok: true, source: 'tmdb', hero: trending.slice(0, 5), sections };
 }
 
@@ -171,6 +172,13 @@ test('el catálogo pinta las secciones y tarjetas devueltas por la API', async t
   doc.querySelector('.catalog-tab[data-filter="all"]').click();
   assert.equal(doc.getElementById('cat-series').hidden, false, 'la pestaña Todo restaura las secciones');
 
+  assert.equal(doc.getElementById('cat-anime').querySelectorAll('.row-track .card').length, 20, 'cat-anime');
+  assert.equal(doc.getElementById('cat-anime').querySelector('.row-count').textContent, '20', 'cat-anime: conteo');
+  doc.querySelector('.catalog-tab[data-filter="movie"]').click();
+  assert.equal(doc.getElementById('cat-anime').hidden, true, 'la pestaña Películas oculta el anime');
+  doc.querySelector('.catalog-tab[data-filter="series"]').click();
+  assert.equal(doc.getElementById('cat-anime').hidden, false, 'la pestaña Series muestra el anime');
+
   const poster = doc.querySelector('#cat-tendencias .card--poster img');
   assert.match(poster.src, /^https:\/\/openposterdb\.com\/[^/]+\/tmdb\/poster-default\//, 'póster: OpenPosterDB primero, TMDB w500 de respaldo');
   const wide = doc.querySelector('#cat-tendencias .card--wide img');
@@ -202,7 +210,7 @@ test('las tarjetas de serie enlazan a la ficha con búsqueda automática', async
   const card = [...doc.querySelectorAll('#cat-series .card')].find(b => b.getAttribute('aria-label').includes('Breaking Bad'));
   assert.ok(card, 'tarjeta Breaking Bad');
   assert.equal(card.tagName, 'A');
-  assert.equal(card.getAttribute('href'), '/torrent/tv/1396?auto=1');
+  assert.equal(card.getAttribute('href'), '/torrent/tv/1396?auto=1&season=1&episode=1');
   assert.match(card.getAttribute('aria-label'), /buscar torrents/);
 });
 
@@ -302,6 +310,94 @@ test('el CTA Buscar torrents del hero sigue iniciando una búsqueda explícita',
   const url = calls.find(call => call.pathname === '/api/torrent-search');
   assert.equal(url.searchParams.get('tmdb'), '1579433');
   assert.equal(url.searchParams.get('type'), 'movie');
+});
+
+test('/movies, /tv y /anime se distinguen en el HTML, no solo con JavaScript', async t => {
+  const movie = { id: 693134, type: 'movie', title: 'Dune: Part Two', rating: 8.1, date: '2024-02-27', posterPath: '/poster.jpg', backdropPath: '/backdrop.jpg' };
+  const series = { id: 1396, type: 'tv', title: 'Breaking Bad', rating: 9, date: '2008-01-20', posterPath: '/poster.jpg', backdropPath: '/backdrop.jpg' };
+  const [moviesHtml, tvHtml, animeHtml] = await Promise.all([
+    readFile(new URL('../public/movies.html', import.meta.url), 'utf8'),
+    readFile(new URL('../public/tv.html', import.meta.url), 'utf8'),
+    readFile(new URL('../public/anime.html', import.meta.url), 'utf8')
+  ]);
+  const movies = new JSDOM(moviesHtml).window.document;
+  const tv = new JSDOM(tvHtml).window.document;
+  const anime = new JSDOM(animeHtml).window.document;
+  assert.match(movies.title, /^Películas · Torrent Pro$/);
+  assert.match(tv.title, /^Series · Torrent Pro$/);
+  assert.match(anime.title, /^Anime · Torrent Pro$/);
+  assert.equal(movies.querySelector('#catalog-title').textContent, 'Películas');
+  assert.equal(tv.querySelector('#catalog-title').textContent, 'Series');
+  assert.equal(anime.querySelector('#catalog-title').textContent, 'Anime');
+  assert.equal(movies.body.dataset.mediaCategory, 'movies');
+  assert.equal(tv.body.dataset.mediaCategory, 'tv');
+  assert.equal(anime.body.dataset.mediaCategory, 'anime');
+  assert.match(movies.querySelector('meta[name="description"]')?.getAttribute('content') || '', /películas/i);
+  assert.match(tv.querySelector('meta[name="description"]')?.getAttribute('content') || '', /series/i);
+  assert.match(anime.querySelector('meta[name="description"]')?.getAttribute('content') || '', /anime|animación/i);
+  assert.equal(movies.querySelector('.category-tab.is-active')?.getAttribute('href'), '/movies');
+  assert.equal(tv.querySelector('.category-tab.is-active')?.getAttribute('href'), '/tv');
+  assert.equal(anime.querySelector('.category-tab.is-active')?.getAttribute('href'), '/anime');
+  assert.match(movies.querySelector('#catalog-lead')?.textContent || '', /populares, próximos estrenos/);
+  assert.match(tv.querySelector('#catalog-lead')?.textContent || '', /mejor valoradas/);
+  assert.match(anime.querySelector('#catalog-lead')?.textContent || '', /animación/);
+  assert.ok(anime.querySelector('link[href="/css/catalog-pages.css"]'), 'la hoja de las páginas de catálogo está enlazada');
+  // Las tres rutas comparten la misma estructura: mismos IDs y mismas tarjetas.
+  const ids = html => [...new JSDOM(html).window.document.querySelectorAll('[id]')].map(node => node.id).sort();
+  assert.deepEqual(ids(moviesHtml), ids(tvHtml), 'mismos IDs en películas y series');
+  assert.deepEqual(ids(moviesHtml), ids(animeHtml), 'mismos IDs en películas y anime');
+
+  const [catalogJs, siteJs] = await Promise.all([
+    readFile(new URL('../public/js/category-catalog.js', import.meta.url), 'utf8'),
+    readFile(new URL('../public/js/site.js', import.meta.url), 'utf8')
+  ]);
+  const shape = [];
+  for (const [file, route, type, href, heroId] of [
+    ['movies.html', '/movies', 'movie', '/torrent/movie/693134?auto=1', 693134],
+    ['tv.html', '/tv', 'tv', '/torrent/tv/1396?auto=1&season=1&episode=1', 1396],
+    ['anime.html', '/anime', 'tv', '/torrent/tv/1396?auto=1&season=1&episode=1', 1396]
+  ]) {
+    const html = await readFile(new URL(`../public/${file}`, import.meta.url), 'utf8');
+    const dom = new JSDOM(html, { url: `https://app.example${route}`, runScripts: 'outside-only', pretendToBeVisual: true });
+    dom.window.fetch = async () => ({
+      ok: true, status: 200, headers: { get: () => null },
+      json: async () => ({
+        ok: true,
+        sections: {
+          popularMovies: type === 'movie' ? [movie] : [],
+          popularTv: type === 'tv' ? [series] : [],
+          popularAnime: type === 'tv' ? [series] : [],
+          topRatedTv: type === 'tv' ? [series] : [],
+          trending: [],
+          trendingTv: []
+        }
+      })
+    });
+    dom.window.eval(siteJs);
+    dom.window.eval(catalogJs);
+    await new Promise(resolve => {
+      const timer = setInterval(() => {
+        if (dom.window.document.querySelector('.media-card')) { clearInterval(timer); resolve(); }
+      }, 10);
+      setTimeout(() => { clearInterval(timer); resolve(); }, 2000);
+    });
+    const doc = dom.window.document;
+    const card = doc.querySelector('.media-card');
+    assert.ok(card, `${route}: tarjeta pintada desde el HTML propio`);
+    assert.equal(card.getAttribute('href'), href, `${route}: ficha limpia de su tipo`);
+    // Destacado con fondo, como la portada de la referencia.
+    assert.equal(doc.getElementById('catalog-hero').hidden, false, `${route}: destacado visible`);
+    assert.match(doc.querySelector('.catalog-hero-title')?.textContent || '', type === 'movie' ? /Dune: Part Two/ : /Breaking Bad/);
+    assert.ok(doc.querySelector('.catalog-hero-media img')?.getAttribute('src'), `${route}: fondo del destacado`);
+    assert.equal(doc.querySelector('.catalog-hero-actions a')?.getAttribute('href'), href);
+    assert.ok(doc.querySelector('.media-card-facts'), `${route}: año y valoración visibles en la tarjeta`);
+    shape.push([card.className, [...card.querySelectorAll('span')].map(node => node.className).join(','), card.getAttribute('aria-label')?.replace(/^\w+/, 'Ver')]);
+    assert.equal(doc.title, `${type === 'movie' ? 'Películas' : route === '/tv' ? 'Series' : 'Anime'} · Torrent Pro`);
+    dom.window.close();
+  }
+  assert.equal(shape[0][0], shape[1][0], 'la misma clase de tarjeta en las tres rutas');
+  assert.equal(shape[0][1], shape[1][1], 'la misma estructura interna de tarjeta');
+  assert.equal(shape[2][1], shape[1][1], 'anime comparte la estructura de tarjeta de series');
 });
 
 test('el respaldo TMDB no duplica la barra antes del archivo de imagen', async t => {

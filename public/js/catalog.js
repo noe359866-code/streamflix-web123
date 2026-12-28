@@ -22,7 +22,7 @@
 
   /* Catálogo en directo: este módulo no incluye datos de demostración;
      las listas llegan de GET /api/catalog (proxy TMDB del servidor). */
-  const SECTION_IDS = ['cat-tendencias', 'cat-peliculas', 'cat-series', 'cat-proximos'];
+  const SECTION_IDS = ['cat-tendencias', 'cat-peliculas', 'cat-series', 'cat-anime', 'cat-proximos'];
   const MONTHS_SHORT = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
   const MONTHS_SHORT_LOWER = MONTHS_SHORT.map(month => month.toLowerCase());
 
@@ -409,7 +409,8 @@
     li.dataset.title = item.t.toLowerCase();
     const href = detailPathFor(item);
     const card = make(href ? 'a' : 'button', `${item.wide ? 'card card--wide' : 'card card--poster'}${href ? '' : ' card--unavailable'}`);
-    if (href) card.href = `${href}?auto=1`;
+    // Las series/anime abren la tabla de su primer episodio.
+    if (href) card.href = `${href}?auto=1${item.type === 'tv' || item.type === 'series' ? '&season=1&episode=1' : ''}`;
     else {
       card.type = 'button';
       card.disabled = true;
@@ -475,6 +476,7 @@
       ['cat-tendencias', sections.trending, 5],
       ['cat-peliculas', sections.popularMovies, 0],
       ['cat-series', sections.topRatedTv, 0],
+      ['cat-anime', sections.popularAnime, 0],
       ['cat-proximos', sections.upcoming, 0, true]
     ];
     for (const [id, rawItems, skip, upcoming] of ordered) {
@@ -561,7 +563,7 @@
     };
     const href = detailPathFor(item);
     const card = make(href ? 'a' : 'button', `card card--poster${href ? '' : ' card--unavailable'}`);
-    if (href) card.href = `${href}?auto=1`;
+    if (href) card.href = `${href}?auto=1${type === 'series' ? '&season=1&episode=1' : ''}`;
     else {
       card.type = 'button';
       card.disabled = true;
@@ -613,7 +615,9 @@
     for (const id of SECTION_IDS) {
       const section = document.getElementById(id);
       if (!section) continue;
-      section.hidden = (filter === 'movie' && id === 'cat-series')
+      // El anime es televisión: se oculta con la pestaña Películas y vuelve
+      // con Series o con Todo.
+      section.hidden = (filter === 'movie' && (id === 'cat-series' || id === 'cat-anime'))
         || (filter === 'series' && (id === 'cat-peliculas' || id === 'cat-proximos'));
       let visible = 0;
       for (const li of section.querySelectorAll('.row-track > li')) {

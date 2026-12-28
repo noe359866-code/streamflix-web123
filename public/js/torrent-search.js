@@ -43,8 +43,17 @@
   const sortSel = $('ts-sort');
   const resultsEl = $('ts-results');
   const filterEmptyEl = $('ts-filter-empty');
+  const pager = $('ts-pager');
+  const pagerRange = $('ts-pager-range');
+  const pageSizeSel = $('ts-page-size');
+  const pagePrev = $('ts-page-prev');
+  const pageNext = $('ts-page-next');
   const copyFallback = $('ts-copy-fallback');
   const copyFallbackInput = $('ts-copy-fallback-input');
+  const idToggle = $('ts-id-toggle');
+  const idFields = [$('ts-field-tmdb'), $('ts-field-imdb')];
+  const searchGrid = $('ts-grid');
+  const clearFiltersBtn = $('ts-filter-clear');
 
   const FIELD_INPUTS = { name: nameInput, tmdb: tmdbInput, imdb: imdbInput, season: seasonInput, episode: episodeInput };
   const QUALITY_RANK = { '2160p': 3, '1080p': 2, '720p': 1, other: 0 };
@@ -66,7 +75,10 @@
     suggestTimer: null,
     busy: false,
     preview: null,
-    previewFromCard: false
+    previewFromCard: false,
+    // Paginación de la tabla: 10 filas por página, como la referencia.
+    page: 1,
+    pageSize: 10
   };
 
   function make(tag, className, text) {
@@ -88,6 +100,21 @@
 
   function syncTypeFields() {
     if (epRow) epRow.hidden = currentType() !== 'series';
+  }
+
+  /* Los campos de ID vienen ocultos para no abrumar: el botón «Buscar por ID»
+     los revela sin lanzar ninguna consulta y sin perder el contexto. */
+  function setAdvancedSearch(open) {
+    const visible = Boolean(open);
+    for (const field of idFields) if (field) field.hidden = !visible;
+    if (searchGrid) searchGrid.classList.toggle('is-advanced', visible);
+    if (idToggle) {
+      idToggle.setAttribute('aria-expanded', String(visible));
+      idToggle.classList.toggle('is-open', visible);
+    }
+    if (visible) {
+      try { tmdbInput?.focus(); } catch { /* jsdom / navegador sin foco */ }
+    }
   }
 
   function clearFieldErrors() {
@@ -462,7 +489,12 @@
     });
     const resultsTitle = document.getElementById('ts-results-title');
     if (resultsTitle) {
-      resultsTitle.textContent = `Torrents para ${work.name.slice(0, 160)}`;
+      // En series/anime el encabezado lleva el código del episodio consultado
+      // («Torrents para X · S01E01»), como en la ficha de referencia.
+      const episodeCode = work.type === 'series' && Number.isInteger(work.season) && Number.isInteger(work.episode)
+        ? ` · S${String(work.season).padStart(2, '0')}E${String(work.episode).padStart(2, '0')}`
+        : '';
+      resultsTitle.textContent = `Torrents para ${work.name.slice(0, 160)}${episodeCode}`;
       resultsTitle.hidden = false;
     }
 
@@ -778,7 +810,9 @@
     const main = make('div', 'ts-torrent-main');
     main.appendChild(make('p', 'ts-torrent-name', t.name));
     const badges = make('div', 'ts-badges');
-    badges.appendChild(make('span', 'ts-badge ts-badge--quality', t.quality === 'other' ? 'Otra calidad' : t.quality));
+    const qualityBadge = make('span', 'ts-badge ts-badge--quality', t.quality === 'other' ? 'Otra calidad' : t.quality);
+    qualityBadge.dataset.quality = t.quality;
+    badges.appendChild(qualityBadge);
     for (const spec of t.specs || []) {
       const cls = spec === 'CAM/TS' ? 'ts-badge ts-badge--warn' : 'ts-badge ts-badge--spec';
       badges.appendChild(make('span', cls, spec));
@@ -793,25 +827,65 @@
     for (const s of t.subtitles) badges.appendChild(make('span', 'ts-badge ts-badge--sub', `💬 ${s.label}`));
     if (t.fileIdx !== null) badges.appendChild(make('span', 'ts-badge ts-badge--muted', `Archivo #${t.fileIdx} verificado`));
     main.appendChild(badges);
-    const sourceLabel = [...new Set([t.source, ...(t.sources || [])].filter(Boolean))].join(' · ');
-    if (sourceLabel) main.appendChild(make('span', 'ts-torrent-source', `Fuente: ${sourceLabel}`));
     li.appendChild(main);
 
-    // Métricas siempre visibles: no hace falta abrir el magnet para saber
-    // qué release es ni cuánto se está compartiendo.
-    const stats = make('div', 'ts-torrent-stats');
+    // Columna de tamaño: el dato real de la fuente, sin abrir el detalle.
+    const sizeCell = make('div', 'ts-torrent-cell ts-torrent-cell--size');
     const sizeStat = make('span', 'ts-stat');
-    sizeStat.appendChild(make('span', 'ts-stat-label', 'Tamaño'));
+    sizeStat.appendChild(make('span', 'ts-stat-label sr-only', 'Tamaño'));
     sizeStat.appendChild(make('strong', 'ts-stat-value', size || 'Sin dato'));
-    stats.appendChild(sizeStat);
-    const seedStat = make('span', 'ts-stat');
-    seedStat.appendChild(make('span', 'ts-stat-label', 'Seeders'));
+    if (!size) sizeStat.title = 'La fuente no publica el tamaño de este release.';
+    const sizeWrap = make('span', 'ts-torrent-stats');
+    sizeWrap.appendChild(sizeStat);
+    sizeCell.appendChild(sizeWrap);
+    li.appendChild(sizeCell);
+
+    // Columna de seeders con salud del enjambre: la fuente manda y, si no
+    // publica el número, no se estima.
+    const seedCell = make('div', 'ts-torrent-cell ts-torrent-cell--seeders');
+    const seedStat = make('span', 'ts-stat ts-stat--seeders');
+    seedStat.dataset.health = t.seeders === null
+      ? 'unknown'
+      : t.seeders >= 25 ? 'high' : t.seeders >= 5 ? 'mid' : t.seeders >= 1 ? 'low' : 'zero';
+    seedStat.appendChild(make('span', 'ts-stat-label sr-only', 'Seeders'));
     seedStat.appendChild(make('strong', 'ts-stat-value', t.seeders === null
       ? 'Seeders sin dato'
       : `${t.seeders.toLocaleString('es')} ${t.seeders === 1 ? 'seeder' : 'seeders'}`));
     if (t.seeders === null) seedStat.title = 'La fuente no publica un número real de seeders; no se estima.';
-    stats.appendChild(seedStat);
-    li.appendChild(stats);
+    seedCell.appendChild(seedStat);
+    li.appendChild(seedCell);
+
+    // Leechers y edad: hoy ninguna fuente registrada los publica de forma fiable
+    // para esta vía, así que se muestran como dato ausente (nunca inventado).
+    const leechCell = make('div', 'ts-torrent-cell ts-torrent-cell--leechers');
+    const leechStat = make('span', 'ts-stat');
+    leechStat.appendChild(make('span', 'ts-stat-label sr-only', 'Leechers'));
+    leechStat.appendChild(make('strong', 'ts-stat-value', t.leechers === null || t.leechers === undefined ? 'Sin dato' : `${Number(t.leechers).toLocaleString('es')}`));
+    leechStat.title = 'La fuente no publica el número de leechers para este release.';
+    leechCell.appendChild(leechStat);
+    li.appendChild(leechCell);
+
+    const sourceCell = make('div', 'ts-torrent-cell ts-torrent-cell--source');
+    const sourceLabel = [...new Set([t.source, ...(t.sources || [])].filter(Boolean))].join(' · ');
+    if (sourceLabel) {
+      const sourceNode = make('span', 'ts-torrent-source', `Fuente: ${sourceLabel}`);
+      if (t.sources && t.sources.length > 1) sourceNode.title = `Fuentes fusionadas: ${t.sources.join(' · ')}`;
+      sourceCell.appendChild(sourceNode);
+    } else {
+      const sourceNode = make('span', 'ts-torrent-source ts-torrent-source--empty', 'Sin dato');
+      sourceNode.title = 'La fuente no identifica el indexador de este release.';
+      sourceCell.appendChild(sourceNode);
+    }
+    li.appendChild(sourceCell);
+
+    const ageCell = make('div', 'ts-torrent-cell ts-torrent-cell--age');
+    const ageStat = make('span', 'ts-stat');
+    ageStat.appendChild(make('span', 'ts-stat-label sr-only', 'Edad'));
+    ageStat.appendChild(make('strong', 'ts-stat-value', 'Sin dato'));
+    ageStat.title = 'La fuente no publica la fecha de publicación de este release.';
+    ageCell.appendChild(ageStat);
+    li.appendChild(ageCell);
+
     li.appendChild(makeMagnetActions(t, 'ts-torrent-actions'));
 
     // El magnet completo y el info hash quedan en un desplegable para que
@@ -890,13 +964,53 @@
     if (!total) {
       toolbar.hidden = true;
       resultsEl.replaceChildren();
+      if (pager) pager.hidden = true;
       return;
     }
     const shown = filteredTorrents();
-    resultsEl.replaceChildren(...shown.map(renderTorrent));
+    // Al filtrar o reordenar se vuelve a la primera página: el conjunto
+    // visible cambia y la página anterior podía quedar fuera de rango.
+    const pageCount = Math.max(1, Math.ceil(shown.length / state.pageSize));
+    if (state.page > pageCount) state.page = pageCount;
+    const start = (state.page - 1) * state.pageSize;
+    const pageItems = shown.slice(start, start + state.pageSize);
+    resultsEl.replaceChildren(...pageItems.map(renderTorrent));
     if (countEl) countEl.textContent = shown.length === total ? `${total} ${total === 1 ? 'torrent' : 'torrents'}` : `Mostrando ${shown.length} de ${total} torrents`;
     if (filterEmptyEl) filterEmptyEl.hidden = shown.length > 0;
     toolbar.hidden = false;
+    renderPager(shown.length, start, pageItems.length, pageCount);
+  }
+
+  /** Paginación de la tabla (10 filas por página, con 20 y 50 opcionales). */
+  function renderPager(total, start, count, pageCount) {
+    if (!pager) return;
+    if (!total || state.pageSize >= total) {
+      pager.hidden = true;
+      return;
+    }
+    pager.hidden = false;
+    if (pagerRange) pagerRange.textContent = `${start + 1}–${start + count} de ${total}`;
+    if (pagePrev) {
+      pagePrev.disabled = state.page <= 1;
+      pagePrev.setAttribute('aria-disabled', pagePrev.disabled ? 'true' : 'false');
+    }
+    if (pageNext) {
+      pageNext.disabled = state.page >= pageCount;
+      pageNext.setAttribute('aria-disabled', pageNext.disabled ? 'true' : 'false');
+    }
+  }
+
+  function goToPage(next) {
+    const shown = filteredTorrents();
+    const pageCount = Math.max(1, Math.ceil(shown.length / state.pageSize));
+    const clamped = Math.min(pageCount, Math.max(1, next));
+    if (clamped === state.page) return;
+    state.page = clamped;
+    renderResults();
+    const first = resultsEl?.firstElementChild;
+    if (first && typeof first.scrollIntoView === 'function') {
+      try { first.scrollIntoView({ block: 'nearest' }); } catch { /* sin scroll en el entorno */ }
+    }
   }
 
   function closeSuggestions() {
@@ -1083,6 +1197,8 @@
       if (data?.work) renderWork(data.work);
       const torrents = (Array.isArray(data?.torrents) ? data.torrents : []).map(normalizeTorrent).filter(Boolean);
       state.torrents = torrents;
+      // Una búsqueda nueva siempre arranca en la primera página.
+      state.page = 1;
       if (qualitySel) qualitySel.value = 'all';
       if (languageSel) languageSel.value = 'all';
       if (textFilterInput) textFilterInput.value = '';
@@ -1154,6 +1270,24 @@
     radio.addEventListener('change', syncTypeFields);
   }
 
+  idToggle?.addEventListener('click', () => {
+    setAdvancedSearch(idToggle.getAttribute('aria-expanded') !== 'true');
+  });
+
+  clearFiltersBtn?.addEventListener('click', () => {
+    if (qualitySel) qualitySel.value = 'all';
+    if (languageSel) languageSel.value = 'all';
+    if (textFilterInput) textFilterInput.value = '';
+    if (seededChk) seededChk.checked = false;
+    if (sortSel) sortSel.value = 'default';
+    for (const chip of document.querySelectorAll('.ts-filter-chip')) {
+      chip.classList.toggle('is-active', chip.dataset.chip === 'all');
+    }
+    state.page = 1;
+    renderResults();
+    setStatus('Filtros restaurados: se vuelven a mostrar todos los resultados de la última búsqueda.');
+  });
+
   nameInput.addEventListener('input', () => {
     clearFieldErrors();
     if (state.picking) return;
@@ -1220,9 +1354,24 @@
   });
 
   for (const control of [qualitySel, languageSel, seededChk, sortSel]) {
-    control?.addEventListener('change', renderResults);
+    control?.addEventListener('change', () => {
+      state.page = 1;
+      renderResults();
+    });
   }
-  textFilterInput?.addEventListener('input', renderResults);
+  textFilterInput?.addEventListener('input', () => {
+    state.page = 1;
+    renderResults();
+  });
+
+  pagePrev?.addEventListener('click', () => goToPage(state.page - 1));
+  pageNext?.addEventListener('click', () => goToPage(state.page + 1));
+  pageSizeSel?.addEventListener('change', () => {
+    const size = Number(pageSizeSel.value);
+    state.pageSize = Number.isInteger(size) && size > 0 ? size : 10;
+    state.page = 1;
+    renderResults();
+  });
 
   for (const chip of document.querySelectorAll('.ts-filter-chip')) {
     chip.addEventListener('click', () => {
@@ -1271,4 +1420,10 @@
   });
 
   syncTypeFields();
+  // Una URL con IDs hace visible el campo que se está usando, sin lanzar nada.
+  try {
+    window.addEventListener('tp:ids-loaded', () => {
+      if (tmdbInput?.value || imdbInput?.value) setAdvancedSearch(true);
+    });
+  } catch { /* sin eventos: el botón «Buscar por ID» sigue funcionando */ }
 })();

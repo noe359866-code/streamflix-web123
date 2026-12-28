@@ -1,24 +1,11 @@
 /* Capa visual cinematográfica del sitio. Experience.css conserva este hero
  * con backdrops reales, degradados y controles accesibles en la portada. */
 
-:root {
-  --bg: #050505;
-  --bg-deep: #050505;
-  --panel: #0a0a0a;
-  --panel-raised: #141414;
-  --text: #ffffff;
-  --text-soft: #dfe3e8;
-  --muted: #a1a1aa;
-  --faint: #71717a;
-  --line: rgba(255, 255, 255, 0.12);
-  --line-strong: rgba(255, 255, 255, 0.22);
-  --accent: #00a76f;
-  --accent-soft: #5be49b;
-}
+/* Los tokens de color y de contenedor viven en site.css, que se carga primero:
+   esta capa solo aporta la presentación cinematográfica. */
 
 html { scroll-padding-top: 88px; }
 body { background: var(--bg); }
-.wrap { width: min(1400px, calc(100% - 96px)); }
 
 /* ---------- Cabecera flotante ---------- */
 .site-header {
@@ -31,7 +18,7 @@ body { background: var(--bg); }
   -webkit-backdrop-filter: none;
   pointer-events: none;
 }
-.wrap.header-inner { width: 100%; margin: 0; }
+/* El ancho de la cabecera lo fija el contenedor canónico de site.css. */
 .site-header.is-scrolled {
   border-bottom: 1px solid var(--line);
   background: rgba(5, 5, 5, 0.86);
@@ -39,7 +26,6 @@ body { background: var(--bg); }
   -webkit-backdrop-filter: blur(18px) saturate(140%);
 }
 .header-inner {
-  width: 100%;
   min-height: 88px;
   padding: 20px 48px;
   gap: 24px;
@@ -126,7 +112,6 @@ body { background: var(--bg); }
     linear-gradient(0deg, #050505 0%, rgba(5, 5, 5, 0.72) 30%, rgba(5, 5, 5, 0.08) 72%, rgba(5, 5, 5, 0.28) 100%);
 }
 .hero-content {
-  width: min(1400px, calc(100% - 96px));
   height: 100%;
   align-items: flex-end;
   padding: 120px 0 76px;
@@ -480,7 +465,6 @@ body { background: var(--bg); }
 
 /* ---------- Adaptación por Breakpoints ---------- */
 @media (max-width: 1200px) {
-  .wrap, .hero-content { width: calc(100% - 64px); }
   .header-inner { padding-right: 32px; padding-left: 32px; }
   .hero-content { padding-right: 0; padding-left: 0; }
   .hero-title { font-size: clamp(38px, 5.5vw, 62px); }
@@ -495,7 +479,8 @@ body { background: var(--bg); }
 }
 
 @media (max-width: 900px) {
-  .wrap, .hero-content { width: calc(100% - 40px); }
+  /* Por debajo de 900px el hero recupera 8px de margen por lado. */
+  .hero-content { width: calc(100% - 40px); }
   .hero { height: clamp(620px, 85svh, 720px); }
   .hero-content { padding: 110px 0 70px; }
   .hero-title { font-size: clamp(36px, 7vw, 52px); }
@@ -515,7 +500,8 @@ body { background: var(--bg); }
 @media (max-width: 760px) {
   html { scroll-padding-top: 80px; }
   body { padding-bottom: 84px; }
-  .wrap, .hero-content { width: calc(100% - 28px); }
+  /* El ancho de .wrap lo decide site.css; solo el hero estrecha aquí. */
+  .hero-content { width: calc(100% - 28px); }
   .site-header { background: linear-gradient(to bottom, rgba(5, 5, 5, 0.72), transparent); }
   .header-inner { min-height: 64px; padding: 10px 16px; gap: 12px; }
   .home-brand-mark { width: 36px; height: 36px; border-radius: 10px; }

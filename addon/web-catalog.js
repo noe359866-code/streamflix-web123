@@ -9,9 +9,10 @@ import { openPosterDbWorkImages } from './web-torrents.js';
  * La credencial vive solo en el servidor (TMDB_API_KEY o
  * TMDB_READ_ACCESS_TOKEN, como secreto del Worker): el navegador pide
  * `/api/catalog` y recibe las listas ya normalizadas — tendencias,
- * películas populares, series mejor valoradas y próximos estrenos —
- * con carátulas, notas, fechas y sinopsis. Con `type` e `id` devuelve una
- * ficha individual para las rutas limpias. Nada de datos de ejemplo.
+ * películas populares, series mejor valoradas, próximos estrenos y las listas
+ * de series y anime que alimentan /tv y /anime — con carátulas, notas, fechas
+ * y sinopsis. Con `type` e `id` devuelve una ficha individual para las rutas
+ * limpias. Nada de datos de ejemplo.
  */
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
@@ -21,7 +22,13 @@ const SECTION_DEFS = [
   { key: 'trending', path: '/trending/all/day?language=es-ES&page=1', forcedType: null },
   { key: 'popularMovies', path: '/movie/popular?language=es-ES&page=1', forcedType: 'movie' },
   { key: 'topRatedTv', path: '/tv/top_rated?language=es-ES&page=1', forcedType: 'tv' },
-  { key: 'upcoming', path: '/movie/upcoming?language=es-ES&page=1', forcedType: 'movie' }
+  { key: 'upcoming', path: '/movie/upcoming?language=es-ES&page=1', forcedType: 'movie' },
+  // Series y anime: las páginas /tv y /anime se construyen con las mismas
+  // listas de TMDb, sin datos de demostración.
+  { key: 'popularTv', path: '/tv/popular?language=es-ES&page=1', forcedType: 'tv' },
+  { key: 'trendingTv', path: '/trending/tv/day?language=es-ES&page=1', forcedType: 'tv' },
+  { key: 'airingNow', path: '/tv/airing_today?language=es-ES&page=1', forcedType: 'tv' },
+  { key: 'popularAnime', path: '/discover/tv?language=es-ES&with_genres=16&with_original_language=ja&sort_by=popularity.desc&page=1', forcedType: 'tv' }
 ];
 const SECTION_LIMIT = 20;
 
