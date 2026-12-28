@@ -33,11 +33,12 @@ function encodeWin1251(text) {
   return Uint8Array.from(bytes);
 }
 
-test('configuración: 85 fuentes directas más la excepción HLS explícita de FanPelis', () => {
-  assert.equal(defaults.providers.length, 85);
+test('configuración: 86 fuentes directas más la excepción HLS explícita de FanPelis', () => {
+  assert.equal(defaults.providers.length, 86);
   const torrents = defaults.providers.filter(id => !['archive', 'loc', 'nasa', 'europeana'].includes(id));
-  assert.equal(torrents.length, 81);
+  assert.equal(torrents.length, 82);
   assert.ok(defaults.providers.includes('extto'), 'EXT.to debe estar activo por defecto');
+  assert.ok(defaults.providers.includes('trk'), 'TRK debe estar activo por defecto');
   assert.ok(defaults.providers.includes('1337x'));
   assert.ok(defaults.providers.includes('tpbrun'));
   assert.equal(defaults.providers.includes('tpb'), false, 'TPB requiere una URL compatible configurada');

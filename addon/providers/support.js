@@ -43,6 +43,7 @@ export const endpoints = {
   torrentgalaxy: ['https://torrentgalaxy.online', 'https://torrentgalaxy.info'],
   extratorrent: 'https://extratorrent.st',
   extto: 'https://ext.to',
+  trk: 'https://trk.st',
   cinecalidad: 'https://www.cinecalidad.my',
   hdrtorrent: ['https://hdrtorrents.net', 'https://apachetorrents.com', 'https://redestorrents.com'],
   torrenttip: 'https://torrenttip256.top',

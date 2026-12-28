@@ -66,6 +66,7 @@ export { parseCineCalidadPosts, parseCineCalidadMovieHtml, parseCineCalidadProte
 export { parseHdrTorrentSearchHtml, parseHdrTorrentDetailHtml, queryHdrTorrent } from './hdrtorrent.js';
 export { parseTorrenttipListHtml, parseTorrenttipDetailHtml, queryTorrenttip } from './torrenttip.js';
 export { parseExttoListHtml, parseExttoDetailHtml, queryExtto } from './providers/extto.js';
+export { parseTrkSearchHtml, parseTrkDetailHtml, queryTrk } from './providers/trk.js';
 export { parseBangumiMoeResults, queryBangumiMoe } from './providers/bangumimoe.js';
 export { parseAnilibriaSearch, parseAnilibriaTorrents, anilibriaEpisodeMatches, queryAnilibria } from './providers/anilibria.js';
 export { parseAnibtRss, queryAnibt } from './providers/anibt.js';
