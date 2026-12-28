@@ -125,6 +125,32 @@ test('el filtro del aportador conserva el español declarado solo en la línea d
   assert.equal(subs[0].languages, undefined);
 });
 
+test('FreeClaw conserva las banderas y Multi-audio con un filename genérico', () => {
+  const parsed = parseStremioStreams({ streams: [{
+    name: 'FreeClaw\\n4K DV · Remux',
+    title: 'The Matrix 1999 UHD Blu-ray 2160p HDR Remux\\n🏆 99/100 · 👤 109 seeders · 💾 51.30 GB\\n🇬🇧 🇪🇸 +9 ⭐ · 🎧 Multi-audio (19 tracks) · 🔊 Atmos · 📺 7.1 · 🌈 HDR',
+    infoHash: hash('a'),
+    behaviorHints: { filename: 'The.Matrix.1999.2160p.REMUX.mkv' }
+  }] }, 'FreeClaw');
+  assert.equal(parsed.length, 1);
+  assert.ok(languagesOf(parsed[0].languages).includes('castellano'), 'las banderas declaran audio, no subtítulos');
+  const out = selectStreams(parsed, {
+    meta: { name: 'The Matrix', year: 1999 },
+    type: 'movie',
+    config: { qualities: ['2160p'], languages: ['castellano'], sort: 'seeders', limit: 10 }
+  });
+  assert.deepEqual(out.map(item => item.infoHash), [hash('a')]);
+
+  // El mismo formato con una línea de subtítulos no debe convertirse en audio.
+  const subs = parseStremioStreams({ streams: [{
+    name: 'FreeClaw\\n1080p',
+    title: 'The Matrix 1999 1080p BluRay\\n💬 🇪🇸 Castellano subs',
+    infoHash: hash('b'),
+    behaviorHints: { filename: 'The.Matrix.1999.1080p.BluRay.mkv' }
+  }] }, 'FreeClaw');
+  assert.equal(subs[0].languages, undefined);
+});
+
 test('un release con el título localizado en español vale si el alias es de IMDb/Wikidata', () => {
   // «Duna» no contiene «Dune»: sin alias caía en la guarda de título aunque
   // el addon lo resolvió por IMDb; la secuela con otro año sigue fuera.

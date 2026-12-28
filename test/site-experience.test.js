@@ -107,6 +107,7 @@ test('el catálogo interior pinta sólo elementos devueltos por la API y enlaza 
   await waitFor(() => dom.window.document.querySelectorAll('.media-card').length === 2, 'tarjetas de películas');
   const cards = [...dom.window.document.querySelectorAll('.media-card')];
   assert.ok(cards.every(card => card.getAttribute('href').startsWith('/torrent/movie/')));
+  assert.equal(cards[0].getAttribute('href'), '/torrent/movie/693134?auto=1');
   assert.match(cards[0].textContent, /Dune: Part Two/);
   assert.deepEqual(calls, ['/api/catalog']);
   assert.equal(dom.window.document.getElementById('catalog-status').hidden, true);
@@ -157,6 +158,28 @@ test('una ficha directa carga metadatos sin buscar torrents ni desplazarse', asy
   // La búsqueda sigue disponible cuando el usuario la solicita expresamente.
   dom.window.document.getElementById('ts-form').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
   await waitFor(() => calls.some(url => url.pathname === '/api/torrent-search'), 'búsqueda manual desde la ficha');
+});
+
+test('una ficha abierta desde una tarjeta busca torrents automáticamente', async t => {
+  const calls = [];
+  const dom = await domFor('index.html', '/torrent/movie/693134?auto=1', ['site.js', 'torrent-search.js', 'catalog.js', 'detail.js'], async raw => {
+    const url = new URL(String(raw), 'https://app.example');
+    calls.push(url);
+    if (url.pathname === '/api/catalog') return jsonResponse({ ok: true, item: movie });
+    return jsonResponse({
+      ok: true,
+      status: 'empty',
+      work: { type: 'movie', name: movie.title, year: 2024, imdbId: movie.imdbId, tmdbId: movie.id },
+      torrents: [],
+      stats: {}
+    });
+  });
+  t.after(() => dom.window.close());
+  await waitFor(() => calls.some(url => url.pathname === '/api/torrent-search'), 'búsqueda automática desde la ficha');
+  const request = calls.find(url => url.pathname === '/api/torrent-search');
+  assert.equal(request.searchParams.get('tmdb'), '693134');
+  assert.equal(request.searchParams.get('type'), 'movie');
+  assert.equal(dom.window.document.getElementById('detail-page-title').textContent, movie.title);
 });
 
 test('una ficha con ceros iniciales canonicaliza el ID TMDb', async t => {

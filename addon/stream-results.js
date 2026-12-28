@@ -15,6 +15,7 @@ import { magnetTrackerList } from './providers/support.js';
 import { LANGUAGE_BADGES, SPANISH_AUDIO, languageTrackFeatures, languagesOf } from './languages.js';
 import { defaults } from './config.js';
 import { otroAnio, otroPais, pareceOtraSerie } from './series-title.js';
+import { episodeMatches, seasonNumbers } from './episodes.js';
 import { copiasFalsas, esPackDePeliculas, noEsLaPelicula } from './release-sanity.js';
 import { esOtraPelicula } from './otras-peliculas.js';
 
@@ -35,6 +36,7 @@ const COMPOUND_SUBTITLE_MARKERS = [
 ];
 const RESOLUTION_RANK = { '2160p': 3, '1080p': 2, '720p': 1, other: 0 };
 const EMPTY_LIST = Object.freeze([]);
+const EXPLICIT_EPISODE_RE = /\b[ST]\d{1,3}[\s._-]*[EC]\d{1,4}(?!\d)|\b\d{1,3}x\d{1,4}(?!\d|p\b)/gi;
 
 function normalizeRawLangsField(languages) {
   if (typeof languages === 'string') return languages.trim();
@@ -390,6 +392,37 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
     ? firstYear(meta.videos.find(video => Number(video?.season) === Number(season) && Number(video?.episode ?? video?.number) === Number(episode))?.released) : 0;
   const esAjeno = name => type === 'series' && (pareceOtraSerie(name, mediaTitle) || otroPais(name, mediaTitle, meta?.country) || otroAnio(name, mediaTitle, anioSerie, anioEpisodio));
 
+  // Los addons Stremio pueden poner un filename localizado y mantener el título
+  // original en title/description. Esos títulos son evidencia adicional, nunca
+  // una verificación automática: cada alternativa pasa las mismas guardas.
+  const titleMatch = name => {
+    if (matchesWithPreparedTitle(compMediaTitle, paddedMediaTitle, name, type, season, episode, yearStr)) return { titulo: mediaTitle };
+    const alias = preparedAliases.find(a => matchesWithPreparedTitle(a.comp, a.padded, name, type, season, episode, yearStr));
+    return alias ? { titulo: alias.titulo } : null;
+  };
+  const validIdentity = (name, match, item) => {
+    if (!match || esAjeno(name)) return false;
+    if (type === 'movie' && noEsLaPelicula(name, safeBytes(item.totalSize) || safeBytes(item.size), mediaTitle, meta?.runtime, item.languages)) return false;
+    if (type === 'movie' && (esOtraPelicula(name, otrasPeliculas)
+      || (!Number.isInteger(item.fileIdx) && esPackDePeliculas(name, mediaTitle)))) return false;
+    return true;
+  };
+  const conflictingIdentity = (name, item, hasFileIdx) => {
+    if (type === 'series') {
+      const explicit = [...String(name).matchAll(EXPLICIT_EPISODE_RE)];
+      const seasons = seasonNumbers(name);
+      if (explicit.length === 1 && !episodeMatches(name, season, episode)) return true;
+      if (seasons.length && !seasons.includes(Number(season))) return true;
+      // Un pack sin fileIdx no debe suplirse con el título de un episodio.
+      if (!hasFileIdx && (explicit.length > 1 || (explicit.length === 0 && seasons.length))) return true;
+      return esAjeno(name);
+    }
+    const years = String(name).match(/\b(?:19|20)\d{2}\b/g) || [];
+    if (yearStr && years.length && !years.includes(yearStr)) return true;
+    return esOtraPelicula(name, otrasPeliculas)
+      || noEsLaPelicula(name, safeBytes(item.totalSize) || safeBytes(item.size), mediaTitle, meta?.runtime, item.languages);
+  };
+
   // 1) Validar candidatos, extraer infoHash y fusionar de forma conmutativa todos los metadatos del enjambre.
   const fusedByHash = new Map();
   const languageCache = new Map();
@@ -400,16 +433,26 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
     if (isAdultRelease(item.name, normMediaTitle)) continue;
     const infoHash = resolveCandidateHash(item);
     if (!infoHash) continue;
+    const hasFileIdx = Number.isInteger(item.fileIdx) && item.fileIdx >= 0;
     let tituloDelRelease = item.titulo || mediaTitle;
-    if (!item.verified && !matchesWithPreparedTitle(compMediaTitle, paddedMediaTitle, item.name, type, season, episode, yearStr)) {
-      const alias = preparedAliases.find(a => matchesWithPreparedTitle(a.comp, a.padded, item.name, type, season, episode, yearStr));
-      if (!alias) continue;
-      tituloDelRelease = alias.titulo;
+    if (!item.verified) {
+      const primaryMatch = titleMatch(item.name);
+      const alternatives = Array.isArray(item._releaseTitles)
+        ? item._releaseTitles.filter(name => typeof name === 'string' && name.length <= 250 && name !== item.name).slice(0, 4)
+        : [];
+      let identityMatch = primaryMatch;
+      if (!primaryMatch && alternatives.length) {
+        if (conflictingIdentity(item.name, item, hasFileIdx)) continue;
+        identityMatch = alternatives.find(name => {
+          const match = titleMatch(name);
+          return match && validIdentity(name, match, item) ? match : null;
+        }) || null;
+        if (!identityMatch) continue;
+      } else if (!identityMatch || !validIdentity(item.name, identityMatch, item)) {
+        continue;
+      }
+      tituloDelRelease = identityMatch.titulo || mediaTitle;
     }
-    if (!item.verified && esAjeno(item.name)) continue;
-    if (!item.verified && type === 'movie' && noEsLaPelicula(item.name, safeBytes(item.totalSize) || safeBytes(item.size), mediaTitle, meta?.runtime, item.languages)) continue;
-    if (!item.verified && type === 'movie' && (esOtraPelicula(item.name, otrasPeliculas)
-      || (!Number.isInteger(item.fileIdx) && esPackDePeliculas(item.name, mediaTitle)))) continue;
 
     const detected = itemLanguages(item, tituloDelRelease, languageCache);
     const tracks = itemTrackFeatures(item);
@@ -427,7 +470,6 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
     const seeders = safeSeeders(item.seeders);
     const size = safeBytes(item.size);
     const totalSize = safeBytes(item.totalSize);
-    const hasFileIdx = Number.isInteger(item.fileIdx) && item.fileIdx >= 0;
 
     const existing = fusedByHash.get(infoHash);
     if (!existing) {

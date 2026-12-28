@@ -6,6 +6,12 @@ export function declaredGenres(meta) {
   return list.map(genre => String(genre || '').trim()).filter(Boolean);
 }
 
+/** IMDb canónico cuando el proveedor publica un ID completo; vacío si no es utilizable. */
+export function normalizeImdbId(value) {
+  const match = String(value ?? '').trim().match(/^(tt\d{1,12})$/i);
+  return match ? match[1].toLowerCase() : '';
+}
+
 export function isAnimationMeta(meta) {
   return declaredGenres(meta).some(genre => /\b(?:animation|anime|animaci[oó]n)\b/i.test(genre));
 }

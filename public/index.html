@@ -30,6 +30,7 @@
   <link rel="stylesheet" href="/css/catalog.css">
   <link rel="stylesheet" href="/css/combined.css">
   <link rel="stylesheet" href="/css/experience.css">
+  <link rel="stylesheet" href="/css/detail.css">
 </head>
 <body>
   <a class="skip-link" href="#torrent-search">Saltar al buscador</a>
@@ -124,13 +125,25 @@
     </section>
 
     <section class="page-hero detail-page-hero" id="detail-page-hero" aria-labelledby="detail-page-title" hidden>
-      <div class="wrap">
+      <div class="wrap detail-page-wrap">
         <nav class="page-breadcrumb" aria-label="Migas de pan"><a href="/">Inicio</a><span aria-hidden="true">/</span><a href="/movies" id="detail-breadcrumb-category">Catálogo</a><span aria-hidden="true">/</span><span aria-current="page">Ficha</span></nav>
-        <p class="section-index">FICHA DE LA OBRA</p>
-        <h1 id="detail-page-title">Cargando ficha…</h1>
-        <p class="page-lead" id="detail-page-description">Estamos obteniendo la información real de TMDb. Busca torrents cuando lo necesites con los filtros del buscador.</p>
+        <div class="detail-page-intro" id="detail-page-intro">
+          <p class="section-index">FICHA DE LA OBRA</p>
+          <h1 id="detail-page-title">Cargando ficha…</h1>
+          <p class="page-lead" id="detail-page-description">Estamos obteniendo la información real de TMDb. Busca torrents cuando lo necesites con los filtros del buscador.</p>
+        </div>
+        <!-- torrent-search.js conserva este nodo y detail.js lo coloca aquí sólo
+             en las rutas de detalle. Así no hay dos fichas ni datos duplicados. -->
+        <div class="detail-hero-work" id="detail-hero-work"></div>
+        <section class="detail-recommendations" id="detail-recommendations" aria-labelledby="detail-recommendations-title" hidden>
+          <div class="detail-recommendations-head">
+            <p class="section-index">SIGUE EXPLORANDO</p>
+            <h2 id="detail-recommendations-title">Más como esta</h2>
+          </div>
+          <ul class="detail-recommendations-grid" id="detail-recommendations-list"></ul>
+        </section>
         <p class="explorer-error" id="detail-page-error" role="alert" hidden></p>
-        <div class="page-hero-actions"><button class="xp-button" id="detail-retry" type="button" hidden>Reintentar</button><a class="xp-button xp-button--secondary" href="/search">Buscar otra obra</a></div>
+        <div class="page-hero-actions detail-page-actions"><button class="xp-button" id="detail-retry" type="button" hidden>Reintentar</button><a class="xp-button xp-button--secondary" href="/search">Buscar otra obra</a><a class="xp-button xp-button--secondary detail-search-jump" href="#torrent-search">Buscar torrents</a></div>
       </div>
     </section>
 
@@ -248,7 +261,7 @@
           <ul class="row-track"></ul>
         </section>
       </div>
-      <p class="catalog-note">Catálogo en directo desde TMDb (tendencias, películas populares, series mejor valoradas y próximos estrenos), con los más buscados de hoy y tu historial de búsqueda en este dispositivo. Las tarjetas con identidad TMDb abren su ficha `/torrent/movie/:id` o `/torrent/tv/:id`, sin buscar torrents automáticamente; sin ID válido se marcan como «ficha no disponible» y no ejecutan ninguna acción. Los controles «Buscar torrents» y el buscador por título siguen funcionando cuando los usas expresamente.</p>
+      <p class="catalog-note">Catálogo en directo desde TMDb (tendencias, películas populares, series mejor valoradas y próximos estrenos), con los más buscados de hoy y tu historial de búsqueda en este dispositivo. Al tocar una tarjeta con identidad TMDb se abre su ficha `/torrent/movie/:id` o `/torrent/tv/:id` y se inicia la búsqueda de torrents; las rutas directas sin esa acción no consultan solas. Sin ID válido se marcan como «ficha no disponible» y no ejecutan ninguna acción. Los controles «Buscar torrents» y el buscador por título siguen funcionando cuando los usas expresamente.</p>
       <noscript><p class="catalog-note">Activa JavaScript para cargar el catálogo de portada. El buscador también lo requiere.</p></noscript>
 
       <section class="tsearch-card detail-card" id="torrent-search" aria-labelledby="search-title">
@@ -350,7 +363,7 @@
 
         <div class="ts-table-head" aria-hidden="true"><span>Título / lanzamiento</span><span>Tamaño · Seeders</span><span>Acciones</span></div>
         <ol class="ts-results" id="ts-results"></ol>
-        <p class="ts-empty-filter" id="ts-filter-empty" hidden>Ningún resultado cumple esos filtros locales. Prueba otra fuente, calidad o texto.</p>
+        <p class="ts-empty-filter" id="ts-filter-empty" hidden>Ningún resultado cumple esos filtros locales. Prueba otro idioma, calidad o texto.</p>
         <div class="ts-copy-fallback" id="ts-copy-fallback" hidden><label for="ts-copy-fallback-input">Copia manualmente este valor (Ctrl+C o Cmd+C):</label><input id="ts-copy-fallback-input" type="text" readonly></div>
       </section>
 
