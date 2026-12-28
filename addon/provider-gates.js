@@ -111,6 +111,8 @@ export const torrentGalaxyGate = registerGate('torrentgalaxy', { ttlMs: 15 * 60_
 export const extraTorrentGate = registerGate('extratorrent', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 180 });
 export const hdrTorrentGate = registerGate('hdrtorrent', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
 export const torrenttipGate = registerGate('torrenttip', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
+// EXT.to: una búsqueda por título y, solo si la fila no trae hash, unas pocas fichas.
+export const exttoGate = registerGate('extto', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
 // Bangumi.moe, AniLibria, AniBT, ShanaProject y SeaDex (anime): moderación por proceso y cupos anti-abuso.
 export const bangumiMoeGate = registerGate('bangumimoe', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
 export const anilibriaGate = registerGate('anilibria', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });

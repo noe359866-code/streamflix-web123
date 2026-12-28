@@ -17,7 +17,7 @@ import {
   torrentDownloadsGate, torrentFunkGate, torrentelaGate, tsukihimeGate,
   uindexGate, youplexGate, yourBittorrentGate, troveGate, ytsGate,
   kickassGate, x1337xGate, tpbGate, tpbrunGate, cpasbienGate, torrentioGate, peerflixGate, torrentsdbGate, freeclawGate, magnetioGate, btsowGate, torrentkittyGate, mikanGate, latinoboxGate, cometGate, mediafusionGate, torrentclawGate, meteorGate, spanishStreamsGate, stremthruGate,
-  torrentGalaxyGate, extraTorrentGate, hdrTorrentGate, torrenttipGate,
+  torrentGalaxyGate, extraTorrentGate, hdrTorrentGate, torrenttipGate, exttoGate,
   bangumiMoeGate, anilibriaGate, anibtGate, shanaProjectGate, seadexGate,
   zamundaLifeGate, fileMoodGate, skTorrentGate, btDirectoryGate,
   bigFanGroupGate, comandoGate, knabenSpanishGate, knabenPacksGate, bt1LouGate, nnmClubGate, srrdbGate, xrelGate
@@ -52,6 +52,7 @@ import { queryTorrentGalaxy } from './providers/torrentgalaxy.js';
 import { queryExtraTorrent } from './providers/extratorrent.js';
 import { queryHdrTorrent } from './hdrtorrent.js';
 import { queryTorrenttip } from './torrenttip.js';
+import { queryExtto } from './providers/extto.js';
 import { queryBangumiMoe } from './providers/bangumimoe.js';
 import { queryAnilibria } from './providers/anilibria.js';
 import { queryAnibt } from './providers/anibt.js';
@@ -445,6 +446,13 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
       const key = `${type}:${searchQ}:${season || 0}:${episode || 0}`;
       const task = () => queryTorrenttip(fetcher, type, searchQ, detailContext);
       return live ? torrenttipGate(key, task) : task();
+    },
+    extto: () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const key = `${type}:${searchQ}:${season || 0}:${episode || 0}`;
+      const task = () => queryExtto(fetcher, type, searchQ, detailContext);
+      return live ? exttoGate(key, task) : task();
     },
     bangumimoe: () => {
       const live = isLiveFetcher(fetcher);
