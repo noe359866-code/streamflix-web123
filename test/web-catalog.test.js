@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getCatalogItem, getHomeCatalog } from '../addon/web-catalog.js';
+import { getCatalogByProvider, getCatalogItem, getHomeCatalog } from '../addon/web-catalog.js';
 
 const ENV = { TMDB_API_KEY: 'test-key' };
 
@@ -162,6 +162,37 @@ test('la ficha de serie incluye los episodios reales de la temporada pedida', as
 
   const sinTemporada = await getCatalogItem({ type: 'tv', id: 1396, fetcher, env: ENV });
   assert.equal(sinTemporada.episodes, undefined, 'sin season no se piden episodios');
+});
+
+test('el catálogo por plataforma consulta discover con watch_providers y cae a US si ES no devuelve', async () => {
+  const calls = [];
+  const fetcher = async rawUrl => {
+    const url = new URL(String(rawUrl));
+    calls.push(url);
+    const results = url.searchParams.get('watch_region') === 'US'
+      ? [tmdbMovie(693134)]
+      : [];
+    return { ok: true, status: 200, json: async () => ({ results }) };
+  };
+  const data = await getCatalogByProvider({ type: 'movie', providerId: 8, fetcher, env: ENV });
+  assert.equal(data.type, 'movie');
+  assert.equal(data.provider, 8);
+  assert.equal(data.items.length, 1);
+  assert.equal(data.items[0].title, 'Película 693134');
+  assert.equal(calls.length, 2, 'primero ES y luego US');
+  assert.equal(calls[0].pathname.endsWith('/discover/movie'), true);
+  assert.equal(calls[0].searchParams.get('with_watch_providers'), '8');
+  assert.equal(calls[0].searchParams.get('watch_region'), 'ES');
+  assert.equal(calls[1].searchParams.get('watch_region'), 'US');
+
+  await assert.rejects(
+    () => getCatalogByProvider({ type: 'anime', providerId: 8, fetcher, env: ENV }),
+    error => error.code === 'INVALID_CATALOG_ITEM' && error.status === 400
+  );
+  await assert.rejects(
+    () => getCatalogByProvider({ type: 'movie', providerId: 8, fetcher, env: {} }),
+    error => error.code === 'TMDB_NOT_CONFIGURED' && error.status === 503
+  );
 });
 
 test('sin credencial TMDB en el servidor rechaza con TMDB_NOT_CONFIGURED', async () => {

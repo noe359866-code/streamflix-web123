@@ -319,7 +319,7 @@ test('la ficha de serie muestra los episodios reales de la temporada y pulsar un
 
   const catalogCall = calls.find(call => call.pathname === '/api/catalog');
   assert.equal(catalogCall.searchParams.get('season'), '1', 'la ficha pide la temporada inicial');
-  assert.equal(doc.getElementById('ts-episodes-title').textContent, 'Episodios · Temporada 1');
+  assert.equal(doc.getElementById('ts-episodes-title').textContent, 'Episodios · Temporada 1 · 2 episodios');
   const rows = [...doc.querySelectorAll('#ts-episodes-list .ts-episode-row')];
   assert.equal(rows.length, 2);
   assert.match(rows[0].textContent, /1\. Pilot/);
@@ -332,6 +332,27 @@ test('la ficha de serie muestra los episodios reales de la temporada y pulsar un
   assert.equal(doc.getElementById('detail-episode').value, '2', 'el episodio pulsado va al selector');
   assert.equal(doc.getElementById('ts-episode').value, '2', 'y al campo oculto del buscador');
   assert.equal(rows[1].classList.contains('is-current'), true);
+});
+
+test('la ficha muestra las plataformas de streaming reales que publica TMDb', async t => {
+  const streamingItem = {
+    ...item,
+    providers: [
+      { id: 8, name: 'Netflix', logoPath: '/netflix-logo.png' },
+      { id: 337, name: 'Disney+', logoPath: '/disney-logo.png' },
+      { id: 999, name: 'Sin logo', logoPath: null }
+    ]
+  };
+  const { doc, waitFor } = await bootDetail(t, { item: streamingItem });
+  await waitFor(() => doc.getElementById('ts-work-providers') && !doc.getElementById('ts-work-providers').hidden, 'plataformas visibles');
+
+  const box = doc.getElementById('ts-work-providers');
+  assert.match(box.getAttribute('aria-label') || '', /Netflix.*Disney\+/, 'el nombre accesible lista los servicios reales');
+  const logos = [...box.querySelectorAll('.ts-work-provider-logo')];
+  assert.equal(logos.length, 2, 'solo proveedores con logo real publicado');
+  assert.match(logos[0].getAttribute('src') || '', /\/t\/p\/w92\/netflix-logo\.png/);
+  assert.equal(logos[0].getAttribute('alt'), 'Netflix');
+  assert.equal(logos[1].getAttribute('alt'), 'Disney+');
 });
 
 test('la ficha de película no muestra el selector de episodio', async t => {

@@ -319,6 +319,30 @@
 .row-icon { display: inline-flex; flex: 0 0 auto; color: var(--accent); }
 .row-icon svg { width: 24px; height: 24px; }
 .row-head h2 { margin: 0; font-size: clamp(21px, 2.4vw, 26px); font-weight: 700; letter-spacing: -0.02em; }
+/* Accesos por plataforma de la portada: pastillas con el nombre del servicio. */
+.platform-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.platform-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 8px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: none;
+}
+.platform-chip:hover { border-color: rgba(0, 167, 111, 0.6); background: rgba(0, 167, 111, 0.12); }
+.platform-chip:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 2px; }
 .row-count {
   padding: 3px 10px;
   border-radius: 8px;

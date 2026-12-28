@@ -15,6 +15,19 @@
   const tmdbType = isTv || isAnime ? 'tv' : 'movie';
   const label = isAnime ? 'Anime' : isTv ? 'Series' : 'Películas';
 
+  // Modo plataforma (?provider=<id de TMDb>): la página muestra el catálogo
+  // de ese servicio en esta categoría, igual que los accesos de la portada.
+  // En anime no aplica (las plataformas enlazan a /anime sin provider).
+  const PLATFORM_NAMES = {
+    8: 'Netflix', 350: 'Apple TV+', 1899: 'Max', 337: 'Disney+', 9: 'Prime Video',
+    15: 'Hulu', 531: 'Paramount+', 386: 'Peacock', 43: 'STARZ', 34: 'MGM+',
+    73: 'Tubi', 526: 'AMC+', 11: 'MUBI', 99: 'Shudder', 258: 'Criterion'
+  };
+  const providerRaw = new URLSearchParams(window.location.search).get('provider') || '';
+  const providerId = /^\d{1,5}$/.test(providerRaw) ? Number(providerRaw) : null;
+  const providerMode = providerId !== null && !isAnime;
+  const platformName = providerMode ? (PLATFORM_NAMES[providerId] || `la plataforma ${providerId}`) : '';
+
   const CONFIG = {
     movies: {
       lead: 'Explora películas populares, próximos estrenos y tendencias con información real de TMDb. Abre una tarjeta para ver su ficha y buscar torrents.',
@@ -60,9 +73,11 @@
   const sectionDescription = document.getElementById('catalog-section-description');
   const sort = document.getElementById('catalog-sort');
 
-  document.title = `${label} · Torrent Pro`;
-  if (title) title.textContent = label;
-  if (lead) lead.textContent = CONFIG.lead;
+  document.title = providerMode ? `${platformName} · ${label} · Torrent Pro` : `${label} · Torrent Pro`;
+  if (title) title.textContent = providerMode ? `${platformName} en ${label}` : label;
+  if (lead) lead.textContent = providerMode
+    ? `${isTv ? 'Series' : 'Películas'} disponibles en ${platformName} según TMDb, ordenadas por popularidad. Abre una tarjeta para ver su ficha y buscar torrents.`
+    : CONFIG.lead;
   if (breadcrumb) breadcrumb.textContent = label;
   if (kicker) kicker.textContent = 'CATÁLOGO EN DIRECTO · TMDb';
   for (const link of document.querySelectorAll('[data-category-link]')) {
@@ -138,7 +153,7 @@
 
   /* Destacado con fondo, como la portada de la referencia: la primera obra de
      la sección principal, con su año, valoración, sinopsis y acceso a ficha. */
-  function renderHero(candidates) {
+  function renderHero(candidates, badgeText = CONFIG.badge) {
     if (!hero) return;
     const pick = (Array.isArray(candidates) ? candidates : [])
       .map(items => (Array.isArray(items) ? items : []))
@@ -162,7 +177,7 @@
     hero.appendChild(make('div', 'catalog-hero-shade'));
 
     const body = make('div', 'catalog-hero-body');
-    body.appendChild(make('p', 'catalog-hero-badge', CONFIG.badge));
+    body.appendChild(make('p', 'catalog-hero-badge', badgeText));
     body.appendChild(make('h2', 'catalog-hero-title', pick.title));
     const meta = make('p', 'catalog-hero-meta');
     if (pick.year) meta.appendChild(make('span', 'is-year', String(pick.year)));
@@ -251,6 +266,24 @@
     applySort();
   }
 
+  // En modo plataforma la respuesta trae una sola lista (`items`): destacado
+  // con el nombre del servicio y una sección con esos títulos reales.
+  function renderProvider(data) {
+    if (!container) return;
+    container.replaceChildren();
+    const items = Array.isArray(data?.items) ? data.items : [];
+    renderHero([items], platformName);
+    renderSection('provider', `${isTv ? 'Series' : 'Películas'} en ${platformName}`, items);
+    if (!container.children.length) {
+      container.appendChild(make('p', 'catalog-unavailable', `TMDb no devuelve títulos disponibles en ${platformName} en esta categoría ahora mismo.`));
+    } else if (sectionTitle) {
+      sectionTitle.textContent = 'Explorar';
+      if (sectionDescription) sectionDescription.textContent = `${container.querySelectorAll('.media-card').length} títulos de ${platformName} en esta categoría.`;
+    }
+    if (status) status.hidden = true;
+    applySort();
+  }
+
   function applySort() {
     if (!sort || !container) return;
     const mode = sort.value;
@@ -268,7 +301,10 @@
   async function load() {
     if (!container) return;
     try {
-      const response = await fetch('/api/catalog', { headers: { Accept: 'application/json' } });
+      const catalogUrl = providerMode
+        ? `/api/catalog?type=${tmdbType}&provider=${providerId}`
+        : '/api/catalog';
+      const response = await fetch(catalogUrl, { headers: { Accept: 'application/json' } });
       let data = null;
       try { data = await response.json(); } catch { data = null; }
       if (!response.ok) {
@@ -278,7 +314,8 @@
           : `No se pudo obtener el catálogo de TMDb${response.status ? ` (HTTP ${response.status})` : ''}. No se muestran resultados inventados; puedes reintentarlo más tarde.`;
         throw new Error(message);
       }
-      render(data);
+      if (providerMode) renderProvider(data);
+      else render(data);
     } catch (error) {
       container?.replaceChildren();
       if (hero) { hero.hidden = true; hero.replaceChildren(); }

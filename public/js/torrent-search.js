@@ -31,6 +31,8 @@
   const workDesc = $('ts-work-desc');
   const workFacts = $('ts-work-facts');
   const workCompanies = $('ts-work-companies');
+  const workProviders = $('ts-work-providers');
+  const workProvidersList = $('ts-work-providers-list');
   const castBox = $('ts-cast');
   const castList = $('ts-cast-list');
   const workIds = $('ts-work-ids');
@@ -396,6 +398,8 @@
     if (workDirector) { workDirector.hidden = true; workDirector.replaceChildren(); }
     if (workFacts) { workFacts.hidden = true; workFacts.replaceChildren(); }
     if (workCompanies) { workCompanies.hidden = true; workCompanies.replaceChildren(); }
+    if (workProviders) workProviders.hidden = true;
+    if (workProvidersList) workProvidersList.replaceChildren();
     if (languageChipsEl) { languageChipsEl.hidden = true; languageChipsEl.replaceChildren(); }
     if (candidatesEl) candidatesEl.hidden = true;
     if (toolbar) toolbar.hidden = true;
@@ -493,6 +497,11 @@
         .slice(0, 5)
         .map(company => ({ name: company.name.trim().slice(0, 80), logo: company.logoUrl || tmdbImage('w154', company.logoPath) }))
         .filter(company => company.logo),
+      providers: (Array.isArray(detail.providers) ? detail.providers : [])
+        .filter(provider => provider && Number.isSafeInteger(provider.id) && provider.id > 0 && typeof provider.name === 'string' && provider.name.trim())
+        .slice(0, 6)
+        .map(provider => ({ id: provider.id, name: provider.name.trim().slice(0, 80), logo: provider.logoUrl || tmdbImage('w92', provider.logoPath) }))
+        .filter(provider => provider.logo),
       languages: Array.isArray(detail.languages) ? detail.languages.filter(language => typeof language === 'string' && language.trim()).slice(0, 3) : [],
       cast: Array.isArray(detail.cast) ? detail.cast.slice(0, 12) : [],
       preview: true
@@ -539,6 +548,7 @@
         if (!work.voteCount && preview.voteCount) work.voteCount = preview.voteCount;
         if (!String(work.certification || '').trim() && preview.certification) work.certification = preview.certification;
         if ((!Array.isArray(work.companies) || !work.companies.length) && Array.isArray(preview.companies)) work.companies = preview.companies;
+        if ((!Array.isArray(work.providers) || !work.providers.length) && Array.isArray(preview.providers)) work.providers = preview.providers;
         if (!safePoster(work.logo) && preview.logo) work.logo = preview.logo;
         if (!work.imdbId && preview.imdbId) work.imdbId = preview.imdbId;
         if (!safePoster(work.poster) && !safePoster(work.posterFallback) && preview.poster) {
@@ -705,6 +715,36 @@
         workCompanies.appendChild(img);
       }
       workCompanies.hidden = workCompanies.children.length === 0;
+    }
+
+    // Plataformas de streaming que publica TMDb: logos reales o nada.
+    if (workProviders && workProvidersList) {
+      workProvidersList.replaceChildren();
+      const providers = Array.isArray(work.providers) ? work.providers : [];
+      for (const provider of providers.slice(0, 6)) {
+        const src = safePoster(provider?.logo);
+        if (!src || typeof provider.name !== 'string' || !provider.name.trim()) continue;
+        const li = make('li', 'ts-work-provider');
+        const img = make('img', 'ts-work-provider-logo');
+        img.src = src;
+        img.alt = provider.name.trim().slice(0, 80);
+        img.title = img.alt;
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.referrerPolicy = 'no-referrer';
+        img.addEventListener('error', () => { li.hidden = true; });
+        li.appendChild(img);
+        workProvidersList.appendChild(li);
+      }
+      const visibleNames = providers
+        .filter(provider => typeof provider?.name === 'string' && provider.name.trim())
+        .map(provider => provider.name.trim().slice(0, 80));
+      if (visibleNames.length) {
+        workProviders.setAttribute('aria-label', `Disponible en ${visibleNames.join(', ')}`);
+      } else {
+        workProviders.removeAttribute('aria-label');
+      }
+      workProviders.hidden = workProvidersList.querySelectorAll('li:not([hidden])').length === 0;
     }
 
     // Reparto principal cuando TMDb lo publica:

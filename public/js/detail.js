@@ -214,7 +214,6 @@
       return;
     }
     const seasonNumber = pickerValue(item?.seasonNumber ?? pickerSeason?.value, 1);
-    if (episodesTitle) episodesTitle.textContent = `Episodios · Temporada ${seasonNumber}`;
     const currentEpisode = pickerValue(pickerEpisode?.value, 0);
     for (const raw of episodes) {
       const number = Number(raw?.number);
@@ -276,7 +275,11 @@
       li.appendChild(button);
       episodesList.appendChild(li);
     }
-    episodesBox.hidden = episodesList.children.length === 0;
+    const rendered = episodesList.children.length;
+    if (episodesTitle) {
+      episodesTitle.textContent = `Episodios · Temporada ${seasonNumber} · ${rendered} ${rendered === 1 ? 'episodio' : 'episodios'}`;
+    }
+    episodesBox.hidden = rendered === 0;
   }
 
   // Recarga solo los episodios de otra temporada, sin tocar el resto de la ficha.
@@ -362,6 +365,7 @@
           budget: item.budget || null,
           revenue: item.revenue || null,
           companies: item.companies || [],
+          providers: Array.isArray(item.providers) ? item.providers : [],
           languages: item.languages || [],
           runtimeMinutes: item.runtimeMinutes || null,
           cast: item.cast || [],

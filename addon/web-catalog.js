@@ -369,6 +369,42 @@ export async function getCatalogItem({ type, id, season, fetcher = runtimeFetch,
   return item;
 }
 
+/* Catálogo de una plataforma de streaming en TMDb (`with_watch_providers`):
+   los títulos que esa plataforma publica en la región, ordenados por
+   popularidad. Se prueba ES y, si no devuelve nada, US. Sin credencial se
+   responde el mismo error real que el resto del catálogo. */
+export async function getCatalogByProvider({ type, providerId, fetcher = runtimeFetch, env = process.env } = {}) {
+  const tmdbType = type === 'tv' ? 'tv' : type === 'movie' ? 'movie' : null;
+  if (!tmdbType || !Number.isSafeInteger(providerId) || providerId <= 0 || providerId > 99999) {
+    const error = new Error('Plataforma o tipo no válido');
+    error.code = 'INVALID_CATALOG_ITEM';
+    error.status = 400;
+    throw error;
+  }
+  if (!hasTmdbCredentials(env)) {
+    const error = new Error('Falta la credencial de TMDb en el servidor');
+    error.code = 'TMDB_NOT_CONFIGURED';
+    error.status = 503;
+    throw error;
+  }
+  const discover = region => requestTmdb(
+    `/discover/${tmdbType}?with_watch_providers=${providerId}&watch_region=${region}&language=es-ES&sort_by=popularity.desc&page=1`,
+    fetcher,
+    env
+  );
+  let raw = await discover('ES');
+  let rows = Array.isArray(raw?.results) ? raw.results : [];
+  if (!rows.length) {
+    raw = await discover('US');
+    rows = Array.isArray(raw?.results) ? raw.results : [];
+  }
+  const items = rows
+    .map(row => normalizeItem(row, tmdbType))
+    .filter(Boolean)
+    .slice(0, 20);
+  return { type: tmdbType, provider: providerId, items };
+}
+
 export async function getHomeCatalog({ fetcher = runtimeFetch, env = process.env } = {}) {
   if (!hasTmdbCredentials(env)) {
     const error = new Error('Falta la credencial de TMDb en el servidor');
@@ -420,6 +456,16 @@ export async function handleWebCatalogRequest(req, res, url, { fetcher = runtime
   }
   const hasDetailQuery = url.searchParams.has('type') || url.searchParams.has('id');
   try {
+    if (url.searchParams.has('provider')) {
+      const rawProvider = url.searchParams.get('provider') || '';
+      const providerType = url.searchParams.get('type') || 'movie';
+      if (!/^\d{1,5}$/.test(rawProvider) || (providerType !== 'movie' && providerType !== 'tv')) {
+        throw Object.assign(new Error('Plataforma o tipo no válido'), { code: 'INVALID_CATALOG_ITEM', status: 400 });
+      }
+      const data = await getCatalogByProvider({ type: providerType, providerId: Number(rawProvider), fetcher, env });
+      await sendJsonPayload(req, res, 200, { ...base, 'Cache-Control': 'public, max-age=300' }, JSON.stringify({ ok: true, source: 'tmdb', ...data }), method);
+      return true;
+    }
     if (hasDetailQuery) {
       const types = url.searchParams.getAll('type');
       const ids = url.searchParams.getAll('id');

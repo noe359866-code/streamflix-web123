@@ -400,6 +400,49 @@ test('/movies, /tv y /anime se distinguen en el HTML, no solo con JavaScript', a
   assert.equal(shape[2][1], shape[1][1], 'anime comparte la estructura de tarjeta de series');
 });
 
+test('movies?provider=8 pinta el catálogo de la plataforma pedido', async t => {
+  const [html, catalogJs] = await Promise.all([
+    readFile(new URL('../public/movies.html', import.meta.url), 'utf8'),
+    readFile(new URL('../public/js/category-catalog.js', import.meta.url), 'utf8')
+  ]);
+  const calls = [];
+  const dom = new JSDOM(html, { url: 'https://app.example/movies?provider=8', runScripts: 'outside-only', pretendToBeVisual: true });
+  const item = {
+    id: 693134, type: 'movie', title: 'Dune: Part Two', rating: 8.1, year: 2024,
+    date: '2024-03-01', overview: 'Paul Atreides se une a los Fremen.', posterPath: '/poster.jpg', backdropPath: '/backdrop.jpg'
+  };
+  dom.window.fetch = async raw => {
+    const url = new URL(String(raw), 'https://app.example');
+    calls.push(url);
+    return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ ok: true, type: 'movie', provider: 8, items: [item] }) };
+  };
+  dom.window.eval(catalogJs);
+  t.after(() => dom.window.close());
+  const doc = dom.window.document;
+  for (let i = 0; i < 150 && !doc.querySelector('.media-card'); i++) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.ok(doc.querySelector('.media-card'), 'tarjeta de la plataforma pintada');
+  const catalogCall = calls.find(call => call.pathname === '/api/catalog');
+  assert.equal(catalogCall.searchParams.get('provider'), '8');
+  assert.equal(catalogCall.searchParams.get('type'), 'movie');
+  assert.equal(doc.title, 'Netflix · Películas · Torrent Pro');
+  assert.equal(doc.getElementById('catalog-title').textContent, 'Netflix en Películas');
+  assert.match(doc.querySelector('.catalog-section h2')?.textContent || '', /Películas en Netflix/);
+});
+
+test('la portada enlaza las plataformas con sus catálogos por servicio', async () => {
+  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  const doc = new JSDOM(html).window.document;
+  const section = doc.getElementById('cat-plataformas');
+  assert.ok(section, 'la sección Plataformas existe en la portada');
+  const links = [...section.querySelectorAll('a.platform-chip')].map(link => [link.getAttribute('href'), link.textContent.trim()]);
+  assert.deepEqual(links[0], ['/movies?provider=8', 'Netflix']);
+  assert.ok(links.some(([href]) => href === '/movies?provider=337'), 'Disney+ enlaza a su catálogo');
+  assert.ok(links.some(([href]) => href === '/movies?provider=9'), 'Prime Video enlaza a su catálogo');
+  assert.ok(links.some(([href, text]) => href === '/anime' && /Crunchyroll/.test(text)), 'Crunchyroll enlaza al anime');
+});
+
 test('el respaldo TMDB no duplica la barra antes del archivo de imagen', async t => {
   const { doc, waitFor } = await boot(t);
   await waitFor(() => doc.querySelector('#hero-track .hero-bg')?.getAttribute('src'), 'backdrop del hero');

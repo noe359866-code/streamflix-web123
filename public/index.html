@@ -234,6 +234,27 @@
           </div>
           <ul class="top10-track"></ul>
         </section>
+        <!-- Plataformas: accesos directos al catálogo por servicio de esa
+             categoría en TMDb (/movies?provider=<id>). Son enlaces normales:
+             funcionan sin JavaScript y sin esperar a la API. -->
+        <section class="catalog-row catalog-platforms" id="cat-plataformas" aria-labelledby="cat-plataformas-title">
+          <div class="row-head">
+            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none"><rect x="3" y="7" width="18" height="13" rx="2" stroke="currentColor" stroke-width="2"/><path d="M8 7l4-4 4 4M12 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><h2 id="cat-plataformas-title">Plataformas</h2>
+          </div>
+          <p class="row-sub">Catálogos por servicio, en directo desde TMDb.</p>
+          <ul class="platform-chips">
+            <li><a class="platform-chip" href="/movies?provider=8">Netflix</a></li>
+            <li><a class="platform-chip" href="/movies?provider=350">Apple TV+</a></li>
+            <li><a class="platform-chip" href="/movies?provider=1899">Max</a></li>
+            <li><a class="platform-chip" href="/movies?provider=337">Disney+</a></li>
+            <li><a class="platform-chip" href="/movies?provider=9">Prime Video</a></li>
+            <li><a class="platform-chip" href="/movies?provider=15">Hulu</a></li>
+            <li><a class="platform-chip" href="/movies?provider=531">Paramount+</a></li>
+            <li><a class="platform-chip" href="/movies?provider=386">Peacock</a></li>
+            <li><a class="platform-chip" href="/movies?provider=43">STARZ</a></li>
+            <li><a class="platform-chip" href="/anime">Crunchyroll · Anime</a></li>
+          </ul>
+        </section>
         <section class="catalog-row" id="cat-tendencias" aria-labelledby="cat-tendencias-title">
           <div class="row-head">
             <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 2c1.2 3.8-2.8 5.4-2.8 8.8a2.8 2.8 0 0 0 5.6 0c0-1-.4-1.9-.4-1.9s2.8 1.6 2.8 4.3A5.2 5.2 0 0 1 12 18.5a5.2 5.2 0 0 1-5.2-5.2C6.8 8.8 10.2 6.9 12 2z"/></svg></span><h2 id="cat-tendencias-title">Tendencias en películas y series</h2>
@@ -379,6 +400,12 @@
             <div class="ts-cast" id="ts-cast" hidden>
               <h3 class="ts-cast-title">Reparto principal</h3>
               <ul class="ts-cast-list" id="ts-cast-list"></ul>
+            </div>
+            <!-- Plataformas donde TMDb la publica en streaming (región ES/MX/US):
+                 torrent-search.js las rellena solo con logos reales; sin datos, oculto. -->
+            <div class="ts-work-providers" id="ts-work-providers" hidden>
+              <span class="ts-work-providers-label">Disponible en</span>
+              <ul class="ts-work-providers-list" id="ts-work-providers-list"></ul>
             </div>
             <div class="ts-work-ids" id="ts-work-ids"></div>
             <p class="ts-work-note" id="ts-work-note"></p>
