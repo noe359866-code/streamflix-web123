@@ -67,6 +67,8 @@ export { parseHdrTorrentSearchHtml, parseHdrTorrentDetailHtml, queryHdrTorrent }
 export { parseTorrenttipListHtml, parseTorrenttipDetailHtml, queryTorrenttip } from './torrenttip.js';
 export { parseExttoListHtml, parseExttoDetailHtml, queryExtto } from './providers/extto.js';
 export { parseTrkSearchHtml, parseTrkDetailHtml, queryTrk } from './providers/trk.js';
+export { parseDhtsoSearchHtml, parseDhtsoDetailHtml, queryDhtso } from './providers/dhtso.js';
+export { parseZeroMagSearchHtml, parseZeroMagDetailHtml, queryZeroMag } from './providers/0mag.js';
 export { parseBangumiMoeResults, queryBangumiMoe } from './providers/bangumimoe.js';
 export { parseAnilibriaSearch, parseAnilibriaTorrents, anilibriaEpisodeMatches, queryAnilibria } from './providers/anilibria.js';
 export { parseAnibtRss, queryAnibt } from './providers/anibt.js';

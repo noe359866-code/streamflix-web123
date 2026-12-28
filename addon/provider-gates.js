@@ -115,6 +115,10 @@ export const torrenttipGate = registerGate('torrenttip', { ttlMs: 20 * 60_000, e
 export const exttoGate = registerGate('extto', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
 // TRK: una búsqueda de temas por título y hasta 6 fichas por consulta.
 export const trkGate = registerGate('trk', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
+// DHT.so: una búsqueda y hasta 6 fichas de recurso.
+export const dhtsoGate = registerGate('dhtso', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
+// ØMagnet: una búsqueda y hasta 6 fichas por consulta.
+export const zeroMagGate = registerGate('zeromag', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
 // Bangumi.moe, AniLibria, AniBT, ShanaProject y SeaDex (anime): moderación por proceso y cupos anti-abuso.
 export const bangumiMoeGate = registerGate('bangumimoe', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });
 export const anilibriaGate = registerGate('anilibria', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2000, hourlyCap: 120 });

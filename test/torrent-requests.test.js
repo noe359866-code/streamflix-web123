@@ -49,6 +49,8 @@ const routeContracts = {
   torrenttip: ['torrenttip256.top', '/search', { q: 'Example Story 2020', sort: 'time', page: '1' }],
   extto: ['ext.to', '/browse/', { q: 'Example Story 2020', cat: '1', sort: 'seeds', order: 'desc' }],
   trk: ['trk.st', '/search', { keywords: 'Example Story 2020', sf: 'titleonly', sr: 'topics' }],
+  dhtso: ['dht.so', '/search', { q: 'Example Story 2020' }],
+  '0mag': ['0mag.net', '/search', { q: 'Example Story 2020' }],
   bangumimoe: ['bangumi.moe', '/api/v2/torrent/search', {}, 'POST'],
   anilibria: ['aniliberty.top', '/api/v1/app/search/releases', { query: 'Example Story' }],
   anibt: ['anibt.net', '/rss/magnets.xml', { q: 'Example Story' }],
@@ -98,7 +100,7 @@ const routeContracts = {
 };
 
 // No se consulta ninguna web real: el contrato es la petición que construiría el adaptador.
-test('los 82 adaptadores torrent construyen su ruta/método/parámetros y no ocultan HTTP 503', async t => {
+test('los 84 adaptadores torrent construyen su ruta/método/parámetros y no ocultan HTTP 503', async t => {
   assert.deepEqual(Object.keys(routeContracts).sort(), [...torrentProviders].sort());
   for (const provider of torrentProviders) await t.test(provider, async () => {
     const calls = [];

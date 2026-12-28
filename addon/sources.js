@@ -17,7 +17,7 @@ import {
   torrentDownloadsGate, torrentFunkGate, torrentelaGate, tsukihimeGate,
   uindexGate, youplexGate, yourBittorrentGate, troveGate, ytsGate,
   kickassGate, x1337xGate, tpbGate, tpbrunGate, cpasbienGate, torrentioGate, peerflixGate, torrentsdbGate, freeclawGate, magnetioGate, btsowGate, torrentkittyGate, mikanGate, latinoboxGate, cometGate, mediafusionGate, torrentclawGate, meteorGate, spanishStreamsGate, stremthruGate,
-  torrentGalaxyGate, extraTorrentGate, hdrTorrentGate, torrenttipGate, exttoGate, trkGate,
+  torrentGalaxyGate, extraTorrentGate, hdrTorrentGate, torrenttipGate, exttoGate, trkGate, dhtsoGate, zeroMagGate,
   bangumiMoeGate, anilibriaGate, anibtGate, shanaProjectGate, seadexGate,
   zamundaLifeGate, fileMoodGate, skTorrentGate, btDirectoryGate,
   bigFanGroupGate, comandoGate, knabenSpanishGate, knabenPacksGate, bt1LouGate, nnmClubGate, srrdbGate, xrelGate
@@ -54,6 +54,8 @@ import { queryHdrTorrent } from './hdrtorrent.js';
 import { queryTorrenttip } from './torrenttip.js';
 import { queryExtto } from './providers/extto.js';
 import { queryTrk } from './providers/trk.js';
+import { queryDhtso } from './providers/dhtso.js';
+import { queryZeroMag } from './providers/0mag.js';
 import { queryBangumiMoe } from './providers/bangumimoe.js';
 import { queryAnilibria } from './providers/anilibria.js';
 import { queryAnibt } from './providers/anibt.js';
@@ -461,6 +463,20 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
       const key = `${type}:${searchQ}:${season || 0}:${episode || 0}`;
       const task = () => queryTrk(fetcher, type, searchQ, detailContext);
       return live ? trkGate(key, task) : task();
+    },
+    dhtso: () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const key = `${type}:${searchQ}:${season || 0}:${episode || 0}`;
+      const task = () => queryDhtso(fetcher, type, searchQ, detailContext);
+      return live ? dhtsoGate(key, task) : task();
+    },
+    '0mag': () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const key = `${type}:${searchQ}:${season || 0}:${episode || 0}`;
+      const task = () => queryZeroMag(fetcher, type, searchQ, detailContext);
+      return live ? zeroMagGate(key, task) : task();
     },
     bangumimoe: () => {
       const live = isLiveFetcher(fetcher);
