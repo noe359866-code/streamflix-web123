@@ -21,7 +21,8 @@ const H5 = 'd'.repeat(40);
 const matrixMeta = {
   id: 'tt0133093', imdb_id: 'tt0133093', moviedb_id: 603, type: 'movie',
   name: 'The Matrix', year: '1999', releaseInfo: '1999', genre: ['Action', 'Sci-Fi'],
-  poster: 'https://images.metahub.space/poster/small/tt0133093/img'
+  poster: 'https://images.metahub.space/poster/small/tt0133093/img',
+  background: 'https://images.metahub.space/background/medium/tt0133093/img'
 };
 
 function mockRes() {
@@ -58,7 +59,7 @@ function matrixFetcher({ hits = null, onCall = null, othersStatus = 503, knabenS
       return Response.json({
         hits: hits ?? [
           {
-            title: 'The.Matrix.1999.1080p.BluRay.x264.Castellano-GROUP', hash: H1, seeders: 25, bytes: 2_000_000_000,
+            title: 'The.Matrix.1999.1080p.BluRay.x264.Castellano-GROUP', hash: H1, seeders: 25, leechers: 7, bytes: 2_000_000_000,
             magnetUrl: `magnet:?xt=urn:btih:${H1}&dn=Spoofed&xs=https%3A%2F%2Fevil.example%2Fxs&tr=https%3A%2F%2F1.tracker.eu.org%2Fannounce`
           },
           { title: 'The.Matrix.1999.2160p.WEB-DL.Latino', hash: H2, seeders: null, bytes: 0 },
@@ -155,19 +156,18 @@ test('GET /api/torrent-search devuelve todos los resultados por defecto y filtra
   assert.equal(posterUrl.searchParams.get('fit'), 'blur');
   assert.equal(posterUrl.searchParams.get('ratings_limit'), '5');
   assert.equal(posterUrl.searchParams.get('ratings_order'), 'imdb,tmdb,rt,mc,lb');
-  const backdropUrl = new URL(data.work.backdrop);
-  assert.equal(backdropUrl.pathname, '/t0-free-rpdb/tmdb/backdrop-default/movie-603.jpg');
-  assert.equal(backdropUrl.searchParams.get('position'), 'tr');
-  assert.equal(backdropUrl.searchParams.get('badge_style'), 'v');
-  assert.equal(backdropUrl.searchParams.get('imageSize'), 'small');
-  assert.equal(backdropUrl.searchParams.get('ratings_limit'), '3');
+  // El fondo es el de Cinemeta (MetaHub por IMDb), no el de OpenPosterDB: el
+  // póster manda OpenPosterDB y el fondo queda libre para Cinemeta/TMDB.
+  assert.equal(data.work.backdrop, 'https://images.metahub.space/background/medium/tt0133093/img');
+  assert.equal(data.work.backdropSource, 'cinemeta');
   assert.deepEqual({ ...data.work, poster: data.work.poster, backdrop: data.work.backdrop }, {
     type: 'movie', name: 'The Matrix', year: 1999, imdbId: 'tt0133093', tmdbId: 603,
     poster: data.work.poster,
     posterFallback: 'https://images.metahub.space/poster/medium/tt0133093/img',
+    posterFallbacks: ['https://images.metahub.space/poster/medium/tt0133093/img'],
     posterSource: 'openposterdb',
     backdrop: data.work.backdrop,
-    backdropSource: 'openposterdb',
+    backdropSource: 'cinemeta',
     description: '',
     genres: ['Action', 'Sci-Fi'], nameMatch: null
   });
@@ -184,6 +184,8 @@ test('GET /api/torrent-search devuelve todos los resultados por defecto y filtra
   assert.equal(first.quality, '1080p');
   assert.equal(first.sizeBytes, 2_000_000_000);
   assert.equal(first.seeders, 25);
+  assert.equal(first.leechers, 7, 'leechers reales del hit de Knaben');
+  assert.equal(first.publishedAt, null, 'sin fecha publicada no se inventa');
   assert.equal(first.source, 'Knaben');
   assert.deepEqual(first.languages, [{ id: 'castellano', label: '🇪🇸 Castellano' }]);
   assert.match(first.magnet, new RegExp(`^magnet:\\?xt=urn:btih:${H1}&dn=The\\.Matrix\\.1999`));
@@ -600,10 +602,10 @@ test('lookupWebTitles valida tipo y recorta consulta sin propagar parámetros ex
 test('la selección conserva calidad, reserva de español y detalles del archivo verificado', () => {
   const hash = n => n.toString(16).padStart(40, '0');
   const candidates = [
-    { name: 'Example 2160p English', hash: hash(1), seeders: 100, verified: true },
-    { name: 'Example 1080p English', hash: hash(2), seeders: 90, verified: true },
+    { name: 'Example 2160p English', hash: hash(1), seeders: 100, leechers: 5, publishedAt: '2026-01-10', verified: true },
+    { name: 'Example 1080p English', hash: hash(2), seeders: 90, ageText: '3 days ago', verified: true },
     { name: 'Example 1080p Latino', hash: hash(3), seeders: 0, verified: true },
-    { name: 'Example 2160p English verified', hash: hash(1), seeders: 1, verified: true, fileIdx: 3 }
+    { name: 'Example 2160p English verified', hash: hash(1), seeders: 1, leechers: 9, publishedAt: '2025-12-01', verified: true, fileIdx: 3 }
   ];
   const collect = [];
   const result = selectStreams(candidates, {
@@ -616,6 +618,26 @@ test('la selección conserva calidad, reserva de español y detalles del archivo
   assert.equal(collect[0].name, 'Example 2160p English verified');
   assert.equal(collect[0].quality, '2160p');
   assert.equal(collect[2].languages[0].id, 'latino');
+  // Leechers fusionados por hash (máximo real) y fecha publicada más antigua;
+  // la edad relativa se conserva tal cual solo cuando la fuente la publica.
+  assert.equal(collect[0].leechers, 9);
+  assert.equal(collect[0].publishedAt, '2025-12-01T00:00:00.000Z');
+  assert.equal(collect[1].ageText, '3 days ago');
+  assert.equal(collect[1].leechers, null);
+  assert.equal(collect[2].publishedAt, null);
+});
+
+test('la selección descarta la fecha ISO imposible en vez de rodarla a otro día', () => {
+  const hash = 'c'.repeat(40);
+  const collect = [];
+  const result = selectStreams([
+    { name: 'Example 1080p English', hash, seeders: 10, verified: true, publishedAt: '2025-02-31T10:00:00.000Z' }
+  ], {
+    meta: { name: 'Example' }, type: 'series', season: 1, episode: 1,
+    config: { qualities: ['1080p'], languages: ['ingles'], sort: 'quality', limit: 1 }, collect
+  });
+  assert.deepEqual(result.map(item => item.infoHash), [hash]);
+  assert.equal(collect[0].publishedAt, null, 'el 31 de febrero no se convierte en 3 de marzo');
 });
 
 test('la ficha de una serie muy larga cabe; el límite sigue existiendo y no cambia en películas', async () => {

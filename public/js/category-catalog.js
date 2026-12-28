@@ -15,6 +15,43 @@
   const tmdbType = isTv || isAnime ? 'tv' : 'movie';
   const label = isAnime ? 'Anime' : isTv ? 'Series' : 'Películas';
 
+  // Modo plataforma (?provider=<id de TMDb>): la página muestra el catálogo
+  // de ese servicio en esta categoría, igual que los accesos de la portada.
+  // En anime no aplica (las plataformas enlazan a /anime sin provider).
+  const PLATFORM_NAMES = {
+    8: 'Netflix', 350: 'Apple TV+', 1899: 'Max', 337: 'Disney+', 9: 'Prime Video',
+    15: 'Hulu', 531: 'Paramount+', 386: 'Peacock', 43: 'STARZ', 34: 'MGM+',
+    73: 'Tubi', 526: 'AMC+', 11: 'MUBI', 99: 'Shudder', 258: 'Criterion'
+  };
+  const providerRaw = new URLSearchParams(window.location.search).get('provider') || '';
+  const providerId = /^\d{1,5}$/.test(providerRaw) ? Number(providerRaw) : null;
+  const providerMode = providerId !== null && !isAnime;
+  const platformName = providerMode ? (PLATFORM_NAMES[providerId] || `la plataforma ${providerId}`) : '';
+
+  // Modo género (?genre=<id de TMDb>): se pide el discover de ese género, como
+  // los «See all» de las referencias. Solo películas y series; el anime
+  // conserva sus secciones habituales.
+  const MOVIE_GENRES = [
+    [28, 'Acción'], [12, 'Aventura'], [16, 'Animación'], [35, 'Comedia'], [80, 'Crimen'],
+    [99, 'Documental'], [18, 'Drama'], [10751, 'Familia'], [14, 'Fantasía'], [36, 'Historia'],
+    [27, 'Terror'], [10402, 'Música'], [9648, 'Misterio'], [10749, 'Romance'],
+    [878, 'Ciencia ficción'], [53, 'Suspense'], [10752, 'Guerra'], [37, 'Western']
+  ];
+  const TV_GENRES = [
+    [10759, 'Acción y aventura'], [16, 'Animación'], [35, 'Comedia'], [80, 'Crimen'],
+    [99, 'Documental'], [18, 'Drama'], [10751, 'Familia'], [10762, 'Infantil'],
+    [9648, 'Misterio'], [10765, 'Ciencia ficción y fantasía'], [10766, 'Telenovela'],
+    [10767, 'Entrevistas'], [10768, 'Guerra y política'], [37, 'Western'],
+    [10763, 'Noticias'], [10764, 'Reality']
+  ];
+  const genreList = isAnime ? [] : isTv ? TV_GENRES : MOVIE_GENRES;
+  const genreRaw = new URLSearchParams(window.location.search).get('genre') || '';
+  const genreCandidate = /^\d{1,5}$/.test(genreRaw) ? Number(genreRaw) : null;
+  const genreEntry = genreCandidate !== null ? genreList.find(([id]) => id === genreCandidate) : undefined;
+  const genreMode = !providerMode && Boolean(genreEntry);
+  const genreId = genreMode ? genreEntry[0] : null;
+  const genreName = genreMode ? genreEntry[1] : '';
+
   const CONFIG = {
     movies: {
       lead: 'Explora películas populares, próximos estrenos y tendencias con información real de TMDb. Abre una tarjeta para ver su ficha y buscar torrents.',
@@ -58,11 +95,20 @@
   const status = document.getElementById('catalog-status');
   const sectionTitle = document.getElementById('catalog-section-title');
   const sectionDescription = document.getElementById('catalog-section-description');
+  const genresBox = document.getElementById('catalog-genres');
   const sort = document.getElementById('catalog-sort');
 
-  document.title = `${label} · Torrent Pro`;
-  if (title) title.textContent = label;
-  if (lead) lead.textContent = CONFIG.lead;
+  document.title = providerMode
+    ? `${platformName} · ${label} · Torrent Pro`
+    : genreMode ? `${genreName} · ${label} · Torrent Pro` : `${label} · Torrent Pro`;
+  if (title) title.textContent = providerMode
+    ? `${platformName} en ${label}`
+    : genreMode ? `${genreName} en ${label}` : label;
+  if (lead) lead.textContent = providerMode
+    ? `${isTv ? 'Series' : 'Películas'} disponibles en ${platformName} según TMDb, ordenadas por popularidad. Abre una tarjeta para ver su ficha y buscar torrents.`
+    : genreMode
+      ? `${isTv ? 'Series' : 'Películas'} de ${genreName} según TMDb, ordenadas por popularidad. Abre una tarjeta para ver su ficha y buscar torrents.`
+      : CONFIG.lead;
   if (breadcrumb) breadcrumb.textContent = label;
   if (kicker) kicker.textContent = 'CATÁLOGO EN DIRECTO · TMDb';
   for (const link of document.querySelectorAll('[data-category-link]')) {
@@ -98,7 +144,8 @@
     safeUrl(item.posterUrl), tmdbImage('w500', item.posterPath),
     safeUrl(item.backdropUrl), tmdbImage('w780', item.backdropPath)
   ].filter(Boolean);
-  const applyImage = (image, sources) => {
+  const applyImage = (image, rawSources) => {
+    const sources = [...new Set(rawSources.filter(Boolean))];
     if (!sources.length) { image.hidden = true; return; }
     let index = 0;
     image.hidden = false;
@@ -138,7 +185,7 @@
 
   /* Destacado con fondo, como la portada de la referencia: la primera obra de
      la sección principal, con su año, valoración, sinopsis y acceso a ficha. */
-  function renderHero(candidates) {
+  function renderHero(candidates, badgeText = CONFIG.badge) {
     if (!hero) return;
     const pick = (Array.isArray(candidates) ? candidates : [])
       .map(items => (Array.isArray(items) ? items : []))
@@ -162,7 +209,7 @@
     hero.appendChild(make('div', 'catalog-hero-shade'));
 
     const body = make('div', 'catalog-hero-body');
-    body.appendChild(make('p', 'catalog-hero-badge', CONFIG.badge));
+    body.appendChild(make('p', 'catalog-hero-badge', badgeText));
     body.appendChild(make('h2', 'catalog-hero-title', pick.title));
     const meta = make('p', 'catalog-hero-meta');
     if (pick.year) meta.appendChild(make('span', 'is-year', String(pick.year)));
@@ -251,6 +298,61 @@
     applySort();
   }
 
+  // En modo plataforma la respuesta trae una sola lista (`items`): destacado
+  // con el nombre del servicio y una sección con esos títulos reales.
+  function renderProvider(data) {
+    if (!container) return;
+    container.replaceChildren();
+    const items = Array.isArray(data?.items) ? data.items : [];
+    renderHero([items], platformName);
+    renderSection('provider', `${isTv ? 'Series' : 'Películas'} en ${platformName}`, items);
+    if (!container.children.length) {
+      container.appendChild(make('p', 'catalog-unavailable', `TMDb no devuelve títulos disponibles en ${platformName} en esta categoría ahora mismo.`));
+    } else if (sectionTitle) {
+      sectionTitle.textContent = 'Explorar';
+      if (sectionDescription) sectionDescription.textContent = `${container.querySelectorAll('.media-card').length} títulos de ${platformName} en esta categoría.`;
+    }
+    if (status) status.hidden = true;
+    applySort();
+  }
+
+  // En modo género la respuesta trae una sola lista (`items`): destacado con
+  // el nombre del género y una sección con esos títulos reales.
+  function renderGenre(data) {
+    if (!container) return;
+    container.replaceChildren();
+    const items = Array.isArray(data?.items) ? data.items : [];
+    renderHero([items], genreName);
+    renderSection('genre', `${genreName} en ${label}`, items);
+    if (!container.children.length) {
+      container.appendChild(make('p', 'catalog-unavailable', `TMDb no devuelve títulos de ${genreName} en esta categoría ahora mismo.`));
+    } else if (sectionTitle) {
+      sectionTitle.textContent = 'Explorar';
+      if (sectionDescription) sectionDescription.textContent = `${container.querySelectorAll('.media-card').length} títulos de ${genreName} en esta categoría.`;
+    }
+    if (status) status.hidden = true;
+    applySort();
+  }
+
+  // Pastillas de género de la propia categoría (enlaces normales ?genre=<id>).
+  // El anime no las muestra: su grilla sigue siendo la de siempre.
+  function renderGenrePills() {
+    if (!genresBox || isAnime) return;
+    genresBox.replaceChildren();
+    const all = make('a', 'catalog-genre-pill' + (!genreMode && !providerMode ? ' is-active' : ''), 'Todos');
+    all.href = window.location.pathname;
+    if (!genreMode && !providerMode) all.setAttribute('aria-current', 'true');
+    genresBox.appendChild(all);
+    for (const [id, name] of genreList) {
+      const active = genreMode && genreId === id;
+      const pill = make('a', 'catalog-genre-pill' + (active ? ' is-active' : ''), name);
+      pill.href = `?genre=${id}`;
+      if (active) pill.setAttribute('aria-current', 'true');
+      genresBox.appendChild(pill);
+    }
+    genresBox.hidden = false;
+  }
+
   function applySort() {
     if (!sort || !container) return;
     const mode = sort.value;
@@ -267,8 +369,14 @@
 
   async function load() {
     if (!container) return;
+    renderGenrePills();
     try {
-      const response = await fetch('/api/catalog', { headers: { Accept: 'application/json' } });
+      const catalogUrl = providerMode
+        ? `/api/catalog?type=${tmdbType}&provider=${providerId}`
+        : genreMode
+          ? `/api/catalog?type=${tmdbType}&genre=${genreId}`
+          : '/api/catalog';
+      const response = await fetch(catalogUrl, { headers: { Accept: 'application/json' } });
       let data = null;
       try { data = await response.json(); } catch { data = null; }
       if (!response.ok) {
@@ -278,7 +386,9 @@
           : `No se pudo obtener el catálogo de TMDb${response.status ? ` (HTTP ${response.status})` : ''}. No se muestran resultados inventados; puedes reintentarlo más tarde.`;
         throw new Error(message);
       }
-      render(data);
+      if (providerMode) renderProvider(data);
+      else if (genreMode) renderGenre(data);
+      else render(data);
     } catch (error) {
       container?.replaceChildren();
       if (hero) { hero.hidden = true; hero.replaceChildren(); }

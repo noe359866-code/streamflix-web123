@@ -12,8 +12,6 @@ const PAGE_ROUTES = new Map([
   ['/movies', '/movies.html'],
   ['/tv', '/tv.html'],
   ['/anime', '/anime.html'],
-  ['/games', '/games.html'],
-  ['/music', '/music.html'],
   ['/audio', '/audio.html'],
   ['/books', '/books.html'],
   ['/faqs', '/faqs.html'],
@@ -33,6 +31,12 @@ export function pageAssetForPath(pathname, search = '') {
   const normalized = raw.length > 1 ? raw.replace(/\/+$/, '') : raw;
   const exact = PAGE_ROUTES.get(normalized);
   if (exact) return exact;
+  // Fichas de persona del reparto: /person/<id de TMDb> con plantilla propia.
+  const person = /^\/person\/(\d{1,10})$/.exec(normalized);
+  if (person) {
+    const personId = Number(person[1]);
+    return personId > 0 && personId <= 2_147_483_647 ? '/person.html' : null;
+  }
   // Las fichas propias usan el ID numérico de TMDb. El último segmento es
   // opcional para conservar URLs legibles como /torrent/movie/693134/dune.
   // El anime comparte la ficha de serie (TMDb lo clasifica como tv).

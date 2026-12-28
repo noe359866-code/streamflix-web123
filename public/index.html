@@ -50,8 +50,8 @@
         <a href="/movies">Películas</a>
         <a href="/tv">Series</a>
         <a href="/anime">Anime</a>
-        <a href="/games">Juegos</a>
-        <a href="/music">Música</a>
+        
+        
         <a href="/torrents">Torrents</a>
         <a href="/faqs">Ayuda</a>
       </nav>
@@ -234,6 +234,51 @@
           </div>
           <ul class="top10-track"></ul>
         </section>
+        <!-- Plataformas: accesos directos al catálogo por servicio de esa
+             categoría en TMDb (/movies?provider=<id>). Son enlaces normales:
+             funcionan sin JavaScript y sin esperar a la API. -->
+        <section class="catalog-row catalog-platforms" id="cat-plataformas" aria-labelledby="cat-plataformas-title">
+          <div class="row-head">
+            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none"><rect x="3" y="7" width="18" height="13" rx="2" stroke="currentColor" stroke-width="2"/><path d="M8 7l4-4 4 4M12 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><h2 id="cat-plataformas-title">Plataformas</h2>
+          </div>
+          <p class="row-sub">Catálogos por servicio, en directo desde TMDb.</p>
+          <ul class="platform-chips">
+            <li><a class="platform-chip" href="/movies?provider=8">Netflix</a></li>
+            <li><a class="platform-chip" href="/movies?provider=350">Apple TV+</a></li>
+            <li><a class="platform-chip" href="/movies?provider=1899">Max</a></li>
+            <li><a class="platform-chip" href="/movies?provider=337">Disney+</a></li>
+            <li><a class="platform-chip" href="/movies?provider=9">Prime Video</a></li>
+            <li><a class="platform-chip" href="/movies?provider=15">Hulu</a></li>
+            <li><a class="platform-chip" href="/movies?provider=531">Paramount+</a></li>
+            <li><a class="platform-chip" href="/movies?provider=386">Peacock</a></li>
+            <li><a class="platform-chip" href="/movies?provider=43">STARZ</a></li>
+            <li><a class="platform-chip" href="/anime">Crunchyroll · Anime</a></li>
+          </ul>
+        </section>
+        <section class="catalog-row" id="cat-netflix" aria-labelledby="cat-netflix-title">
+          <div class="row-head">
+            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none"><rect x="3" y="7" width="18" height="13" rx="2" stroke="currentColor" stroke-width="2"/><path d="M8 7l4-4 4 4M12 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><h2 id="cat-netflix-title">Popular en Netflix</h2>
+            <span class="row-count">–</span>
+            <a class="row-seeall" href="/movies?provider=8">Ver todo</a>
+            <div class="row-arrows">
+              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Popular en Netflix hacia atrás">‹</button>
+              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Popular en Netflix hacia adelante">›</button>
+            </div>
+          </div>
+          <ul class="row-track"></ul>
+        </section>
+        <section class="catalog-row" id="cat-disneyplus" aria-labelledby="cat-disneyplus-title">
+          <div class="row-head">
+            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none"><rect x="3" y="7" width="18" height="13" rx="2" stroke="currentColor" stroke-width="2"/><path d="M8 7l4-4 4 4M12 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><h2 id="cat-disneyplus-title">Popular en Disney+</h2>
+            <span class="row-count">–</span>
+            <a class="row-seeall" href="/movies?provider=337">Ver todo</a>
+            <div class="row-arrows">
+              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Popular en Disney+ hacia atrás">‹</button>
+              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Popular en Disney+ hacia adelante">›</button>
+            </div>
+          </div>
+          <ul class="row-track"></ul>
+        </section>
         <section class="catalog-row" id="cat-tendencias" aria-labelledby="cat-tendencias-title">
           <div class="row-head">
             <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 2c1.2 3.8-2.8 5.4-2.8 8.8a2.8 2.8 0 0 0 5.6 0c0-1-.4-1.9-.4-1.9s2.8 1.6 2.8 4.3A5.2 5.2 0 0 1 12 18.5a5.2 5.2 0 0 1-5.2-5.2C6.8 8.8 10.2 6.9 12 2z"/></svg></span><h2 id="cat-tendencias-title">Tendencias en películas y series</h2>
@@ -355,14 +400,37 @@
           <div class="ts-work-body">
             <img class="ts-work-poster" id="ts-work-poster" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" hidden>
             <div class="ts-work-placeholder" id="ts-work-placeholder" aria-hidden="true">M</div>
+            <!-- Logo del título (TMDb): en las fichas sustituye visualmente
+                 al h2, que queda como nombre accesible. Sin logo, oculto. -->
+            <img class="ts-work-logo" id="ts-work-logo" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" hidden>
             <p class="section-index">Obra identificada</p>
             <h2 class="ts-work-title" id="ts-work-title"></h2>
             <p class="ts-work-meta" id="ts-work-meta"></p>
+            <p class="ts-work-tagline" id="ts-work-tagline" hidden></p>
             <div class="ts-work-genres" id="ts-work-genres" hidden></div>
+            <p class="ts-work-director" id="ts-work-director" hidden></p>
             <p class="ts-work-desc" id="ts-work-desc" hidden></p>
+            <!-- Episodios de la temporada en curso (series y anime): detail.js
+                 los rellena con los datos reales de TMDb; sin temporada o sin
+                 datos publicados, la sección queda oculta. -->
+            <div class="ts-episodes" id="ts-episodes" hidden>
+              <h3 class="ts-episodes-title" id="ts-episodes-title">Episodios</h3>
+              <ul class="ts-episodes-list" id="ts-episodes-list"></ul>
+            </div>
+            <!-- Datos de la ficha (duración, idioma, estreno, presupuesto,
+                 recaudación) y logos de producción: torrent-search.js los
+                 rellena sólo con datos reales de TMDb. -->
+            <dl class="ts-work-facts" id="ts-work-facts" hidden></dl>
+            <div class="ts-work-companies" id="ts-work-companies" hidden></div>
             <div class="ts-cast" id="ts-cast" hidden>
               <h3 class="ts-cast-title">Reparto principal</h3>
               <ul class="ts-cast-list" id="ts-cast-list"></ul>
+            </div>
+            <!-- Plataformas donde TMDb la publica en streaming (región ES/MX/US):
+                 torrent-search.js las rellena solo con logos reales; sin datos, oculto. -->
+            <div class="ts-work-providers" id="ts-work-providers" hidden>
+              <span class="ts-work-providers-label">Disponible en</span>
+              <ul class="ts-work-providers-list" id="ts-work-providers-list"></ul>
             </div>
             <div class="ts-work-ids" id="ts-work-ids"></div>
             <p class="ts-work-note" id="ts-work-note"></p>
@@ -390,11 +458,12 @@
             <button type="button" class="ts-filter-chip" data-chip="x265">x265</button>
             <button type="button" class="ts-filter-chip" data-chip="healthy">Saludables</button>
           </div>
+          <div class="ts-language-chips" id="ts-language-chips" role="group" aria-label="Filtrar por idioma de audio o subtítulos" hidden></div>
           <p class="ts-count" id="ts-count"></p>
           <label class="ts-control ts-control--search"><span>Filtro rápido</span><input class="ts-select ts-filter-input" id="ts-filter-text" type="search" maxlength="80" autocomplete="off" spellcheck="false" placeholder="HDR, HEVC, REMUX…"></label>
           <label class="ts-control"><span>Calidad</span><select class="ts-select" id="ts-filter-quality"><option value="all">Todas</option><option value="2160p">2160p / 4K</option><option value="1080p">1080p</option><option value="720p">720p</option><option value="other">Otras</option></select></label>
           <label class="ts-control"><span>Audio / subtítulos</span><select class="ts-select" id="ts-filter-language"><option value="all">Todos los resultados</option></select></label>
-          <label class="ts-control"><span>Orden</span><select class="ts-select" id="ts-sort"><option value="default">Orden del buscador</option><option value="seeders">Seeders conocidos</option><option value="quality">Calidad</option><option value="size">Tamaño (mayor)</option><option value="size-asc">Tamaño (menor)</option></select></label>
+          <label class="ts-control"><span>Orden</span><select class="ts-select" id="ts-sort"><option value="default">Orden del buscador</option><option value="seeders">Seeders conocidos</option><option value="quality">Calidad</option><option value="size">Tamaño (mayor)</option><option value="size-asc">Tamaño (menor)</option><option value="recent">Más recientes</option></select></label>
           <label class="ts-check"><input type="checkbox" id="ts-filter-seeded"><span>Solo con seeders conocidos</span></label>
           <button type="button" class="ts-btn ts-btn--sm ts-filter-clear" id="ts-filter-clear">Limpiar filtros</button>
         </div>
@@ -418,7 +487,7 @@
     <div class="wrap footer-inner">
       <div class="footer-brand"><img src="/images/torrent-pro-mark.png" alt="" width="44" height="44"><div><strong>Torrent Pro</strong><p>Metadatos y enlaces de terceros. No alojamos archivos de vídeo.</p></div></div>
       <nav class="footer-nav" aria-label="Enlaces legales"><a href="/legal">Aviso legal</a><a href="/terms">Términos</a><a href="/privacy">Privacidad</a><a href="/cookies">Cookies</a><a href="/dmca">DMCA</a></nav>
-      <nav class="footer-nav footer-nav--categories" aria-label="Categorías"><a href="/movies">Películas</a><a href="/tv">Series</a><a href="/anime">Anime</a><a href="/games">Juegos</a><a href="/music">Música</a><a href="/audio">Audio</a><a href="/books">Libros</a><a href="/faqs">Ayuda</a></nav>
+      <nav class="footer-nav footer-nav--categories" aria-label="Categorías"><a href="/movies">Películas</a><a href="/tv">Series</a><a href="/anime">Anime</a><a href="/audio">Audio</a><a href="/books">Libros</a><a href="/faqs">Ayuda</a></nav>
       <div class="footer-bottom"><span>© 2026 Torrent Pro</span><span>Sin cuentas · Sin rastreadores publicitarios</span></div>
     </div>
   </footer>

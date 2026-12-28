@@ -43,7 +43,7 @@ test('el Worker sirve los HTML del bundle con no-cache, CSP y X-Request-Id', asy
 
 test('el Worker resuelve las rutas limpias nuevas y rechaza IDs inválidos', async () => {
   const handler = createCloudflareHandler({ assetsFetch: fakeAssets() });
-  for (const route of ['/search', '/torrents', '/movies', '/tv', '/games', '/music', '/audio', '/books', '/faqs', '/torrent/movie/693134', '/torrent/tv/1396/breaking-bad']) {
+  for (const route of ['/search', '/torrents', '/movies', '/tv', '/audio', '/books', '/faqs', '/torrent/movie/693134', '/torrent/tv/1396/breaking-bad']) {
     const response = await invoke(handler, route);
     assert.equal(response.status, 200, route);
     assert.match(await response.text(), /Torrent Pro/, route);
@@ -189,9 +189,11 @@ test('el Worker pasa los secretos de env al catálogo sin depender de process.en
   const key = 'a'.repeat(32);
   let calls = 0;
   const restoreFetch = setRuntimeFetch(async raw => {
-    calls++;
     const url = new URL(raw);
-    assert.equal(url.hostname, 'api.themoviedb.org');
+    // La ficha también pide el fondo a Cinemeta por IMDb; aquí solo se cuenta
+    // la llamada a TMDB, que es la que debe llevar la clave de env una vez.
+    if (url.hostname !== 'api.themoviedb.org') return new Response('{}', { status: 404 });
+    calls++;
     assert.equal(url.searchParams.get('api_key'), key, 'la clave de env llega a TMDb');
     return new Response(JSON.stringify({
       id: 693134,

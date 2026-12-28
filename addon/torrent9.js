@@ -63,12 +63,20 @@ export function parseTorrent9SearchHtml(html) {
     const sizeIndex = cells.findIndex(cell => /^[\d.,]+\s*(?:Go|Mo|Ko|To|[KMGT]i?B)\b/i.test(cell));
     const countCell = index => (index >= 0 ? cells[index] : '').trim().match(/^\d+(?:[\s.,]\d{3})*$/)?.[0];
     const seeders = Number.parseInt(String(countCell(sizeIndex + 1) || '').replace(/\D/g, ''), 10);
+    const leechers = Number.parseInt(String(countCell(sizeIndex + 2) || '').replace(/\D/g, ''), 10);
+    // La celda anterior al tamaño es la fecha «dd/mm/aaaa» de la tabla real.
+    const dateMatch = String(sizeIndex > 0 ? cells[sizeIndex - 1] : '').trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    const publishedAt = dateMatch && Number(dateMatch[2]) >= 1 && Number(dateMatch[2]) <= 12 && Number(dateMatch[1]) >= 1 && Number(dateMatch[1]) <= 31
+      ? `${dateMatch[3]}-${dateMatch[2]}-${dateMatch[1]}`
+      : '';
     seen.add(link[1]);
     items.push({
       path: link[1],
       name,
       ...(size > 0 ? { size } : {}),
       ...(Number.isFinite(seeders) ? { seeders } : {}),
+      ...(Number.isFinite(leechers) ? { leechers } : {}),
+      ...(publishedAt ? { publishedAt } : {}),
       ...(languageTag(name) ? { languages: languageTag(name) } : {})
     });
     if (items.length >= MAX_ITEMS) break;
@@ -119,6 +127,8 @@ export async function queryTorrent9(fetcher, query, context = {}, trackHealth = 
         magnet: magnetUri(found.hash, row.name, sanitizeTrackers([...found.trackers, ...PUBLIC_TRACKERS])),
         ...(row.size ? { size: row.size } : {}),
         ...(row.seeders !== undefined ? { seeders: row.seeders } : {}),
+        ...(row.leechers !== undefined ? { leechers: row.leechers } : {}),
+        ...(row.publishedAt ? { publishedAt: row.publishedAt } : {}),
         ...(row.languages ? { languages: row.languages } : {})
       }];
     }));

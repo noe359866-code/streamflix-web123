@@ -400,6 +400,140 @@ test('/movies, /tv y /anime se distinguen en el HTML, no solo con JavaScript', a
   assert.equal(shape[2][1], shape[1][1], 'anime comparte la estructura de tarjeta de series');
 });
 
+test('movies?provider=8 pinta el catálogo de la plataforma pedido', async t => {
+  const [html, catalogJs] = await Promise.all([
+    readFile(new URL('../public/movies.html', import.meta.url), 'utf8'),
+    readFile(new URL('../public/js/category-catalog.js', import.meta.url), 'utf8')
+  ]);
+  const calls = [];
+  const dom = new JSDOM(html, { url: 'https://app.example/movies?provider=8', runScripts: 'outside-only', pretendToBeVisual: true });
+  const item = {
+    id: 693134, type: 'movie', title: 'Dune: Part Two', rating: 8.1, year: 2024,
+    date: '2024-03-01', overview: 'Paul Atreides se une a los Fremen.', posterPath: '/poster.jpg', backdropPath: '/backdrop.jpg'
+  };
+  dom.window.fetch = async raw => {
+    const url = new URL(String(raw), 'https://app.example');
+    calls.push(url);
+    return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ ok: true, type: 'movie', provider: 8, items: [item] }) };
+  };
+  dom.window.eval(catalogJs);
+  t.after(() => dom.window.close());
+  const doc = dom.window.document;
+  for (let i = 0; i < 150 && !doc.querySelector('.media-card'); i++) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.ok(doc.querySelector('.media-card'), 'tarjeta de la plataforma pintada');
+  const catalogCall = calls.find(call => call.pathname === '/api/catalog');
+  assert.equal(catalogCall.searchParams.get('provider'), '8');
+  assert.equal(catalogCall.searchParams.get('type'), 'movie');
+  assert.equal(doc.title, 'Netflix · Películas · Torrent Pro');
+  assert.equal(doc.getElementById('catalog-title').textContent, 'Netflix en Películas');
+  assert.match(doc.querySelector('.catalog-section h2')?.textContent || '', /Películas en Netflix/);
+});
+
+test('movies?genre=28 pinta el género pedido y las pastillas de género', async t => {
+  const [html, catalogJs] = await Promise.all([
+    readFile(new URL('../public/movies.html', import.meta.url), 'utf8'),
+    readFile(new URL('../public/js/category-catalog.js', import.meta.url), 'utf8')
+  ]);
+  const calls = [];
+  const dom = new JSDOM(html, { url: 'https://app.example/movies?genre=28', runScripts: 'outside-only', pretendToBeVisual: true });
+  const item = {
+    id: 603, type: 'movie', title: 'The Matrix', rating: 8.3, year: 1999,
+    date: '1999-03-31', overview: 'Neo descubre la verdad.', posterPath: '/poster.jpg', backdropPath: '/backdrop.jpg'
+  };
+  dom.window.fetch = async raw => {
+    const url = new URL(String(raw), 'https://app.example');
+    calls.push(url);
+    return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ ok: true, type: 'movie', genre: 28, items: [item] }) };
+  };
+  dom.window.eval(catalogJs);
+  t.after(() => dom.window.close());
+  const doc = dom.window.document;
+  for (let i = 0; i < 150 && !doc.querySelector('.media-card'); i++) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.ok(doc.querySelector('.media-card'), 'tarjeta del género pintada');
+  const catalogCall = calls.find(call => call.pathname === '/api/catalog');
+  assert.equal(catalogCall.searchParams.get('genre'), '28');
+  assert.equal(doc.title, 'Acción · Películas · Torrent Pro');
+  assert.equal(doc.getElementById('catalog-title').textContent, 'Acción en Películas');
+  const pills = [...doc.querySelectorAll('#catalog-genres .catalog-genre-pill')];
+  assert.ok(pills.length > 5, 'pastillas de géneros visibles');
+  assert.equal(doc.getElementById('catalog-genres').hidden, false);
+  const active = pills.find(pill => pill.classList.contains('is-active'));
+  assert.equal(active?.textContent, 'Acción');
+  assert.equal(active?.getAttribute('href'), '?genre=28');
+});
+
+test('la página de persona pinta biografía y créditos con enlaces a fichas', async t => {
+  const [html, personJs] = await Promise.all([
+    readFile(new URL('../public/person.html', import.meta.url), 'utf8'),
+    readFile(new URL('../public/js/person.js', import.meta.url), 'utf8')
+  ]);
+  const dom = new JSDOM(html, { url: 'https://app.example/person/6384', runScripts: 'outside-only', pretendToBeVisual: true });
+  dom.window.fetch = async () => ({
+    ok: true, status: 200, headers: { get: () => null },
+    json: async () => ({
+      ok: true,
+      person: {
+        id: 6384, name: 'Keanu Reeves', profilePath: '/keanu.jpg', biography: 'Actor canadiense.',
+        // Fallecimiento imposible a propósito: no debe rodar a marzo ni mostrarse.
+        birthday: '1964-09-02', deathday: '2026-02-31', placeOfBirth: 'Beirut, Líbano', knownForDepartment: 'Acting',
+        credits: [
+          { id: 603, type: 'movie', title: 'The Matrix', year: 1999, date: '1999-03-31', posterPath: '/matrix.jpg', character: 'Neo' },
+          { id: 1396, type: 'tv', title: 'Serie derivada', year: 2020, date: '2020-01-01', posterPath: null, character: null }
+        ]
+      }
+    })
+  });
+  dom.window.eval(personJs);
+  t.after(() => dom.window.close());
+  const doc = dom.window.document;
+  for (let i = 0; i < 150 && !doc.querySelector('.media-card'); i++) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.equal(doc.title, 'Keanu Reeves · Torrent Pro');
+  assert.equal(doc.getElementById('person-name').textContent, 'Keanu Reeves');
+  assert.match(doc.querySelector('.person-photo')?.getAttribute('src') || '', /\/t\/p\/w500\/keanu\.jpg/);
+  assert.match(doc.querySelector('.person-facts')?.textContent || '', /Beirut, Líbano/);
+  assert.match(doc.querySelector('.person-facts')?.textContent || '', /Actuación/);
+  assert.doesNotMatch(doc.querySelector('.person-facts')?.textContent || '', /Fallecimiento/, 'la fecha imposible se omite entera, no se rueda a marzo');
+  assert.equal(doc.getElementById('person-bio').hidden, false);
+  const cards = [...doc.querySelectorAll('#person-credits .media-card')];
+  assert.equal(cards.length, 2);
+  assert.equal(cards[0].getAttribute('href'), '/torrent/movie/603?auto=1');
+  assert.equal(cards[1].getAttribute('href'), '/torrent/tv/1396?auto=1&season=1&episode=1');
+  assert.match(cards[0].textContent, /Neo/);
+});
+
+test('la portada enlaza las plataformas con sus catálogos por servicio', async () => {
+  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  const doc = new JSDOM(html).window.document;
+  const section = doc.getElementById('cat-plataformas');
+  assert.ok(section, 'la sección Plataformas existe en la portada');
+  const links = [...section.querySelectorAll('a.platform-chip')].map(link => [link.getAttribute('href'), link.textContent.trim()]);
+  assert.deepEqual(links[0], ['/movies?provider=8', 'Netflix']);
+  assert.ok(links.some(([href]) => href === '/movies?provider=337'), 'Disney+ enlaza a su catálogo');
+  assert.ok(links.some(([href]) => href === '/movies?provider=9'), 'Prime Video enlaza a su catálogo');
+  assert.ok(links.some(([href, text]) => href === '/anime' && /Crunchyroll/.test(text)), 'Crunchyroll enlaza al anime');
+});
+
+test('la portada tiene filas Popular en Netflix y Disney+ con Ver todo a su catálogo', async () => {
+  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  const doc = new JSDOM(html).window.document;
+  for (const [id, href, title] of [
+    ['cat-netflix', '/movies?provider=8', 'Popular en Netflix'],
+    ['cat-disneyplus', '/movies?provider=337', 'Popular en Disney+']
+  ]) {
+    const section = doc.getElementById(id);
+    assert.ok(section, `${id} existe`);
+    assert.equal(doc.getElementById(`${id}-title`)?.textContent, title);
+    assert.equal(section.querySelector('.row-seeall')?.getAttribute('href'), href, `${id}: Ver todo al catálogo de la plataforma`);
+    assert.ok(section.querySelector('.row-track'), `${id}: tiene pista de tarjetas`);
+  }
+});
+
 test('el respaldo TMDB no duplica la barra antes del archivo de imagen', async t => {
   const { doc, waitFor } = await boot(t);
   await waitFor(() => doc.querySelector('#hero-track .hero-bg')?.getAttribute('src'), 'backdrop del hero');

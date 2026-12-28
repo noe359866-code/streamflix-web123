@@ -47,6 +47,8 @@ async function boot(t, handler) {
   return { window: dom.window, doc, calls, submit, input, waitFor };
 }
 
+const daysAgoIso = days => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+
 const basePayload = () => ({
   ok: true,
   status: 'results',
@@ -59,6 +61,7 @@ const basePayload = () => ({
     {
       infoHash: H1, name: 'The.Matrix.1999.1080p.BluRay.Latino', magnet: magnet(H1, 'The.Matrix.1999.1080p'),
       quality: '1080p', sizeBytes: 2 * 1024 ** 3, totalSizeBytes: null, seeders: 12,
+      leechers: 34, publishedAt: daysAgoIso(3), ageText: null,
       languages: [{ id: 'latino', label: '🇲🇽 Latino' }], subtitles: [{ id: 'sub-coreano', label: 'Sub 🇰🇷 Coreano' }],
       source: 'Knaben', fileIdx: null
     },
@@ -74,7 +77,7 @@ const basePayload = () => ({
     },
     {
       infoHash: H4, name: 'The.Matrix.1999.1080p.English', magnet: magnet(H4),
-      quality: '1080p', sizeBytes: null, totalSizeBytes: null, seeders: 500,
+      quality: '1080p', sizeBytes: null, totalSizeBytes: null, seeders: 500, ageText: '2 years ago',
       languages: [{ id: 'ingles', label: '🇬🇧 Inglés' }], subtitles: [], source: 'Knaben', fileIdx: null
     }
   ],
@@ -146,6 +149,48 @@ test('validación en cliente: vacío, IMDb/TMDb inválidos y episodio fuera de r
   assert.equal(calls.length, 0);
 });
 
+test('ordenar por Más recientes pone primero las fechas reales publicadas', async t => {
+  const payload = basePayload();
+  payload.torrents.push({
+    infoHash: 'e'.repeat(40), name: 'The.Matrix.1999.2160p.UHD', magnet: magnet('e'.repeat(40)),
+    quality: '2160p', sizeBytes: null, totalSizeBytes: null, seeders: 3,
+    publishedAt: new Date(Date.now() - 5 * 3_600_000).toISOString(),
+    languages: [], subtitles: [], source: 'RARBG', fileIdx: null
+  });
+  payload.torrents.push({
+    // 31 de febrero no existe: Date.parse lo rodaría a marzo, pero la celda
+    // debe decir «Sin dato» en vez de enseñar una fecha inventada.
+    infoHash: 'f'.repeat(40), name: 'The.Matrix.1999.720p.WEB', magnet: magnet('f'.repeat(40)),
+    quality: '720p', sizeBytes: null, totalSizeBytes: null, seeders: 1,
+    publishedAt: '2025-02-31T10:00:00.000Z',
+    languages: [], subtitles: [], source: 'RARBG', fileIdx: null
+  });
+  payload.torrents.push({
+    infoHash: '9'.repeat(40), name: 'The.Matrix.1999.720p.WEB-DL', magnet: magnet('9'.repeat(40)),
+    quality: '720p', sizeBytes: null, totalSizeBytes: null, seeders: 1,
+    publishedAt: '2100-01-01T10:00:00.000Z',
+    languages: [], subtitles: [], source: 'RARBG', fileIdx: null
+  });
+  const ui = await boot(t, async () => jsonResponse(payload));
+  const { doc, submit, input, waitFor } = ui;
+  input(doc.getElementById('ts-name'), 'The Matrix');
+  submit();
+  await waitFor(() => doc.querySelectorAll('#ts-results .ts-torrent').length === 6, 'resultados iniciales');
+  const cardByName = name => [...doc.querySelectorAll('#ts-results .ts-torrent')]
+    .find(card => card.querySelector('.ts-torrent-name')?.textContent === name);
+  const recentCard = cardByName('The.Matrix.1999.2160p.UHD');
+  assert.match(recentCard?.querySelector('.ts-torrent-cell--age')?.textContent || '', /hace 5 horas/, 'la hora real se muestra como en la referencia');
+  assert.match(cardByName('The.Matrix.1999.720p.WEB')?.querySelector('.ts-torrent-cell--age')?.textContent || '', /Sin dato/, 'la fecha imposible no se rueda a otro día');
+  assert.match(cardByName('The.Matrix.1999.720p.WEB-DL')?.querySelector('.ts-torrent-cell--age')?.textContent || '', /Sin dato/, 'una fecha muy futura no se lee «hoy»');
+  const sort = doc.getElementById('ts-sort');
+  assert.ok([...sort.options].some(option => option.value === 'recent'), 'la opción Más recientes existe');
+  sort.value = 'recent';
+  sort.dispatchEvent(new ui.window.Event('change', { bubbles: true }));
+  const names = [...doc.querySelectorAll('#ts-results .ts-torrent-name')].map(node => node.textContent);
+  assert.match(names[0], /UHD/, 'la fila con la hora más reciente sube primera');
+  assert.match(names[1], /Latino/, 'después la de hace días; las sin fecha conservan su orden relativo');
+});
+
 test('busca por URL de IMDb + TMDb, pinta sin inyectar HTML, muestra seeders nulos y filtra en local sin nuevas peticiones', async t => {
   const ui = await boot(t, async url => {
     assert.equal(url.pathname, '/api/torrent-search');
@@ -186,12 +231,18 @@ test('busca por URL de IMDb + TMDb, pinta sin inyectar HTML, muestra seeders nul
   assert.match(cards[1].querySelector('.ts-torrent-name').textContent, /<img src=x onerror=alert\(1\)>/);
   assert.match(cards[0].textContent, /2\.00 GB/);
   assert.match(cards[0].textContent, /12 seeders/);
+  assert.match(cards[0].querySelector('.ts-torrent-cell--leechers')?.textContent || '', /34/, 'leechers reales cuando la fuente los publica');
+  assert.match(cards[0].querySelector('.ts-torrent-cell--age')?.textContent || '', /hace 3 días/, 'edad calculada desde la fecha real publicada');
+  assert.match(cards[1].querySelector('.ts-torrent-cell--age')?.textContent || '', /Sin dato/, 'sin fecha ni edad publicada no se inventa ninguna');
+  assert.match(cards[2].querySelector('.ts-torrent-cell--age')?.textContent || '', /2 years ago/, 'edad relativa literal tal como la publica la fuente');
   assert.match(cards[0].textContent, /💬 Sub 🇰🇷 Coreano/);
-  assert.match(cards[1].textContent, /Seeders sin dato/);
+  assert.match(cards[1].querySelector('.ts-torrent-cell--seeders')?.textContent || '', /Sin dato/, 'sin seeders publicados la celda muestra el dato ausente, sin repetir la cabecera');
   assert.match(cards[1].textContent, /Castellano/);
   assert.equal(cards[1].querySelector('.ts-badge--source'), null, 'la fuente no se pinta como insignia ni como filtro de diagnóstico');
   assert.equal(doc.getElementById('ts-filter-source'), null, 'no hay filtro por proveedor');
   assert.match(cards[0].querySelector('.ts-torrent-source')?.textContent || '', /Fuente: Knaben/, 'la fuente real sí se muestra como metadato');
+  assert.match(cards[1].querySelector('.ts-torrent-source')?.textContent || '', /Fuente: Torrentio \+2/, 'la fuente fusionada se resume sin repetir nombres');
+  assert.equal(cards[1].querySelector('.ts-torrent-source')?.title, 'Fuentes fusionadas: Torrentio · FreeClaw · StremThru Torz');
   assert.match(cards[0].querySelector('.ts-torrent-stats')?.textContent || '', /2\.00 GB/, 'tamaño visible sin abrir el detalle');
   assert.ok(cards[0].querySelector('.ts-torrent-actions a.ts-btn--magnet'), 'abrir magnet está visible en la fila');
   assert.ok(cards[0].querySelector('.ts-torrent-actions button'), 'copiar magnet está visible en la fila');
@@ -230,6 +281,17 @@ test('busca por URL de IMDb + TMDb, pinta sin inyectar HTML, muestra seeders nul
   lang.value = 'all';
   lang.dispatchEvent(new ui.window.Event('change', { bubbles: true }));
   assert.equal(doc.querySelectorAll('#ts-results .ts-torrent').length, 3);
+
+  // Selector de idiomas en chips: visible con las lenguas de los resultados,
+  // sincronizado con el desplegable y sin nuevas consultas.
+  const languageChips = doc.getElementById('ts-language-chips');
+  assert.equal(languageChips.hidden, false);
+  const latinoChip = languageChips.querySelector('[data-language="latino"]');
+  assert.ok(latinoChip, 'chip del idioma latino presente');
+  latinoChip.click();
+  assert.equal(lang.value, 'latino');
+  assert.equal(latinoChip.classList.contains('is-active'), true);
+  assert.equal(doc.querySelectorAll('#ts-results .ts-torrent').length, 1);
   assert.equal(calls.length, 1, 'filtrar en local no vuelve a consultar los proveedores');
 
   // Sin clipboard ni execCommand: fallback seleccionable con el magnet exacto.
@@ -372,14 +434,22 @@ test('errores HTTP 409/404/429/503 se distinguen de un vacío y pageshow persist
   assert.equal(doc.getElementById('ts-form-error').hidden, true);
 });
 
-test('ficha: si OpenPosterDB no carga el póster o el fondo, se usa el fallback TMDB/MetaHub una sola vez', async t => {
+test('ficha: si la imagen principal no carga, se recorre la cadena de fallbacks antes de ocultar', async t => {
   const payload = basePayload();
   payload.work = {
     ...payload.work,
     poster: 'https://openposterdb.com/t0-free-rpdb/imdb/poster-default/tt0133093.jpg?position=bc&badge_style=h',
     posterFallback: 'https://images.metahub.space/poster/medium/tt0133093/img',
-    backdrop: 'https://openposterdb.com/t0-free-rpdb/tmdb/backdrop-default/movie-603.jpg?position=tr&badge_style=v',
-    backdropFallback: 'https://image.tmdb.org/t/p/w780/backdrop.jpg'
+    posterFallbacks: [
+      'https://images.metahub.space/poster/medium/tt0133093/img',
+      'https://image.tmdb.org/t/p/w500/poster.jpg'
+    ],
+    backdrop: 'https://images.metahub.space/background/medium/tt0133093/img',
+    backdropFallback: 'https://image.tmdb.org/t/p/w780/backdrop.jpg',
+    backdropFallbacks: [
+      'https://image.tmdb.org/t/p/w780/backdrop.jpg',
+      'https://image.tmdb.org/t/p/w1280/backdrop.jpg'
+    ]
   };
   const ui = await boot(t, async () => jsonResponse(payload));
   const { doc, submit, input, waitFor } = ui;
@@ -388,15 +458,22 @@ test('ficha: si OpenPosterDB no carga el póster o el fondo, se usa el fallback 
   await waitFor(() => doc.getElementById('ts-work').hidden === false, 'ficha visible');
   const poster = doc.getElementById('ts-work-poster');
   const backdrop = doc.getElementById('ts-work-backdrop');
-  assert.match(poster.src, /openposterdb\.com/);
-  assert.match(backdrop.src, /openposterdb\.com/);
+  assert.match(poster.src, /openposterdb\.com/, 'el póster principal es OpenPosterDB');
+  assert.equal(backdrop.src, 'https://images.metahub.space/background/medium/tt0133093/img', 'el fondo principal es Cinemeta');
   poster.dispatchEvent(new ui.window.Event('error'));
-  assert.equal(poster.src, 'https://images.metahub.space/poster/medium/tt0133093/img', 'el póster cae al fallback');
+  assert.equal(poster.src, 'https://images.metahub.space/poster/medium/tt0133093/img', 'el póster cae al primer fallback (MetaHub)');
   assert.equal(poster.hidden, false);
   backdrop.dispatchEvent(new ui.window.Event('error'));
-  assert.equal(backdrop.src, 'https://image.tmdb.org/t/p/w780/backdrop.jpg', 'el fondo cae al fallback de TMDb');
+  assert.equal(backdrop.src, 'https://image.tmdb.org/t/p/w780/backdrop.jpg', 'el fondo cae al primer fallback (TMDB)');
   assert.equal(backdrop.hidden, false);
-  // Un segundo fallo ya no reintenta: se oculta sin bucle.
+  // La cadena sigue: el siguiente fallo prueba la segunda URL real.
+  poster.dispatchEvent(new ui.window.Event('error'));
+  assert.equal(poster.src, 'https://image.tmdb.org/t/p/w500/poster.jpg', 'el póster llega al último fallback (TMDB)');
+  assert.equal(poster.hidden, false);
+  backdrop.dispatchEvent(new ui.window.Event('error'));
+  assert.equal(backdrop.src, 'https://image.tmdb.org/t/p/w1280/backdrop.jpg', 'el fondo llega al último fallback (TMDB)');
+  assert.equal(backdrop.hidden, false);
+  // Agotada la cadena: se oculta sin bucle.
   poster.dispatchEvent(new ui.window.Event('error'));
   assert.equal(poster.hidden, true);
   backdrop.dispatchEvent(new ui.window.Event('error'));
@@ -482,7 +559,7 @@ test('ficha completa: reparto con foto/personaje y metadatos de duración y estr
   assert.match(first.querySelector('.ts-cast-name').textContent, /Keanu Reeves/);
   assert.match(first.querySelector('.ts-cast-character').textContent, /^Neo$/);
   assert.match(first.querySelector('img.ts-cast-photo')?.getAttribute('src') || '', /image\.tmdb\.org\/t\/p\/w185\/keanu\.jpg/, 'foto TMDB w185');
-  assert.equal(first.querySelector('a.ts-cast-name')?.getAttribute('href'), 'https://www.themoviedb.org/person/6384', 'enlace a la persona en TMDB');
+  assert.equal(first.querySelector('a.ts-cast-name')?.getAttribute('href'), '/person/6384', 'enlace interno a la ficha de la persona');
   assert.match(second.querySelector('.ts-cast-name').textContent, /Laurence Fishburne/);
   assert.equal(second.querySelector('a.ts-cast-name'), null, 'sin ID de persona no hay enlace inventado');
   assert.match(second.querySelector('.ts-cast-photo--initials')?.textContent || '', /^L$/, 'sin foto se muestra la inicial');
@@ -530,6 +607,13 @@ test('la tabla muestra las columnas de la referencia y pagina de 10 en 10', asyn
   assert.match(first.querySelector('.ts-torrent-cell--age').textContent, /Sin dato/);
   assert.match(first.querySelector('.ts-torrent-cell--source').textContent, /Sin dato/);
   assert.equal(first.querySelector('.ts-torrent-source--empty')?.getAttribute('title') || '', 'La fuente no identifica el indexador de este release.');
+
+  // La capa final de estilos manda la tabla de siete columnas: sin áreas
+  // nombradas heredadas, «Fuente» alineada con su celda y acciones en fila.
+  const searchUiCss = await readFile(new URL('../public/css/search-ui.css', import.meta.url), 'utf8');
+  assert.match(searchUiCss, /\.ts-torrent \{[^}]*grid-template-areas: none;/s);
+  assert.match(searchUiCss, /\.ts-table-head span:nth-child\(5\) \{ text-align: left; \}/);
+  assert.match(searchUiCss, /\.ts-torrent-actions \{ flex-direction: row;/);
 
   // Paginación: 10 filas por página, con rango y botones.
   assert.equal(doc.getElementById('ts-pager').hidden, false);

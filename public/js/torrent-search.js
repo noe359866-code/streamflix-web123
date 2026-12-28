@@ -26,7 +26,14 @@
   const workTitle = $('ts-work-title');
   const workMeta = $('ts-work-meta');
   const workGenres = $('ts-work-genres');
+  const workTagline = $('ts-work-tagline');
+  const workLogo = $('ts-work-logo');
+  const workDirector = $('ts-work-director');
   const workDesc = $('ts-work-desc');
+  const workFacts = $('ts-work-facts');
+  const workCompanies = $('ts-work-companies');
+  const workProviders = $('ts-work-providers');
+  const workProvidersList = $('ts-work-providers-list');
   const castBox = $('ts-cast');
   const castList = $('ts-cast-list');
   const workIds = $('ts-work-ids');
@@ -39,6 +46,7 @@
   const textFilterInput = $('ts-filter-text');
   const qualitySel = $('ts-filter-quality');
   const languageSel = $('ts-filter-language');
+  const languageChipsEl = $('ts-language-chips');
   const seededChk = $('ts-filter-seeded');
   const sortSel = $('ts-sort');
   const resultsEl = $('ts-results');
@@ -140,7 +148,11 @@
     const input = FIELD_INPUTS[field];
     if (input) {
       input.setAttribute('aria-invalid', 'true');
-      try { input.focus(); } catch { /* jsdom / navegador sin foco */ }
+      // Con focus:false (fallo de una búsqueda automática) se marca el campo
+      // sin robarle el foco a la ficha, que también desplazaría la vista.
+      if (options?.focus !== false) {
+        try { input.focus(); } catch { /* jsdom / navegador sin foco */ }
+      }
     }
   }
 
@@ -242,7 +254,7 @@
       const url = new URL(raw);
       if (url.protocol !== 'https:' || url.username || url.password) return '';
       if (url.hostname === 'images.metahub.space') return url.href;
-      if (url.hostname === 'image.tmdb.org' && /^\/t\/p\/(?:w185|w342|w500|w780|w1280|original)\//.test(url.pathname)) return url.href;
+      if (url.hostname === 'image.tmdb.org' && /^\/t\/p\/(?:w92|w154|w185|w342|w500|w780|w1280|original)\//.test(url.pathname)) return url.href;
       if (url.hostname === 'openposterdb.com' && /^\/[^/]+\/(?:imdb|tmdb)\/(?:poster|backdrop)-default\//.test(url.pathname)) return url.href;
       return '';
     } catch { return ''; }
@@ -276,6 +288,19 @@
     return hours ? `${hours}h ${rest}m` : `${rest}m`;
   }
 
+  /* Votos compactos de la ficha: 5200 → «5 mil», 271000 → «271 mil». */
+  function formatVoteCount(count) {
+    if (!Number.isSafeInteger(count) || count <= 0) return '';
+    if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1).replace('.', ',')} M`;
+    if (count >= 1_000) return `${Math.round(count / 1000)} mil`;
+    return String(count);
+  }
+
+  /* Presupuesto e ingresos tal como los publica TMDb: $400,383,733. */
+  function formatMoney(amount) {
+    return Number.isSafeInteger(amount) && amount > 0 ? `$${amount.toLocaleString('en-US')}` : '';
+  }
+
   /* Fecha de estreno de la ficha: «2026-12-25» → «25 dic 2026». */
   function formatReleaseDate(iso) {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
@@ -286,6 +311,75 @@
 
   function validSeeders(value) {
     return Number.isSafeInteger(value) && value >= 0 ? value : null;
+  }
+
+  // Fecha de publicación real tal como la entrega el servidor (ISO con hora
+  // cuando la fuente la publica, o solo fecha normalizada). Cualquier otro
+  // valor se descarta y la celda enseña «Sin dato».
+  function validPublishedAt(value) {
+    const match = typeof value === 'string'
+      ? value.match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/)
+      : null;
+    if (!match) return null;
+    const time = Date.parse(value);
+    if (!Number.isFinite(time)) return null;
+    const date = new Date(time);
+    const year = date.getUTCFullYear();
+    if (year < 1990 || year > 2100) return null;
+    // Date.parse rueda las fechas imposibles (31 de febrero → 3 de marzo):
+    // con «Z» o sin hora los componentes UTC deben ser los publicados.
+    if (!value.includes('T') || value.endsWith('Z')) {
+      if (date.getUTCFullYear() !== Number(match[1])
+        || date.getUTCMonth() + 1 !== Number(match[2])
+        || date.getUTCDate() !== Number(match[3])
+        || (match[4] && (date.getUTCHours() !== Number(match[4]) || date.getUTCMinutes() !== Number(match[5])))) return null;
+    }
+    // Una «publicación» a más de 48 h en el futuro (margen para zonas y
+    // relojes desviados) es un dato dudoso: se trata como sin fecha, para
+    // que tampoco ordene primera en «Más recientes».
+    if (time > Date.now() + 172_800_000) return null;
+    return date.toISOString();
+  }
+
+  // Edad relativa en español desde la fecha publicada por la fuente. Con hora
+  // real llega a «hace 3 horas» (como la referencia); las fechas a medianoche
+  // exacta —las que solo traen día— no inventan la hora y van por días.
+  function relativeAgeEs(publishedAt) {
+    const time = Date.parse(publishedAt);
+    if (!Number.isFinite(time)) return '';
+    const diffMs = Date.now() - time;
+    // Una fecha más de un día en el futuro es un dato dudoso de la fuente,
+    // no «hoy»: sin edad que afirmar, la celda enseña «Sin dato».
+    if (diffMs < -86_400_000) return '';
+    const midnightExact = String(publishedAt).endsWith('T00:00:00.000Z');
+    if (!midnightExact && diffMs >= 0) {
+      if (diffMs < 60_000) return 'ahora mismo';
+      const minutes = Math.floor(diffMs / 60_000);
+      if (minutes < 60) return `hace ${minutes} ${minutes === 1 ? 'minuto' : 'minutos'}`;
+      const hours = Math.floor(diffMs / 3_600_000);
+      if (hours < 24) return `hace ${hours} ${hours === 1 ? 'hora' : 'horas'}`;
+    }
+    const days = Math.floor(diffMs / 86_400_000);
+    if (days <= 0) return 'hoy';
+    if (days === 1) return 'ayer';
+    if (days < 7) return `hace ${days} días`;
+    if (days < 30) {
+      const weeks = Math.floor(days / 7);
+      return `hace ${weeks} ${weeks === 1 ? 'semana' : 'semanas'}`;
+    }
+    if (days < 365) {
+      const months = Math.floor(days / 30);
+      return `hace ${months} ${months === 1 ? 'mes' : 'meses'}`;
+    }
+    const years = Math.floor(days / 365);
+    return `hace ${years} ${years === 1 ? 'año' : 'años'}`;
+  }
+
+  // Edad relativa literal de la fuente («6 months ago»); solo formas «… ago».
+  function validAgeText(value) {
+    if (typeof value !== 'string') return null;
+    const text = value.trim().replace(/\s+/g, ' ').slice(0, 40);
+    return text && /\b(?:minute|hour|day|week|month|year)s?\s+ago\b/i.test(text) ? text : null;
   }
 
   function showCopyFallback(text) {
@@ -333,7 +427,18 @@
   function clearOutput() {
     state.work = null;
     state.torrents = [];
-    if (workEl) workEl.hidden = true;
+    if (workEl) {
+      workEl.hidden = true;
+      workEl.classList.remove('has-logo', 'has-backdrop');
+    }
+    if (workLogo) { workLogo.hidden = true; workLogo.removeAttribute('src'); }
+    if (workDirector) { workDirector.hidden = true; workDirector.replaceChildren(); }
+    if (workTagline) { workTagline.hidden = true; workTagline.textContent = ''; }
+    if (workFacts) { workFacts.hidden = true; workFacts.replaceChildren(); }
+    if (workCompanies) { workCompanies.hidden = true; workCompanies.replaceChildren(); }
+    if (workProviders) workProviders.hidden = true;
+    if (workProvidersList) workProvidersList.replaceChildren();
+    if (languageChipsEl) { languageChipsEl.hidden = true; languageChipsEl.replaceChildren(); }
     if (candidatesEl) candidatesEl.hidden = true;
     if (toolbar) toolbar.hidden = true;
     if (resultsEl) resultsEl.replaceChildren();
@@ -410,13 +515,39 @@
       imdbId: /^tt\d{1,14}$/i.test(String(detail.imdbId || '')) ? String(detail.imdbId).toLowerCase() : undefined,
       poster: detail.posterUrl || tmdbPoster,
       posterFallback: tmdbPoster,
+      posterFallbacks: tmdbPoster ? [tmdbPoster] : [],
       backdrop: detail.backdropUrl || tmdbBackdrop,
-      backdropFallback: tmdbBackdrop,
+      backdropFallback: detail.backdropFallbackUrl || tmdbBackdrop,
+      backdropFallbacks: [detail.backdropFallbackUrl, tmdbBackdrop].filter(Boolean),
       genres: Array.isArray(detail.genres) ? detail.genres.filter(genre => typeof genre === 'string').slice(0, 8) : [],
+      genreIds: Array.isArray(detail.genreIds)
+        ? detail.genreIds.slice(0, 8).map(id => (Number.isSafeInteger(id) && id > 0 ? id : null))
+        : [],
+      tagline: typeof detail.tagline === 'string' ? detail.tagline.trim().replace(/\s+/g, ' ').slice(0, 200) : '',
+      status: typeof detail.status === 'string' ? detail.status.trim().slice(0, 40) : '',
+      seasonsCount: Number.isSafeInteger(detail.seasonsCount) && detail.seasonsCount > 0 ? detail.seasonsCount : null,
       description: String(detail.overview || '').trim().slice(0, 1200),
       releaseDate: /^\d{4}-\d{2}-\d{2}$/.test(String(detail.date || '')) ? String(detail.date).slice(0, 10) : undefined,
       runtimeMinutes: Number.isSafeInteger(detail.runtimeMinutes) && detail.runtimeMinutes > 0 ? detail.runtimeMinutes : undefined,
       rating: Number.isFinite(Number(detail.rating)) && Number(detail.rating) > 0 ? Number(detail.rating) : undefined,
+      // Ficha estilo referencia: logo, dirección, clasificación, votos,
+      // presupuesto/ingresos y logos de producción, sólo si vienen reales.
+      logo: detail.logoUrl || tmdbImage('w500', detail.logoPath),
+      director: typeof detail.director === 'string' ? detail.director.trim().slice(0, 160) : '',
+      certification: /^[A-Za-z0-9 .+-]{1,12}$/.test(String(detail.certification || '').trim()) ? String(detail.certification).trim() : '',
+      voteCount: Number.isSafeInteger(detail.voteCount) && detail.voteCount > 0 ? detail.voteCount : null,
+      budget: Number.isSafeInteger(detail.budget) && detail.budget > 0 ? detail.budget : null,
+      revenue: Number.isSafeInteger(detail.revenue) && detail.revenue > 0 ? detail.revenue : null,
+      companies: (Array.isArray(detail.companies) ? detail.companies : [])
+        .filter(company => company && typeof company.name === 'string' && company.name.trim())
+        .slice(0, 5)
+        .map(company => ({ name: company.name.trim().slice(0, 80), logo: company.logoUrl || tmdbImage('w154', company.logoPath) }))
+        .filter(company => company.logo),
+      providers: (Array.isArray(detail.providers) ? detail.providers : [])
+        .filter(provider => provider && Number.isSafeInteger(provider.id) && provider.id > 0 && typeof provider.name === 'string' && provider.name.trim())
+        .slice(0, 6)
+        .map(provider => ({ id: provider.id, name: provider.name.trim().slice(0, 80), logo: provider.logoUrl || tmdbImage('w92', provider.logoPath) }))
+        .filter(provider => provider.logo),
       languages: Array.isArray(detail.languages) ? detail.languages.filter(language => typeof language === 'string' && language.trim()).slice(0, 3) : [],
       cast: Array.isArray(detail.cast) ? detail.cast.slice(0, 12) : [],
       preview: true
@@ -453,39 +584,60 @@
       if (sameWork) {
         if (!String(work.description || '').trim() && preview.description) work.description = preview.description;
         if ((!Array.isArray(work.genres) || !work.genres.length) && Array.isArray(preview.genres)) work.genres = preview.genres;
+        if ((!Array.isArray(work.genreIds) || !work.genreIds.length) && Array.isArray(preview.genreIds)) work.genreIds = preview.genreIds;
+        if (!String(work.tagline || '').trim() && preview.tagline) work.tagline = preview.tagline;
+        if (!String(work.status || '').trim() && preview.status) work.status = preview.status;
+        if (!work.seasonsCount && preview.seasonsCount) work.seasonsCount = preview.seasonsCount;
         if ((!Array.isArray(work.cast) || !work.cast.length) && Array.isArray(preview.cast)) work.cast = preview.cast;
         if (!work.runtimeMinutes && preview.runtimeMinutes) work.runtimeMinutes = preview.runtimeMinutes;
         if (!work.rating && preview.rating) work.rating = preview.rating;
         if ((!Array.isArray(work.languages) || !work.languages.length) && Array.isArray(preview.languages)) work.languages = preview.languages;
+        if (!String(work.director || '').trim() && preview.director) work.director = preview.director;
+        if (!work.budget && preview.budget) work.budget = preview.budget;
+        if (!work.revenue && preview.revenue) work.revenue = preview.revenue;
+        if (!work.voteCount && preview.voteCount) work.voteCount = preview.voteCount;
+        if (!String(work.certification || '').trim() && preview.certification) work.certification = preview.certification;
+        if ((!Array.isArray(work.companies) || !work.companies.length) && Array.isArray(preview.companies)) work.companies = preview.companies;
+        if ((!Array.isArray(work.providers) || !work.providers.length) && Array.isArray(preview.providers)) work.providers = preview.providers;
+        if (!safePoster(work.logo) && preview.logo) work.logo = preview.logo;
         if (!work.imdbId && preview.imdbId) work.imdbId = preview.imdbId;
         if (!safePoster(work.poster) && !safePoster(work.posterFallback) && preview.poster) {
           work.poster = preview.poster;
           work.posterFallback = preview.posterFallback;
+          work.posterFallbacks = preview.posterFallbacks;
         }
         if (!safePoster(work.backdrop) && !safePoster(work.backdropFallback) && preview.backdrop) {
           work.backdrop = preview.backdrop;
           work.backdropFallback = preview.backdropFallback;
+          work.backdropFallbacks = preview.backdropFallbacks;
         }
       }
     }
     workTitle.textContent = work.name.slice(0, 200);
     const parts = [];
-    if (Number.isInteger(work.year)) parts.push(String(work.year));
-    parts.push(work.type === 'series' ? 'Serie' : 'Película');
+    if (Number.isInteger(work.year)) parts.push({ text: String(work.year) });
+    parts.push({ text: work.type === 'series' ? 'Serie' : 'Película' });
     const releaseText = formatReleaseDate(work.releaseDate);
-    if (releaseText) parts.push(releaseText);
+    if (releaseText) parts.push({ text: releaseText });
     const runtimeText = formatRuntime(work.runtimeMinutes);
-    if (runtimeText) parts.push(runtimeText);
+    if (runtimeText) parts.push({ text: runtimeText });
+    // Recuadro de clasificación por edades, como el «R» de la referencia.
+    const certification = /^[A-Za-z0-9 .+-]{1,12}$/.test(String(work.certification || '').trim()) ? String(work.certification).trim() : '';
+    if (certification) parts.push({ text: certification, kind: 'cert' });
     const rating = Number(work.rating);
-    if (Number.isFinite(rating) && rating > 0) parts.push(`★ ${rating.toFixed(1)}/10`);
-    if (Array.isArray(work.languages) && work.languages.length) parts.push(work.languages.join(' · '));
+    if (Number.isFinite(rating) && rating > 0) {
+      const votesText = formatVoteCount(work.voteCount);
+      parts.push({ text: `★ ${rating.toFixed(1)}/10${votesText ? ` · ${votesText} votos` : ''}`, kind: 'rating' });
+    }
+    if (Array.isArray(work.languages) && work.languages.length) parts.push({ text: work.languages.join(' · ') });
     if (work.type === 'series' && Number.isInteger(work.season) && Number.isInteger(work.episode)) {
-      parts.push(`T${work.season} · E${work.episode} (S${String(work.season).padStart(2, '0')}E${String(work.episode).padStart(2, '0')})`);
+      parts.push({ text: `T${work.season} · E${work.episode} (S${String(work.season).padStart(2, '0')}E${String(work.episode).padStart(2, '0')})` });
     }
     workMeta.replaceChildren();
     parts.forEach((part, index) => {
       if (index > 0) workMeta.appendChild(document.createTextNode(' · '));
-      workMeta.appendChild(make('span', `ts-meta-chip${part.startsWith('★') ? ' ts-meta-chip--rating' : ''}`, part));
+      const kindClass = part.kind === 'rating' ? ' ts-meta-chip--rating' : part.kind === 'cert' ? ' ts-meta-chip--cert' : '';
+      workMeta.appendChild(make('span', `ts-meta-chip${kindClass}`, part.text));
     });
     const resultsTitle = document.getElementById('ts-results-title');
     if (resultsTitle) {
@@ -498,13 +650,23 @@
       resultsTitle.hidden = false;
     }
 
-    // Fondo tipo Netflix: backdrop de OpenPosterDB/TMDb si hay. El fallback
-    // (MetaHub/TMDb) se prueba en el manejador `error` si OpenPosterDB falla.
+    // Fondo tipo Netflix: Cinemeta (MetaHub) o TMDB si hay; nunca se inventa.
+    // La cadena de fallbacks se prueba en orden en el manejador `error`, así
+    // que un 404 en la primera fuente no deja la ficha sin póster ni sin fondo.
+    const imageChain = (primary, fallback, fallbacks) => [...new Set(
+      [primary, fallback, ...(Array.isArray(fallbacks) ? fallbacks : [])]
+        .map(value => safePoster(value)).filter(Boolean)
+    )];
+    const backdropChain = imageChain(work.backdrop, work.backdropFallback, work.backdropFallbacks);
+    const backdrop = backdropChain[0] || '';
     if (workBackdrop) {
-      const backdrop = safePoster(work.backdrop) || safePoster(work.backdropFallback);
-      const backdropFallback = safePoster(work.backdropFallback);
-      if (backdropFallback && backdropFallback !== backdrop) workBackdrop.dataset.fallback = backdropFallback;
-      else delete workBackdrop.dataset.fallback;
+      if (backdropChain.length > 1) {
+        workBackdrop.dataset.fallback = backdropChain[1];
+        workBackdrop.dataset.fallbacks = JSON.stringify(backdropChain.slice(1));
+      } else {
+        delete workBackdrop.dataset.fallback;
+        delete workBackdrop.dataset.fallbacks;
+      }
       if (backdrop) {
         workBackdrop.src = backdrop;
         workBackdrop.alt = '';
@@ -515,11 +677,34 @@
       }
     }
 
-    const poster = safePoster(work.poster) || safePoster(work.posterFallback);
-    const posterFallback = safePoster(work.posterFallback);
+    workEl.classList.toggle('has-backdrop', backdropChain.length > 0);
+
+    // Logo del título: en las fichas sustituye visualmente al h2 (que queda
+    // como nombre accesible), igual que en la referencia.
+    const logo = safePoster(work.logo);
+    if (workLogo) {
+      if (logo) {
+        workLogo.src = logo;
+        workLogo.alt = '';
+        workLogo.hidden = false;
+      } else {
+        workLogo.hidden = true;
+        workLogo.removeAttribute('src');
+        workLogo.alt = '';
+      }
+    }
+    workEl.classList.toggle('has-logo', Boolean(logo));
+
+    const posterChain = imageChain(work.poster, work.posterFallback, work.posterFallbacks);
+    const poster = posterChain[0] || '';
     if (workPoster) {
-      if (posterFallback && posterFallback !== poster) workPoster.dataset.fallback = posterFallback;
-      else delete workPoster.dataset.fallback;
+      if (posterChain.length > 1) {
+        workPoster.dataset.fallback = posterChain[1];
+        workPoster.dataset.fallbacks = JSON.stringify(posterChain.slice(1));
+      } else {
+        delete workPoster.dataset.fallback;
+        delete workPoster.dataset.fallbacks;
+      }
     }
     if (poster && workPoster) {
       workPoster.src = poster;
@@ -534,12 +719,43 @@
       }
     }
 
-    // Géneros.
+    // Géneros: enlazan a su categoría filtrada cuando traen el ID de TMDb.
     if (workGenres) {
       const genres = Array.isArray(work.genres) ? work.genres : [];
+      const genreIds = Array.isArray(work.genreIds) ? work.genreIds : [];
+      const genreBase = work.type === 'series' ? '/tv' : '/movies';
       workGenres.replaceChildren();
-      genres.forEach(g => workGenres.appendChild(make('span', 'ts-genre-chip', g)));
+      genres.forEach((genre, index) => {
+        const genreId = genreIds[index];
+        if (Number.isSafeInteger(genreId) && genreId > 0) {
+          const link = make('a', 'ts-genre-chip', genre);
+          link.href = `${genreBase}?genre=${genreId}`;
+          workGenres.appendChild(link);
+        } else {
+          workGenres.appendChild(make('span', 'ts-genre-chip', genre));
+        }
+      });
       workGenres.hidden = genres.length === 0;
+    }
+
+    // Tagline publicado por TMDb para la obra, si lo hay.
+    if (workTagline) {
+      const tagline = typeof work.tagline === 'string' ? work.tagline.trim() : '';
+      workTagline.textContent = tagline;
+      workTagline.hidden = !tagline;
+    }
+
+    // Dirección o creación, como la línea «Director:» de la referencia.
+    if (workDirector) {
+      const directorText = typeof work.director === 'string' ? work.director.trim().slice(0, 160) : '';
+      workDirector.replaceChildren();
+      if (directorText) {
+        workDirector.appendChild(document.createTextNode(work.type === 'series' ? 'Creación: ' : 'Dirección: '));
+        workDirector.appendChild(make('strong', '', directorText));
+        workDirector.hidden = false;
+      } else {
+        workDirector.hidden = true;
+      }
     }
 
     // Descripción.
@@ -547,6 +763,84 @@
       const desc = String(work.description || '').trim();
       workDesc.textContent = desc;
       workDesc.hidden = !desc;
+    }
+
+    // Datos de la ficha (duración, idioma, estreno, presupuesto y
+    // recaudación) y logos de producción: sólo valores reales de TMDb.
+    if (workFacts) {
+      const facts = [];
+      const factRuntime = formatRuntime(work.runtimeMinutes);
+      if (factRuntime) facts.push(['Duración', factRuntime]);
+      if (Array.isArray(work.languages) && work.languages.length) facts.push(['Idioma', work.languages.join(' · ')]);
+      const factRelease = formatReleaseDate(work.releaseDate);
+      if (factRelease) facts.push(['Estreno', factRelease]);
+      // Estado y temporadas como en la meta de la referencia, solo si TMDb los publica.
+      const STATUS_LABELS = {
+        Released: 'Estrenada', 'Returning Series': 'En emisión', Ended: 'Finalizada',
+        'In Production': 'En producción', Canceled: 'Cancelada', Planned: 'Planeada', Pilot: 'Piloto'
+      };
+      if (typeof work.status === 'string' && work.status.trim()) {
+        facts.push(['Estado', STATUS_LABELS[work.status.trim()] || work.status.trim().slice(0, 40)]);
+      }
+      if (Number.isSafeInteger(work.seasonsCount) && work.seasonsCount > 0) {
+        facts.push(['Temporadas', String(work.seasonsCount)]);
+      }
+      const budgetText = formatMoney(work.budget);
+      if (budgetText) facts.push(['Presupuesto', budgetText]);
+      const revenueText = formatMoney(work.revenue);
+      if (revenueText) facts.push(['Recaudación', revenueText]);
+      workFacts.replaceChildren(...facts.flatMap(([label, value]) => [
+        make('dt', '', label),
+        make('dd', '', value)
+      ]));
+      workFacts.hidden = facts.length === 0;
+    }
+    if (workCompanies) {
+      workCompanies.replaceChildren();
+      const companies = Array.isArray(work.companies) ? work.companies : [];
+      for (const company of companies.slice(0, 5)) {
+        const src = safePoster(company?.logo);
+        if (!src || typeof company.name !== 'string' || !company.name.trim()) continue;
+        const img = make('img', 'ts-work-company-logo');
+        img.src = src;
+        img.alt = company.name.trim().slice(0, 80);
+        img.title = img.alt;
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.referrerPolicy = 'no-referrer';
+        workCompanies.appendChild(img);
+      }
+      workCompanies.hidden = workCompanies.children.length === 0;
+    }
+
+    // Plataformas de streaming que publica TMDb: logos reales o nada.
+    if (workProviders && workProvidersList) {
+      workProvidersList.replaceChildren();
+      const providers = Array.isArray(work.providers) ? work.providers : [];
+      for (const provider of providers.slice(0, 6)) {
+        const src = safePoster(provider?.logo);
+        if (!src || typeof provider.name !== 'string' || !provider.name.trim()) continue;
+        const li = make('li', 'ts-work-provider');
+        const img = make('img', 'ts-work-provider-logo');
+        img.src = src;
+        img.alt = provider.name.trim().slice(0, 80);
+        img.title = img.alt;
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.referrerPolicy = 'no-referrer';
+        img.addEventListener('error', () => { li.hidden = true; });
+        li.appendChild(img);
+        workProvidersList.appendChild(li);
+      }
+      const visibleNames = providers
+        .filter(provider => typeof provider?.name === 'string' && provider.name.trim())
+        .map(provider => provider.name.trim().slice(0, 80));
+      if (visibleNames.length) {
+        workProviders.setAttribute('aria-label', `Disponible en ${visibleNames.join(', ')}`);
+      } else {
+        workProviders.removeAttribute('aria-label');
+      }
+      workProviders.hidden = workProvidersList.querySelectorAll('li:not([hidden])').length === 0;
     }
 
     // Reparto principal cuando TMDb lo publica:
@@ -572,9 +866,7 @@
         const hasPersonId = Number.isSafeInteger(person.personId) && person.personId > 0;
         const nameNode = make(hasPersonId ? 'a' : 'span', 'ts-cast-name', person.name.trim().slice(0, 80));
         if (hasPersonId) {
-          nameNode.href = `https://www.themoviedb.org/person/${person.personId}`;
-          nameNode.target = '_blank';
-          nameNode.rel = 'noopener';
+          nameNode.href = `/person/${person.personId}`;
         }
         li.appendChild(nameNode);
         if (typeof person.character === 'string' && person.character.trim()) {
@@ -731,6 +1023,9 @@
       sizeBytes,
       totalSizeBytes,
       seeders: validSeeders(raw.seeders),
+      leechers: validSeeders(raw.leechers),
+      publishedAt: validPublishedAt(raw.publishedAt),
+      ageText: validAgeText(raw.ageText),
       languages,
       subtitles,
       source: typeof raw.source === 'string' && raw.source.trim() ? raw.source.trim().slice(0, 80) : null,
@@ -759,6 +1054,44 @@
       languageSel.appendChild(opt);
     }
     languageSel.value = options.has(previous) ? previous : 'all';
+    renderLanguageChips(options);
+  }
+
+  // Selector de idiomas en chips, como los filtros de calidad de la
+  // referencia: refleja sólo las lenguas presentes en los resultados y
+  // comparte estado con el desplegable «Audio / subtítulos».
+  function renderLanguageChips(options) {
+    if (!languageChipsEl) return;
+    languageChipsEl.replaceChildren();
+    if (!options || options.size === 0) {
+      languageChipsEl.hidden = true;
+      return;
+    }
+    const current = languageSel?.value || 'all';
+    const entries = [['all', 'Todos los idiomas'], ...options.entries()];
+    for (const [id, label] of entries) {
+      const chip = make('button', `ts-language-chip${id === current ? ' is-active' : ''}`, label);
+      chip.type = 'button';
+      chip.dataset.language = id;
+      chip.setAttribute('aria-pressed', id === current ? 'true' : 'false');
+      chip.addEventListener('click', () => {
+        if (!languageSel || languageSel.value === id) return;
+        languageSel.value = id;
+        languageSel.dispatchEvent(new window.Event('change', { bubbles: true }));
+      });
+      languageChipsEl.appendChild(chip);
+    }
+    languageChipsEl.hidden = false;
+  }
+
+  function syncLanguageChips() {
+    if (!languageChipsEl) return;
+    const current = languageSel?.value || 'all';
+    for (const chip of languageChipsEl.querySelectorAll('.ts-language-chip')) {
+      const active = chip.dataset.language === current;
+      chip.classList.toggle('is-active', active);
+      chip.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
   }
 
   function filteredTorrents() {
@@ -784,6 +1117,9 @@
       list.sort((a, b) => (a.t.sizeBytes ?? Number.MAX_SAFE_INTEGER) - (b.t.sizeBytes ?? Number.MAX_SAFE_INTEGER) || a.index - b.index);
     } else if (sort === 'quality') {
       list.sort((a, b) => (QUALITY_RANK[b.t.quality] - QUALITY_RANK[a.t.quality]) || (b.t.seeders ?? -1) - (a.t.seeders ?? -1) || a.index - b.index);
+    } else if (sort === 'recent') {
+      // Solo fechas reales publicadas; las filas sin fecha quedan al final.
+      list.sort((a, b) => (b.t.publishedAt || '').localeCompare(a.t.publishedAt || '') || a.index - b.index);
     }
     return list.map(entry => entry.t);
   }
@@ -808,7 +1144,9 @@
     li.dataset.infohash = t.infoHash;
 
     const main = make('div', 'ts-torrent-main');
-    main.appendChild(make('p', 'ts-torrent-name', t.name));
+    const nameNode = make('p', 'ts-torrent-name', t.name);
+    nameNode.title = t.name;
+    main.appendChild(nameNode);
     const badges = make('div', 'ts-badges');
     const qualityBadge = make('span', 'ts-badge ts-badge--quality', t.quality === 'other' ? 'Otra calidad' : t.quality);
     qualityBadge.dataset.quality = t.quality;
@@ -849,27 +1187,33 @@
       : t.seeders >= 25 ? 'high' : t.seeders >= 5 ? 'mid' : t.seeders >= 1 ? 'low' : 'zero';
     seedStat.appendChild(make('span', 'ts-stat-label sr-only', 'Seeders'));
     seedStat.appendChild(make('strong', 'ts-stat-value', t.seeders === null
-      ? 'Seeders sin dato'
+      ? 'Sin dato'
       : `${t.seeders.toLocaleString('es')} ${t.seeders === 1 ? 'seeder' : 'seeders'}`));
     if (t.seeders === null) seedStat.title = 'La fuente no publica un número real de seeders; no se estima.';
     seedCell.appendChild(seedStat);
     li.appendChild(seedCell);
 
-    // Leechers y edad: hoy ninguna fuente registrada los publica de forma fiable
-    // para esta vía, así que se muestran como dato ausente (nunca inventado).
+    // Leechers: el número real que publica la fuente si lo hay; nunca estimado.
     const leechCell = make('div', 'ts-torrent-cell ts-torrent-cell--leechers');
     const leechStat = make('span', 'ts-stat');
     leechStat.appendChild(make('span', 'ts-stat-label sr-only', 'Leechers'));
     leechStat.appendChild(make('strong', 'ts-stat-value', t.leechers === null || t.leechers === undefined ? 'Sin dato' : `${Number(t.leechers).toLocaleString('es')}`));
-    leechStat.title = 'La fuente no publica el número de leechers para este release.';
+    if (t.leechers === null || t.leechers === undefined) {
+      leechStat.title = 'La fuente no publica el número de leechers para este release.';
+    }
     leechCell.appendChild(leechStat);
     li.appendChild(leechCell);
 
     const sourceCell = make('div', 'ts-torrent-cell ts-torrent-cell--source');
-    const sourceLabel = [...new Set([t.source, ...(t.sources || [])].filter(Boolean))].join(' · ');
+    // La API ya resume la fusión («Knaben +2»); aquí no se repite el primer
+    // nombre junto a ese resumen, que ocupaba dos líneas en la celda.
+    const sourceNames = [...new Set((t.sources || []).filter(Boolean))];
+    const sourceLabel = sourceNames.length > 1
+      ? `${sourceNames[0]} +${sourceNames.length - 1}`
+      : (sourceNames[0] || t.source || '');
     if (sourceLabel) {
       const sourceNode = make('span', 'ts-torrent-source', `Fuente: ${sourceLabel}`);
-      if (t.sources && t.sources.length > 1) sourceNode.title = `Fuentes fusionadas: ${t.sources.join(' · ')}`;
+      sourceNode.title = sourceNames.length > 1 ? `Fuentes fusionadas: ${sourceNames.join(' · ')}` : sourceLabel;
       sourceCell.appendChild(sourceNode);
     } else {
       const sourceNode = make('span', 'ts-torrent-source ts-torrent-source--empty', 'Sin dato');
@@ -881,8 +1225,22 @@
     const ageCell = make('div', 'ts-torrent-cell ts-torrent-cell--age');
     const ageStat = make('span', 'ts-stat');
     ageStat.appendChild(make('span', 'ts-stat-label sr-only', 'Edad'));
-    ageStat.appendChild(make('strong', 'ts-stat-value', 'Sin dato'));
-    ageStat.title = 'La fuente no publica la fecha de publicación de este release.';
+    // Edad: fecha real de publicación convertida a texto relativo; si la
+    // fuente solo publica su edad relativa («6 months ago»), se muestra tal
+    // cual. Sin ningún dato, «Sin dato» — nunca una fecha inventada.
+    if (t.publishedAt) {
+      ageStat.appendChild(make('strong', 'ts-stat-value', relativeAgeEs(t.publishedAt) || 'Sin dato'));
+      const published = new Date(t.publishedAt);
+      ageStat.title = Number.isFinite(published.getTime())
+        ? `Publicado el ${published.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}`
+        : 'Fecha de publicación publicada por la fuente.';
+    } else if (t.ageText) {
+      ageStat.appendChild(make('strong', 'ts-stat-value', t.ageText));
+      ageStat.title = 'Edad publicada por la fuente.';
+    } else {
+      ageStat.appendChild(make('strong', 'ts-stat-value', 'Sin dato'));
+      ageStat.title = 'La fuente no publica la fecha de publicación de este release.';
+    }
     ageCell.appendChild(ageStat);
     li.appendChild(ageCell);
 
@@ -1131,10 +1489,12 @@
     // Ficha de tarjeta en curso: se conserva visible mientras los torrents
     // llegan (sinopsis arriba, «Buscando torrents…» justo debajo).
     const previewWork = state.previewFromCard ? state.preview : null;
-    // En las fichas limpias auto=1 conserva el hero durante la carga, pero al
-    // terminar sí lleva a los resultados, como la búsqueda manual. En la
-    // portada, una vista previa de tarjeta conserva el desplazamiento previo.
-    const shouldScrollToResults = !previewWork || document.body.classList.contains('is-detail-page');
+    // Al terminar la búsqueda NO se desplaza la vista cuando venía lanzada
+    // sola (póster pulsado o auto=1 en la ficha): la persona está leyendo la
+    // ficha y un salto automático a los resultados la desorienta. Esto vale
+    // también si la consulta falla o pide elegir entre coincidencias. La
+    // búsqueda escrita a mano sí lleva a los resultados, como hasta ahora.
+    const shouldScrollToResults = !previewWork;
     state.previewFromCard = false;
     clearOutput();
     if (previewWork) {
@@ -1176,9 +1536,9 @@
         if (Array.isArray(data?.candidates) && data.candidates.length) {
           renderCandidates(data.candidates, 'Coincidencias y sugerencias');
         }
-        showError(message, data?.field, { retryable });
+        showError(message, data?.field, { retryable, focus: shouldScrollToResults });
         setStatus(response.status >= 500 ? 'La búsqueda no terminó por un fallo de las fuentes; no es un resultado vacío.' : 'Revisa los datos de búsqueda.', 'error');
-        scrollToPanel();
+        if (shouldScrollToResults) scrollToPanel();
         return;
       }
 
@@ -1190,7 +1550,7 @@
       if (data?.status === 'choose') {
         renderCandidates(data.candidates, 'Varias obras tienen ese nombre exacto: elige una');
         setStatus('No se consultaron torrents todavía para no mezclar películas o series distintas del mismo nombre.');
-        scrollToOutcome(candidatesEl);
+        if (shouldScrollToResults) scrollToOutcome(candidatesEl);
         return;
       }
 
@@ -1211,8 +1571,7 @@
       } else {
         setStatus(`${torrents.length} ${torrents.length === 1 ? 'torrent encontrado' : 'torrents encontrados'} para «${data?.work?.name || 'la obra'}». Puedes filtrar por idioma o calidad sin volver a consultar.${degradedNote}`, 'done');
       }
-      // En portada, una ficha de tarjeta ya está visible y no salta la vista.
-      // En una ficha limpia auto=1 sí se bajan a los resultados al terminar.
+      // Solo la búsqueda manual baja la vista a los resultados (ver arriba).
       if (shouldScrollToResults) scrollToResults();
     } catch (error) {
       if (seq !== state.searchSeq) return;
@@ -1223,7 +1582,7 @@
         showError('No se pudo contactar con el servidor de búsqueda. Comprueba tu conexión e inténtalo otra vez.', undefined, { retryable: true });
         setStatus('Error de conexión.', 'error');
       }
-      scrollToPanel();
+      if (shouldScrollToResults) scrollToPanel();
     } finally {
       if (state.searchTimer) { window.clearTimeout(state.searchTimer); state.searchTimer = null; }
       if (seq === state.searchSeq) {
@@ -1283,6 +1642,7 @@
     for (const chip of document.querySelectorAll('.ts-filter-chip')) {
       chip.classList.toggle('is-active', chip.dataset.chip === 'all');
     }
+    syncLanguageChips();
     state.page = 1;
     renderResults();
     setStatus('Filtros restaurados: se vuelven a mostrar todos los resultados de la última búsqueda.');
@@ -1330,15 +1690,33 @@
   });
 
   nameInput.addEventListener('blur', hideSuggestionsSoon);
-  // Si la imagen principal (OpenPosterDB) no carga, se prueba una sola vez
-  // el fallback de MetaHub/TMDb antes de ocultar/abandonar la carátula.
+  // Si la imagen principal (OpenPosterDB en el póster, Cinemeta/TMDB en el
+  // fondo) no carga, se prueban en orden los fallbacks reales (MetaHub y
+  // TMDB) antes de ocultar/abandonar la carátula. Sin cadena, se conserva el
+  // comportamiento de un único reintento vía `dataset.fallback`.
   function applyImageError(img) {
     if (!img) return false;
-    const fallback = img.dataset?.fallback || '';
-    if (fallback && img.src !== fallback) {
-      img.src = fallback;
+    let fallbacks = [];
+    try {
+      const parsed = JSON.parse(img.dataset?.fallbacks || '[]');
+      if (Array.isArray(parsed)) fallbacks = parsed;
+    } catch { fallbacks = []; }
+    if (!fallbacks.length && img.dataset?.fallback) fallbacks = [img.dataset.fallback];
+    const next = safePoster(fallbacks[0] || '');
+    if (next && img.src !== next) {
+      const rest = fallbacks.slice(1).map(value => safePoster(value)).filter(Boolean);
+      if (rest.length) {
+        img.dataset.fallback = rest[0];
+        img.dataset.fallbacks = JSON.stringify(rest);
+      } else {
+        delete img.dataset.fallback;
+        delete img.dataset.fallbacks;
+      }
+      img.src = next;
       return true;
     }
+    delete img.dataset?.fallback;
+    delete img.dataset?.fallbacks;
     return false;
   }
   workPoster?.addEventListener('error', () => {
@@ -1351,11 +1729,15 @@
     if (applyImageError(workBackdrop)) return;
     workBackdrop.hidden = true;
     workBackdrop.removeAttribute('src');
+    // Sin fondo tampoco hay banner: se retira la clase para no dejar el
+    // hueco vacío reservado por --detail-banner y vuelve la cabecera póster.
+    workEl?.classList.remove('has-backdrop');
   });
 
   for (const control of [qualitySel, languageSel, seededChk, sortSel]) {
     control?.addEventListener('change', () => {
       state.page = 1;
+      syncLanguageChips();
       renderResults();
     });
   }

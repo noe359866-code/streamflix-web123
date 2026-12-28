@@ -22,6 +22,10 @@ test('Kickass decodifica el magnet del intermediario mylink y lee tamaño y seed
   assert.equal(items[0].size, 4939212390);
   assert.equal(items[0].seeders, 149);
   assert.equal(items[1].seeders, 88);
+  // Leechers tras el seed y la edad relativa tal como la publica la fuente.
+  assert.equal(items[0].leechers, 39);
+  assert.equal(items[0].ageText, '6 months ago');
+  assert.equal(items[1].leechers, 12);
   // El magnet conserva los trackers del enlace y añade los públicos para tener pares desde el inicio.
   assert.match(items[0].magnet, /^magnet:\?xt=urn:btih:41f7f0595b84c7c53cc11e947ff65ae3aed006f8/);
   assert.match(items[0].magnet, /tr=udp%3A%2F%2Ftracker\.opentrackr\.org%3A1337%2Fannounce/);

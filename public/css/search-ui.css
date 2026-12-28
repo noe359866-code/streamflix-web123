@@ -329,12 +329,30 @@
   background: var(--su-green);
   color: #04120c;
 }
+.ts-language-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.ts-language-chip {
+  padding: 6px 13px;
+  border: 1px solid var(--su-line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--su-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ts-language-chip:hover { border-color: var(--su-green); color: var(--su-text); }
+.ts-language-chip.is-active {
+  border-color: var(--su-green);
+  background: var(--su-green);
+  color: #04120c;
+}
 .ts-check { color: var(--su-muted); }
 .ts-filter-clear { margin-left: auto; }
 
 /* ---------- Tabla de resultados ---------- */
 .ts-table-head {
-  grid-template-columns: minmax(0, 1fr) 104px 116px 96px minmax(120px, 180px) 84px 176px;
+  grid-template-columns: minmax(0, 1fr) 104px 116px 96px minmax(120px, 160px) 84px 196px;
   gap: 12px;
   border-color: var(--su-line);
   border-radius: 14px 14px 0 0;
@@ -344,8 +362,10 @@
   letter-spacing: 0.1em;
 }
 /* Las columnas de números y acciones se alinean a la derecha, como en la
-   referencia: facilita comparar releases de un vistazo. */
+   referencia: facilita comparar releases de un vistazo. La fuente es texto,
+   no una métrica, así que su cabecera queda a la izquierda como su celda. */
 .ts-table-head span:not(:first-child) { text-align: right; }
+.ts-table-head span:nth-child(5) { text-align: left; }
 .ts-results:not(:empty) {
   border: 1px solid var(--su-line);
   border-top: 0;
@@ -353,16 +373,24 @@
   background: var(--su-bg);
 }
 .ts-torrent {
-  grid-template-columns: minmax(0, 1fr) 104px 116px 96px minmax(120px, 180px) 84px 176px;
+  grid-template-columns: minmax(0, 1fr) 104px 116px 96px minmax(120px, 160px) 84px 196px;
   gap: 12px;
   align-items: start;
   padding: 16px 18px;
   background: transparent;
   border-top: 1px solid var(--su-line);
+  /* Esta capa manda la tabla de siete columnas: hay que anular las áreas
+     nombradas de la capa anterior, o las celdas caen en columnas ajenas. */
+  grid-template-areas: none;
 }
 .ts-torrent:first-child { border-top: 0; }
+.ts-torrent:nth-child(even) { background: rgba(255, 255, 255, 0.016); }
 .ts-torrent:hover { background: rgba(255, 255, 255, 0.028); }
 .ts-torrent-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   color: var(--su-text);
   font-size: 13px;
   font-weight: 650;
@@ -417,6 +445,11 @@
 .ts-badge--muted { color: var(--su-faint); }
 .ts-torrent-source { color: var(--su-faint); font-size: 11px; overflow-wrap: anywhere; }
 .ts-torrent-source--empty { opacity: 0.7; }
+/* Sin áreas nombradas, los tres bloques vuelven al flujo normal de la
+   rejilla; el desplegable sigue ocupando la fila completa. */
+.ts-torrent-main,
+.ts-torrent-actions { grid-area: auto; }
+.ts-torrent-detail { grid-area: auto; grid-column: 1 / -1; }
 
 /* Celdas de la tabla: cada métrica en su columna, alineada a la derecha y
    con su etiqueta oculta en pantalla (la cabecera ya la nombra). */
@@ -470,7 +503,10 @@
   box-shadow: 0 0 10px rgba(255, 107, 87, 0.4);
 }
 
-.ts-torrent-actions .ts-btn { border-radius: 10px; }
+/* Las dos acciones van en la misma fila, como en las tablas de referencia:
+   la columna no se estira y la fila queda a la altura del título. */
+.ts-torrent-actions { flex-direction: row; align-items: center; justify-content: flex-end; }
+.ts-torrent-actions .ts-btn { flex: 1 1 0; border-radius: 10px; padding-inline: 8px; white-space: nowrap; }
 .ts-torrent-actions .ts-btn--magnet {
   border-color: rgba(0, 167, 111, 0.5);
   background: rgba(0, 167, 111, 0.14);
@@ -542,6 +578,9 @@
 @media (max-width: 1100px) {
   .ts-table-head,
   .ts-torrent { grid-template-columns: minmax(0, 1fr) 92px 104px 86px minmax(110px, 150px) 76px 156px; }
+  /* Con menos ancho, las dos acciones vuelven a apilarse a todo el ancho. */
+  .ts-torrent-actions { flex-direction: column; align-items: stretch; justify-content: center; }
+  .ts-torrent-actions .ts-btn { flex: none; width: 100%; }
 }
 
 @media (max-width: 900px) {
@@ -551,7 +590,7 @@
   /* Por debajo de 900px la tabla se convierte en tarjeta: el título arriba
      y las métricas en una fila compacta bajo él. */
   .ts-torrent {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 12px;
     padding: 14px;
   }
@@ -570,14 +609,18 @@
     clip: auto;
     white-space: normal;
   }
-  .ts-torrent-cell--source { grid-column: 1 / -1; }
+  /* La edad se lee con las demás métricas; la fuente, a todo ancho, debajo. */
+  .ts-torrent-cell--age { order: 1; }
+  .ts-torrent-cell--source { grid-column: 1 / -1; order: 2; }
   .ts-torrent-actions {
     grid-column: 1 / -1;
     display: flex;
     flex-direction: row;
     justify-content: flex-end;
+    order: 3;
   }
-  .ts-torrent-actions .ts-btn { width: auto; }
+  .ts-torrent-detail { order: 4; }
+  .ts-torrent-actions .ts-btn { flex: 0 0 auto; width: auto; }
   .ts-torrent-detail { grid-column: 1 / -1; }
   .ts-work-poster,
   .ts-work-placeholder {

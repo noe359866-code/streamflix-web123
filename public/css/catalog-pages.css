@@ -144,6 +144,80 @@
   color: #8affc9;
 }
 
+/* Pastillas de género de las páginas de categoría (enlaces ?genre=<id>). */
+.catalog-genres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 26px;
+}
+.catalog-genres[hidden] { display: none; }
+.catalog-genre-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 6px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #dfe3e8;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.catalog-genre-pill:hover { border-color: rgba(255, 255, 255, 0.38); color: #fff; }
+.catalog-genre-pill:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 2px; }
+.catalog-genre-pill.is-active {
+  border-color: rgba(0, 167, 111, 0.65);
+  background: rgba(0, 167, 111, 0.16);
+  color: #fff;
+}
+
+/* Ficha de persona: foto, datos básicos, biografía y filmografía. */
+.person-card {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+  margin-top: 20px;
+}
+.person-photo {
+  flex: none;
+  width: 180px;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #141714;
+}
+.person-photo--initials {
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 64px;
+  font-weight: 700;
+}
+.person-facts { display: grid; gap: 4px; margin: 6px 0 0; }
+.person-facts dt {
+  color: #a7b0a8;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.person-facts dd { margin: 0 0 10px; color: #fff; font-size: 15px; }
+.person-bio {
+  max-width: 760px;
+  margin: 22px 0 0;
+  color: #d9dcd9;
+  font-size: 15px;
+  line-height: 1.72;
+}
+@media (max-width: 640px) {
+  .person-card { gap: 16px; }
+  .person-photo { width: 118px; }
+  .person-photo--initials { font-size: 42px; }
+}
+
 /* Secciones: el encabezado deja más aire antes de la siguiente. */
 .catalog-section + .catalog-section { margin-top: 44px; }
 .catalog-section-head { margin-bottom: 18px; }

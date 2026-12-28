@@ -242,15 +242,15 @@ async function mediaDom(file, category, payload) {
 
 test('el navegador no consulta al cargar y pinta tarjetas externas sólo tras enviar', async t => {
   const payload = {
-    ok: true, category: 'games', query: 'Portal', source: 'Steam Store', count: 1,
+    ok: true, category: 'audio', query: 'Portal', source: 'Apple Podcasts', count: 1,
     items: [{
-      title: 'Portal', subtitle: 'Windows', kind: 'Juego', year: null,
-      coverUrl: 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/400/capsule_231x87.jpg',
-      coverFallbackUrl: 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/400/capsule_231x87.jpg?fallback=1',
-      url: 'https://store.steampowered.com/app/400/', source: 'Steam Store'
+      title: 'Portal', subtitle: 'Pódcast', kind: 'Pódcast', year: null,
+      coverUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts126/v4/portal/400x400bb.jpg',
+      coverFallbackUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts126/v4/portal/400x400bb.jpg?fallback=1',
+      url: 'https://podcasts.apple.com/es/podcast/portal/id400', source: 'Apple Podcasts'
     }]
   };
-  const { dom, calls } = await mediaDom('games.html', 'games', payload);
+  const { dom, calls } = await mediaDom('audio.html', 'audio', payload);
   t.after(() => dom.window.close());
   await delay(30);
   assert.equal(calls.length, 0, 'no hay búsqueda automática al abrir la categoría');
@@ -259,10 +259,10 @@ test('el navegador no consulta al cargar y pinta tarjetas externas sólo tras en
   await waitFor(() => dom.window.document.querySelectorAll('#media-results .media-card').length === 1);
   assert.equal(calls.length, 1);
   assert.equal(calls[0].pathname, '/api/media-search');
-  assert.equal(calls[0].searchParams.get('category'), 'games');
+  assert.equal(calls[0].searchParams.get('category'), 'audio');
   assert.equal(calls[0].searchParams.get('q'), 'Portal');
   const card = dom.window.document.querySelector('#media-results .media-card');
-  assert.equal(card.href, 'https://store.steampowered.com/app/400/');
+  assert.equal(card.href, 'https://podcasts.apple.com/es/podcast/portal/id400');
   assert.equal(card.target, '_blank');
   assert.match(card.rel, /noopener/);
   assert.doesNotMatch(card.href, /\/torrent\//);

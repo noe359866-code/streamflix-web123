@@ -17,7 +17,7 @@ import {
   torrentDownloadsGate, torrentFunkGate, torrentelaGate, tsukihimeGate,
   uindexGate, youplexGate, yourBittorrentGate, troveGate, ytsGate,
   kickassGate, x1337xGate, tpbGate, tpbrunGate, cpasbienGate, torrentioGate, peerflixGate, torrentsdbGate, freeclawGate, magnetioGate, btsowGate, torrentkittyGate, mikanGate, latinoboxGate, cometGate, mediafusionGate, torrentclawGate, meteorGate, spanishStreamsGate, stremthruGate,
-  torrentGalaxyGate, extraTorrentGate, hdrTorrentGate, torrenttipGate,
+  torrentGalaxyGate, extraTorrentGate, hdrTorrentGate, torrenttipGate, exttoGate, trkGate, dhtsoGate, zeroMagGate, torrentquestGate, damagGate,
   bangumiMoeGate, anilibriaGate, anibtGate, shanaProjectGate, seadexGate,
   zamundaLifeGate, fileMoodGate, skTorrentGate, btDirectoryGate,
   bigFanGroupGate, comandoGate, knabenSpanishGate, knabenPacksGate, bt1LouGate, nnmClubGate, srrdbGate, xrelGate
@@ -52,6 +52,12 @@ import { queryTorrentGalaxy } from './providers/torrentgalaxy.js';
 import { queryExtraTorrent } from './providers/extratorrent.js';
 import { queryHdrTorrent } from './hdrtorrent.js';
 import { queryTorrenttip } from './torrenttip.js';
+import { queryExtto } from './providers/extto.js';
+import { queryTrk } from './providers/trk.js';
+import { queryDhtso } from './providers/dhtso.js';
+import { queryZeroMag } from './providers/0mag.js';
+import { queryTorrentquest } from './providers/torrentquest.js';
+import { queryDamag } from './providers/damag.js';
 import { queryBangumiMoe } from './providers/bangumimoe.js';
 import { queryAnilibria } from './providers/anilibria.js';
 import { queryAnibt } from './providers/anibt.js';
@@ -95,7 +101,7 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
   const spanishItems = providerKey => querySpanish(fetcher, { type, imdb, meta, season, episode, providers: [providerKey] });
   const buscarKnaben = async query => {
     const data = await json(fetcher, endpoints.knaben, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, search_type: '100%', search_field: 'title', order_by: 'seeders', order_direction: 'desc', size: 100, hide_unsafe: true, hide_xxx: true }) });
-    return objectRows(data.hits).map(t => ({ source: 'Knaben', name: typeof t.title === 'string' ? tildes(t.title) : t.title, hash: t.hash, magnet: t.magnetUrl, size: t.bytes, seeders: t.liveSeeders ?? t.seeders }));
+    return objectRows(data.hits).map(t => ({ source: 'Knaben', name: typeof t.title === 'string' ? tildes(t.title) : t.title, hash: t.hash, magnet: t.magnetUrl, size: t.bytes, seeders: t.liveSeeders ?? t.seeders, ...(Number.isFinite(t.leechers) ? { leechers: t.leechers } : {}) }));
   };
   const providers = {
     knaben: () => buscarKnaben(query),
@@ -445,6 +451,48 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
       const key = `${type}:${searchQ}:${season || 0}:${episode || 0}`;
       const task = () => queryTorrenttip(fetcher, type, searchQ, detailContext);
       return live ? torrenttipGate(key, task) : task();
+    },
+    extto: () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const key = `${type}:${searchQ}:${season || 0}:${episode || 0}`;
+      const task = () => queryExtto(fetcher, type, searchQ, detailContext);
+      return live ? exttoGate(key, task) : task();
+    },
+    trk: () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const key = `${type}:${searchQ}:${season || 0}:${episode || 0}`;
+      const task = () => queryTrk(fetcher, type, searchQ, detailContext);
+      return live ? trkGate(key, task) : task();
+    },
+    dhtso: () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const key = `${type}:${searchQ}:${season || 0}:${episode || 0}`;
+      const task = () => queryDhtso(fetcher, type, searchQ, detailContext);
+      return live ? dhtsoGate(key, task) : task();
+    },
+    '0mag': () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const key = `${type}:${searchQ}:${season || 0}:${episode || 0}`;
+      const task = () => queryZeroMag(fetcher, type, searchQ, detailContext);
+      return live ? zeroMagGate(key, task) : task();
+    },
+    torrentquest: () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const key = `${type}:${searchQ}:${season || 0}:${episode || 0}`;
+      const task = () => queryTorrentquest(fetcher, type, searchQ, detailContext);
+      return live ? torrentquestGate(key, task) : task();
+    },
+    damag: () => {
+      const live = isLiveFetcher(fetcher);
+      const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
+      const key = `${type}:${searchQ}:${season || 0}:${episode || 0}`;
+      const task = () => queryDamag(fetcher, type, searchQ, detailContext);
+      return live ? damagGate(key, task) : task();
     },
     bangumimoe: () => {
       const live = isLiveFetcher(fetcher);

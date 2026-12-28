@@ -25,6 +25,14 @@ const item = {
   runtimeMinutes: 166,
   genres: ['Acción', 'Ciencia ficción'],
   languages: ['Inglés', 'Español'],
+  // Datos de la ficha estilo referencia (logo, dirección, clasificación…).
+  logoPath: '/logo.jpg',
+  director: 'Denis Villeneuve',
+  certification: 'PG-13',
+  voteCount: 5200,
+  budget: 190000000,
+  revenue: 714000000,
+  companies: [{ name: 'Legendary Pictures', logoPath: '/legendary.png' }],
   cast: [{ personId: 7, name: 'Actor real', character: 'Personaje', photo: 'https://image.tmdb.org/t/p/w185/actor.jpg' }],
   recommendations: [{
     id: 438631,
@@ -34,7 +42,9 @@ const item = {
     year: 2021,
     date: '2021-09-15',
     posterPath: '/dune.jpg',
-    posterUrl: 'https://image.tmdb.org/t/p/w342/dune.jpg'
+    posterUrl: 'https://image.tmdb.org/t/p/w342/dune.jpg',
+    backdropPath: '/dune-backdrop.jpg',
+    backdropUrl: null
   }]
 };
 
@@ -99,12 +109,23 @@ test('la ficha directa usa un único nodo en el hero con metadatos, reparto y re
   assert.ok(doc.getElementById('detail-page-hero').classList.contains('has-work'));
   assert.match(doc.getElementById('ts-work-meta').textContent, /★ 8\.1\/10/);
   assert.match(doc.getElementById('ts-work-meta').textContent, /Inglés · Español/);
+  // Ficha estilo referencia: clasificación, votos, logo, dirección y datos.
+  assert.match(doc.getElementById('ts-work-meta').textContent, /PG-13/);
+  assert.match(doc.getElementById('ts-work-meta').textContent, /5 mil votos/);
+  assert.equal(doc.getElementById('ts-work-logo').hidden, false);
+  assert.match(doc.getElementById('ts-work-logo').getAttribute('src') || '', /image\.tmdb\.org\/t\/p\/w500\/logo\.jpg/);
+  assert.match(doc.getElementById('ts-work-director').textContent, /Dirección: Denis Villeneuve/);
+  assert.match(doc.getElementById('ts-work-facts').textContent, /Presupuesto/);
+  assert.match(doc.getElementById('ts-work-facts').textContent, /\$190,000,000/);
+  assert.match(doc.getElementById('ts-work-facts').textContent, /\$714,000,000/);
+  assert.match(doc.querySelector('.ts-work-company-logo')?.getAttribute('src') || '', /w154\/legendary\.png/);
   assert.equal(doc.getElementById('ts-work-desc').textContent, item.overview);
   assert.equal(doc.querySelectorAll('#ts-cast-list .ts-cast-item').length, 1);
   assert.equal(doc.getElementById('detail-recommendations').hidden, false);
   const recommendation = doc.querySelector('#detail-recommendations-list .detail-rec-card');
   assert.equal(recommendation.getAttribute('href'), '/torrent/movie/438631');
   assert.match(recommendation.textContent, /Dune/);
+  assert.match(recommendation.querySelector('.detail-rec-media img')?.getAttribute('src') || '', /w780\/dune-backdrop\.jpg/, 'tarjeta ancha con fondo 16:9');
   assert.equal(calls.some(call => call.pathname === '/api/torrent-search'), false, 'una ruta directa no busca sola');
   assert.ok(doc.getElementById('ts-form'), 'el buscador sigue disponible debajo');
 });
@@ -138,7 +159,34 @@ test('auto=1 conserva la ficha y sus recomendaciones mientras llega la búsqueda
   await waitFor(() => doc.getElementById('ts-form').getAttribute('aria-busy') === 'false', 'búsqueda terminada');
   assert.equal(doc.getElementById('ts-work').hidden, false);
   assert.equal(doc.getElementById('ts-work-desc').textContent, item.overview);
-  assert.ok(scrolled.includes('ts-results-title'), 'auto=1 lleva a los resultados al terminar');
+  assert.equal(scrolled.includes('ts-results-title'), false, 'auto=1 ya no baja a los resultados al terminar: la vista se queda en la ficha');
+});
+
+test('auto=1 con error tampoco desplaza la vista; la misma búsqueda escrita a mano sí baja al panel', async t => {
+  let resolveSearch;
+  const pendingSearch = new Promise(resolve => { resolveSearch = resolve; });
+  const { doc, calls, waitFor } = await bootDetail(t, {
+    auto: true,
+    searchHandler: () => pendingSearch
+  });
+  await waitFor(() => calls.some(call => call.pathname === '/api/torrent-search'), 'búsqueda automática');
+  const scrolled = [];
+  doc.defaultView.HTMLElement.prototype.scrollIntoView = function () { scrolled.push(this.id || ''); };
+  resolveSearch(jsonResponse({ ok: false, error: 'Las fuentes no responden ahora mismo.' }, 503));
+  await waitFor(() => doc.getElementById('ts-form').getAttribute('aria-busy') === 'false', 'búsqueda fallida terminada');
+  assert.match(doc.getElementById('ts-form-error')?.textContent || '', /Las fuentes no responden/, 'el error queda visible en el panel');
+  assert.equal(scrolled.includes('torrent-search'), false, 'auto=1 fallido no salta al panel: la vista se queda en la ficha');
+  assert.equal(scrolled.includes('ts-results-title'), false);
+  assert.equal(scrolled.includes('ts-candidates'), false);
+
+  const before = calls.filter(call => call.pathname === '/api/torrent-search').length;
+  doc.getElementById('ts-form').dispatchEvent(new doc.defaultView.Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(
+    () => calls.filter(call => call.pathname === '/api/torrent-search').length === before + 1
+      && doc.getElementById('ts-form').getAttribute('aria-busy') === 'false',
+    'búsqueda manual terminada'
+  );
+  assert.ok(scrolled.includes('torrent-search'), 'la búsqueda manual fallida sí baja al panel');
 });
 
 test('getCatalogItem normaliza idiomas y recomendaciones sin duplicados ni la obra actual', async () => {
@@ -148,13 +196,22 @@ test('getCatalogItem normaliza idiomas y recomendaciones sin duplicados ni la ob
     title: item.title,
     release_date: item.date,
     vote_average: item.rating,
+    vote_count: 5200,
+    budget: 190000000,
+    revenue: 714000000,
     poster_path: item.posterPath,
     backdrop_path: item.backdropPath,
     overview: item.overview,
     external_ids: { imdb_id: item.imdbId },
+    credits: { crew: [{ name: 'Denis Villeneuve', job: 'Director' }, { name: 'Someone Else', job: 'Producer' }] },
+    release_dates: { results: [{ iso_3166_1: 'ES', release_dates: [{ certification: 'PG-13', type: 3 }] }] },
+    production_companies: [
+      { name: 'Legendary Pictures', logo_path: '/legendary.png' },
+      { name: 'Sin logo', logo_path: null }
+    ],
     spoken_languages: [{ name: 'Inglés' }, { name: 'Inglés' }, { english_name: 'Español' }],
     recommendations: { results: [
-      { id: 438631, title: 'Dune', release_date: '2021-09-15', vote_average: 8, poster_path: '/dune.jpg' },
+      { id: 438631, title: 'Dune', release_date: '2021-09-15', vote_average: 8, poster_path: '/dune.jpg', backdrop_path: '/dune-backdrop.jpg' },
       { id: item.id, title: item.title, release_date: item.date },
       { id: 438631, title: 'Dune duplicada' },
       { id: 999, title: '', release_date: '2024-01-01' }
@@ -163,7 +220,9 @@ test('getCatalogItem normaliza idiomas y recomendaciones sin duplicados ni la ob
   const normalized = await getCatalogItem({
     type: 'movie', id: String(item.id), env: { TMDB_API_KEY: 'a'.repeat(32) },
     fetcher: async rawUrl => {
-      requested = new URL(String(rawUrl));
+      const url = new URL(String(rawUrl));
+      if (url.hostname === 'v3-cinemeta.strem.io') return jsonResponse({ meta: null });
+      requested = url;
       return jsonResponse(raw);
     }
   });
@@ -171,7 +230,18 @@ test('getCatalogItem normaliza idiomas y recomendaciones sin duplicados ni la ob
   assert.equal(normalized.recommendations.length, 1);
   assert.equal(normalized.recommendations[0].id, 438631);
   assert.equal(normalized.recommendations[0].type, 'movie');
+  assert.equal(normalized.recommendations[0].backdropPath, '/dune-backdrop.jpg');
+  assert.equal(normalized.recommendations[0].backdropUrl, null, 'las recomendaciones no usan fondo OpenPosterDB');
+  assert.equal(normalized.recommendations[0].backdropSource, 'tmdb');
+  // Datos de la ficha estilo referencia, validados y sin inventar.
+  assert.equal(normalized.director, 'Denis Villeneuve');
+  assert.equal(normalized.certification, 'PG-13');
+  assert.equal(normalized.voteCount, 5200);
+  assert.equal(normalized.budget, 190000000);
+  assert.equal(normalized.revenue, 714000000);
+  assert.deepEqual(normalized.companies, [{ name: 'Legendary Pictures', logoPath: '/legendary.png' }]);
   assert.match(requested.searchParams.get('append_to_response'), /recommendations/);
+  assert.match(requested.searchParams.get('append_to_response'), /release_dates/);
 });
 
 const episodeTorrent = index => {
@@ -263,8 +333,94 @@ test('la ruta de anime abre la ficha de serie con su tabla de episodio y su miga
   assert.match(doc.getElementById('ts-results-title').textContent, /S01E01/);
 });
 
+test('la ficha de serie muestra los episodios reales de la temporada y pulsar uno carga su tabla', async t => {
+  const seriesItem = {
+    ...item, id: 1396, title: 'Breaking Bad', type: 'tv', year: 2008, date: '2008-01-20', recommendations: [],
+    status: 'Returning Series', seasonsCount: 5,
+    seasonNumber: 1,
+    episodes: [
+      { number: 1, title: 'Pilot', overview: 'Un profesor de química se convierte en delincuente.', stillPath: '/still-pilot.jpg', airDate: '2008-01-20', runtimeMinutes: 58, voteAverage: 8.5 },
+      { number: 2, title: "Cat's in the Bag...", overview: '', stillPath: null, airDate: '2008-01-27', runtimeMinutes: 48, voteAverage: null },
+      // Fecha imposible (no existe un 31 de febrero): el pie omite la fecha
+      // en vez de «rodarla» al 2 de marzo, que sería inventarla.
+      { number: 3, title: 'Gray Matter', overview: '', stillPath: null, airDate: '2008-02-31', runtimeMinutes: 48, voteAverage: null }
+    ]
+  };
+  const { doc, calls, waitFor } = await bootDetail(t, {
+    route: '/torrent/tv/1396?auto=1&season=1&episode=1',
+    item: seriesItem
+  });
+  await waitFor(() => doc.getElementById('ts-episodes') && !doc.getElementById('ts-episodes').hidden, 'sección de episodios visible');
+
+  const catalogCall = calls.find(call => call.pathname === '/api/catalog');
+  assert.equal(catalogCall.searchParams.get('season'), '1', 'la ficha pide la temporada inicial');
+  assert.equal(doc.getElementById('ts-episodes-title').textContent, 'Episodios · Temporada 1 · 3 episodios');
+  const rows = [...doc.querySelectorAll('#ts-episodes-list .ts-episode-row')];
+  assert.equal(rows.length, 3);
+  assert.match(rows[0].textContent, /1\. Pilot/);
+  assert.match(rows[0].querySelector('.ts-episode-still')?.getAttribute('src') || '', /\/t\/p\/w300\/still-pilot\.jpg/);
+  assert.match(rows[0].textContent, /2008-01-20 · 58 min · ★ 8\.5/);
+  assert.equal(rows[1].querySelector('.ts-episode-still'), null, 'sin still publicado no se inventa imagen');
+  assert.equal(rows[1].querySelector('.ts-episode-overview'), null, 'sin sinopsis publicada no se inventa texto');
+  assert.match(doc.getElementById('detail-episode-current').textContent, /«Pilot»/, 'el selector nombra el episodio actual con su título real');
+  assert.match(doc.getElementById('ts-work-facts').textContent, /Estado.*En emisión/, 'el estado real de la serie va en los datos');
+  assert.match(doc.getElementById('ts-work-facts').textContent, /Temporadas.*5/, 'el conteo de temporadas real va en los datos');
+
+  rows[1].click();
+  assert.equal(doc.getElementById('detail-episode').value, '2', 'el episodio pulsado va al selector');
+  assert.equal(doc.getElementById('ts-episode').value, '2', 'y al campo oculto del buscador');
+  assert.equal(rows[1].classList.contains('is-current'), true);
+
+  rows[2].click();
+  assert.equal(doc.getElementById('detail-episode').value, '3');
+  assert.match(doc.getElementById('detail-episode-current').textContent, /«Gray Matter»/, 'el pie nombra el episodio pulsado');
+  assert.doesNotMatch(doc.getElementById('detail-episode-current').textContent, /mar 2008/, 'la fecha imposible se omite, no se rueda a marzo');
+});
+
+test('los géneros con ID enlazan a su categoría filtrada y el tagline se muestra si TMDb lo publica', async t => {
+  const genreItem = {
+    ...item,
+    genreIds: [28, 878],
+    tagline: 'Long live the fighters.'
+  };
+  const { doc, waitFor } = await bootDetail(t, { item: genreItem });
+  await waitFor(() => doc.getElementById('detail-page-title').textContent === item.title, 'ficha con géneros');
+
+  const genreLinks = [...doc.querySelectorAll('#ts-work-genres a.ts-genre-chip')];
+  assert.deepEqual(
+    genreLinks.map(link => link.getAttribute('href')),
+    ['/movies?genre=28', '/movies?genre=878'],
+    'cada género enlaza a Películas filtradas por ese género'
+  );
+  assert.deepEqual(genreLinks.map(link => link.textContent), ['Acción', 'Ciencia ficción']);
+  assert.equal(doc.getElementById('ts-work-tagline').hidden, false);
+  assert.equal(doc.getElementById('ts-work-tagline').textContent, 'Long live the fighters.');
+});
+
+test('la ficha muestra las plataformas de streaming reales que publica TMDb', async t => {
+  const streamingItem = {
+    ...item,
+    providers: [
+      { id: 8, name: 'Netflix', logoPath: '/netflix-logo.png' },
+      { id: 337, name: 'Disney+', logoPath: '/disney-logo.png' },
+      { id: 999, name: 'Sin logo', logoPath: null }
+    ]
+  };
+  const { doc, waitFor } = await bootDetail(t, { item: streamingItem });
+  await waitFor(() => doc.getElementById('ts-work-providers') && !doc.getElementById('ts-work-providers').hidden, 'plataformas visibles');
+
+  const box = doc.getElementById('ts-work-providers');
+  assert.match(box.getAttribute('aria-label') || '', /Netflix.*Disney\+/, 'el nombre accesible lista los servicios reales');
+  const logos = [...box.querySelectorAll('.ts-work-provider-logo')];
+  assert.equal(logos.length, 2, 'solo proveedores con logo real publicado');
+  assert.match(logos[0].getAttribute('src') || '', /\/t\/p\/w92\/netflix-logo\.png/);
+  assert.equal(logos[0].getAttribute('alt'), 'Netflix');
+  assert.equal(logos[1].getAttribute('alt'), 'Disney+');
+});
+
 test('la ficha de película no muestra el selector de episodio', async t => {
   const { doc, waitFor } = await bootDetail(t);
   await waitFor(() => doc.getElementById('detail-page-title').textContent === item.title, 'ficha de película');
   assert.equal(doc.getElementById('detail-episode-picker').hidden, true);
+  assert.equal(doc.getElementById('ts-episodes').hidden, true, 'las películas no muestran episodios');
 });
