@@ -9,7 +9,7 @@ const allPublicProviders = [
   'nyaa', 'nekobt', 'animetosho', 'subsplease', 'tokyotosho', 'anirena', 'acgrip', 'acgnx', 'dmhy', 'animegarden', 'tsukihime', 'youplex',
   'frozenlayer', 'torrent9', 'uindex', 'torrentsome', 'torlock', 'rargb', 'showrss', 'trove',
   'kickass', 'btsow', 'torrentkitty', 'mikan', '1337x', 'tpbrun',
-  'torrentgalaxy', 'extratorrent', 'hdrtorrent', 'torrenttip', 'extto', 'trk', 'dhtso', '0mag',
+  'torrentgalaxy', 'extratorrent', 'hdrtorrent', 'torrenttip', 'extto', 'trk', 'dhtso', '0mag', 'torrentquest', 'damag',
   'bangumimoe', 'anilibria', 'anibt', 'shanaproject', 'seadex',
   'zamundalife', 'filemood', 'sktorrent', 'btdirectory',
   'bigfangroup', 'comando', 'bt1lou', 'nnmclub',

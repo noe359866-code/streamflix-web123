@@ -46,6 +46,8 @@ export const endpoints = {
   trk: 'https://trk.st',
   dhtso: 'https://dht.so',
   zeromag: 'https://0mag.net',
+  torrentquest: 'https://torrentquest.com',
+  damag: 'https://damag.net',
   cinecalidad: 'https://www.cinecalidad.my',
   hdrtorrent: ['https://hdrtorrents.net', 'https://apachetorrents.com', 'https://redestorrents.com'],
   torrenttip: 'https://torrenttip256.top',
