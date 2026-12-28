@@ -289,6 +289,11 @@ function normalizeDetail(raw, type) {
     genres: genrePairs.map(genre => genre.name),
     genreIds: genrePairs.map(genre => genre.id),
     tagline: String(raw?.tagline || '').trim().replace(/\s+/g, ' ').slice(0, 200) || null,
+    // Estado y temporadas que publica TMDb (la meta de la referencia los muestra).
+    status: String(raw?.status || '').trim().slice(0, 40) || null,
+    seasonsCount: Number.isSafeInteger(raw?.number_of_seasons) && raw.number_of_seasons > 0 && raw.number_of_seasons <= 999
+      ? raw.number_of_seasons
+      : null,
     providers: normalizeProviders(raw),
     logoPath: normalizeLogo(raw),
     // Datos de la ficha estilo referencia: dirección, clasificación,

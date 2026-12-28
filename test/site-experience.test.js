@@ -219,7 +219,7 @@ test('getCatalogItem normaliza la ficha TMDb y valida tipo e identificador', asy
   const raw = {
     id: 693134, title: movie.title, release_date: movie.date, vote_average: 8.1,
     poster_path: '/poster.jpg', backdrop_path: '/backdrop.jpg', overview: movie.overview,
-    runtime: 166, genres: [{ name: 'Acción' }], external_ids: { imdb_id: movie.imdbId },
+    runtime: 166, status: 'Released', genres: [{ name: 'Acción' }], external_ids: { imdb_id: movie.imdbId },
     credits: { cast: [{ id: 7, name: 'Actor real', character: 'Personaje', profile_path: '/actor.jpg' }] },
     watch_providers: { results: { ES: { flatrate: [{ provider_id: 8, provider_name: 'Netflix', logo_path: '/netflix.jpg' }] } } },
     images: { logos: [{ iso_639_1: 'es', file_path: '/logo.jpg' }] }
@@ -236,6 +236,8 @@ test('getCatalogItem normaliza la ficha TMDb y valida tipo e identificador', asy
   assert.equal(item.imdbId, movie.imdbId);
   assert.equal(item.runtimeMinutes, 166);
   assert.equal(item.genres[0], 'Acción');
+  assert.equal(item.status, 'Released');
+  assert.equal(item.seasonsCount, null, 'sin temporadas publicadas no se inventa el conteo');
   assert.equal(item.cast[0].name, 'Actor real');
   assert.equal(item.director, null, 'sin créditos de dirección no se inventa');
   assert.equal(item.certification, null);

@@ -23,9 +23,9 @@ test('rargb lee la tabla con tamaño y pares reales', () => {
   assert.equal(rows[1].seeders, 209);
   // Leechers (peers) y fecha de publicación reales de la misma fila.
   assert.equal(rows[0].leechers, 2421);
-  assert.equal(rows[0].publishedAt, '2026-11-29');
+  assert.equal(rows[0].publishedAt, '2026-11-29T15:50:38.000Z', 'la hora real de la celda se conserva');
   assert.equal(rows[1].leechers, 143);
-  assert.equal(rows[1].publishedAt, '2026-12-04');
+  assert.equal(rows[1].publishedAt, '2026-12-04T02:46:47.000Z');
 });
 
 test('rargb detecta el audio italiano y no lo confunde con subtítulos', () => {

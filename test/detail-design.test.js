@@ -305,6 +305,7 @@ test('la ruta de anime abre la ficha de serie con su tabla de episodio y su miga
 test('la ficha de serie muestra los episodios reales de la temporada y pulsar uno carga su tabla', async t => {
   const seriesItem = {
     ...item, id: 1396, title: 'Breaking Bad', type: 'tv', year: 2008, date: '2008-01-20', recommendations: [],
+    status: 'Returning Series', seasonsCount: 5,
     seasonNumber: 1,
     episodes: [
       { number: 1, title: 'Pilot', overview: 'Un profesor de química se convierte en delincuente.', stillPath: '/still-pilot.jpg', airDate: '2008-01-20', runtimeMinutes: 58, voteAverage: 8.5 },
@@ -327,6 +328,9 @@ test('la ficha de serie muestra los episodios reales de la temporada y pulsar un
   assert.match(rows[0].textContent, /2008-01-20 · 58 min · ★ 8\.5/);
   assert.equal(rows[1].querySelector('.ts-episode-still'), null, 'sin still publicado no se inventa imagen');
   assert.equal(rows[1].querySelector('.ts-episode-overview'), null, 'sin sinopsis publicada no se inventa texto');
+  assert.match(doc.getElementById('detail-episode-current').textContent, /«Pilot»/, 'el selector nombra el episodio actual con su título real');
+  assert.match(doc.getElementById('ts-work-facts').textContent, /Estado.*En emisión/, 'el estado real de la serie va en los datos');
+  assert.match(doc.getElementById('ts-work-facts').textContent, /Temporadas.*5/, 'el conteo de temporadas real va en los datos');
 
   rows[1].click();
   assert.equal(doc.getElementById('detail-episode').value, '2', 'el episodio pulsado va al selector');

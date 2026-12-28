@@ -150,18 +150,28 @@ test('validación en cliente: vacío, IMDb/TMDb inválidos y episodio fuera de r
 });
 
 test('ordenar por Más recientes pone primero las fechas reales publicadas', async t => {
-  const ui = await boot(t, async () => jsonResponse(basePayload()));
+  const payload = basePayload();
+  payload.torrents.push({
+    infoHash: 'e'.repeat(40), name: 'The.Matrix.1999.2160p.UHD', magnet: magnet('e'.repeat(40)),
+    quality: '2160p', sizeBytes: null, totalSizeBytes: null, seeders: 3,
+    publishedAt: new Date(Date.now() - 5 * 3_600_000).toISOString(),
+    languages: [], subtitles: [], source: 'RARBG', fileIdx: null
+  });
+  const ui = await boot(t, async () => jsonResponse(payload));
   const { doc, submit, input, waitFor } = ui;
   input(doc.getElementById('ts-name'), 'The Matrix');
   submit();
-  await waitFor(() => doc.querySelectorAll('#ts-results .ts-torrent').length === 3, 'resultados iniciales');
+  await waitFor(() => doc.querySelectorAll('#ts-results .ts-torrent').length === 4, 'resultados iniciales');
+  const recentCard = [...doc.querySelectorAll('#ts-results .ts-torrent')]
+    .find(card => /UHD/.test(card.querySelector('.ts-torrent-name')?.textContent || ''));
+  assert.match(recentCard?.querySelector('.ts-torrent-cell--age')?.textContent || '', /hace 5 horas/, 'la hora real se muestra como en la referencia');
   const sort = doc.getElementById('ts-sort');
   assert.ok([...sort.options].some(option => option.value === 'recent'), 'la opción Más recientes existe');
   sort.value = 'recent';
   sort.dispatchEvent(new ui.window.Event('change', { bubbles: true }));
   const names = [...doc.querySelectorAll('#ts-results .ts-torrent-name')].map(node => node.textContent);
-  assert.match(names[0], /Latino/, 'la fila con fecha real sube primera');
-  assert.match(names[1], /Castellano/, 'las filas sin fecha conservan su orden relativo');
+  assert.match(names[0], /UHD/, 'la fila con la hora más reciente sube primera');
+  assert.match(names[1], /Latino/, 'después la de hace días; las sin fecha conservan su orden relativo');
 });
 
 test('busca por URL de IMDb + TMDb, pinta sin inyectar HTML, muestra seeders nulos y filtra en local sin nuevas peticiones', async t => {

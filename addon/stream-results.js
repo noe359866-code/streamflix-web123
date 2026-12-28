@@ -288,8 +288,8 @@ function subtitleBadges(raw) {
 }
 
 // Fecha de publicación real cuando una fuente la publica (celda de fecha o
-// `pubDate` RSS): se normaliza a «AAAA-MM-DD» y cualquier valor dudoso se
-// descarta en vez de estimarse.
+// `pubDate` RSS): se normaliza a ISO y cualquier valor dudoso se descarta en
+// vez de estimarse.
 function itemPublishedAt(item) {
   const raw = typeof item?.publishedAt === 'string' ? item.publishedAt
     : typeof item?.pubDate === 'string' ? item.pubDate : '';
@@ -298,7 +298,10 @@ function itemPublishedAt(item) {
   if (!Number.isFinite(time)) return null;
   const date = new Date(time);
   const year = date.getUTCFullYear();
-  return year >= 1990 && year <= 2100 ? date.toISOString().slice(0, 10) : null;
+  // ISO completa: las fuentes con hora (RARBG, RSS) conservan la hora real
+  // para que la edad pueda decir «hace 3 horas»; las de solo fecha llegan a
+  // medianoche UTC y el cliente las muestra por días.
+  return year >= 1990 && year <= 2100 ? date.toISOString() : null;
 }
 
 // Edad relativa tal cual la publica la fuente («6 months ago»); sin esa forma

@@ -621,7 +621,7 @@ test('la selección conserva calidad, reserva de español y detalles del archivo
   // Leechers fusionados por hash (máximo real) y fecha publicada más antigua;
   // la edad relativa se conserva tal cual solo cuando la fuente la publica.
   assert.equal(collect[0].leechers, 9);
-  assert.equal(collect[0].publishedAt, '2025-12-01');
+  assert.equal(collect[0].publishedAt, '2025-12-01T00:00:00.000Z');
   assert.equal(collect[1].ageText, '3 days ago');
   assert.equal(collect[1].leechers, null);
   assert.equal(collect[2].publishedAt, null);

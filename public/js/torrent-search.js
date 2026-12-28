@@ -309,21 +309,33 @@
     return Number.isSafeInteger(value) && value >= 0 ? value : null;
   }
 
-  // Fecha de publicación real («AAAA-MM-DD») tal como la entrega el servidor;
-  // cualquier otro valor se descarta y la celda enseña «Sin dato».
+  // Fecha de publicación real tal como la entrega el servidor (ISO con hora
+  // cuando la fuente la publica, o solo fecha normalizada). Cualquier otro
+  // valor se descarta y la celda enseña «Sin dato».
   function validPublishedAt(value) {
-    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-    const time = Date.parse(`${value}T00:00:00Z`);
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.test(value)) return null;
+    const time = Date.parse(value);
     if (!Number.isFinite(time)) return null;
     const year = new Date(time).getUTCFullYear();
-    return year >= 1990 && year <= 2100 ? value : null;
+    return year >= 1990 && year <= 2100 ? new Date(time).toISOString() : null;
   }
 
-  // Edad relativa en español desde la fecha publicada por la fuente.
+  // Edad relativa en español desde la fecha publicada por la fuente. Con hora
+  // real llega a «hace 3 horas» (como la referencia); las fechas a medianoche
+  // exacta —las que solo traen día— no inventan la hora y van por días.
   function relativeAgeEs(publishedAt) {
-    const time = Date.parse(`${publishedAt}T00:00:00Z`);
+    const time = Date.parse(publishedAt);
     if (!Number.isFinite(time)) return '';
-    const days = Math.floor((Date.now() - time) / 86_400_000);
+    const diffMs = Date.now() - time;
+    const midnightExact = String(publishedAt).endsWith('T00:00:00.000Z');
+    if (!midnightExact && diffMs >= 0) {
+      if (diffMs < 60_000) return 'ahora mismo';
+      const minutes = Math.floor(diffMs / 60_000);
+      if (minutes < 60) return `hace ${minutes} ${minutes === 1 ? 'minuto' : 'minutos'}`;
+      const hours = Math.floor(diffMs / 3_600_000);
+      if (hours < 24) return `hace ${hours} ${hours === 1 ? 'hora' : 'horas'}`;
+    }
+    const days = Math.floor(diffMs / 86_400_000);
     if (days <= 0) return 'hoy';
     if (days === 1) return 'ayer';
     if (days < 7) return `hace ${days} días`;
@@ -486,6 +498,8 @@
         ? detail.genreIds.slice(0, 8).map(id => (Number.isSafeInteger(id) && id > 0 ? id : null))
         : [],
       tagline: typeof detail.tagline === 'string' ? detail.tagline.trim().replace(/\s+/g, ' ').slice(0, 200) : '',
+      status: typeof detail.status === 'string' ? detail.status.trim().slice(0, 40) : '',
+      seasonsCount: Number.isSafeInteger(detail.seasonsCount) && detail.seasonsCount > 0 ? detail.seasonsCount : null,
       description: String(detail.overview || '').trim().slice(0, 1200),
       releaseDate: /^\d{4}-\d{2}-\d{2}$/.test(String(detail.date || '')) ? String(detail.date).slice(0, 10) : undefined,
       runtimeMinutes: Number.isSafeInteger(detail.runtimeMinutes) && detail.runtimeMinutes > 0 ? detail.runtimeMinutes : undefined,
@@ -546,6 +560,8 @@
         if ((!Array.isArray(work.genres) || !work.genres.length) && Array.isArray(preview.genres)) work.genres = preview.genres;
         if ((!Array.isArray(work.genreIds) || !work.genreIds.length) && Array.isArray(preview.genreIds)) work.genreIds = preview.genreIds;
         if (!String(work.tagline || '').trim() && preview.tagline) work.tagline = preview.tagline;
+        if (!String(work.status || '').trim() && preview.status) work.status = preview.status;
+        if (!work.seasonsCount && preview.seasonsCount) work.seasonsCount = preview.seasonsCount;
         if ((!Array.isArray(work.cast) || !work.cast.length) && Array.isArray(preview.cast)) work.cast = preview.cast;
         if (!work.runtimeMinutes && preview.runtimeMinutes) work.runtimeMinutes = preview.runtimeMinutes;
         if (!work.rating && preview.rating) work.rating = preview.rating;
@@ -715,6 +731,17 @@
       if (Array.isArray(work.languages) && work.languages.length) facts.push(['Idioma', work.languages.join(' · ')]);
       const factRelease = formatReleaseDate(work.releaseDate);
       if (factRelease) facts.push(['Estreno', factRelease]);
+      // Estado y temporadas como en la meta de la referencia, solo si TMDb los publica.
+      const STATUS_LABELS = {
+        Released: 'Estrenada', 'Returning Series': 'En emisión', Ended: 'Finalizada',
+        'In Production': 'En producción', Canceled: 'Cancelada', Planned: 'Planeada', Pilot: 'Piloto'
+      };
+      if (typeof work.status === 'string' && work.status.trim()) {
+        facts.push(['Estado', STATUS_LABELS[work.status.trim()] || work.status.trim().slice(0, 40)]);
+      }
+      if (Number.isSafeInteger(work.seasonsCount) && work.seasonsCount > 0) {
+        facts.push(['Temporadas', String(work.seasonsCount)]);
+      }
       const budgetText = formatMoney(work.budget);
       if (budgetText) facts.push(['Presupuesto', budgetText]);
       const revenueText = formatMoney(work.revenue);
@@ -1153,7 +1180,7 @@
     // cual. Sin ningún dato, «Sin dato» — nunca una fecha inventada.
     if (t.publishedAt) {
       ageStat.appendChild(make('strong', 'ts-stat-value', relativeAgeEs(t.publishedAt) || 'Sin dato'));
-      const published = new Date(`${t.publishedAt}T00:00:00Z`);
+      const published = new Date(t.publishedAt);
       ageStat.title = Number.isFinite(published.getTime())
         ? `Publicado el ${published.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}`
         : 'Fecha de publicación publicada por la fuente.';

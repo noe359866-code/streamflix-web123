@@ -46,6 +46,8 @@
   const episodesTitle = document.getElementById('ts-episodes-title');
   const episodesList = document.getElementById('ts-episodes-list');
   let currentItem = null;
+  let currentEpisodes = [];
+  let currentEpisodesSeason = null;
 
   const pickerValue = (value, fallback = 1) => (/^\d{1,3}$/.test(String(value ?? '')) && Number(value) >= 1
     ? Number(value) : fallback);
@@ -53,6 +55,25 @@
 
   // Selector de episodio del hero (series y anime): se revela con la ficha
   // cargada y se mantiene sincronizado con la búsqueda y con la URL.
+  // Pie del selector: como la referencia, con el título y la fecha reales del
+  // episodio cuando la temporada cargada los publica («EP 1: Cycle One…»).
+  function episodeCaption(seasonNumber, episodeNumber) {
+    const base = `Torrents para ${episodeCode(seasonNumber, episodeNumber)} · temporada ${seasonNumber}, episodio ${episodeNumber}`;
+    const episode = currentEpisodesSeason === seasonNumber
+      ? currentEpisodes.find(item => Number(item?.number) === episodeNumber)
+      : null;
+    const title = String(episode?.title || '').trim().slice(0, 120);
+    if (!title) return `${base}.`;
+    let dateText = '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(episode?.airDate || '')) {
+      const date = new Date(`${episode.airDate}T00:00:00Z`);
+      if (Number.isFinite(date.getTime())) {
+        dateText = ` (${date.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })})`;
+      }
+    }
+    return `${base}: «${title}»${dateText}.`;
+  }
+
   function syncEpisodePicker(seasonValue, episodeValue) {
     if (!episodePicker || type !== 'tv') return;
     const seasonNumber = pickerValue(seasonValue);
@@ -60,7 +81,7 @@
     if (pickerSeason) pickerSeason.value = String(seasonNumber);
     if (pickerEpisode) pickerEpisode.value = String(episodeNumber);
     if (pickerCurrent) {
-      pickerCurrent.textContent = `Torrents para ${episodeCode(seasonNumber, episodeNumber)} · temporada ${seasonNumber}, episodio ${episodeNumber}.`;
+      pickerCurrent.textContent = episodeCaption(seasonNumber, episodeNumber);
     }
     episodePicker.hidden = false;
   }
@@ -208,6 +229,8 @@
   function renderEpisodes(item) {
     if (!episodesBox || !episodesList) return;
     const episodes = Array.isArray(item?.episodes) ? item.episodes : [];
+    currentEpisodes = episodes;
+    currentEpisodesSeason = Number.isSafeInteger(Number(item?.seasonNumber)) ? Number(item.seasonNumber) : null;
     episodesList.replaceChildren();
     if (type !== 'tv' || !episodes.length) {
       episodesBox.hidden = true;
@@ -280,6 +303,8 @@
       episodesTitle.textContent = `Episodios · Temporada ${seasonNumber} · ${rendered} ${rendered === 1 ? 'episodio' : 'episodios'}`;
     }
     episodesBox.hidden = rendered === 0;
+    // Con los episodios ya cargados, el pie del selector puede nombrar el actual.
+    syncEpisodePicker(pickerSeason?.value, pickerEpisode?.value);
   }
 
   // Recarga solo los episodios de otra temporada, sin tocar el resto de la ficha.
@@ -357,6 +382,8 @@
           genres: item.genres || [],
           genreIds: Array.isArray(item.genreIds) ? item.genreIds : [],
           tagline: item.tagline || '',
+          status: item.status || '',
+          seasonsCount: item.seasonsCount || null,
           rating: item.rating || 0,
           // Ficha estilo referencia: logo, dirección, clasificación, votos,
           // presupuesto/ingresos y productoras cuando TMDb los publica.
@@ -409,9 +436,7 @@
     }
     if (season) season.value = String(seasonNumber);
     if (episode) episode.value = String(episodeNumber);
-    if (pickerCurrent) {
-      pickerCurrent.textContent = `Torrents para ${episodeCode(seasonNumber, episodeNumber)} · temporada ${seasonNumber}, episodio ${episodeNumber}.`;
-    }
+    syncEpisodePicker(seasonNumber, episodeNumber);
     try {
       window.history.replaceState(null, '', `/torrent/${type}/${id}?auto=1&season=${seasonNumber}&episode=${episodeNumber}`);
     } catch { /* la búsqueda sigue con la URL anterior */ }

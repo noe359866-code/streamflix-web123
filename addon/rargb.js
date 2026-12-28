@@ -55,9 +55,12 @@ export function parseRargbListHtml(html) {
     const counts = sizeIndex >= 0 ? cells.slice(sizeIndex + 1, sizeIndex + 3).map(cell => Number.parseInt(cell.replace(/[^\d]/g, ''), 10)) : [];
     const seeders = Number.isFinite(counts[0]) ? counts[0] : undefined;
     const leechers = Number.isFinite(counts[1]) ? counts[1] : undefined;
-    // La celda anterior al tamaño es la fecha de publicación «AAAA-MM-DD HH:mm:ss».
-    const dateMatch = String(sizeIndex > 0 ? cells[sizeIndex - 1] : '').match(/^(\d{4})-(\d{2})-(\d{2})/);
-    const publishedAt = dateMatch ? `${dateMatch[1]}-${dateMatch[2]}-${dateMatch[3]}` : '';
+    // La celda anterior al tamaño es la fecha de publicación «AAAA-MM-DD HH:mm:ss»
+    // (la tabla la publica en UTC); se conserva la hora real si viene.
+    const dateMatch = String(sizeIndex > 0 ? cells[sizeIndex - 1] : '').match(/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}(?::\d{2})?))?/);
+    const publishedAt = dateMatch && Number.isFinite(Date.parse(`${dateMatch[1]}T${dateMatch[2] || '00:00:00'}Z`))
+      ? new Date(`${dateMatch[1]}T${dateMatch[2] || '00:00:00'}Z`).toISOString()
+      : '';
     const language = languageTag(name);
     seen.add(link[1]);
     items.push({
