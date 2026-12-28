@@ -489,7 +489,12 @@
     });
     const resultsTitle = document.getElementById('ts-results-title');
     if (resultsTitle) {
-      resultsTitle.textContent = `Torrents para ${work.name.slice(0, 160)}`;
+      // En series/anime el encabezado lleva el código del episodio consultado
+      // («Torrents para X · S01E01»), como en la ficha de referencia.
+      const episodeCode = work.type === 'series' && Number.isInteger(work.season) && Number.isInteger(work.episode)
+        ? ` · S${String(work.season).padStart(2, '0')}E${String(work.episode).padStart(2, '0')}`
+        : '';
+      resultsTitle.textContent = `Torrents para ${work.name.slice(0, 160)}${episodeCode}`;
       resultsTitle.hidden = false;
     }
 

@@ -24,8 +24,10 @@ const PAGE_ROUTES = new Map([
   ['/dmca', '/dmca.html']
 ]);
 
-/** Devuelve el archivo HTML para una ruta limpia, o null si no existe. */
-export function pageAssetForPath(pathname) {
+/** Devuelve el archivo HTML para una ruta limpia, o null si no existe.
+ *  `search` (la query, p. ej. `?id=19538&season=1&episode=1`) sólo se usa
+ *  para las fichas con slug: /torrent/tv/fantstico?id=19538. */
+export function pageAssetForPath(pathname, search = '') {
   const raw = String(pathname || '');
   if (raw.length > 500) return null;
   const normalized = raw.length > 1 ? raw.replace(/\/+$/, '') : raw;
@@ -33,10 +35,23 @@ export function pageAssetForPath(pathname) {
   if (exact) return exact;
   // Las fichas propias usan el ID numérico de TMDb. El último segmento es
   // opcional para conservar URLs legibles como /torrent/movie/693134/dune.
-  const detail = /^\/torrent\/(?:movie|tv)\/(\d{1,10})(?:\/[^/]+)?$/.exec(normalized);
-  if (detail) {
-    const id = Number(detail[1]);
+  // El anime comparte la ficha de serie (TMDb lo clasifica como tv).
+  const detail = /^\/torrent\/(?:movie|tv|anime)\/([^/]+)(?:\/[^/]+)?$/.exec(normalized);
+  if (!detail) return null;
+  const segment = detail[1];
+  if (/^\d{1,10}$/.test(segment)) {
+    const id = Number(segment);
     return id > 0 && id <= 2_147_483_647 ? '/index.html' : null;
   }
-  return null;
+  // Formato con slug y el ID en la consulta, como el de la referencia:
+  // /torrent/tv/fantstico?id=19538&season=1&episode=1. Sin un ID válido en
+  // la query no hay ficha que abrir y la ruta sigue siendo un 404 real.
+  if (!/^[^\s/?#]{1,80}$/.test(segment)) return null;
+  let queryId = '';
+  try {
+    queryId = new URLSearchParams(String(search || '').replace(/^\?/, '')).get('id') || '';
+  } catch { queryId = ''; }
+  if (!/^\d{1,10}$/.test(queryId)) return null;
+  const id = Number(queryId);
+  return id > 0 && id <= 2_147_483_647 ? '/index.html' : null;
 }

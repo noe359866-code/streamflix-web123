@@ -44,6 +44,29 @@ body.is-detail-page .detail-page-actions { margin-top: 24px; }
 body.is-detail-page .detail-page-actions .xp-button { min-height: 42px; }
 body.is-detail-page .detail-search-jump { border-color: rgba(0, 167, 111, 0.45); color: var(--xp-green-soft); }
 
+/* Selector de temporada/episodio del hero en series y anime: elige el episodio
+   cuya tabla de torrents se muestra debajo, sin bajar al formulario. */
+body.is-detail-page .detail-episode-picker { margin-top: 22px; max-width: 760px; }
+body.is-detail-page .detail-episode-picker-label {
+  margin: 0 0 10px; color: var(--xp-green-soft); font-size: 12px;
+  font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+}
+body.is-detail-page .detail-episode-picker-fields { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+body.is-detail-page .detail-episode-field { display: flex; flex-direction: column; gap: 6px; color: #a7b0a8; font-size: 12px; font-weight: 600; }
+body.is-detail-page .detail-episode-field input {
+  width: 112px; min-height: 42px; padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 10px;
+  background: #0a0a0a; color: #fff; font: inherit; font-size: 15px;
+}
+body.is-detail-page .detail-episode-picker .xp-button { min-height: 42px; }
+body.is-detail-page .detail-episode-current { margin: 10px 0 0; color: #a7b0a8; font-size: 13px; }
+body.is-detail-page .detail-episode-current:empty { display: none; }
+@media (max-width: 640px) {
+  body.is-detail-page .detail-episode-field { flex: 1 1 120px; }
+  body.is-detail-page .detail-episode-field input { width: 100%; }
+  body.is-detail-page .detail-episode-picker-fields .xp-button { width: 100%; }
+}
+
 /* La ficha se convierte en una portada de obra, no en otra tarjeta del buscador. */
 body.is-detail-page #ts-work {
   min-height: 560px;

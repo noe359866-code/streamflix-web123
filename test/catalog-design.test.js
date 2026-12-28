@@ -210,7 +210,7 @@ test('las tarjetas de serie enlazan a la ficha con búsqueda automática', async
   const card = [...doc.querySelectorAll('#cat-series .card')].find(b => b.getAttribute('aria-label').includes('Breaking Bad'));
   assert.ok(card, 'tarjeta Breaking Bad');
   assert.equal(card.tagName, 'A');
-  assert.equal(card.getAttribute('href'), '/torrent/tv/1396?auto=1');
+  assert.equal(card.getAttribute('href'), '/torrent/tv/1396?auto=1&season=1&episode=1');
   assert.match(card.getAttribute('aria-label'), /buscar torrents/);
 });
 
@@ -354,8 +354,8 @@ test('/movies, /tv y /anime se distinguen en el HTML, no solo con JavaScript', a
   const shape = [];
   for (const [file, route, type, href, heroId] of [
     ['movies.html', '/movies', 'movie', '/torrent/movie/693134?auto=1', 693134],
-    ['tv.html', '/tv', 'tv', '/torrent/tv/1396?auto=1', 1396],
-    ['anime.html', '/anime', 'tv', '/torrent/tv/1396?auto=1', 1396]
+    ['tv.html', '/tv', 'tv', '/torrent/tv/1396?auto=1&season=1&episode=1', 1396],
+    ['anime.html', '/anime', 'tv', '/torrent/tv/1396?auto=1&season=1&episode=1', 1396]
   ]) {
     const html = await readFile(new URL(`../public/${file}`, import.meta.url), 'utf8');
     const dom = new JSDOM(html, { url: `https://app.example${route}`, runScripts: 'outside-only', pretendToBeVisual: true });
@@ -389,7 +389,7 @@ test('/movies, /tv y /anime se distinguen en el HTML, no solo con JavaScript', a
     assert.equal(doc.getElementById('catalog-hero').hidden, false, `${route}: destacado visible`);
     assert.match(doc.querySelector('.catalog-hero-title')?.textContent || '', type === 'movie' ? /Dune: Part Two/ : /Breaking Bad/);
     assert.ok(doc.querySelector('.catalog-hero-media img')?.getAttribute('src'), `${route}: fondo del destacado`);
-    assert.equal(doc.querySelector('.catalog-hero-actions a')?.getAttribute('href'), `/torrent/${type}/${heroId}?auto=1`);
+    assert.equal(doc.querySelector('.catalog-hero-actions a')?.getAttribute('href'), href);
     assert.ok(doc.querySelector('.media-card-facts'), `${route}: año y valoración visibles en la tarjeta`);
     shape.push([card.className, [...card.querySelectorAll('span')].map(node => node.className).join(','), card.getAttribute('aria-label')?.replace(/^\w+/, 'Ver')]);
     assert.equal(doc.title, `${type === 'movie' ? 'Películas' : route === '/tv' ? 'Series' : 'Anime'} · Torrent Pro`);

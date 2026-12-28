@@ -1,19 +1,26 @@
-/* Ficha de una obra en /torrent/(movie|tv)/:id.
+/* Ficha de una obra en /torrent/(movie|tv|anime)/:id.
    Los metadatos llegan de /api/catalog?type=...&id=.... Las tarjetas añaden
    `auto=1` para iniciar la consulta al abrir la ficha; una ruta directa sin
-   esa marca conserva la búsqueda manual. */
+   esa marca conserva la búsqueda manual. Además del ID en la ruta se acepta
+   el formato con slug de la referencia (/torrent/tv/fantstico?id=19538),
+   con `season`/`episode` en la consulta para las fichas de serie y anime. */
 (() => {
   'use strict';
 
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
-  const match = /^\/torrent\/(movie|tv)\/(\d{1,10})(?:\/[^/]+)?$/.exec(path);
-  if (!match) return;
+  const routeMatch = /^\/torrent\/(movie|tv|anime)\/([^/]+)(?:\/[^/]+)?$/.exec(path);
+  if (!routeMatch) return;
 
-  const type = match[1];
+  const queryParams = new URLSearchParams(window.location.search);
+  const rawId = /^\d{1,10}$/.test(routeMatch[2]) ? routeMatch[2] : (queryParams.get('id') || '');
+  if (!/^\d{1,10}$/.test(rawId) || Number(rawId) < 1) return;
+  // El anime es tv en TMDb: comparte ficha, buscador y tabla de episodio.
+  const isAnime = routeMatch[1] === 'anime';
+  const type = routeMatch[1] === 'movie' ? 'movie' : 'tv';
   // La API devuelve el ID como número; canonicalizar aquí evita que una URL
   // con ceros iniciales parezca una ficha distinta al comparar las respuestas.
-  const id = String(Number(match[2]));
-  const autoSearch = new URLSearchParams(window.location.search).get('auto') === '1';
+  const id = String(Number(rawId));
+  const autoSearch = queryParams.get('auto') === '1';
   document.body.classList.add('is-detail-page');
   const hero = document.getElementById('detail-page-hero');
   const title = document.getElementById('detail-page-title');
@@ -31,12 +38,34 @@
   const workEl = document.getElementById('ts-work');
   const recommendationsBox = document.getElementById('detail-recommendations');
   const recommendationsList = document.getElementById('detail-recommendations-list');
+  const episodePicker = document.getElementById('detail-episode-picker');
+  const pickerSeason = document.getElementById('detail-season');
+  const pickerEpisode = document.getElementById('detail-episode');
+  const pickerCurrent = document.getElementById('detail-episode-current');
   let currentItem = null;
+
+  const pickerValue = (value, fallback = 1) => (/^\d{1,3}$/.test(String(value ?? '')) && Number(value) >= 1
+    ? Number(value) : fallback);
+  const episodeCode = (seasonNumber, episodeNumber) => `S${String(seasonNumber).padStart(2, '0')}E${String(episodeNumber).padStart(2, '0')}`;
+
+  // Selector de episodio del hero (series y anime): se revela con la ficha
+  // cargada y se mantiene sincronizado con la búsqueda y con la URL.
+  function syncEpisodePicker(seasonValue, episodeValue) {
+    if (!episodePicker || type !== 'tv') return;
+    const seasonNumber = pickerValue(seasonValue);
+    const episodeNumber = pickerValue(episodeValue);
+    if (pickerSeason) pickerSeason.value = String(seasonNumber);
+    if (pickerEpisode) pickerEpisode.value = String(episodeNumber);
+    if (pickerCurrent) {
+      pickerCurrent.textContent = `Torrents para ${episodeCode(seasonNumber, episodeNumber)} · temporada ${seasonNumber}, episodio ${episodeNumber}.`;
+    }
+    episodePicker.hidden = false;
+  }
 
   if (hero) hero.hidden = false;
   if (breadcrumb) {
-    breadcrumb.href = type === 'tv' ? '/tv' : '/movies';
-    breadcrumb.textContent = type === 'tv' ? 'Series' : 'Películas';
+    breadcrumb.href = isAnime ? '/anime' : type === 'tv' ? '/tv' : '/movies';
+    breadcrumb.textContent = isAnime ? 'Anime' : type === 'tv' ? 'Series' : 'Películas';
   }
 
   // La ficha es un único nodo. torrent-search.js guarda referencias a sus
@@ -69,6 +98,11 @@
         || !['movie', 'tv', 'series'].includes(rawType) || !titleText || seen.has(`${rawType}:${numericId}`)) continue;
       seen.add(`${rawType}:${numericId}`);
       const recType = rawType === 'movie' ? 'movie' : 'tv';
+      // Las recomendaciones de serie abren directamente su tabla del primer
+      // episodio, igual que las tarjetas del catálogo.
+      const recHref = recType === 'tv'
+        ? `/torrent/tv/${numericId}?auto=1&season=1&episode=1`
+        : `/torrent/movie/${numericId}`;
       const poster = safeImage(raw.posterUrl) || tmdbImage('w342', raw.posterPath);
       const rating = Number(raw.rating);
       const year = Number.isInteger(raw.year) ? raw.year : (/^\d{4}/.test(String(raw.date || '')) ? Number(String(raw.date).slice(0, 4)) : null);
@@ -76,7 +110,7 @@
       const li = document.createElement('li');
       const card = document.createElement('a');
       card.className = 'detail-rec-card';
-      card.href = `/torrent/${recType}/${numericId}`;
+      card.href = recHref;
       const media = document.createElement('span');
       media.className = 'detail-rec-media';
       if (poster) {
@@ -122,6 +156,13 @@
     }
     const sameCurrent = currentItem && Number(work.tmdbId || work.id) === Number(currentItem.id);
     renderRecommendations(sameCurrent ? currentItem.recommendations : work.recommendations);
+    // La vista previa de la ficha llega siempre con S01E01: no debe pisar el
+    // episodio ya elegido en la URL (p. ej. ?season=2&episode=5) si el
+    // selector ya está visible. El resultado real de la búsqueda sí manda.
+    if (work.type === 'series' && Number.isInteger(work.season) && Number.isInteger(work.episode)
+      && (work.preview !== true || !episodePicker || episodePicker.hidden)) {
+      syncEpisodePicker(work.season, work.episode);
+    }
   }
 
   // renderWork y clearOutput emiten este evento para que el hero y las
@@ -225,6 +266,28 @@
       showError(String(error?.message || 'No se pudo cargar la ficha.').slice(0, 300));
     }
   }
+
+  // Cambiar de episodio desde el hero: se sincronizan los campos del
+  // buscador, la URL compartible y se relanza la consulta de esa tabla.
+  episodePicker?.addEventListener('submit', event => {
+    event.preventDefault();
+    const seasonNumber = Number(pickerSeason?.value);
+    const episodeNumber = Number(pickerEpisode?.value);
+    if (!Number.isInteger(seasonNumber) || seasonNumber < 1 || seasonNumber > 999
+      || !Number.isInteger(episodeNumber) || episodeNumber < 1 || episodeNumber > 999) {
+      if (pickerCurrent) pickerCurrent.textContent = 'Escribe una temporada y un episodio válidos (entre 1 y 999).';
+      return;
+    }
+    if (season) season.value = String(seasonNumber);
+    if (episode) episode.value = String(episodeNumber);
+    if (pickerCurrent) {
+      pickerCurrent.textContent = `Torrents para ${episodeCode(seasonNumber, episodeNumber)} · temporada ${seasonNumber}, episodio ${episodeNumber}.`;
+    }
+    try {
+      window.history.replaceState(null, '', `/torrent/${type}/${id}?auto=1&season=${seasonNumber}&episode=${episodeNumber}`);
+    } catch { /* la búsqueda sigue con la URL anterior */ }
+    if (form) form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  });
 
   retry?.addEventListener('click', load);
   load();

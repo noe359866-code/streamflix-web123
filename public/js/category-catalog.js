@@ -130,6 +130,12 @@
     };
   };
 
+  // Las fichas de serie/anime abren su tabla del primer episodio
+  // (?season=1&episode=1), igual que la ficha de referencia por episodio.
+  const detailHref = item => item.type === 'tv'
+    ? `/torrent/tv/${item.id}?auto=1&season=1&episode=1`
+    : `/torrent/movie/${item.id}?auto=1`;
+
   /* Destacado con fondo, como la portada de la referencia: la primera obra de
      la sección principal, con su año, valoración, sinopsis y acceso a ficha. */
   function renderHero(candidates) {
@@ -166,7 +172,7 @@
     if (pick.overview) body.appendChild(make('p', 'catalog-hero-overview', pick.overview));
     const actions = make('div', 'catalog-hero-actions');
     const cta = make('a', 'xp-button', 'Ver ficha y torrents');
-    cta.href = `/torrent/${pick.type}/${pick.id}?auto=1`;
+    cta.href = detailHref(pick);
     actions.appendChild(cta);
     body.appendChild(actions);
     hero.appendChild(body);
@@ -176,7 +182,7 @@
     const item = normalize(raw);
     if (!item) return null;
     const card = make('a', 'media-card');
-    card.href = `/torrent/${item.type}/${item.id}?auto=1`;
+    card.href = detailHref(item);
     card.dataset.title = item.title.toLocaleLowerCase('es');
     card.dataset.rating = String(item.rating);
     card.dataset.year = String(item.year || 0);

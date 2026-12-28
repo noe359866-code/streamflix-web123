@@ -178,7 +178,7 @@ export async function handleRequest(req, res) {
       return;
     }
 
-    const pageAsset = pageAssetForPath(pathname);
+    const pageAsset = pageAssetForPath(pathname, url.search);
     if (pageAsset) pathname = pageAsset;
 
     const filePath = path.resolve(PUBLIC_DIR, `.${pathname}`);

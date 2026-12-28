@@ -409,7 +409,8 @@
     li.dataset.title = item.t.toLowerCase();
     const href = detailPathFor(item);
     const card = make(href ? 'a' : 'button', `${item.wide ? 'card card--wide' : 'card card--poster'}${href ? '' : ' card--unavailable'}`);
-    if (href) card.href = `${href}?auto=1`;
+    // Las series/anime abren la tabla de su primer episodio.
+    if (href) card.href = `${href}?auto=1${item.type === 'tv' || item.type === 'series' ? '&season=1&episode=1' : ''}`;
     else {
       card.type = 'button';
       card.disabled = true;
@@ -562,7 +563,7 @@
     };
     const href = detailPathFor(item);
     const card = make(href ? 'a' : 'button', `card card--poster${href ? '' : ' card--unavailable'}`);
-    if (href) card.href = `${href}?auto=1`;
+    if (href) card.href = `${href}?auto=1${type === 'series' ? '&season=1&episode=1' : ''}`;
     else {
       card.type = 'button';
       card.disabled = true;

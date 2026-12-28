@@ -141,6 +141,18 @@
         <!-- torrent-search.js conserva este nodo y detail.js lo coloca aquí sólo
              en las rutas de detalle. Así no hay dos fichas ni datos duplicados. -->
         <div class="detail-hero-work" id="detail-hero-work"></div>
+        <!-- Selector de episodio de las fichas de serie/anime: detail.js lo
+             muestra sólo en esas rutas y sincroniza temporada/episodio con
+             la URL (?season=&episode=) y con el buscador de debajo. -->
+        <form class="detail-episode-picker" id="detail-episode-picker" aria-label="Seleccionar temporada y episodio" hidden>
+          <p class="detail-episode-picker-label">Temporada y episodio</p>
+          <div class="detail-episode-picker-fields">
+            <label class="detail-episode-field"><span>Temporada</span><input id="detail-season" name="detail-season" type="number" min="1" max="999" step="1" value="1" inputmode="numeric"></label>
+            <label class="detail-episode-field"><span>Episodio</span><input id="detail-episode" name="detail-episode" type="number" min="1" max="999" step="1" value="1" inputmode="numeric"></label>
+            <button class="xp-button" type="submit">Buscar episodio</button>
+          </div>
+          <p class="detail-episode-current" id="detail-episode-current" aria-live="polite"></p>
+        </form>
         <section class="detail-recommendations" id="detail-recommendations" aria-labelledby="detail-recommendations-title" hidden>
           <div class="detail-recommendations-head">
             <p class="section-index">SIGUE EXPLORANDO</p>
