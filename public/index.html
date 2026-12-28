@@ -364,6 +364,13 @@
             <div class="ts-work-genres" id="ts-work-genres" hidden></div>
             <p class="ts-work-director" id="ts-work-director" hidden></p>
             <p class="ts-work-desc" id="ts-work-desc" hidden></p>
+            <!-- Episodios de la temporada en curso (series y anime): detail.js
+                 los rellena con los datos reales de TMDb; sin temporada o sin
+                 datos publicados, la sección queda oculta. -->
+            <div class="ts-episodes" id="ts-episodes" hidden>
+              <h3 class="ts-episodes-title" id="ts-episodes-title">Episodios</h3>
+              <ul class="ts-episodes-list" id="ts-episodes-list"></ul>
+            </div>
             <!-- Datos de la ficha (duración, idioma, estreno, presupuesto,
                  recaudación) y logos de producción: torrent-search.js los
                  rellena sólo con datos reales de TMDb. -->
@@ -404,7 +411,7 @@
           <label class="ts-control ts-control--search"><span>Filtro rápido</span><input class="ts-select ts-filter-input" id="ts-filter-text" type="search" maxlength="80" autocomplete="off" spellcheck="false" placeholder="HDR, HEVC, REMUX…"></label>
           <label class="ts-control"><span>Calidad</span><select class="ts-select" id="ts-filter-quality"><option value="all">Todas</option><option value="2160p">2160p / 4K</option><option value="1080p">1080p</option><option value="720p">720p</option><option value="other">Otras</option></select></label>
           <label class="ts-control"><span>Audio / subtítulos</span><select class="ts-select" id="ts-filter-language"><option value="all">Todos los resultados</option></select></label>
-          <label class="ts-control"><span>Orden</span><select class="ts-select" id="ts-sort"><option value="default">Orden del buscador</option><option value="seeders">Seeders conocidos</option><option value="quality">Calidad</option><option value="size">Tamaño (mayor)</option><option value="size-asc">Tamaño (menor)</option></select></label>
+          <label class="ts-control"><span>Orden</span><select class="ts-select" id="ts-sort"><option value="default">Orden del buscador</option><option value="seeders">Seeders conocidos</option><option value="quality">Calidad</option><option value="size">Tamaño (mayor)</option><option value="size-asc">Tamaño (menor)</option><option value="recent">Más recientes</option></select></label>
           <label class="ts-check"><input type="checkbox" id="ts-filter-seeded"><span>Solo con seeders conocidos</span></label>
           <button type="button" class="ts-btn ts-btn--sm ts-filter-clear" id="ts-filter-clear">Limpiar filtros</button>
         </div>

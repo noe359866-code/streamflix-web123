@@ -58,7 +58,7 @@ function matrixFetcher({ hits = null, onCall = null, othersStatus = 503, knabenS
       return Response.json({
         hits: hits ?? [
           {
-            title: 'The.Matrix.1999.1080p.BluRay.x264.Castellano-GROUP', hash: H1, seeders: 25, bytes: 2_000_000_000,
+            title: 'The.Matrix.1999.1080p.BluRay.x264.Castellano-GROUP', hash: H1, seeders: 25, leechers: 7, bytes: 2_000_000_000,
             magnetUrl: `magnet:?xt=urn:btih:${H1}&dn=Spoofed&xs=https%3A%2F%2Fevil.example%2Fxs&tr=https%3A%2F%2F1.tracker.eu.org%2Fannounce`
           },
           { title: 'The.Matrix.1999.2160p.WEB-DL.Latino', hash: H2, seeders: null, bytes: 0 },
@@ -184,6 +184,8 @@ test('GET /api/torrent-search devuelve todos los resultados por defecto y filtra
   assert.equal(first.quality, '1080p');
   assert.equal(first.sizeBytes, 2_000_000_000);
   assert.equal(first.seeders, 25);
+  assert.equal(first.leechers, 7, 'leechers reales del hit de Knaben');
+  assert.equal(first.publishedAt, null, 'sin fecha publicada no se inventa');
   assert.equal(first.source, 'Knaben');
   assert.deepEqual(first.languages, [{ id: 'castellano', label: '🇪🇸 Castellano' }]);
   assert.match(first.magnet, new RegExp(`^magnet:\\?xt=urn:btih:${H1}&dn=The\\.Matrix\\.1999`));
@@ -600,10 +602,10 @@ test('lookupWebTitles valida tipo y recorta consulta sin propagar parámetros ex
 test('la selección conserva calidad, reserva de español y detalles del archivo verificado', () => {
   const hash = n => n.toString(16).padStart(40, '0');
   const candidates = [
-    { name: 'Example 2160p English', hash: hash(1), seeders: 100, verified: true },
-    { name: 'Example 1080p English', hash: hash(2), seeders: 90, verified: true },
+    { name: 'Example 2160p English', hash: hash(1), seeders: 100, leechers: 5, publishedAt: '2026-01-10', verified: true },
+    { name: 'Example 1080p English', hash: hash(2), seeders: 90, ageText: '3 days ago', verified: true },
     { name: 'Example 1080p Latino', hash: hash(3), seeders: 0, verified: true },
-    { name: 'Example 2160p English verified', hash: hash(1), seeders: 1, verified: true, fileIdx: 3 }
+    { name: 'Example 2160p English verified', hash: hash(1), seeders: 1, leechers: 9, publishedAt: '2025-12-01', verified: true, fileIdx: 3 }
   ];
   const collect = [];
   const result = selectStreams(candidates, {
@@ -616,6 +618,13 @@ test('la selección conserva calidad, reserva de español y detalles del archivo
   assert.equal(collect[0].name, 'Example 2160p English verified');
   assert.equal(collect[0].quality, '2160p');
   assert.equal(collect[2].languages[0].id, 'latino');
+  // Leechers fusionados por hash (máximo real) y fecha publicada más antigua;
+  // la edad relativa se conserva tal cual solo cuando la fuente la publica.
+  assert.equal(collect[0].leechers, 9);
+  assert.equal(collect[0].publishedAt, '2025-12-01');
+  assert.equal(collect[1].ageText, '3 days ago');
+  assert.equal(collect[1].leechers, null);
+  assert.equal(collect[2].publishedAt, null);
 });
 
 test('la ficha de una serie muy larga cabe; el límite sigue existiendo y no cambia en películas', async () => {

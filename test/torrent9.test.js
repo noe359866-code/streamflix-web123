@@ -21,6 +21,10 @@ test('torrent9 lee la tabla de resultados con tamaño y pares reales', () => {
   assert.equal(rows[0].size, Math.round(18.9 * 1024 ** 3));
   assert.equal(rows[0].seeders, 660);
   assert.equal(rows[1].seeders, 1262);
+  // Leechers y fecha dd/mm/aaaa de la tabla, convertida a AAAA-MM-DD.
+  assert.equal(rows[0].leechers, 861);
+  assert.equal(rows[0].publishedAt, '2026-12-06');
+  assert.equal(rows[1].leechers, 438);
   assert.match(rows[0].languages, /\[French\]/);
 });
 

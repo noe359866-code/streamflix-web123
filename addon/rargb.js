@@ -54,6 +54,10 @@ export function parseRargbListHtml(html) {
     const sizeIndex = cells.findIndex(cell => /^\d[\d.,]*\s*(?:[KMGT]i?B)$/i.test(cell.trim()));
     const counts = sizeIndex >= 0 ? cells.slice(sizeIndex + 1, sizeIndex + 3).map(cell => Number.parseInt(cell.replace(/[^\d]/g, ''), 10)) : [];
     const seeders = Number.isFinite(counts[0]) ? counts[0] : undefined;
+    const leechers = Number.isFinite(counts[1]) ? counts[1] : undefined;
+    // La celda anterior al tamaño es la fecha de publicación «AAAA-MM-DD HH:mm:ss».
+    const dateMatch = String(sizeIndex > 0 ? cells[sizeIndex - 1] : '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const publishedAt = dateMatch ? `${dateMatch[1]}-${dateMatch[2]}-${dateMatch[3]}` : '';
     const language = languageTag(name);
     seen.add(link[1]);
     items.push({
@@ -61,6 +65,8 @@ export function parseRargbListHtml(html) {
       name,
       ...(size > 0 ? { size } : {}),
       ...(seeders !== undefined ? { seeders } : {}),
+      ...(leechers !== undefined ? { leechers } : {}),
+      ...(publishedAt ? { publishedAt } : {}),
       ...(language ? { languages: language } : {})
     });
   }
@@ -102,6 +108,8 @@ export async function queryRargb(fetcher, type, query, context = {}) {
       magnet: magnetUri(found.hash, row.name, sanitizeTrackers([...found.trackers, ...PUBLIC_TRACKERS])),
       ...(row.size ? { size: row.size } : {}),
       ...(row.seeders !== undefined ? { seeders: row.seeders } : {}),
+      ...(row.leechers !== undefined ? { leechers: row.leechers } : {}),
+      ...(row.publishedAt ? { publishedAt: row.publishedAt } : {}),
       ...(row.languages ? { languages: row.languages } : {})
     }];
   }));

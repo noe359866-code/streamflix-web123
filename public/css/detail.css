@@ -271,8 +271,92 @@ body.is-detail-page #ts-work-desc {
   line-height: 1.72;
 }
 
-body.is-detail-page #ts-cast {
+/* Episodios de la temporada (series/anime): filas con still 16:9, número y
+   título, sinopsis y datos reales de TMDb; pulsar una fila carga ese
+   episodio en el selector y en la tabla. */
+body.is-detail-page #ts-episodes {
   order: 9;
+  margin-top: 34px;
+  padding-top: 24px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+body.is-detail-page .ts-episodes-title {
+  margin-bottom: 16px;
+  color: #f2f4f2;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+body.is-detail-page .ts-episodes-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+body.is-detail-page .ts-episode-row {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+body.is-detail-page .ts-episode-row:hover { border-color: rgba(255, 255, 255, 0.28); }
+body.is-detail-page .ts-episode-row:focus-visible {
+  outline: 2px solid #5be49b;
+  outline-offset: 2px;
+}
+body.is-detail-page .ts-episode-row.is-current {
+  border-color: rgba(0, 167, 111, 0.65);
+  background: rgba(0, 167, 111, 0.08);
+}
+body.is-detail-page .ts-episode-still {
+  flex: none;
+  width: 168px;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 10px;
+  background: #141714;
+}
+body.is-detail-page .ts-episode-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+body.is-detail-page .ts-episode-name {
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+}
+body.is-detail-page .ts-episode-meta {
+  color: #a7b0a8;
+  font-size: 12px;
+}
+body.is-detail-page .ts-episode-overview {
+  color: #c8cec8;
+  font-size: 13px;
+  line-height: 1.55;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+@media (max-width: 640px) {
+  body.is-detail-page .ts-episode-still { width: 118px; }
+  body.is-detail-page .ts-episode-row { gap: 12px; padding: 8px; }
+}
+
+body.is-detail-page #ts-cast {
+  order: 10;
   margin-top: 34px;
   padding-top: 24px;
   border-top: 1px solid rgba(255, 255, 255, 0.14);
@@ -300,7 +384,7 @@ body.is-detail-page #ts-cast-list .ts-cast-name { color: #fff; font-size: 12px; 
 body.is-detail-page #ts-cast-list .ts-cast-character { color: #a7b0a8; font-size: 11px; }
 
 body.is-detail-page #ts-work-ids {
-  order: 10;
+  order: 11;
   margin-top: 24px;
 }
 body.is-detail-page #ts-work-ids .ts-id-chip {
@@ -311,7 +395,7 @@ body.is-detail-page #ts-work-ids .ts-id-chip {
   backdrop-filter: blur(8px);
 }
 body.is-detail-page #ts-work-note {
-  order: 11;
+  order: 12;
   margin-top: 13px;
   color: #9da69e;
 }

@@ -306,6 +306,43 @@
     return Number.isSafeInteger(value) && value >= 0 ? value : null;
   }
 
+  // Fecha de publicación real («AAAA-MM-DD») tal como la entrega el servidor;
+  // cualquier otro valor se descarta y la celda enseña «Sin dato».
+  function validPublishedAt(value) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+    const time = Date.parse(`${value}T00:00:00Z`);
+    if (!Number.isFinite(time)) return null;
+    const year = new Date(time).getUTCFullYear();
+    return year >= 1990 && year <= 2100 ? value : null;
+  }
+
+  // Edad relativa en español desde la fecha publicada por la fuente.
+  function relativeAgeEs(publishedAt) {
+    const time = Date.parse(`${publishedAt}T00:00:00Z`);
+    if (!Number.isFinite(time)) return '';
+    const days = Math.floor((Date.now() - time) / 86_400_000);
+    if (days <= 0) return 'hoy';
+    if (days === 1) return 'ayer';
+    if (days < 7) return `hace ${days} días`;
+    if (days < 30) {
+      const weeks = Math.floor(days / 7);
+      return `hace ${weeks} ${weeks === 1 ? 'semana' : 'semanas'}`;
+    }
+    if (days < 365) {
+      const months = Math.floor(days / 30);
+      return `hace ${months} ${months === 1 ? 'mes' : 'meses'}`;
+    }
+    const years = Math.floor(days / 365);
+    return `hace ${years} ${years === 1 ? 'año' : 'años'}`;
+  }
+
+  // Edad relativa literal de la fuente («6 months ago»); solo formas «… ago».
+  function validAgeText(value) {
+    if (typeof value !== 'string') return null;
+    const text = value.trim().replace(/\s+/g, ' ').slice(0, 40);
+    return text && /\b(?:minute|hour|day|week|month|year)s?\s+ago\b/i.test(text) ? text : null;
+  }
+
   function showCopyFallback(text) {
     if (!copyFallback || !copyFallbackInput) return;
     copyFallbackInput.value = text;
@@ -852,6 +889,9 @@
       sizeBytes,
       totalSizeBytes,
       seeders: validSeeders(raw.seeders),
+      leechers: validSeeders(raw.leechers),
+      publishedAt: validPublishedAt(raw.publishedAt),
+      ageText: validAgeText(raw.ageText),
       languages,
       subtitles,
       source: typeof raw.source === 'string' && raw.source.trim() ? raw.source.trim().slice(0, 80) : null,
@@ -943,6 +983,9 @@
       list.sort((a, b) => (a.t.sizeBytes ?? Number.MAX_SAFE_INTEGER) - (b.t.sizeBytes ?? Number.MAX_SAFE_INTEGER) || a.index - b.index);
     } else if (sort === 'quality') {
       list.sort((a, b) => (QUALITY_RANK[b.t.quality] - QUALITY_RANK[a.t.quality]) || (b.t.seeders ?? -1) - (a.t.seeders ?? -1) || a.index - b.index);
+    } else if (sort === 'recent') {
+      // Solo fechas reales publicadas; las filas sin fecha quedan al final.
+      list.sort((a, b) => (b.t.publishedAt || '').localeCompare(a.t.publishedAt || '') || a.index - b.index);
     }
     return list.map(entry => entry.t);
   }
@@ -1014,13 +1057,14 @@
     seedCell.appendChild(seedStat);
     li.appendChild(seedCell);
 
-    // Leechers y edad: hoy ninguna fuente registrada los publica de forma fiable
-    // para esta vía, así que se muestran como dato ausente (nunca inventado).
+    // Leechers: el número real que publica la fuente si lo hay; nunca estimado.
     const leechCell = make('div', 'ts-torrent-cell ts-torrent-cell--leechers');
     const leechStat = make('span', 'ts-stat');
     leechStat.appendChild(make('span', 'ts-stat-label sr-only', 'Leechers'));
     leechStat.appendChild(make('strong', 'ts-stat-value', t.leechers === null || t.leechers === undefined ? 'Sin dato' : `${Number(t.leechers).toLocaleString('es')}`));
-    leechStat.title = 'La fuente no publica el número de leechers para este release.';
+    if (t.leechers === null || t.leechers === undefined) {
+      leechStat.title = 'La fuente no publica el número de leechers para este release.';
+    }
     leechCell.appendChild(leechStat);
     li.appendChild(leechCell);
 
@@ -1040,8 +1084,22 @@
     const ageCell = make('div', 'ts-torrent-cell ts-torrent-cell--age');
     const ageStat = make('span', 'ts-stat');
     ageStat.appendChild(make('span', 'ts-stat-label sr-only', 'Edad'));
-    ageStat.appendChild(make('strong', 'ts-stat-value', 'Sin dato'));
-    ageStat.title = 'La fuente no publica la fecha de publicación de este release.';
+    // Edad: fecha real de publicación convertida a texto relativo; si la
+    // fuente solo publica su edad relativa («6 months ago»), se muestra tal
+    // cual. Sin ningún dato, «Sin dato» — nunca una fecha inventada.
+    if (t.publishedAt) {
+      ageStat.appendChild(make('strong', 'ts-stat-value', relativeAgeEs(t.publishedAt) || 'Sin dato'));
+      const published = new Date(`${t.publishedAt}T00:00:00Z`);
+      ageStat.title = Number.isFinite(published.getTime())
+        ? `Publicado el ${published.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}`
+        : 'Fecha de publicación publicada por la fuente.';
+    } else if (t.ageText) {
+      ageStat.appendChild(make('strong', 'ts-stat-value', t.ageText));
+      ageStat.title = 'Edad publicada por la fuente.';
+    } else {
+      ageStat.appendChild(make('strong', 'ts-stat-value', 'Sin dato'));
+      ageStat.title = 'La fuente no publica la fecha de publicación de este release.';
+    }
     ageCell.appendChild(ageStat);
     li.appendChild(ageCell);
 
@@ -1511,6 +1569,9 @@
     if (applyImageError(workBackdrop)) return;
     workBackdrop.hidden = true;
     workBackdrop.removeAttribute('src');
+    // Sin fondo tampoco hay banner: se retira la clase para no dejar el
+    // hueco vacío reservado por --detail-banner y vuelve la cabecera póster.
+    workEl?.classList.remove('has-backdrop');
   });
 
   for (const control of [qualitySel, languageSel, seededChk, sortSel]) {

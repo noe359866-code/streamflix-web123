@@ -302,8 +302,41 @@ test('la ruta de anime abre la ficha de serie con su tabla de episodio y su miga
   assert.match(doc.getElementById('ts-results-title').textContent, /S01E01/);
 });
 
+test('la ficha de serie muestra los episodios reales de la temporada y pulsar uno carga su tabla', async t => {
+  const seriesItem = {
+    ...item, id: 1396, title: 'Breaking Bad', type: 'tv', year: 2008, date: '2008-01-20', recommendations: [],
+    seasonNumber: 1,
+    episodes: [
+      { number: 1, title: 'Pilot', overview: 'Un profesor de química se convierte en delincuente.', stillPath: '/still-pilot.jpg', airDate: '2008-01-20', runtimeMinutes: 58, voteAverage: 8.5 },
+      { number: 2, title: "Cat's in the Bag...", overview: '', stillPath: null, airDate: '2008-01-27', runtimeMinutes: 48, voteAverage: null }
+    ]
+  };
+  const { doc, calls, waitFor } = await bootDetail(t, {
+    route: '/torrent/tv/1396?auto=1&season=1&episode=1',
+    item: seriesItem
+  });
+  await waitFor(() => doc.getElementById('ts-episodes') && !doc.getElementById('ts-episodes').hidden, 'sección de episodios visible');
+
+  const catalogCall = calls.find(call => call.pathname === '/api/catalog');
+  assert.equal(catalogCall.searchParams.get('season'), '1', 'la ficha pide la temporada inicial');
+  assert.equal(doc.getElementById('ts-episodes-title').textContent, 'Episodios · Temporada 1');
+  const rows = [...doc.querySelectorAll('#ts-episodes-list .ts-episode-row')];
+  assert.equal(rows.length, 2);
+  assert.match(rows[0].textContent, /1\. Pilot/);
+  assert.match(rows[0].querySelector('.ts-episode-still')?.getAttribute('src') || '', /\/t\/p\/w300\/still-pilot\.jpg/);
+  assert.match(rows[0].textContent, /2008-01-20 · 58 min · ★ 8\.5/);
+  assert.equal(rows[1].querySelector('.ts-episode-still'), null, 'sin still publicado no se inventa imagen');
+  assert.equal(rows[1].querySelector('.ts-episode-overview'), null, 'sin sinopsis publicada no se inventa texto');
+
+  rows[1].click();
+  assert.equal(doc.getElementById('detail-episode').value, '2', 'el episodio pulsado va al selector');
+  assert.equal(doc.getElementById('ts-episode').value, '2', 'y al campo oculto del buscador');
+  assert.equal(rows[1].classList.contains('is-current'), true);
+});
+
 test('la ficha de película no muestra el selector de episodio', async t => {
   const { doc, waitFor } = await bootDetail(t);
   await waitFor(() => doc.getElementById('detail-page-title').textContent === item.title, 'ficha de película');
   assert.equal(doc.getElementById('detail-episode-picker').hidden, true);
+  assert.equal(doc.getElementById('ts-episodes').hidden, true, 'las películas no muestran episodios');
 });

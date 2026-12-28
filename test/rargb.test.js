@@ -21,6 +21,11 @@ test('rargb lee la tabla con tamaño y pares reales', () => {
   assert.equal(rows[0].size, Math.round(3.7 * 1024 ** 3));
   assert.equal(rows[0].seeders, 3608);
   assert.equal(rows[1].seeders, 209);
+  // Leechers (peers) y fecha de publicación reales de la misma fila.
+  assert.equal(rows[0].leechers, 2421);
+  assert.equal(rows[0].publishedAt, '2026-11-29');
+  assert.equal(rows[1].leechers, 143);
+  assert.equal(rows[1].publishedAt, '2026-12-04');
 });
 
 test('rargb detecta el audio italiano y no lo confunde con subtítulos', () => {

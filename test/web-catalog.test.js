@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getHomeCatalog } from '../addon/web-catalog.js';
+import { getCatalogItem, getHomeCatalog } from '../addon/web-catalog.js';
 
 const ENV = { TMDB_API_KEY: 'test-key' };
 
@@ -125,6 +125,43 @@ test('getHomeCatalog normaliza TMDB: hero con las 5 primeras de tendencias y sec
   assert.equal(data.sections.popularAnime[0].title, 'Anime 700');
   assert.equal(data.sections.popularTv.length, 20);
   assert.equal(data.sections.popularAnime.length, 20);
+});
+
+test('la ficha de serie incluye los episodios reales de la temporada pedida', async () => {
+  const calls = [];
+  const fetcher = async rawUrl => {
+    const url = new URL(String(rawUrl));
+    calls.push(url);
+    if (url.pathname.endsWith('/tv/1396/season/1')) {
+      return {
+        ok: true, status: 200,
+        json: async () => ({
+          episodes: [
+            { episode_number: 2, name: '', overview: '', still_path: null, air_date: '', runtime: 0, vote_average: 0 },
+            { episode_number: 1, name: 'Pilot', overview: 'Un profesor se convierte en delincuente.', still_path: '/still-pilot.jpg', air_date: '2008-01-20', runtime: 58, vote_average: 8.37 }
+          ]
+        })
+      };
+    }
+    return {
+      ok: true, status: 200,
+      json: async () => tmdbTv(1396, { external_ids: { imdb_id: 'tt0903747' } })
+    };
+  };
+  const item = await getCatalogItem({ type: 'tv', id: 1396, season: 1, fetcher, env: ENV });
+  assert.equal(item.seasonNumber, 1);
+  assert.equal(item.episodes.length, 2);
+  assert.equal(item.episodes[0].number, 1, 'ordenados por número de episodio');
+  assert.equal(item.episodes[0].title, 'Pilot');
+  assert.equal(item.episodes[0].stillPath, '/still-pilot.jpg');
+  assert.equal(item.episodes[0].airDate, '2008-01-20');
+  assert.equal(item.episodes[0].runtimeMinutes, 58);
+  assert.equal(item.episodes[1].title, 'Episodio 2', 'sin título publicado se usa el número real');
+  assert.equal(item.episodes[1].stillPath, null);
+  assert.ok(calls.some(url => url.pathname.endsWith('/tv/1396/season/1')), 'consulta la temporada en TMDb');
+
+  const sinTemporada = await getCatalogItem({ type: 'tv', id: 1396, fetcher, env: ENV });
+  assert.equal(sinTemporada.episodes, undefined, 'sin season no se piden episodios');
 });
 
 test('sin credencial TMDB en el servidor rechaza con TMDB_NOT_CONFIGURED', async () => {

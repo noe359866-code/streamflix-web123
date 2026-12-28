@@ -47,6 +47,8 @@ async function boot(t, handler) {
   return { window: dom.window, doc, calls, submit, input, waitFor };
 }
 
+const daysAgoIso = days => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+
 const basePayload = () => ({
   ok: true,
   status: 'results',
@@ -59,6 +61,7 @@ const basePayload = () => ({
     {
       infoHash: H1, name: 'The.Matrix.1999.1080p.BluRay.Latino', magnet: magnet(H1, 'The.Matrix.1999.1080p'),
       quality: '1080p', sizeBytes: 2 * 1024 ** 3, totalSizeBytes: null, seeders: 12,
+      leechers: 34, publishedAt: daysAgoIso(3), ageText: null,
       languages: [{ id: 'latino', label: '🇲🇽 Latino' }], subtitles: [{ id: 'sub-coreano', label: 'Sub 🇰🇷 Coreano' }],
       source: 'Knaben', fileIdx: null
     },
@@ -74,7 +77,7 @@ const basePayload = () => ({
     },
     {
       infoHash: H4, name: 'The.Matrix.1999.1080p.English', magnet: magnet(H4),
-      quality: '1080p', sizeBytes: null, totalSizeBytes: null, seeders: 500,
+      quality: '1080p', sizeBytes: null, totalSizeBytes: null, seeders: 500, ageText: '2 years ago',
       languages: [{ id: 'ingles', label: '🇬🇧 Inglés' }], subtitles: [], source: 'Knaben', fileIdx: null
     }
   ],
@@ -146,6 +149,21 @@ test('validación en cliente: vacío, IMDb/TMDb inválidos y episodio fuera de r
   assert.equal(calls.length, 0);
 });
 
+test('ordenar por Más recientes pone primero las fechas reales publicadas', async t => {
+  const ui = await boot(t, async () => jsonResponse(basePayload()));
+  const { doc, submit, input, waitFor } = ui;
+  input(doc.getElementById('ts-name'), 'The Matrix');
+  submit();
+  await waitFor(() => doc.querySelectorAll('#ts-results .ts-torrent').length === 3, 'resultados iniciales');
+  const sort = doc.getElementById('ts-sort');
+  assert.ok([...sort.options].some(option => option.value === 'recent'), 'la opción Más recientes existe');
+  sort.value = 'recent';
+  sort.dispatchEvent(new ui.window.Event('change', { bubbles: true }));
+  const names = [...doc.querySelectorAll('#ts-results .ts-torrent-name')].map(node => node.textContent);
+  assert.match(names[0], /Latino/, 'la fila con fecha real sube primera');
+  assert.match(names[1], /Castellano/, 'las filas sin fecha conservan su orden relativo');
+});
+
 test('busca por URL de IMDb + TMDb, pinta sin inyectar HTML, muestra seeders nulos y filtra en local sin nuevas peticiones', async t => {
   const ui = await boot(t, async url => {
     assert.equal(url.pathname, '/api/torrent-search');
@@ -186,6 +204,10 @@ test('busca por URL de IMDb + TMDb, pinta sin inyectar HTML, muestra seeders nul
   assert.match(cards[1].querySelector('.ts-torrent-name').textContent, /<img src=x onerror=alert\(1\)>/);
   assert.match(cards[0].textContent, /2\.00 GB/);
   assert.match(cards[0].textContent, /12 seeders/);
+  assert.match(cards[0].querySelector('.ts-torrent-cell--leechers')?.textContent || '', /34/, 'leechers reales cuando la fuente los publica');
+  assert.match(cards[0].querySelector('.ts-torrent-cell--age')?.textContent || '', /hace 3 días/, 'edad calculada desde la fecha real publicada');
+  assert.match(cards[1].querySelector('.ts-torrent-cell--age')?.textContent || '', /Sin dato/, 'sin fecha ni edad publicada no se inventa ninguna');
+  assert.match(cards[2].querySelector('.ts-torrent-cell--age')?.textContent || '', /2 years ago/, 'edad relativa literal tal como la publica la fuente');
   assert.match(cards[0].textContent, /💬 Sub 🇰🇷 Coreano/);
   assert.match(cards[1].textContent, /Seeders sin dato/);
   assert.match(cards[1].textContent, /Castellano/);

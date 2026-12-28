@@ -95,7 +95,7 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
   const spanishItems = providerKey => querySpanish(fetcher, { type, imdb, meta, season, episode, providers: [providerKey] });
   const buscarKnaben = async query => {
     const data = await json(fetcher, endpoints.knaben, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, search_type: '100%', search_field: 'title', order_by: 'seeders', order_direction: 'desc', size: 100, hide_unsafe: true, hide_xxx: true }) });
-    return objectRows(data.hits).map(t => ({ source: 'Knaben', name: typeof t.title === 'string' ? tildes(t.title) : t.title, hash: t.hash, magnet: t.magnetUrl, size: t.bytes, seeders: t.liveSeeders ?? t.seeders }));
+    return objectRows(data.hits).map(t => ({ source: 'Knaben', name: typeof t.title === 'string' ? tildes(t.title) : t.title, hash: t.hash, magnet: t.magnetUrl, size: t.bytes, seeders: t.liveSeeders ?? t.seeders, ...(Number.isFinite(t.leechers) ? { leechers: t.leechers } : {}) }));
   };
   const providers = {
     knaben: () => buscarKnaben(query),

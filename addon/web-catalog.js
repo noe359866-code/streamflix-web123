@@ -294,10 +294,38 @@ function normalizeDetail(raw, type) {
   };
 }
 
+/* Episodios de una temporada real de TMDb (still, título, sinopsis, fecha
+   y duración tal como los publica). Sin datos inventados: lo que TMDb no
+   publica queda vacío o null y la interfaz lo omite. */
+function normalizeEpisodes(raw) {
+  const rows = Array.isArray(raw?.episodes) ? raw.episodes : [];
+  const episodes = [];
+  for (const episode of rows) {
+    const number = Number(episode?.episode_number);
+    if (!Number.isSafeInteger(number) || number <= 0) continue;
+    const runtime = Number(episode?.runtime);
+    episodes.push({
+      number,
+      title: String(episode?.name || '').trim().slice(0, 200) || `Episodio ${number}`,
+      overview: String(episode?.overview || '').trim().replace(/\s+/g, ' ').slice(0, 600),
+      stillPath: typeof episode?.still_path === 'string' && episode.still_path.startsWith('/')
+        ? episode.still_path.slice(0, 200)
+        : null,
+      airDate: /^\d{4}-\d{2}-\d{2}$/.test(episode?.air_date || '') ? episode.air_date : null,
+      runtimeMinutes: Number.isSafeInteger(runtime) && runtime > 0 && runtime <= 1440 ? runtime : null,
+      voteAverage: Number.isFinite(episode?.vote_average) && episode.vote_average > 0
+        ? Math.round(episode.vote_average * 10) / 10
+        : null
+    });
+    if (episodes.length >= 100) break;
+  }
+  return episodes.sort((a, b) => a.number - b.number);
+}
+
 /* Ficha individual para la ruta limpia /torrent/:tipo/:id. Se obtiene de
    TMDb con la misma credencial de servidor que el catálogo; no hay una
    lista o una ficha fabricada en el navegador. */
-export async function getCatalogItem({ type, id, fetcher = runtimeFetch, env = process.env } = {}) {
+export async function getCatalogItem({ type, id, season, fetcher = runtimeFetch, env = process.env } = {}) {
   const tmdbType = type === 'tv' || type === 'series' ? 'tv' : type === 'movie' ? 'movie' : null;
   const numericId = Number(id);
   if (!tmdbType || !Number.isSafeInteger(numericId) || numericId <= 0 || numericId > 2_147_483_647) {
@@ -326,6 +354,17 @@ export async function getCatalogItem({ type, id, fetcher = runtimeFetch, env = p
     error.code = 'CATALOG_ITEM_NOT_FOUND';
     error.status = 404;
     throw error;
+  }
+  // Episodios de la temporada pedida (solo series): si TMDb no publica esa
+  // temporada, la ficha sigue valiendo con la lista vacía; no se inventa.
+  const seasonNumber = Number(season);
+  if (tmdbType === 'tv' && Number.isSafeInteger(seasonNumber) && seasonNumber >= 0 && seasonNumber <= 999) {
+    item.seasonNumber = seasonNumber;
+    item.episodes = [];
+    try {
+      const seasonRaw = await requestTmdb(`/tv/${numericId}/season/${seasonNumber}?language=es-ES`, fetcher, env);
+      item.episodes = normalizeEpisodes(seasonRaw);
+    } catch { /* la ficha se sirve igual, sin sección de episodios */ }
   }
   return item;
 }
@@ -387,7 +426,9 @@ export async function handleWebCatalogRequest(req, res, url, { fetcher = runtime
       if (types.length !== 1 || ids.length !== 1 || !types[0] || !ids[0]) {
         throw Object.assign(new Error('Falta el tipo o identificador de la ficha'), { code: 'INVALID_CATALOG_ITEM', status: 400 });
       }
-      const item = await getCatalogItem({ type: types[0], id: ids[0], fetcher, env });
+      const seasonParam = url.searchParams.get('season');
+      const season = seasonParam && /^\d{1,3}$/.test(seasonParam) ? Number(seasonParam) : undefined;
+      const item = await getCatalogItem({ type: types[0], id: ids[0], season, fetcher, env });
       await sendJsonPayload(req, res, 200, { ...base, 'Cache-Control': 'public, max-age=300' }, JSON.stringify({ ok: true, source: 'tmdb', item }), method);
       return true;
     }

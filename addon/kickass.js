@@ -69,7 +69,13 @@ export function parseKickassSearchHtml(html, direct = false) {
     const sizeIndex = cells.findIndex(cell => SIZE_CELL.test(cell));
     const size = sizeIndex >= 0 ? safeBytes(parseSize(cells[sizeIndex])) : 0;
     const count = index => (index >= 0 && index < cells.length ? safeSeeders(parseCount(cells[index])) : undefined);
-    const seeders = count(sizeIndex >= 0 ? sizeIndex + (direct ? 3 : 2) : -1);
+    const seedIndex = sizeIndex >= 0 ? sizeIndex + (direct ? 3 : 2) : -1;
+    const seeders = count(seedIndex);
+    // Tras el seed viene el leech de la misma fila; la edad («6 months ago»)
+    // va entre el tamaño y el seed y se conserva tal cual la publica la fuente.
+    const leechers = count(seedIndex >= 0 ? seedIndex + 1 : -1);
+    const ageCell = sizeIndex >= 0 ? String(cells[sizeIndex + (direct ? 2 : 1)] || '').trim() : '';
+    const ageText = /\b(?:minute|hour|day|week|month|year)s?\s+ago\b/i.test(ageCell) ? ageCell.slice(0, 40) : '';
     let trackers = [];
     try { trackers = sanitizeTrackers(new URL(magnet).searchParams.getAll('tr')); } catch { /* magnet sin trackers */ }
     seen.add(hash);
@@ -79,7 +85,9 @@ export function parseKickassSearchHtml(html, direct = false) {
       hash,
       magnet: magnetUri(hash, name, sanitizeTrackers([...trackers, ...PUBLIC_TRACKERS])),
       ...(size > 0 ? { size } : {}),
-      ...(seeders !== undefined ? { seeders } : {})
+      ...(seeders !== undefined ? { seeders } : {}),
+      ...(leechers !== undefined ? { leechers } : {}),
+      ...(ageText ? { ageText } : {})
     });
     if (items.length >= MAX_ITEMS) break;
   }

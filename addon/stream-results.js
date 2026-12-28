@@ -287,6 +287,27 @@ function subtitleBadges(raw) {
   return out.slice(0, 6);
 }
 
+// Fecha de publicación real cuando una fuente la publica (celda de fecha o
+// `pubDate` RSS): se normaliza a «AAAA-MM-DD» y cualquier valor dudoso se
+// descarta en vez de estimarse.
+function itemPublishedAt(item) {
+  const raw = typeof item?.publishedAt === 'string' ? item.publishedAt
+    : typeof item?.pubDate === 'string' ? item.pubDate : '';
+  if (!raw.trim()) return null;
+  const time = Date.parse(raw.trim());
+  if (!Number.isFinite(time)) return null;
+  const date = new Date(time);
+  const year = date.getUTCFullYear();
+  return year >= 1990 && year <= 2100 ? date.toISOString().slice(0, 10) : null;
+}
+
+// Edad relativa tal cual la publica la fuente («6 months ago»); sin esa forma
+// exacta no se conserva nada para no inventar una fecha.
+function itemAgeText(item) {
+  const raw = typeof item?.ageText === 'string' ? item.ageText.trim().replace(/\s+/g, ' ').slice(0, 40) : '';
+  return raw && /\b(?:minute|hour|day|week|month|year)s?\s+ago\b/i.test(raw) ? raw : null;
+}
+
 /**
  * Vista estructurada SOLO para `/api/torrent-search`: conserva bytes, seeders nulos,
  * especificaciones técnicas verificadas, fuentes fusionadas, subtítulos y un magnet
@@ -294,7 +315,7 @@ function subtitleBadges(raw) {
  * Nunca se adjunta al objeto stream de Stremio.
  */
 function webTorrentDetail(entry, builtStream) {
-  const { infoHash, item, detected, resolution, effectiveSeeders, effectiveSize, effectiveTotalSize, rawLanguages, allNames, sourceNames, multiAudio, multiLanguage } = entry;
+  const { infoHash, item, detected, resolution, effectiveSeeders, effectiveLeechers, publishedAt, ageText, effectiveSize, effectiveTotalSize, rawLanguages, allNames, sourceNames, multiAudio, multiLanguage } = entry;
   const name = String(item.name || '').slice(0, 300);
   const size = effectiveSize;
   const totalSize = effectiveTotalSize;
@@ -316,6 +337,9 @@ function webTorrentDetail(entry, builtStream) {
     sizeBytes: size > 0 ? size : null,
     totalSizeBytes: totalSize > 0 ? totalSize : null,
     seeders: seeders ?? null,
+    leechers: effectiveLeechers ?? null,
+    publishedAt: publishedAt || null,
+    ageText: ageText || null,
     languages: languageBadges,
     subtitles: subtitleBadges(subtitleContext),
     source: fusedSource ? fusedSource.slice(0, 80) : null,
@@ -468,6 +492,7 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
     }
     const { resolution, lowSource, richness } = metrics;
     const seeders = safeSeeders(item.seeders);
+    const leechers = safeSeeders(item.leechers);
     const size = safeBytes(item.size);
     const totalSize = safeBytes(item.totalSize);
 
@@ -487,6 +512,9 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
         multiSubtitles: tracks.multiSubtitles,
         multiLanguage: tracks.multiLanguage,
         effectiveSeeders: seeders,
+        effectiveLeechers: leechers,
+        publishedAt: itemPublishedAt(item),
+        ageText: itemAgeText(item),
         sortSeeders: seeders ?? 0,
         effectiveSize: size,
         effectiveTotalSize: totalSize,
@@ -525,6 +553,16 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
       existing.effectiveSeeders = existing.effectiveSeeders === undefined ? seeders : Math.max(existing.effectiveSeeders, seeders);
       existing.sortSeeders = Math.max(existing.sortSeeders, seeders);
     }
+    if (leechers !== undefined) {
+      existing.effectiveLeechers = existing.effectiveLeechers === undefined ? leechers : Math.max(existing.effectiveLeechers, leechers);
+    }
+    // Entre fuentes del mismo hash manda la fecha publicada más antigua (el
+    // alta original); la edad relativa se conserva tal cual si aún no hay.
+    const publishedAt = itemPublishedAt(item);
+    if (publishedAt && (!existing.publishedAt || publishedAt < existing.publishedAt)) {
+      existing.publishedAt = publishedAt;
+    }
+    if (!existing.ageText) existing.ageText = itemAgeText(item);
     if (totalSize > existing.effectiveTotalSize) {
       existing.effectiveTotalSize = totalSize;
     }
