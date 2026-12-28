@@ -409,13 +409,13 @@
     li.dataset.title = item.t.toLowerCase();
     const href = detailPathFor(item);
     const card = make(href ? 'a' : 'button', `${item.wide ? 'card card--wide' : 'card card--poster'}${href ? '' : ' card--unavailable'}`);
-    if (href) card.href = href;
+    if (href) card.href = `${href}?auto=1`;
     else {
       card.type = 'button';
       card.disabled = true;
     }
     card.setAttribute('aria-label', href
-      ? `Ver ficha de ${item.t}${item.y ? ` (${item.y})` : ''}`
+      ? `Ver ficha y buscar torrents de ${item.t}${item.y ? ` (${item.y})` : ''}`
       : `${item.t} (${item.y || 'sin año'}): ficha no disponible`);
 
     const media = make('span', 'card-media');
@@ -445,7 +445,7 @@
       body.appendChild(make('span', 'card-title', item.t));
       const cta = make('span', 'card-cta');
       cta.appendChild(make('span', 'card-cta-icon', href ? '→' : '—'));
-      cta.appendChild(make('span', '', href ? 'Ver ficha' : 'Ficha no disponible'));
+      cta.appendChild(make('span', '', href ? 'Ver ficha y torrents' : 'Ficha no disponible'));
       body.appendChild(cta);
       media.appendChild(body);
       card.appendChild(media);
@@ -461,8 +461,9 @@
       meta.appendChild(make('span', 'card-date', shortDate(item.date)));
       card.appendChild(meta);
     }
-    // Sin una identidad TMDb válida no existe una ruta de ficha que podamos
-    // garantizar. La tarjeta queda desactivada: nunca inicia una búsqueda.
+    // Con identidad TMDb, la pulsación abre la ficha con `auto=1` y la ficha
+    // inicia la consulta. Sin ID válido la tarjeta queda desactivada: nunca
+    // inicia una búsqueda ni crea una ruta inventada.
     li.appendChild(card);
     return li;
   }
@@ -535,7 +536,7 @@
       if (media) media.appendChild(rank);
       else li.appendChild(rank);
       const card = li.querySelector('.card');
-      if (card) card.setAttribute('aria-label', `Puesto ${index + 1} de ${items.length}: ${cardItem.t} (${cardItem.y}): ${card.tagName === 'A' ? 'Ver ficha' : 'ficha no disponible'}`);
+      if (card) card.setAttribute('aria-label', `Puesto ${index + 1} de ${items.length}: ${cardItem.t} (${cardItem.y}): ${card.tagName === 'A' ? 'Ver ficha y buscar torrents' : 'ficha no disponible'}`);
       track.appendChild(li);
     });
     section.hidden = catalogFilter !== 'all';
@@ -560,13 +561,13 @@
     };
     const href = detailPathFor(item);
     const card = make(href ? 'a' : 'button', `card card--poster${href ? '' : ' card--unavailable'}`);
-    if (href) card.href = href;
+    if (href) card.href = `${href}?auto=1`;
     else {
       card.type = 'button';
       card.disabled = true;
     }
     card.setAttribute('aria-label', href
-      ? (year ? `Ver ficha de ${entry.t} (${year})` : `Ver ficha de ${entry.t}`)
+      ? (year ? `Ver ficha y buscar torrents de ${entry.t} (${year})` : `Ver ficha y buscar torrents de ${entry.t}`)
       : (year ? `${entry.t} (${year}): ficha no disponible` : `${entry.t}: ficha no disponible`));
     const media = make('span', 'card-media');
     const image = make('img');

@@ -110,7 +110,7 @@ function mergeDirectStreams(fanPelis, tungTube, pencari, youplex) {
   return dedupeFinalStreams([...fanPelis.slice(0, 1), ...pencari.slice(0, 1), ...youplex.slice(0, 1), ...fanPelis.slice(1), ...tungTube, ...pencari.slice(1), ...youplex.slice(1)]);
 }
 
-export async function getStreams(type, id, fetcher = runtimeFetch, config, diagnostics) {
+export async function getStreams(type, id, fetcher = runtimeFetch, config, diagnostics, { metadata: suppliedMetadata = null } = {}) {
   const report = (source, error) => {
     if (!Array.isArray(diagnostics?.errors)) return;
     const safe = classifyError(error);
@@ -189,7 +189,16 @@ export async function getStreams(type, id, fetcher = runtimeFetch, config, diagn
     try {
       // Comparte transporte y caché con ratings y con el buscador web: una ficha
       // no debe descargarse dos veces sólo porque se muestra su tarjeta de notas.
-      const metadata = await getCinemetaMetadata(type, match[1], fetcher);
+      // El buscador web ya validó esta ficha al resolver la obra; la reutiliza
+      // sin una segunda lectura. La comprobación de identidad impide mezclar
+      // metadatos de otra obra si un caller pasa un objeto ajeno.
+      const suppliedId = String(suppliedMetadata?.imdb_id || suppliedMetadata?.id || '').toLowerCase();
+      const suppliedType = String(suppliedMetadata?.type || type).toLowerCase();
+      const canReuseSupplied = suppliedMetadata && typeof suppliedMetadata === 'object'
+        && Boolean(suppliedMetadata.name) && suppliedId === match[1] && suppliedType === type;
+      const metadata = canReuseSupplied
+        ? [suppliedMetadata]
+        : await getCinemetaMetadata(type, match[1], fetcher);
       const meta = metadata[0] ? { ...metadata[0] } : null;
       if (!meta?.name) return { torrents: [], archive: [], loc: [], discovery: [] };
       meta.year = Number(meta.year || String(meta.releaseInfo || '').match(/\d{4}/)?.[0]) || undefined;

@@ -73,7 +73,16 @@ export const STREMIO_ADDON_PROVIDERS = Object.freeze({
 
 const MAX_STREAMS = 100;
 const AUDIO_LINE_RE = /^(?:🔊|🌐|🎙️)/u;
+// FreeClaw pone las banderas antes de «🎧 Multi-audio»: el icono no abre la
+// línea. Para la evidencia de audio aceptamos esos iconos en cualquier parte,
+// pero nunca una línea que declare subtítulos.
+const AUDIO_EVIDENCE_RE = /(?:🔊|🌐|🎙️|🎧)/u;
 const SUBTITLE_LINE_RE = /^💬|\b(?:subs?|subt[ií]tulos?)\b/i;
+const spanishAudioEvidence = line => /\p{Regional_Indicator}/u.test(line)
+  && /\b(?:latino|castellano|español|espanol|spanish)\b/i.test(line);
+// Torrentio a veces pone las banderas en una línea propia, sin 🔊/🎧.
+// Las banderas solas son evidencia de audio; una línea de subtítulos no lo es.
+const flagAudioEvidence = line => /\p{Regional_Indicator}/u.test(line) && !SUBTITLE_LINE_RE.test(line);
 
 export function validStremioBase(raw) {
   const value = String(raw ?? '').trim();
@@ -130,6 +139,12 @@ export function parseStremioStreams(data, source) {
     const fallbackTitle = (lines.find(line => /^[📄📁]/u.test(line)) || lines[0] || '').replace(/^[📄📁]\s*/u, '');
     const fallbackName = [fallbackTitle, audioLine, audioLine ? qualityHint : ''].filter(Boolean).join(' ');
     const filename = cleanText(entry?.behaviorHints?.filename || '', 250);
+    // El filename puede estar localizado o ser genérico. Conservamos las líneas
+    // de release como evidencia interna para que el validador pueda usar el
+    // título original sin perder el nombre de archivo que muestra el cliente.
+    const releaseTitles = lines
+      .filter(line => !/(?:👤|👥|💾|⚙️|📡|🏆)/u.test(line))
+      .slice(0, 4);
     // El filename de Torz identifica el archivo, pero puede no repetir el
     // release completo; conservamos description como evidencia de idioma y
     // calidad aunque el nombre final proceda de behaviorHints.filename.
@@ -150,8 +165,14 @@ export function parseStremioStreams(data, source) {
     // filtro de idiomas (addon y aportador) lo descartaba. Solo líneas de
     // AUDIO: las de subtítulos (💬) no valen como pista de audio.
     const evidence = [
-      ...lines.filter(line => !SUBTITLE_LINE_RE.test(line) && (AUDIO_LINE_RE.test(line)
-        || (/\p{Regional_Indicator}/u.test(line) && /\b(?:latino|castellano|español|espanol|spanish)\b/i.test(line)))),
+      ...lines.filter(line => !SUBTITLE_LINE_RE.test(line) && (AUDIO_EVIDENCE_RE.test(line)
+        || spanishAudioEvidence(line) || flagAudioEvidence(line)))
+        // Sin el título del release, el detector puede tratar las banderas
+        // anteriores a «multi»/«Atmos» como parte de un título desconocido.
+        // Sólo las líneas nuevas que el filtro anterior descartaba reciben la
+        // marca; las evidencias que ya conservaba mantienen su contenido exacto.
+        .map(line => !AUDIO_LINE_RE.test(line) && !spanishAudioEvidence(line)
+          && (AUDIO_EVIDENCE_RE.test(line) || flagAudioEvidence(line)) ? `audio ${line}` : line),
       cleanText(entry?.behaviorHints?.folderName || '')
     ].filter(Boolean).join(' ').slice(0, 240);
     const trackers = (Array.isArray(entry.sources) ? entry.sources : [])
@@ -165,7 +186,8 @@ export function parseStremioStreams(data, source) {
       ...(size > 0 ? { size } : {}),
       ...(seeders !== undefined ? { seeders } : {}),
       ...(evidence ? { languages: evidence } : {}),
-      ...(fileIdx !== null ? { fileIdx } : {})
+      ...(fileIdx !== null ? { fileIdx } : {}),
+      ...(filename && releaseTitles.length ? { _releaseTitles: releaseTitles } : {})
     });
     if (items.length >= MAX_STREAMS) break;
   }

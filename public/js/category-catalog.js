@@ -89,7 +89,7 @@
     const item = normalize(raw);
     if (!item) return null;
     const card = make('a', 'media-card');
-    card.href = `/torrent/${item.type}/${item.id}`;
+    card.href = `/torrent/${item.type}/${item.id}?auto=1`;
     card.dataset.title = item.title.toLocaleLowerCase('es');
     card.dataset.rating = String(item.rating);
     card.dataset.year = String(item.year || 0);

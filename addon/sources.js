@@ -1,5 +1,5 @@
 import { isLiveFetcher } from './compat.js';
-import { isKnownNonAnimationMeta, objectRows } from './provider-support.js';
+import { isKnownNonAnimationMeta, normalizeImdbId, objectRows } from './provider-support.js';
 import { TORZNAB_PROVIDERS, TPB_PROVIDER, CPASBIEN_PROVIDER, validTorznabUrl, validTpbApiUrl, validCpasbienBaseUrl } from './config.js';
 import { classifyError, withDeadline } from './errors.js';
 import { normalize, urlWith } from './common.js';
@@ -112,10 +112,16 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
     },
     apibay: async () => {
       const data = await json(fetcher, urlWith(endpoints.apibay, { q: query, cat: 200 }));
-      return objectRows(data).map(t => ({
-        source: 'APiBay', name: t.name, hash: t.info_hash || t.infohash || t.hash,
-        magnet: t.magnet || t.magnet_url, size: t.size_bytes ?? t.size, seeders: t.seeders ?? t.seeds
-      }));
+      const wantedImdb = normalizeImdbId(imdb);
+      return objectRows(data)
+        .filter(t => {
+          const rowImdb = normalizeImdbId(t?.imdb);
+          return !wantedImdb || !rowImdb || rowImdb === wantedImdb;
+        })
+        .map(t => ({
+          source: 'APiBay', name: t.name, hash: t.info_hash || t.infohash || t.hash,
+          magnet: t.magnet || t.magnet_url, size: t.size_bytes ?? t.size, seeders: t.seeders ?? t.seeds
+        }));
     },
     yts: () => {
       const live = isLiveFetcher(fetcher);
@@ -124,8 +130,8 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
     },
     solid: () => {
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
-      const task = () => querySolidTorrents(fetcher, searchQ);
-      return isLiveFetcher(fetcher) ? solidGate(searchQ, task) : task();
+      const task = () => querySolidTorrents(fetcher, searchQ, type);
+      return isLiveFetcher(fetcher) ? solidGate(`${type}:${searchQ}`, task) : task();
     },
     eztv: () => {
       const task = () => queryEztv(fetcher, type, imdb);
@@ -283,12 +289,12 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
     yourbittorrent: () => {
       // La API ya filtra por categoría y año no está disponible: se busca por título limpio y se valida en `matches`.
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
-      const task = () => querySeedJson(fetcher, endpoints.yourbittorrent, type, searchQ);
+      const task = () => querySeedJson(fetcher, endpoints.yourbittorrent, type, searchQ, imdb);
       return isLiveFetcher(fetcher) ? yourBittorrentGate(`${type}:${searchQ}`, task) : task();
     },
     torrentfunk: () => {
       const searchQ = type === 'movie' && meta.year ? `${cleanName || meta.name} ${meta.year}` : rssQuery;
-      const task = () => querySeedJson(fetcher, endpoints.torrentfunk, type, searchQ);
+      const task = () => querySeedJson(fetcher, endpoints.torrentfunk, type, searchQ, imdb);
       return isLiveFetcher(fetcher) ? torrentFunkGate(`${type}:${searchQ}`, task) : task();
     },
     torrentela: () => {

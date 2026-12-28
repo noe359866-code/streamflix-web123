@@ -1,5 +1,5 @@
 import { episodeMatches, seasonNumbers } from '../episodes.js';
-import { requireArray, sourceUnavailable } from '../provider-support.js';
+import { normalizeImdbId, requireArray, sourceUnavailable } from '../provider-support.js';
 import { PUBLIC_TRACKERS, comparableTitle, consistentHash, hashOf, impliesAnotherMovie, magnetUri, normalize, parseSize, safeBytes, safeSeeders, sanitizeTrackers, text, urlWith } from '../common.js';
 import { audioLanguageLabel } from '../language-codes.js';
 import { endpoints, json, httpsMirrorUrls, magnetTrackerList, isAntiBotChallenge, withMirrorFailover } from './support.js';
@@ -222,11 +222,42 @@ export async function queryYts(fetcher, type, imdb, trackHealth = false) {
   });
 }
 
+// Bitsearch y SolidTorrents comparten la taxonomía pública: 1 = Other (hay que
+// mirar subCategory), 2 = Movies, 3 = TV, 4 = Anime; 5..10 son software, juegos,
+// música, audiolibros, ebooks y adultos. Una fila sin categoría conserva el
+// fallback de identidad del selector central.
+function isVideoSearchResult(entry, type) {
+  const rawCategory = entry?.category;
+  if (rawCategory === undefined || rawCategory === null || rawCategory === '') return true;
+  const category = Number(rawCategory);
+  if (!Number.isInteger(category)) return false;
+
+  const rawSubcategory = entry?.subCategory ?? entry?.subcategory;
+  const hasSubcategory = rawSubcategory !== undefined && rawSubcategory !== null && rawSubcategory !== '';
+  const subcategory = Number(rawSubcategory);
+  const knownSubcategory = hasSubcategory && Number.isInteger(subcategory);
+
+  if (category === 1) return knownSubcategory && subcategory === 2; // Other / Video
+  if (category === 2) return type === 'movie';
+  if (category === 3) return type === 'series';
+  if (category === 4) {
+    // Anime es vídeo. Las subcategorías de formato (dub, subs, raw) o géneros
+    // pueden pertenecer a una película o a una serie; las demás sí la distinguen.
+    if (!hasSubcategory) return true;
+    if (!knownSubcategory) return false;
+    if (subcategory === 4) return type === 'movie'; // Movie
+    if (subcategory === 5 || subcategory === 6) return type === 'series'; // Series/Season, OVA/ONA
+    return true;
+  }
+  return false;
+}
+
 export async function queryBitsearch(fetcher, type, query) {
   const data = await json(fetcher, urlWith(endpoints.bitsearch, { q: query, category: type === 'movie' ? '2' : '3', limit: '100' }));
   if (data?.success !== true) throw new SyntaxError('Respuesta Bitsearch inválida');
   requireArray(data.results);
   return data.results.slice(0, 100).flatMap(t => {
+    if (!isVideoSearchResult(t, type)) return [];
     const hash = hashOf(t?.infohash);
     const name = typeof t?.title === 'string' ? t.title.trim() : '';
     if (!hash || !name) return [];
@@ -238,14 +269,12 @@ export async function queryBitsearch(fetcher, type, query) {
   });
 }
 
-export async function querySolidTorrents(fetcher, query) {
+export async function querySolidTorrents(fetcher, query, type = 'movie') {
   const data = await json(fetcher, urlWith(endpoints.solid, { q: query, sort: 'seeders' }));
   const results = requireArray(data?.results);
   const items = [];
   for (const t of results.slice(0, 100)) {
-    // category 1 = Video, 2 = Video/Movies/TV; rechazar explícitamente categorías ajenas si se informan (> 2).
-    const cat = Number(t?.category);
-    if (Number.isInteger(cat) && cat > 2) continue;
+    if (!isVideoSearchResult(t, type)) continue;
     const hash = consistentHash(t?.infohash, t?.magnet);
     const name = String(t?.title || '').trim();
     if (!hash || !name) continue;
@@ -264,11 +293,16 @@ export async function querySolidTorrents(fetcher, query) {
 // Se descartan música, juegos, software, libros y adultos aunque la API ya filtre por categoría.
 const SEED_JSON_VIDEO_CATEGORIES = new Set([1, 3, 6]);
 
-export function parseSeedJson(data, sourceName) {
+export function parseSeedJson(data, sourceName, imdb = '') {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return [];
   const results = Array.isArray(data.results) ? data.results : [];
   const items = [];
+  const wantedImdb = normalizeImdbId(imdb);
   for (const entry of results.slice(0, 100)) {
+    const rowImdb = normalizeImdbId(entry?.imdb);
+    // Si el índice identifica otra obra, no la dejemos pasar por título parecido.
+    // Un IMDb ausente o inválido conserva el fallback de título/año/episodio.
+    if (wantedImdb && rowImdb && rowImdb !== wantedImdb) continue;
     const categoryId = Number(entry?.category_id);
     if (Number.isFinite(categoryId) && entry?.category_id !== null && entry?.category_id !== '' && !SEED_JSON_VIDEO_CATEGORIES.has(categoryId)) continue;
     const name = String(entry?.name || '').replace(/\s+/g, ' ').trim();
@@ -295,7 +329,7 @@ export function parseSeedJson(data, sourceName) {
   return items;
 }
 
-export function querySeedJson(fetcher, endpoint, type, query) {
+export function querySeedJson(fetcher, endpoint, type, query, imdb = '') {
   const params = {
     q: String(query || '').slice(0, 100),
     category: type === 'series' ? 'television' : 'movies',
@@ -304,7 +338,7 @@ export function querySeedJson(fetcher, endpoint, type, query) {
     limit: '50',
     page: '1'
   };
-  return json(fetcher, urlWith(endpoint, params)).then(data => { requireArray(data.results); return parseSeedJson(data, endpoint.includes('torrentfunk') ? 'TorrentFunk' : 'YourBittorrent'); });
+  return json(fetcher, urlWith(endpoint, params)).then(data => { requireArray(data.results); return parseSeedJson(data, endpoint.includes('torrentfunk') ? 'TorrentFunk' : 'YourBittorrent', imdb); });
 }
 
 export function parseYouplexTorrents(data) {

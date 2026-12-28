@@ -200,6 +200,27 @@ test('GET /api/torrent-search devuelve todos los resultados por defecto y filtra
   assert.doesNotMatch(res.body, /leak|discord|ko-fi|kofi|donation-card|crypto-wallet/i);
 });
 
+test('la búsqueda web reutiliza la ficha Cinemeta ya resuelta', async () => {
+  let metaCalls = 0;
+  const base = matrixFetcher();
+  const fetcher = async (raw, options = {}) => {
+    const url = new URL(raw);
+    if (url.hostname === 'v3-cinemeta.strem.io' && url.pathname === '/meta/movie/tt0133093.json') {
+      metaCalls++;
+      if (metaCalls > 1) return new Response('segunda lectura no disponible', { status: 503 });
+    }
+    return base(raw, options);
+  };
+  const result = await searchWebTorrents(
+    parseWebSearchParams(new URLSearchParams('imdb=tt0133093')),
+    fetcher,
+    { env: {}, providers: ['knaben'] }
+  );
+  assert.equal(result.status, 200);
+  assert.equal(metaCalls, 1, 'no se repite la ficha que ya validó resolveWebWork');
+  assert.equal(JSON.parse(result.body).status, 'results');
+});
+
 test('GET /api/torrent-search filtra por idioma solo cuando el cliente lo pide', async () => {
   const res = mockRes();
   await handleWebApiRequest({ url: '/api/torrent-search?imdb=tt0133093&languages=ingles', method: 'GET', headers: { host: 'example.test' } }, res, matrixFetcher());

@@ -316,6 +316,7 @@
     if (recommended) recommended.hidden = true;
     if (filterEmptyEl) filterEmptyEl.hidden = true;
     if (copyFallback) copyFallback.hidden = true;
+    try { window.dispatchEvent(new window.CustomEvent('tp:work-rendered', { detail: { work: null } })); } catch { /* sin eventos: flujo manual */ }
   }
 
   /*
@@ -359,9 +360,10 @@
    * Vista previa de metadatos solicitada expresamente desde un control de
    * búsqueda o desde la página de ficha. Se pinta con los datos disponibles —
    * póster, fondo y sinopsis— sin esperar al servidor. La apertura de una
-   * ficha limpia usa `scroll: false` y no envía la búsqueda; cuando el servidor
-   * responde con su ficha, manda la suya, pero si viene sin sinopsis o sin
-   * imágenes se conserva lo que la tarjeta ya mostraba.
+   * ficha limpia usa `scroll: false`; `detail.js` puede enviar el formulario
+   * cuando la tarjeta añade `auto=1`. Cuando el servidor responde con su
+   * ficha, manda la suya, pero si viene sin sinopsis o sin imágenes se
+   * conserva lo que la tarjeta ya mostraba.
    */
   function showPreviewWork(detail) {
     if (!detail || typeof detail.title !== 'string' || !detail.title.trim()) return;
@@ -387,15 +389,20 @@
       description: String(detail.overview || '').trim().slice(0, 1200),
       releaseDate: /^\d{4}-\d{2}-\d{2}$/.test(String(detail.date || '')) ? String(detail.date).slice(0, 10) : undefined,
       runtimeMinutes: Number.isSafeInteger(detail.runtimeMinutes) && detail.runtimeMinutes > 0 ? detail.runtimeMinutes : undefined,
+      rating: Number.isFinite(Number(detail.rating)) && Number(detail.rating) > 0 ? Number(detail.rating) : undefined,
+      languages: Array.isArray(detail.languages) ? detail.languages.filter(language => typeof language === 'string' && language.trim()).slice(0, 3) : [],
       cast: Array.isArray(detail.cast) ? detail.cast.slice(0, 12) : [],
       preview: true
     };
     if (type === 'series') { work.season = 1; work.episode = 1; }
     state.preview = work;
-    // La ficha limpia usa la misma vista de metadatos, pero no debe bajar al
-    // buscador ni convertir su apertura en una búsqueda automática.
+    // La ficha limpia usa la misma vista de metadatos y no baja por sí sola.
+    // `detail.js` dispara la consulta sólo cuando la tarjeta añadió `auto=1`.
     const scrollToWork = detail.scroll !== false;
-    state.previewFromCard = scrollToWork;
+    // En una ficha limpia el preview debe sobrevivir a la consulta auto=1,
+    // aunque no se desplace la página hasta la tarjeta de origen. Una búsqueda
+    // manual conserva su comportamiento original y sí lleva a los resultados.
+    state.previewFromCard = scrollToWork || detail.auto === true;
     renderWork(work);
     if (scrollToWork) {
       scrollToOutcome(workEl);
@@ -421,6 +428,8 @@
         if ((!Array.isArray(work.genres) || !work.genres.length) && Array.isArray(preview.genres)) work.genres = preview.genres;
         if ((!Array.isArray(work.cast) || !work.cast.length) && Array.isArray(preview.cast)) work.cast = preview.cast;
         if (!work.runtimeMinutes && preview.runtimeMinutes) work.runtimeMinutes = preview.runtimeMinutes;
+        if (!work.rating && preview.rating) work.rating = preview.rating;
+        if ((!Array.isArray(work.languages) || !work.languages.length) && Array.isArray(preview.languages)) work.languages = preview.languages;
         if (!work.imdbId && preview.imdbId) work.imdbId = preview.imdbId;
         if (!safePoster(work.poster) && !safePoster(work.posterFallback) && preview.poster) {
           work.poster = preview.poster;
@@ -440,13 +449,16 @@
     if (releaseText) parts.push(releaseText);
     const runtimeText = formatRuntime(work.runtimeMinutes);
     if (runtimeText) parts.push(runtimeText);
+    const rating = Number(work.rating);
+    if (Number.isFinite(rating) && rating > 0) parts.push(`★ ${rating.toFixed(1)}/10`);
+    if (Array.isArray(work.languages) && work.languages.length) parts.push(work.languages.join(' · '));
     if (work.type === 'series' && Number.isInteger(work.season) && Number.isInteger(work.episode)) {
       parts.push(`T${work.season} · E${work.episode} (S${String(work.season).padStart(2, '0')}E${String(work.episode).padStart(2, '0')})`);
     }
     workMeta.replaceChildren();
     parts.forEach((part, index) => {
       if (index > 0) workMeta.appendChild(document.createTextNode(' · '));
-      workMeta.appendChild(make('span', 'ts-meta-chip', part));
+      workMeta.appendChild(make('span', `ts-meta-chip${part.startsWith('★') ? ' ts-meta-chip--rating' : ''}`, part));
     });
     const resultsTitle = document.getElementById('ts-results-title');
     if (resultsTitle) {
@@ -586,6 +598,7 @@
     if (typeof work.yearNote === 'string' && work.yearNote) notes.push(work.yearNote.slice(0, 180));
     workNote.textContent = notes.join(' ');
     workEl.hidden = false;
+    try { window.dispatchEvent(new window.CustomEvent('tp:work-rendered', { detail: { work } })); } catch { /* sin eventos: flujo manual */ }
   }
 
   function applyCandidate(candidate) {
@@ -1004,6 +1017,10 @@
     // Ficha de tarjeta en curso: se conserva visible mientras los torrents
     // llegan (sinopsis arriba, «Buscando torrents…» justo debajo).
     const previewWork = state.previewFromCard ? state.preview : null;
+    // En las fichas limpias auto=1 conserva el hero durante la carga, pero al
+    // terminar sí lleva a los resultados, como la búsqueda manual. En la
+    // portada, una vista previa de tarjeta conserva el desplazamiento previo.
+    const shouldScrollToResults = !previewWork || document.body.classList.contains('is-detail-page');
     state.previewFromCard = false;
     clearOutput();
     if (previewWork) {
@@ -1078,10 +1095,9 @@
       } else {
         setStatus(`${torrents.length} ${torrents.length === 1 ? 'torrent encontrado' : 'torrents encontrados'} para «${data?.work?.name || 'la obra'}». Puedes filtrar por idioma o calidad sin volver a consultar.${degradedNote}`, 'done');
       }
-      // Con ficha de tarjeta ya estás viendo la sinopsis: los torrents
-      // aparecen justo debajo sin saltar la vista. La búsqueda manual
-      // (botón Buscar) sigue bajando hasta los resultados.
-      if (!previewWork) scrollToResults();
+      // En portada, una ficha de tarjeta ya está visible y no salta la vista.
+      // En una ficha limpia auto=1 sí se bajan a los resultados al terminar.
+      if (shouldScrollToResults) scrollToResults();
     } catch (error) {
       if (seq !== state.searchSeq) return;
       if (ctrl.signal.aborted && timedOut) {

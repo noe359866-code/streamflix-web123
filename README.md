@@ -14,7 +14,7 @@ Las fuentes de categorías externas y los candidatos no activados están detalla
 
 El servidor consulta los adaptadores registrados, incluidos **Torrentio, FreeClaw, Peerflix, TorrentsDB, Magnetio, Comet, MediaFusion, LatinoBox, TorrentClaw, Meteor, Spanish Streams y StremThru Torz**, además de los índices torrent configurados. Los addons anidados se consultan internamente por HTTPS en `/stream/{type}/{id}.json` con IMDb; no se aceptan URLs de addons del usuario ni se vuelven a publicar sus manifiestos o configuradores.
 
-Los resultados conservan internamente `source` y `sources`, pero **la web pública no muestra ni permite filtrar por proveedor**: los orígenes se fusionan en privado y el usuario ve la obra, los torrents y sus enlaces sin la atribución de la fuente. Filtrar por texto, calidad o idioma no repite las consultas. Si un proveedor falla, el diagnóstico marca la respuesta como parcial; integrar un adaptador no garantiza su disponibilidad externa. Algunos adaptadores internos pueden seguir usando servicios Beamup como fuentes: **Beamup ya no aloja esta web**.
+Los resultados conservan `source` y `sources`, y la interfaz muestra la atribución de la fuente, pero **no ofrece un filtro local por proveedor**. Filtrar por texto, calidad, audio/subtítulos, idioma o seeders no repite las consultas. Si un proveedor falla, el diagnóstico marca la respuesta como parcial; integrar un adaptador no garantiza su disponibilidad externa. Algunos adaptadores internos pueden seguir usando servicios Beamup como fuentes: **Beamup ya no aloja esta web**.
 
 ## Filtros opcionales
 

@@ -142,6 +142,44 @@ function normalizeCast(detail) {
   return people;
 }
 
+function normalizeLanguages(detail) {
+  const languages = Array.isArray(detail?.spoken_languages) ? detail.spoken_languages : [];
+  const seen = new Set();
+  const names = [];
+  for (const language of languages) {
+    const name = String(language?.name || language?.english_name || '').trim().slice(0, 60);
+    const key = name.toLocaleLowerCase('es');
+    if (!name || seen.has(key)) continue;
+    seen.add(key);
+    names.push(name);
+    if (names.length >= 3) break;
+  }
+  return names;
+}
+
+function normalizeRecommendations(detail, type, currentId) {
+  const results = Array.isArray(detail?.recommendations?.results) ? detail.recommendations.results : [];
+  const seen = new Set();
+  const recommendations = [];
+  for (const raw of results) {
+    const item = normalizeItem(raw, type);
+    if (!item || item.id === currentId || seen.has(item.id)) continue;
+    seen.add(item.id);
+    recommendations.push({
+      id: item.id,
+      title: item.title,
+      type: item.type,
+      rating: item.rating,
+      year: item.year,
+      date: item.date,
+      posterPath: item.posterPath,
+      posterUrl: item.posterUrl
+    });
+    if (recommendations.length >= 12) break;
+  }
+  return recommendations;
+}
+
 function normalizeDetail(raw, type) {
   const base = normalizeItem(raw, type);
   if (!base) return null;
@@ -158,7 +196,9 @@ function normalizeDetail(raw, type) {
       : [],
     providers: normalizeProviders(raw),
     logoPath: normalizeLogo(raw),
-    cast: normalizeCast(raw)
+    cast: normalizeCast(raw),
+    languages: normalizeLanguages(raw),
+    recommendations: normalizeRecommendations(raw, type, raw.id)
   };
 }
 
@@ -182,7 +222,7 @@ export async function getCatalogItem({ type, id, fetcher = runtimeFetch, env = p
   }
   let raw;
   try {
-    raw = await requestTmdb(`/${tmdbType}/${numericId}?append_to_response=credits,watch_providers,images,external_ids&include_image_language=es,en,null&language=es-ES`, fetcher, env);
+    raw = await requestTmdb(`/${tmdbType}/${numericId}?append_to_response=credits,watch_providers,images,external_ids,recommendations&include_image_language=es,en,null&language=es-ES`, fetcher, env);
   } catch (error) {
     if (error?.status === 404 && !error.code) error.code = 'CATALOG_ITEM_NOT_FOUND';
     throw error;

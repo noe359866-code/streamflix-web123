@@ -472,7 +472,7 @@ export async function resolveWebWork(input, fetcher, env = process.env) {
     }
     work.nameMatch = nameMatchOf(input.name, work.name);
     if (found.type === 'series') { work.season = input.season; work.episode = input.episode; }
-    return { kind: 'work', work };
+    return { kind: 'work', work, metadata: found.meta };
   }
 
   // 2) Solo TMDb (o TMDb + nombre): con credencial de servidor se resuelve en TMDb;
@@ -492,7 +492,7 @@ export async function resolveWebWork(input, fetcher, env = process.env) {
       const tmdbTitles = [hit.data?.title, hit.data?.name, hit.data?.original_title, hit.data?.original_name];
       work.nameMatch = nameMatchOf(input.name, work.name, ...tmdbTitles);
       if (hit.type === 'series') { work.season = input.season; work.episode = input.episode; }
-      return { kind: 'work', work };
+      return { kind: 'work', work, metadata: meta };
     }
     if (!input.name) {
       throw new WebSearchError('TMDB_LOOKUP_UNAVAILABLE', 'Para buscar solo con un ID de TMDb el servidor necesita TMDB_API_KEY o TMDB_READ_ACCESS_TOKEN. Añade también el nombre o usa el ID de IMDb.', 400, { field: 'tmdb', tmdbLookup: false });
@@ -517,7 +517,7 @@ export async function resolveWebWork(input, fetcher, env = process.env) {
     const meta = await fetchCinemetaMeta(fetcher, chosen.type, chosen.imdbId);
     const work = { ...(meta ? workFromMeta(meta, chosen.type, chosen.imdbId, chosen.poster) : { ...chosen, genres: [] }), tmdbId: input.tmdbId, nameMatch: 'exact' };
     if (work.type === 'series') { work.season = input.season; work.episode = input.episode; }
-    return { kind: 'work', work };
+    return { kind: 'work', work, metadata: meta };
   }
 
   // 3) Solo nombre: nunca se elige una secuela ni un título parecido en silencio.
@@ -545,7 +545,7 @@ export async function resolveWebWork(input, fetcher, env = process.env) {
   if (!meta) throw new WebSearchError('TITLE_NOT_FOUND', 'No se pudieron cargar los metadatos completos de ese título.', 404, { tmdbLookup: tmdbAvailable });
   const work = { ...workFromMeta(meta, only.type, only.imdbId, only.poster), nameMatch: 'exact' };
   if (work.type === 'series') { work.season = input.season; work.episode = input.episode; }
-  return { kind: 'work', work };
+  return { kind: 'work', work, metadata: meta };
 }
 
 async function exactNameMatches(fetcher, types, rawName, wantedYear) {
@@ -593,7 +593,7 @@ export async function searchWebTorrents(input, fetcher, {
       cacheControl: TITLES_CACHE_CONTROL
     };
   }
-  const { work } = resolved;
+  const { work, metadata: resolvedMetadata } = resolved;
   // Enriquecimiento de la ficha: OpenPosterDB (clave pública) con sus mejores
   // diseños es la fuente principal del póster y del fondo tipo Netflix. La
   // carátula de MetaHub/TMDb ya resuelta viaja como fallback para que el
@@ -679,7 +679,7 @@ export async function searchWebTorrents(input, fetcher, {
       ...(calidadBusqueda.length ? { qualities: calidadBusqueda } : {})
     };
     const diagnostics = { errors: [], webItems: [] };
-    const streams = await getStreams(work.type, streamId, fetcher, config, diagnostics);
+    const streams = await getStreams(work.type, streamId, fetcher, config, diagnostics, { metadata: resolvedMetadata });
     const byHash = new Map(diagnostics.webItems.map(item => [item.infoHash, item]));
     const mappedTorrents = streams
       .filter(stream => hashOf(stream.infoHash || ''))

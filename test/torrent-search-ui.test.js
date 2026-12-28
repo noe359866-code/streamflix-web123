@@ -84,7 +84,7 @@ const basePayload = () => ({
   }
 });
 
-test('la portada ofrece el buscador, filtro de fuentes, estado y navegación legal sin apoyo externo', async () => {
+test('la portada ofrece el buscador, filtros locales, estado y navegación legal sin apoyo externo', async () => {
   const [html, css] = await Promise.all([htmlPromise, readFile(new URL('../public/css/torrent-search.css', import.meta.url), 'utf8')]);
   const doc = new JSDOM(html).window.document;
   assert.match(doc.title, /Búsqueda de torrents con ficha y filtros/);
@@ -95,6 +95,7 @@ test('la portada ofrece el buscador, filtro de fuentes, estado y navegación leg
   }
   assert.equal(doc.getElementById('ts-episode-fields').hidden, true);
   assert.equal(doc.querySelectorAll('#ts-form input[name="debrid"], #ts-form input[name="token"], #ts-form input[name="providers"]').length, 0);
+  assert.equal(doc.querySelector('#ts-filter-source'), null, 'no existe un filtro local por origen');
   for (const id of ['ts-work-backdrop', 'ts-work-genres', 'ts-work-desc']) {
     assert.ok(doc.getElementById(id), id);
   }

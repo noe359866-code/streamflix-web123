@@ -1,12 +1,12 @@
 # Comprobaciones antes de publicar
 
-## Estado actual — web-only, filtro strict y Cloudflare Workers (27 de diciembre de 2026)
+## Estado actual — web-only, filtros opcionales y Cloudflare Workers (27 de diciembre de 2026)
 
 La superficie pública actual es la portada `/`, las páginas `/legal`, `/terms`, `/privacy`, `/cookies` y `/dmca`, `/health`, `/api/status`, `/deploy-revision.json`, `/api/metrics` protegida y `/api/torrent-search[/titles]`. Las rutas de manifiesto, configurador, stream, catálogo, meta, las antiguas APIs públicas y `/donation` responden 404. `server.js` monta `addon/web-http.js` en local; en la nube lo hace `worker/index.js` en **Cloudflare Workers**. `addon/legacy-http.js` y `addon/config.js` sólo permanecen como motor interno para búsqueda, pruebas y Umbra.
 
-La interfaz Torrent Pro conserva identidad oscura, logotipo RGBA transparente, fuentes visibles y filtro local por origen. Torrentio, FreeClaw, StremThru Torz y los demás adaptadores registrados se consultan como fuentes internas del servidor; no se acepta configuración de addons desde el navegador ni se reabren sus rutas públicas. No se muestran Discord, donaciones ni cripto. Los textos legales marcan como pendientes la razón social, jurisdicción, contacto y agente/correo DMCA hasta que el operador los confirme.
+La interfaz Torrent Pro conserva identidad oscura, logotipo RGBA transparente, fuentes visibles y filtros locales de texto, calidad, idioma y seeders. Torrentio, FreeClaw, StremThru Torz y los demás adaptadores registrados se consultan como fuentes internas del servidor; no se acepta configuración de addons desde el navegador ni se reabren sus rutas públicas. No se muestran Discord, donaciones ni cripto. Los textos legales marcan como pendientes la razón social, jurisdicción, contacto y agente/correo DMCA hasta que el operador los confirme.
 
-La búsqueda pública exige audio detectado `latino`, `castellano`, `espanol` o `spa`. Admite releases duales con español, rechaza inglés/otros idiomas sólo y `unknown`, y separa la caché con el marcador `spanish-strict`. Los parámetros de URL no pueden cambiar esa política. Umbra conserva sus opciones internas, incluido `unknown` explícito.
+La búsqueda pública no impone idioma ni calidad por defecto: sin selección devuelve todos los resultados y el cliente puede aplicar filtros locales o pedir recortes opcionales con `languages`/`qualities`. La política `strictSpanish` sólo se activa para consumidores internos como Umbra: exige audio detectado `latino`, `castellano`, `espanol` o `spa`, admite releases duales con español, rechaza inglés/otros idiomas sólo y `unknown`, y separa la caché con el marcador `spanish-strict`. Umbra conserva sus opciones internas, incluido `unknown` explícito.
 
 La versión pública se lee de `package.json` mediante `addon/web-version.js`; no se deriva del manifiesto interno. El build de Cloudflare captura `COMMIT_REF`, genera `CF_DEPLOY_REVISION` y marca Worker, metadata estático y HTML con el mismo SHA. La verificación vigente se reproduce con:
 
@@ -72,7 +72,7 @@ El smoke usa HTTP real y upstreams simulados: español genérico/latino/castella
 Antes de añadir funciones o fuentes, comprobar:
 
 1. Buscar una película y una serie por nombre, TMDb e IMDb; resolver homónimos y comprobar temporada/episodio.
-2. Comprobar que Torrentio, FreeClaw y otras fuentes muestran su origen y que el filtro local por fuente no genera otra petición.
+2. Comprobar que Torrentio, FreeClaw y otras fuentes muestran su origen y que los filtros locales no generan otra petición.
 3. Verificar español genérico/latino/castellano y releases duales; inglés, otros idiomas y `unknown` deben quedar fuera.
 4. Simular una fuente caída y otra válida: debe existir aviso de resultados parciales, sin inventar resultados ni cachear la respuesta degradada.
 5. Hacer una búsqueda sin coincidencias y otra sin conexión: deben mostrar estados distintos y permitir reintentar.
