@@ -1412,10 +1412,11 @@
     // Ficha de tarjeta en curso: se conserva visible mientras los torrents
     // llegan (sinopsis arriba, «Buscando torrents…» justo debajo).
     const previewWork = state.previewFromCard ? state.preview : null;
-    // En las fichas limpias auto=1 conserva el hero durante la carga, pero al
-    // terminar sí lleva a los resultados, como la búsqueda manual. En la
-    // portada, una vista previa de tarjeta conserva el desplazamiento previo.
-    const shouldScrollToResults = !previewWork || document.body.classList.contains('is-detail-page');
+    // Al terminar la búsqueda NO se desplaza la vista cuando venía lanzada
+    // sola (póster pulsado o auto=1 en la ficha): la persona está leyendo la
+    // ficha y un salto automático a los resultados la desorienta. La búsqueda
+    // escrita a mano sí lleva a los resultados, como hasta ahora.
+    const shouldScrollToResults = !previewWork;
     state.previewFromCard = false;
     clearOutput();
     if (previewWork) {
@@ -1492,8 +1493,7 @@
       } else {
         setStatus(`${torrents.length} ${torrents.length === 1 ? 'torrent encontrado' : 'torrents encontrados'} para «${data?.work?.name || 'la obra'}». Puedes filtrar por idioma o calidad sin volver a consultar.${degradedNote}`, 'done');
       }
-      // En portada, una ficha de tarjeta ya está visible y no salta la vista.
-      // En una ficha limpia auto=1 sí se bajan a los resultados al terminar.
+      // Solo la búsqueda manual baja la vista a los resultados (ver arriba).
       if (shouldScrollToResults) scrollToResults();
     } catch (error) {
       if (seq !== state.searchSeq) return;

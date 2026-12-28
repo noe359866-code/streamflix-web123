@@ -159,7 +159,7 @@ test('auto=1 conserva la ficha y sus recomendaciones mientras llega la búsqueda
   await waitFor(() => doc.getElementById('ts-form').getAttribute('aria-busy') === 'false', 'búsqueda terminada');
   assert.equal(doc.getElementById('ts-work').hidden, false);
   assert.equal(doc.getElementById('ts-work-desc').textContent, item.overview);
-  assert.ok(scrolled.includes('ts-results-title'), 'auto=1 lleva a los resultados al terminar');
+  assert.equal(scrolled.includes('ts-results-title'), false, 'auto=1 ya no baja a los resultados al terminar: la vista se queda en la ficha');
 });
 
 test('getCatalogItem normaliza idiomas y recomendaciones sin duplicados ni la obra actual', async () => {
