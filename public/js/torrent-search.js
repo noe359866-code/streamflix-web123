@@ -1664,7 +1664,23 @@
     if (previewWork) {
       state.preview = previewWork;
       renderWork(previewWork);
-      if (resultsEl) resultsEl.appendChild(make('li', 'ts-loading', 'Buscando torrents…'));
+    }
+    // Estado de carga con forma de tabla: el aviso para lectores de pantalla
+    // más tres filas esqueleto que se sustituyen por los torrents reales.
+    if (resultsEl) {
+      const loading = make('li', 'ts-loading', 'Buscando torrents…');
+      const skeletons = [];
+      for (let index = 0; index < 3; index += 1) {
+        const row = make('li', 'ts-skeleton-row');
+        row.setAttribute('aria-hidden', 'true');
+        row.append(make('span', 'ts-skeleton-bar'), make('span', 'ts-skeleton-bar is-short'), make('span', 'ts-skeleton-bar is-tiny'));
+        skeletons.push(row);
+      }
+      resultsEl.append(loading, ...skeletons);
+      if (tableWrap) {
+        tableWrap.hidden = false;
+        tableWrap.setAttribute('aria-busy', 'true');
+      }
     }
     clearFieldErrors();
 
@@ -1753,7 +1769,16 @@
         setBusy(false);
         // El «Buscando torrents…» de la ficha instantánea no debe quedar
         // huérfano si hubo candidatos o error en vez de resultados.
-        try { resultsEl?.querySelectorAll('.ts-loading').forEach(node => node.remove()); } catch { /* sin limpieza */ }
+        try {
+          resultsEl?.querySelectorAll('.ts-loading').forEach(node => node.remove());
+          // Si no se pintaron filas reales, los esqueletos también se van y la
+          // tabla vuelve a ocultarse.
+          if (resultsEl && !resultsEl.querySelector('.ts-torrent')) {
+            resultsEl.querySelectorAll('.ts-skeleton-row').forEach(node => node.remove());
+            if (tableWrap && !resultsEl.children.length) tableWrap.hidden = true;
+          }
+          tableWrap?.removeAttribute('aria-busy');
+        } catch { /* sin limpieza */ }
       }
     }
   }

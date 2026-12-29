@@ -53,7 +53,17 @@
   gap: 48px;
   padding: clamp(96px, 14vh, 150px) 0 clamp(46px, 8vh, 76px);
 }
-.hero-text { max-width: min(680px, 62vw); }
+.hero-text { position: relative; max-width: min(680px, 62vw); }
+/* Foco de luz tras el titular: separa el texto del backdrop sin subir el
+   contraste del fondo (el velo ya está calculado). */
+.hero-text::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -24% -20% -32% -20%;
+  background: radial-gradient(58% 62% at 24% 62%, rgba(124, 92, 255, 0.26), transparent 72%);
+  pointer-events: none;
+}
 
 .hero-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 20px; }
 .hero-badge {
@@ -489,6 +499,38 @@ a.hero-more svg { width: 16px; height: 16px; }
 .row-track > li.is-wide { flex-basis: clamp(272px, 25vw, 360px); }
 .top10-track > li { flex: 0 0 clamp(150px, 13vw, 196px); scroll-snap-align: start; }
 
+/* ---------- Esqueletos de carga ----------
+   Mientras /api/catalog responde, cada fila muestra seis tarjetas en gris con
+   un brillo lento: la portada no aparece vacía y el salto al contenido es
+   menor. Las piezas son aria-hidden y se retiran al pintar las reales. */
+.row-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.row-skeleton-media {
+  aspect-ratio: 2 / 3;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.row-skeleton-line {
+  height: 10px;
+  border-radius: 999px;
+}
+.row-skeleton-line.is-short { width: 58%; }
+.row-skeleton-media,
+.row-skeleton-line {
+  background:
+    linear-gradient(100deg, rgba(255, 255, 255, 0.025) 22%, rgba(255, 255, 255, 0.085) 46%, rgba(255, 255, 255, 0.025) 70%)
+    rgba(255, 255, 255, 0.02);
+  background-size: 240% 100%;
+  animation: tp-shimmer 1.6s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .row-skeleton-media,
+  .row-skeleton-line { background-position: 50% 0; }
+}
+
 /* ---------- Tarjetas ---------- */
 .card {
   position: relative;
@@ -794,7 +836,7 @@ body.is-home-page .wrap:not(:has(.catalog-rows .row-track > li)) > .catalog-note
   border: 1px solid var(--line);
   border-left: 2px solid rgba(139, 92, 246, 0.7);
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--surface-1);
   color: var(--faint);
   font-size: 12px;
   line-height: 1.6;

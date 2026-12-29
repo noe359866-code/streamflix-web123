@@ -205,8 +205,23 @@
 .media-card:hover {
   border-color: rgba(163, 140, 255, 0.55);
   color: inherit;
-  box-shadow: 0 26px 56px rgba(38, 22, 96, 0.45);
+  box-shadow: var(--shadow-2), 0 0 0 1px rgba(163, 140, 255, 0.38);
   transform: translateY(-5px);
+}
+/* El foco de teclado se ve sobre la tarjeta entera, no sólo en el enlace. */
+.media-card:focus-visible {
+  border-color: rgba(34, 211, 238, 0.6);
+  outline: none;
+  box-shadow: var(--ring), var(--shadow-2);
+}
+/* En pantallas táctiles el hover no se queda pegado tras el toque. */
+@media (hover: none) {
+  .media-card:hover {
+    border-color: var(--line);
+    box-shadow: var(--shadow-soft);
+    transform: none;
+  }
+  .media-card:hover .media-card-image img { transform: none; }
 }
 .media-card-image {
   position: relative;
@@ -353,10 +368,11 @@
 /* ---------- Estados comunes ---------- */
 .catalog-unavailable {
   margin: 18px 0 0;
-  padding: 16px 18px;
-  border: 1px dashed var(--line-strong);
+  padding: 18px 20px 18px 22px;
+  border: 1px solid var(--line);
+  border-left: 2px solid rgba(34, 211, 238, 0.6);
   border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.025);
+  background: linear-gradient(120deg, rgba(34, 211, 238, 0.06), rgba(255, 255, 255, 0.02) 45%);
   color: var(--muted);
   font-size: 13px;
   line-height: 1.6;

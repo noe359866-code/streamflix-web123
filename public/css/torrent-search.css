@@ -935,6 +935,31 @@ a.ts-cast-name:hover { color: var(--accent-2-soft); }
   background: var(--gradient);
   animation: xp-pulse 1s ease-in-out infinite;
 }
+/* Filas esqueleto: ocupan el sitio de los torrents mientras se consultan las
+   fuentes, con barras del mismo alto que el nombre y las píldoras. */
+.ts-skeleton-row {
+  display: grid;
+  gap: var(--space-2);
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+}
+.ts-skeleton-bar {
+  height: 10px;
+  border-radius: 999px;
+  background:
+    linear-gradient(100deg, rgba(255, 255, 255, 0.025) 22%, rgba(255, 255, 255, 0.085) 46%, rgba(255, 255, 255, 0.025) 70%)
+    rgba(255, 255, 255, 0.02);
+  background-size: 240% 100%;
+  animation: tp-shimmer 1.6s linear infinite;
+}
+.ts-skeleton-bar.is-short { width: 62%; }
+.ts-skeleton-bar.is-tiny { width: 34%; }
+@media (prefers-reduced-motion: reduce) {
+  .ts-skeleton-bar { background-position: 50% 0; }
+}
+
 .ts-hash--full { white-space: normal; }
 .ts-empty-filter { margin: 16px 0 0; color: var(--faint); font-size: 12.5px; }
 .ts-copy-fallback {
