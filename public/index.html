@@ -478,6 +478,7 @@
           <div class="ts-results-heading">
             <h2 class="ts-results-title" id="ts-results-title" hidden></h2>
             <p class="ts-count" id="ts-count" aria-live="polite"></p>
+            <p class="ts-results-context" id="ts-results-context" hidden></p>
           </div>
           <div class="ts-results-tools">
             <label class="ts-control ts-control--search"><span>Filtrar resultados</span><input class="ts-select ts-filter-input" id="ts-filter-text" type="search" maxlength="80" autocomplete="off" spellcheck="false" placeholder="1080p, 4K, x265…"></label>
@@ -507,13 +508,27 @@
           <button type="button" class="ts-btn ts-btn--sm ts-filter-clear" id="ts-filter-clear">Limpiar filtros</button>
         </div>
 
-        <div class="ts-table-head" aria-hidden="true" hidden><span>Título / lanzamiento</span><span>Tamaño</span><span>Seeders</span><span>Leechers</span><span>Fuente</span><span>Edad</span><span>Acciones</span></div>
-        <ol class="ts-results" id="ts-results"></ol>
-        <div class="ts-pager" id="ts-pager" hidden>
-          <span class="ts-pager-range" id="ts-pager-range"></span>
-          <label class="ts-pager-size"><span>Filas por página</span><select id="ts-page-size"><option value="10">10</option><option value="20">20</option><option value="50">50</option></select></label>
-          <button type="button" class="ts-btn ts-btn--sm" id="ts-page-prev">Anterior</button>
-          <button type="button" class="ts-btn ts-btn--sm" id="ts-page-next">Siguiente</button>
+        <!-- Cabecera de columnas: las ordenables son botones reales (ratón y
+             teclado) que ajustan el orden del desplegable de la barra. -->
+        <div class="ts-table-head" hidden>
+          <span class="ts-th ts-th--sort"><button type="button" class="ts-th-btn" data-sort="title">Título / lanzamiento</button></span>
+          <span class="ts-th ts-th--sort"><button type="button" class="ts-th-btn" data-sort="size">Tamaño</button></span>
+          <span class="ts-th ts-th--sort"><button type="button" class="ts-th-btn" data-sort="seeders">Seeders</button></span>
+          <span class="ts-th">Leechers</span>
+          <span class="ts-th">Fuente</span>
+          <span class="ts-th ts-th--sort"><button type="button" class="ts-th-btn" data-sort="age">Edad</button></span>
+          <span class="ts-th ts-th--actions">Acciones</span>
+        </div>
+        <!-- Una sola superficie para filas y pie, como en la tabla de la
+             referencia: cabecera de columnas arriba y paginación abajo. -->
+        <div class="ts-table" id="ts-table" hidden>
+          <ol class="ts-results" id="ts-results"></ol>
+          <div class="ts-pager" id="ts-pager" hidden>
+            <span class="ts-pager-range" id="ts-pager-range"></span>
+            <label class="ts-pager-size"><span>Filas por página</span><select id="ts-page-size"><option value="10">10</option><option value="20">20</option><option value="50">50</option></select></label>
+            <button type="button" class="ts-btn ts-btn--sm" id="ts-page-prev">Anterior</button>
+            <button type="button" class="ts-btn ts-btn--sm" id="ts-page-next">Siguiente</button>
+          </div>
         </div>
         <p class="ts-empty-filter" id="ts-filter-empty" hidden>Ningún resultado cumple esos filtros locales. Prueba otro idioma, calidad o texto.</p>
         <div class="ts-copy-fallback" id="ts-copy-fallback" hidden><label for="ts-copy-fallback-input">Copia manualmente este valor (Ctrl+C o Cmd+C):</label><input id="ts-copy-fallback-input" type="text" readonly></div>

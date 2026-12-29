@@ -56,6 +56,22 @@ test('los controles nuevos del panel (buscador y copiar enlace) también se adap
   assert.match(detailCss, /@media \(max-width: 760px\)[\s\S]*?\.ts-episode-skeleton \{ height: 150px; \}/, 'esqueletos más bajos en tablet');
 });
 
+test('la tabla de resultados conserva el patrón de la referencia en cualquier ancho', async () => {
+  const searchCss = await read('css/torrent-search.css');
+  // Escritorio: iconos compactos y cabecera ordenable; móvil: una superficie.
+  assert.match(searchCss, /\.ts-btn--icon \{ width: 34px/, 'iconos compactos en escritorio');
+  assert.match(searchCss, /@media \(hover: none\), \(pointer: coarse\)[\s\S]*?\.ts-btn--icon \{ width: 44px/, 'iconos táctiles de 44 px');
+  assert.match(searchCss, /@media \(max-width: 1100px\)[\s\S]*?\.ts-table-head \{ display: none; \}/, 'sin cabecera de columnas en pantallas estrechas');
+  assert.match(searchCss, /@media \(max-width: 760px\)[\s\S]*?\.ts-torrent \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/, 'filas en dos columnas en el móvil');
+
+  const doc = new JSDOM(await read('index.html')).window.document;
+  const table = doc.getElementById('ts-table');
+  assert.ok(table, 'existe la superficie de la tabla');
+  assert.equal(table.hasAttribute('hidden'), true, 'sin resultados no se pinta');
+  assert.equal(table.contains(doc.getElementById('ts-results')), true, 'las filas viven dentro');
+  assert.equal(table.contains(doc.getElementById('ts-pager')), true, 'el pie de paginación también');
+});
+
 test('la cuadrícula de episodios pasa de tarjetas anchas a dos columnas y a una', async () => {
   const detailCss = await read('css/detail.css');
   assert.match(detailCss, /repeat\(auto-fill, minmax\(262px, 1fr\)\)/, 'tarjetas grandes en escritorio ancho');

@@ -44,7 +44,9 @@
   const toolbar = $('ts-toolbar');
   const countEl = $('ts-count');
   const resultsHead = $('ts-results-head');
+  const resultsContext = $('ts-results-context');
   const tableHead = document.querySelector('.ts-table-head');
+  const tableWrap = $('ts-table');
   const refreshBtn = $('ts-refresh');
   const textFilterInput = $('ts-filter-text');
   const qualitySel = $('ts-filter-quality');
@@ -99,6 +101,30 @@
     return node;
   }
 
+  /* Iconos de línea para las acciones de cada fila (copiar y descargar).
+     Son decorativos: el nombre accesible lo da el aria-label del botón. */
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const ICON_PATHS = {
+    copy: 'M9 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z M5 15H4V4h11v1',
+    download: 'M12 4v11 M7.5 10.5 12 15l4.5-4.5 M5 19h14'
+  };
+  function iconNode(kind) {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    svg.classList.add('ts-icon');
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', ICON_PATHS[kind] || ICON_PATHS.copy);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '1.7');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(path);
+    return svg;
+  }
+
   function currentType() {
     return form.querySelector('input[name="ts-type"]:checked')?.value === 'series' ? 'series' : 'movie';
   }
@@ -107,6 +133,7 @@
     const radio = form.querySelector(`input[name="ts-type"][value="${type === 'series' ? 'series' : 'movie'}"]`);
     if (radio) radio.checked = true;
     syncTypeFields();
+  syncSortHeaders();
   }
 
   function syncTypeFields() {
@@ -433,10 +460,24 @@
       return;
     }
     if (button) {
-      const original = button.dataset.label || button.textContent;
-      button.dataset.label = original;
-      button.textContent = 'Copiado ✓';
-      window.setTimeout(() => { if (button.isConnected) button.textContent = original; }, 1800);
+      // Los botones con icono no cambian de texto: se marcan con ✓ y se
+      // anuncian por el estado, sin perder el icono al restaurar.
+      const label = button.querySelector('.ts-btn-label');
+      if (button.classList.contains('ts-btn--icon')) {
+        button.classList.add('is-copied');
+        setStatus('Magnet copiado al portapapeles.');
+        window.setTimeout(() => {
+          if (button.isConnected) button.classList.remove('is-copied');
+        }, 1800);
+      } else {
+        const target = label || button;
+        const original = button.dataset.label || target.textContent;
+        button.dataset.label = original;
+        target.textContent = 'Copiado ✓';
+        window.setTimeout(() => {
+          if (button.isConnected) target.textContent = original;
+        }, 1800);
+      }
     }
   }
 
@@ -461,6 +502,7 @@
     if (countEl) countEl.textContent = '';
     if (resultsHead) resultsHead.hidden = true;
     if (tableHead) tableHead.hidden = true;
+    if (tableWrap) tableWrap.hidden = true;
     const resultsTitle = document.getElementById('ts-results-title');
     if (resultsTitle) resultsTitle.hidden = true;
     const recommended = document.getElementById('ts-recommended');
@@ -1149,18 +1191,26 @@
     return list.map(entry => entry.t);
   }
 
+  /* Acciones de la fila, como en la referencia: copiar el magnet (icono),
+     descargar (botón principal con icono) y, sólo en las tarjetas grandes,
+     la etiqueta completa. Los iconos no rompen el nombre accesible. */
   function makeMagnetActions(t, extraClass = '') {
     const actions = make('div', `ts-magnet-actions${extraClass ? ` ${extraClass}` : ''}`);
-    const open = make('a', 'ts-btn ts-btn--sm ts-btn--magnet', 'Abrir magnet');
-    open.href = t.magnet;
-    open.rel = 'noopener noreferrer';
-    open.setAttribute('aria-label', `Abrir magnet de ${t.name}`);
-    const copy = make('button', 'ts-btn ts-btn--sm', 'Copiar magnet');
+    const copy = make('button', 'ts-btn ts-btn--sm ts-btn--icon ts-btn--copy');
     copy.type = 'button';
     copy.setAttribute('aria-label', `Copiar magnet de ${t.name}`);
+    copy.title = 'Copiar magnet';
+    copy.appendChild(iconNode('copy'));
     copy.addEventListener('click', () => copyText(t.magnet, copy));
-    actions.appendChild(open);
+    const open = make('a', 'ts-btn ts-btn--sm ts-btn--magnet');
+    open.href = t.magnet;
+    open.rel = 'noopener noreferrer';
+    open.setAttribute('aria-label', `Abrir el magnet de ${t.name} para descargarlo`);
+    open.appendChild(iconNode('download'));
+    const openLabel = make('span', 'ts-btn-label', 'Descargar');
+    open.appendChild(openLabel);
     actions.appendChild(copy);
+    actions.appendChild(open);
     return actions;
   }
 
@@ -1214,7 +1264,10 @@
     seedStat.appendChild(make('strong', 'ts-stat-value', t.seeders === null
       ? 'Sin dato'
       : `${t.seeders.toLocaleString('es')} ${t.seeders === 1 ? 'seeder' : 'seeders'}`));
-    if (t.seeders === null) seedStat.title = 'La fuente no publica un número real de seeders; no se estima.';
+    if (t.seeders === null) {
+      seedStat.title = 'La fuente no publica un número real de seeders; no se estima.';
+      seedStat.dataset.missing = 'true';
+    }
     seedCell.appendChild(seedStat);
     li.appendChild(seedCell);
 
@@ -1225,6 +1278,7 @@
     leechStat.appendChild(make('strong', 'ts-stat-value', t.leechers === null || t.leechers === undefined ? 'Sin dato' : `${Number(t.leechers).toLocaleString('es')}`));
     if (t.leechers === null || t.leechers === undefined) {
       leechStat.title = 'La fuente no publica el número de leechers para este release.';
+      leechStat.dataset.missing = 'true';
     }
     leechCell.appendChild(leechStat);
     li.appendChild(leechCell);
@@ -1340,6 +1394,77 @@
     box.hidden = picks.length === 0;
   }
 
+  /* La cabecera de resultados muestra el episodio consultado y su duración
+     real cuando la ficha la conoce (detail.js la envía con cada cambio). */
+  let episodeContext = null;
+  function renderEpisodeContext() {
+    if (!resultsContext) return;
+    if (!episodeContext) {
+      resultsContext.textContent = '';
+      resultsContext.hidden = true;
+      return;
+    }
+    const parts = [`T${episodeContext.season} · E${episodeContext.episode}`];
+    if (Number.isInteger(episodeContext.runtimeMinutes) && episodeContext.runtimeMinutes > 0) {
+      parts.push(`${episodeContext.runtimeMinutes} min`);
+    }
+    resultsContext.textContent = parts.join(' · ');
+    resultsContext.hidden = false;
+  }
+  window.addEventListener('tp:episode-context', event => {
+    const detail = event.detail || {};
+    episodeContext = Number.isInteger(detail.season) && Number.isInteger(detail.episode)
+      ? {
+        season: detail.season,
+        episode: detail.episode,
+        runtimeMinutes: Number.isInteger(detail.runtimeMinutes) ? detail.runtimeMinutes : null
+      }
+      : null;
+    renderEpisodeContext();
+  });
+
+  /* Orden por columnas: la cabecera actúa sobre el mismo desplegable de la
+     barra de filtros, así hay un único estado de orden y se puede deshacer. */
+  const SORT_HEADERS = {
+    default: { key: 'title', direction: 'none' },
+    seeders: { key: 'seeders', direction: 'descending' },
+    recent: { key: 'age', direction: 'descending' },
+    size: { key: 'size', direction: 'descending' },
+    'size-asc': { key: 'size', direction: 'ascending' }
+  };
+  function syncSortHeaders() {
+    const active = SORT_HEADERS[sortSel?.value] || null;
+    for (const btn of document.querySelectorAll('.ts-th-btn')) {
+      const cell = btn.parentElement;
+      const isActive = Boolean(active) && btn.dataset.sort === active.key;
+      // Los encabezados no son una tabla real: el estado del orden se anuncia
+      // en la etiqueta del botón (ascendente/descendente) y con aria-pressed.
+      if (!btn.dataset.label) btn.dataset.label = btn.textContent.trim();
+      const direction = isActive && active.direction ? active.direction : '';
+      cell.classList.toggle('is-sorted', isActive);
+      if (direction) cell.dataset.direction = direction === 'ascending' ? 'ascending' : 'descending';
+      else delete cell.dataset.direction;
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+      btn.setAttribute('aria-label', direction === 'ascending'
+        ? `Ordenar por ${btn.dataset.label} (ascendente)`
+        : direction === 'descending'
+          ? `Ordenar por ${btn.dataset.label} (descendente)`
+          : `Ordenar por ${btn.dataset.label}`);
+    }
+  }
+  function headerSort(key) {
+    if (!sortSel) return;
+    const current = sortSel.value;
+    let next;
+    if (key === 'size') next = current === 'size' ? 'size-asc' : 'size';
+    else if (key === 'seeders') next = current === 'seeders' ? 'default' : 'seeders';
+    else if (key === 'age') next = current === 'recent' ? 'default' : 'recent';
+    else next = 'default';
+    sortSel.value = next;
+    sortSel.dispatchEvent(new window.Event('change', { bubbles: true }));
+    syncSortHeaders();
+  }
+
   function renderResults() {
     if (!resultsEl || !toolbar) return;
     renderRecommended();
@@ -1350,6 +1475,7 @@
       if (countEl) countEl.textContent = '';
       if (resultsHead) resultsHead.hidden = true;
       if (tableHead) tableHead.hidden = true;
+      if (tableWrap) tableWrap.hidden = true;
       if (pager) pager.hidden = true;
       return;
     }
@@ -1364,8 +1490,14 @@
     if (countEl) countEl.textContent = shown.length === total ? `${total} ${total === 1 ? 'torrent' : 'torrents'}` : `Mostrando ${shown.length} de ${total} torrents`;
     // La franja de cabecera acompaña a la tabla (título, recuento y
     // herramientas) y desaparece sola cuando no hay filas.
+    // Con filas visibles se muestra la superficie de la tabla; si los filtros
+    // dejan la lista vacía, queda sólo el aviso de «sin coincidencias».
+    const hasRows = shown.length > 0;
     if (resultsHead) resultsHead.hidden = false;
-    if (tableHead) tableHead.hidden = false;
+    if (tableHead) tableHead.hidden = !hasRows;
+    if (tableWrap) tableWrap.hidden = !hasRows;
+    renderEpisodeContext();
+    syncSortHeaders();
     if (filterEmptyEl) filterEmptyEl.hidden = shown.length > 0;
     toolbar.hidden = false;
     renderPager(shown.length, start, pageItems.length, pageCount);
@@ -1674,6 +1806,7 @@
     for (const chip of document.querySelectorAll('.ts-filter-chip')) {
       chip.classList.toggle('is-active', chip.dataset.chip === 'all');
     }
+    syncSortHeaders();
     syncLanguageChips();
     state.page = 1;
     renderResults();
@@ -1794,6 +1927,11 @@
     state.page = 1;
     renderResults();
   });
+
+  // Cabeceras ordenables de la tabla: actúan sobre el desplegable de orden.
+  for (const btn of document.querySelectorAll('.ts-th-btn')) {
+    btn.addEventListener('click', () => headerSort(btn.dataset.sort));
+  }
 
   for (const chip of document.querySelectorAll('.ts-filter-chip')) {
     chip.addEventListener('click', () => {

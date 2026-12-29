@@ -98,6 +98,21 @@
     syncSeasonChips(seasonNumber);
     episodePicker.hidden = false;
     if (copyLinkBtn) copyLinkBtn.hidden = false;
+    // La cabecera de resultados muestra el episodio y su duración real: se
+    // avisa con un evento para no acoplar los dos módulos.
+    try {
+      const episodeData = currentEpisodesSeason === seasonNumber
+        ? currentEpisodes.find(entry => Number(entry?.number) === episodeNumber)
+        : null;
+      const runtimeMinutes = Number(episodeData?.runtimeMinutes);
+      window.dispatchEvent(new window.CustomEvent('tp:episode-context', {
+        detail: {
+          season: seasonNumber,
+          episode: episodeNumber,
+          runtimeMinutes: Number.isInteger(runtimeMinutes) && runtimeMinutes > 0 ? runtimeMinutes : null
+        }
+      }));
+    } catch { /* sin evento, la cabecera mantiene su título */ }
     // El panel que envuelve selector y episodios se muestra desde aquí, no
     // por CSS: así depende del estado real (series y anime) y no de que el
     // navegador soporte selectores avanzados como `:has`.

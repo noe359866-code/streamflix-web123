@@ -364,6 +364,9 @@ test('la ficha de serie muestra los episodios reales de la temporada y pulsar un
   assert.equal(rows[1].classList.contains('ts-episode-row--text'), true, 'sin miniatura la tarjeta reserva el hueco de la píldora');
   assert.equal(rows[1].querySelector('.ts-episode-overview'), null, 'sin sinopsis publicada no se inventa texto');
   assert.match(doc.getElementById('detail-episode-current').textContent, /«Pilot»/, 'el selector nombra el episodio actual con su título real');
+  // La cabecera de resultados repite el episodio y su duración real.
+  assert.equal(doc.getElementById('ts-results-context').hidden, false, 'contexto del episodio visible');
+  assert.equal(doc.getElementById('ts-results-context').textContent, 'T1 · E1 · 58 min');
   assert.match(doc.getElementById('ts-work-facts').textContent, /Estado.*En emisión/, 'el estado real de la serie va en los datos');
   assert.match(doc.getElementById('ts-work-facts').textContent, /Temporadas.*5/, 'el conteo de temporadas real va en los datos');
 
