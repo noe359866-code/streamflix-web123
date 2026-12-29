@@ -374,10 +374,22 @@
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.35; transform: scale(0.7); }
 }
+.explorer-empty {
+  padding: 16px 18px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.025);
+  color: var(--muted);
+  font-size: 13px;
+}
 .explorer-error {
-  border-color: rgba(251, 113, 133, 0.4);
-  background: rgba(251, 113, 133, 0.08);
+  padding: 15px 18px;
+  border: 1px solid rgba(251, 113, 133, 0.45);
+  border-radius: var(--radius-sm);
+  background: rgba(251, 113, 133, 0.09);
   color: #ffc4cd;
+  font-size: 13px;
+  line-height: 1.65;
 }
 
 /* ---------- Buscador de categorías externas ---------- */
