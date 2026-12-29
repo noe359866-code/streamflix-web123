@@ -100,7 +100,17 @@ test('el Worker sirve salud con SHA y mantiene las rutas addon en 404', async t 
   assert.match(health.headers.get('content-security-policy'), /connect-src 'self'/);
   const status = await invoke('/api/status');
   assert.equal(status.status, 200);
-  assert.equal(JSON.parse(await status.text()).revision, SHA);
+  const statusBody = JSON.parse(await status.text());
+  assert.equal(statusBody.revision, SHA);
+  // El nombre del servicio es el mismo en /api/status y en deploy-revision.json.
+  assert.equal(statusBody.service, 'torrent-pro');
+  const metadata = await invoke('/deploy-revision.json');
+  assert.equal(JSON.parse(await metadata.text()).service, 'torrent-pro');
+  // El arranque se lee en la primera petición: en Workers el ámbito global
+  // devolvía 0 y /api/status publicaba 1970-01-01 con uptime imposible.
+  assert.ok(statusBody.startedAtMs > Date.UTC(2024, 0, 1), `startedAtMs real: ${statusBody.startedAtMs}`);
+  assert.equal(statusBody.uptimeSeconds, Math.floor((statusBody.nowMs - statusBody.startedAtMs) / 1000));
+  assert.ok(statusBody.uptimeSeconds < 86400, 'la antigüedad no puede ser de años');
   for (const pathname of ['/manifest.json', '/configure', '/stream/movie/tt0133093.json', '/api/platforms']) {
     const response = await invoke(pathname);
     assert.equal(response.status, 404, pathname);

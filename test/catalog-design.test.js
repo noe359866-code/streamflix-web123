@@ -624,3 +624,68 @@ test('En cartelera usa la lista de TMDb de cines y aclamadas la de mejor valorad
   assert.match(doc.querySelector('#cat-cines .card').textContent, /En cartelera/);
   assert.match(doc.querySelector('#cat-aclamadas .card').textContent, /Aclamada/);
 });
+
+test('una fila sin tarjetas no se revela al filtrar: nunca asoma la cabecera con «–»', async t => {
+  const [html, searchScript, catalogScript] = await Promise.all([
+    htmlPromise,
+    readFile(new URL('../public/js/torrent-search.js', import.meta.url), 'utf8'),
+    readFile(new URL('../public/js/catalog.js', import.meta.url), 'utf8')
+  ]);
+  const dom = new JSDOM(html, { url: 'https://app.example/', runScripts: 'outside-only', pretendToBeVisual: true });
+  // Catálogo caído: ninguna fila llega a tener tarjetas.
+  dom.window.fetch = async () => ({ ok: false, status: 503, headers: { get: () => null }, json: async () => ({}) });
+  dom.window.eval(searchScript);
+  dom.window.eval(catalogScript);
+  t.after(() => {
+    dom.window.dispatchEvent(new dom.window.Event('pagehide'));
+    dom.window.close();
+  });
+  const doc = dom.window.document;
+  // Se espera al fallo real del catálogo: hasta entonces las filas muestran
+  // esqueletos de carga, que sí deben verse.
+  for (let i = 0; i < 100 && !doc.querySelector('.catalog-unavailable'); i++) await delay(10);
+  assert.ok(doc.querySelector('.catalog-unavailable'), 'el catálogo avisa del fallo');
+  // Las filas estáticas (Plataformas) no tienen pista y no dependen del catálogo.
+  const rows = [...doc.querySelectorAll('.catalog-row')]
+    .filter(row => row.querySelector('.row-track, .top10-track, .recent-track'));
+  assert.ok(rows.length > 0, 'la portada declara sus filas');
+  for (const filter of ['movie', 'series', 'all']) {
+    doc.querySelector(`.catalog-tab[data-filter="${filter}"]`).click();
+    for (const row of rows) {
+      assert.equal(row.hidden, true, `${row.id} sigue oculta con el filtro «${filter}»`);
+    }
+  }
+});
+
+test('la ficha no publica filas de catálogo vacías: allí el catálogo ni se carga', async t => {
+  const [html, searchScript, catalogScript] = await Promise.all([
+    htmlPromise,
+    readFile(new URL('../public/js/torrent-search.js', import.meta.url), 'utf8'),
+    readFile(new URL('../public/js/catalog.js', import.meta.url), 'utf8')
+  ]);
+  const dom = new JSDOM(html, {
+    url: 'https://app.example/torrent/movie/693134',
+    runScripts: 'outside-only',
+    pretendToBeVisual: true
+  });
+  const calls = [];
+  dom.window.fetch = async raw => {
+    const url = new URL(String(raw), 'https://app.example');
+    calls.push(url.pathname);
+    return { ok: false, status: 503, headers: { get: () => null }, json: async () => ({}) };
+  };
+  dom.window.eval(searchScript);
+  dom.window.eval(catalogScript);
+  t.after(() => {
+    dom.window.dispatchEvent(new dom.window.Event('pagehide'));
+    dom.window.close();
+  });
+  const doc = dom.window.document;
+  assert.equal(calls.includes('/api/catalog'), false, 'la portada no pide el catálogo desde la ficha');
+  for (const row of doc.querySelectorAll('.catalog-row')) {
+    if (!row.querySelector('.row-track, .top10-track, .recent-track')) continue;
+    assert.equal(row.hidden, true, `${row.id} no asoma vacía en la ficha`);
+  }
+  // Las filas estáticas (Plataformas) siguen a la vista: no dependen del catálogo.
+  assert.equal(doc.getElementById('cat-plataformas').hidden, false);
+});

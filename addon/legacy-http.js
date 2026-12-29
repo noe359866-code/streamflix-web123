@@ -22,7 +22,7 @@ import { handleWebCatalogRequest } from './web-catalog.js';
 import { deployRevisionFields } from './deploy-info.js';
 import { fitManifestToStremio } from './manifest.js';
 import {
-  PROCESS_STARTED_AT_MS,
+  processStartedAtMs,
   streamResponseCache,
   runSharedStreamTask,
   resolveRequestUrl,
@@ -781,17 +781,18 @@ export async function handleApiRequest(req, res, fetcher = runtimeFetch, options
       res.end(method === 'HEAD' ? undefined : JSON.stringify({ error: 'Método no permitido' }));
       return true;
     }
+    const startedAtMs = processStartedAtMs();
     const now = Date.now();
     const body = JSON.stringify({
       ok: true,
       service: 'torrent-pro',
       version: manifest.version,
       ...deployRevisionFields(),
-      startedAt: new Date(PROCESS_STARTED_AT_MS).toISOString(),
-      startedAtMs: PROCESS_STARTED_AT_MS,
+      startedAt: new Date(startedAtMs).toISOString(),
+      startedAtMs,
       now: new Date(now).toISOString(),
       nowMs: now,
-      uptimeSeconds: Math.max(0, Math.floor((now - PROCESS_STARTED_AT_MS) / 1000))
+      uptimeSeconds: Math.max(0, Math.floor((now - startedAtMs) / 1000))
     });
     res.writeHead(200, headers);
     res.end(method === 'HEAD' ? undefined : body);

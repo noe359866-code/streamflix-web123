@@ -536,6 +536,19 @@
     }
   }
 
+  /* Oculta las filas de datos que se han quedado sin tarjetas: en la ficha
+   * (donde el catálogo no se carga) y cuando /api/catalog falla, las cabeceras
+   * asomaban vacías con el recuento «–» del HTML. Las filas estáticas, como
+   * Plataformas, no tienen pista y se quedan como están. */
+  function hideEmptyRows() {
+    for (const section of document.querySelectorAll('.catalog-row')) {
+      const track = section.querySelector('.row-track, .top10-track, .recent-track');
+      if (!track) continue;
+      if (track.querySelector('li:not(.row-skeleton)')) continue;
+      section.hidden = true;
+    }
+  }
+
   function buildRows(sections) {
     clearRowSkeletons();
     // Las cabeceras de fila viven en el HTML (anclas válidas sin JS);
@@ -558,6 +571,11 @@
       if (!section || !track) continue;
 
       const items = (Array.isArray(rawItems) ? rawItems.slice(skip) : []);
+      if (!items.length) {
+        // Sin datos reales la fila no se publica: nada de «0» ni de huecos.
+        section.hidden = true;
+        continue;
+      }
       const count = section.querySelector('.row-count');
       if (count) count.textContent = String(items.length);
 
@@ -692,8 +710,12 @@
       const section = document.getElementById(id);
       if (!section) continue;
       // El anime es televisión: se oculta con la pestaña Películas y vuelve
-      // con Series o con Todo.
-      section.hidden = (filter === 'movie' && (id === 'cat-series' || id === 'cat-anime'))
+      // con Series o con Todo. Una fila sin tarjetas tampoco se revela: en la
+      // ficha (donde el catálogo no se carga) asomaban cabeceras vacías con
+      // el recuento «–» del HTML.
+      const empty = section.querySelectorAll('.row-track > li').length === 0;
+      section.hidden = empty
+        || (filter === 'movie' && (id === 'cat-series' || id === 'cat-anime'))
         || (filter === 'series' && (id === 'cat-peliculas' || id === 'cat-proximos' || id === 'cat-netflix' || id === 'cat-disneyplus'));
       let visible = 0;
       for (const li of section.querySelectorAll('.row-track > li')) {
@@ -710,9 +732,9 @@
     // tipo dejarían de tener sentido (orden y orden de búsqueda propios).
     for (const id of ['cat-top10', 'cat-recientes']) {
       const section = document.getElementById(id);
-      if (section && section.querySelector('.top10-track > li, .recent-track > li')) {
-        section.hidden = filter !== 'all';
-      }
+      const hasCards = Boolean(section?.querySelector('.top10-track > li, .recent-track > li'));
+      // Sin tarjetas la fila se queda oculta: su recuento «–» no se publica.
+      if (section) section.hidden = filter !== 'all' || !hasCards;
     }
   }
 
@@ -843,9 +865,11 @@
       buildProviderStrip(heroItems);
       buildRows(sections);
       buildTop10(sections.trending);
+      applyCatalogFilter(catalogFilter);
       refreshMobileNavigation();
     } catch (error) {
       clearRowSkeletons();
+      hideEmptyRows();
       showHeroFallback();
       const container = document.getElementById('catalog-rows');
       if (container && !container.querySelector('.catalog-unavailable')) {
@@ -878,6 +902,9 @@
   buildHeaderSearch();
   refreshMobileNavigation = buildMobileNavigation();
   renderRecents();
+  // La portada conserva sus esqueletos de carga; el resto de rutas no pide el
+  // catálogo, así que sus filas de datos no deben quedar vacías a la vista.
+  if (!isHomeRoute) hideEmptyRows();
   // El buscador avisa al identificar una obra: la fila se actualiza en vivo.
   try { window.addEventListener('tp:recent', () => renderRecents()); } catch { /* sin historial en vivo */ }
   if (isHomeRoute) loadCatalog();

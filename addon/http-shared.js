@@ -5,7 +5,15 @@ import { getDefaultRateLimiter, resetDefaultRateLimiter } from './rate-limit.js'
 import { getAuditLogger } from './audit.js';
 import { REQUEST_BUDGET_MS, runWithRequestContext } from './errors.js';
 
-const PROCESS_STARTED_AT_MS = Date.now();
+/* Momento de arranque, leído de forma perezosa: en Cloudflare Workers el
+ * ámbito global no puede consultar el reloj (`Date.now()` allí devuelve 0), y
+ * `/api/status` acababa publicando 1970-01-01 con una antigüedad imposible.
+ * Se fija en la primera petición real del isolate o del proceso Node. */
+let processStartedAtMsCache = 0;
+function processStartedAtMs() {
+  if (!processStartedAtMsCache) processStartedAtMsCache = Date.now();
+  return processStartedAtMsCache;
+}
 
 /** ¿El host ya es una IP (v4 o v6)? Evita `node:net` en runtimes sin sockets. */
 function isIP(host) {
@@ -371,4 +379,4 @@ export function resetInboundRateLimiterForTests() {
 }
 
 
-export { PROCESS_STARTED_AT_MS, streamResponseCache, bearerMatches, rateLimitHeaders, deniedHeaders };
+export { processStartedAtMs, streamResponseCache, bearerMatches, rateLimitHeaders, deniedHeaders };

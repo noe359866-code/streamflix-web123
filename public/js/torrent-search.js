@@ -912,6 +912,12 @@
         img.loading = 'lazy';
         img.decoding = 'async';
         img.referrerPolicy = 'no-referrer';
+        // Un logo que no carga (o un nombre raro) no deja un hueco vacío:
+        // se retira y, si no queda ninguno, se oculta la fila entera.
+        img.addEventListener('error', () => {
+          img.remove();
+          workCompanies.hidden = workCompanies.children.length === 0;
+        });
         workCompanies.appendChild(img);
       }
       workCompanies.hidden = workCompanies.children.length === 0;
@@ -932,7 +938,12 @@
         img.loading = 'lazy';
         img.decoding = 'async';
         img.referrerPolicy = 'no-referrer';
-        img.addEventListener('error', () => { li.hidden = true; });
+        img.addEventListener('error', () => {
+          li.hidden = true;
+          // «Disponible en» sin plataformas visibles no se publica: el rótulo
+          // y la lista viven en el mismo contenedor y se ocultan juntos.
+          workProviders.hidden = workProvidersList.querySelectorAll('li:not([hidden])').length === 0;
+        });
         li.appendChild(img);
         workProvidersList.appendChild(li);
       }

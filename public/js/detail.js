@@ -723,7 +723,14 @@
 
       document.title = `${workTitle} · Torrent Pro`;
       if (title) title.textContent = workTitle;
-      if (description) description.textContent = String(item.overview || 'TMDb no ha publicado una sinopsis para esta obra.').slice(0, 1200);
+      // La sinopsis completa se publica una sola vez, en el bloque de datos
+      // (#ts-work-desc). El gancho del hero resume qué hay en la ficha: antes
+      // repetía el mismo párrafo y el texto salía dos veces.
+      if (description) {
+        description.textContent = type === 'tv'
+          ? 'Sinopsis, reparto, temporadas y torrents de esta serie.'
+          : 'Sinopsis, reparto, datos de taquilla y torrents de esta película.';
+      }
       setType();
       if (name) name.value = workTitle.slice(0, 120);
       if (tmdb) tmdb.value = String(item.id);

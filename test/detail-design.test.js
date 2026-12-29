@@ -989,3 +989,32 @@ test('sin episodios publicados se mantiene el campo numérico de episodio', asyn
   assert.equal(doc.getElementById('detail-episode-field').hidden, false);
   assert.equal(doc.getElementById('detail-episode').value, '5');
 });
+
+test('la sinopsis se publica una sola vez: el hero no repite el párrafo de la ficha', async t => {
+  const synopsis = 'Sinopsis única sobre Arrakis y sus tormentas de arena.';
+  const { doc, waitFor } = await bootDetail(t, { item: { ...item, overview: synopsis } });
+  await waitFor(() => doc.getElementById('detail-page-title').textContent === item.title, 'ficha cargada');
+  await waitFor(() => doc.getElementById('ts-work-desc').textContent === synopsis, 'sinopsis en la banda de datos');
+  const lead = doc.getElementById('detail-page-description').textContent;
+  assert.doesNotMatch(lead, /Arrakis/, 'el gancho del hero no copia la sinopsis');
+  assert.match(lead, /Sinopsis, reparto/, 'el hero resume qué hay en la ficha');
+  const occurrences = (doc.body.textContent.match(/Sinopsis única sobre Arrakis/g) || []).length;
+  assert.equal(occurrences, 1, 'el texto no se duplica en la página');
+});
+
+test('«Disponible en» y los logos de producción vacíos no se publican', async t => {
+  const { doc, waitFor } = await bootDetail(t, { item: { ...item, companies: [], providers: [] } });
+  await waitFor(() => doc.getElementById('detail-page-title').textContent === item.title, 'ficha cargada');
+  assert.equal(doc.getElementById('ts-work-providers').hidden, true, 'sin plataformas se oculta el rótulo con la lista');
+  assert.equal(doc.getElementById('ts-work-companies').hidden, true, 'sin logos no queda una fila vacía');
+
+  // Un logo que no carga se retira y, si no queda ninguno, la fila se oculta.
+  const second = await bootDetail(t, {
+    item: { ...item, companies: [{ name: 'Color Force', logoPath: '/color-force.png' }], providers: [] }
+  });
+  await second.waitFor(() => second.doc.querySelector('#ts-work-companies img'), 'logo de productora');
+  const logo = second.doc.querySelector('#ts-work-companies img');
+  assert.equal(second.doc.getElementById('ts-work-companies').hidden, false);
+  logo.dispatchEvent(new second.window.Event('error'));
+  assert.equal(second.doc.getElementById('ts-work-companies').hidden, true, 'la fila desaparece con el último logo roto');
+});
