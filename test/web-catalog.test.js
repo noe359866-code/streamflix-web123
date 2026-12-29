@@ -308,3 +308,42 @@ test('sin credencial TMDB en el servidor rechaza con TMDB_NOT_CONFIGURED', async
     error => error.code === 'TMDB_NOT_CONFIGURED' && error.status === 503
   );
 });
+
+test('los géneros de TV y los idiomas se sirven en español, no como los manda TMDb', async () => {
+  const fetcher = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      id: 224377,
+      name: 'Harry Potter',
+      first_air_date: '2026-12-25',
+      overview: 'Sinopsis',
+      genres: [{ id: 10765, name: 'Sci-Fi & Fantasy' }, { id: 10759, name: 'Action & Adventure' }],
+      spoken_languages: [
+        { iso_639_1: 'en', english_name: 'English', name: 'English' },
+        { iso_639_1: 'es', english_name: 'Spanish', name: 'Spanish' }
+      ]
+    })
+  });
+  const item = await getCatalogItem({ type: 'tv', id: 224377, fetcher, env: ENV });
+  assert.deepEqual(item.genres, ['Ciencia ficción y fantasía', 'Acción y aventura'], 'géneros de TV traducidos por id');
+  assert.deepEqual(item.languages, ['Inglés', 'Español'], 'idiomas por ISO en español');
+});
+
+test('un género o idioma desconocido conserva el nombre de TMDb', async () => {
+  const fetcher = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      id: 1,
+      title: 'Rara',
+      release_date: '2026-01-01',
+      overview: 'Sinopsis',
+      genres: [{ id: 999999, name: 'Género raro' }],
+      spoken_languages: [{ iso_639_1: 'xx', english_name: 'Klingon', name: 'Klingon' }]
+    })
+  });
+  const item = await getCatalogItem({ type: 'movie', id: 1, fetcher, env: ENV });
+  assert.deepEqual(item.genres, ['Género raro']);
+  assert.deepEqual(item.languages, ['Klingon']);
+});

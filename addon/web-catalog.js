@@ -126,7 +126,7 @@ async function fetchHeroDetails(heroItems, { fetcher, env }) {
       item.logoPath = normalizeLogo(detail);
       item.genres = Array.isArray(detail?.genres)
         ? detail.genres
-          .map(genre => String(genre?.name || '').trim().slice(0, 40))
+          .map(genre => genreNameEs(genre?.id, genre?.name))
           .filter(Boolean)
           .slice(0, 3)
         : [];
@@ -180,12 +180,50 @@ function normalizeCast(detail) {
   return people;
 }
 
+/* TMDb devuelve los géneros exclusivos de TV sin traducir («Sci-Fi & Fantasy»)
+   y los idiomas siempre en inglés («English»). Se traducen por id y por ISO,
+   manteniendo el nombre de TMDb si el código no está en la tabla. */
+const GENRES_ES = {
+  28: 'Acción', 12: 'Aventura', 16: 'Animación', 35: 'Comedia', 80: 'Crimen',
+  99: 'Documental', 18: 'Drama', 10751: 'Familia', 14: 'Fantasía', 36: 'Historia',
+  27: 'Terror', 10402: 'Música', 9648: 'Misterio', 10749: 'Romance',
+  878: 'Ciencia ficción', 10770: 'Película de TV', 53: 'Suspense', 10752: 'Guerra',
+  37: 'Western', 10759: 'Acción y aventura', 10762: 'Infantil', 10763: 'Noticias',
+  10764: 'Telerrealidad', 10765: 'Ciencia ficción y fantasía', 10766: 'Telenovela',
+  10767: 'Programa de entrevistas', 10768: 'Guerra y política'
+};
+
+const LANGUAGES_ES = {
+  es: 'Español', en: 'Inglés', fr: 'Francés', de: 'Alemán', it: 'Italiano',
+  pt: 'Portugués', ja: 'Japonés', ko: 'Coreano', zh: 'Chino', ru: 'Ruso',
+  hi: 'Hindi', ar: 'Árabe', tr: 'Turco', pl: 'Polaco', nl: 'Neerlandés',
+  sv: 'Sueco', da: 'Danés', no: 'Noruego', fi: 'Finés', he: 'Hebreo',
+  th: 'Tailandés', id: 'Indonesio', cs: 'Checo', hu: 'Húngaro', uk: 'Ucraniano',
+  el: 'Griego', ro: 'Rumano', fa: 'Persa', vi: 'Vietnamita', ca: 'Catalán',
+  eu: 'Euskera', gl: 'Gallego', ta: 'Tamil', te: 'Telugu', ml: 'Malayalam',
+  tl: 'Tagalo', ms: 'Malayo'
+};
+
+function genreNameEs(id, fallback) {
+  const key = Number(id);
+  const translated = Number.isSafeInteger(key) ? GENRES_ES[key] : '';
+  const name = translated || String(fallback || '').trim();
+  return name.slice(0, 40);
+}
+
+function languageNameEs(iso, fallback) {
+  const key = String(iso || '').trim().toLowerCase().slice(0, 5);
+  const translated = LANGUAGES_ES[key] || LANGUAGES_ES[key.split('-')[0]] || '';
+  const name = translated || String(fallback || '').trim();
+  return name.slice(0, 60);
+}
+
 function normalizeLanguages(detail) {
   const languages = Array.isArray(detail?.spoken_languages) ? detail.spoken_languages : [];
   const seen = new Set();
   const names = [];
   for (const language of languages) {
-    const name = String(language?.name || language?.english_name || '').trim().slice(0, 60);
+    const name = languageNameEs(language?.iso_639_1, language?.name || language?.english_name);
     const key = name.toLocaleLowerCase('es');
     if (!name || seen.has(key)) continue;
     seen.add(key);
@@ -305,7 +343,7 @@ function normalizeDetail(raw, type) {
       const id = Number(genre?.id);
       return {
         id: Number.isSafeInteger(id) && id > 0 ? id : null,
-        name: String(genre?.name || '').trim().slice(0, 40)
+        name: genreNameEs(id, genre?.name)
       };
     })
     .filter(genre => genre.name)
