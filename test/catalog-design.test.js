@@ -238,7 +238,9 @@ test('los datos reales alimentan proveedores, estrenos y seguir explorando', asy
   assert.equal(doc.querySelectorAll('#cat-top10 .card').length, 10);
   assert.ok(doc.querySelector('#cat-top10 .top10-rank')?.parentElement?.classList.contains('card-media'), 'el numeral queda dentro del póster, no sobre el título');
   assert.match(doc.querySelectorAll('#cat-top10 .card')[0].getAttribute('aria-label') || '', /Puesto 1 de 10/);
-  assert.match(doc.querySelector('#cat-proximos .card-releasebadge')?.textContent || '', /^Estreno 15 ene$/, 'próximos estrenos: insignia de estreno');
+  assert.match(doc.querySelector('#cat-proximos .card-release')?.textContent || '', /^Estreno 15 ene$/, 'próximos estrenos: el estreno va en la línea de datos');
+  assert.equal(doc.querySelectorAll('#catalog-rows .card--poster .card-badge').length, 0, 'la carátula va limpia, sin insignias encima');
+  assert.match(doc.querySelector('#cat-peliculas .card--poster .card-meta')?.textContent || '', /★ \d\.\d · \d{4} · (Película|Serie)/, 'la nota, el año y el tipo van bajo el título');
   assert.ok(doc.querySelector('#hero-track .hero-bg'), 'hero con backdrop a sangre completa');
   assert.equal(doc.querySelector('#hero-track .hero-poster'), null, 'el póster no reduce el hero');
   assert.equal(doc.querySelectorAll('#hero-track .hero-provider').length, 0, 'los proveedores no se duplican en el hero');

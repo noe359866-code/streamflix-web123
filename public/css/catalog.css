@@ -719,7 +719,7 @@ a.card .card-media::after { opacity: 0.55; }
 .card-meta {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
   color: var(--faint);
   font-size: 11px;
   font-weight: 600;
@@ -755,6 +755,21 @@ a.card .card-media::after { opacity: 0.55; }
 }
 .card-type--series::before { background: var(--accent-soft); }
 .card-date { color: var(--faint); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+/* Línea de datos de la tarjeta de póster: ★ nota · año · tipo */
+.card-score { font-weight: 800; font-variant-numeric: tabular-nums; }
+.card-score--ok { color: var(--star); }
+.card-score--warn { color: var(--accent-2); }
+.card-score--bad { color: var(--faint); }
+.card-metadot { color: var(--faint); }
+.card-year { color: var(--muted); font-variant-numeric: tabular-nums; }
+.card-kind {
+  color: var(--faint);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.card-release { color: var(--accent-soft); font-size: 10.5px; font-weight: 700; }
 
 /* Tarjeta panorámica con la información sobre la imagen */
 .card--wide { gap: 0; }

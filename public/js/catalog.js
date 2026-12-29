@@ -452,15 +452,24 @@
       media.appendChild(body);
       card.appendChild(media);
     } else {
-      media.appendChild(ratingBadge(item.r));
-      const release = item.upcoming ? releaseBadgeText(item.date) : null;
-      if (release) media.appendChild(make('span', 'card-yearbadge card-releasebadge', release));
-      else if (item.y) media.appendChild(make('span', 'card-yearbadge', String(item.y)));
+      // Tarjeta de póster limpia: la información va bajo el título en una
+      // sola línea (★ nota · año · tipo), no encima de la carátula.
       card.appendChild(media);
       card.appendChild(make('span', 'card-title', item.t));
       const meta = make('span', 'card-meta');
-      meta.appendChild(make('span', `card-type card-type--${item.type}`, typeLabel(item.type)));
-      meta.appendChild(make('span', 'card-date', shortDate(item.date)));
+      const parts = [];
+      if (item.r != null) {
+        const variant = item.r >= 7 ? 'ok' : item.r >= 5 ? 'warn' : 'bad';
+        parts.push({ text: `★ ${item.r.toFixed(1)}`, cls: `card-score card-score--${variant}` });
+      }
+      if (item.y) parts.push({ text: String(item.y), cls: 'card-year' });
+      parts.push({ text: typeLabel(item.type), cls: 'card-kind' });
+      const release = item.upcoming ? releaseBadgeText(item.date) : '';
+      if (release) parts.push({ text: release, cls: 'card-release' });
+      parts.forEach((part, index) => {
+        if (index > 0) meta.appendChild(make('span', 'card-metadot', ' · '));
+        meta.appendChild(make('span', part.cls, part.text));
+      });
       card.appendChild(meta);
     }
     // Con identidad TMDb, la pulsación abre la ficha con `auto=1` y la ficha
