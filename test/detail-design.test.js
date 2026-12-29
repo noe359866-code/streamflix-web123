@@ -900,3 +900,48 @@ test('la rejilla de números respeta los bloques de una temporada larga', async 
   search.dispatchEvent(new doc.defaultView.Event('input', { bubbles: true }));
   assert.equal(doc.getElementById('ts-episode-jump').hidden, true);
 });
+
+test('la temporada se elige en un desplegable «Temporada N» y al cambiarla vuelve al episodio 1', async t => {
+  const seriesItem = {
+    ...item, id: 1396, title: 'Breaking Bad', type: 'tv', year: 2008, date: '2008-01-20', recommendations: [],
+    seasonsCount: 5, seasonNumber: 1,
+    episodes: [{ number: 1, title: 'Pilot', overview: '', stillPath: null, airDate: '2008-01-20', runtimeMinutes: 58, voteAverage: null }]
+  };
+  const { doc, calls, waitFor } = await bootDetail(t, {
+    route: '/torrent/tv/1396?auto=1&season=2&episode=3',
+    item: seriesItem
+  });
+  await waitFor(() => !doc.getElementById('detail-season-field-select').hidden, 'desplegable de temporadas');
+
+  const select = doc.getElementById('detail-season-select');
+  const field = doc.getElementById('detail-season-field');
+  assert.equal(doc.getElementById('detail-season-field-select').hidden, false, 'el desplegable sustituye al campo libre');
+  assert.equal(field.hidden, true);
+  assert.deepEqual([...select.options].map(option => option.textContent), [
+    'Temporada 1', 'Temporada 2', 'Temporada 3', 'Temporada 4', 'Temporada 5'
+  ]);
+  assert.equal(select.value, '2', 'abre en la temporada de la URL');
+  assert.equal(doc.getElementById('detail-season').value, '2', 'el campo real sigue sincronizado');
+
+  select.value = '3';
+  select.dispatchEvent(new doc.defaultView.Event('change', { bubbles: true }));
+  await waitFor(() => calls.filter(call => call.pathname === '/api/catalog')
+    .some(call => call.searchParams.get('season') === '3'), 'episodios de la temporada 3');
+
+  assert.equal(doc.getElementById('detail-season').value, '3');
+  assert.equal(doc.getElementById('detail-episode').value, '1', 'el episodio vuelve al primero');
+  const searchCall = calls.filter(call => call.pathname === '/api/torrent-search').at(-1);
+  assert.equal(searchCall.searchParams.get('season'), '3');
+  assert.equal(searchCall.searchParams.get('episode'), '1');
+  const chips = [...doc.querySelectorAll('.detail-season-chip')];
+  assert.equal(chips[2].getAttribute('aria-pressed'), 'true', 'la píldora T3 queda marcada');
+});
+
+test('sin temporadas publicadas se mantiene el campo numérico libre', async t => {
+  const tvItem = { ...item, id: 19538, title: 'Fantástico', type: 'tv', year: 1973, date: '1973-08-05', recommendations: [] };
+  const { doc, waitFor } = await bootDetail(t, { route: '/torrent/tv/19538?auto=1&season=2&episode=5', item: tvItem });
+  await waitFor(() => !doc.getElementById('detail-episode-picker').hidden, 'selector visible');
+  assert.equal(doc.getElementById('detail-season-field-select').hidden, true);
+  assert.equal(doc.getElementById('detail-season-field').hidden, false);
+  assert.equal(doc.getElementById('detail-season').value, '2');
+});

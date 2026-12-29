@@ -41,6 +41,9 @@
   const episodePicker = document.getElementById('detail-episode-picker');
   const pickerSeason = document.getElementById('detail-season');
   const pickerEpisode = document.getElementById('detail-episode');
+  const pickerSeasonSelect = document.getElementById('detail-season-select');
+  const pickerSeasonSelectField = document.getElementById('detail-season-field-select');
+  const pickerSeasonField = document.getElementById('detail-season-field');
   const pickerCurrent = document.getElementById('detail-episode-current');
   const episodesBox = document.getElementById('ts-episodes');
   const episodesTitle = document.getElementById('ts-episodes-title');
@@ -98,6 +101,7 @@
     const seasonNumber = pickerValue(seasonValue);
     const episodeNumber = pickerValue(episodeValue);
     if (pickerSeason) pickerSeason.value = String(seasonNumber);
+    if (pickerSeasonSelect && !pickerSeasonSelectField?.hidden) pickerSeasonSelect.value = String(seasonNumber);
     if (pickerEpisode) pickerEpisode.value = String(episodeNumber);
     if (pickerCurrent) {
       pickerCurrent.textContent = episodeCaption(seasonNumber, episodeNumber);
@@ -139,6 +143,27 @@
     }
   }
 
+  /* Temporadas como desplegable «Temporada N», igual que la referencia.
+     Si TMDb no publica el número de temporadas se mantiene el campo libre. */
+  function renderSeasonSelect(total, current) {
+    if (!pickerSeasonSelect || !pickerSeasonSelectField || !pickerSeasonField) return;
+    if (!Number.isSafeInteger(total) || total < 1) {
+      pickerSeasonSelectField.hidden = true;
+      pickerSeasonField.hidden = false;
+      return;
+    }
+    pickerSeasonSelect.replaceChildren();
+    for (let number = 1; number <= Math.min(total, 40); number++) {
+      const option = document.createElement('option');
+      option.value = String(number);
+      option.textContent = `Temporada ${number}`;
+      pickerSeasonSelect.appendChild(option);
+    }
+    pickerSeasonSelect.value = String(Math.min(Math.max(1, current), Math.min(total, 40)));
+    pickerSeasonSelectField.hidden = false;
+    pickerSeasonField.hidden = true;
+  }
+
   function renderSeasonChips(item) {
     if (!seasonChips) return;
     const total = Number(item?.seasonsCount);
@@ -148,6 +173,7 @@
       return;
     }
     const current = pickerValue(pickerSeason?.value, 1);
+    renderSeasonSelect(total, current);
     // Un tope de 40 temporadas evita franjas interminables en series eternas;
     // el campo numérico del selector sigue aceptando cualquier temporada.
     for (let number = 1; number <= Math.min(total, 40); number++) {
@@ -720,6 +746,21 @@
   // esa temporada sin tocar el resto de la ficha.
   pickerSeason?.addEventListener('change', () => {
     loadEpisodes(pickerValue(pickerSeason.value, 1));
+  });
+  // Desplegable de temporadas: cambia el campo real, recarga los episodios y
+  // vuelve al episodio 1 de esa temporada, como el selector de la referencia.
+  pickerSeasonSelect?.addEventListener('change', () => {
+    const seasonNumber = pickerValue(pickerSeasonSelect.value, 1);
+    if (pickerSeason) {
+      pickerSeason.value = String(seasonNumber);
+      pickerSeason.dispatchEvent(new window.Event('change', { bubbles: true }));
+    } else {
+      loadEpisodes(seasonNumber);
+    }
+    if (pickerEpisode) pickerEpisode.value = '1';
+    syncSeasonChips(seasonNumber);
+    if (pickerCurrent) pickerCurrent.textContent = episodeCaption(seasonNumber, 1);
+    episodePicker?.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
   });
 
   // Filtro local de episodios y navegación con flechas por la cuadrícula.
