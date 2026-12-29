@@ -77,10 +77,10 @@ Las credenciales privadas de proveedores, incluida TMDb, se configuran como **Se
 
 ```bash
 EXPECTED_COMMIT="$(git rev-parse HEAD)" \
-  node scripts/live-version.js https://www.torrent-pro.top
+  node scripts/live-version.js https://torrent-pro.top
 
 EXPECTED_COMMIT="$(git rev-parse HEAD)" \
-  node scripts/deploy-check.js --strict https://www.torrent-pro.top
+  node scripts/deploy-check.js --strict https://torrent-pro.top
 ```
 
 La primera comprobación exige:

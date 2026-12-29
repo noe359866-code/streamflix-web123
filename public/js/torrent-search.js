@@ -29,6 +29,7 @@
   const workTagline = $('ts-work-tagline');
   const workLogo = $('ts-work-logo');
   const workDirector = $('ts-work-director');
+  const workCollection = $('ts-work-collection');
   const workDesc = $('ts-work-desc');
   const workScore = $('ts-work-score');
   const workScoreValue = $('ts-work-score-value');
@@ -344,7 +345,8 @@
      emisión»), compartido por la cabecera de la ficha y su tabla técnica. */
   const STATUS_LABELS = {
     Released: 'Estrenada', 'Returning Series': 'En emisión', Ended: 'Finalizada',
-    'In Production': 'En producción', Canceled: 'Cancelada', Planned: 'Planeada', Pilot: 'Piloto'
+    'In Production': 'En producción', 'Post Production': 'Postproducción',
+    Canceled: 'Cancelada', Planned: 'Planeada', Pilot: 'Piloto', Rumored: 'Rumoreada'
   };
 
   /* Fecha de estreno de la ficha: «2026-12-25» → «25 dic 2026». */
@@ -619,6 +621,11 @@
         .slice(0, 6)
         .map(provider => ({ id: provider.id, name: provider.name.trim().slice(0, 80), logo: provider.logoUrl || tmdbImage('w92', provider.logoPath) }))
         .filter(provider => provider.logo),
+      // Saga de TMDb: sólo la referencia; las películas viven en /collection/:id.
+      collection: detail.collection && Number.isSafeInteger(Number(detail.collection.id)) && Number(detail.collection.id) > 0
+        && typeof detail.collection.name === 'string' && detail.collection.name.trim()
+        ? { id: Number(detail.collection.id), name: detail.collection.name.trim().slice(0, 120) }
+        : null,
       languages: Array.isArray(detail.languages) ? detail.languages.filter(language => typeof language === 'string' && language.trim()).slice(0, 3) : [],
       cast: Array.isArray(detail.cast) ? detail.cast.slice(0, 12) : [],
       preview: true
@@ -710,6 +717,12 @@
       if (Number.isSafeInteger(work.seasonsCount) && work.seasonsCount > 0) {
         parts.push({ text: `${work.seasonsCount} ${work.seasonsCount === 1 ? 'temporada' : 'temporadas'}` });
       }
+    } else {
+      // Películas: sólo se anuncia el estado cuando aporta algo. «Estrenada»
+      // ya lo dice la fecha de estreno y sólo añadiría ruido a la línea.
+      const rawStatus = String(work.status || '').trim();
+      const statusText = rawStatus && rawStatus !== 'Released' ? STATUS_LABELS[rawStatus] : '';
+      if (statusText) parts.push({ text: statusText, kind: 'status' });
     }
     if (work.type === 'series' && Number.isInteger(work.season) && Number.isInteger(work.episode)) {
       parts.push({ text: `T${work.season} · E${work.episode} (S${String(work.season).padStart(2, '0')}E${String(work.episode).padStart(2, '0')})` });
@@ -717,7 +730,9 @@
     workMeta.replaceChildren();
     parts.forEach((part, index) => {
       if (index > 0) workMeta.appendChild(document.createTextNode(' · '));
-      const kindClass = part.kind === 'rating' ? ' ts-meta-chip--rating' : part.kind === 'cert' ? ' ts-meta-chip--cert' : '';
+      const kindClass = part.kind === 'rating' ? ' ts-meta-chip--rating'
+        : part.kind === 'cert' ? ' ts-meta-chip--cert'
+          : part.kind === 'status' ? ' ts-meta-chip--status' : '';
       workMeta.appendChild(make('span', `ts-meta-chip${kindClass}`, part.text));
     });
     // Anillo de puntuación de TMDb (nota + votos reales). Sin nota, se oculta.
@@ -857,6 +872,27 @@
       }
     }
 
+    // Saga: sólo cuando TMDb publica `belongs_to_collection`. Enlaza a la
+    // página propia con las películas en orden de estreno.
+    if (workCollection) {
+      const saga = work.collection && Number.isSafeInteger(Number(work.collection.id)) && String(work.collection.name || '').trim()
+        ? { id: Number(work.collection.id), name: String(work.collection.name).trim().slice(0, 120) }
+        : null;
+      if (saga) {
+        workCollection.href = `/collection/${saga.id}`;
+        workCollection.setAttribute('aria-label', `Ver la saga completa de ${saga.name}`);
+        workCollection.replaceChildren(
+          make('span', 'ts-work-collection-label', 'Saga'),
+          make('strong', 'ts-work-collection-name', saga.name)
+        );
+        workCollection.hidden = false;
+      } else {
+        workCollection.hidden = true;
+        workCollection.removeAttribute('href');
+        workCollection.replaceChildren();
+      }
+    }
+
     // Descripción.
     if (workDesc) {
       const desc = String(work.description || '').trim();
@@ -903,6 +939,12 @@
         img.loading = 'lazy';
         img.decoding = 'async';
         img.referrerPolicy = 'no-referrer';
+        // Un logo que no carga (o un nombre raro) no deja un hueco vacío:
+        // se retira y, si no queda ninguno, se oculta la fila entera.
+        img.addEventListener('error', () => {
+          img.remove();
+          workCompanies.hidden = workCompanies.children.length === 0;
+        });
         workCompanies.appendChild(img);
       }
       workCompanies.hidden = workCompanies.children.length === 0;
@@ -923,7 +965,12 @@
         img.loading = 'lazy';
         img.decoding = 'async';
         img.referrerPolicy = 'no-referrer';
-        img.addEventListener('error', () => { li.hidden = true; });
+        img.addEventListener('error', () => {
+          li.hidden = true;
+          // «Disponible en» sin plataformas visibles no se publica: el rótulo
+          // y la lista viven en el mismo contenedor y se ocultan juntos.
+          workProviders.hidden = workProvidersList.querySelectorAll('li:not([hidden])').length === 0;
+        });
         li.appendChild(img);
         workProvidersList.appendChild(li);
       }

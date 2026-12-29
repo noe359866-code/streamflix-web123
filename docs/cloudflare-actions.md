@@ -9,7 +9,7 @@ La publicación de esta web la realiza **Cloudflare Workers**, no Netlify ni un 
 3. `.github/workflows/cloudflare-verify.yml` no publica: en PRs comprueba que el artefacto se construye y que `wrangler deploy --dry-run` pasa (sin esperar ninguna URL inventada); en `main` espera a que producción corresponda al SHA esperado y comprueba el contenido en vivo.
 4. Si la identidad o el contenido no coinciden, el workflow de `main` falla y señala la URL y el SHA. No relanza el build.
 
-La URL de producción predeterminada es `https://www.torrent-pro.top`. Para otro proyecto o dominio propio, define la variable de Actions (no secreta) `CLOUDFLARE_WORKER_URL` (URL de producción o dominio personalizado; defecto `https://www.torrent-pro.top`). No hay variable de cuenta para previews: el job de PR ya no construye URLs de preview (el antiguo esquema `deploy-preview-<PR>--<cuenta>.workers.dev` corresponde a Pages, no a Workers).
+La URL de producción predeterminada es `https://torrent-pro.top`. Para otro proyecto o dominio propio, define la variable de Actions (no secreta) `CLOUDFLARE_WORKER_URL` (URL de producción o dominio personalizado; defecto `https://torrent-pro.top`). No hay variable de cuenta para previews: el job de PR ya no construye URLs de preview (el antiguo esquema `deploy-preview-<PR>--<cuenta>.workers.dev` corresponde a Pages, no a Workers).
 
 También se puede abrir **Actions → Verificar despliegue en Cloudflare Workers → Run workflow** e indicar `url` y `commit`. Sin esos inputs se usa `github.sha` y la URL de producción.
 

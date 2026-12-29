@@ -63,4 +63,4 @@ enabled = true
 # El origen público del Worker. PUBLIC_ORIGIN del entorno (ver
 # scripts/cloudflare-build.js) lo incrusta en el HTML; este valor es el
 # recurso por defecto si no se inyecta durante el build.
-MAGNETAR_WEB_ORIGIN = "https://www.torrent-pro.top"
+MAGNETAR_WEB_ORIGIN = "https://torrent-pro.top"

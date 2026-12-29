@@ -504,6 +504,8 @@ test('Beamup sirve el tiempo en línea del proceso Node sin depender del proveed
   assert.equal(status.ok, true);
   assert.equal(status.version, '0.0.11');
   assert.ok(status.startedAtMs > 0 && status.startedAtMs <= status.nowMs);
+  assert.ok(status.startedAtMs > Date.UTC(2024, 0, 1), 'el arranque es una fecha real, no 1970');
+  assert.equal(status.service, 'torrent-pro');
   assert.equal(status.uptimeSeconds, Math.floor((status.nowMs - status.startedAtMs) / 1000));
 
   const healthRes = createMockRes();

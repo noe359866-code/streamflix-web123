@@ -40,14 +40,21 @@ function catalogFixture() {
   ];
   const upcoming = Array.from({ length: 20 }, (_, i) => item(4000 + i, `Próxima ${i + 1}`, 'movie', 7, '2027-01-15'));
   const popularAnime = Array.from({ length: 20 }, (_, i) => item(5000 + i, `Anime ${i + 1}`, 'tv', 8.4, '2026-03-15'));
-  const sections = { trending, popularMovies, topRatedTv, upcoming, popularAnime };
+  const airingNow = [
+    { ...item(21, 'Serie al día Uno', 'tv', 8.1, '2020-01-01'), lastEpisode: { season: 2, episode: 3, airDate: '2026-12-28' } },
+    { ...item(22, 'Serie al día Dos', 'tv', 7.4, '2021-05-05'), lastEpisode: { season: 1, episode: 12, airDate: '2026-12-27' } }
+  ];
+  const nowPlaying = Array.from({ length: 4 }, (_, i) => item(6000 + i, `En cartelera ${i + 1}`, 'movie', 7.2, '2026-12-20'));
+  const topRatedMovies = Array.from({ length: 4 }, (_, i) => item(7000 + i, `Aclamada ${i + 1}`, 'movie', 8.6, '2025-05-10'));
+  const sections = { trending, popularMovies, topRatedTv, upcoming, popularAnime, airingNow, nowPlaying, topRatedMovies };
   return { ok: true, source: 'tmdb', hero: trending.slice(0, 5), sections };
 }
 
 async function boot(t) {
-  const [html, searchScript, catalogScript] = await Promise.all([
+  const [html, searchScript, watchlistScript, catalogScript] = await Promise.all([
     htmlPromise,
     readFile(new URL('../public/js/torrent-search.js', import.meta.url), 'utf8'),
+    readFile(new URL('../public/js/watchlist.js', import.meta.url), 'utf8'),
     readFile(new URL('../public/js/catalog.js', import.meta.url), 'utf8')
   ]);
   const dom = new JSDOM(html, { url: 'https://app.example/', runScripts: 'outside-only', pretendToBeVisual: true });
@@ -72,6 +79,7 @@ async function boot(t) {
     };
   };
   dom.window.eval(searchScript);
+  dom.window.eval(watchlistScript);
   dom.window.eval(catalogScript);
   t.after(() => {
     dom.window.dispatchEvent(new dom.window.Event('pagehide'));
@@ -238,7 +246,9 @@ test('los datos reales alimentan proveedores, estrenos y seguir explorando', asy
   assert.equal(doc.querySelectorAll('#cat-top10 .card').length, 10);
   assert.ok(doc.querySelector('#cat-top10 .top10-rank')?.parentElement?.classList.contains('card-media'), 'el numeral queda dentro del póster, no sobre el título');
   assert.match(doc.querySelectorAll('#cat-top10 .card')[0].getAttribute('aria-label') || '', /Puesto 1 de 10/);
-  assert.match(doc.querySelector('#cat-proximos .card-releasebadge')?.textContent || '', /^Estreno 15 ene$/, 'próximos estrenos: insignia de estreno');
+  assert.match(doc.querySelector('#cat-proximos .card-release')?.textContent || '', /^Estreno 15 ene$/, 'próximos estrenos: el estreno va en la línea de datos');
+  assert.equal(doc.querySelectorAll('#catalog-rows .card--poster .card-badge').length, 0, 'la carátula va limpia, sin insignias encima');
+  assert.match(doc.querySelector('#cat-peliculas .card--poster .card-meta')?.textContent || '', /★ \d\.\d · \d{4} · (Película|Serie)/, 'la nota, el año y el tipo van bajo el título');
   assert.ok(doc.querySelector('#hero-track .hero-bg'), 'hero con backdrop a sangre completa');
   assert.equal(doc.querySelector('#hero-track .hero-poster'), null, 'el póster no reduce el hero');
   assert.equal(doc.querySelectorAll('#hero-track .hero-provider').length, 0, 'los proveedores no se duplican en el hero');
@@ -544,4 +554,193 @@ test('el respaldo TMDB no duplica la barra antes del archivo de imagen', async t
     'https://image.tmdb.org/t/p/w1280/backdrop-1579433.jpg',
     'la ruta de TMDB ya trae su propia barra inicial'
   );
+});
+
+test('la portada es un escaparate: tendencias primero y cada fila con su Ver todo', async () => {
+  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  const doc = new JSDOM(html).window.document;
+
+  // Orden editorial: primero lo que se está viendo, después el resto.
+  const order = [...doc.querySelectorAll('#catalog-rows > .catalog-row')].map(section => section.id);
+  assert.deepEqual(order, [
+    'cat-tendencias', 'cat-peliculas', 'cat-series', 'cat-anime', 'cat-proximos',
+    'cat-cines', 'cat-emision', 'cat-aclamadas',
+    'cat-top10', 'cat-plataformas', 'cat-netflix', 'cat-disneyplus', 'cat-milista', 'cat-recientes'
+  ]);
+  assert.equal(doc.querySelectorAll('#catalog-rows > .catalog-row').length, 14, 'ninguna fila se pierde en el reordenado');
+
+  // Cada fila editorial enlaza a un catálogo que existe y lo dice igual.
+  for (const [id, href] of [
+    ['cat-tendencias', '/catalog'],
+    ['cat-peliculas', '/movies'],
+    ['cat-series', '/tv'],
+    ['cat-anime', '/anime'],
+    ['cat-proximos', '/movies'],
+    ['cat-cines', '/movies'],
+    ['cat-emision', '/tv'],
+    ['cat-aclamadas', '/movies']
+  ]) {
+    const section = doc.getElementById(id);
+    const link = section.querySelector('.row-head .row-seeall');
+    assert.ok(link, `${id}: Ver todo en la cabecera`);
+    assert.equal(link.textContent.trim(), 'Ver todo');
+    assert.equal(link.getAttribute('href'), href, `${id}: destino real`);
+    assert.equal(section.querySelector('.row-head .row-count') !== null, true, `${id}: conserva el recuento`);
+  }
+});
+
+test('las tarjetas anchas muestran su acción sin pasar el ratón', async () => {
+  const catalogCss = await readFile(new URL('../public/css/catalog.css', import.meta.url), 'utf8');
+  const cta = /\n\.card-cta \{[^}]*\}/s.exec(catalogCss)?.[0] || '';
+  assert.match(cta, /opacity:\s*1;/, 'la acción se ve en reposo');
+  assert.doesNotMatch(cta, /transform:\s*translateY/, 'ya no espera al hover para aparecer');
+  assert.match(catalogCss, /\.card:hover \.card-cta,[\s\S]*?\.card:focus-visible \.card-cta \{ color: #fff; \}/, 'el hover sólo refuerza');
+  const seeall = /\n\.row-seeall \{[^}]*\}/s.exec(catalogCss)?.[0] || '';
+  assert.match(seeall, /border-radius:\s*999px;/, 'Ver todo es una píldora');
+  assert.match(catalogCss, /\.row-seeall::after \{ content: "→";/, 'con flecha, sin imágenes');
+  assert.match(catalogCss, /@media \(hover: none\) \{\s*\.row-seeall \{ min-height: 40px;/, 'objetivo táctil cómodo');
+});
+
+test('Series al día: la tarjeta enseña el último episodio y enlaza a él', async t => {
+  const { doc, waitFor } = await boot(t);
+  await waitFor(() => doc.querySelectorAll('#cat-emision .card').length === 2, 'fila Series al día');
+
+  const [first, second] = [...doc.querySelectorAll('#cat-emision .card')];
+  assert.match(first.textContent, /T2 E3/, 'código de temporada y episodio');
+  assert.match(first.textContent, /28 dic 2026/, 'fecha de emisión del episodio');
+  assert.doesNotMatch(first.textContent, /En cartelera/, 'la tarjeta del episodio no arrastra la fila de cines');
+  assert.equal(
+    first.getAttribute('href'),
+    '/torrent/tv/21?auto=1&season=2&episode=3',
+    'el enlace abre ese episodio, no el primero de la temporada'
+  );
+  assert.equal(second.getAttribute('href'), '/torrent/tv/22?auto=1&season=1&episode=12');
+  assert.equal(doc.querySelector('#cat-emision .row-count').textContent, '2');
+});
+
+test('En cartelera usa la lista de TMDb de cines y aclamadas la de mejor valoradas', async t => {
+  const { doc, waitFor } = await boot(t);
+  await waitFor(() => doc.querySelectorAll('#cat-cines .card').length === 4, 'fila En cines');
+  assert.equal(doc.querySelectorAll('#cat-aclamadas .card').length, 4, 'fila Aclamadas');
+  assert.equal(doc.querySelector('#cat-cines .row-count').textContent, '4');
+  assert.match(doc.querySelector('#cat-cines .card').textContent, /En cartelera/);
+  assert.match(doc.querySelector('#cat-aclamadas .card').textContent, /Aclamada/);
+});
+
+test('una fila sin tarjetas no se revela al filtrar: nunca asoma la cabecera con «–»', async t => {
+  const [html, searchScript, catalogScript] = await Promise.all([
+    htmlPromise,
+    readFile(new URL('../public/js/torrent-search.js', import.meta.url), 'utf8'),
+    readFile(new URL('../public/js/catalog.js', import.meta.url), 'utf8')
+  ]);
+  const dom = new JSDOM(html, { url: 'https://app.example/', runScripts: 'outside-only', pretendToBeVisual: true });
+  // Catálogo caído: ninguna fila llega a tener tarjetas.
+  dom.window.fetch = async () => ({ ok: false, status: 503, headers: { get: () => null }, json: async () => ({}) });
+  dom.window.eval(searchScript);
+  dom.window.eval(catalogScript);
+  t.after(() => {
+    dom.window.dispatchEvent(new dom.window.Event('pagehide'));
+    dom.window.close();
+  });
+  const doc = dom.window.document;
+  // Se espera al fallo real del catálogo: hasta entonces las filas muestran
+  // esqueletos de carga, que sí deben verse.
+  for (let i = 0; i < 100 && !doc.querySelector('.catalog-unavailable'); i++) await delay(10);
+  assert.ok(doc.querySelector('.catalog-unavailable'), 'el catálogo avisa del fallo');
+  // Las filas estáticas (Plataformas) no tienen pista y no dependen del catálogo.
+  const rows = [...doc.querySelectorAll('.catalog-row')]
+    .filter(row => row.querySelector('.row-track, .top10-track, .recent-track'));
+  assert.ok(rows.length > 0, 'la portada declara sus filas');
+  for (const filter of ['movie', 'series', 'all']) {
+    doc.querySelector(`.catalog-tab[data-filter="${filter}"]`).click();
+    for (const row of rows) {
+      assert.equal(row.hidden, true, `${row.id} sigue oculta con el filtro «${filter}»`);
+    }
+  }
+});
+
+test('la ficha no publica filas de catálogo vacías: allí el catálogo ni se carga', async t => {
+  const [html, searchScript, catalogScript] = await Promise.all([
+    htmlPromise,
+    readFile(new URL('../public/js/torrent-search.js', import.meta.url), 'utf8'),
+    readFile(new URL('../public/js/catalog.js', import.meta.url), 'utf8')
+  ]);
+  const dom = new JSDOM(html, {
+    url: 'https://app.example/torrent/movie/693134',
+    runScripts: 'outside-only',
+    pretendToBeVisual: true
+  });
+  const calls = [];
+  dom.window.fetch = async raw => {
+    const url = new URL(String(raw), 'https://app.example');
+    calls.push(url.pathname);
+    return { ok: false, status: 503, headers: { get: () => null }, json: async () => ({}) };
+  };
+  dom.window.eval(searchScript);
+  dom.window.eval(catalogScript);
+  t.after(() => {
+    dom.window.dispatchEvent(new dom.window.Event('pagehide'));
+    dom.window.close();
+  });
+  const doc = dom.window.document;
+  assert.equal(calls.includes('/api/catalog'), false, 'la portada no pide el catálogo desde la ficha');
+  for (const row of doc.querySelectorAll('.catalog-row')) {
+    if (!row.querySelector('.row-track, .top10-track, .recent-track')) continue;
+    assert.equal(row.hidden, true, `${row.id} no asoma vacía en la ficha`);
+  }
+  // Las filas estáticas (Plataformas) siguen a la vista: no dependen del catálogo.
+  assert.equal(doc.getElementById('cat-plataformas').hidden, false);
+});
+
+test('la X del historial quita un título y la fila se queda coherente', async t => {
+  const { doc, waitFor } = await boot(t);
+  const store = doc.defaultView.localStorage;
+  store.setItem('tp-recent-works-v1', JSON.stringify([
+    { t: 'Dune: Part Two', type: 'movie', y: 2024, tmdb: 693134, poster: 'https://openposterdb.com/x/tmdb/poster-default/movie-693134.jpg' },
+    { t: 'Breaking Bad', type: 'series', y: 2008, tmdb: 1396 }
+  ]));
+  doc.defaultView.dispatchEvent(new doc.defaultView.CustomEvent('tp:recent'));
+  const section = doc.getElementById('cat-recientes');
+  await waitFor(() => section.hidden === false && section.querySelectorAll('.card').length === 2, 'historial con dos obras');
+
+  const rows = [...section.querySelectorAll('.row-track > li')];
+  const remove = rows[0].querySelector('.card-remove');
+  assert.ok(remove, 'cada tarjeta del historial lleva su X');
+  assert.equal(remove.tagName, 'BUTTON');
+  assert.equal(remove.getAttribute('aria-label'), 'Quitar Dune: Part Two del historial');
+  assert.equal(remove.title, 'Quitar Dune: Part Two del historial');
+  // La X es hermana del enlace, nunca un control dentro de otro control.
+  assert.equal(rows[0].querySelector('a .card-remove'), null);
+  assert.equal(rows[0].querySelector('a')?.getAttribute('href'), '/torrent/movie/693134?auto=1');
+
+  remove.click();
+  await waitFor(() => section.querySelectorAll('.card').length === 1, 'queda una obra');
+  assert.equal(section.querySelector('.row-count').textContent, '1');
+  assert.equal(section.querySelector('.card-title').textContent, 'Breaking Bad');
+  assert.deepEqual(JSON.parse(store.getItem('tp-recent-works-v1')).map(entry => entry.tmdb), [1396]);
+  // El foco no se pierde con el botón: cae en la tarjeta que ocupó el hueco.
+  assert.equal(doc.activeElement, section.querySelector('.card'), 'el foco sigue en la fila');
+
+  section.querySelector('.card-remove').click();
+  await waitFor(() => section.hidden === true, 'sin historial la fila se oculta');
+  assert.equal(section.querySelector('.row-count').textContent, '–');
+  assert.deepEqual(JSON.parse(store.getItem('tp-recent-works-v1')), []);
+});
+
+test('la X de Mi lista quita la obra guardada sin abrir la ficha', async t => {
+  const { doc, waitFor } = await boot(t);
+  const store = doc.defaultView.localStorage;
+  store.setItem('tp:watchlist', JSON.stringify([
+    { tmdb: 603, type: 'movie', title: 'The Matrix', year: 1999, poster: '' },
+    { tmdb: 1396, type: 'series', title: 'Breaking Bad', year: 2008, poster: '' }
+  ]));
+  doc.defaultView.dispatchEvent(new doc.defaultView.StorageEvent('storage', { key: 'tp:watchlist' }));
+  const section = doc.getElementById('cat-milista');
+  await waitFor(() => section.hidden === false && section.querySelectorAll('.card').length === 2, 'Mi lista con dos obras');
+  const remove = section.querySelector('.card-remove');
+  assert.equal(remove.getAttribute('aria-label'), 'Quitar The Matrix de Mi lista');
+  remove.click();
+  await waitFor(() => section.querySelectorAll('.card').length === 1, 'queda una guardada');
+  assert.equal(section.querySelector('.card-title').textContent, 'Breaking Bad');
+  assert.deepEqual(JSON.parse(store.getItem('tp:watchlist')).map(entry => entry.tmdb), [1396]);
 });

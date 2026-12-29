@@ -10,7 +10,7 @@ test('la portada presenta el buscador, las fuentes y el pie legal sin apoyo exte
   const html = await read('../public/index.html', 'utf8');
   const doc = new JSDOM(html).window.document;
   assert.match(doc.querySelector('title')?.textContent || '', /Torrent Pro · Búsqueda de torrents/);
-  assert.equal(doc.querySelector('meta[name="theme-color"]')?.getAttribute('content'), '#07070e');
+  assert.equal(doc.querySelector('meta[name="theme-color"]')?.getAttribute('content'), '#08090c');
   assert.equal(doc.querySelector('.home-brand img')?.getAttribute('src'), '/images/torrent-pro-mark.png');
   assert.equal(doc.querySelectorAll('link[rel="icon"]').length, 1, 'no debe haber favicons duplicados');
   assert.match(doc.querySelector('.home-kicker')?.textContent || '', /TMDb · CATÁLOGO EN DIRECTO/);
@@ -54,15 +54,22 @@ test('la portada presenta el buscador, las fuentes y el pie legal sin apoyo exte
   assert.ok(!/YouPlex|Youplex|Cinejoy|CineHax/i.test(css), 'sin referencias de otros diseños en el CSS');
 });
 
-test('la identidad visual Aurora usa el degradado del logotipo y no el verde anterior', async () => {
+test('la identidad visual Crimson usa el carmesí y no el verde ni el violeta anterior', async () => {
   const siteCss = await read('../public/css/site.css', 'utf8');
   const catalogCss = await read('../public/css/catalog.css', 'utf8');
   const detailCss = await read('../public/css/detail.css', 'utf8');
-  // Un solo acento violeta con degradado violeta→cian, como la marca PNG.
-  assert.match(siteCss, /--accent:\s*#8b5cf6;/, 'acento violeta');
-  assert.match(siteCss, /--accent-2:\s*#22d3ee;/, 'acento cian secundario');
-  assert.match(siteCss, /--gradient:\s*linear-gradient\([^;]*#7c5cff[^;]*#22d3ee[^;]*\)/, 'degradado de marca');
-  assert.match(siteCss, /--bg:\s*#07070e;/, 'tinta profunda cohesionada con el logotipo');
+  // Un solo acento carmesí con su secundario coral cálido.
+  assert.match(siteCss, /--accent:\s*#ff2442;/, 'acento carmesí');
+  assert.match(siteCss, /--accent-2:\s*#ff8a5c;/, 'acento coral secundario');
+  assert.match(siteCss, /--gradient:\s*linear-gradient\([^;]*#ff3b56[^;]*#ff8a5c[^;]*\)/, 'degradado de marca');
+  assert.match(siteCss, /--bg:\s*#08090c;/, 'tinta casi negra de la referencia');
+  // El degradado de acción va profundo: sobre carmesí claro el texto blanco
+  // no llegaría a AA.
+  assert.match(siteCss, /--gradient-action:\s*linear-gradient\([^;]*#d0092b[^;]*#8a0019[^;]*\)/, 'acción en rojo profundo');
+  // Sin restos de la identidad violeta/cian anterior.
+  for (const sheet of [siteCss, catalogCss, detailCss]) {
+    assert.doesNotMatch(sheet, /#8b5cf6|#22d3ee|#7c5cff/i, 'sin violetas ni cianes heredados');
+  }
   // La paleta verde anterior no debe sobrevivir en ninguna capa.
   for (const [name, sheet] of [['site', siteCss], ['catalog', catalogCss], ['detail', detailCss]]) {
     assert.doesNotMatch(sheet, /#00a76f|#5be49b|#22332b/i, `${name}: sin restos del verde antiguo`);
@@ -72,6 +79,17 @@ test('la identidad visual Aurora usa el degradado del logotipo y no el verde ant
   assert.match(catalogCss, /\/images\/studio-backdrop\.jpg/, 'respaldo visual real cuando TMDb no responde');
   // Tokens fluidos: la tipografía escala sin saltos entre móvil y escritorio.
   assert.match(siteCss, /clamp\(2rem, 1\.2rem \+ 2\.6vw, 3\.35rem\)/, 'titular fluido en site.css');
+});
+
+test('el hero de la portada es una tarjeta de cristal con el backdrop detrás', async () => {
+  const catalogCss = await read('../public/css/catalog.css', 'utf8');
+  const heroPanel = /\n\.hero-text \{[^}]*\}/s.exec(catalogCss)?.[0] || '';
+  assert.match(heroPanel, /backdrop-filter:\s*blur\(/, 'el panel difumina el backdrop');
+  assert.match(heroPanel, /border-radius:\s*var\(--radius\)/, 'el cristal tiene esquinas propias');
+  assert.match(heroPanel, /border:\s*1px solid rgba\(255, 255, 255, 0\.1\)/, 'filo luminoso de 1 px');
+  assert.match(catalogCss, /body\.is-home-page \.hero \{[^}]*border-radius:\s*var\(--radius-lg\)/s, 'el escenario flota con esquinas redondeadas');
+  assert.match(catalogCss, /body\.is-home-page \.hero \{[^}]*margin:\s*calc\(var\(--header-h\) \+ 10px\)/s, 'la tarjeta arranca bajo la cabecera');
+  assert.match(catalogCss, /@media \(max-width: 560px\)[\s\S]*\.hero-text \{ padding:/, 'en el teléfono el cristal se aprieta');
 });
 
 test('la portada conserva los filtros y la navegación sin bloquear las secciones', async () => {

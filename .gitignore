@@ -43,3 +43,6 @@ Thumbs.db
 
 # Estado local de Wrangler/miniflare
 .wrangler/
+
+# Clones de referencia para comparar diseño (no se publican)
+.ref/

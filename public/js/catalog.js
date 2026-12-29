@@ -87,7 +87,10 @@
       backdropUrl: raw.backdropUrl || null,
       overview: String(raw.overview || '').trim().slice(0, 1200),
       wide: Boolean(wide),
-      upcoming: Boolean(options.upcoming)
+      upcoming: Boolean(options.upcoming),
+      lastEpisode: raw.lastEpisode && Number.isSafeInteger(raw.lastEpisode.season) && Number.isSafeInteger(raw.lastEpisode.episode)
+        ? { season: raw.lastEpisode.season, episode: raw.lastEpisode.episode, airDate: raw.lastEpisode.airDate || null }
+        : null
     };
   }
 
@@ -411,7 +414,12 @@
     const href = detailPathFor(item);
     const card = make(href ? 'a' : 'button', `${item.wide ? 'card card--wide' : 'card card--poster'}${href ? '' : ' card--unavailable'}`);
     // Las series/anime abren la tabla de su primer episodio.
-    if (href) card.href = `${href}?auto=1${item.type === 'tv' || item.type === 'series' ? '&season=1&episode=1' : ''}`;
+    const isSeries = item.type === 'tv' || item.type === 'series';
+    // Con último episodio se abre ese; sin él, el primero de la temporada 1.
+    const episodeLink = item.lastEpisode
+      ? `&season=${item.lastEpisode.season}&episode=${item.lastEpisode.episode}`
+      : isSeries ? '&season=1&episode=1' : '';
+    if (href) card.href = `${href}?auto=1${episodeLink}`;
     else {
       card.type = 'button';
       card.disabled = true;
@@ -442,7 +450,14 @@
       const body = make('span', 'card-body');
       const meta = make('span', 'card-meta');
       meta.appendChild(make('span', 'card-typechip', typeLabel(item.type)));
-      meta.appendChild(make('span', 'card-metasep', `• ${item.y} • ${fullDate(item.date)}`));
+      if (item.lastEpisode) {
+        // Fila «Series al día»: el episodio sustituye al año de estreno.
+        meta.appendChild(make('span', 'card-metasep', `• T${item.lastEpisode.season} E${item.lastEpisode.episode}`));
+        const aired = fullDate(item.lastEpisode.airDate);
+        if (aired) meta.appendChild(make('span', 'card-date', aired));
+      } else {
+        meta.appendChild(make('span', 'card-metasep', `• ${item.y} • ${fullDate(item.date)}`));
+      }
       body.appendChild(meta);
       body.appendChild(make('span', 'card-title', item.t));
       const cta = make('span', 'card-cta');
@@ -452,15 +467,31 @@
       media.appendChild(body);
       card.appendChild(media);
     } else {
-      media.appendChild(ratingBadge(item.r));
-      const release = item.upcoming ? releaseBadgeText(item.date) : null;
-      if (release) media.appendChild(make('span', 'card-yearbadge card-releasebadge', release));
-      else if (item.y) media.appendChild(make('span', 'card-yearbadge', String(item.y)));
+      // Tarjeta de póster limpia: la información va bajo el título en una
+      // sola línea (★ nota · año · tipo), no encima de la carátula.
       card.appendChild(media);
       card.appendChild(make('span', 'card-title', item.t));
       const meta = make('span', 'card-meta');
-      meta.appendChild(make('span', `card-type card-type--${item.type}`, typeLabel(item.type)));
-      meta.appendChild(make('span', 'card-date', shortDate(item.date)));
+      const parts = [];
+      if (item.lastEpisode) {
+        // Fila «Series al día»: manda el último episodio emitido, no el año.
+        parts.push({ text: `T${item.lastEpisode.season} E${item.lastEpisode.episode}`, cls: 'card-episode' });
+        const aired = fullDate(item.lastEpisode.airDate);
+        if (aired) parts.push({ text: aired, cls: 'card-date' });
+      } else {
+        if (item.r != null) {
+          const variant = item.r >= 7 ? 'ok' : item.r >= 5 ? 'warn' : 'bad';
+          parts.push({ text: `★ ${item.r.toFixed(1)}`, cls: `card-score card-score--${variant}` });
+        }
+        if (item.y) parts.push({ text: String(item.y), cls: 'card-year' });
+        parts.push({ text: typeLabel(item.type), cls: 'card-kind' });
+        const release = item.upcoming ? releaseBadgeText(item.date) : '';
+        if (release) parts.push({ text: release, cls: 'card-release' });
+      }
+      parts.forEach((part, index) => {
+        if (index > 0) meta.appendChild(make('span', 'card-metadot', ' · '));
+        meta.appendChild(make('span', part.cls, part.text));
+      });
       card.appendChild(meta);
     }
     // Con identidad TMDb, la pulsación abre la ficha con `auto=1` y la ficha
@@ -505,6 +536,19 @@
     }
   }
 
+  /* Oculta las filas de datos que se han quedado sin tarjetas: en la ficha
+   * (donde el catálogo no se carga) y cuando /api/catalog falla, las cabeceras
+   * asomaban vacías con el recuento «–» del HTML. Las filas estáticas, como
+   * Plataformas, no tienen pista y se quedan como están. */
+  function hideEmptyRows() {
+    for (const section of document.querySelectorAll('.catalog-row')) {
+      const track = section.querySelector('.row-track, .top10-track, .recent-track');
+      if (!track) continue;
+      if (track.querySelector('li:not(.row-skeleton)')) continue;
+      section.hidden = true;
+    }
+  }
+
   function buildRows(sections) {
     clearRowSkeletons();
     // Las cabeceras de fila viven en el HTML (anclas válidas sin JS);
@@ -515,6 +559,9 @@
       ['cat-series', sections.topRatedTv, 0],
       ['cat-anime', sections.popularAnime, 0],
       ['cat-proximos', sections.upcoming, 0, true],
+      ['cat-cines', sections.nowPlaying, 0],
+      ['cat-emision', sections.airingNow, 0],
+      ['cat-aclamadas', sections.topRatedMovies, 0],
       ['cat-netflix', sections.popularNetflix, 0],
       ['cat-disneyplus', sections.popularDisney, 0]
     ];
@@ -524,6 +571,11 @@
       if (!section || !track) continue;
 
       const items = (Array.isArray(rawItems) ? rawItems.slice(skip) : []);
+      if (!items.length) {
+        // Sin datos reales la fila no se publica: nada de «0» ni de huecos.
+        section.hidden = true;
+        continue;
+      }
       const count = section.querySelector('.row-count');
       if (count) count.textContent = String(items.length);
 
@@ -631,7 +683,113 @@
     meta.appendChild(make('span', 'card-date', year ? String(year) : 'Buscado'));
     card.appendChild(meta);
     li.appendChild(card);
+    li.appendChild(buildRemoveButton(`Quitar ${entry.t} del historial`, () => removeRecent(entry)));
     return li;
+  }
+
+  /* La misma identidad que usa torrent-search.js al guardar el historial:
+     TMDb manda, luego IMDb y, sin IDs, el título normalizado. */
+  const recentKeyOf = item => (item?.tmdb
+    ? `tmdb:${item.type}:${item.tmdb}`
+    : item?.imdb ? `imdb:${item.imdb}` : `name:${String(item?.t || '').toLowerCase()}`);
+
+  /* Quita una obra del historial local y repinta la fila. Sin almacenamiento
+     disponible no hay nada que borrar: la fila sigue como estaba. */
+  function removeRecent(entry) {
+    try {
+      const parsed = JSON.parse(window.localStorage.getItem(RECENT_KEY) || '[]');
+      const list = Array.isArray(parsed) ? parsed : [];
+      const target = recentKeyOf(entry);
+      window.localStorage.setItem(RECENT_KEY, JSON.stringify(
+        list.filter(item => item && typeof item === 'object' && recentKeyOf(item) !== target)
+      ));
+    } catch { /* el historial es opcional */ }
+    renderRecents();
+    try { window.dispatchEvent(new window.CustomEvent('tp:recent-removed', { detail: entry })); } catch { /* sin aviso */ }
+  }
+
+  /* X de la esquina: vive fuera del enlace para no anidar controles dentro de
+     una tarjeta pulsable, y conserva el foco dentro de la fila al borrar. */
+  function buildRemoveButton(label, onRemove) {
+    const button = make('button', 'card-remove', '×');
+    button.type = 'button';
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    button.addEventListener('click', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      const row = button.closest('li');
+      const track = row?.parentElement;
+      const index = track ? [...track.children].indexOf(row) : -1;
+      onRemove();
+      // El foco no se pierde: pasa a la tarjeta que ocupó ese hueco.
+      const cards = track ? [...track.querySelectorAll('.card')] : [];
+      const next = cards[Math.min(Math.max(index, 0), cards.length - 1)];
+      if (next && typeof next.focus === 'function') next.focus();
+    });
+    return button;
+  }
+
+  /* ---------- Mi lista: obras guardadas en este dispositivo ---------- */
+  function watchlistEntries() {
+    try {
+      const store = window.TorrentProWatchlist;
+      const list = store && typeof store.read === 'function' ? store.read() : [];
+      return Array.isArray(list) ? list : [];
+    } catch { return []; }
+  }
+
+  function buildSavedCard(entry) {
+    const type = entry.type === 'series' ? 'series' : 'movie';
+    const li = make('li', 'is-poster');
+    li.dataset.type = type;
+    li.dataset.year = String(entry.year || 0);
+    li.dataset.rating = '0';
+    li.dataset.title = String(entry.title || '').toLowerCase();
+    const card = make('a', 'card card--poster');
+    card.href = `/torrent/${type === 'series' ? 'tv' : 'movie'}/${entry.tmdb}?auto=1${type === 'series' ? '&season=1&episode=1' : ''}`;
+    card.setAttribute('aria-label', entry.year
+      ? `Ver ficha de ${entry.title} (${entry.year}) y buscar torrents`
+      : `Ver ficha de ${entry.title} y buscar torrents`);
+    const media = make('span', 'card-media');
+    const image = make('img');
+    applyImage(image, [entry.poster]);
+    image.alt = '';
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.referrerPolicy = 'no-referrer';
+    media.appendChild(image);
+    card.appendChild(media);
+    card.appendChild(make('span', 'card-title', String(entry.title || '')));
+    const meta = make('span', 'card-meta');
+    meta.appendChild(make('span', `card-type card-type--${type}`, typeLabel(type)));
+    meta.appendChild(make('span', 'card-date', entry.year ? String(entry.year) : 'Guardada'));
+    card.appendChild(meta);
+    li.appendChild(card);
+    li.appendChild(buildRemoveButton(`Quitar ${entry.title} de Mi lista`, () => {
+      try { window.TorrentProWatchlist?.remove?.({ tmdb: entry.tmdb, type: entry.type }); } catch { /* sin almacenamiento */ }
+      renderWatchlist();
+    }));
+    return li;
+  }
+
+  function renderWatchlist() {
+    const section = document.getElementById('cat-milista');
+    const track = section?.querySelector('.recent-track');
+    if (!section || !track) return;
+    const entries = watchlistEntries();
+    track.replaceChildren();
+    const count = section.querySelector('.row-count');
+    if (!entries.length) {
+      if (count) count.textContent = '–';
+      section.hidden = true;
+      return;
+    }
+    // Lo último guardado va primero y la fila nunca crece sin control.
+    entries.slice(0, 20).forEach(entry => track.appendChild(buildSavedCard(entry)));
+    if (count) count.textContent = String(entries.length);
+    section.hidden = catalogFilter !== 'all';
+    wireRowArrows(section, track);
   }
 
   function renderRecents() {
@@ -640,12 +798,14 @@
     if (!section || !track) return;
     const entries = readRecents();
     track.replaceChildren();
+    const count = section.querySelector('.row-count');
     if (!entries.length) {
+      // Sin obras el recuento vuelve a su marcador para no anunciar un número viejo.
+      if (count) count.textContent = '–';
       section.hidden = true;
       return;
     }
     entries.forEach(entry => track.appendChild(buildRecentCard(entry)));
-    const count = section.querySelector('.row-count');
     if (count) count.textContent = String(entries.length);
     section.hidden = catalogFilter !== 'all';
     wireRowArrows(section, track);
@@ -658,8 +818,12 @@
       const section = document.getElementById(id);
       if (!section) continue;
       // El anime es televisión: se oculta con la pestaña Películas y vuelve
-      // con Series o con Todo.
-      section.hidden = (filter === 'movie' && (id === 'cat-series' || id === 'cat-anime'))
+      // con Series o con Todo. Una fila sin tarjetas tampoco se revela: en la
+      // ficha (donde el catálogo no se carga) asomaban cabeceras vacías con
+      // el recuento «–» del HTML.
+      const empty = section.querySelectorAll('.row-track > li').length === 0;
+      section.hidden = empty
+        || (filter === 'movie' && (id === 'cat-series' || id === 'cat-anime'))
         || (filter === 'series' && (id === 'cat-peliculas' || id === 'cat-proximos' || id === 'cat-netflix' || id === 'cat-disneyplus'));
       let visible = 0;
       for (const li of section.querySelectorAll('.row-track > li')) {
@@ -674,11 +838,11 @@
     }
     // El Top 10 y tu historial solo se muestran en «Todo»: al filtrar por
     // tipo dejarían de tener sentido (orden y orden de búsqueda propios).
-    for (const id of ['cat-top10', 'cat-recientes']) {
+    for (const id of ['cat-top10', 'cat-recientes', 'cat-milista']) {
       const section = document.getElementById(id);
-      if (section && section.querySelector('.top10-track > li, .recent-track > li')) {
-        section.hidden = filter !== 'all';
-      }
+      const hasCards = Boolean(section?.querySelector('.top10-track > li, .recent-track > li'));
+      // Sin tarjetas la fila se queda oculta: su recuento «–» no se publica.
+      if (section) section.hidden = filter !== 'all' || !hasCards;
     }
   }
 
@@ -809,9 +973,11 @@
       buildProviderStrip(heroItems);
       buildRows(sections);
       buildTop10(sections.trending);
+      applyCatalogFilter(catalogFilter);
       refreshMobileNavigation();
     } catch (error) {
       clearRowSkeletons();
+      hideEmptyRows();
       showHeroFallback();
       const container = document.getElementById('catalog-rows');
       if (container && !container.querySelector('.catalog-unavailable')) {
@@ -844,6 +1010,18 @@
   buildHeaderSearch();
   refreshMobileNavigation = buildMobileNavigation();
   renderRecents();
+  renderWatchlist();
+  // La ficha puede guardar una obra mientras la portada sigue abierta (o en
+  // otra pestaña): la fila se repinta cuando cambia la lista.
+  try {
+    window.TorrentProWatchlist?.onChange?.(() => renderWatchlist());
+    window.addEventListener('storage', event => {
+      if (event.key === (window.TorrentProWatchlist?.KEY || 'tp:watchlist')) renderWatchlist();
+    });
+  } catch { /* sin almacenamiento, la fila sigue vacía */ }
+  // La portada conserva sus esqueletos de carga; el resto de rutas no pide el
+  // catálogo, así que sus filas de datos no deben quedar vacías a la vista.
+  if (!isHomeRoute) hideEmptyRows();
   // El buscador avisa al identificar una obra: la fila se actualiza en vivo.
   try { window.addEventListener('tp:recent', () => renderRecents()); } catch { /* sin historial en vivo */ }
   if (isHomeRoute) loadCatalog();

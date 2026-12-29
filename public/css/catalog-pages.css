@@ -12,7 +12,7 @@
   margin-top: clamp(22px, 3vw, 32px);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  background: radial-gradient(120% 120% at 20% 0%, #1c1636, #0a0913 70%);
+  background: radial-gradient(120% 120% at 20% 0%, #221217, #0b0a0d 70%);
   box-shadow: var(--shadow);
   isolation: isolate;
 }
@@ -28,8 +28,8 @@
   z-index: -1;
   inset: 0;
   background:
-    linear-gradient(to top, rgba(6, 6, 13, 0.97) 4%, rgba(6, 6, 13, 0.72) 42%, rgba(6, 6, 13, 0.24) 100%),
-    linear-gradient(100deg, rgba(6, 6, 13, 0.94) 0%, rgba(6, 6, 13, 0.5) 50%, rgba(34, 211, 238, 0.12) 100%);
+    linear-gradient(to top, rgba(9, 10, 13, 0.97) 4%, rgba(9, 10, 13, 0.72) 42%, rgba(9, 10, 13, 0.24) 100%),
+    linear-gradient(100deg, rgba(9, 10, 13, 0.94) 0%, rgba(9, 10, 13, 0.5) 50%, rgba(255, 138, 92, 0.12) 100%);
 }
 .catalog-hero-body {
   display: grid;
@@ -45,7 +45,7 @@
   padding: 6px 12px;
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 999px;
-  background: rgba(10, 10, 20, 0.55);
+  background: rgba(14, 15, 19, 0.55);
   color: #fff;
   font-size: 10px;
   font-weight: 800;
@@ -60,7 +60,7 @@
   height: 6px;
   border-radius: 50%;
   background: var(--gradient);
-  box-shadow: 0 0 10px rgba(34, 211, 238, 0.8);
+  box-shadow: 0 0 10px rgba(255, 138, 92, 0.8);
 }
 .catalog-hero-title {
   margin: 0;
@@ -76,7 +76,7 @@
   align-items: center;
   gap: 10px;
   margin: 0;
-  color: rgba(226, 228, 244, 0.82);
+  color: rgba(240, 232, 234, 0.82);
   font-size: 12px;
   font-weight: 650;
 }
@@ -84,7 +84,7 @@
   padding: 3px 9px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 999px;
-  background: rgba(10, 10, 20, 0.4);
+  background: rgba(14, 15, 19, 0.4);
 }
 .catalog-hero-meta .is-rating { color: #ffd77a; border-color: rgba(255, 194, 71, 0.38); }
 .catalog-hero-overview {
@@ -92,7 +92,7 @@
   max-width: 620px;
   margin: 0;
   overflow: hidden;
-  color: rgba(226, 228, 244, 0.8);
+  color: rgba(240, 232, 234, 0.8);
   font-size: 13px;
   line-height: 1.65;
   -webkit-box-orient: vertical;
@@ -122,8 +122,8 @@
 }
 .catalog-genre-pill:hover,
 .catalog-genre-pill:focus-visible {
-  border-color: rgba(139, 92, 246, 0.55);
-  background: rgba(124, 92, 255, 0.16);
+  border-color: rgba(255, 36, 66, 0.55);
+  background: rgba(255, 59, 86, 0.16);
   color: #fff;
 }
 .catalog-genre-pill.is-active {
@@ -131,7 +131,7 @@
   background: var(--gradient-action);
   color: #fff;
   font-weight: 780;
-  box-shadow: 0 10px 24px rgba(96, 63, 220, 0.3);
+  box-shadow: 0 10px 24px rgba(208, 9, 43, 0.3);
 }
 
 /* ---------- Secciones ---------- */
@@ -165,7 +165,7 @@
 .person-photo--initials {
   display: grid;
   place-items: center;
-  background: linear-gradient(150deg, rgba(124, 92, 255, 0.45), rgba(34, 211, 238, 0.28));
+  background: linear-gradient(150deg, rgba(255, 59, 86, 0.45), rgba(255, 138, 92, 0.28));
   color: #fff;
   font-size: 40px;
   font-weight: 850;

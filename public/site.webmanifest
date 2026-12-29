@@ -1,0 +1,55 @@
+{
+  "name": "Torrent Pro · Búsqueda de torrents",
+  "short_name": "Torrent Pro",
+  "description": "Busca torrents con ficha real de TMDb, filtros de idioma y calidad, sin cuenta.",
+  "lang": "es",
+  "dir": "ltr",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#08090c",
+  "theme_color": "#08090c",
+  "categories": ["entertainment", "video", "utilities"],
+  "icons": [
+    {
+      "src": "/images/torrent-pro-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/images/torrent-pro-icon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/images/torrent-pro-apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Películas",
+      "short_name": "Películas",
+      "url": "/movies",
+      "icons": [{ "src": "/images/torrent-pro-icon.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Series",
+      "short_name": "Series",
+      "url": "/tv",
+      "icons": [{ "src": "/images/torrent-pro-icon.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Buscar torrents",
+      "short_name": "Buscar",
+      "url": "/search",
+      "icons": [{ "src": "/images/torrent-pro-icon.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

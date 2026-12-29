@@ -108,7 +108,7 @@ export function createCloudflareHandler({ assetsFetch } = {}) {
       if (assetPath === '/deploy-revision.json') {
         return new Response(method === 'HEAD' ? null : JSON.stringify({
           ok: true,
-          service: 'magnetar',
+          service: 'torrent-pro',
           version: String(process.env.MAGNETAR_WEB_VERSION || ''),
           commit: String(process.env.CF_DEPLOY_REVISION || '').slice(0, 7),
           revision: String(process.env.CF_DEPLOY_REVISION || ''),

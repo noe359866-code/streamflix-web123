@@ -29,7 +29,10 @@ const SECTION_DEFS = [
   { key: 'popularTv', path: '/tv/popular?language=es-ES&page=1', forcedType: 'tv' },
   { key: 'trendingTv', path: '/trending/tv/day?language=es-ES&page=1', forcedType: 'tv' },
   { key: 'airingNow', path: '/tv/airing_today?language=es-ES&page=1', forcedType: 'tv' },
-  { key: 'popularAnime', path: '/discover/tv?language=es-ES&with_genres=16&with_original_language=ja&sort_by=popularity.desc&page=1', forcedType: 'tv' }
+  { key: 'popularAnime', path: '/discover/tv?language=es-ES&with_genres=16&with_original_language=ja&sort_by=popularity.desc&page=1', forcedType: 'tv' },
+  // Cartelera: lo que está en cines ahora y lo mejor valorado del catálogo.
+  { key: 'nowPlaying', path: '/movie/now_playing?language=es-ES&page=1', forcedType: 'movie' },
+  { key: 'topRatedMovies', path: '/movie/top_rated?language=es-ES&page=1', forcedType: 'movie' }
 ];
 const SECTION_LIMIT = 20;
 
@@ -123,7 +126,7 @@ async function fetchHeroDetails(heroItems, { fetcher, env }) {
       item.logoPath = normalizeLogo(detail);
       item.genres = Array.isArray(detail?.genres)
         ? detail.genres
-          .map(genre => String(genre?.name || '').trim().slice(0, 40))
+          .map(genre => genreNameEs(genre?.id, genre?.name))
           .filter(Boolean)
           .slice(0, 3)
         : [];
@@ -131,6 +134,27 @@ async function fetchHeroDetails(heroItems, { fetcher, env }) {
       item.providers = [];
       item.logoPath = null;
       item.genres = [];
+    }
+  }));
+}
+
+/* Últimos episodios emitidos de una lista de series: TMDb no los incluye en
+   las listas, así que se piden las fichas y se lee `last_episode_to_air`.
+   Un fallo por serie deja esa tarjeta sin episodio, nunca rompe la portada. */
+async function fetchLatestEpisodes(items, { fetcher, env }) {
+  await Promise.all(items.map(async item => {
+    item.lastEpisode = null;
+    if (!item || item.type !== 'tv' || !item.id) return;
+    try {
+      const detail = await requestTmdb(`/tv/${item.id}?language=es-ES`, fetcher, env);
+      const last = detail?.last_episode_to_air;
+      const season = Number(last?.season_number);
+      const episode = Number(last?.episode_number);
+      if (!Number.isSafeInteger(season) || season < 0 || !Number.isSafeInteger(episode) || episode < 1) return;
+      const airDate = /^\d{4}-\d{2}-\d{2}$/.test(String(last?.air_date || '')) ? String(last.air_date) : null;
+      item.lastEpisode = { season, episode, airDate };
+    } catch {
+      item.lastEpisode = null;
     }
   }));
 }
@@ -156,12 +180,50 @@ function normalizeCast(detail) {
   return people;
 }
 
+/* TMDb devuelve los géneros exclusivos de TV sin traducir («Sci-Fi & Fantasy»)
+   y los idiomas siempre en inglés («English»). Se traducen por id y por ISO,
+   manteniendo el nombre de TMDb si el código no está en la tabla. */
+const GENRES_ES = {
+  28: 'Acción', 12: 'Aventura', 16: 'Animación', 35: 'Comedia', 80: 'Crimen',
+  99: 'Documental', 18: 'Drama', 10751: 'Familia', 14: 'Fantasía', 36: 'Historia',
+  27: 'Terror', 10402: 'Música', 9648: 'Misterio', 10749: 'Romance',
+  878: 'Ciencia ficción', 10770: 'Película de TV', 53: 'Suspense', 10752: 'Guerra',
+  37: 'Western', 10759: 'Acción y aventura', 10762: 'Infantil', 10763: 'Noticias',
+  10764: 'Telerrealidad', 10765: 'Ciencia ficción y fantasía', 10766: 'Telenovela',
+  10767: 'Programa de entrevistas', 10768: 'Guerra y política'
+};
+
+const LANGUAGES_ES = {
+  es: 'Español', en: 'Inglés', fr: 'Francés', de: 'Alemán', it: 'Italiano',
+  pt: 'Portugués', ja: 'Japonés', ko: 'Coreano', zh: 'Chino', ru: 'Ruso',
+  hi: 'Hindi', ar: 'Árabe', tr: 'Turco', pl: 'Polaco', nl: 'Neerlandés',
+  sv: 'Sueco', da: 'Danés', no: 'Noruego', fi: 'Finés', he: 'Hebreo',
+  th: 'Tailandés', id: 'Indonesio', cs: 'Checo', hu: 'Húngaro', uk: 'Ucraniano',
+  el: 'Griego', ro: 'Rumano', fa: 'Persa', vi: 'Vietnamita', ca: 'Catalán',
+  eu: 'Euskera', gl: 'Gallego', ta: 'Tamil', te: 'Telugu', ml: 'Malayalam',
+  tl: 'Tagalo', ms: 'Malayo'
+};
+
+function genreNameEs(id, fallback) {
+  const key = Number(id);
+  const translated = Number.isSafeInteger(key) ? GENRES_ES[key] : '';
+  const name = translated || String(fallback || '').trim();
+  return name.slice(0, 40);
+}
+
+function languageNameEs(iso, fallback) {
+  const key = String(iso || '').trim().toLowerCase().slice(0, 5);
+  const translated = LANGUAGES_ES[key] || LANGUAGES_ES[key.split('-')[0]] || '';
+  const name = translated || String(fallback || '').trim();
+  return name.slice(0, 60);
+}
+
 function normalizeLanguages(detail) {
   const languages = Array.isArray(detail?.spoken_languages) ? detail.spoken_languages : [];
   const seen = new Set();
   const names = [];
   for (const language of languages) {
-    const name = String(language?.name || language?.english_name || '').trim().slice(0, 60);
+    const name = languageNameEs(language?.iso_639_1, language?.name || language?.english_name);
     const key = name.toLocaleLowerCase('es');
     if (!name || seen.has(key)) continue;
     seen.add(key);
@@ -244,6 +306,21 @@ function normalizeCompanies(detail) {
   return companies;
 }
 
+/* Saga a la que pertenece la obra (`belongs_to_collection`): sólo la
+ * referencia (id, nombre y arte). Las películas de la saga se piden en su
+ * propia página /collection/:id, así la ficha no añade otra llamada a TMDb. */
+function normalizeCollectionRef(raw) {
+  const id = Number(raw?.id);
+  const name = String(raw?.name || '').trim().slice(0, 120);
+  if (!Number.isSafeInteger(id) || id <= 0 || id > 2_147_483_647 || !name) return null;
+  return {
+    id,
+    name,
+    posterPath: safeImagePath(raw?.poster_path),
+    backdropPath: safeImagePath(raw?.backdrop_path)
+  };
+}
+
 function normalizeRecommendations(detail, type, currentId) {
   const results = Array.isArray(detail?.recommendations?.results) ? detail.recommendations.results : [];
   const seen = new Set();
@@ -281,7 +358,7 @@ function normalizeDetail(raw, type) {
       const id = Number(genre?.id);
       return {
         id: Number.isSafeInteger(id) && id > 0 ? id : null,
-        name: String(genre?.name || '').trim().slice(0, 40)
+        name: genreNameEs(id, genre?.name)
       };
     })
     .filter(genre => genre.name)
@@ -315,6 +392,7 @@ function normalizeDetail(raw, type) {
     companies: normalizeCompanies(raw),
     cast: normalizeCast(raw),
     languages: normalizeLanguages(raw),
+    collection: normalizeCollectionRef(raw?.belongs_to_collection),
     recommendations: normalizeRecommendations(raw, type, raw.id)
   };
 }
@@ -408,6 +486,69 @@ export async function getCatalogItem({ type, id, season, fetcher = runtimeFetch,
     } catch { /* la ficha se sirve igual, sin sección de episodios */ }
   }
   return item;
+}
+
+/* Saga de TMDb (`/collection/:id`): nombre, sinopsis y películas reales en el
+   orden de estreno. Se pide sólo al abrir /collection/:id, nunca desde la
+   ficha de una obra. */
+export async function getCatalogCollection({ id, fetcher = runtimeFetch, env = process.env } = {}) {
+  const numericId = Number(id);
+  if (!Number.isSafeInteger(numericId) || numericId <= 0 || numericId > 2_147_483_647) {
+    const error = new Error('Identificador de saga no válido');
+    error.code = 'INVALID_CATALOG_ITEM';
+    error.status = 400;
+    throw error;
+  }
+  if (!hasTmdbCredentials(env)) {
+    const error = new Error('Falta la credencial de TMDb en el servidor');
+    error.code = 'TMDB_NOT_CONFIGURED';
+    error.status = 503;
+    throw error;
+  }
+  let raw;
+  try {
+    raw = await requestTmdb(`/collection/${numericId}?language=es-ES`, fetcher, env);
+  } catch (error) {
+    if (error?.status === 404 && !error.code) error.code = 'CATALOG_ITEM_NOT_FOUND';
+    throw error;
+  }
+  const name = String(raw?.name || '').trim().slice(0, 160);
+  if (!name) {
+    const error = new Error('La saga de TMDb no está disponible');
+    error.code = 'CATALOG_ITEM_NOT_FOUND';
+    error.status = 404;
+    throw error;
+  }
+  const seen = new Set();
+  const parts = (Array.isArray(raw?.parts) ? raw.parts : [])
+    .map(part => {
+      const item = normalizeItem(part, 'movie');
+      if (!item || item.id === numericId || seen.has(item.id)) return null;
+      seen.add(item.id);
+      return {
+        id: item.id,
+        title: item.title,
+        year: item.year,
+        date: item.date,
+        rating: item.rating,
+        overview: item.overview,
+        posterPath: item.posterPath,
+        posterUrl: item.posterUrl,
+        backdropPath: item.backdropPath
+      };
+    })
+    .filter(Boolean)
+    // Orden de la saga: por fecha de estreno; las sin fecha, al final.
+    .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'))
+    .slice(0, 60);
+  return {
+    id: numericId,
+    name,
+    overview: String(raw?.overview || '').trim().replace(/\s+/g, ' ').slice(0, 1200),
+    posterPath: safeImagePath(raw?.poster_path),
+    backdropPath: safeImagePath(raw?.backdrop_path),
+    parts
+  };
 }
 
 /* Catálogo de una plataforma de streaming en TMDb (`with_watch_providers`):
@@ -589,6 +730,8 @@ export async function getHomeCatalog({ fetcher = runtimeFetch, env = process.env
     } catch { /* degradado a sin filas de plataforma */ }
     const hero = (sections.trending || []).slice(0, 5);
     await fetchHeroDetails(hero, { fetcher, env });
+    // «Series al día»: la fila lleva el último episodio emitido (T2 E3 · fecha).
+    await fetchLatestEpisodes(sections.airingNow || [], { fetcher, env });
     const value = { hero, sections };
     cache = { expiresAt: Date.now() + CACHE_TTL_MS, promise: null, value };
     return value;
@@ -635,6 +778,15 @@ export async function handleWebCatalogRequest(req, res, url, { fetcher = runtime
       }
       const data = await getCatalogByGenre({ type: genreType, genreId: Number(rawGenre), fetcher, env });
       await sendJsonPayload(req, res, 200, { ...base, 'Cache-Control': 'public, max-age=300' }, JSON.stringify({ ok: true, source: 'tmdb', ...data }), method);
+      return true;
+    }
+    if (url.searchParams.has('collection')) {
+      const rawCollection = url.searchParams.get('collection') || '';
+      if (!/^\d{1,10}$/.test(rawCollection)) {
+        throw Object.assign(new Error('Identificador de saga no válido'), { code: 'INVALID_CATALOG_ITEM', status: 400 });
+      }
+      const collection = await getCatalogCollection({ id: rawCollection, fetcher, env });
+      await sendJsonPayload(req, res, 200, { ...base, 'Cache-Control': 'public, max-age=300' }, JSON.stringify({ ok: true, source: 'tmdb', collection }), method);
       return true;
     }
     if (url.searchParams.has('person')) {

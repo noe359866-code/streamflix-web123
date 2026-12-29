@@ -3,7 +3,7 @@
  * Cloudflare Workers).
  *
  *   node scripts/deploy-check.js --offline
- *   node scripts/deploy-check.js --strict https://www.torrent-pro.top
+ *   node scripts/deploy-check.js --strict https://torrent-pro.top
  *
  * No valida ni publica un addon de Stremio. La superficie esperada es
  * web-only; las rutas addon y las antiguas APIs deben responder 404.

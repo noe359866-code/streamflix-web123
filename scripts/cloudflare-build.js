@@ -28,12 +28,12 @@ const META_MODULE = path.join('worker', 'generated', 'deploy-meta.js');
 /** Origen público HTTPS del Worker; `PUBLIC_ORIGIN` manda, si no el defecto del Worker. */
 export function resolveCloudflareOrigin(env = process.env) {
   const candidate = String(env?.PUBLIC_ORIGIN || env?.MAGNETAR_WEB_ORIGIN || '').trim();
-  if (!candidate) return 'https://www.torrent-pro.top';
+  if (!candidate) return 'https://torrent-pro.top';
   if (/^https:\/\//i.test(candidate)) return resolveDeployOrigin({ DEPLOY_PRIME_URL: candidate });
   // Solo se permite http en orígenes locales de desarrollo (wrangler dev):
   // un deploy real siempre es https y un origen http ajeno se rechaza.
   if (/^http:\/\/(127\.0\.0\.1|localhost|\[::1\]|169\.254\.)/i.test(candidate)) return candidate;
-  return 'https://www.torrent-pro.top';
+  return 'https://torrent-pro.top';
 }
 
 async function htmlFiles(directory) {

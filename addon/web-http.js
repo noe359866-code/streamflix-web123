@@ -9,8 +9,10 @@ import { handleWebCatalogRequest } from './web-catalog.js';
 import { handleWebMediaSearchRequest } from './web-media.js';
 import { WEB_VERSION } from './web-version.js';
 import { deployRevisionFields } from './deploy-info.js';
+import { buildSitemap } from './sitemap.js';
+import { resolveWebOrigin } from './web-links.js';
 import {
-  PROCESS_STARTED_AT_MS,
+  processStartedAtMs,
   streamResponseCache,
   runSharedStreamTask,
   resolveRequestUrl,
@@ -141,6 +143,31 @@ export async function handleWebApiRequest(req, res, fetcher = runtimeFetch, opti
   const url = resolveRequestUrl(req);
   const method = req.method || 'GET';
   res.setHeader?.('X-Request-Id', requestId);
+
+  // Sitemap con URLs absolutas del origen público (apex). Se sirve igual en
+  // Node y en el Worker, sin un XML estático que pueda quedarse con un host viejo,
+  // y queda fuera de la allowlist de la API porque no consume cupo de datos.
+  if (url.pathname === '/sitemap.xml') {
+    const headers = {
+      'Content-Type': 'application/xml; charset=utf-8',
+      'Cache-Control': 'public, max-age=3600',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Request-Id': requestId
+    };
+    if (method === 'OPTIONS') {
+      res.writeHead(204, { ...headers, Allow: 'GET, HEAD, OPTIONS' });
+      res.end();
+      return true;
+    }
+    if (!['GET', 'HEAD'].includes(method)) {
+      res.writeHead(405, { ...headers, Allow: 'GET, HEAD, OPTIONS' });
+      res.end();
+      return true;
+    }
+    res.writeHead(200, headers);
+    res.end(method === 'HEAD' ? undefined : buildSitemap(resolveWebOrigin(options.env || process.env)));
+    return true;
+  }
 
   // Esta allowlist es toda la API pública. Las rutas históricas nunca llegan
   // al router interno desde server.js.
@@ -298,17 +325,18 @@ export async function handleWebApiRequest(req, res, fetcher = runtimeFetch, opti
       res.end(method === 'HEAD' ? undefined : JSON.stringify({ error: 'Método no permitido' }));
       return true;
     }
+    const startedAtMs = processStartedAtMs();
     const now = Date.now();
     const body = JSON.stringify({
       ok: true,
       service: 'torrent-pro',
       version: WEB_VERSION,
       ...deployRevisionFields(),
-      startedAt: new Date(PROCESS_STARTED_AT_MS).toISOString(),
-      startedAtMs: PROCESS_STARTED_AT_MS,
+      startedAt: new Date(startedAtMs).toISOString(),
+      startedAtMs,
       now: new Date(now).toISOString(),
       nowMs: now,
-      uptimeSeconds: Math.max(0, Math.floor((now - PROCESS_STARTED_AT_MS) / 1000))
+      uptimeSeconds: Math.max(0, Math.floor((now - startedAtMs) / 1000))
     });
     res.writeHead(200, headers);
     res.end(method === 'HEAD' ? undefined : body);

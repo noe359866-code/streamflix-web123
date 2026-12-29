@@ -305,3 +305,36 @@ test('la API no expone códigos internos al fallar el upstream de TMDb', async (
   assert.equal(payload.code, 'TMDB_UPSTREAM_ERROR');
   assert.doesNotMatch(response.body, /detalle interno|status_message/);
 });
+
+test('la API de catálogo sirve la saga por ?collection y valida el identificador', async () => {
+  const makeRes = () => ({
+    headersSent: false, writableEnded: false, status: 0, body: '',
+    writeHead(status) { this.status = status; this.headersSent = true; },
+    end(body = '') { this.body = String(body); this.writableEnded = true; }
+  });
+  const collection = {
+    id: 2344, name: 'The Matrix: Colección', overview: 'Saga de prueba',
+    parts: [{ id: 603, title: 'The Matrix', release_date: '1999-03-31', vote_average: 8.2, poster_path: '/matrix.jpg' }]
+  };
+  const response = makeRes();
+  const handled = await handleWebCatalogRequest(
+    { method: 'GET', headers: {} }, response,
+    new URL('https://app.example/api/catalog?collection=2344'),
+    { env: { TMDB_API_KEY: 'a'.repeat(32) }, fetcher: async () => jsonResponse(collection) }
+  );
+  assert.equal(handled, true);
+  assert.equal(response.status, 200);
+  const body = JSON.parse(response.body);
+  assert.equal(body.collection.name, 'The Matrix: Colección');
+  assert.equal(body.collection.parts[0].id, 603);
+  assert.match(response.headers?.['Cache-Control'] ?? 'public, max-age=300', /max-age/);
+
+  const invalid = makeRes();
+  await handleWebCatalogRequest(
+    { method: 'GET', headers: {} }, invalid,
+    new URL('https://app.example/api/catalog?collection=abc'),
+    { env: { TMDB_API_KEY: 'a'.repeat(32) }, fetcher: async () => { throw new Error('no debe consultarse'); } }
+  );
+  assert.equal(invalid.status, 400);
+  assert.equal(JSON.parse(invalid.body).code, 'INVALID_CATALOG_ITEM');
+});

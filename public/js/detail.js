@@ -41,6 +41,12 @@
   const episodePicker = document.getElementById('detail-episode-picker');
   const pickerSeason = document.getElementById('detail-season');
   const pickerEpisode = document.getElementById('detail-episode');
+  const pickerSeasonSelect = document.getElementById('detail-season-select');
+  const pickerEpisodeSelect = document.getElementById('detail-episode-select');
+  const pickerEpisodeSelectField = document.getElementById('detail-episode-field-select');
+  const pickerEpisodeField = document.getElementById('detail-episode-field');
+  const pickerSeasonSelectField = document.getElementById('detail-season-field-select');
+  const pickerSeasonField = document.getElementById('detail-season-field');
   const pickerCurrent = document.getElementById('detail-episode-current');
   const episodesBox = document.getElementById('ts-episodes');
   const episodesTitle = document.getElementById('ts-episodes-title');
@@ -51,10 +57,17 @@
   const episodesSearch = document.getElementById('ts-episodes-search');
   const episodesCount = document.getElementById('ts-episodes-count');
   const episodesEmpty = document.getElementById('ts-episodes-empty');
+  const episodeJump = document.getElementById('ts-episode-jump');
+  const episodeJumpGrid = document.getElementById('ts-episode-jump-grid');
+  const episodesRange = document.getElementById('ts-episodes-range');
+  const episodesRangeLabel = document.getElementById('ts-episodes-range-label');
+  const episodesRangePrev = document.getElementById('ts-episodes-prev');
+  const episodesRangeNext = document.getElementById('ts-episodes-next');
   const episodesNote = document.getElementById('detail-episodes-note');
   const copyLinkBtn = document.getElementById('detail-copy-link');
   const heroEpisodesLink = document.getElementById('ts-work-cta-episodes');
   const copyStatus = document.getElementById('detail-copy-status');
+  const watchlistBtn = document.getElementById('ts-work-watchlist');
   let currentItem = null;
   let currentEpisodes = [];
   let currentEpisodesSeason = null;
@@ -92,7 +105,11 @@
     const seasonNumber = pickerValue(seasonValue);
     const episodeNumber = pickerValue(episodeValue);
     if (pickerSeason) pickerSeason.value = String(seasonNumber);
+    if (pickerSeasonSelect && !pickerSeasonSelectField?.hidden) pickerSeasonSelect.value = String(seasonNumber);
     if (pickerEpisode) pickerEpisode.value = String(episodeNumber);
+    if (pickerEpisodeSelect && !pickerEpisodeSelectField?.hidden && pickerEpisodeSelect.querySelector(`option[value="${episodeNumber}"]`)) {
+      pickerEpisodeSelect.value = String(episodeNumber);
+    }
     if (pickerCurrent) {
       pickerCurrent.textContent = episodeCaption(seasonNumber, episodeNumber);
     }
@@ -133,6 +150,69 @@
     }
   }
 
+  /* Episodios como desplegable con su título y fecha («EP 3: Título (28 dic
+     2026)»), igual que la referencia. Si la temporada no trae episodios se
+     mantiene el campo numérico libre. */
+  function renderEpisodeSelect(episodes, current) {
+    if (!pickerEpisodeSelect || !pickerEpisodeSelectField || !pickerEpisodeField) return;
+    const list = Array.isArray(episodes) ? episodes : [];
+    if (!list.length) {
+      pickerEpisodeSelectField.hidden = true;
+      pickerEpisodeField.hidden = false;
+      return;
+    }
+    pickerEpisodeSelect.replaceChildren();
+    for (const raw of list) {
+      const number = Number(raw?.number);
+      if (!Number.isSafeInteger(number) || number <= 0) continue;
+      const title = String(raw?.title || '').trim().slice(0, 60);
+      const dateText = formatEpisodeDate(raw?.airDate);
+      const label = [`EP ${number}`, title ? `: ${title}` : '', dateText ? ` (${dateText})` : ''].join('');
+      const option = document.createElement('option');
+      option.value = String(number);
+      option.textContent = label;
+      pickerEpisodeSelect.appendChild(option);
+    }
+    if (!pickerEpisodeSelect.options.length) {
+      pickerEpisodeSelectField.hidden = true;
+      pickerEpisodeField.hidden = false;
+      return;
+    }
+    pickerEpisodeSelect.value = String(current);
+    if (!pickerEpisodeSelect.value) pickerEpisodeSelect.selectedIndex = 0;
+    pickerEpisodeSelectField.hidden = false;
+    pickerEpisodeField.hidden = true;
+  }
+
+  /* Fecha corta del episodio; una fecha imposible se omite, no se rueda. */
+  function formatEpisodeDate(iso) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso || ''))) return '';
+    const date = new Date(`${iso}T00:00:00Z`);
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== iso) return '';
+    return date.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  }
+
+  /* Temporadas como desplegable «Temporada N», igual que la referencia.
+     Si TMDb no publica el número de temporadas se mantiene el campo libre. */
+  function renderSeasonSelect(total, current) {
+    if (!pickerSeasonSelect || !pickerSeasonSelectField || !pickerSeasonField) return;
+    if (!Number.isSafeInteger(total) || total < 1) {
+      pickerSeasonSelectField.hidden = true;
+      pickerSeasonField.hidden = false;
+      return;
+    }
+    pickerSeasonSelect.replaceChildren();
+    for (let number = 1; number <= Math.min(total, 40); number++) {
+      const option = document.createElement('option');
+      option.value = String(number);
+      option.textContent = `Temporada ${number}`;
+      pickerSeasonSelect.appendChild(option);
+    }
+    pickerSeasonSelect.value = String(Math.min(Math.max(1, current), Math.min(total, 40)));
+    pickerSeasonSelectField.hidden = false;
+    pickerSeasonField.hidden = true;
+  }
+
   function renderSeasonChips(item) {
     if (!seasonChips) return;
     const total = Number(item?.seasonsCount);
@@ -142,6 +222,7 @@
       return;
     }
     const current = pickerValue(pickerSeason?.value, 1);
+    renderSeasonSelect(total, current);
     // Un tope de 40 temporadas evita franjas interminables en series eternas;
     // el campo numérico del selector sigue aceptando cualquier temporada.
     for (let number = 1; number <= Math.min(total, 40); number++) {
@@ -317,6 +398,7 @@
     if (workEl) workEl.hidden = true;
     if (recommendationsBox) recommendationsBox.hidden = true;
     if (episodesBox) episodesBox.hidden = true;
+    if (watchlistBtn) watchlistBtn.hidden = true;
     if (title) title.textContent = 'No se pudo abrir la ficha';
     if (description) description.textContent = 'Puedes reintentar o usar el buscador por título. No se ha sustituido la ficha por datos de ejemplo.';
     if (errorBox) {
@@ -348,21 +430,128 @@
 
   /* Buscador de episodios de la temporada: filtra por número o por título sin
      pedir nada al servidor. Sólo se muestra cuando la temporada es larga. */
+  /* Temporadas largas: se sirven por bloques de 50 tarjetas. Con 12 episodios
+     el bloque cubre la temporada entera y no aparece ningún control extra. */
+  const EPISODE_RANGE_SIZE = 50;
+  let episodeRangeStart = 0;
+
+  function episodeRows() {
+    return episodesList ? [...episodesList.children] : [];
+  }
+
+  /* Marca el episodio en curso a la vez en la lista rica y en la rejilla de
+     números, para que las dos vistas no se contradigan. */
+  function markCurrentEpisode(number) {
+    episodesList?.querySelectorAll('.ts-episode-row.is-current').forEach(node => {
+      node.classList.remove('is-current');
+      node.removeAttribute('aria-current');
+    });
+    episodeJumpGrid?.querySelectorAll('.ts-episode-pick.is-current').forEach(node => {
+      node.classList.remove('is-current');
+      node.removeAttribute('aria-current');
+    });
+    const row = episodesList?.querySelector(`.ts-episode-row[data-number="${number}"]`);
+    if (row) {
+      row.classList.add('is-current');
+      row.setAttribute('aria-current', 'true');
+    }
+    const pick = episodeJumpGrid?.querySelector(`.ts-episode-pick[data-number="${number}"]`);
+    if (pick) {
+      pick.classList.add('is-current');
+      pick.setAttribute('aria-current', 'true');
+    }
+  }
+
+  /* Elige un episodio: actualiza los selectores y relanza la tabla sin recargar. */
+  function chooseEpisode(number) {
+    if (pickerSeason) pickerSeason.value = String(pickerSeason.value || 1);
+    if (pickerEpisode) pickerEpisode.value = String(number);
+    markCurrentEpisode(String(number));
+    episodePicker?.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  }
+
+  /* Rejilla de números de la temporada: un botón por episodio, como la
+     referencia. Respeta el bloque abierto cuando la temporada es larga. */
+  function renderEpisodeJump(episodes) {
+    if (!episodeJump || !episodeJumpGrid) return;
+    episodeJumpGrid.replaceChildren();
+    const numbers = episodes.map(raw => Number(raw?.number)).filter(n => Number.isSafeInteger(n) && n > 0);
+    if (!type || type !== 'tv' || !numbers.length) {
+      episodeJump.hidden = true;
+      return;
+    }
+    episodeJump.hidden = false;
+    const current = pickerValue(pickerEpisode?.value, 0);
+    for (const number of numbers) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'ts-episode-pick' + (number === current ? ' is-current' : '');
+      button.dataset.number = String(number);
+      button.textContent = String(number);
+      button.setAttribute('aria-label', `Elegir episodio ${number}`);
+      if (number === current) button.setAttribute('aria-current', 'true');
+      button.addEventListener('click', () => chooseEpisode(number));
+      episodeJumpGrid.appendChild(button);
+    }
+  }
+
+  function renderEpisodeRange(total) {
+    if (!episodesRange) return;
+    if (total <= EPISODE_RANGE_SIZE) {
+      episodesRange.hidden = true;
+      return;
+    }
+    episodesRange.hidden = false;
+    const end = Math.min(total, episodeRangeStart + EPISODE_RANGE_SIZE);
+    if (episodesRangeLabel) episodesRangeLabel.textContent = `Episodios ${episodeRangeStart + 1}–${end} de ${total}`;
+    if (episodesRangePrev) episodesRangePrev.disabled = episodeRangeStart <= 0;
+    if (episodesRangeNext) episodesRangeNext.disabled = end >= total;
+  }
+
+  function moveEpisodeRange(direction) {
+    const total = episodeRows().length;
+    if (!total) return;
+    const step = direction * EPISODE_RANGE_SIZE;
+    episodeRangeStart = Math.max(0, Math.min(Math.floor((total - 1) / EPISODE_RANGE_SIZE) * EPISODE_RANGE_SIZE, episodeRangeStart + step));
+    applyEpisodeFilter();
+  }
+
+  /* Una sola decisión de visibilidad: si hay búsqueda manda la búsqueda (en
+     toda la temporada, no solo en el bloque visible); si no, manda el bloque. */
   function applyEpisodeFilter() {
     if (!episodesList) return;
     const query = String(episodesSearch?.value || '').trim().toLowerCase();
     const digits = query.replace(/\D+/g, '');
+    const items = episodeRows();
     let shown = 0;
-    const rows = [...episodesList.querySelectorAll('.ts-episode-row')];
-    for (const row of rows) {
-      const name = String(row.querySelector('.ts-episode-name')?.textContent || '').toLowerCase();
-      const number = String(row.dataset.number || '');
-      const matches = !query || name.includes(query) || (digits.length > 0 && number === digits);
-      if (row.parentElement) row.parentElement.hidden = !matches;
+    items.forEach((li, index) => {
+      const row = li.querySelector('.ts-episode-row');
+      let matches;
+      if (!query) {
+        const inRange = index >= episodeRangeStart && index < episodeRangeStart + EPISODE_RANGE_SIZE;
+        matches = items.length <= EPISODE_RANGE_SIZE ? true : inRange;
+      } else {
+        const name = String(row?.querySelector('.ts-episode-name')?.textContent || '').toLowerCase();
+        const number = String(row?.dataset.number || '');
+        matches = name.includes(query) || (digits.length > 0 && number === digits);
+      }
+      li.hidden = !matches;
       if (matches) shown += 1;
-    }
-    if (episodesCount) episodesCount.textContent = query ? `Mostrando ${shown} de ${rows.length}` : '';
+    });
+    if (episodesCount) episodesCount.textContent = query ? `Mostrando ${shown} de ${items.length}` : '';
     if (episodesEmpty) episodesEmpty.hidden = !query || shown > 0;
+    if (!query) renderEpisodeRange(items.length);
+    // La rejilla de números sigue el mismo bloque y se retira al buscar: el
+    // buscador ya muestra los episodios que coinciden.
+    if (episodeJumpGrid) {
+      const picks = [...episodeJumpGrid.children];
+      picks.forEach((button, index) => {
+        button.hidden = items.length > EPISODE_RANGE_SIZE && !query
+          ? (index < episodeRangeStart || index >= episodeRangeStart + EPISODE_RANGE_SIZE)
+          : false;
+      });
+      if (episodeJump) episodeJump.hidden = Boolean(query) || !picks.length;
+    }
     syncEpisodeTabindex();
   }
 
@@ -455,14 +644,7 @@
         // Ctrl/cmd/clic central siguen abriendo el enlace en otra pestaña.
         if (!event.ctrlKey && !event.metaKey && !event.shiftKey && event.button === 0) event.preventDefault();
         if (pickerSeason) pickerSeason.value = String(seasonNumber);
-        if (pickerEpisode) pickerEpisode.value = String(number);
-        episodesList.querySelectorAll('.ts-episode-row.is-current').forEach(node => {
-          node.classList.remove('is-current');
-          node.removeAttribute('aria-current');
-        });
-        button.classList.add('is-current');
-        button.setAttribute('aria-current', 'true');
-        episodePicker?.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+        chooseEpisode(number);
       });
       li.appendChild(button);
       episodesList.appendChild(li);
@@ -473,11 +655,16 @@
     }
     // Buscador de episodios sólo cuando la temporada es larga; al cambiar de
     // temporada se parte de una lista completa.
+    renderEpisodeJump(episodes);
+    renderEpisodeSelect(episodes, pickerValue(pickerEpisode?.value, currentEpisode || 1));
     if (episodesTools) episodesTools.hidden = rendered <= 6;
     if (episodesSearch) episodesSearch.value = '';
     if (episodesCount) episodesCount.textContent = '';
     if (episodesEmpty) episodesEmpty.hidden = true;
     if (episodesNote) episodesNote.hidden = true;
+    // El bloque se abre donde está el episodio en curso; si no, en el primero.
+    const currentIndex = [...episodesList.children].findIndex(li => li.querySelector('.ts-episode-row.is-current'));
+    episodeRangeStart = currentIndex > 0 ? Math.floor(currentIndex / EPISODE_RANGE_SIZE) * EPISODE_RANGE_SIZE : 0;
     applyEpisodeFilter();
     syncEpisodeTabindex();
     episodesBox.hidden = rendered === 0;
@@ -538,7 +725,15 @@
 
       document.title = `${workTitle} · Torrent Pro`;
       if (title) title.textContent = workTitle;
-      if (description) description.textContent = String(item.overview || 'TMDb no ha publicado una sinopsis para esta obra.').slice(0, 1200);
+      // La sinopsis completa se publica una sola vez, en el bloque de datos
+      // (#ts-work-desc). El gancho del hero resume qué hay en la ficha: antes
+      // repetía el mismo párrafo y el texto salía dos veces.
+      syncWatchlistButton(item);
+      if (description) {
+        description.textContent = type === 'tv'
+          ? 'Sinopsis, reparto, temporadas y torrents de esta serie.'
+          : 'Sinopsis, reparto, datos de taquilla y torrents de esta película.';
+      }
       setType();
       if (name) name.value = workTitle.slice(0, 120);
       if (tmdb) tmdb.value = String(item.id);
@@ -582,6 +777,7 @@
           budget: item.budget || null,
           revenue: item.revenue || null,
           companies: item.companies || [],
+          collection: item.collection || null,
           providers: Array.isArray(item.providers) ? item.providers : [],
           languages: item.languages || [],
           runtimeMinutes: item.runtimeMinutes || null,
@@ -611,8 +807,31 @@
   pickerSeason?.addEventListener('change', () => {
     loadEpisodes(pickerValue(pickerSeason.value, 1));
   });
+  // Desplegable de episodios: elige el capítulo y relanza su tabla.
+  pickerEpisodeSelect?.addEventListener('change', () => {
+    const episodeNumber = pickerValue(pickerEpisodeSelect.value, 1);
+    if (pickerEpisode) pickerEpisode.value = String(episodeNumber);
+    chooseEpisode(episodeNumber);
+  });
+  // Desplegable de temporadas: cambia el campo real, recarga los episodios y
+  // vuelve al episodio 1 de esa temporada, como el selector de la referencia.
+  pickerSeasonSelect?.addEventListener('change', () => {
+    const seasonNumber = pickerValue(pickerSeasonSelect.value, 1);
+    if (pickerSeason) {
+      pickerSeason.value = String(seasonNumber);
+      pickerSeason.dispatchEvent(new window.Event('change', { bubbles: true }));
+    } else {
+      loadEpisodes(seasonNumber);
+    }
+    if (pickerEpisode) pickerEpisode.value = '1';
+    syncSeasonChips(seasonNumber);
+    if (pickerCurrent) pickerCurrent.textContent = episodeCaption(seasonNumber, 1);
+    episodePicker?.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  });
 
   // Filtro local de episodios y navegación con flechas por la cuadrícula.
+  episodesRangePrev?.addEventListener('click', () => moveEpisodeRange(-1));
+  episodesRangeNext?.addEventListener('click', () => moveEpisodeRange(1));
   episodesSearch?.addEventListener('input', applyEpisodeFilter);
   episodesSearch?.addEventListener('keydown', event => {
     if (event.key === 'Escape' && episodesSearch.value) {
@@ -677,6 +896,51 @@
       }, 2400);
     }
   });
+
+  /* Mi lista: guarda la obra abierta en este dispositivo (sin cuenta).
+     El botón sólo aparece con la ficha cargada y almacenamiento disponible. */
+  function watchlistStore() {
+    const store = window.TorrentProWatchlist;
+    return store && typeof store.toggle === 'function' ? store : null;
+  }
+
+  function syncWatchlistButton(item) {
+    if (!watchlistBtn) return;
+    const store = watchlistStore();
+    if (!store || !item || !Number.isSafeInteger(Number(item.id))) {
+      watchlistBtn.hidden = true;
+      return;
+    }
+    const saved = typeof store.has === 'function' && store.has({ tmdb: item.id, type: item.type });
+    watchlistBtn.hidden = false;
+    watchlistBtn.textContent = saved ? '✓ En Mi lista' : '+ Mi lista';
+    watchlistBtn.classList.toggle('is-saved', saved);
+    watchlistBtn.setAttribute('aria-pressed', saved ? 'true' : 'false');
+    watchlistBtn.setAttribute('aria-label', saved ? 'Quitar de Mi lista' : 'Guardar en Mi lista');
+  }
+
+  watchlistBtn?.addEventListener('click', () => {
+    const store = watchlistStore();
+    if (!store || !currentItem) return;
+    const result = store.toggle({
+      tmdb: currentItem.id,
+      type: currentItem.type,
+      title: currentItem.title,
+      year: currentItem.year,
+      poster: currentItem.posterUrl
+    });
+    syncWatchlistButton(currentItem);
+    if (copyStatus) {
+      copyStatus.textContent = result.saved
+        ? 'Guardada en Mi lista. La verás en la portada de este dispositivo.'
+        : 'Quitada de Mi lista.';
+    }
+  });
+
+  // Si la lista cambia en otra vista o pestaña, el botón acompaña.
+  try {
+    window.TorrentProWatchlist?.onChange?.(() => syncWatchlistButton(currentItem));
+  } catch { /* sin almacenamiento no hay nada que sincronizar */ }
 
   // Cambiar de episodio desde el hero: se sincronizan los campos del
   // buscador, la URL compartible y se relanza la consulta de esa tabla.

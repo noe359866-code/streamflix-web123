@@ -22,6 +22,8 @@ const MIME = {
   '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -37,7 +39,7 @@ const MIME = {
   '.wav': 'audio/wav'
 };
 
-const COMPRESSIBLE_EXT = new Set(['.html', '.css', '.js', '.mjs', '.json', '.svg', '.txt', '.map']);
+const COMPRESSIBLE_EXT = new Set(['.html', '.css', '.js', '.mjs', '.json', '.webmanifest', '.xml', '.svg', '.txt', '.map']);
 const RANGE_MEDIA_EXT = new Set(['.mp3', '.ogg', '.wav']);
 const STATIC_GZIP_CACHE = new Map();
 const MAX_STATIC_GZIP_ENTRIES = 64;

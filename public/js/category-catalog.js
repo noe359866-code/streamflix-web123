@@ -21,7 +21,8 @@
   const PLATFORM_NAMES = {
     8: 'Netflix', 350: 'Apple TV+', 1899: 'Max', 337: 'Disney+', 9: 'Prime Video',
     15: 'Hulu', 531: 'Paramount+', 386: 'Peacock', 43: 'STARZ', 34: 'MGM+',
-    73: 'Tubi', 526: 'AMC+', 11: 'MUBI', 99: 'Shudder', 258: 'Criterion'
+    73: 'Tubi', 526: 'AMC+', 11: 'MUBI', 99: 'Shudder', 258: 'Criterion',
+    149: 'Movistar Plus+', 63: 'Filmin'
   };
   const providerRaw = new URLSearchParams(window.location.search).get('provider') || '';
   const providerId = /^\d{1,5}$/.test(providerRaw) ? Number(providerRaw) : null;

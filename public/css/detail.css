@@ -9,9 +9,9 @@ body.is-detail-page .detail-page-hero {
   padding: clamp(24px, 4vw, 44px) 0 clamp(28px, 4vw, 48px);
   border-bottom: 1px solid var(--line);
   background:
-    radial-gradient(120% 100% at 78% -10%, rgba(124, 92, 255, 0.22), transparent 58%),
-    radial-gradient(90% 110% at 8% 0%, rgba(34, 211, 238, 0.12), transparent 52%),
-    linear-gradient(180deg, rgba(9, 9, 18, 0.6), var(--bg));
+    radial-gradient(120% 100% at 78% -10%, rgba(255, 59, 86, 0.22), transparent 58%),
+    radial-gradient(90% 110% at 8% 0%, rgba(255, 138, 92, 0.12), transparent 52%),
+    linear-gradient(180deg, rgba(13, 14, 18, 0.6), var(--bg));
 }
 body.is-detail-page .detail-page-wrap {
   display: flex;
@@ -41,7 +41,7 @@ body.is-detail-page #ts-work {
   margin: 0 calc(50% - 50vw);
   border: 0;
   border-radius: 0;
-  background: #05050b;
+  background: #07080a;
   box-shadow: none;
 }
 body.is-detail-page #ts-work-backdrop {
@@ -55,9 +55,9 @@ body.is-detail-page #ts-work .ts-work-scrim {
   inset: 0 0 auto;
   height: var(--stage-h);
   background:
-    linear-gradient(90deg, rgba(4, 4, 10, 0.95) 0%, rgba(4, 4, 10, 0.84) 34%, rgba(4, 4, 10, 0.3) 62%, rgba(4, 4, 10, 0.58) 100%),
-    linear-gradient(0deg, var(--bg) 1%, rgba(5, 5, 11, 0.74) 22%, rgba(5, 5, 11, 0.12) 58%, transparent 80%),
-    radial-gradient(120% 90% at 82% 4%, rgba(34, 211, 238, 0.14), transparent 56%);
+    linear-gradient(90deg, rgba(5, 6, 8, 0.95) 0%, rgba(5, 6, 8, 0.84) 34%, rgba(5, 6, 8, 0.3) 62%, rgba(5, 6, 8, 0.58) 100%),
+    linear-gradient(0deg, var(--bg) 1%, rgba(7, 8, 10, 0.74) 22%, rgba(7, 8, 10, 0.12) 58%, transparent 80%),
+    radial-gradient(120% 90% at 82% 4%, rgba(255, 138, 92, 0.14), transparent 56%);
 }
 body.is-detail-page #ts-work .ts-work-body { padding: 0; }
 body.is-detail-page .ts-work-stage {
@@ -201,12 +201,45 @@ body.is-detail-page #ts-work-genres { margin-top: 16px; }
 body.is-detail-page #ts-work-genres .ts-genre-chip {
   padding: 6px 13px;
   border-color: rgba(255, 255, 255, 0.2);
-  background: rgba(9, 9, 18, 0.5);
+  background: rgba(13, 14, 18, 0.5);
   font-size: 11.5px;
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
 }
 body.is-detail-page #ts-work-director { margin-top: 12px; color: var(--text-soft); }
+/* Saga de la obra: enlace discreto con el nombre de la colección de TMDb. */
+body.is-detail-page #ts-work-collection {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 7px 13px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 12.5px;
+  text-decoration: none;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+/* Mi lista: mismo aspecto que el enlace secundario, con estado guardado. */
+body.is-detail-page #ts-work-watchlist { font-family: inherit; cursor: pointer; }
+body.is-detail-page #ts-work-watchlist.is-saved {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: #fff;
+}
+body.is-detail-page #ts-work-collection:hover,
+body.is-detail-page #ts-work-collection:focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+body.is-detail-page .ts-work-collection-label {
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+body.is-detail-page .ts-work-collection-name { font-weight: 650; }
 body.is-detail-page .ts-work-score { margin-top: 18px; gap: 13px; }
 body.is-detail-page .ts-work-score-ring { width: 58px; height: 58px; }
 body.is-detail-page .ts-work-score-value { font-size: 16px; }
@@ -284,10 +317,25 @@ body.is-detail-page .detail-episode-field input {
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
+/* El desplegable de episodios puede llevar título largo: se acota. */
+body.is-detail-page #detail-episode-select { max-width: min(100%, 260px); text-overflow: ellipsis; }
+body.is-detail-page .detail-episode-field select {
+  width: 86px;
+  height: 42px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
 body.is-detail-page .detail-episode-field input:focus {
-  border-color: rgba(139, 92, 246, 0.65);
+  border-color: rgba(255, 36, 66, 0.65);
   outline: none;
-  box-shadow: 0 0 0 4px rgba(124, 92, 255, 0.16);
+  box-shadow: 0 0 0 4px rgba(255, 59, 86, 0.16);
 }
 body.is-detail-page .detail-episode-picker .xp-button { min-height: 42px; padding: 0 20px; font-size: 12.5px; }
 /* Píldoras de temporada bajo la cabecera del panel. */
@@ -314,7 +362,7 @@ body.is-detail-page .detail-season-chip.is-current {
   border-color: transparent;
   background: var(--gradient-action);
   color: #fff;
-  box-shadow: 0 8px 20px rgba(96, 63, 220, 0.32);
+  box-shadow: 0 8px 20px rgba(208, 9, 43, 0.32);
 }
 
 /* Episodio en curso bajo el selector: su título y sus datos reales, junto al
@@ -352,7 +400,7 @@ body.is-detail-page .detail-copy-link {
   transition: color 160ms var(--ease), border-color 160ms var(--ease), background 160ms var(--ease);
 }
 @media (hover: hover) {
-  body.is-detail-page .detail-copy-link:hover { border-color: rgba(34, 211, 238, 0.55); color: #fff; background: rgba(34, 211, 238, 0.12); }
+  body.is-detail-page .detail-copy-link:hover { border-color: rgba(255, 138, 92, 0.55); color: #fff; background: rgba(255, 138, 92, 0.12); }
 }
 body.is-detail-page .detail-copy-status { flex: 1 1 100%; color: var(--faint); font-size: 11.5px; }
 body.is-detail-page .detail-copy-status:empty { display: none; }
@@ -379,7 +427,77 @@ body.is-detail-page .ts-episodes-head {
   margin-bottom: 12px;
 }
 body.is-detail-page .ts-episodes-head .ts-episodes-title { margin: 0; }
+/* Salto rápido de episodio: rejilla de números, 4 → 10 columnas. */
+body.is-detail-page .ts-episode-jump { margin-bottom: 14px; }
+body.is-detail-page .ts-episode-jump-label {
+  margin: 0 0 8px;
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+body.is-detail-page .ts-episode-jump-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+body.is-detail-page .ts-episode-pick {
+  display: grid;
+  min-width: 0;
+  height: 40px;
+  place-items: center;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.045);
+  color: var(--text-soft);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  cursor: pointer;
+  transition: color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease), background var(--dur-2) var(--ease);
+}
+body.is-detail-page .ts-episode-pick:hover {
+  border-color: rgba(255, 36, 66, 0.55);
+  background: rgba(255, 36, 66, 0.14);
+  color: #fff;
+}
+body.is-detail-page .ts-episode-pick.is-current {
+  border-color: transparent;
+  background: var(--gradient-action);
+  color: #fff;
+}
+body.is-detail-page .ts-episode-pick:focus-visible {
+  outline: 2px solid var(--accent-soft);
+  outline-offset: 2px;
+}
+@media (min-width: 600px) {
+  body.is-detail-page .ts-episode-jump-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+@media (min-width: 900px) {
+  body.is-detail-page .ts-episode-jump-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+}
+@media (min-width: 1200px) {
+  body.is-detail-page .ts-episode-jump-grid { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+}
 body.is-detail-page .ts-episodes-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+/* Bloques de 50 episodios: sólo aparece en temporadas largas. */
+body.is-detail-page .ts-episodes-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+body.is-detail-page .ts-episodes-range-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+body.is-detail-page .ts-episodes-range .ts-btn:disabled { opacity: 0.42; cursor: not-allowed; }
 body.is-detail-page .ts-episodes-search { display: block; }
 body.is-detail-page .ts-episodes-search input {
   width: min(100%, 220px);
@@ -395,9 +513,9 @@ body.is-detail-page .ts-episodes-search input {
 }
 body.is-detail-page .ts-episodes-search input::placeholder { color: var(--faint); }
 body.is-detail-page .ts-episodes-search input:focus {
-  border-color: rgba(139, 92, 246, 0.65);
+  border-color: rgba(255, 36, 66, 0.65);
   outline: none;
-  box-shadow: 0 0 0 4px rgba(124, 92, 255, 0.16);
+  box-shadow: 0 0 0 4px rgba(255, 59, 86, 0.16);
 }
 body.is-detail-page .ts-episodes-count {
   margin: 0;
@@ -428,7 +546,7 @@ body.is-detail-page .ts-episode-skeleton {
 }
 
 /* Episodios de la temporada: cuadrícula de tarjetas 16:9 con la píldora
-   «EP n» sobre la miniatura; el episodio en curso se marca en cian. */
+   «EP n» sobre la miniatura; el episodio en curso se marca en coral. */
 body.is-detail-page #ts-episodes { margin-top: clamp(16px, 2vw, 22px); }
 body.is-detail-page .ts-episodes-list { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
 body.is-detail-page .ts-episode-row {
@@ -453,7 +571,7 @@ body.is-detail-page .ts-episode-row::before {
   padding: 2px 9px;
   border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 999px;
-  background: rgba(7, 7, 14, 0.72);
+  background: rgba(8, 9, 12, 0.72);
   color: #fff;
   font-size: 10px;
   font-weight: 800;
@@ -464,15 +582,15 @@ body.is-detail-page .ts-episode-row::before {
   pointer-events: none;
 }
 body.is-detail-page .ts-episode-row.is-current {
-  border-color: rgba(34, 211, 238, 0.55);
-  background: rgba(34, 211, 238, 0.09);
-  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.3);
+  border-color: rgba(255, 138, 92, 0.55);
+  background: rgba(255, 138, 92, 0.09);
+  box-shadow: 0 0 0 1px rgba(255, 138, 92, 0.3);
 }
 body.is-detail-page .ts-episode-row.is-current::before {
   border-color: transparent;
   background: var(--gradient-action);
   color: #fff;
-  box-shadow: 0 6px 16px rgba(96, 63, 220, 0.4);
+  box-shadow: 0 6px 16px rgba(208, 9, 43, 0.4);
 }
 /* Sin miniatura publicada (o si la imagen falla y se oculta), la tarjeta
    reserva arriba el espacio de la píldora para no pisar el título. La clase
@@ -518,8 +636,8 @@ body.is-detail-page .detail-rec-card {
 }
 @media (hover: hover) {
   body.is-detail-page .detail-rec-card:hover {
-    border-color: rgba(163, 140, 255, 0.55);
-    box-shadow: 0 22px 48px rgba(38, 22, 96, 0.45);
+    border-color: rgba(255, 140, 152, 0.55);
+    box-shadow: 0 22px 48px rgba(58, 0, 12, 0.45);
     transform: translateY(-4px);
   }
 }
@@ -528,7 +646,7 @@ body.is-detail-page .detail-rec-media {
   display: block;
   aspect-ratio: 16 / 9;
   overflow: hidden;
-  background: linear-gradient(150deg, rgba(124, 92, 255, 0.28), rgba(34, 211, 238, 0.14));
+  background: linear-gradient(150deg, rgba(255, 59, 86, 0.28), rgba(255, 138, 92, 0.14));
 }
 body.is-detail-page .detail-rec-media img { width: 100%; height: 100%; object-fit: cover; transition: transform 380ms var(--ease); }
 @media (hover: hover) {
