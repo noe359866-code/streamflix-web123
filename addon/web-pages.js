@@ -12,6 +12,9 @@ const PAGE_ROUTES = new Map([
   ['/movies', '/movies.html'],
   ['/tv', '/tv.html'],
   ['/anime', '/anime.html'],
+  // Índices de exploración: enlaces estáticos al catálogo filtrado (sin API).
+  ['/collections', '/collections.html'],
+  ['/providers', '/providers.html'],
   ['/audio', '/audio.html'],
   ['/books', '/books.html'],
   ['/faqs', '/faqs.html'],

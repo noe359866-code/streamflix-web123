@@ -522,6 +522,18 @@ a.hero-more svg { width: 16px; height: 16px; }
 }
 .row-arrow:hover { border-color: var(--line-strong); background: rgba(255, 59, 86, 0.24); color: #fff; }
 .row-sub { margin: -6px 0 14px; color: var(--faint); font-size: 12.5px; }
+/* Enlace al índice completo (Plataformas) desde la propia fila. */
+.row-sub .row-more {
+  color: var(--accent-soft, var(--accent));
+  font-weight: 650;
+  text-decoration: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.row-sub .row-more:hover,
+.row-sub .row-more:focus-visible {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
 
 .row-track,
 .top10-track {
