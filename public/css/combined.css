@@ -10,8 +10,8 @@
 /* Capas de degradado legibles sobre cualquier backdrop. */
 .hero-shade {
   background:
-    linear-gradient(to top, var(--bg) 3%, rgba(7, 7, 14, 0.9) 30%, rgba(7, 7, 14, 0.32) 66%, rgba(7, 7, 14, 0.62) 100%),
-    linear-gradient(96deg, rgba(7, 7, 14, 0.95) 0%, rgba(7, 7, 14, 0.6) 42%, rgba(14, 12, 30, 0.1) 76%, rgba(34, 211, 238, 0.16) 100%);
+    linear-gradient(to top, var(--bg) 3%, rgba(8, 9, 12, 0.9) 30%, rgba(8, 9, 12, 0.32) 66%, rgba(8, 9, 12, 0.62) 100%),
+    linear-gradient(96deg, rgba(8, 9, 12, 0.95) 0%, rgba(8, 9, 12, 0.6) 42%, rgba(20, 16, 19, 0.1) 76%, rgba(255, 138, 92, 0.16) 100%);
 }
 
 /* La portada no necesita margen superior extra: el hero va pegado arriba. */
@@ -24,7 +24,7 @@ body.is-home-page main { padding-top: 0; }
   padding: clamp(22px, 3vw, 30px) 0;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
-  background: linear-gradient(100deg, rgba(124, 92, 255, 0.07), rgba(34, 211, 238, 0.05));
+  background: linear-gradient(100deg, rgba(255, 59, 86, 0.07), rgba(255, 138, 92, 0.05));
 }
 .provider-inner { padding-block: 2px; }
 .provider-head {
@@ -57,8 +57,8 @@ body.is-home-page main { padding-top: 0; }
   transition: border-color 200ms var(--ease), background 200ms var(--ease), transform 200ms var(--ease);
 }
 .provider-tile:hover {
-  border-color: rgba(163, 140, 255, 0.5);
-  background: rgba(124, 92, 255, 0.16);
+  border-color: rgba(255, 140, 152, 0.5);
+  background: rgba(255, 59, 86, 0.16);
   transform: translateY(-2px);
 }
 .provider-logo {
@@ -94,8 +94,8 @@ body.is-home-page main { padding-top: 0; }
 }
 .platform-chip:hover,
 .platform-chip:focus-visible {
-  border-color: rgba(139, 92, 246, 0.55);
-  background: rgba(124, 92, 255, 0.18);
+  border-color: rgba(255, 36, 66, 0.55);
+  background: rgba(255, 59, 86, 0.18);
   color: #fff;
   transform: translateY(-1px);
 }
