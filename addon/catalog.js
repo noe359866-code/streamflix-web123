@@ -206,6 +206,41 @@ export async function warmCinemetaCatalogs(fetcher = runtimeFetch) {
   ));
 }
 
+/** Una página de catálogo de Cinemeta con su filtro (`genre` o año) y su `skip`. */
+async function pedirPaginaDeCatalogo(catalog, filter, offset, type, fetcher) {
+  // El tamaño de página no es fijo: según el cliente y el catálogo, Cinemeta
+  // puede devolver 20 o hasta 100 fichas. Reenviamos el `skip` exacto que pide
+  // Stremio para que la siguiente página empiece donde terminó la anterior.
+  return cached(`cinemeta:${catalog.path}:${filter}:${offset}`, async () => {
+    const extras = new URLSearchParams();
+    if (filter) extras.set('genre', filter);
+    if (offset) extras.set('skip', String(offset));
+    const extraPath = extras.toString();
+    const path = extraPath ? catalog.path.replace(/\.json$/, `/${extraPath}.json`) : catalog.path;
+    return fetchCinemetaPage(path, type, fetcher);
+  });
+}
+
+/**
+ * Catálogo por año para **cualquier** año.
+ *
+ * El manifiesto de Stremio solo puede ofrecer `CATALOG_YEARS` (los últimos 30,
+ * porque las opciones de un `extra` son una lista fija), pero Cinemeta publica
+ * `/year/catalog/{type}/year/genre=<año>.json` también para 1950. El barrido de
+ * años del aportador entra por aquí sin tocar ese contrato.
+ */
+export async function getCinemetaYearCatalog(type, year, skip = 0, fetcher = runtimeFetch) {
+  if (!['movie', 'series'].includes(String(type))) return [];
+  const catalog = CINEMETA_IDS.get(`${type}:cm_year`);
+  const anio = Number(year);
+  const offset = Number(skip);
+  if (!catalog) return [];
+  if (!Number.isInteger(anio) || anio < 1900 || anio > 2100) return [];
+  if (!Number.isInteger(offset) || offset < 0 || offset > 10_000) return [];
+  const pagina = await pedirPaginaDeCatalogo(catalog, String(anio), offset, type, fetcher);
+  return pagina.slice(0, PAGE_SIZE);
+}
+
 export async function getCinemetaCatalog(type, catalogId, skip = 0, fetcher = runtimeFetch, genre = null) {
   const catalog = CINEMETA_IDS.get(`${type}:${catalogId}`);
   const offset = Number(skip);
@@ -214,18 +249,7 @@ export async function getCinemetaCatalog(type, catalogId, skip = 0, fetcher = ru
   const filter = catalog.genreParam === 'year'
     ? (CATALOG_YEARS.includes(String(genre ?? '')) ? String(genre) : String(LAST_YEAR))
     : (typeof genre === 'string' && genre.trim() ? genre.trim().slice(0, 40) : '');
-  // El tamaño de página no es fijo: según el cliente y el catálogo, Cinemeta
-  // puede devolver 20 o hasta 100 fichas. Reenviamos el `skip` exacto que pide
-  // Stremio para que la siguiente página empiece donde terminó la anterior.
-  const fetchPage = async pageSkip => cached(`cinemeta:${catalog.path}:${filter}:${pageSkip}`, async () => {
-    const extras = new URLSearchParams();
-    if (filter) extras.set('genre', filter);
-    if (pageSkip) extras.set('skip', String(pageSkip));
-    const extraPath = extras.toString();
-    const path = extraPath ? catalog.path.replace(/\.json$/, `/${extraPath}.json`) : catalog.path;
-    return fetchCinemetaPage(path, type, fetcher);
-  });
-  return (await fetchPage(offset)).slice(0, PAGE_SIZE);
+  return (await pedirPaginaDeCatalogo(catalog, filter, offset, type, fetcher)).slice(0, PAGE_SIZE);
 }
 
 export function clearCatalogCache() {

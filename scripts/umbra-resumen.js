@@ -93,6 +93,9 @@ export function resumenMarkdown(report) {
     ...(cuotaLinea ? [cuotaLinea] : []),
     ...(cupoServidorLinea ? [`${cupoServidorLinea} Reparto: ${Object.entries(report.cuota?.porCategoria || {}).filter(([, n]) => n).map(([cat, n]) => `${cat} ${n}`).join(', ') || 'sin llamadas'}.`] : []),
     ...(report.episodios?.pedidos ? [`Series: ${report.episodios.pedidos} episodio(s) de ${report.episodios.series} serie(s) en esta tanda.`] : []),
+    ...(Array.isArray(report.auto?.anios) && report.auto.anios.length
+      ? [`Barrido de años antiguos: ${report.auto.anios.map(anio => limpio(String(anio), 4)).join(', ')} (además de los dos últimos, que ya van en el descubrimiento normal).`]
+      : []),
     ...(report.audio || []).filter(item => item.consultas || item.apagada).map(({ fuente, consultas, fallos, apagada }) => `${limpio(fuente, 20)}: ${consultas} título(s) consultados${fallos ? `, ${fallos} sin respuesta` : ''}${apagada ? `; se dejó de usar (${limpio(apagada, 60)})` : ''}.`),
     ...(cuello?.consejo || cuello?.detalle || topProv.length ? [`Diagnóstico Pro: ${[cuello?.motivo ? `cuello de botella (${limpio(cuello.motivo, 40)}): ${limpio(cuello.consejo || cuello.detalle, 120)}` : (cuello?.consejo || cuello?.detalle ? limpio(cuello.consejo || cuello.detalle, 120) : ''), topProv.length ? `mejores fuentes = ${topProv.map(p => `${limpio(p.nombre || p.proveedor, 24)} (${Math.round((p.tasaEspanol ?? p.tasa ?? 0) * (p.tasaEspanol <= 1 ? 100 : 1))}% español)`).join(', ')}` : ''].filter(Boolean).join(' · ')}.`] : []), '',
     ...(report.error ? [`> **${limpio(report.error, 600)}**`, ''] : []),

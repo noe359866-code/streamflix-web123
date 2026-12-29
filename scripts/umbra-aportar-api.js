@@ -2801,6 +2801,9 @@ export async function runAportesEnLote({
     report.auto = {
       fuente: modoDescubrir === 'smart' ? 'smart' : 'cinemeta',
       ...(infoSmart ? { torrent_first: infoSmart.torrentFirst, cursores_leidos: infoSmart.cursoresLeidos, descartados_futuros: infoSmart.descartadosFuturos } : {}),
+      // Años antiguos barridos en esta tanda (además de los dos últimos, que ya
+      // cubre la fuente «reciente»). `[]` si UMBRA_ANIOS_POR_TANDA=0.
+      ...(infoSmart?.anios?.length ? { anios: infoSmart.anios } : {}),
       candidatas: candidatas.length,
       ya_hechas: hechas.size,
       aplazadas: aplazadas.size,

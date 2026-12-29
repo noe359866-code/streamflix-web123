@@ -31,6 +31,10 @@ nueva (ver [renovación con la cuenta](#renovación-automática-con-la-cuenta-30
   (Settings → Secrets and variables → Actions → New repository secret).
 - Opcionales, para que el bot renueve la sesión sin ti: **`UMBRA_USUARIO`** y
   **`UMBRA_CLAVE`**, los de esa misma cuenta.
+- Opcional: **`TMDB_READ_ACCESS_TOKEN`** (o `TMDB_API_KEY`) como *secreto* —no
+  como variable del repositorio, que es pública— para fichas completas y para
+  poder pedir un título solo con su ID de TMDb. El barrido de años y los
+  catálogos de Cinemeta no la necesitan.
 - Opcionalmente, variables de repositorio `UMBRA_BASE_URL` y
   `UMBRA_APORTAR_PATH` si el sitio cambia de dominio o de ruta.
 
@@ -334,6 +338,8 @@ torrent).
 | `UMBRA_CATEGORIA` | vacío | Valor de la categoría del sitio |
 | `UMBRA_DESCRIPCION` | vacío | Texto que se antepone a la sinopsis |
 | `UMBRA_PROVEEDORES` | todas | Lista separada por comas de proveedores del addon |
+| `UMBRA_ANIOS_POR_TANDA` | `3` | Años antiguos que barre el descubrimiento en cada tanda (`0` lo apaga) |
+| `TMDB_READ_ACCESS_TOKEN` / `TMDB_API_KEY` | — | Opcional (secreto): fichas completas y traducción entre ID de TMDb e IMDb. El barrido de años no la necesita |
 | `UMBRA_ADJUNTAR_TORRENT` | `1` | `0` no descarga ni adjunta el `.torrent` |
 | `UMBRA_TORRENT_CACHE` | cachés públicas | Plantilla con `{HASH}` para bajar el `.torrent` |
 | `UMBRA_REPORT_PATH` | `umbra-aportar-report.json` | Ruta del informe |
@@ -465,6 +471,35 @@ En `UMBRA_DESCUBRIR=smart` (el valor por defecto) los candidatos salen de dos or
 - **Nuvio** (`catalog.nuvio.tv`): catálogos de tendencias, populares, aclamados y de plataformas (Netflix, Disney+, Prime Video) para películas y series, con el mismo cursor por `skip` que Cinemeta. Solo se usan los títulos con ID de IMDb (`tt…`). Los catálogos se buscan por su ID de origen, porque Nuvio los expone con un ID local derivado.
 
 El modo `clasico` sigue usando solo Cinemeta. Los títulos de Nuvio pasan por las mismas comprobaciones de año, idioma, calidad y seeders que el resto.
+
+### Todos los años, no solo los tops (29 de diciembre de 2026)
+
+Hasta ahora el descubrimiento solo veía lo popular: `cm_top`, `cm_featured`,
+animación, los catálogos de Nuvio y los **dos últimos años** de Cinemeta. Una
+película de 1994 entraba únicamente si estaba en un top o si alguien la pedía a
+mano.
+
+Ahora cada tanda barre además **años antiguos** con el catálogo por año de
+Cinemeta (`/year/catalog/{movie|series}/year/genre=<año>.json`, que publica
+cualquier año aunque el manifiesto de Stremio solo ofrezca los últimos 30):
+
+- `UMBRA_ANIOS_POR_TANDA` (3 por defecto) decide **cuántos años** se miran por
+  tanda; `0` lo apaga y deja el descubrimiento como estaba.
+- El rango es `UMBRA_ANIO_MIN`–`UMBRA_ANIO_MAX` (1913–hoy), **sin** los dos
+  últimos años, que ya vienen de la fuente «reciente»: no se piden dos veces.
+- La rotación va por los cursores que ya existían (`movie:cm_year:<año>`): se
+  empieza por los años **nunca visitados**, del más reciente al más antiguo, y
+  cuando un año se agota (su página llega vacía) vuelve al final de la cola con
+  un ciclo más. Así se recorre todo el rango sin repetir y sin configurar nada.
+- Un candidato de año antiguo puntúa por encima de un top genérico (+12) pero
+  por debajo de un estreno (+25) y de Torrent-First (+55): sirve para llenar
+  huecos, no para adelantar a lo que acaba de salir.
+
+El informe lo deja en `report.auto.anios` (p. ej. `[1994, 1998, 2003]`), lo
+imprime en el resumen del PR («Barrido de años antiguos») y cada
+petición a Cinemeta **no** gasta cupo de UMBRA. Si quieres recorrer el catálogo
+más rápido: sube `UMBRA_ANIOS_POR_TANDA` (cada año son dos peticiones: películas
+y series).
 
 ## Mejoras del aportador por API (26 de diciembre de 2026)
 

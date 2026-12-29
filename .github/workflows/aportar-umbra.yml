@@ -117,6 +117,10 @@ jobs:
           UMBRA_BASE_URL: ${{ vars.UMBRA_BASE_URL }}
           UMBRA_REMUXDB: ${{ vars.UMBRA_REMUXDB || '1' }}
           TORRENTCLAW_API_KEY: ${{ secrets.TORRENTCLAW_API_KEY }}
+          # Credencial de TMDb (opcional): fichas completas y traducción entre ID
+          # de TMDb e IMDb. El barrido de años NO la necesita (va por Cinemeta).
+          TMDB_READ_ACCESS_TOKEN: ${{ secrets.TMDB_READ_ACCESS_TOKEN }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: node scripts/umbra-doctor.js --sin-red
 
       - name: Ejecutar el aportador
@@ -157,6 +161,9 @@ jobs:
           UMBRA_RESPETAR_CUPO: ${{ vars.UMBRA_RESPETAR_CUPO || '1' }}
           # Descubrimiento inteligente (torrent-first + fuentes hispanas + cursores) y protección de cupo.
           UMBRA_DESCUBRIR: ${{ vars.UMBRA_DESCUBRIR || 'smart' }}
+          # Años antiguos que se barren por tanda con el catálogo por año de
+          # Cinemeta (los dos últimos ya los cubre «reciente»). `0` lo apaga.
+          UMBRA_ANIOS_POR_TANDA: ${{ vars.UMBRA_ANIOS_POR_TANDA || '3' }}
           UMBRA_MAX_LLAMADAS_API: ${{ vars.UMBRA_MAX_LLAMADAS_API || '220' }}
           # Llamadas del cupo que declara UMBRA que no se gastan nunca (por defecto, 10 % del tope).
           UMBRA_RESERVA_CUPO: ${{ vars.UMBRA_RESERVA_CUPO || '' }}

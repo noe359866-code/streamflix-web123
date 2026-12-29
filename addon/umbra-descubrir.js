@@ -12,7 +12,7 @@
  *      aún no estrenadas (evita perder cupo en títulos de 2027 sin torrent) y ordena
  *      por frescura, nota IMDb, disponibilidad real y potencial de series.
  */
-import { getCinemetaCatalog } from './catalog.js';
+import { getCinemetaCatalog, getCinemetaYearCatalog } from './catalog.js';
 import { getNuvioCatalog, getNuvioCatalogs } from './nuvio-catalogs.js';
 import { cineCalidadBases, parseCineCalidadPosts } from './cinecalidad.js';
 import { endpoints, json } from './providers/support.js';
@@ -58,6 +58,9 @@ export function puntuarCandidato(item, { ahora = Date.now() } = {}) {
   // Disponibilidad real demostrada (Torrent-First desde webs en español)
   if (item?.origen === 'torrent-first') score += 55;
   else if (item?.origen === 'reciente') score += 25;
+  // Barrido de años: no compite con los estrenos, pero sí por delante del top
+  // genérico, que es lo que ya se aportó en tandas anteriores.
+  else if (item?.origen === 'anio') score += 12;
 
   // Frescura: lo reciente tiene mucho mejor disponibilidad de doblaje y huecos en UMBRA
   if (anio) {
@@ -111,11 +114,51 @@ export async function paginaDeCatalogo(lista, fetcher) {
     const metas = await getNuvioCatalog(lista.type, catalogo.id, '', searchParams, fetcher);
     return Array.isArray(metas) ? metas : [];
   }
+  // `cm_year` acepta cualquier año: los antiguos no están en el manifiesto de
+  // Stremio (30 años), pero Cinemeta los publica igual.
+  if (lista.id === 'cm_year') return getCinemetaYearCatalog(lista.type, lista.genre, lista.skip, fetcher);
   return getCinemetaCatalog(lista.type, lista.id, lista.skip, fetcher, lista.genre);
 }
 
+/**
+ * Años que puede barrer el descubrimiento: todo el rango configurado menos los
+ * dos últimos, que ya cubre la fuente «reciente» (`cm_year` actual y anterior).
+ *
+ * Sin esto el aportador solo ve los tops de siempre: una película de 1994 solo
+ * entraba si estaba en un top, en Nuvio o si alguien la pedía a mano.
+ */
+export function aniosDelBarrido(env, ahora = Date.now()) {
+  const actual = new Date(ahora).getUTCFullYear();
+  const min = Math.max(1900, intEnv(env, 'UMBRA_ANIO_MIN', 1913) ?? 1913);
+  const max = Math.min(actual, intEnv(env, 'UMBRA_ANIO_MAX', actual) ?? actual);
+  const anios = [];
+  for (let anio = max; anio >= min; anio--) {
+    if (anio <= actual - 2) anios.push(anio);
+  }
+  return anios;
+}
+
+/**
+ * Elige qué años se barren en esta tanda: primero los que nunca se tocaron y,
+ * entre ellos, los más recientes (más probable que tengan torrent en español).
+ * Un año cuyo cursor vuelve a 0 con un ciclo más (catálogo agotado) se va al
+ * final de la rotación, así que con el tiempo se recorre todo el rango.
+ */
+export function seleccionarAnios(env, cursores = new Map(), { ahora = Date.now(), limite = null } = {}) {
+  const tope = limite ?? (intEnv(env, 'UMBRA_ANIOS_POR_TANDA', 3, 0) ?? 3);
+  if (!tope) return [];
+  const estado = anio => cursores.get(`movie:cm_year:${anio}`) || { skip: 0, ciclos: 0 };
+  return aniosDelBarrido(env, ahora)
+    .sort((a, b) => {
+      const ca = estado(a);
+      const cb = estado(b);
+      return (ca.ciclos - cb.ciclos) || (ca.skip - cb.skip) || (b - a);
+    })
+    .slice(0, tope);
+}
+
 /** Construye la lista de catálogos Cinemeta para modo `smart` (amplia, fresca y diversa). */
-export function construirListasSmart(env, { ahora = Date.now(), modo = 'smart' } = {}) {
+export function construirListasSmart(env, { ahora = Date.now(), modo = 'smart', cursores = new Map() } = {}) {
   const currentYear = new Date(ahora).getUTCFullYear();
   const { min, max } = (() => {
     const a = intEnv(env, 'UMBRA_ANIO_MIN', 1913) ?? 1913;
@@ -154,6 +197,15 @@ export function construirListasSmart(env, { ahora = Date.now(), modo = 'smart' }
       { type: 'movie', id: 'cm_top', genre: 'Animation', origen: 'anime' },
       { type: 'series', id: 'cm_top', genre: 'Animation', origen: 'anime' }
     );
+  }
+  // 3b. Barrido de años antiguos: dos fuentes por año (películas y series) de
+  // los años que toquen según la rotación de cursores. `UMBRA_ANIOS_POR_TANDA=0`
+  // lo apaga y deja el descubrimiento como estaba.
+  if (incluirYear) {
+    for (const anio of seleccionarAnios(env, cursores, { ahora })) {
+      fuentes.push({ type: 'movie', id: 'cm_year', genre: String(anio), origen: 'anio' });
+      fuentes.push({ type: 'series', id: 'cm_year', genre: String(anio), origen: 'anio' });
+    }
   }
   // 4. Géneros adicionales en modo `smart-full`
   if (incluirGeneros) {
@@ -313,13 +365,14 @@ export async function descubrirCandidatosSmart(fetcher, env, {
 
   // Si Torrent-First ya llenó el cupo, devolvemos de inmediato sin pedir páginas extra.
   if (torrentFirst.length >= limit) {
-    return { candidatos: torrentFirst.slice(0, limit), torrentFirst: torrentFirst.length, cursoresLeidos: 0, descartadosFuturos: 0 };
+    return { candidatos: torrentFirst.slice(0, limit), torrentFirst: torrentFirst.length, cursoresLeidos: 0, descartadosFuturos: 0, anios: [] };
   }
 
   const faltan = limit - torrentFirst.length;
   // Pide un colchón (2.5x) para poder ordenar por calidad/nota/frescura y elegir lo mejor.
   const objetivoPool = Math.min(Math.max(faltan * 3, faltan + 12), 120);
-  const defs = construirListasSmart(env, { ahora });
+  const aniosBarridos = seleccionarAnios(env, cursores, { ahora });
+  const defs = construirListasSmart(env, { ahora, cursores });
   let listas = defs.map(def => {
     const ck = claveCursor(def);
     const cur = cursores.get(ck) || { skip: 0, ciclos: 0, actualizado: '' };
@@ -427,6 +480,7 @@ export async function descubrirCandidatosSmart(fetcher, env, {
     candidatos: combinados,
     torrentFirst: torrentFirst.length,
     cursoresLeidos: paginasLeidas,
-    descartadosFuturos
+    descartadosFuturos,
+    anios: aniosBarridos
   };
 }

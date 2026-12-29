@@ -400,7 +400,9 @@ No hay nada que configurar ni lista que mantener: **cada 3 horas**
    duplicados confirmados (`UMBRA_BORRAR_DUPLICADOS=1`).
 3. **Cola prioritaria y descubrimiento inteligente (`UMBRA_DESCUBRIR=smart`)**:
    procesa primero `aportes.txt` y los borradores que necesitan sustitución de
-   torrent. Después, completa la tanda con descubrimiento inteligente:
+   torrent. Después, completa la tanda con descubrimiento inteligente (que desde
+   el 29-dic-2026 también barre años antiguos, `UMBRA_ANIOS_POR_TANDA`; el año
+   usado queda en `report.auto.anios`):
    - mezcla catálogos de estrenos/recientes con **cursores persistentes** en
      `.umbra-estado.json` para no quedarse atascado en las mismas primeras páginas;
    - prioriza **fuentes hispanas** (CineCalidad, DonTorrent) y listas
@@ -455,6 +457,8 @@ automático. Cualquier ajuste fino se hace con **variables del repositorio**
 | `UMBRA_BORRAR_DUPLICADOS` | `1` (**borra** el borrador cuando el sitio responde que ese aporte ya existe; `0` lo desactiva) |
 | `UMBRA_RESPETAR_CUPO` | `1` (salta la tanda si sigue vigente el `Retry-After` de un `429` previo) |
 | `UMBRA_DESCUBRIR` | `smart` (torrent-first + fuentes hispanas + cursores; `clasico` usa solo catálogos populares) |
+| `UMBRA_ANIOS_POR_TANDA` | `3` (años antiguos que barre el descubrimiento por tanda con el catálogo por año de Cinemeta; `0` lo apaga) |
+| `TMDB_READ_ACCESS_TOKEN` / `TMDB_API_KEY` | — (secreto opcional: fichas completas y TMDb ↔ IMDb; el barrido de años no la usa) |
 | `UMBRA_MAX_LLAMADAS_API` | `220` (presupuesto máximo de llamadas a UMBRA por tanda para evitar 429) |
 | `UMBRA_RESERVA_CUPO` | reserva de llamadas que no se gastan (10 % de `UMBRA_MAX_LLAMADAS_API`, mínimo 5) |
 | `UMBRA_CORTE_BORRADORES` | `1` (corta la paginación de `/api/aportes` cuando ya no hay borradores antiguos) |
