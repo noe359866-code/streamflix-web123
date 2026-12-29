@@ -221,6 +221,13 @@ body.is-detail-page #ts-work-collection {
   text-decoration: none;
   background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
+/* Mi lista: mismo aspecto que el enlace secundario, con estado guardado. */
+body.is-detail-page #ts-work-watchlist { font-family: inherit; cursor: pointer; }
+body.is-detail-page #ts-work-watchlist.is-saved {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: #fff;
+}
 body.is-detail-page #ts-work-collection:hover,
 body.is-detail-page #ts-work-collection:focus-visible {
   border-color: color-mix(in srgb, var(--accent) 55%, transparent);

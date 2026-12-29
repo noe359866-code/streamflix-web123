@@ -67,6 +67,7 @@
   const copyLinkBtn = document.getElementById('detail-copy-link');
   const heroEpisodesLink = document.getElementById('ts-work-cta-episodes');
   const copyStatus = document.getElementById('detail-copy-status');
+  const watchlistBtn = document.getElementById('ts-work-watchlist');
   let currentItem = null;
   let currentEpisodes = [];
   let currentEpisodesSeason = null;
@@ -397,6 +398,7 @@
     if (workEl) workEl.hidden = true;
     if (recommendationsBox) recommendationsBox.hidden = true;
     if (episodesBox) episodesBox.hidden = true;
+    if (watchlistBtn) watchlistBtn.hidden = true;
     if (title) title.textContent = 'No se pudo abrir la ficha';
     if (description) description.textContent = 'Puedes reintentar o usar el buscador por título. No se ha sustituido la ficha por datos de ejemplo.';
     if (errorBox) {
@@ -726,6 +728,7 @@
       // La sinopsis completa se publica una sola vez, en el bloque de datos
       // (#ts-work-desc). El gancho del hero resume qué hay en la ficha: antes
       // repetía el mismo párrafo y el texto salía dos veces.
+      syncWatchlistButton(item);
       if (description) {
         description.textContent = type === 'tv'
           ? 'Sinopsis, reparto, temporadas y torrents de esta serie.'
@@ -893,6 +896,51 @@
       }, 2400);
     }
   });
+
+  /* Mi lista: guarda la obra abierta en este dispositivo (sin cuenta).
+     El botón sólo aparece con la ficha cargada y almacenamiento disponible. */
+  function watchlistStore() {
+    const store = window.TorrentProWatchlist;
+    return store && typeof store.toggle === 'function' ? store : null;
+  }
+
+  function syncWatchlistButton(item) {
+    if (!watchlistBtn) return;
+    const store = watchlistStore();
+    if (!store || !item || !Number.isSafeInteger(Number(item.id))) {
+      watchlistBtn.hidden = true;
+      return;
+    }
+    const saved = typeof store.has === 'function' && store.has({ tmdb: item.id, type: item.type });
+    watchlistBtn.hidden = false;
+    watchlistBtn.textContent = saved ? '✓ En Mi lista' : '+ Mi lista';
+    watchlistBtn.classList.toggle('is-saved', saved);
+    watchlistBtn.setAttribute('aria-pressed', saved ? 'true' : 'false');
+    watchlistBtn.setAttribute('aria-label', saved ? 'Quitar de Mi lista' : 'Guardar en Mi lista');
+  }
+
+  watchlistBtn?.addEventListener('click', () => {
+    const store = watchlistStore();
+    if (!store || !currentItem) return;
+    const result = store.toggle({
+      tmdb: currentItem.id,
+      type: currentItem.type,
+      title: currentItem.title,
+      year: currentItem.year,
+      poster: currentItem.posterUrl
+    });
+    syncWatchlistButton(currentItem);
+    if (copyStatus) {
+      copyStatus.textContent = result.saved
+        ? 'Guardada en Mi lista. La verás en la portada de este dispositivo.'
+        : 'Quitada de Mi lista.';
+    }
+  });
+
+  // Si la lista cambia en otra vista o pestaña, el botón acompaña.
+  try {
+    window.TorrentProWatchlist?.onChange?.(() => syncWatchlistButton(currentItem));
+  } catch { /* sin almacenamiento no hay nada que sincronizar */ }
 
   // Cambiar de episodio desde el hero: se sincronizan los campos del
   // buscador, la URL compartible y se relanza la consulta de esa tabla.

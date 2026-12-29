@@ -8,6 +8,7 @@ import { getCatalogItem } from '../addon/web-catalog.js';
 const htmlPromise = readFile(new URL('../public/index.html', import.meta.url), 'utf8');
 const searchScriptPromise = readFile(new URL('../public/js/torrent-search.js', import.meta.url), 'utf8');
 const detailScriptPromise = readFile(new URL('../public/js/detail.js', import.meta.url), 'utf8');
+const watchlistScriptPromise = readFile(new URL('../public/js/watchlist.js', import.meta.url), 'utf8');
 
 const item = {
   id: 693134,
@@ -52,8 +53,10 @@ function jsonResponse(payload, status = 200) {
   return { ok: status >= 200 && status < 300, status, headers: { get: () => null }, json: async () => payload };
 }
 
-async function bootDetail(t, { auto = false, searchHandler, route: customRoute, item: customItem = item } = {}) {
-  const [html, searchScript, detailScript] = await Promise.all([htmlPromise, searchScriptPromise, detailScriptPromise]);
+async function bootDetail(t, { auto = false, searchHandler, route: customRoute, item: customItem = item, prepare } = {}) {
+  const [html, searchScript, detailScript, watchlistScript] = await Promise.all([
+    htmlPromise, searchScriptPromise, detailScriptPromise, watchlistScriptPromise
+  ]);
   const route = customRoute || `/torrent/movie/693134${auto ? '?auto=1' : ''}`;
   const dom = new JSDOM(html, { url: `https://app.example${route}`, runScripts: 'outside-only', pretendToBeVisual: true });
   const calls = [];
@@ -72,7 +75,9 @@ async function bootDetail(t, { auto = false, searchHandler, route: customRoute, 
     }
     throw new Error(`Petición inesperada: ${url.pathname}`);
   };
+  if (typeof prepare === 'function') prepare(dom);
   dom.window.eval(searchScript);
+  dom.window.eval(watchlistScript);
   dom.window.eval(detailScript);
   t.after(() => {
     dom.window.dispatchEvent(new dom.window.Event('pagehide'));
@@ -1038,4 +1043,47 @@ test('sin saga el bloque no se publica ni arrastra enlace', async t => {
   assert.equal(block.hidden, true);
   assert.equal(block.getAttribute('href'), null);
   assert.equal(block.textContent, '');
+});
+
+test('la ficha guarda la obra en Mi lista y lo refleja en el botón', async t => {
+  const { doc, window, waitFor } = await bootDetail(t);
+  await waitFor(() => doc.getElementById('detail-page-title').textContent === item.title, 'ficha cargada');
+  const button = doc.getElementById('ts-work-watchlist');
+  assert.equal(button.hidden, false, 'el botón aparece con la ficha');
+  assert.equal(button.textContent, '+ Mi lista');
+  assert.equal(button.getAttribute('aria-pressed'), 'false');
+
+  button.click();
+  assert.equal(button.textContent, '✓ En Mi lista');
+  assert.equal(button.getAttribute('aria-pressed'), 'true');
+  assert.equal(button.classList.contains('is-saved'), true);
+  const saved = JSON.parse(window.localStorage.getItem('tp:watchlist'));
+  assert.equal(saved.length, 1);
+  assert.deepEqual(
+    { tmdb: saved[0].tmdb, type: saved[0].type, title: saved[0].title },
+    { tmdb: item.id, type: 'movie', title: item.title }
+  );
+  assert.match(doc.getElementById('detail-copy-status').textContent, /Guardada en Mi lista/);
+
+  // Un segundo toque la quita: la lista queda vacía y el botón vuelve.
+  button.click();
+  assert.equal(button.textContent, '+ Mi lista');
+  assert.equal(button.getAttribute('aria-pressed'), 'false');
+  assert.equal(JSON.parse(window.localStorage.getItem('tp:watchlist')).length, 0);
+  assert.match(doc.getElementById('detail-copy-status').textContent, /Quitada de Mi lista/);
+});
+
+test('una obra ya guardada abre la ficha con el botón en estado guardado', async t => {
+  const { doc, window, waitFor } = await bootDetail(t, {
+    prepare: dom => {
+      dom.window.localStorage.setItem('tp:watchlist', JSON.stringify([
+        { tmdb: item.id, type: 'movie', title: item.title, year: item.year, poster: '' }
+      ]));
+    }
+  });
+  await waitFor(() => doc.getElementById('detail-page-title').textContent === item.title, 'ficha cargada');
+  const button = doc.getElementById('ts-work-watchlist');
+  assert.equal(button.textContent, '✓ En Mi lista');
+  assert.equal(button.getAttribute('aria-label'), 'Quitar de Mi lista');
+  assert.equal(window.localStorage.getItem('tp:watchlist').includes(String(item.id)), true);
 });

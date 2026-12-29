@@ -410,6 +410,18 @@
           </div>
           <ul class="row-track"></ul>
         </section>
+        <section class="catalog-row" id="cat-milista" aria-labelledby="cat-milista-title" hidden>
+          <div class="row-head">
+            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none"><path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span><h2 id="cat-milista-title">Mi lista</h2>
+            <span class="row-count">–</span>
+            <div class="row-arrows">
+              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Mi lista hacia atrás">‹</button>
+              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Mi lista hacia adelante">›</button>
+            </div>
+          </div>
+          <p class="row-sub">Las obras que guardaste, solo en este dispositivo.</p>
+          <ul class="row-track recent-track"></ul>
+        </section>
         <section class="catalog-row" id="cat-recientes" aria-labelledby="cat-recientes-title" hidden>
           <div class="row-head">
             <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3.5 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><h2 id="cat-recientes-title">Seguir explorando</h2>
@@ -523,6 +535,8 @@
                     <span>Buscar torrents</span>
                   </a>
                   <a class="ts-work-cta-secondary" href="#detail-season-panel" id="ts-work-cta-episodes" hidden>Elegir episodio</a>
+                  <!-- Mi lista: guarda la obra en este dispositivo (localStorage). -->
+                  <button class="ts-work-cta-secondary" id="ts-work-watchlist" type="button" aria-pressed="false" hidden>+ Mi lista</button>
                 </div>
               </div>
             </div>
@@ -632,6 +646,7 @@
 
   <script defer src="/js/site.js"></script>
   <script defer src="/js/torrent-search.js"></script>
+  <script defer src="/js/watchlist.js"></script>
   <script defer src="/js/catalog.js"></script>
   <script defer src="/js/search.js"></script>
   <script defer src="/js/detail.js"></script>

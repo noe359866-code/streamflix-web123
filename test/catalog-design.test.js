@@ -563,9 +563,9 @@ test('la portada es un escaparate: tendencias primero y cada fila con su Ver tod
   assert.deepEqual(order, [
     'cat-tendencias', 'cat-peliculas', 'cat-series', 'cat-anime', 'cat-proximos',
     'cat-cines', 'cat-emision', 'cat-aclamadas',
-    'cat-top10', 'cat-plataformas', 'cat-netflix', 'cat-disneyplus', 'cat-recientes'
+    'cat-top10', 'cat-plataformas', 'cat-netflix', 'cat-disneyplus', 'cat-milista', 'cat-recientes'
   ]);
-  assert.equal(doc.querySelectorAll('#catalog-rows > .catalog-row').length, 13, 'ninguna fila se pierde en el reordenado');
+  assert.equal(doc.querySelectorAll('#catalog-rows > .catalog-row').length, 14, 'ninguna fila se pierde en el reordenado');
 
   // Cada fila editorial enlaza a un catálogo que existe y lo dice igual.
   for (const [id, href] of [
