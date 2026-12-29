@@ -40,6 +40,13 @@ export function pageAssetForPath(pathname, search = '') {
     const personId = Number(person[1]);
     return personId > 0 && personId <= 2_147_483_647 ? '/person.html' : null;
   }
+  // Sagas de TMDb: /collection/<id> con plantilla propia (no confundir con
+  // /collections, el índice temático estático).
+  const collection = /^\/collection\/(\d{1,10})$/.exec(normalized);
+  if (collection) {
+    const collectionId = Number(collection[1]);
+    return collectionId > 0 && collectionId <= 2_147_483_647 ? '/collection.html' : null;
+  }
   // Las fichas propias usan el ID numérico de TMDb. El último segmento es
   // opcional para conservar URLs legibles como /torrent/movie/693134/dune.
   // El anime comparte la ficha de serie (TMDb lo clasifica como tv).

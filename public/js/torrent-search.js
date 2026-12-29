@@ -29,6 +29,7 @@
   const workTagline = $('ts-work-tagline');
   const workLogo = $('ts-work-logo');
   const workDirector = $('ts-work-director');
+  const workCollection = $('ts-work-collection');
   const workDesc = $('ts-work-desc');
   const workScore = $('ts-work-score');
   const workScoreValue = $('ts-work-score-value');
@@ -620,6 +621,11 @@
         .slice(0, 6)
         .map(provider => ({ id: provider.id, name: provider.name.trim().slice(0, 80), logo: provider.logoUrl || tmdbImage('w92', provider.logoPath) }))
         .filter(provider => provider.logo),
+      // Saga de TMDb: sólo la referencia; las películas viven en /collection/:id.
+      collection: detail.collection && Number.isSafeInteger(Number(detail.collection.id)) && Number(detail.collection.id) > 0
+        && typeof detail.collection.name === 'string' && detail.collection.name.trim()
+        ? { id: Number(detail.collection.id), name: detail.collection.name.trim().slice(0, 120) }
+        : null,
       languages: Array.isArray(detail.languages) ? detail.languages.filter(language => typeof language === 'string' && language.trim()).slice(0, 3) : [],
       cast: Array.isArray(detail.cast) ? detail.cast.slice(0, 12) : [],
       preview: true
@@ -863,6 +869,27 @@
         workDirector.hidden = false;
       } else {
         workDirector.hidden = true;
+      }
+    }
+
+    // Saga: sólo cuando TMDb publica `belongs_to_collection`. Enlaza a la
+    // página propia con las películas en orden de estreno.
+    if (workCollection) {
+      const saga = work.collection && Number.isSafeInteger(Number(work.collection.id)) && String(work.collection.name || '').trim()
+        ? { id: Number(work.collection.id), name: String(work.collection.name).trim().slice(0, 120) }
+        : null;
+      if (saga) {
+        workCollection.href = `/collection/${saga.id}`;
+        workCollection.setAttribute('aria-label', `Ver la saga completa de ${saga.name}`);
+        workCollection.replaceChildren(
+          make('span', 'ts-work-collection-label', 'Saga'),
+          make('strong', 'ts-work-collection-name', saga.name)
+        );
+        workCollection.hidden = false;
+      } else {
+        workCollection.hidden = true;
+        workCollection.removeAttribute('href');
+        workCollection.replaceChildren();
       }
     }
 

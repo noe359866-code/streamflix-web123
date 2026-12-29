@@ -774,6 +774,7 @@
           budget: item.budget || null,
           revenue: item.revenue || null,
           companies: item.companies || [],
+          collection: item.collection || null,
           providers: Array.isArray(item.providers) ? item.providers : [],
           languages: item.languages || [],
           runtimeMinutes: item.runtimeMinutes || null,

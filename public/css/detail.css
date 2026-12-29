@@ -207,6 +207,32 @@ body.is-detail-page #ts-work-genres .ts-genre-chip {
   -webkit-backdrop-filter: blur(8px);
 }
 body.is-detail-page #ts-work-director { margin-top: 12px; color: var(--text-soft); }
+/* Saga de la obra: enlace discreto con el nombre de la colección de TMDb. */
+body.is-detail-page #ts-work-collection {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 7px 13px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 12.5px;
+  text-decoration: none;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+body.is-detail-page #ts-work-collection:hover,
+body.is-detail-page #ts-work-collection:focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+body.is-detail-page .ts-work-collection-label {
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+body.is-detail-page .ts-work-collection-name { font-weight: 650; }
 body.is-detail-page .ts-work-score { margin-top: 18px; gap: 13px; }
 body.is-detail-page .ts-work-score-ring { width: 58px; height: 58px; }
 body.is-detail-page .ts-work-score-value { font-size: 16px; }

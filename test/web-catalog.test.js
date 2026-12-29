@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getCatalogByGenre, getCatalogByProvider, getCatalogItem, getCatalogPerson, getHomeCatalog } from '../addon/web-catalog.js';
+import { getCatalogByGenre, getCatalogByProvider, getCatalogCollection, getCatalogItem, getCatalogPerson, getHomeCatalog } from '../addon/web-catalog.js';
 
 const ENV = { TMDB_API_KEY: 'test-key' };
 
@@ -346,4 +346,94 @@ test('un género o idioma desconocido conserva el nombre de TMDb', async () => {
   const item = await getCatalogItem({ type: 'movie', id: 1, fetcher, env: ENV });
   assert.deepEqual(item.genres, ['Género raro']);
   assert.deepEqual(item.languages, ['Klingon']);
+});
+
+test('la ficha expone la saga de TMDb y sólo cuando existe', async () => {
+  const fetcher = async rawUrl => {
+    const url = new URL(String(rawUrl));
+    if (url.pathname.includes('/movie/603')) {
+      return {
+        ok: true, status: 200,
+        json: async () => ({
+          id: 603,
+          title: 'The Matrix',
+          release_date: '1999-03-31',
+          poster_path: '/matrix.jpg',
+          backdrop_path: '/matrix-back.jpg',
+          vote_average: 8.2,
+          overview: 'Neo descubre la verdad.',
+          belongs_to_collection: {
+            id: 2344,
+            name: 'The Matrix: Colección',
+            poster_path: '/saga.jpg',
+            backdrop_path: '/saga-back.jpg'
+          }
+        })
+      };
+    }
+    if (url.pathname.includes('/movie/604')) {
+      return {
+        ok: true, status: 200,
+        json: async () => ({ id: 604, title: 'Suelta', release_date: '2000-01-01', poster_path: null, backdrop_path: null, vote_average: 5 })
+      };
+    }
+    return { ok: false, status: 404, json: async () => ({ status_message: 'Not found' }) };
+  };
+  const conSaga = await getCatalogItem({ type: 'movie', id: 603, fetcher, env: ENV });
+  assert.deepEqual(conSaga.collection, {
+    id: 2344,
+    name: 'The Matrix: Colección',
+    posterPath: '/saga.jpg',
+    backdropPath: '/saga-back.jpg'
+  });
+  const sinSaga = await getCatalogItem({ type: 'movie', id: 604, fetcher, env: ENV });
+  assert.equal(sinSaga.collection, null, 'sin belongs_to_collection no hay saga');
+});
+
+test('la saga se pide aparte, en orden de estreno y sin inventar partes', async () => {
+  const fetcher = async rawUrl => {
+    const url = new URL(String(rawUrl));
+    assert.match(url.pathname, /\/collection\/2344$/);
+    return {
+      ok: true, status: 200,
+      json: async () => ({
+        id: 2344,
+        name: 'The Matrix: Colección',
+        overview: 'Una trilogía sobre la simulación.',
+        poster_path: '/saga.jpg',
+        backdrop_path: '/saga-back.jpg',
+        parts: [
+          { id: 605, title: 'The Matrix Revolutions', release_date: '2003-11-05', vote_average: 6.7, poster_path: '/rev.jpg' },
+          { id: 603, title: 'The Matrix', release_date: '1999-03-31', vote_average: 8.2, poster_path: '/matrix.jpg' },
+          { id: 604, title: 'The Matrix Reloaded', release_date: '2003-05-15', vote_average: 7.2, poster_path: '/reloaded.jpg' },
+          { id: 603, title: 'The Matrix', release_date: '1999-03-31', vote_average: 8.2, poster_path: '/matrix.jpg' },
+          { id: null, title: 'Sin id', release_date: '2001-01-01' }
+        ]
+      })
+    };
+  };
+  const collection = await getCatalogCollection({ id: 2344, fetcher, env: ENV });
+  assert.equal(collection.name, 'The Matrix: Colección');
+  assert.deepEqual(collection.parts.map(part => part.id), [603, 604, 605], 'orden de estreno y sin duplicados');
+  assert.equal(collection.parts[0].year, 1999);
+  assert.match(collection.parts[0].posterUrl, /openposterdb\.com\/[^/]+\/tmdb\/poster-default\/movie-603\.jpg/);
+});
+
+test('la saga valida el ID y exige credencial de TMDb', async () => {
+  await assert.rejects(
+    () => getCatalogCollection({ id: 'abc', fetcher: async () => ({ ok: true, status: 200, json: async () => ({}) }), env: ENV }),
+    error => error.code === 'INVALID_CATALOG_ITEM' && error.status === 400
+  );
+  await assert.rejects(
+    () => getCatalogCollection({ id: 2344, fetcher: async () => ({ ok: true, status: 200, json: async () => ({}) }), env: {} }),
+    error => error.code === 'TMDB_NOT_CONFIGURED'
+  );
+  await assert.rejects(
+    () => getCatalogCollection({
+      id: 2344,
+      fetcher: async () => ({ ok: false, status: 404, json: async () => ({ status_message: 'Not found' }) }),
+      env: ENV
+    }),
+    error => error.code === 'CATALOG_ITEM_NOT_FOUND'
+  );
 });

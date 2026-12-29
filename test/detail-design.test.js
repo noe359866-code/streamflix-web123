@@ -1018,3 +1018,24 @@ test('«Disponible en» y los logos de producción vacíos no se publican', asyn
   logo.dispatchEvent(new second.window.Event('error'));
   assert.equal(second.doc.getElementById('ts-work-companies').hidden, true, 'la fila desaparece con el último logo roto');
 });
+
+test('la ficha enlaza la saga de TMDb cuando la obra pertenece a una colección', async t => {
+  const saga = { id: 2344, name: 'The Matrix: Colección', posterPath: '/saga.jpg', backdropPath: '/saga-back.jpg' };
+  const { doc, waitFor } = await bootDetail(t, { item: { ...item, collection: saga } });
+  await waitFor(() => doc.getElementById('detail-page-title').textContent === item.title, 'ficha cargada');
+  await waitFor(() => !doc.getElementById('ts-work-collection').hidden, 'bloque de saga visible');
+  const block = doc.getElementById('ts-work-collection');
+  assert.equal(block.getAttribute('href'), '/collection/2344');
+  assert.match(block.textContent, /Saga/);
+  assert.match(block.textContent, /The Matrix: Colección/);
+  assert.match(block.getAttribute('aria-label') || '', /saga completa/);
+});
+
+test('sin saga el bloque no se publica ni arrastra enlace', async t => {
+  const { doc, waitFor } = await bootDetail(t);
+  await waitFor(() => doc.getElementById('detail-page-title').textContent === item.title, 'ficha cargada');
+  const block = doc.getElementById('ts-work-collection');
+  assert.equal(block.hidden, true);
+  assert.equal(block.getAttribute('href'), null);
+  assert.equal(block.textContent, '');
+});
