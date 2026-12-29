@@ -137,7 +137,7 @@ La comprobación estricta exige que coincidan **tres identidades independientes*
 - [Fiabilidad e historial](docs/reliability.md)
 - [Herramientas internas de Umbra](docs/umbra-aportar.md)
 
-`wrangler.toml` fija `worker/index.js` como entrada y `dist/` como Workers Assets. Cloudflare publica `main` y los deploy previews mediante su integración Git; `.github/workflows/cloudflare-verify.yml` sólo espera y verifica el SHA/contenido, **no despliega ni reintenta**. La URL por defecto es `https://www.torrent-pro.top`; se puede cambiar con las variables de Actions `CLOUDFLARE_WORKER_URL` (y `CLOUDFLARE_ACCOUNT_ID` para las previews).
+`wrangler.toml` fija `worker/index.js` como entrada y `dist/` como Workers Assets. Cloudflare publica `main` y los deploy previews mediante su integración Git; `.github/workflows/cloudflare-verify.yml` sólo espera y verifica el SHA/contenido, **no despliega ni reintenta**. La URL por defecto es `https://torrent-pro.top`; se puede cambiar con las variables de Actions `CLOUDFLARE_WORKER_URL` (y `CLOUDFLARE_ACCOUNT_ID` para las previews).
 
 Las credenciales de proveedores, TMDb, Redis, métricas y auditoría se configuran como **secretos** del **Worker** en Cloudflare (`Settings → Variables and Secrets`), no como Variables de texto, en `wrangler.toml`, en el navegador ni en el repositorio. Después de guardarlos hay que publicar el Worker. `keep_vars = true` conserva además las Variables de texto del dashboard durante los deploys con Wrangler. Los estáticos los sirve la red Cloudflare; las APIs y los 404 dinámicos los atiende el Worker. La caché y los contadores en memoria son por instancia: para límites compartidos hay que configurar Upstash/Redis y verificarlo en producción.
 

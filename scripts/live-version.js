@@ -2,7 +2,7 @@
  * Comprueba la identidad real de una instancia desplegada (Netlify o
  * Cloudflare Workers): versión, SHA, metadata estática y portada.
  *
- *   node scripts/live-version.js https://www.torrent-pro.top
+ *   node scripts/live-version.js https://torrent-pro.top
  *   node scripts/live-version.js --expect-commit SHA URL
  *
  * Códigos: 0 = versión, SHA, metadata estático y portada coinciden; 10 = la
