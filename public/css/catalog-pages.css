@@ -1,24 +1,22 @@
-/* ==========================================================================
-   Páginas de catálogo (/movies, /tv, /anime).
-   Lenguaje visual de las secciones de series y anime: un destacado con fondo
-   a pantalla ancha y secciones con tarjetas de póster, año y valoración.
-   Se carga después de experience.css en las tres plantillas.
-   ========================================================================== */
+/* Torrent Pro · páginas de catálogo (/movies, /tv, /anime, /person).
+   Destacado con backdrop, filtros de género, secciones de tarjetas y ficha
+   de persona. */
 
-/* ---------- Destacado (hero de la categoría) ---------- */
+/* ---------- Destacado de la categoría ---------- */
 .catalog-hero {
   position: relative;
-  isolation: isolate;
   display: flex;
+  min-height: clamp(280px, 34vw, 420px);
   align-items: flex-end;
-  min-height: clamp(320px, 34vw, 430px);
-  margin: 26px 0 8px;
   overflow: hidden;
+  margin-top: clamp(22px, 3vw, 32px);
   border: 1px solid var(--line);
-  border-radius: 22px;
-  background: #070807;
+  border-radius: var(--radius-lg);
+  background: radial-gradient(120% 120% at 20% 0%, #1c1636, #0a0913 70%);
+  box-shadow: var(--shadow);
+  isolation: isolate;
 }
-.catalog-hero-media { position: absolute; inset: 0; }
+.catalog-hero-media { position: absolute; inset: 0; z-index: -2; }
 .catalog-hero-media img {
   width: 100%;
   height: 100%;
@@ -27,213 +25,180 @@
 }
 .catalog-hero-shade {
   position: absolute;
+  z-index: -1;
   inset: 0;
   background:
-    linear-gradient(90deg, rgba(5, 6, 5, 0.95) 0%, rgba(5, 6, 5, 0.72) 42%, rgba(5, 6, 5, 0.2) 78%, rgba(5, 6, 5, 0.32) 100%),
-    linear-gradient(0deg, #050605 0%, rgba(5, 6, 5, 0.68) 26%, rgba(5, 6, 5, 0.05) 62%, rgba(5, 6, 5, 0.25) 100%);
+    linear-gradient(to top, rgba(6, 6, 13, 0.97) 4%, rgba(6, 6, 13, 0.72) 42%, rgba(6, 6, 13, 0.24) 100%),
+    linear-gradient(100deg, rgba(6, 6, 13, 0.94) 0%, rgba(6, 6, 13, 0.5) 50%, rgba(34, 211, 238, 0.12) 100%);
 }
 .catalog-hero-body {
-  position: relative;
-  width: 100%;
-  max-width: 660px;
-  padding: clamp(20px, 4vw, 44px);
+  display: grid;
+  gap: 10px;
+  max-width: 720px;
+  padding: clamp(20px, 3vw, 36px);
 }
 .catalog-hero-badge {
+  justify-self: start;
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  margin: 0 0 14px;
-  padding: 5px 11px;
-  border: 1px solid rgba(0, 167, 111, 0.45);
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 999px;
-  background: rgba(0, 167, 111, 0.14);
-  color: var(--accent-soft);
-  font-size: 9.5px;
+  background: rgba(10, 10, 20, 0.55);
+  color: #fff;
+  font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.14em;
   text-transform: uppercase;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 .catalog-hero-badge::before {
+  content: "";
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--accent-soft);
-  content: "";
+  background: var(--gradient);
+  box-shadow: 0 0 10px rgba(34, 211, 238, 0.8);
 }
 .catalog-hero-title {
   margin: 0;
   color: #fff;
-  font-size: clamp(28px, 4.6vw, 48px);
-  font-weight: 820;
+  font-size: clamp(1.7rem, 1rem + 2.6vw, 3.1rem);
+  font-weight: 850;
   letter-spacing: -0.045em;
   line-height: 1.03;
-  text-shadow: 0 4px 26px rgba(0, 0, 0, 0.5);
 }
 .catalog-hero-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
-  margin: 13px 0 0;
-  color: rgba(255, 255, 255, 0.82);
-  font-size: 12.5px;
+  gap: 10px;
+  margin: 0;
+  color: rgba(226, 228, 244, 0.82);
+  font-size: 12px;
   font-weight: 650;
 }
-.catalog-hero-meta .is-rating { color: var(--amber); }
+.catalog-hero-meta > span {
+  padding: 3px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(10, 10, 20, 0.4);
+}
+.catalog-hero-meta .is-rating { color: #ffd77a; border-color: rgba(255, 194, 71, 0.38); }
 .catalog-hero-overview {
-  margin: 12px 0 0;
-  color: rgba(255, 255, 255, 0.72);
-  font-size: 13.5px;
-  line-height: 1.7;
   display: -webkit-box;
+  max-width: 620px;
+  margin: 0;
   overflow: hidden;
+  color: rgba(226, 228, 244, 0.8);
+  font-size: 13px;
+  line-height: 1.65;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }
-.catalog-hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
-.catalog-hero-actions .xp-button { min-height: 44px; }
+.catalog-hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+.catalog-hero-actions .xp-button { min-height: 44px; padding: 0 20px; font-size: 12.5px; }
 
-/* La cabecera de página cede protagonismo al destacado. */
-.page-hero { padding: 44px 0 30px; border-bottom: 0; }
-.page-hero::after { display: none; }
-.page-hero h1 { font-size: clamp(30px, 4vw, 46px); }
-.page-hero .page-lead { margin-top: 12px; font-size: 14px; }
-/* Las acciones de la cabecera solo aparecen si el destacado no pudo pintarse:
-   con el héroe visible, el acceso a la ficha vive dentro del propio héroe. */
-.catalog-hero:not([hidden]) ~ .page-hero-actions { display: none; }
-
-/* ---------- Tarjetas de póster (películas, series y anime) ---------- */
-.media-card { border-radius: 16px; }
-.media-card-facts {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-top: 10px;
-  color: var(--xp-muted);
-  font-size: 11px;
-  font-weight: 650;
-}
-.media-card-facts .is-rating { color: var(--amber); font-weight: 750; }
-.media-card-facts .is-year { color: var(--xp-faint); }
-.media-card-body { padding: 12px 13px 13px; }
-.media-card-title {
-  margin-top: 6px;
-  color: #fff;
-  font-size: 13.5px;
-  font-weight: 700;
-  line-height: 1.35;
-}
-.media-card-meta { margin-top: 4px; padding-top: 0; color: var(--xp-faint); font-size: 10.5px; }
-.media-card-cta {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  margin-top: 12px;
-  padding: 8px 10px;
-  border: 1px solid rgba(0, 167, 111, 0.5);
-  border-radius: 11px;
-  background: rgba(0, 167, 111, 0.14);
-  color: var(--accent-soft);
-  font-size: 11.5px;
-  font-weight: 750;
-}
-.media-card:hover .media-card-cta {
-  border-color: var(--accent);
-  background: rgba(0, 167, 111, 0.24);
-  color: #8affc9;
-}
-
-/* Pastillas de género de las páginas de categoría (enlaces ?genre=<id>). */
+/* ---------- Filtros de género ---------- */
 .catalog-genres {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin: 0 0 26px;
+  gap: 7px;
+  margin: 0 0 clamp(22px, 3vw, 32px);
 }
 .catalog-genres[hidden] { display: none; }
 .catalog-genre-pill {
-  display: inline-flex;
-  align-items: center;
-  min-height: 34px;
-  padding: 6px 14px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  padding: 8px 15px;
+  border: 1px solid var(--line);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.04);
-  color: #dfe3e8;
-  font-size: 13px;
-  font-weight: 600;
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
   text-decoration: none;
+  transition: border-color 170ms var(--ease), background 170ms var(--ease), color 170ms var(--ease);
 }
-.catalog-genre-pill:hover { border-color: rgba(255, 255, 255, 0.38); color: #fff; }
-.catalog-genre-pill:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 2px; }
-.catalog-genre-pill.is-active {
-  border-color: rgba(0, 167, 111, 0.65);
-  background: rgba(0, 167, 111, 0.16);
+.catalog-genre-pill:hover,
+.catalog-genre-pill:focus-visible {
+  border-color: rgba(139, 92, 246, 0.55);
+  background: rgba(124, 92, 255, 0.16);
   color: #fff;
 }
+.catalog-genre-pill.is-active {
+  border-color: transparent;
+  background: var(--gradient-action);
+  color: #fff;
+  font-weight: 780;
+  box-shadow: 0 10px 24px rgba(96, 63, 220, 0.3);
+}
 
-/* Ficha de persona: foto, datos básicos, biografía y filmografía. */
+/* ---------- Secciones ---------- */
+.catalog-section { display: block; }
+.catalog-section + .catalog-section { margin-top: clamp(38px, 5.4vw, 64px); }
+.catalog-section-head { margin-bottom: clamp(16px, 2.4vw, 24px); }
+.catalog-section-head .section-index { margin-bottom: 8px; }
+
+/* ---------- Ficha de persona ---------- */
 .person-card {
   display: flex;
-  gap: 24px;
+  flex-wrap: wrap;
   align-items: flex-start;
-  margin-top: 20px;
+  gap: clamp(16px, 2.4vw, 28px);
+  margin-top: 4px;
+  padding: clamp(16px, 2.4vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 .person-photo {
-  flex: none;
-  width: 180px;
-  aspect-ratio: 3 / 4;
+  width: clamp(96px, 12vw, 128px);
+  height: clamp(96px, 12vw, 128px);
+  flex: 0 0 auto;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
   object-fit: cover;
-  border-radius: 16px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: #141714;
 }
 .person-photo--initials {
   display: grid;
   place-items: center;
+  background: linear-gradient(150deg, rgba(124, 92, 255, 0.45), rgba(34, 211, 238, 0.28));
   color: #fff;
-  font-size: 64px;
-  font-weight: 700;
+  font-size: 40px;
+  font-weight: 850;
 }
-.person-facts { display: grid; gap: 4px; margin: 6px 0 0; }
-.person-facts dt {
-  color: #a7b0a8;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+.person-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 18px;
+  margin: 0;
+  font-size: 12.5px;
 }
-.person-facts dd { margin: 0 0 10px; color: #fff; font-size: 15px; }
+.person-facts dt { color: var(--faint); font-size: 10px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; align-self: center; }
+.person-facts dd { margin: 0; color: var(--text-soft); font-weight: 650; }
 .person-bio {
-  max-width: 760px;
-  margin: 22px 0 0;
-  color: #d9dcd9;
-  font-size: 15px;
-  line-height: 1.72;
-}
-@media (max-width: 640px) {
-  .person-card { gap: 16px; }
-  .person-photo { width: 118px; }
-  .person-photo--initials { font-size: 42px; }
+  max-width: 76ch;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.75;
 }
 
-/* Secciones: el encabezado deja más aire antes de la siguiente. */
-.catalog-section + .catalog-section { margin-top: 44px; }
-.catalog-section-head { margin-bottom: 18px; }
-.catalog-section-head .section-index { margin-bottom: 6px; }
+/* Información adicional al pie de las categorías externas */
+.category-info { margin-top: clamp(32px, 4.4vw, 52px); }
 
+/* ---------- Adaptación ---------- */
 @media (max-width: 900px) {
-  .catalog-hero { min-height: 300px; }
-  .catalog-hero-body { padding: 20px; }
+  .catalog-hero { min-height: clamp(240px, 46vw, 340px); }
   .catalog-hero-overview { -webkit-line-clamp: 2; }
-  .catalog-hero-actions .xp-button { flex: 1 1 auto; }
 }
-@media (max-width: 640px) {
-  .page-hero { padding: 28px 0 20px; }
-  .catalog-hero { min-height: 260px; border-radius: 16px; }
-  .catalog-hero-title { font-size: clamp(24px, 7vw, 32px); }
-  .catalog-hero-meta { font-size: 11.5px; }
-  .catalog-hero-overview { font-size: 12.5px; }
-  .catalog-section + .catalog-section { margin-top: 34px; }
+@media (max-width: 620px) {
+  .catalog-hero { min-height: 260px; border-radius: var(--radius); }
+  .catalog-hero-actions .xp-button { flex: 1 1 auto; }
+  .catalog-genre-pill { padding: 7px 12px; font-size: 11.5px; }
+  .person-facts { grid-template-columns: 1fr; gap: 2px 0; }
+  .person-facts dt { margin-top: 6px; }
 }

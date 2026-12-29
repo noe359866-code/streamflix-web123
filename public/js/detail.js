@@ -45,6 +45,16 @@
   const episodesBox = document.getElementById('ts-episodes');
   const episodesTitle = document.getElementById('ts-episodes-title');
   const episodesList = document.getElementById('ts-episodes-list');
+  const seasonChips = document.getElementById('detail-season-chips');
+  const seasonPanel = document.getElementById('detail-season-panel');
+  const episodesTools = document.getElementById('ts-episodes-tools');
+  const episodesSearch = document.getElementById('ts-episodes-search');
+  const episodesCount = document.getElementById('ts-episodes-count');
+  const episodesEmpty = document.getElementById('ts-episodes-empty');
+  const episodesNote = document.getElementById('detail-episodes-note');
+  const copyLinkBtn = document.getElementById('detail-copy-link');
+  const heroEpisodesLink = document.getElementById('ts-work-cta-episodes');
+  const copyStatus = document.getElementById('detail-copy-status');
   let currentItem = null;
   let currentEpisodes = [];
   let currentEpisodesSeason = null;
@@ -58,7 +68,9 @@
   // Pie del selector: como la referencia, con el título y la fecha reales del
   // episodio cuando la temporada cargada los publica («EP 1: Cycle One…»).
   function episodeCaption(seasonNumber, episodeNumber) {
-    const base = `Torrents para ${episodeCode(seasonNumber, episodeNumber)} · temporada ${seasonNumber}, episodio ${episodeNumber}`;
+    // El recuento de torrents ya lo da la cabecera de resultados; aquí basta
+    // con identificar temporada, episodio y título, como en el selector.
+    const base = `Temporada ${seasonNumber} · episodio ${episodeNumber} (${episodeCode(seasonNumber, episodeNumber)})`;
     const episode = currentEpisodesSeason === seasonNumber
       ? currentEpisodes.find(item => Number(item?.number) === episodeNumber)
       : null;
@@ -72,7 +84,7 @@
         dateText = ` (${date.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })})`;
       }
     }
-    return `${base}: «${title}»${dateText}.`;
+    return `${base} — «${title}»${dateText}`;
   }
 
   function syncEpisodePicker(seasonValue, episodeValue) {
@@ -84,7 +96,82 @@
     if (pickerCurrent) {
       pickerCurrent.textContent = episodeCaption(seasonNumber, episodeNumber);
     }
+    syncSeasonChips(seasonNumber);
     episodePicker.hidden = false;
+    if (copyLinkBtn) copyLinkBtn.hidden = false;
+    // Acción secundaria del escenario: baja al panel de temporadas.
+    if (heroEpisodesLink) heroEpisodesLink.hidden = false;
+    // La cabecera de resultados muestra el episodio y su duración real: se
+    // avisa con un evento para no acoplar los dos módulos.
+    try {
+      const episodeData = currentEpisodesSeason === seasonNumber
+        ? currentEpisodes.find(entry => Number(entry?.number) === episodeNumber)
+        : null;
+      const runtimeMinutes = Number(episodeData?.runtimeMinutes);
+      window.dispatchEvent(new window.CustomEvent('tp:episode-context', {
+        detail: {
+          season: seasonNumber,
+          episode: episodeNumber,
+          runtimeMinutes: Number.isInteger(runtimeMinutes) && runtimeMinutes > 0 ? runtimeMinutes : null
+        }
+      }));
+    } catch { /* sin evento, la cabecera mantiene su título */ }
+    // El panel que envuelve selector y episodios se muestra desde aquí, no
+    // por CSS: así depende del estado real (series y anime) y no de que el
+    // navegador soporte selectores avanzados como `:has`.
+    if (seasonPanel) seasonPanel.hidden = false;
+  }
+
+  /* Píldoras de temporada: una por temporada publicada, con la activa
+     marcada. Se pintan sólo cuando TMDb conoce el total y hay más de una. */
+  function syncSeasonChips(seasonNumber) {
+    if (!seasonChips) return;
+    for (const chip of seasonChips.querySelectorAll('.detail-season-chip')) {
+      const active = Number(chip.dataset.season) === seasonNumber;
+      chip.classList.toggle('is-current', active);
+      chip.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+  }
+
+  function renderSeasonChips(item) {
+    if (!seasonChips) return;
+    const total = Number(item?.seasonsCount);
+    seasonChips.replaceChildren();
+    if (type !== 'tv' || !Number.isSafeInteger(total) || total < 2) {
+      seasonChips.hidden = true;
+      return;
+    }
+    const current = pickerValue(pickerSeason?.value, 1);
+    // Un tope de 40 temporadas evita franjas interminables en series eternas;
+    // el campo numérico del selector sigue aceptando cualquier temporada.
+    for (let number = 1; number <= Math.min(total, 40); number++) {
+      // Píldora enlazada: apunta al primer episodio de esa temporada, así se
+      // puede abrir en otra pestaña o guardar como favorita.
+      const chip = document.createElement('a');
+      chip.className = 'detail-season-chip';
+      chip.href = `/torrent/${type}/${id}?auto=1&season=${number}&episode=1`;
+      chip.dataset.season = String(number);
+      chip.textContent = `T${number}`;
+      chip.setAttribute('aria-label', `Ver los episodios de la temporada ${number}`);
+      chip.setAttribute('aria-pressed', 'false');
+      chip.addEventListener('click', event => {
+        if (!event.ctrlKey && !event.metaKey && !event.shiftKey && event.button === 0) event.preventDefault();
+        // Se reutiliza el selector real: el episodio vuelve al 1 de la
+        // temporada elegida y el formulario relanza su tabla.
+        if (pickerEpisode) pickerEpisode.value = '1';
+        if (pickerSeason) {
+          pickerSeason.value = String(number);
+          pickerSeason.dispatchEvent(new window.Event('change', { bubbles: true }));
+        } else {
+          loadEpisodes(number);
+        }
+        syncSeasonChips(number);
+        episodePicker?.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+      });
+      seasonChips.appendChild(chip);
+    }
+    seasonChips.hidden = false;
+    syncSeasonChips(current);
   }
 
   if (hero) hero.hidden = false;
@@ -244,6 +331,56 @@
   // Sección de episodios (series y anime): still, número y título, sinopsis
   // y datos de la temporada en curso, solo si TMDb los publica. Pulsar un
   // episodio lo carga en el selector y relanza la tabla de ese episodio.
+  /* Navegación con teclado en la cuadrícula de episodios: un solo tabulador
+     entra en la lista y las flechas recorren las tarjetas visibles. */
+  function visibleEpisodeRows() {
+    if (!episodesList) return [];
+    return [...episodesList.querySelectorAll('.ts-episode-row')].filter(row => !row.parentElement?.hidden);
+  }
+
+  function syncEpisodeTabindex() {
+    const rows = visibleEpisodeRows();
+    if (!rows.length) return;
+    // El episodio en curso (si está visible) recibe el primer tabulador.
+    const target = rows.find(row => row.classList.contains('is-current')) || rows[0];
+    for (const row of rows) row.tabIndex = row === target ? 0 : -1;
+  }
+
+  /* Buscador de episodios de la temporada: filtra por número o por título sin
+     pedir nada al servidor. Sólo se muestra cuando la temporada es larga. */
+  function applyEpisodeFilter() {
+    if (!episodesList) return;
+    const query = String(episodesSearch?.value || '').trim().toLowerCase();
+    const digits = query.replace(/\D+/g, '');
+    let shown = 0;
+    const rows = [...episodesList.querySelectorAll('.ts-episode-row')];
+    for (const row of rows) {
+      const name = String(row.querySelector('.ts-episode-name')?.textContent || '').toLowerCase();
+      const number = String(row.dataset.number || '');
+      const matches = !query || name.includes(query) || (digits.length > 0 && number === digits);
+      if (row.parentElement) row.parentElement.hidden = !matches;
+      if (matches) shown += 1;
+    }
+    if (episodesCount) episodesCount.textContent = query ? `Mostrando ${shown} de ${rows.length}` : '';
+    if (episodesEmpty) episodesEmpty.hidden = !query || shown > 0;
+    syncEpisodeTabindex();
+  }
+
+  /* Esqueletos mientras llegan los episodios de otra temporada: evita que el
+     panel parezca vacío durante la consulta a TMDb. */
+  function renderEpisodeSkeletons() {
+    if (!episodesList || !episodesBox) return;
+    const total = Math.min(6, Math.max(3, currentEpisodes.length || 3));
+    episodesList.replaceChildren(...Array.from({ length: total }, () => {
+      const li = document.createElement('li');
+      li.className = 'ts-episode-skeleton';
+      li.setAttribute('aria-hidden', 'true');
+      return li;
+    }));
+    if (episodesEmpty) episodesEmpty.hidden = true;
+    episodesBox.hidden = false;
+  }
+
   function renderEpisodes(item) {
     if (!episodesBox || !episodesList) return;
     const episodes = Array.isArray(item?.episodes) ? item.episodes : [];
@@ -261,12 +398,20 @@
       if (!Number.isSafeInteger(number) || number <= 0) continue;
       const titleText = String(raw?.title || '').trim().slice(0, 200) || `Episodio ${number}`;
       const li = document.createElement('li');
-      const button = document.createElement('button');
-      button.type = 'button';
+      // Enlace real: la tarjeta se puede abrir en otra pestaña o copiar como
+      // URL, y sigue relanzando la tabla del episodio sin recargar.
+      const button = document.createElement('a');
+      button.href = `/torrent/${type}/${id}?auto=1&season=${seasonNumber}&episode=${number}`;
       button.className = 'ts-episode-row' + (number === currentEpisode ? ' is-current' : '');
+      // El número va también como dato del botón: la cuadrícula de episodios
+      // lo pinta como píldora «EP n» sin duplicar texto en el nodo.
+      button.dataset.number = String(number);
       button.setAttribute('aria-label', `Ver torrents del episodio ${number}: ${titleText}`);
       if (number === currentEpisode) button.setAttribute('aria-current', 'true');
       const stillUrl = tmdbImage('w300', raw?.stillPath);
+      // Sin miniatura la tarjeta reserva el hueco de la píldora «EP n»: la
+      // clase la pone el propio JS para no depender de `:has` en el CSS.
+      if (!stillUrl) button.classList.add('ts-episode-row--text');
       if (stillUrl) {
         const still = document.createElement('img');
         still.className = 'ts-episode-still';
@@ -275,7 +420,10 @@
         still.loading = 'lazy';
         still.decoding = 'async';
         still.referrerPolicy = 'no-referrer';
-        still.addEventListener('error', () => { still.hidden = true; });
+        still.addEventListener('error', () => {
+          still.hidden = true;
+          button.classList.add('ts-episode-row--text');
+        });
         button.appendChild(still);
       }
       const body = document.createElement('span');
@@ -302,7 +450,10 @@
         body.appendChild(text);
       }
       button.appendChild(body);
-      button.addEventListener('click', () => {
+      button.addEventListener('click', event => {
+        // Un clic normal no navega: actualiza el selector y relanza la tabla.
+        // Ctrl/cmd/clic central siguen abriendo el enlace en otra pestaña.
+        if (!event.ctrlKey && !event.metaKey && !event.shiftKey && event.button === 0) event.preventDefault();
         if (pickerSeason) pickerSeason.value = String(seasonNumber);
         if (pickerEpisode) pickerEpisode.value = String(number);
         episodesList.querySelectorAll('.ts-episode-row.is-current').forEach(node => {
@@ -320,6 +471,15 @@
     if (episodesTitle) {
       episodesTitle.textContent = `Episodios · Temporada ${seasonNumber} · ${rendered} ${rendered === 1 ? 'episodio' : 'episodios'}`;
     }
+    // Buscador de episodios sólo cuando la temporada es larga; al cambiar de
+    // temporada se parte de una lista completa.
+    if (episodesTools) episodesTools.hidden = rendered <= 6;
+    if (episodesSearch) episodesSearch.value = '';
+    if (episodesCount) episodesCount.textContent = '';
+    if (episodesEmpty) episodesEmpty.hidden = true;
+    if (episodesNote) episodesNote.hidden = true;
+    applyEpisodeFilter();
+    syncEpisodeTabindex();
     episodesBox.hidden = rendered === 0;
     // Con los episodios ya cargados, el pie del selector puede nombrar el actual.
     syncEpisodePicker(pickerSeason?.value, pickerEpisode?.value);
@@ -328,6 +488,7 @@
   // Recarga solo los episodios de otra temporada, sin tocar el resto de la ficha.
   async function loadEpisodes(seasonNumber) {
     if (!currentItem || type !== 'tv') return;
+    renderEpisodeSkeletons();
     try {
       const response = await fetch(`/api/catalog?type=tv&id=${encodeURIComponent(id)}&season=${seasonNumber}`, {
         headers: { Accept: 'application/json' },
@@ -338,6 +499,10 @@
       if (data?.item && String(data.item.id) === String(id)) renderEpisodes(data.item);
     } catch {
       if (episodesBox) episodesBox.hidden = true;
+      if (episodesNote) {
+        episodesNote.textContent = 'No pudimos cargar los episodios de esta temporada. Vuelve a intentarlo en unos segundos.';
+        episodesNote.hidden = false;
+      }
     }
   }
 
@@ -381,6 +546,11 @@
       const params = new URLSearchParams(window.location.search);
       if (season && /^\d{1,3}$/.test(params.get('season') || '')) season.value = params.get('season');
       if (episode && /^\d{1,3}$/.test(params.get('episode') || '')) episode.value = params.get('episode');
+      // El selector del hero arranca con la temporada y el episodio de la URL,
+      // no con los valores por defecto: así la ficha, el enlace compartible y
+      // la tabla hablan del mismo episodio desde el primer momento, aunque la
+      // consulta automática no devuelva el código del episodio.
+      if (type === 'tv') syncEpisodePicker(season?.value || 1, episode?.value || 1);
 
       // La ficha instantánea ya conoce póster, sinopsis, reparto e IDs.
       // Se pinta primero para que la consulta automática conserve los metadatos.
@@ -424,6 +594,7 @@
       // visible. Sin él conservamos el texto de la intro en lugar de un hero vacío.
       if (hero && workEl && !workEl.hidden) hero.classList.add('has-work');
       if (!workEl || workEl.hidden) renderRecommendations(item.recommendations || []);
+      renderSeasonChips(item);
       renderEpisodes(item);
       if (autoSearch && form) {
         // La pulsación de una tarjeta es la acción que autoriza esta consulta;
@@ -439,6 +610,72 @@
   // esa temporada sin tocar el resto de la ficha.
   pickerSeason?.addEventListener('change', () => {
     loadEpisodes(pickerValue(pickerSeason.value, 1));
+  });
+
+  // Filtro local de episodios y navegación con flechas por la cuadrícula.
+  episodesSearch?.addEventListener('input', applyEpisodeFilter);
+  episodesSearch?.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && episodesSearch.value) {
+      event.preventDefault();
+      episodesSearch.value = '';
+      applyEpisodeFilter();
+    }
+  });
+  episodesList?.addEventListener('keydown', event => {
+    const keys = ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Home', 'End'];
+    if (!keys.includes(event.key)) return;
+    const rows = visibleEpisodeRows();
+    if (!rows.length) return;
+    const active = rows.indexOf(document.activeElement);
+    if (active === -1) return;
+    let next = active;
+    if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = rows.length - 1;
+    else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = Math.min(rows.length - 1, active + 1);
+    else next = Math.max(0, active - 1);
+    event.preventDefault();
+    rows.forEach((row, index) => { row.tabIndex = index === next ? 0 : -1; });
+    rows[next].focus();
+  });
+
+  // «Copiar enlace del episodio»: la URL compartible de la ficha con la
+  // temporada y el episodio elegidos, sin depender de seleccionar el texto.
+  copyLinkBtn?.addEventListener('click', async () => {
+    const seasonNumber = pickerValue(pickerSeason?.value, 1);
+    const episodeNumber = pickerValue(pickerEpisode?.value, 1);
+    const url = `${window.location.origin}/torrent/${type}/${id}?auto=1&season=${seasonNumber}&episode=${episodeNumber}`;
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        copied = true;
+      }
+    } catch { copied = false; }
+    if (!copied) {
+      // Respaldo para navegadores sin Clipboard API o sin permiso.
+      try {
+        const area = document.createElement('textarea');
+        area.value = url;
+        area.setAttribute('readonly', '');
+        area.style.position = 'fixed';
+        area.style.top = '-1000px';
+        document.body.appendChild(area);
+        area.select();
+        copied = document.execCommand?.('copy') === true;
+        area.remove();
+      } catch { copied = false; }
+    }
+    if (copyStatus) {
+      copyStatus.textContent = copied
+        ? 'Enlace del episodio copiado al portapapeles.'
+        : 'No se pudo copiar el enlace. Puedes copiarlo desde la barra de direcciones.';
+    }
+    if (copyLinkBtn) {
+      copyLinkBtn.textContent = copied ? 'Enlace copiado' : 'Copiar enlace del episodio';
+      window.setTimeout(() => {
+        if (copyLinkBtn) copyLinkBtn.textContent = 'Copiar enlace del episodio';
+      }, 2400);
+    }
   });
 
   // Cambiar de episodio desde el hero: se sincronizan los campos del
@@ -461,6 +698,41 @@
     if (form) form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
   });
 
+  // Póster en 3D: paralaje suave siguiendo el puntero. Se activa sólo con
+  // ratón fino y sin movimiento reducido; en táctil queda la inclinación base.
+  function setupPosterTilt() {
+    const card = document.getElementById('ts-work-media-card');
+    const host = document.getElementById('ts-work');
+    if (!card || !host || typeof window.matchMedia !== 'function') return;
+    if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let frame = 0;
+    let tiltX = 0;
+    let tiltY = 0;
+    const apply = () => {
+      frame = 0;
+      card.style.setProperty('--tilt-x', tiltX.toFixed(2));
+      card.style.setProperty('--tilt-y', tiltY.toFixed(2));
+    };
+    const schedule = () => { if (!frame) frame = window.requestAnimationFrame(apply); };
+    host.addEventListener('pointermove', event => {
+      const rect = card.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const dx = (event.clientX - (rect.left + rect.width / 2)) / rect.width;
+      const dy = (event.clientY - (rect.top + rect.height / 2)) / rect.height;
+      // ±4° en vertical y ±8° en horizontal: se nota sin marear.
+      tiltX = Math.max(-1, Math.min(1, dy)) * -4;
+      tiltY = Math.max(-1, Math.min(1, dx)) * 8;
+      schedule();
+    }, { passive: true });
+    host.addEventListener('pointerleave', () => {
+      tiltX = 0;
+      tiltY = 0;
+      schedule();
+    });
+  }
+
   retry?.addEventListener('click', load);
+  setupPosterTilt();
   load();
 })();

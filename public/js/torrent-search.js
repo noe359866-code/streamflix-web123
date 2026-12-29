@@ -30,6 +30,9 @@
   const workLogo = $('ts-work-logo');
   const workDirector = $('ts-work-director');
   const workDesc = $('ts-work-desc');
+  const workScore = $('ts-work-score');
+  const workScoreValue = $('ts-work-score-value');
+  const workScoreVotes = $('ts-work-score-votes');
   const workFacts = $('ts-work-facts');
   const workCompanies = $('ts-work-companies');
   const workProviders = $('ts-work-providers');
@@ -43,6 +46,11 @@
   const candidatesTitle = $('ts-candidates-title');
   const toolbar = $('ts-toolbar');
   const countEl = $('ts-count');
+  const resultsHead = $('ts-results-head');
+  const resultsContext = $('ts-results-context');
+  const tableHead = document.querySelector('.ts-table-head');
+  const tableWrap = $('ts-table');
+  const refreshBtn = $('ts-refresh');
   const textFilterInput = $('ts-filter-text');
   const qualitySel = $('ts-filter-quality');
   const languageSel = $('ts-filter-language');
@@ -96,6 +104,30 @@
     return node;
   }
 
+  /* Iconos de línea para las acciones de cada fila (copiar y descargar).
+     Son decorativos: el nombre accesible lo da el aria-label del botón. */
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const ICON_PATHS = {
+    copy: 'M9 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z M5 15H4V4h11v1',
+    download: 'M12 4v11 M7.5 10.5 12 15l4.5-4.5 M5 19h14'
+  };
+  function iconNode(kind) {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    svg.classList.add('ts-icon');
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', ICON_PATHS[kind] || ICON_PATHS.copy);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '1.7');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(path);
+    return svg;
+  }
+
   function currentType() {
     return form.querySelector('input[name="ts-type"]:checked')?.value === 'series' ? 'series' : 'movie';
   }
@@ -104,6 +136,7 @@
     const radio = form.querySelector(`input[name="ts-type"][value="${type === 'series' ? 'series' : 'movie'}"]`);
     if (radio) radio.checked = true;
     syncTypeFields();
+  syncSortHeaders();
   }
 
   function syncTypeFields() {
@@ -168,6 +201,12 @@
     if (submitBtn) {
       submitBtn.disabled = Boolean(on);
       submitBtn.textContent = on ? 'Buscando…' : 'Buscar torrents';
+    }
+    // «Actualizar» no se puede pulsar dos veces seguidas: la búsqueda en
+    // curso lo deja desactivado y anuncia su estado.
+    if (refreshBtn) {
+      refreshBtn.disabled = Boolean(on);
+      refreshBtn.setAttribute('aria-busy', on ? 'true' : 'false');
     }
   }
 
@@ -301,6 +340,13 @@
     return Number.isSafeInteger(amount) && amount > 0 ? `$${amount.toLocaleString('en-US')}` : '';
   }
 
+  /* Estado de emisión de TMDb en castellano («Returning Series» → «En
+     emisión»), compartido por la cabecera de la ficha y su tabla técnica. */
+  const STATUS_LABELS = {
+    Released: 'Estrenada', 'Returning Series': 'En emisión', Ended: 'Finalizada',
+    'In Production': 'En producción', Canceled: 'Cancelada', Planned: 'Planeada', Pilot: 'Piloto'
+  };
+
   /* Fecha de estreno de la ficha: «2026-12-25» → «25 dic 2026». */
   function formatReleaseDate(iso) {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
@@ -417,10 +463,24 @@
       return;
     }
     if (button) {
-      const original = button.dataset.label || button.textContent;
-      button.dataset.label = original;
-      button.textContent = 'Copiado ✓';
-      window.setTimeout(() => { if (button.isConnected) button.textContent = original; }, 1800);
+      // Los botones con icono no cambian de texto: se marcan con ✓ y se
+      // anuncian por el estado, sin perder el icono al restaurar.
+      const label = button.querySelector('.ts-btn-label');
+      if (button.classList.contains('ts-btn--icon')) {
+        button.classList.add('is-copied');
+        setStatus('Magnet copiado al portapapeles.');
+        window.setTimeout(() => {
+          if (button.isConnected) button.classList.remove('is-copied');
+        }, 1800);
+      } else {
+        const target = label || button;
+        const original = button.dataset.label || target.textContent;
+        button.dataset.label = original;
+        target.textContent = 'Copiado ✓';
+        window.setTimeout(() => {
+          if (button.isConnected) target.textContent = original;
+        }, 1800);
+      }
     }
   }
 
@@ -437,11 +497,22 @@
     if (workFacts) { workFacts.hidden = true; workFacts.replaceChildren(); }
     if (workCompanies) { workCompanies.hidden = true; workCompanies.replaceChildren(); }
     if (workProviders) workProviders.hidden = true;
+    if (workScore) {
+      workScore.hidden = true;
+      workScore.removeAttribute('aria-label');
+      workScore.style.removeProperty('--score');
+    }
+    if (workScoreValue) workScoreValue.textContent = '';
+    if (workScoreVotes) workScoreVotes.textContent = '';
     if (workProvidersList) workProvidersList.replaceChildren();
     if (languageChipsEl) { languageChipsEl.hidden = true; languageChipsEl.replaceChildren(); }
     if (candidatesEl) candidatesEl.hidden = true;
     if (toolbar) toolbar.hidden = true;
     if (resultsEl) resultsEl.replaceChildren();
+    if (countEl) countEl.textContent = '';
+    if (resultsHead) resultsHead.hidden = true;
+    if (tableHead) tableHead.hidden = true;
+    if (tableWrap) tableWrap.hidden = true;
     const resultsTitle = document.getElementById('ts-results-title');
     if (resultsTitle) resultsTitle.hidden = true;
     const recommended = document.getElementById('ts-recommended');
@@ -630,6 +701,16 @@
       parts.push({ text: `★ ${rating.toFixed(1)}/10${votesText ? ` · ${votesText} votos` : ''}`, kind: 'rating' });
     }
     if (Array.isArray(work.languages) && work.languages.length) parts.push({ text: work.languages.join(' · ') });
+    // Series y anime: estado de emisión y temporadas publicadas, los dos
+    // datos que la referencia muestra bajo el título. Se omiten si TMDb no
+    // los tiene; nunca se inventan.
+    if (work.type === 'series') {
+      const statusText = STATUS_LABELS[String(work.status || '').trim()];
+      if (statusText) parts.push({ text: statusText });
+      if (Number.isSafeInteger(work.seasonsCount) && work.seasonsCount > 0) {
+        parts.push({ text: `${work.seasonsCount} ${work.seasonsCount === 1 ? 'temporada' : 'temporadas'}` });
+      }
+    }
     if (work.type === 'series' && Number.isInteger(work.season) && Number.isInteger(work.episode)) {
       parts.push({ text: `T${work.season} · E${work.episode} (S${String(work.season).padStart(2, '0')}E${String(work.episode).padStart(2, '0')})` });
     }
@@ -639,6 +720,24 @@
       const kindClass = part.kind === 'rating' ? ' ts-meta-chip--rating' : part.kind === 'cert' ? ' ts-meta-chip--cert' : '';
       workMeta.appendChild(make('span', `ts-meta-chip${kindClass}`, part.text));
     });
+    // Anillo de puntuación de TMDb (nota + votos reales). Sin nota, se oculta.
+    if (workScore) {
+      const votesText = formatVoteCount(work.voteCount);
+      if (Number.isFinite(rating) && rating > 0) {
+        workScore.hidden = false;
+        workScore.style.setProperty('--score', `${Math.max(0, Math.min(100, rating * 10)).toFixed(1)}%`);
+        if (workScoreValue) workScoreValue.textContent = rating.toFixed(1);
+        if (workScoreVotes) workScoreVotes.textContent = votesText ? `${votesText} votos` : 'Sin votos';
+        workScore.setAttribute('aria-label', `Puntuación de TMDb: ${rating.toFixed(1)} de 10${votesText ? `, ${votesText} votos` : ''}`);
+      } else {
+        workScore.hidden = true;
+        workScore.removeAttribute('aria-label');
+        workScore.style.removeProperty('--score');
+        if (workScoreValue) workScoreValue.textContent = '';
+        if (workScoreVotes) workScoreVotes.textContent = '';
+      }
+    }
+
     const resultsTitle = document.getElementById('ts-results-title');
     if (resultsTitle) {
       // En series/anime el encabezado lleva el código del episodio consultado
@@ -775,10 +874,6 @@
       const factRelease = formatReleaseDate(work.releaseDate);
       if (factRelease) facts.push(['Estreno', factRelease]);
       // Estado y temporadas como en la meta de la referencia, solo si TMDb los publica.
-      const STATUS_LABELS = {
-        Released: 'Estrenada', 'Returning Series': 'En emisión', Ended: 'Finalizada',
-        'In Production': 'En producción', Canceled: 'Cancelada', Planned: 'Planeada', Pilot: 'Piloto'
-      };
       if (typeof work.status === 'string' && work.status.trim()) {
         facts.push(['Estado', STATUS_LABELS[work.status.trim()] || work.status.trim().slice(0, 40)]);
       }
@@ -1124,18 +1219,26 @@
     return list.map(entry => entry.t);
   }
 
+  /* Acciones de la fila, como en la referencia: copiar el magnet (icono),
+     descargar (botón principal con icono) y, sólo en las tarjetas grandes,
+     la etiqueta completa. Los iconos no rompen el nombre accesible. */
   function makeMagnetActions(t, extraClass = '') {
     const actions = make('div', `ts-magnet-actions${extraClass ? ` ${extraClass}` : ''}`);
-    const open = make('a', 'ts-btn ts-btn--sm ts-btn--magnet', 'Abrir magnet');
-    open.href = t.magnet;
-    open.rel = 'noopener noreferrer';
-    open.setAttribute('aria-label', `Abrir magnet de ${t.name}`);
-    const copy = make('button', 'ts-btn ts-btn--sm', 'Copiar magnet');
+    const copy = make('button', 'ts-btn ts-btn--sm ts-btn--icon ts-btn--copy');
     copy.type = 'button';
     copy.setAttribute('aria-label', `Copiar magnet de ${t.name}`);
+    copy.title = 'Copiar magnet';
+    copy.appendChild(iconNode('copy'));
     copy.addEventListener('click', () => copyText(t.magnet, copy));
-    actions.appendChild(open);
+    const open = make('a', 'ts-btn ts-btn--sm ts-btn--magnet');
+    open.href = t.magnet;
+    open.rel = 'noopener noreferrer';
+    open.setAttribute('aria-label', `Abrir el magnet de ${t.name} para descargarlo`);
+    open.appendChild(iconNode('download'));
+    const openLabel = make('span', 'ts-btn-label', 'Descargar');
+    open.appendChild(openLabel);
     actions.appendChild(copy);
+    actions.appendChild(open);
     return actions;
   }
 
@@ -1189,7 +1292,10 @@
     seedStat.appendChild(make('strong', 'ts-stat-value', t.seeders === null
       ? 'Sin dato'
       : `${t.seeders.toLocaleString('es')} ${t.seeders === 1 ? 'seeder' : 'seeders'}`));
-    if (t.seeders === null) seedStat.title = 'La fuente no publica un número real de seeders; no se estima.';
+    if (t.seeders === null) {
+      seedStat.title = 'La fuente no publica un número real de seeders; no se estima.';
+      seedStat.dataset.missing = 'true';
+    }
     seedCell.appendChild(seedStat);
     li.appendChild(seedCell);
 
@@ -1200,6 +1306,7 @@
     leechStat.appendChild(make('strong', 'ts-stat-value', t.leechers === null || t.leechers === undefined ? 'Sin dato' : `${Number(t.leechers).toLocaleString('es')}`));
     if (t.leechers === null || t.leechers === undefined) {
       leechStat.title = 'La fuente no publica el número de leechers para este release.';
+      leechStat.dataset.missing = 'true';
     }
     leechCell.appendChild(leechStat);
     li.appendChild(leechCell);
@@ -1315,6 +1422,77 @@
     box.hidden = picks.length === 0;
   }
 
+  /* La cabecera de resultados muestra el episodio consultado y su duración
+     real cuando la ficha la conoce (detail.js la envía con cada cambio). */
+  let episodeContext = null;
+  function renderEpisodeContext() {
+    if (!resultsContext) return;
+    if (!episodeContext) {
+      resultsContext.textContent = '';
+      resultsContext.hidden = true;
+      return;
+    }
+    const parts = [`T${episodeContext.season} · E${episodeContext.episode}`];
+    if (Number.isInteger(episodeContext.runtimeMinutes) && episodeContext.runtimeMinutes > 0) {
+      parts.push(`${episodeContext.runtimeMinutes} min`);
+    }
+    resultsContext.textContent = parts.join(' · ');
+    resultsContext.hidden = false;
+  }
+  window.addEventListener('tp:episode-context', event => {
+    const detail = event.detail || {};
+    episodeContext = Number.isInteger(detail.season) && Number.isInteger(detail.episode)
+      ? {
+        season: detail.season,
+        episode: detail.episode,
+        runtimeMinutes: Number.isInteger(detail.runtimeMinutes) ? detail.runtimeMinutes : null
+      }
+      : null;
+    renderEpisodeContext();
+  });
+
+  /* Orden por columnas: la cabecera actúa sobre el mismo desplegable de la
+     barra de filtros, así hay un único estado de orden y se puede deshacer. */
+  const SORT_HEADERS = {
+    default: { key: 'title', direction: 'none' },
+    seeders: { key: 'seeders', direction: 'descending' },
+    recent: { key: 'age', direction: 'descending' },
+    size: { key: 'size', direction: 'descending' },
+    'size-asc': { key: 'size', direction: 'ascending' }
+  };
+  function syncSortHeaders() {
+    const active = SORT_HEADERS[sortSel?.value] || null;
+    for (const btn of document.querySelectorAll('.ts-th-btn')) {
+      const cell = btn.parentElement;
+      const isActive = Boolean(active) && btn.dataset.sort === active.key;
+      // Los encabezados no son una tabla real: el estado del orden se anuncia
+      // en la etiqueta del botón (ascendente/descendente) y con aria-pressed.
+      if (!btn.dataset.label) btn.dataset.label = btn.textContent.trim();
+      const direction = isActive && active.direction ? active.direction : '';
+      cell.classList.toggle('is-sorted', isActive);
+      if (direction) cell.dataset.direction = direction === 'ascending' ? 'ascending' : 'descending';
+      else delete cell.dataset.direction;
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+      btn.setAttribute('aria-label', direction === 'ascending'
+        ? `Ordenar por ${btn.dataset.label} (ascendente)`
+        : direction === 'descending'
+          ? `Ordenar por ${btn.dataset.label} (descendente)`
+          : `Ordenar por ${btn.dataset.label}`);
+    }
+  }
+  function headerSort(key) {
+    if (!sortSel) return;
+    const current = sortSel.value;
+    let next;
+    if (key === 'size') next = current === 'size' ? 'size-asc' : 'size';
+    else if (key === 'seeders') next = current === 'seeders' ? 'default' : 'seeders';
+    else if (key === 'age') next = current === 'recent' ? 'default' : 'recent';
+    else next = 'default';
+    sortSel.value = next;
+    sortSel.dispatchEvent(new window.Event('change', { bubbles: true }));
+    syncSortHeaders();
+  }
+
   function renderResults() {
     if (!resultsEl || !toolbar) return;
     renderRecommended();
@@ -1322,6 +1500,10 @@
     if (!total) {
       toolbar.hidden = true;
       resultsEl.replaceChildren();
+      if (countEl) countEl.textContent = '';
+      if (resultsHead) resultsHead.hidden = true;
+      if (tableHead) tableHead.hidden = true;
+      if (tableWrap) tableWrap.hidden = true;
       if (pager) pager.hidden = true;
       return;
     }
@@ -1334,6 +1516,16 @@
     const pageItems = shown.slice(start, start + state.pageSize);
     resultsEl.replaceChildren(...pageItems.map(renderTorrent));
     if (countEl) countEl.textContent = shown.length === total ? `${total} ${total === 1 ? 'torrent' : 'torrents'}` : `Mostrando ${shown.length} de ${total} torrents`;
+    // La franja de cabecera acompaña a la tabla (título, recuento y
+    // herramientas) y desaparece sola cuando no hay filas.
+    // Con filas visibles se muestra la superficie de la tabla; si los filtros
+    // dejan la lista vacía, queda sólo el aviso de «sin coincidencias».
+    const hasRows = shown.length > 0;
+    if (resultsHead) resultsHead.hidden = false;
+    if (tableHead) tableHead.hidden = !hasRows;
+    if (tableWrap) tableWrap.hidden = !hasRows;
+    renderEpisodeContext();
+    syncSortHeaders();
     if (filterEmptyEl) filterEmptyEl.hidden = shown.length > 0;
     toolbar.hidden = false;
     renderPager(shown.length, start, pageItems.length, pageCount);
@@ -1500,7 +1692,23 @@
     if (previewWork) {
       state.preview = previewWork;
       renderWork(previewWork);
-      if (resultsEl) resultsEl.appendChild(make('li', 'ts-loading', 'Buscando torrents…'));
+    }
+    // Estado de carga con forma de tabla: el aviso para lectores de pantalla
+    // más tres filas esqueleto que se sustituyen por los torrents reales.
+    if (resultsEl) {
+      const loading = make('li', 'ts-loading', 'Buscando torrents…');
+      const skeletons = [];
+      for (let index = 0; index < 3; index += 1) {
+        const row = make('li', 'ts-skeleton-row');
+        row.setAttribute('aria-hidden', 'true');
+        row.append(make('span', 'ts-skeleton-bar'), make('span', 'ts-skeleton-bar is-short'), make('span', 'ts-skeleton-bar is-tiny'));
+        skeletons.push(row);
+      }
+      resultsEl.append(loading, ...skeletons);
+      if (tableWrap) {
+        tableWrap.hidden = false;
+        tableWrap.setAttribute('aria-busy', 'true');
+      }
     }
     clearFieldErrors();
 
@@ -1589,7 +1797,16 @@
         setBusy(false);
         // El «Buscando torrents…» de la ficha instantánea no debe quedar
         // huérfano si hubo candidatos o error en vez de resultados.
-        try { resultsEl?.querySelectorAll('.ts-loading').forEach(node => node.remove()); } catch { /* sin limpieza */ }
+        try {
+          resultsEl?.querySelectorAll('.ts-loading').forEach(node => node.remove());
+          // Si no se pintaron filas reales, los esqueletos también se van y la
+          // tabla vuelve a ocultarse.
+          if (resultsEl && !resultsEl.querySelector('.ts-torrent')) {
+            resultsEl.querySelectorAll('.ts-skeleton-row').forEach(node => node.remove());
+            if (tableWrap && !resultsEl.children.length) tableWrap.hidden = true;
+          }
+          tableWrap?.removeAttribute('aria-busy');
+        } catch { /* sin limpieza */ }
       }
     }
   }
@@ -1642,6 +1859,7 @@
     for (const chip of document.querySelectorAll('.ts-filter-chip')) {
       chip.classList.toggle('is-active', chip.dataset.chip === 'all');
     }
+    syncSortHeaders();
     syncLanguageChips();
     state.page = 1;
     renderResults();
@@ -1746,6 +1964,14 @@
     renderResults();
   });
 
+  // «Actualizar» repite la búsqueda actual (misma obra, temporada y
+  // episodio) sin recargar la página ni perder la ficha: sirve para pedir
+  // listados frescos cuando las fuentes van cambiando.
+  refreshBtn?.addEventListener('click', () => {
+    if (state.busy) return;
+    startSearch();
+  });
+
   pagePrev?.addEventListener('click', () => goToPage(state.page - 1));
   pageNext?.addEventListener('click', () => goToPage(state.page + 1));
   pageSizeSel?.addEventListener('change', () => {
@@ -1754,6 +1980,11 @@
     state.page = 1;
     renderResults();
   });
+
+  // Cabeceras ordenables de la tabla: actúan sobre el desplegable de orden.
+  for (const btn of document.querySelectorAll('.ts-th-btn')) {
+    btn.addEventListener('click', () => headerSort(btn.dataset.sort));
+  }
 
   for (const chip of document.querySelectorAll('.ts-filter-chip')) {
     chip.addEventListener('click', () => {

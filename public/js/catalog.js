@@ -470,7 +470,43 @@
     return li;
   }
 
+  // ---------- Esqueletos de carga ----------
+  // Se pintan antes de pedir /api/catalog y se retiran en cuanto llegan las
+  // tarjetas reales (o el aviso de error), para no dejar huecos fantasma.
+  const SKELETON_CARDS = 6;
+
+  function clearRowSkeletons() {
+    for (const node of document.querySelectorAll('#catalog-rows .row-skeleton')) node.remove();
+    const container = document.getElementById('catalog-rows');
+    if (container) container.removeAttribute('aria-busy');
+  }
+
+  function showRowSkeletons() {
+    const container = document.getElementById('catalog-rows');
+    if (!container) return;
+    container.setAttribute('aria-busy', 'true');
+    for (const track of container.querySelectorAll('.row-track')) {
+      if (track.children.length) continue;
+      const fragment = document.createDocumentFragment();
+      for (let index = 0; index < SKELETON_CARDS; index += 1) {
+        const item = document.createElement('li');
+        item.className = 'row-skeleton';
+        item.setAttribute('aria-hidden', 'true');
+        const media = document.createElement('span');
+        media.className = 'row-skeleton-media';
+        const line = document.createElement('span');
+        line.className = 'row-skeleton-line';
+        const shortLine = document.createElement('span');
+        shortLine.className = 'row-skeleton-line is-short';
+        item.append(media, line, shortLine);
+        fragment.appendChild(item);
+      }
+      track.appendChild(fragment);
+    }
+  }
+
   function buildRows(sections) {
+    clearRowSkeletons();
     // Las cabeceras de fila viven en el HTML (anclas válidas sin JS);
     // aquí solo se rellenan las tarjetas y se cablean las flechas.
     const ordered = [
@@ -491,6 +527,9 @@
       const count = section.querySelector('.row-count');
       if (count) count.textContent = String(items.length);
 
+      // La pista se vacía antes de pintar: así se van los esqueletos y una
+      // recarga no duplica tarjetas.
+      track.replaceChildren();
       items.forEach((raw, index) => track.appendChild(buildCard(toCardItem(raw, index < 4, { upcoming: Boolean(upcoming) }))));
 
       const heading = section.querySelector('h2')?.textContent?.trim() || id;
@@ -743,6 +782,7 @@
   async function loadCatalog() {
     try {
       if (typeof fetch !== 'function') throw new Error('sin fetch');
+      showRowSkeletons();
       const response = await fetch('/api/catalog', { headers: { Accept: 'application/json' } });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
@@ -771,6 +811,7 @@
       buildTop10(sections.trending);
       refreshMobileNavigation();
     } catch (error) {
+      clearRowSkeletons();
       showHeroFallback();
       const container = document.getElementById('catalog-rows');
       if (container && !container.querySelector('.catalog-unavailable')) {

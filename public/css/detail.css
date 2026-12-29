@@ -1,619 +1,641 @@
-/* Ficha de /torrent/(movie|tv|anime)/:id con el diseño de la referencia:
-   banner de fondo arriba y el contenido debajo en su mismo orden (datos de
-   la obra, logos de producción, logo del título, géneros, metadatos con
-   clasificación y nota, dirección, sinopsis, reparto) y «Más como esta»
-   en tarjetas anchas 16:9. Todo acotado a las rutas de detalle: la portada
-   y el buscador general conservan su disposición y todos los controles.
-
-   Debajo de la ficha sigue la búsqueda de torrents con su tabla: la ficha
-   es la portada de la obra y la tabla, su segunda etapa. */
+/* Torrent Pro · ficha de la obra (/torrent/movie/:id, /torrent/tv/:id, /anime).
+   El hero de la ficha se compone con el backdrop real, el póster y los datos
+   de TMDb; debajo quedan el selector de episodio, el reparto, los episodios,
+   las recomendaciones y el buscador de torrents. */
 
 body.is-detail-page .detail-page-hero {
-  padding: 28px 0 0;
+  position: relative;
   overflow: hidden;
-  border-bottom: 0;
+  padding: clamp(24px, 4vw, 44px) 0 clamp(28px, 4vw, 48px);
+  border-bottom: 1px solid var(--line);
   background:
-    radial-gradient(ellipse at 88% 4%, rgba(0, 167, 111, 0.1), transparent 38%),
-    #050505;
+    radial-gradient(120% 100% at 78% -10%, rgba(124, 92, 255, 0.22), transparent 58%),
+    radial-gradient(90% 110% at 8% 0%, rgba(34, 211, 238, 0.12), transparent 52%),
+    linear-gradient(180deg, rgba(9, 9, 18, 0.6), var(--bg));
 }
-/* La ficha usa el mismo contenedor canónico que el resto del sitio. */
-body.is-detail-page .detail-page-wrap { width: min(1440px, calc(100% - 48px)); }
-body.is-detail-page .detail-page-hero .page-breadcrumb { margin-bottom: 25px; }
-body.is-detail-page .detail-page-intro { max-width: 850px; }
+body.is-detail-page .detail-page-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(16px, 2.2vw, 26px);
+}
+body.is-detail-page .detail-page-hero .page-breadcrumb { margin-bottom: 0; }
+body.is-detail-page .detail-page-intro { display: grid; gap: 10px; }
 body.is-detail-page .detail-page-intro h1 {
-  margin: 0;
-  font-size: clamp(36px, 5vw, 64px);
-  letter-spacing: -0.055em;
-  line-height: 1.02;
+  font-size: clamp(1.7rem, 1rem + 2.4vw, 2.9rem);
+  letter-spacing: -0.04em;
 }
-body.is-detail-page .detail-page-intro .page-lead { max-width: 690px; }
+body.is-detail-page .detail-page-intro .page-lead { max-width: 640px; margin: 0; color: var(--muted); font-size: 14px; }
+/* Con la obra cargada, el bloque de espera deja paso al escenario: el título
+   de verdad es el logo (o el h2 de la ficha) y `aria-labelledby` sigue
+   apuntando al h1, que conserva su texto. */
+body.is-detail-page .detail-page-hero.has-work .detail-page-intro { display: none; }
 
-/* Cuando hay datos, el título real vive dentro de la ficha. El h1 se mantiene
-   como nombre accesible de la sección, sin repetir visualmente el título. */
-body.is-detail-page .detail-page-hero.has-work .detail-page-intro > .section-index,
-body.is-detail-page .detail-page-hero.has-work #detail-page-description { display: none; }
-body.is-detail-page .detail-page-hero.has-work #detail-page-title {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
-}
-/* El banner de la ficha sangra a todo el ancho de la ventana, como el de la
-   referencia; el contenido interior conserva el ancho canónico. */
-body.is-detail-page .detail-hero-work {
-  width: 100vw;
-  margin-top: 25px;
-  margin-left: calc(50% - 50vw);
-}
-body.is-detail-page .detail-hero-work:empty { display: none; }
-body.is-detail-page .detail-page-actions { margin-top: 24px; }
-body.is-detail-page .detail-page-actions .xp-button { min-height: 42px; }
-body.is-detail-page .detail-search-jump { border-color: rgba(0, 167, 111, 0.45); color: var(--xp-green-soft); }
-
-/* Selector de temporada/episodio de las fichas de serie/anime: el bloque
-   destacado sobre las recomendaciones, como el «Select Season & Episode»
-   de la referencia. Elige el episodio cuya tabla se muestra debajo. */
-body.is-detail-page .detail-episode-picker {
-  margin-top: 22px;
-  padding: 18px 20px;
-  border: 1px solid var(--xp-line);
-  border-radius: 16px;
-  background: rgba(10, 12, 10, 0.78);
-}
-body.is-detail-page .detail-episode-picker-label {
-  margin: 0 0 10px; color: var(--xp-green-soft); font-size: 12px;
-  font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
-}
-body.is-detail-page .detail-episode-picker-fields { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
-body.is-detail-page .detail-episode-field { display: flex; flex-direction: column; gap: 6px; color: #a7b0a8; font-size: 12px; font-weight: 600; }
-body.is-detail-page .detail-episode-field input {
-  width: 112px; min-height: 42px; padding: 0 12px;
-  border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 10px;
-  background: #0a0a0a; color: #fff; font: inherit; font-size: 15px;
-}
-body.is-detail-page .detail-episode-picker .xp-button { min-height: 42px; }
-body.is-detail-page .detail-episode-current { margin: 10px 0 0; color: #a7b0a8; font-size: 13px; }
-body.is-detail-page .detail-episode-current:empty { display: none; }
-@media (max-width: 640px) {
-  body.is-detail-page .detail-episode-field { flex: 1 1 120px; }
-  body.is-detail-page .detail-episode-field input { width: 100%; }
-  body.is-detail-page .detail-episode-picker-fields .xp-button { width: 100%; }
-}
-
-/* Banner de fondo arriba; el contenido va debajo, en el orden de la
-   referencia: datos y logos primero, después logo, géneros, metadatos,
-   dirección, sinopsis y reparto. Sin fondo publicado no hay banner y el
-   póster hace de cabecera. */
+/* ---------- Escenario cinematográfico ----------
+   El fondo de TMDb ocupa el ancho completo del hero, con el póster de
+   OpenPosterDB adelantado en 3D a la derecha y la ficha corta abajo a la
+   izquierda. Los datos largos pasan a una banda bajo el escenario. */
 body.is-detail-page #ts-work {
-  --detail-banner: clamp(320px, 52vh, 580px);
-  --detail-banner: clamp(320px, 52svh, 580px);
-  margin: 0;
-  overflow: hidden;
+  --stage-h: clamp(520px, 78svh, 800px);
+  position: relative;
+  width: 100vw;
+  margin: 0 calc(50% - 50vw);
   border: 0;
   border-radius: 0;
-  background: #050505;
+  background: #05050b;
+  box-shadow: none;
 }
-body.is-detail-page #ts-work.has-backdrop { padding-top: var(--detail-banner); }
 body.is-detail-page #ts-work-backdrop {
+  inset: 0 0 auto;
+  height: var(--stage-h);
   opacity: 1;
-  height: var(--detail-banner);
-  object-position: center 18%;
+  object-position: center 20%;
+  filter: saturate(1.06) contrast(1.03);
 }
 body.is-detail-page #ts-work .ts-work-scrim {
-  height: var(--detail-banner);
-  bottom: auto;
+  inset: 0 0 auto;
+  height: var(--stage-h);
   background:
-    linear-gradient(0deg, #050505 0%, rgba(5, 5, 5, 0.35) 42%, rgba(5, 5, 5, 0.08) 100%),
-    linear-gradient(90deg, rgba(5, 5, 5, 0.45) 0%, rgba(5, 5, 5, 0) 55%);
+    linear-gradient(90deg, rgba(4, 4, 10, 0.95) 0%, rgba(4, 4, 10, 0.84) 34%, rgba(4, 4, 10, 0.3) 62%, rgba(4, 4, 10, 0.58) 100%),
+    linear-gradient(0deg, var(--bg) 1%, rgba(5, 5, 11, 0.74) 22%, rgba(5, 5, 11, 0.12) 58%, transparent 80%),
+    radial-gradient(120% 90% at 82% 4%, rgba(34, 211, 238, 0.14), transparent 56%);
 }
-body.is-detail-page #ts-work .ts-work-body {
+body.is-detail-page #ts-work .ts-work-body { padding: 0; }
+body.is-detail-page .ts-work-stage {
   position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  width: min(1440px, calc(100% - 48px));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(186px, 19vw, 292px);
+  align-items: end;
+  gap: clamp(22px, 4vw, 68px);
+  width: min(1420px, calc(100% - 64px));
+  min-height: var(--stage-h);
   margin-inline: auto;
-  padding: 26px 0 46px;
+  padding: clamp(84px, 13vh, 152px) 0 clamp(30px, 5vh, 58px);
 }
-/* Con fondo, la referencia no muestra póster: sólo banner y logo. El póster
-   queda como respaldo cuando la obra no tiene fondo publicado. */
-body.is-detail-page #ts-work.has-backdrop #ts-work-poster,
-body.is-detail-page #ts-work.has-backdrop #ts-work-placeholder { display: none; }
-body.is-detail-page #ts-work-poster,
-body.is-detail-page #ts-work-placeholder {
-  order: 0;
-  width: min(210px, 46vw);
-  height: auto;
-  aspect-ratio: 2 / 3;
-  margin: 0 0 22px;
-  border-radius: 14px;
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.62);
+body.is-detail-page .ts-work-copy {
+  display: block;
+  grid-column: 1;
+  grid-row: 1;
+  align-self: end;
+  max-width: min(706px, 60vw);
 }
-body.is-detail-page #ts-work-placeholder { font-size: 56px; }
-body.is-detail-page #ts-work .section-index { display: none; }
-
-/* Datos de la obra (duración, idioma, estreno, presupuesto, recaudación)
-   y logos de producción: la primera fila bajo el banner. */
-body.is-detail-page #ts-work-facts {
-  order: 1;
-  max-width: 1020px;
-  margin-top: 0;
-  padding-top: 18px;
-  border-top: 1px solid rgba(255, 255, 255, 0.14);
+/* Póster en 3D: perspectiva propia, inclinación base y paralaje por puntero
+   (detail.js mueve --tilt-x/--tilt-y; sin ratón se queda en la base). */
+body.is-detail-page .ts-work-media {
+  position: relative;
+  grid-column: 2;
+  grid-row: 1;
+  align-self: end;
+  justify-self: end;
+  width: 100%;
+  margin: 0;
+  perspective: 1400px;
 }
-body.is-detail-page #ts-work-facts dt { color: #8f978f; }
-body.is-detail-page #ts-work-facts dd { color: #fff; font-size: 14px; }
-body.is-detail-page #ts-work-companies {
-  order: 2;
-  margin-top: 20px;
+body.is-detail-page .ts-work-media-card {
+  position: relative;
+  transform-style: preserve-3d;
+  transform:
+    rotateX(calc(var(--tilt-x, 0) * 1deg))
+    rotateY(calc(-14deg + var(--tilt-y, 0) * 1deg))
+    rotateZ(-1.4deg);
+  transition: transform 180ms linear;
 }
-body.is-detail-page .ts-work-company-logo {
+/* Reflejo suave sobre el póster: refuerza la sensación de volumen. */
+body.is-detail-page .ts-work-media-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-md);
+  background: linear-gradient(118deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.04) 34%, transparent 58%);
+  opacity: 0.5;
+  pointer-events: none;
+}
+/* Sombra de contacto en el suelo del escenario. */
+body.is-detail-page .ts-work-media::before {
+  content: "";
+  position: absolute;
+  right: 6%;
+  bottom: -20px;
+  width: 78%;
   height: 26px;
-  max-width: 130px;
-  opacity: 0.92;
-  filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.5));
+  border-radius: 50%;
+  background: radial-gradient(50% 50% at 50% 50%, rgba(0, 0, 0, 0.72), transparent 74%);
+  filter: blur(9px);
+  pointer-events: none;
+}
+body.is-detail-page .ts-work-poster,
+body.is-detail-page .ts-work-placeholder {
+  display: block;
+  width: 100%;
+  margin: 0;
+  aspect-ratio: 2 / 3;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: var(--radius-md);
+  object-fit: cover;
+  box-shadow:
+    0 46px 90px rgba(2, 2, 8, 0.78),
+    0 14px 34px rgba(0, 0, 0, 0.55),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+body.is-detail-page #ts-work-placeholder {
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 44px;
+  font-weight: 850;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body.is-detail-page .ts-work-media-card { animation: tp-float 9s ease-in-out infinite; }
+}
+@keyframes tp-float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -10px; }
 }
 
-/* Logo del título; el h2 queda como nombre accesible cuando hay logo. */
+body.is-detail-page #ts-work .section-index { margin-bottom: 10px; color: var(--accent-2-soft); }
 body.is-detail-page #ts-work-logo {
-  order: 3;
-  max-width: min(540px, 74vw);
-  max-height: 160px;
-  width: auto;
-  height: auto;
-  object-fit: contain;
-  object-position: left center;
-  margin: 26px 0 18px;
-  filter: drop-shadow(0 6px 22px rgba(0, 0, 0, 0.55));
+  width: min(430px, 88%);
+  max-height: clamp(76px, 12vh, 132px);
+  margin-bottom: 14px;
+  filter: drop-shadow(0 14px 34px rgba(0, 0, 0, 0.6));
 }
-body.is-detail-page #ts-work-title {
-  order: 4;
-  max-width: 980px;
-  margin: 22px 0 0;
-  color: #fff;
-  font-size: clamp(40px, 6vw, 78px);
-  font-weight: 850;
-  letter-spacing: -0.045em;
-  line-height: 1.02;
-  overflow-wrap: anywhere;
-}
-body.is-detail-page #ts-work.has-logo #ts-work-title {
+/* Con logo, el titular de texto queda para lectores de pantalla. */
+body.is-detail-page #ts-work.has-logo .ts-work-title {
   position: absolute;
   width: 1px;
   height: 1px;
-  padding: 0;
   margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
-}
-
-/* Géneros en línea, separados por «•», como en la referencia. */
-body.is-detail-page #ts-work-genres {
-  order: 5;
-  display: block;
-  margin-top: 16px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #d5d9d5;
-}
-body.is-detail-page #ts-work-genres .ts-genre-chip {
-  display: inline;
   padding: 0;
+  overflow: hidden;
   border: 0;
-  background: transparent;
-  color: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  backdrop-filter: none;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
 }
-body.is-detail-page #ts-work-genres .ts-genre-chip:not(:last-child)::after {
-  content: "•";
-  margin: 0 10px;
-  color: #7f8a80;
+body.is-detail-page #ts-work-title {
+  font-size: clamp(1.9rem, 1.1rem + 2.8vw, 3.4rem);
+  text-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
 }
-/* Los géneros con ID enlazan a su categoría filtrada, con el mismo aspecto. */
-body.is-detail-page #ts-work-genres a.ts-genre-chip {
-  color: inherit;
-  text-decoration: none;
-}
-body.is-detail-page #ts-work-genres a.ts-genre-chip:hover {
-  color: #fff;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-/* Fila de metadatos como texto; la nota en ámbar y la clasificación en el
-   recuadro con borde, igual que en la referencia. */
 body.is-detail-page #ts-work-meta {
-  order: 6;
-  margin-top: 13px;
-  color: #e6e9e6;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0;
-  text-transform: none;
+  gap: 7px;
+  margin-top: 14px;
+  color: var(--text-soft);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 body.is-detail-page #ts-work-meta .ts-meta-chip {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0;
-  text-transform: none;
-  backdrop-filter: none;
+  padding: 3px 9px;
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
 }
-body.is-detail-page #ts-work-meta .ts-meta-chip--rating { color: #ffd166; font-weight: 800; }
-body.is-detail-page #ts-work-meta .ts-meta-chip--cert {
-  padding: 1px 7px;
-  border: 1px solid rgba(255, 255, 255, 0.55);
-  border-radius: 4px;
-  font-size: 11px;
-  font-weight: 800;
-  line-height: 1.5;
-  vertical-align: 1px;
-}
-
 body.is-detail-page #ts-work-tagline {
-  order: 7;
-  margin-top: 10px;
-  color: #a7b0a8;
-  font-size: 14px;
+  margin-top: 14px;
+  color: var(--text-soft);
+  font-size: clamp(13px, 0.9rem + 0.3vw, 15px);
   font-style: italic;
+  opacity: 0.92;
 }
+body.is-detail-page #ts-work-genres { margin-top: 16px; }
+body.is-detail-page #ts-work-genres .ts-genre-chip {
+  padding: 6px 13px;
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(9, 9, 18, 0.5);
+  font-size: 11.5px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+body.is-detail-page #ts-work-director { margin-top: 12px; color: var(--text-soft); }
+body.is-detail-page .ts-work-score { margin-top: 18px; gap: 13px; }
+body.is-detail-page .ts-work-score-ring { width: 58px; height: 58px; }
+body.is-detail-page .ts-work-score-value { font-size: 16px; }
+body.is-detail-page .ts-work-score-label { color: var(--muted); font-size: 10px; }
+body.is-detail-page .ts-work-score-votes { color: var(--text); font-size: 12.5px; }
+body.is-detail-page .ts-work-cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+body.is-detail-page .ts-work-cta-primary,
+body.is-detail-page .ts-work-cta-secondary { min-height: 50px; padding: 0 24px; font-size: 13.5px; }
 
-body.is-detail-page #ts-work-director {
-  order: 8;
-  margin-top: 15px;
-  font-size: 14px;
-  color: #c8cec8;
+/* Banda de datos largos, bajo el escenario y dentro del ancho de la página. */
+body.is-detail-page .ts-work-details {
+  width: min(1420px, calc(100% - 64px));
+  margin: clamp(18px, 2.4vw, 30px) auto 0;
+  padding-top: clamp(20px, 2.6vw, 30px);
+  border-top: 1px solid var(--line);
 }
-body.is-detail-page #ts-work-director strong { color: #fff; font-weight: 700; }
+body.is-detail-page #ts-work-desc { max-width: 82ch; margin-top: 0; font-size: 14.5px; }
+body.is-detail-page #ts-work-facts {
+  margin-top: 22px;
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+}
+body.is-detail-page #ts-work-companies { gap: 16px; }
+body.is-detail-page .ts-work-company-logo { filter: brightness(1.5); }
 
-body.is-detail-page #ts-work-desc {
-  order: 9;
-  max-width: 680px;
-  margin: 15px 0 0;
-  color: #d9dcd9;
-  font-size: 15px;
-  line-height: 1.72;
-}
-
-/* Episodios de la temporada (series/anime): filas con still 16:9, número y
-   título, sinopsis y datos reales de TMDb; pulsar una fila carga ese
-   episodio en el selector y en la tabla. */
-body.is-detail-page #ts-episodes {
-  order: 10;
-  margin-top: 34px;
-  padding-top: 24px;
-  border-top: 1px solid rgba(255, 255, 255, 0.14);
-}
-body.is-detail-page .ts-episodes-title {
-  margin-bottom: 16px;
-  color: #f2f4f2;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-body.is-detail-page .ts-episodes-list {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-body.is-detail-page .ts-episode-row {
-  display: flex;
-  gap: 16px;
-  align-items: flex-start;
-  width: 100%;
-  padding: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.10);
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.03);
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-body.is-detail-page .ts-episode-row:hover { border-color: rgba(255, 255, 255, 0.28); }
-body.is-detail-page .ts-episode-row:focus-visible {
-  outline: 2px solid #5be49b;
-  outline-offset: 2px;
-}
-body.is-detail-page .ts-episode-row.is-current {
-  border-color: rgba(0, 167, 111, 0.65);
-  background: rgba(0, 167, 111, 0.08);
-}
-body.is-detail-page .ts-episode-still {
-  flex: none;
-  width: 168px;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-  border-radius: 10px;
-  background: #141714;
-}
-body.is-detail-page .ts-episode-body {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-body.is-detail-page .ts-episode-name {
-  color: #fff;
-  font-size: 15px;
-  font-weight: 700;
-}
-body.is-detail-page .ts-episode-meta {
-  color: #a7b0a8;
-  font-size: 12px;
-}
-body.is-detail-page .ts-episode-overview {
-  color: #c8cec8;
-  font-size: 13px;
-  line-height: 1.55;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-@media (max-width: 640px) {
-  body.is-detail-page .ts-episode-still { width: 118px; }
-  body.is-detail-page .ts-episode-row { gap: 12px; padding: 8px; }
-}
-
-body.is-detail-page #ts-cast {
-  order: 11;
-  margin-top: 34px;
-  padding-top: 24px;
-  border-top: 1px solid rgba(255, 255, 255, 0.14);
-}
-body.is-detail-page #ts-cast .ts-cast-title {
-  margin-bottom: 16px;
-  color: #f2f4f2;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-body.is-detail-page #ts-cast-list { gap: 22px; padding-bottom: 4px; }
-body.is-detail-page #ts-cast-list .ts-cast-item { width: 104px; }
-body.is-detail-page #ts-cast-list .ts-cast-photo {
-  width: 84px;
-  height: 84px;
-  margin-bottom: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 50%;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
-}
-body.is-detail-page #ts-cast-list .ts-cast-photo--initials { font-size: 28px; }
-body.is-detail-page #ts-cast-list .ts-cast-name { color: #fff; font-size: 12px; font-weight: 650; }
-body.is-detail-page #ts-cast-list .ts-cast-character { color: #a7b0a8; font-size: 11px; }
-
-/* Plataformas en streaming publicadas por TMDb: logos reales del servicio. */
-body.is-detail-page #ts-work-providers {
-  order: 12;
-  margin-top: 24px;
-}
-body.is-detail-page .ts-work-providers-label {
-  display: block;
-  margin-bottom: 10px;
-  color: #f2f4f2;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-body.is-detail-page .ts-work-providers-list {
+/* Acciones del hero de la ficha */
+body.is-detail-page .detail-page-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  margin-top: 4px;
 }
-body.is-detail-page .ts-work-provider-logo {
+body.is-detail-page .detail-page-actions .xp-button { min-height: 44px; padding: 0 20px; font-size: 12.5px; }
+
+/* ---------- Temporadas y episodios (series y anime) ---------- */
+/* El panel agrupa el selector temporada/episodio y la guía de episodios de
+   la temporada en curso. Sólo se ve cuando el selector está activo: en las
+   películas queda oculto sin dejar hueco. */
+body.is-detail-page .detail-season-panel {
+  margin-top: clamp(20px, 2.6vw, 28px);
+  scroll-margin-top: calc(var(--header-h) + 16px);
+  padding: clamp(16px, 2.1vw, 22px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+body.is-detail-page .detail-season-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px 22px;
+}
+body.is-detail-page .detail-season-copy { display: grid; gap: 3px; }
+body.is-detail-page .detail-season-title {
+  margin: 0;
+  font-size: clamp(1.05rem, 0.95rem + 0.4vw, 1.25rem);
+  letter-spacing: -0.01em;
+}
+body.is-detail-page .detail-episode-picker { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+body.is-detail-page .detail-episode-field { display: grid; gap: 5px; }
+body.is-detail-page .detail-episode-field span { color: var(--muted); font-size: 10px; font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase; }
+body.is-detail-page .detail-episode-field input {
+  width: 86px;
+  height: 42px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+body.is-detail-page .detail-episode-field input:focus {
+  border-color: rgba(139, 92, 246, 0.65);
+  outline: none;
+  box-shadow: 0 0 0 4px rgba(124, 92, 255, 0.16);
+}
+body.is-detail-page .detail-episode-picker .xp-button { min-height: 42px; padding: 0 20px; font-size: 12.5px; }
+/* Píldoras de temporada bajo la cabecera del panel. */
+body.is-detail-page .detail-season-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+body.is-detail-page .detail-season-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 13px;
+  text-decoration: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: color 160ms var(--ease), border-color 160ms var(--ease), background 160ms var(--ease);
+}
+@media (hover: hover) {
+  body.is-detail-page .detail-season-chip:hover { border-color: var(--line-strong); color: #fff; }
+}
+body.is-detail-page .detail-season-chip.is-current {
+  border-color: transparent;
+  background: var(--gradient-action);
+  color: #fff;
+  box-shadow: 0 8px 20px rgba(96, 63, 220, 0.32);
+}
+
+/* Episodio en curso bajo el selector: su título y sus datos reales, junto al
+   botón que copia el enlace compartible de ese episodio. */
+body.is-detail-page .detail-episode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-top: 14px;
+}
+body.is-detail-page .detail-episode-current {
   display: block;
-  width: 44px;
-  height: 44px;
-  object-fit: cover;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 12px;
-  background: #141714;
-}
-
-body.is-detail-page #ts-work-ids {
-  order: 13;
-  margin-top: 24px;
-}
-body.is-detail-page #ts-work-ids .ts-id-chip {
-  border-color: rgba(255, 255, 255, 0.16);
-  background: rgba(5, 5, 5, 0.38);
-  color: #d7ddd7;
-  font-size: 10px;
-  backdrop-filter: blur(8px);
-}
-body.is-detail-page #ts-work-note {
-  order: 14;
-  margin-top: 13px;
-  color: #9da69e;
-}
-
-/* «Más como esta»: tarjetas anchas 16:9 con el título y la nota sobre el
-   fondo, como los «More Like This» de la referencia. */
-body.is-detail-page .detail-recommendations { margin-top: 46px; }
-body.is-detail-page .detail-recommendations-head { margin-bottom: 18px; }
-body.is-detail-page .detail-recommendations-head .section-index {
-  margin-bottom: 7px;
-  color: var(--xp-green-soft);
-}
-body.is-detail-page .detail-recommendations-head h2 {
+  flex: 1 1 260px;
+  min-width: 0;
   margin: 0;
-  font-size: 26px;
-  letter-spacing: -0.035em;
+  color: var(--accent-2-soft);
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.5;
 }
+body.is-detail-page .detail-episode-current:empty { display: none; }
+body.is-detail-page .detail-copy-link {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-soft);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: color 160ms var(--ease), border-color 160ms var(--ease), background 160ms var(--ease);
+}
+@media (hover: hover) {
+  body.is-detail-page .detail-copy-link:hover { border-color: rgba(34, 211, 238, 0.55); color: #fff; background: rgba(34, 211, 238, 0.12); }
+}
+body.is-detail-page .detail-copy-status { flex: 1 1 100%; color: var(--faint); font-size: 11.5px; }
+body.is-detail-page .detail-copy-status:empty { display: none; }
+
+/* Aviso del panel cuando los episodios de una temporada no llegan. */
+body.is-detail-page .detail-episodes-note {
+  margin: 14px 0 0;
+  padding: 10px 14px;
+  border: 1px solid rgba(251, 191, 36, 0.4);
+  border-radius: var(--radius-sm);
+  background: rgba(251, 191, 36, 0.08);
+  color: var(--text-soft);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+/* Cabecera de la lista de episodios: título + buscador de la temporada. */
+body.is-detail-page .ts-episodes-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin-bottom: 12px;
+}
+body.is-detail-page .ts-episodes-head .ts-episodes-title { margin: 0; }
+body.is-detail-page .ts-episodes-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+body.is-detail-page .ts-episodes-search { display: block; }
+body.is-detail-page .ts-episodes-search input {
+  width: min(100%, 220px);
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+body.is-detail-page .ts-episodes-search input::placeholder { color: var(--faint); }
+body.is-detail-page .ts-episodes-search input:focus {
+  border-color: rgba(139, 92, 246, 0.65);
+  outline: none;
+  box-shadow: 0 0 0 4px rgba(124, 92, 255, 0.16);
+}
+body.is-detail-page .ts-episodes-count {
+  margin: 0;
+  color: var(--faint);
+  font-size: 11.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+body.is-detail-page .ts-episodes-count:empty { display: none; }
+body.is-detail-page .ts-episodes-empty {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* Esqueletos de carga al cambiar de temporada. */
+body.is-detail-page .ts-episode-skeleton {
+  height: 190px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0.035) 30%, rgba(255, 255, 255, 0.085) 50%, rgba(255, 255, 255, 0.035) 70%);
+  background-size: 220% 100%;
+  animation: ts-episode-shimmer 1.4s var(--ease) infinite;
+}
+@keyframes ts-episode-shimmer {
+  from { background-position: 120% 0; }
+  to { background-position: -60% 0; }
+}
+
+/* Episodios de la temporada: cuadrícula de tarjetas 16:9 con la píldora
+   «EP n» sobre la miniatura; el episodio en curso se marca en cian. */
+body.is-detail-page #ts-episodes { margin-top: clamp(16px, 2vw, 22px); }
+body.is-detail-page .ts-episodes-list { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+body.is-detail-page .ts-episode-row {
+  position: relative;
+  grid-template-columns: 1fr;
+  align-content: start;
+  align-items: start;
+  gap: 9px;
+  height: 100%;
+  padding: 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.035);
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+}
+body.is-detail-page .ts-episode-row::before {
+  content: "EP " attr(data-number);
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  padding: 2px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(7, 7, 14, 0.72);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+body.is-detail-page .ts-episode-row.is-current {
+  border-color: rgba(34, 211, 238, 0.55);
+  background: rgba(34, 211, 238, 0.09);
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.3);
+}
+body.is-detail-page .ts-episode-row.is-current::before {
+  border-color: transparent;
+  background: var(--gradient-action);
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(96, 63, 220, 0.4);
+}
+/* Sin miniatura publicada (o si la imagen falla y se oculta), la tarjeta
+   reserva arriba el espacio de la píldora para no pisar el título. La clase
+   la pone detail.js, así no depende de `:has`. */
+body.is-detail-page .ts-episode-row--text { padding-top: 44px; }
+body.is-detail-page .ts-episode-still {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+}
+body.is-detail-page .ts-episode-name { font-size: 13px; }
+body.is-detail-page .ts-episode-overview { -webkit-line-clamp: 3; }
+body.is-detail-page .ts-episodes-title { color: var(--text-soft); letter-spacing: 0.1em; }
+/* El cuerpo de la tarjeta: título, metadatos y sinopsis apilados. */
+body.is-detail-page .ts-episode-body { gap: 4px; padding: 0 2px 2px; }
+
+/* Recomendaciones con fondo 16:9 */
+body.is-detail-page .detail-recommendations {
+  padding-top: clamp(18px, 2.6vw, 28px);
+  border-top: 1px solid var(--line);
+}
+body.is-detail-page .detail-recommendations-head { margin-bottom: 16px; }
+body.is-detail-page .detail-recommendations-head h2 { font-size: clamp(1.2rem, 1rem + 0.7vw, 1.55rem); }
 body.is-detail-page .detail-recommendations-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 body.is-detail-page .detail-rec-card {
-  position: relative;
-  display: block;
-  height: 100%;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--xp-line);
-  border-radius: 14px;
-  background: #0c0e0c;
-  color: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.035);
+  color: inherit;
   text-decoration: none;
-  transition: transform 160ms ease, border-color 160ms ease;
+  transition: transform 220ms var(--ease), border-color 220ms var(--ease), box-shadow 220ms var(--ease);
 }
-body.is-detail-page .detail-rec-card:hover {
-  border-color: rgba(0, 167, 111, 0.65);
-  transform: translateY(-3px);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
+@media (hover: hover) {
+  body.is-detail-page .detail-rec-card:hover {
+    border-color: rgba(163, 140, 255, 0.55);
+    box-shadow: 0 22px 48px rgba(38, 22, 96, 0.45);
+    transform: translateY(-4px);
+  }
 }
 body.is-detail-page .detail-rec-media {
+  position: relative;
   display: block;
   aspect-ratio: 16 / 9;
   overflow: hidden;
-  background: #151815;
+  background: linear-gradient(150deg, rgba(124, 92, 255, 0.28), rgba(34, 211, 238, 0.14));
 }
-body.is-detail-page .detail-rec-media img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: transform 240ms ease;
+body.is-detail-page .detail-rec-media img { width: 100%; height: 100%; object-fit: cover; transition: transform 380ms var(--ease); }
+@media (hover: hover) {
+  body.is-detail-page .detail-rec-card:hover .detail-rec-media img { transform: scale(1.05); }
 }
-body.is-detail-page .detail-rec-card:hover .detail-rec-media img { transform: scale(1.05); }
-body.is-detail-page .detail-rec-media--empty {
-  display: grid;
-  place-items: center;
-  color: var(--xp-green-soft);
-  font-size: 40px;
-  font-weight: 800;
-}
-body.is-detail-page .detail-rec-body {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: block;
-  padding: 34px 14px 12px;
-  background: linear-gradient(0deg, rgba(3, 5, 4, 0.94) 0%, rgba(3, 5, 4, 0.6) 55%, rgba(3, 5, 4, 0) 100%);
-}
-body.is-detail-page .detail-rec-title {
-  display: -webkit-box;
-  overflow: hidden;
-  font-size: 14px;
-  font-weight: 750;
-  line-height: 1.3;
-  color: #fff;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-body.is-detail-page .detail-rec-meta { display: block; margin-top: 4px; color: #c3cbc3; font-size: 11px; }
+body.is-detail-page .detail-rec-media--empty { display: grid; place-items: center; color: var(--faint); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; }
+body.is-detail-page .detail-rec-body { display: grid; gap: 4px; padding: 12px 14px 14px; }
+body.is-detail-page .detail-rec-title { color: var(--text); font-size: 13px; font-weight: 720; line-height: 1.35; }
+body.is-detail-page .detail-rec-meta { color: var(--faint); font-size: 11px; }
 
-/* El buscador queda como una segunda etapa, debajo de la ficha visual. */
-body.is-detail-page #torrent-search {
-  margin: 34px 0 0;
-  padding: clamp(22px, 3vw, 32px);
-  border-color: var(--xp-line);
-  border-radius: 20px;
-  background: rgba(10, 12, 10, 0.92);
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.25);
-}
-body.is-detail-page #torrent-search .tsearch-form { margin-top: 18px; }
-body.is-detail-page #torrent-search .ts-status { margin-top: 14px; }
-body.is-detail-page #torrent-search .ts-results-title { margin-top: 25px; }
-body.is-detail-page .site-footer { margin-top: 42px; }
+/* Barra de carga de la ficha */
+body.is-detail-page .detail-page-hero:not(.has-work) #ts-work { display: none; }
 
-@media (max-width: 1200px) {
-  body.is-detail-page .detail-recommendations-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* ---------- Adaptación ---------- */
+/* Pantallas grandes: el panel respira y las tarjetas de episodio crecen sin
+   perder la proporción 16:9. */
+@media (min-width: 1440px) {
+  body.is-detail-page .detail-season-panel { padding: 24px 26px; }
+  body.is-detail-page .ts-episodes-list { grid-template-columns: repeat(auto-fill, minmax(262px, 1fr)); gap: 12px; }
+}
+/* Portátiles y tablet horizontal. */
+@media (max-width: 1100px) {
+  body.is-detail-page .ts-episodes-list { grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); }
 }
 @media (max-width: 900px) {
-  body.is-detail-page .detail-page-wrap { width: calc(100% - 44px); }
-  body.is-detail-page #ts-work {
-    --detail-banner: clamp(280px, 46vh, 440px);
-    --detail-banner: clamp(280px, 46svh, 440px);
+  /* En el teléfono el escenario se apila: póster arriba, ficha debajo. */
+  body.is-detail-page .ts-work-stage {
+    grid-template-columns: 1fr;
+    align-items: end;
+    gap: 18px;
+    width: calc(100% - 32px);
+    padding: clamp(72px, 12vh, 110px) 0 clamp(26px, 4vh, 40px);
   }
-  body.is-detail-page #ts-work .ts-work-body { width: calc(100% - 44px); }
-  body.is-detail-page #ts-work-logo { max-height: 104px; }
-  body.is-detail-page #ts-work-title { font-size: clamp(34px, 6.5vw, 52px); }
-  body.is-detail-page #ts-work-desc { font-size: 14px; }
-  body.is-detail-page .detail-recommendations-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body.is-detail-page .ts-work-media {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+    width: min(148px, 40%);
+    margin-bottom: 4px;
+  }
+  body.is-detail-page .ts-work-copy { grid-column: 1; grid-row: 2; max-width: 100%; }
+  body.is-detail-page .ts-work-media-card {
+    transform: rotateX(0deg) rotateY(-9deg) rotateZ(-1deg);
+  }
+  body.is-detail-page .ts-work-details { width: calc(100% - 32px); }
+  body.is-detail-page .ts-episodes-list { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  body.is-detail-page .detail-season-head { align-items: flex-start; }
 }
-@media (max-width: 640px) {
-  body.is-detail-page .detail-page-hero { padding-top: 22px; }
-  body.is-detail-page .detail-page-wrap { width: calc(100% - 28px); }
-  body.is-detail-page .detail-page-hero .page-breadcrumb { margin-bottom: 18px; }
-  body.is-detail-page .detail-page-intro h1 { font-size: 38px; }
-  body.is-detail-page .detail-hero-work { margin-top: 18px; }
-  body.is-detail-page #ts-work {
-    --detail-banner: clamp(220px, 38vh, 330px);
-    --detail-banner: clamp(220px, 38svh, 330px);
-  }
-  body.is-detail-page #ts-work .ts-work-body {
-    width: calc(100% - 28px);
-    padding: 20px 0 30px;
-  }
-  body.is-detail-page #ts-work-poster,
-  body.is-detail-page #ts-work-placeholder { width: min(150px, 42vw); margin-bottom: 16px; }
-  body.is-detail-page #ts-work-logo { max-width: 82vw; max-height: 92px; margin: 20px 0 14px; }
-  body.is-detail-page #ts-work-title { font-size: clamp(30px, 9vw, 42px); }
-  body.is-detail-page #ts-work-genres { margin-top: 13px; font-size: 12.5px; }
-  body.is-detail-page #ts-work-genres .ts-genre-chip { font-size: 12.5px; }
-  body.is-detail-page #ts-work-meta { margin-top: 11px; font-size: 12px; }
-  body.is-detail-page #ts-work-meta .ts-meta-chip { font-size: 12px; }
-  body.is-detail-page #ts-work-meta .ts-meta-chip--cert { font-size: 10px; }
-  body.is-detail-page #ts-work-director { margin-top: 12px; font-size: 13px; }
-  body.is-detail-page #ts-work-desc { margin-top: 12px; font-size: 14px; line-height: 1.7; }
-  body.is-detail-page #ts-work-facts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 15px 20px;
-    padding-top: 16px;
-  }
-  body.is-detail-page #ts-work-facts dd { font-size: 13px; }
-  body.is-detail-page #ts-work-companies { margin-top: 16px; gap: 10px 18px; }
-  body.is-detail-page .ts-work-company-logo { height: 22px; }
-  body.is-detail-page #ts-cast { margin-top: 26px; padding-top: 18px; }
-  body.is-detail-page #ts-cast-list { gap: 14px; }
-  body.is-detail-page #ts-cast-list .ts-cast-item { width: 86px; }
-  body.is-detail-page #ts-cast-list .ts-cast-photo { width: 66px; height: 66px; }
-  body.is-detail-page #ts-cast-list .ts-cast-name { font-size: 11px; }
-  body.is-detail-page #ts-cast-list .ts-cast-character { font-size: 10px; }
-  body.is-detail-page #ts-work-ids { margin-top: 18px; }
-  body.is-detail-page .detail-episode-picker { padding: 16px; }
-  body.is-detail-page .detail-recommendations { margin-top: 30px; }
-  body.is-detail-page .detail-recommendations-head h2 { font-size: 22px; }
-  body.is-detail-page .detail-rec-body { padding: 26px 10px 10px; }
-  body.is-detail-page .detail-rec-title { font-size: 12px; }
-  body.is-detail-page #torrent-search { margin-top: 24px; padding: 20px 16px; border-radius: 16px; }
-  body.is-detail-page .detail-page-actions { gap: 8px; }
-  body.is-detail-page .detail-page-actions .xp-button { flex: 1 1 auto; min-height: 42px; padding: 9px 13px; font-size: 12px; }
+/* Tablet vertical: cabecera del panel apilada y tarjetas de dos en dos. */
+@media (max-width: 760px) {
+  body.is-detail-page .detail-season-panel { padding: 16px; }
+  body.is-detail-page .detail-season-head { align-items: flex-start; gap: 12px; }
+  body.is-detail-page .detail-episode-picker { width: 100%; }
+  body.is-detail-page .detail-episode-picker .xp-button { flex: 1 1 auto; }
+  body.is-detail-page .ts-episodes-list { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 10px; }
+  body.is-detail-page .ts-episode-row { padding: 8px; gap: 7px; }
+  body.is-detail-page .ts-episode-row::before { top: 14px; left: 14px; }
+  body.is-detail-page .ts-episode-name { font-size: 12.5px; }
+  body.is-detail-page .ts-episode-meta { font-size: 10.5px; }
+  body.is-detail-page .detail-episode-bar { margin-top: 12px; }
+  body.is-detail-page .detail-episode-current { font-size: 12px; }
+  body.is-detail-page .ts-episodes-tools { width: 100%; }
+  body.is-detail-page .ts-episodes-search { flex: 1 1 180px; }
+  body.is-detail-page .ts-episodes-search input { width: 100%; }
+  body.is-detail-page .ts-episode-skeleton { height: 150px; }
 }
-@media (max-width: 480px) {
-  body.is-detail-page .detail-recommendations-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+@media (max-width: 620px) {
+  body.is-detail-page .detail-page-actions .xp-button { flex: 1 1 auto; }
+  body.is-detail-page .detail-season-panel { padding: 14px; }
+  body.is-detail-page .detail-episode-field { flex: 1 1 72px; }
+  /* 16px evita que iOS amplíe la página al enfocar el campo. */
+  body.is-detail-page .detail-episode-field input { width: 100%; font-size: 16px; }
+  body.is-detail-page .detail-episode-picker .xp-button { flex: 1 1 100%; min-height: 46px; }
+  /* Dos tarjetas por fila, como la cuadrícula de píldoras de la referencia. */
+  body.is-detail-page .ts-episodes-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  /* 16px evita el zoom de iOS y el buscador ocupa su fila completa. */
+  body.is-detail-page .ts-episodes-search input { font-size: 16px; }
+  body.is-detail-page .ts-episodes-search { flex: 1 1 100%; }
+  body.is-detail-page .detail-copy-link { flex: 1 1 auto; min-height: 44px; }
+  body.is-detail-page .ts-episode-skeleton { height: 132px; }
+  body.is-detail-page .ts-episode-name { font-size: 12px; line-height: 1.35; }
+  body.is-detail-page .ts-episode-overview { -webkit-line-clamp: 2; }
+  body.is-detail-page .detail-season-chips { gap: 5px; }
+  body.is-detail-page .detail-recommendations-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 }
-@media (prefers-reduced-motion: reduce) {
-  body.is-detail-page .detail-rec-card,
-  body.is-detail-page .detail-rec-media img { transition: none; }
-  body.is-detail-page .detail-rec-card:hover { transform: none; }
-  body.is-detail-page .detail-rec-card:hover .detail-rec-media img { transform: none; }
+
+/* Teléfonos pequeños y plegables en vertical: una tarjeta por fila. */
+@media (max-width: 400px) {
+  body.is-detail-page .ts-episodes-list { grid-template-columns: 1fr; }
+  body.is-detail-page .detail-season-panel { padding: 12px; }
+  body.is-detail-page .detail-season-chip { padding: 6px 11px; font-size: 11px; }
+}
+
+/* Móvil en horizontal (poco alto): se recortan los aires verticales para que
+   el selector y los episodios entren sin desplazar media pantalla. */
+@media (orientation: landscape) and (max-height: 560px) {
+  body.is-detail-page .detail-page-hero { padding-top: 18px; padding-bottom: 22px; }
+  body.is-detail-page .detail-season-panel { margin-top: 14px; }
+  body.is-detail-page .ts-episode-overview { display: none; }
+}
+
+/* Pantallas táctiles: objetivos de 44 px y sin efectos de hover pegajosos. */
+@media (hover: none), (pointer: coarse) {
+  body.is-detail-page .detail-season-chip { min-height: 44px; padding: 10px 16px; font-size: 12.5px; }
+  body.is-detail-page .detail-episode-field input { min-height: 46px; }
+  body.is-detail-page .detail-episode-picker .xp-button { min-height: 46px; }
+  body.is-detail-page .ts-episode-row { -webkit-tap-highlight-color: transparent; }
+  body.is-detail-page .detail-copy-link { min-height: 44px; }
+  body.is-detail-page .ts-episodes-search input { min-height: 44px; }
 }

@@ -10,7 +10,7 @@ test('la portada presenta el buscador, las fuentes y el pie legal sin apoyo exte
   const html = await read('../public/index.html', 'utf8');
   const doc = new JSDOM(html).window.document;
   assert.match(doc.querySelector('title')?.textContent || '', /Torrent Pro · Búsqueda de torrents/);
-  assert.equal(doc.querySelector('meta[name="theme-color"]')?.getAttribute('content'), '#050505');
+  assert.equal(doc.querySelector('meta[name="theme-color"]')?.getAttribute('content'), '#07070e');
   assert.equal(doc.querySelector('.home-brand img')?.getAttribute('src'), '/images/torrent-pro-mark.png');
   assert.equal(doc.querySelectorAll('link[rel="icon"]').length, 1, 'no debe haber favicons duplicados');
   assert.match(doc.querySelector('.home-kicker')?.textContent || '', /TMDb · CATÁLOGO EN DIRECTO/);
@@ -40,17 +40,38 @@ test('la portada presenta el buscador, las fuentes y el pie legal sin apoyo exte
   // las filas y el Top 10 cuando la API tiene datos.
   const css = await read('../public/css/experience.css', 'utf8');
   const combinedCss = await read('../public/css/combined.css', 'utf8');
+  const siteCss = await read('../public/css/site.css', 'utf8');
   assert.match(css, /\.hero\s*\{\s*display:\s*none;/, 'el hero no parpadea fuera de la portada');
   assert.match(css, /body\.is-home-page \.hero\s*\{\s*display:\s*block;/, 'el hero cinematográfico está activo en Inicio');
   assert.match(combinedCss, /\.hero\s*\{[^}]*width:\s*100%;/s, 'el hero ocupa todo el ancho');
   assert.match(combinedCss, /\.hero-shade\s*\{[^}]*linear-gradient/s, 'los backdrops tienen degradados legibles');
   assert.match(css, /body\.is-home-page \.site-header\s*\{[^}]*position: fixed;/s, 'la cabecera de Inicio flota sobre el hero');
-  assert.match(css, /\.site-header\s*\{[^}]*position: sticky;/s, 'las páginas interiores conservan la cabecera en flujo');
-  assert.match(css, /grid-template-columns: auto minmax\(0, 1fr\) auto;/, 'cabecera interior con logotipo, navegación y buscador separados');
+  assert.match(siteCss, /\.site-header\s*\{[^}]*position: sticky;/s, 'las páginas interiores conservan la cabecera en flujo');
+  assert.match(siteCss, /grid-template-columns: auto minmax\(0, 1fr\) auto;/, 'cabecera interior con logotipo, navegación y buscador separados');
   assert.match(css, /body\.is-home-page \.mobile-nav\s*\{[^}]*transform: translateX\(-50%\);/s, 'la barra móvil de Inicio queda centrada');
   assert.match(css, /body\.is-home-page \.card--wide\s*\{[^}]*height: auto;/s, 'las tarjetas anchas recuperan su altura en móvil');
   assert.doesNotMatch(css, /\.catalog-tabs\s*\{[^}]*clear:\s*both;/s, 'los filtros quedan en flujo normal');
   assert.ok(!/YouPlex|Youplex|Cinejoy|CineHax/i.test(css), 'sin referencias de otros diseños en el CSS');
+});
+
+test('la identidad visual Aurora usa el degradado del logotipo y no el verde anterior', async () => {
+  const siteCss = await read('../public/css/site.css', 'utf8');
+  const catalogCss = await read('../public/css/catalog.css', 'utf8');
+  const detailCss = await read('../public/css/detail.css', 'utf8');
+  // Un solo acento violeta con degradado violeta→cian, como la marca PNG.
+  assert.match(siteCss, /--accent:\s*#8b5cf6;/, 'acento violeta');
+  assert.match(siteCss, /--accent-2:\s*#22d3ee;/, 'acento cian secundario');
+  assert.match(siteCss, /--gradient:\s*linear-gradient\([^;]*#7c5cff[^;]*#22d3ee[^;]*\)/, 'degradado de marca');
+  assert.match(siteCss, /--bg:\s*#07070e;/, 'tinta profunda cohesionada con el logotipo');
+  // La paleta verde anterior no debe sobrevivir en ninguna capa.
+  for (const [name, sheet] of [['site', siteCss], ['catalog', catalogCss], ['detail', detailCss]]) {
+    assert.doesNotMatch(sheet, /#00a76f|#5be49b|#22332b/i, `${name}: sin restos del verde antiguo`);
+  }
+  // El hero respira a pantalla completa y usa el backdrop del estudio sin datos.
+  assert.match(catalogCss, /\.hero\s*\{[^}]*min-height:\s*clamp\(/s, 'hero de altura cinematográfica');
+  assert.match(catalogCss, /\/images\/studio-backdrop\.jpg/, 'respaldo visual real cuando TMDb no responde');
+  // Tokens fluidos: la tipografía escala sin saltos entre móvil y escritorio.
+  assert.match(siteCss, /clamp\(2rem, 1\.2rem \+ 2\.6vw, 3\.35rem\)/, 'titular fluido en site.css');
 });
 
 test('la portada conserva los filtros y la navegación sin bloquear las secciones', async () => {

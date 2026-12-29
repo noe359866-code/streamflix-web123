@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#050505">
+  <meta name="theme-color" content="#07070e">
   <meta name="color-scheme" content="dark">
   <meta name="description" content="Torrent Pro reúne índices y addons integrados para buscar torrents. Ficha con póster y descripción tipo Netflix, filtros opcionales de idioma y calidad. Busca por título.">
   <meta name="robots" content="index,follow">
@@ -108,6 +108,11 @@
           <p class="section-index">TU CATÁLOGO, EN UN SOLO LUGAR</p>
           <h2>Encuentra tu próxima <em>historia.</em></h2>
           <p>Explora películas y series con información real de TMDb y busca sus torrents entre las fuentes integradas. Si el catálogo no responde, el buscador por título sigue disponible.</p>
+          <ul class="hero-features">
+            <li>Búsqueda por título, TMDb o IMDb</li>
+            <li>Catálogo real de TMDb</li>
+            <li>Filtros opcionales de idioma y calidad</li>
+          </ul>
           <div class="hero-actions">
             <a class="hero-cta" href="/search">Buscar torrents</a>
             <a class="hero-more" href="/movies">Explorar películas</a>
@@ -141,18 +146,48 @@
         <!-- torrent-search.js conserva este nodo y detail.js lo coloca aquí sólo
              en las rutas de detalle. Así no hay dos fichas ni datos duplicados. -->
         <div class="detail-hero-work" id="detail-hero-work"></div>
-        <!-- Selector de episodio de las fichas de serie/anime: detail.js lo
-             muestra sólo en esas rutas y sincroniza temporada/episodio con
-             la URL (?season=&episode=) y con el buscador de debajo. -->
-        <form class="detail-episode-picker" id="detail-episode-picker" aria-label="Seleccionar temporada y episodio" hidden>
-          <p class="detail-episode-picker-label">Temporada y episodio</p>
-          <div class="detail-episode-picker-fields">
-            <label class="detail-episode-field"><span>Temporada</span><input id="detail-season" name="detail-season" type="number" min="1" max="999" step="1" value="1" inputmode="numeric"></label>
-            <label class="detail-episode-field"><span>Episodio</span><input id="detail-episode" name="detail-episode" type="number" min="1" max="999" step="1" value="1" inputmode="numeric"></label>
-            <button class="xp-button" type="submit">Buscar episodio</button>
+        <!-- Temporadas y episodios de las fichas de serie/anime. El panel
+             agrupa el selector real (mismos campos y formulario que valida
+             detail.js) y la guía de episodios de la temporada en curso, que
+             detail.js rellena con datos reales de TMDb. Sólo aparece cuando
+             el selector está activo: las películas no lo muestran. -->
+        <section class="detail-season-panel" id="detail-season-panel" aria-labelledby="detail-season-title" hidden>
+          <div class="detail-season-head">
+            <div class="detail-season-copy">
+              <p class="section-index">TEMPORADAS</p>
+              <h2 class="detail-season-title" id="detail-season-title">Temporada y episodio</h2>
+            </div>
+            <form class="detail-episode-picker" id="detail-episode-picker" aria-label="Seleccionar temporada y episodio" hidden>
+              <label class="detail-episode-field"><span>Temporada</span><input id="detail-season" name="detail-season" type="number" min="1" max="999" step="1" value="1" inputmode="numeric"></label>
+              <label class="detail-episode-field"><span>Episodio</span><input id="detail-episode" name="detail-episode" type="number" min="1" max="999" step="1" value="1" inputmode="numeric"></label>
+              <button class="xp-button" type="submit">Ver episodio</button>
+            </form>
           </div>
-          <p class="detail-episode-current" id="detail-episode-current" aria-live="polite"></p>
-        </form>
+          <!-- Cambio rápido de temporada: detail.js pinta una píldora por
+               temporada publicada en TMDb (sólo si hay más de una). -->
+          <div class="detail-season-chips" id="detail-season-chips" role="group" aria-label="Temporadas publicadas" hidden></div>
+          <div class="detail-episode-bar">
+            <p class="detail-episode-current" id="detail-episode-current" aria-live="polite"></p>
+            <button type="button" class="detail-copy-link" id="detail-copy-link" hidden>Copiar enlace del episodio</button>
+            <span class="detail-copy-status" id="detail-copy-status" role="status"></span>
+          </div>
+          <p class="detail-episodes-note" id="detail-episodes-note" role="status" hidden></p>
+          <!-- Episodios de la temporada en curso: detail.js los rellena con
+               still, número, título, fecha y valoración reales; sin datos
+               publicados, el bloque queda oculto. Con muchas entregas
+               aparece el buscador de episodios de la temporada. -->
+          <div class="ts-episodes" id="ts-episodes" hidden>
+            <div class="ts-episodes-head">
+              <h3 class="ts-episodes-title" id="ts-episodes-title">Episodios</h3>
+              <div class="ts-episodes-tools" id="ts-episodes-tools" hidden>
+                <label class="ts-episodes-search"><span class="sr-only">Buscar episodio por número o título</span><input id="ts-episodes-search" type="search" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Buscar episodio…"></label>
+                <p class="ts-episodes-count" id="ts-episodes-count" aria-live="polite"></p>
+              </div>
+            </div>
+            <ul class="ts-episodes-list" id="ts-episodes-list" aria-labelledby="ts-episodes-title"></ul>
+            <p class="ts-episodes-empty" id="ts-episodes-empty" hidden>Ningún episodio de esta temporada coincide con la búsqueda.</p>
+          </div>
+        </section>
         <section class="detail-recommendations" id="detail-recommendations" aria-labelledby="detail-recommendations-title" hidden>
           <div class="detail-recommendations-head">
             <p class="section-index">SIGUE EXPLORANDO</p>
@@ -161,7 +196,7 @@
           <ul class="detail-recommendations-grid" id="detail-recommendations-list"></ul>
         </section>
         <p class="explorer-error" id="detail-page-error" role="alert" hidden></p>
-        <div class="page-hero-actions detail-page-actions"><button class="xp-button" id="detail-retry" type="button" hidden>Reintentar</button><a class="xp-button xp-button--secondary" href="/search">Buscar otra obra</a><a class="xp-button xp-button--secondary detail-search-jump" href="#torrent-search">Buscar torrents</a></div>
+        <div class="page-hero-actions detail-page-actions"><button class="xp-button" id="detail-retry" type="button" hidden>Reintentar</button><a class="xp-button xp-button--secondary" href="/search">Buscar otra obra</a></div>
       </div>
     </section>
 
@@ -313,17 +348,17 @@
           <ul class="row-track"></ul>
         </section>
         <section class="catalog-row" id="cat-anime" aria-labelledby="cat-anime-title">
-      <div class="row-head">
-        <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/><circle cx="18.5" cy="17.5" r="1.5"/></svg></span><h2 id="cat-anime-title">Anime popular</h2>
-        <span class="row-count">–</span>
-        <div class="row-arrows">
-          <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Anime popular hacia atrás">‹</button>
-          <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Anime popular hacia adelante">›</button>
-        </div>
-      </div>
-      <ul class="row-track"></ul>
-    </section>
-    <section class="catalog-row" id="cat-proximos" aria-labelledby="cat-proximos-title">
+          <div class="row-head">
+            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/><circle cx="18.5" cy="17.5" r="1.5"/></svg></span><h2 id="cat-anime-title">Anime popular</h2>
+            <span class="row-count">–</span>
+            <div class="row-arrows">
+              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Anime popular hacia atrás">‹</button>
+              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Anime popular hacia adelante">›</button>
+            </div>
+          </div>
+          <ul class="row-track"></ul>
+        </section>
+        <section class="catalog-row" id="cat-proximos" aria-labelledby="cat-proximos-title">
           <div class="row-head">
             <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M7 2v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2V2h-2v2H9V2H7zm-2 6h14v12H5V8z"/></svg></span><h2 id="cat-proximos-title">Próximos estrenos</h2>
             <span class="row-count">–</span>
@@ -341,6 +376,7 @@
       <section class="tsearch-card detail-card" id="torrent-search" aria-labelledby="search-title">
         <div class="tsearch-head">
           <div>
+            <p class="section-index">BUSCADOR DE TORRENTS</p>
             <h2 id="search-title" class="sr-only">Buscar torrents</h2>
           </div>
         </div>
@@ -398,42 +434,63 @@
           <img class="ts-work-backdrop" id="ts-work-backdrop" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" hidden>
           <div class="ts-work-scrim" aria-hidden="true"></div>
           <div class="ts-work-body">
-            <img class="ts-work-poster" id="ts-work-poster" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" hidden>
-            <div class="ts-work-placeholder" id="ts-work-placeholder" aria-hidden="true">M</div>
-            <!-- Logo del título (TMDb): en las fichas sustituye visualmente
-                 al h2, que queda como nombre accesible. Sin logo, oculto. -->
-            <img class="ts-work-logo" id="ts-work-logo" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" hidden>
-            <p class="section-index">Obra identificada</p>
-            <h2 class="ts-work-title" id="ts-work-title"></h2>
-            <p class="ts-work-meta" id="ts-work-meta"></p>
-            <p class="ts-work-tagline" id="ts-work-tagline" hidden></p>
-            <div class="ts-work-genres" id="ts-work-genres" hidden></div>
-            <p class="ts-work-director" id="ts-work-director" hidden></p>
-            <p class="ts-work-desc" id="ts-work-desc" hidden></p>
-            <!-- Episodios de la temporada en curso (series y anime): detail.js
-                 los rellena con los datos reales de TMDb; sin temporada o sin
-                 datos publicados, la sección queda oculta. -->
-            <div class="ts-episodes" id="ts-episodes" hidden>
-              <h3 class="ts-episodes-title" id="ts-episodes-title">Episodios</h3>
-              <ul class="ts-episodes-list" id="ts-episodes-list"></ul>
+            <!-- Escenario: el fondo de TMDb a sangre, el póster de OpenPosterDB
+                 en 3D y la ficha corta con la acción principal. -->
+            <div class="ts-work-stage">
+              <div class="ts-work-media" id="ts-work-media">
+                <div class="ts-work-media-card" id="ts-work-media-card">
+                  <img class="ts-work-poster" id="ts-work-poster" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" hidden>
+                  <div class="ts-work-placeholder" id="ts-work-placeholder" aria-hidden="true">M</div>
+                </div>
+              </div>
+              <div class="ts-work-copy">
+                <p class="section-index">Obra identificada</p>
+                <!-- Logo del título (TMDb): en las fichas sustituye visualmente
+                     al h2, que queda como nombre accesible. Sin logo, oculto. -->
+                <img class="ts-work-logo" id="ts-work-logo" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" hidden>
+                <h2 class="ts-work-title" id="ts-work-title"></h2>
+                <p class="ts-work-meta" id="ts-work-meta"></p>
+                <!-- Puntuación de TMDb en anillo: se rellena con la nota real y
+                     desaparece si la API no la publica. -->
+                <div class="ts-work-score" id="ts-work-score" role="img" hidden>
+                  <span class="ts-work-score-ring" aria-hidden="true"><span class="ts-work-score-value" id="ts-work-score-value"></span></span>
+                  <span class="ts-work-score-copy"><span class="ts-work-score-label">TMDb score</span><span class="ts-work-score-votes" id="ts-work-score-votes"></span></span>
+                </div>
+                <p class="ts-work-tagline" id="ts-work-tagline" hidden></p>
+                <div class="ts-work-genres" id="ts-work-genres" hidden></div>
+                <p class="ts-work-director" id="ts-work-director" hidden></p>
+                <!-- Acción principal de la ficha: lleva al buscador de la
+                     propia página sin recargar ni repetir la consulta. -->
+                <div class="ts-work-cta">
+                  <a class="ts-work-cta-primary" href="#torrent-search">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true"><path d="M5 4h14l-7 16L5 4z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+                    <span>Buscar torrents</span>
+                  </a>
+                  <a class="ts-work-cta-secondary" href="#detail-season-panel" id="ts-work-cta-episodes" hidden>Elegir episodio</a>
+                </div>
+              </div>
             </div>
-            <!-- Datos de la ficha (duración, idioma, estreno, presupuesto,
-                 recaudación) y logos de producción: torrent-search.js los
-                 rellena sólo con datos reales de TMDb. -->
-            <dl class="ts-work-facts" id="ts-work-facts" hidden></dl>
-            <div class="ts-work-companies" id="ts-work-companies" hidden></div>
-            <div class="ts-cast" id="ts-cast" hidden>
-              <h3 class="ts-cast-title">Reparto principal</h3>
-              <ul class="ts-cast-list" id="ts-cast-list"></ul>
+            <!-- Datos largos de la ficha: sinopsis, cifras, reparto y plataformas. -->
+            <div class="ts-work-details">
+              <p class="ts-work-desc" id="ts-work-desc" hidden></p>
+              <!-- Datos de la ficha (duración, idioma, estreno, presupuesto,
+                   recaudación) y logos de producción: torrent-search.js los
+                   rellena sólo con datos reales de TMDb. -->
+              <dl class="ts-work-facts" id="ts-work-facts" hidden></dl>
+              <div class="ts-work-companies" id="ts-work-companies" hidden></div>
+              <div class="ts-cast" id="ts-cast" hidden>
+                <h3 class="ts-cast-title">Reparto principal</h3>
+                <ul class="ts-cast-list" id="ts-cast-list"></ul>
+              </div>
+              <!-- Plataformas donde TMDb la publica en streaming (región ES/MX/US):
+                   torrent-search.js las rellena solo con logos reales; sin datos, oculto. -->
+              <div class="ts-work-providers" id="ts-work-providers" hidden>
+                <span class="ts-work-providers-label">Disponible en</span>
+                <ul class="ts-work-providers-list" id="ts-work-providers-list"></ul>
+              </div>
+              <div class="ts-work-ids" id="ts-work-ids"></div>
+              <p class="ts-work-note" id="ts-work-note"></p>
             </div>
-            <!-- Plataformas donde TMDb la publica en streaming (región ES/MX/US):
-                 torrent-search.js las rellena solo con logos reales; sin datos, oculto. -->
-            <div class="ts-work-providers" id="ts-work-providers" hidden>
-              <span class="ts-work-providers-label">Disponible en</span>
-              <ul class="ts-work-providers-list" id="ts-work-providers-list"></ul>
-            </div>
-            <div class="ts-work-ids" id="ts-work-ids"></div>
-            <p class="ts-work-note" id="ts-work-note"></p>
           </div>
         </section>
 
@@ -442,7 +499,20 @@
           <ul class="ts-candidate-grid" id="ts-candidate-list"></ul>
         </section>
 
-        <h2 class="ts-results-title" id="ts-results-title" hidden></h2>
+        <!-- Cabecera de resultados: título con la obra y el episodio,
+             recuento real de torrents y filtro de texto. Se oculta sola
+             mientras la lista está vacía. -->
+        <div class="ts-results-head" id="ts-results-head" hidden>
+          <div class="ts-results-heading">
+            <h2 class="ts-results-title" id="ts-results-title" hidden></h2>
+            <p class="ts-count" id="ts-count" aria-live="polite"></p>
+            <p class="ts-results-context" id="ts-results-context" hidden></p>
+          </div>
+          <div class="ts-results-tools">
+            <label class="ts-control ts-control--search"><span>Filtrar resultados</span><input class="ts-select ts-filter-input" id="ts-filter-text" type="search" maxlength="80" autocomplete="off" spellcheck="false" placeholder="1080p, 4K, x265…"></label>
+            <button type="button" class="ts-btn ts-btn--sm ts-refresh" id="ts-refresh">Actualizar</button>
+          </div>
+        </div>
 
         <section class="ts-recommended" id="ts-recommended" aria-label="Recomendados" hidden>
           <h3>Recomendados</h3>
@@ -459,8 +529,6 @@
             <button type="button" class="ts-filter-chip" data-chip="healthy">Saludables</button>
           </div>
           <div class="ts-language-chips" id="ts-language-chips" role="group" aria-label="Filtrar por idioma de audio o subtítulos" hidden></div>
-          <p class="ts-count" id="ts-count"></p>
-          <label class="ts-control ts-control--search"><span>Filtro rápido</span><input class="ts-select ts-filter-input" id="ts-filter-text" type="search" maxlength="80" autocomplete="off" spellcheck="false" placeholder="HDR, HEVC, REMUX…"></label>
           <label class="ts-control"><span>Calidad</span><select class="ts-select" id="ts-filter-quality"><option value="all">Todas</option><option value="2160p">2160p / 4K</option><option value="1080p">1080p</option><option value="720p">720p</option><option value="other">Otras</option></select></label>
           <label class="ts-control"><span>Audio / subtítulos</span><select class="ts-select" id="ts-filter-language"><option value="all">Todos los resultados</option></select></label>
           <label class="ts-control"><span>Orden</span><select class="ts-select" id="ts-sort"><option value="default">Orden del buscador</option><option value="seeders">Seeders conocidos</option><option value="quality">Calidad</option><option value="size">Tamaño (mayor)</option><option value="size-asc">Tamaño (menor)</option><option value="recent">Más recientes</option></select></label>
@@ -468,13 +536,27 @@
           <button type="button" class="ts-btn ts-btn--sm ts-filter-clear" id="ts-filter-clear">Limpiar filtros</button>
         </div>
 
-        <div class="ts-table-head" aria-hidden="true"><span>Título / lanzamiento</span><span>Tamaño</span><span>Seeders</span><span>Leechers</span><span>Fuente</span><span>Edad</span><span>Acciones</span></div>
-        <ol class="ts-results" id="ts-results"></ol>
-        <div class="ts-pager" id="ts-pager" hidden>
-          <span class="ts-pager-range" id="ts-pager-range"></span>
-          <label class="ts-pager-size"><span>Filas por página</span><select id="ts-page-size"><option value="10">10</option><option value="20">20</option><option value="50">50</option></select></label>
-          <button type="button" class="ts-btn ts-btn--sm" id="ts-page-prev">Anterior</button>
-          <button type="button" class="ts-btn ts-btn--sm" id="ts-page-next">Siguiente</button>
+        <!-- Cabecera de columnas: las ordenables son botones reales (ratón y
+             teclado) que ajustan el orden del desplegable de la barra. -->
+        <div class="ts-table-head" hidden>
+          <span class="ts-th ts-th--sort"><button type="button" class="ts-th-btn" data-sort="title">Título / lanzamiento</button></span>
+          <span class="ts-th ts-th--sort"><button type="button" class="ts-th-btn" data-sort="size">Tamaño</button></span>
+          <span class="ts-th ts-th--sort"><button type="button" class="ts-th-btn" data-sort="seeders">Seeders</button></span>
+          <span class="ts-th">Leechers</span>
+          <span class="ts-th">Fuente</span>
+          <span class="ts-th ts-th--sort"><button type="button" class="ts-th-btn" data-sort="age">Edad</button></span>
+          <span class="ts-th ts-th--actions">Acciones</span>
+        </div>
+        <!-- Una sola superficie para filas y pie, como en la tabla de la
+             referencia: cabecera de columnas arriba y paginación abajo. -->
+        <div class="ts-table" id="ts-table" hidden>
+          <ol class="ts-results" id="ts-results"></ol>
+          <div class="ts-pager" id="ts-pager" hidden>
+            <span class="ts-pager-range" id="ts-pager-range"></span>
+            <label class="ts-pager-size"><span>Filas por página</span><select id="ts-page-size"><option value="10">10</option><option value="20">20</option><option value="50">50</option></select></label>
+            <button type="button" class="ts-btn ts-btn--sm" id="ts-page-prev">Anterior</button>
+            <button type="button" class="ts-btn ts-btn--sm" id="ts-page-next">Siguiente</button>
+          </div>
         </div>
         <p class="ts-empty-filter" id="ts-filter-empty" hidden>Ningún resultado cumple esos filtros locales. Prueba otro idioma, calidad o texto.</p>
         <div class="ts-copy-fallback" id="ts-copy-fallback" hidden><label for="ts-copy-fallback-input">Copia manualmente este valor (Ctrl+C o Cmd+C):</label><input id="ts-copy-fallback-input" type="text" readonly></div>

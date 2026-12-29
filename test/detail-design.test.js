@@ -361,8 +361,12 @@ test('la ficha de serie muestra los episodios reales de la temporada y pulsar un
   assert.match(rows[0].querySelector('.ts-episode-still')?.getAttribute('src') || '', /\/t\/p\/w300\/still-pilot\.jpg/);
   assert.match(rows[0].textContent, /2008-01-20 · 58 min · ★ 8\.5/);
   assert.equal(rows[1].querySelector('.ts-episode-still'), null, 'sin still publicado no se inventa imagen');
+  assert.equal(rows[1].classList.contains('ts-episode-row--text'), true, 'sin miniatura la tarjeta reserva el hueco de la píldora');
   assert.equal(rows[1].querySelector('.ts-episode-overview'), null, 'sin sinopsis publicada no se inventa texto');
   assert.match(doc.getElementById('detail-episode-current').textContent, /«Pilot»/, 'el selector nombra el episodio actual con su título real');
+  // La cabecera de resultados repite el episodio y su duración real.
+  assert.equal(doc.getElementById('ts-results-context').hidden, false, 'contexto del episodio visible');
+  assert.equal(doc.getElementById('ts-results-context').textContent, 'T1 · E1 · 58 min');
   assert.match(doc.getElementById('ts-work-facts').textContent, /Estado.*En emisión/, 'el estado real de la serie va en los datos');
   assert.match(doc.getElementById('ts-work-facts').textContent, /Temporadas.*5/, 'el conteo de temporadas real va en los datos');
 
@@ -418,9 +422,330 @@ test('la ficha muestra las plataformas de streaming reales que publica TMDb', as
   assert.equal(logos[1].getAttribute('alt'), 'Disney+');
 });
 
-test('la ficha de película no muestra el selector de episodio', async t => {
+test('la ficha de película no muestra el selector de episodio ni el panel de temporada', async t => {
   const { doc, waitFor } = await bootDetail(t);
   await waitFor(() => doc.getElementById('detail-page-title').textContent === item.title, 'ficha de película');
   assert.equal(doc.getElementById('detail-episode-picker').hidden, true);
   assert.equal(doc.getElementById('ts-episodes').hidden, true, 'las películas no muestran episodios');
+  // El panel se oculta por atributo (JS), no por CSS: funciona en cualquier navegador.
+  assert.equal(doc.getElementById('detail-season-panel').hidden, true, 'sin selector no hay panel de temporada');
+});
+
+test('el panel de temporada agrupa selector y episodios, con la píldora EP n de cada episodio', async t => {
+  const seriesItem = {
+    ...item, id: 1396, title: 'Breaking Bad', type: 'tv', year: 2008, date: '2008-01-20', recommendations: [],
+    status: 'Returning Series', seasonsCount: 5, seasonNumber: 1,
+    episodes: [
+      { number: 1, title: 'Pilot', overview: '', stillPath: '/still-pilot.jpg', airDate: '2008-01-20', runtimeMinutes: 58, voteAverage: 8.5 },
+      { number: 2, title: "Cat's in the Bag...", overview: '', stillPath: null, airDate: '2008-01-27', runtimeMinutes: 48, voteAverage: null },
+      { number: 3, title: 'Gray Matter', overview: '', stillPath: null, airDate: '2008-02-03', runtimeMinutes: 48, voteAverage: null }
+    ]
+  };
+  const { doc, waitFor } = await bootDetail(t, {
+    route: '/torrent/tv/1396?auto=1&season=1&episode=1',
+    item: seriesItem
+  });
+  await waitFor(() => doc.getElementById('ts-episodes') && !doc.getElementById('ts-episodes').hidden, 'episodios del panel');
+
+  const panel = doc.getElementById('detail-season-panel');
+  assert.ok(panel, 'existe el panel de temporada');
+  assert.equal(doc.getElementById('detail-page-hero').contains(panel), true, 'el panel vive en la ficha');
+  assert.equal(panel.contains(doc.getElementById('detail-episode-picker')), true, 'el selector está dentro del panel');
+  assert.equal(panel.contains(doc.getElementById('ts-episodes')), true, 'la guía de episodios también');
+  assert.equal(doc.querySelectorAll('#ts-work #ts-episodes').length, 0, 'la lista no se duplica dentro de la ficha');
+
+  const rows = [...doc.querySelectorAll('#ts-episodes-list .ts-episode-row')];
+  assert.deepEqual(rows.map(row => row.dataset.number), ['1', '2', '3'], 'cada tarjeta lleva el número real del episodio');
+  assert.equal(rows[0].classList.contains('is-current'), true, 'el episodio consultado queda marcado');
+  assert.equal(rows[0].getAttribute('aria-current'), 'true');
+
+  // La cabecera de la ficha resume estado y temporadas reales de la serie.
+  const meta = doc.getElementById('ts-work-meta').textContent;
+  assert.match(meta, /En emisión/, 'el estado de emisión acompaña al título');
+  assert.match(meta, /5 temporadas/, 'el número de temporadas se lee de TMDb');
+});
+
+test('las píldoras de temporada cambian de temporada y episodio con datos reales de TMDb', async t => {
+  const seriesItem = {
+    ...item, id: 1396, title: 'Breaking Bad', type: 'tv', year: 2008, date: '2008-01-20', recommendations: [],
+    status: 'Ended', seasonsCount: 5, seasonNumber: 1,
+    episodes: [{ number: 1, title: 'Pilot', overview: '', stillPath: '/still-pilot.jpg', airDate: '2008-01-20', runtimeMinutes: 58, voteAverage: 8.5 }]
+  };
+  const { doc, calls, waitFor } = await bootDetail(t, {
+    route: '/torrent/tv/1396?auto=1&season=1&episode=1',
+    item: seriesItem
+  });
+  await waitFor(() => doc.getElementById('detail-season-chips') && !doc.getElementById('detail-season-chips').hidden, 'píldoras de temporada');
+
+  const chips = [...doc.querySelectorAll('.detail-season-chip')];
+  assert.deepEqual(chips.map(chip => chip.textContent), ['T1', 'T2', 'T3', 'T4', 'T5'], 'una píldora por temporada publicada');
+  assert.equal(chips[0].getAttribute('aria-pressed'), 'true', 'la temporada en curso queda marcada');
+  assert.equal(chips[1].getAttribute('aria-pressed'), 'false');
+
+  chips[1].click();
+  await waitFor(() => {
+    const catalogCalls = calls.filter(call => call.pathname === '/api/catalog');
+    return catalogCalls.at(-1)?.searchParams.get('season') === '2';
+  }, 'los episodios de la temporada 2');
+  assert.equal(doc.getElementById('detail-season').value, '2');
+  assert.equal(doc.getElementById('detail-episode').value, '1', 'el episodio vuelve al primero de la temporada');
+  assert.equal(chips[1].getAttribute('aria-pressed'), 'true');
+  assert.equal(chips[0].getAttribute('aria-pressed'), 'false');
+  const searchCall = calls.filter(call => call.pathname === '/api/torrent-search').at(-1);
+  assert.equal(searchCall.searchParams.get('season'), '2');
+  assert.equal(searchCall.searchParams.get('episode'), '1');
+  assert.match(doc.defaultView.location.search, /season=2/);
+});
+
+test('una temporada larga trae buscador de episodios, recuento y estado sin coincidencias', async t => {
+  const episodes = Array.from({ length: 9 }, (_, index) => ({
+    number: index + 1,
+    title: index === 0 ? 'Pilot' : `Episodio ${index + 1}`,
+    overview: '', stillPath: null, airDate: '2008-01-20', runtimeMinutes: 48, voteAverage: null
+  }));
+  const seriesItem = {
+    ...item, id: 1396, title: 'Breaking Bad', type: 'tv', year: 2008, date: '2008-01-20', recommendations: [],
+    seasonsCount: 1, seasonNumber: 1, episodes
+  };
+  const { doc, window, waitFor } = await bootDetail(t, {
+    route: '/torrent/tv/1396?auto=1&season=1&episode=1',
+    item: seriesItem
+  });
+  await waitFor(() => !doc.getElementById('ts-episodes').hidden, 'episodios de la temporada');
+
+  const tools = doc.getElementById('ts-episodes-tools');
+  assert.equal(tools.hidden, false, 'con muchas entregas aparece el buscador');
+  const search = doc.getElementById('ts-episodes-search');
+  const visible = () => [...doc.querySelectorAll('#ts-episodes-list > li')].filter(li => !li.hidden).length;
+  assert.equal(visible(), 9);
+
+  search.value = 'pilot';
+  search.dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert.equal(visible(), 1, 'la búsqueda por título deja sólo la coincidencia');
+  assert.equal(doc.getElementById('ts-episodes-count').textContent, 'Mostrando 1 de 9');
+  assert.equal(doc.getElementById('ts-episodes-empty').hidden, true);
+
+  // Buscar por número también funciona.
+  search.value = '7';
+  search.dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert.equal(visible(), 1);
+  assert.match([...doc.querySelectorAll('#ts-episodes-list > li')].find(li => !li.hidden).textContent, /7\. Episodio 7/);
+
+  search.value = 'zzz';
+  search.dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert.equal(visible(), 0);
+  assert.equal(doc.getElementById('ts-episodes-empty').hidden, false, 'sin coincidencias se avisa');
+  assert.equal(doc.getElementById('ts-episodes-count').textContent, 'Mostrando 0 de 9');
+
+  // Escape limpia el filtro sin cambiar de temporada.
+  search.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(search.value, '');
+  assert.equal(visible(), 9);
+  assert.equal(doc.getElementById('ts-episodes-empty').hidden, true);
+});
+
+test('las tarjetas de episodio se recorren con las flechas del teclado', async t => {
+  const seriesItem = {
+    ...item, id: 1396, title: 'Breaking Bad', type: 'tv', year: 2008, date: '2008-01-20', recommendations: [],
+    seasonsCount: 1, seasonNumber: 1,
+    episodes: [1, 2, 3].map(number => ({
+      number, title: `Episodio ${number}`, overview: '', stillPath: null, airDate: '2008-01-20', runtimeMinutes: 48, voteAverage: null
+    }))
+  };
+  const { doc, window, waitFor } = await bootDetail(t, {
+    route: '/torrent/tv/1396?auto=1&season=1&episode=1',
+    item: seriesItem
+  });
+  await waitFor(() => !doc.getElementById('ts-episodes').hidden, 'episodios');
+
+  const rows = [...doc.querySelectorAll('.ts-episode-row')];
+  assert.equal(rows.filter(row => row.tabIndex === 0).length, 1, 'un solo punto de entrada al tabular');
+  assert.equal(rows[0].tabIndex, 0, 'el episodio en curso recibe el tabulador');
+  rows[0].focus();
+  assert.equal(doc.activeElement, rows[0]);
+
+  rows[0].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  assert.equal(doc.activeElement, rows[1], 'la flecha derecha avanza');
+  rows[1].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  assert.equal(doc.activeElement, rows[2]);
+  rows[2].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  assert.equal(doc.activeElement, rows[2], 'no se sale del final');
+  rows[2].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+  assert.equal(doc.activeElement, rows[0], 'Inicio vuelve al primero');
+  rows[0].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+  assert.equal(doc.activeElement, rows[2], 'Fin salta al último');
+  assert.equal(rows[2].tabIndex, 0);
+  assert.equal(rows[0].tabIndex, -1);
+});
+
+test('el panel copia el enlace compartible del episodio elegido', async t => {
+  const seriesItem = {
+    ...item, id: 1396, title: 'Breaking Bad', type: 'tv', year: 2008, date: '2008-01-20', recommendations: [],
+    seasonsCount: 1, seasonNumber: 1,
+    episodes: [{ number: 1, title: 'Pilot', overview: '', stillPath: null, airDate: '2008-01-20', runtimeMinutes: 58, voteAverage: 8.5 }]
+  };
+  const { doc, window, waitFor } = await bootDetail(t, {
+    route: '/torrent/tv/1396?auto=1&season=2&episode=5',
+    item: seriesItem
+  });
+  await waitFor(() => doc.getElementById('detail-copy-link').hidden === false, 'botón de copiar visible');
+
+  const copied = [];
+  Object.defineProperty(window.navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: async text => { copied.push(text); } }
+  });
+  doc.getElementById('detail-copy-link').click();
+  await waitFor(() => copied.length === 1, 'texto copiado al portapapeles');
+  assert.equal(copied[0], 'https://app.example/torrent/tv/1396?auto=1&season=2&episode=5');
+  await waitFor(() => /copiado/i.test(doc.getElementById('detail-copy-status').textContent), 'confirmación del copiado');
+  assert.equal(doc.getElementById('detail-copy-link').textContent, 'Enlace copiado');
+});
+
+test('cambiar de temporada muestra esqueletos y avisa si los episodios no llegan', async t => {
+  const seriesItem = {
+    ...item, id: 1396, title: 'Breaking Bad', type: 'tv', year: 2008, date: '2008-01-20', recommendations: [],
+    status: 'Ended', seasonsCount: 5, seasonNumber: 1,
+    episodes: [{ number: 1, title: 'Pilot', overview: '', stillPath: null, airDate: '2008-01-20', runtimeMinutes: 58, voteAverage: 8.5 }]
+  };
+  const { doc, window, waitFor } = await bootDetail(t, {
+    route: '/torrent/tv/1396?auto=1&season=1&episode=1',
+    item: seriesItem
+  });
+  await waitFor(() => doc.getElementById('detail-season-chips').hidden === false, 'píldoras de temporada');
+
+  let release = () => {};
+  window.fetch = raw => {
+    if (String(raw).includes('/api/catalog')) {
+      return new Promise(resolve => {
+        release = () => resolve({ ok: false, status: 503, headers: { get: () => null }, json: async () => ({}) });
+      });
+    }
+    return Promise.resolve(jsonResponse({ ok: true, status: 'empty', work: {}, torrents: [], stats: {} }));
+  };
+
+  doc.querySelectorAll('.detail-season-chip')[1].click();
+  assert.ok(doc.querySelectorAll('.ts-episode-skeleton').length >= 3, 'esqueletos mientras se consulta la temporada');
+  release();
+  await waitFor(() => doc.getElementById('detail-episodes-note').hidden === false, 'aviso de temporada sin datos');
+  assert.match(doc.getElementById('detail-episodes-note').textContent, /No pudimos cargar los episodios/);
+  assert.equal(doc.getElementById('ts-episodes').hidden, true, 'sin datos no se deja una cuadrícula vacía');
+});
+
+test('episodios y píldoras de temporada son enlaces reales a su URL', async t => {
+  const seriesItem = {
+    ...item, id: 1396, title: 'Breaking Bad', type: 'tv', year: 2008, date: '2008-01-20', recommendations: [],
+    seasonsCount: 3, seasonNumber: 1,
+    episodes: [1, 2].map(number => ({
+      number, title: `Episodio ${number}`, overview: '', stillPath: null, airDate: '2008-01-20', runtimeMinutes: 48, voteAverage: null
+    }))
+  };
+  const { doc, waitFor } = await bootDetail(t, {
+    route: '/torrent/tv/1396?auto=1&season=1&episode=1',
+    item: seriesItem
+  });
+  await waitFor(() => !doc.getElementById('ts-episodes').hidden, 'episodios');
+
+  const rows = [...doc.querySelectorAll('.ts-episode-row')];
+  assert.equal(rows[0].tagName, 'A', 'la tarjeta es un enlace, no un botón');
+  assert.equal(rows[0].getAttribute('href'), '/torrent/tv/1396?auto=1&season=1&episode=1');
+  assert.equal(rows[1].getAttribute('href'), '/torrent/tv/1396?auto=1&season=1&episode=2');
+
+  const chips = [...doc.querySelectorAll('.detail-season-chip')];
+  assert.equal(chips[1].tagName, 'A');
+  assert.equal(chips[1].getAttribute('href'), '/torrent/tv/1396?auto=1&season=2&episode=1');
+
+  // Un clic normal no navega: sincroniza el selector y relanza la tabla.
+  rows[1].click();
+  assert.equal(doc.getElementById('detail-episode').value, '2');
+});
+
+test('la ficha se divide en escenario (póster 3D) y banda de datos', async () => {
+  const html = await htmlPromise;
+  const doc = new JSDOM(html).window.document;
+  const work = doc.getElementById('ts-work');
+
+  // Escenario: póster dentro de la tarjeta 3D, ficha corta a la izquierda.
+  const stage = work.querySelector(':scope > .ts-work-body > .ts-work-stage');
+  assert.ok(stage, 'el escenario existe dentro del cuerpo de la ficha');
+  const media = stage.querySelector('.ts-work-media');
+  assert.ok(media, 'el póster tiene su marco propio');
+  assert.equal(media.querySelector('#ts-work-poster').closest('.ts-work-media-card'), media.firstElementChild, 'el póster vive en la tarjeta con volumen');
+  const copy = stage.querySelector('.ts-work-copy');
+  for (const id of ['ts-work-logo', 'ts-work-title', 'ts-work-meta', 'ts-work-tagline', 'ts-work-genres', 'ts-work-director']) {
+    assert.ok(copy.querySelector(`#${id}`), `${id} queda en la ficha corta`);
+  }
+  assert.equal(copy.querySelector('.ts-work-media'), null, 'el texto no se mezcla con el póster');
+
+  // Datos largos: debajo del escenario, dentro del ancho de la página.
+  const details = work.querySelector(':scope > .ts-work-body > .ts-work-details');
+  for (const id of ['ts-work-desc', 'ts-work-facts', 'ts-cast', 'ts-work-providers', 'ts-work-ids', 'ts-work-note']) {
+    assert.ok(details.querySelector(`#${id}`), `${id} queda en la banda de datos`);
+  }
+  assert.equal(stage.querySelector('#ts-work-desc'), null, 'la sinopsis no se cuela en el escenario');
+
+  // Acción principal y anillo de puntuación.
+  const cta = copy.querySelector('.ts-work-cta a');
+  assert.equal(cta.getAttribute('href'), '#torrent-search');
+  assert.match(cta.textContent, /Buscar torrents/);
+  assert.equal(doc.getElementById('ts-work-cta-episodes').hidden, true, 'sin episodios, sin enlace de episodios');
+  const score = doc.getElementById('ts-work-score');
+  assert.equal(score.hidden, true, 'el anillo espera la nota real');
+  assert.equal(score.getAttribute('role'), 'img');
+});
+
+test('el anillo de puntuación muestra la nota y los votos reales de TMDb', async t => {
+  const { doc, waitFor } = await bootDetail(t);
+  await waitFor(() => !doc.getElementById('ts-work-score').hidden, 'anillo con nota');
+
+  const score = doc.getElementById('ts-work-score');
+  assert.equal(doc.getElementById('ts-work-score-value').textContent, '8.1');
+  assert.equal(doc.getElementById('ts-work-score-votes').textContent, '5 mil votos');
+  assert.match(score.getAttribute('style') || '', /--score:\s*81\.0%/, 'el anillo avanza según la nota');
+  assert.equal(score.getAttribute('aria-label'), 'Puntuación de TMDb: 8.1 de 10, 5 mil votos');
+  // La nota ya no se repite como chip: el anillo es la única fuente visual.
+  assert.ok(doc.querySelector('#ts-work-meta .ts-meta-chip--rating'), 'el dato sigue en el texto accesible de la línea');
+});
+
+test('sin nota publicada el anillo no se queda a medias', async t => {
+  const noRating = { ...item, rating: null, voteCount: null };
+  const { doc, waitFor } = await bootDetail(t, { item: noRating });
+  await waitFor(() => doc.getElementById('ts-work').hidden === false, 'ficha sin nota');
+  assert.equal(doc.getElementById('ts-work-score').hidden, true);
+  assert.equal(doc.getElementById('ts-work-score').hasAttribute('aria-label'), false);
+});
+
+test('las series añaden la acción para elegir episodio en el escenario', async t => {
+  const seriesItem = {
+    ...item, id: 1396, title: 'Breaking Bad', type: 'tv', year: 2008, date: '2008-01-20', recommendations: [], seasonsCount: 2,
+    episodes: [{ number: 1, title: 'Episodio 1', overview: '', stillPath: null, airDate: '2008-01-20', runtimeMinutes: 48, voteAverage: null }]
+  };
+  const { doc, waitFor } = await bootDetail(t, { route: '/torrent/tv/1396?auto=1&season=1&episode=1', item: seriesItem });
+  await waitFor(() => doc.getElementById('ts-work-cta-episodes')?.hidden === false, 'acción de episodios');
+  const link = doc.getElementById('ts-work-cta-episodes');
+  assert.equal(link.getAttribute('href'), '#detail-season-panel');
+  assert.equal(doc.getElementById('detail-season-panel').hidden, false, 'el destino existe y está visible');
+});
+
+test('detail.css compone el escenario a sangre con el póster en 3D', async () => {
+  const css = await readFile(new URL('../public/css/detail.css', import.meta.url), 'utf8');
+  assert.match(css, /body\.is-detail-page #ts-work\s*\{[^}]*width: 100vw;/s, 'el escenario ocupa el ancho completo');
+  assert.match(css, /--stage-h:\s*clamp\(/, 'altura del escenario tokenizada');
+  assert.match(css, /body\.is-detail-page #ts-work-backdrop\s*\{[^}]*height: var\(--stage-h\);/s, 'el fondo de TMDb mide el escenario');
+  assert.match(css, /body\.is-detail-page \.ts-work-media\s*\{[^}]*perspective:/s, 'el póster tiene perspectiva propia');
+  assert.match(css, /body\.is-detail-page \.ts-work-media-card\s*\{[^}]*rotateY\(/s, 'el póster se inclina en 3D');
+  assert.match(css, /@keyframes tp-float/, 'flotación lenta del póster');
+  assert.match(css, /prefers-reduced-motion: no-preference\)\s*\{\s*body\.is-detail-page \.ts-work-media-card/, 'la flotación se apaga con movimiento reducido');
+  assert.match(css, /body\.is-detail-page \.ts-work-details\s*\{[^}]*width: min\(1420px,/s, 'la banda de datos respeta el ancho de la página');
+  assert.match(css, /@media \(max-width: 900px\)[\s\S]*grid-template-columns: 1fr;/, 'en el teléfono el escenario se apila');
+
+  const searchCss = await readFile(new URL('../public/css/torrent-search.css', import.meta.url), 'utf8');
+  assert.match(searchCss, /\.ts-work-score-ring\s*\{[^}]*conic-gradient\(var\(--accent-2\) var\(--score\)/s, 'anillo dibujado con la nota');
+  assert.match(searchCss, /\.ts-work-meta \.ts-meta-chip--rating \{ display: none; \}/, 'la nota no se duplica en la línea');
+  assert.match(searchCss, /\.ts-work-cta \{ display: none; \}/, 'la acción sólo aparece en la ficha de la obra');
+
+  const detailJs = await detailScriptPromise;
+  assert.match(detailJs, /\(hover: hover\) and \(pointer: fine\)/, 'el paralaje pide ratón fino');
+  assert.match(detailJs, /prefers-reduced-motion: reduce/, 'el paralaje respeta el movimiento reducido');
+  assert.match(detailJs, /requestAnimationFrame/, 'el paralaje se limita a un frame por animación');
 });

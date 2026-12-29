@@ -680,3 +680,155 @@ test('el buscador revela los ID opcionales y etiqueta calidad y salud de seeders
   doc.getElementById('ts-filter-clear').click();
   assert.equal(doc.querySelectorAll('#ts-results .ts-torrent').length, 3);
 });
+
+test('la cabecera de resultados reúne título, recuento, filtro de texto y actualización', async t => {
+  const ui = await boot(t, async () => jsonResponse(basePayload()));
+  const { doc, calls, submit, waitFor } = ui;
+  // Antes de buscar no hay franja de resultados ni cabecera de columnas.
+  assert.equal(doc.getElementById('ts-results-head').hidden, true, 'sin búsqueda la franja está oculta');
+  assert.equal(doc.querySelector('.ts-table-head').hidden, true, 'sin búsqueda no hay cabecera de columnas');
+  assert.equal(doc.getElementById('ts-table').hidden, true, 'sin búsqueda no hay superficie de tabla');
+  doc.getElementById('ts-name').value = 'The Matrix';
+  submit();
+  // Mientras la consulta está en curso, «Actualizar» no se puede pulsar.
+  assert.equal(doc.getElementById('ts-refresh').disabled, true, 'actualizar desactivado mientras busca');
+  assert.equal(doc.getElementById('ts-refresh').getAttribute('aria-busy'), 'true');
+  await waitFor(() => doc.querySelectorAll('#ts-results .ts-torrent').length === 3, 'resultados pintados');
+  assert.equal(doc.getElementById('ts-refresh').disabled, false, 'actualizar se reactiva al terminar');
+  assert.equal(doc.getElementById('ts-refresh').getAttribute('aria-busy'), 'false');
+
+  const head = doc.getElementById('ts-results-head');
+  assert.ok(head, 'existe la cabecera de resultados');
+  assert.equal(head.hidden, false, 'con filas la franja se muestra');
+  assert.equal(doc.getElementById('ts-table').hidden, false, 'con filas la tabla aparece');
+  assert.equal(head.contains(doc.getElementById('ts-results-title')), true);
+  assert.equal(head.contains(doc.getElementById('ts-count')), true, 'el recuento vive en la cabecera');
+  assert.equal(head.contains(doc.getElementById('ts-filter-text')), true, 'el filtro de texto también');
+  assert.equal(doc.getElementById('ts-count').textContent, '3 torrents');
+  assert.equal(doc.getElementById('ts-toolbar').contains(doc.getElementById('ts-count')), false, 'la barra de filtros ya no repite el recuento');
+
+  // «Actualizar» repite la búsqueda actual sin recargar la página.
+  const searchCalls = () => calls.filter(call => call.url.pathname === '/api/torrent-search').length;
+  const before = searchCalls();
+  doc.getElementById('ts-refresh').click();
+  await waitFor(() => searchCalls() === before + 1, 'la actualización lanza otra búsqueda');
+  await waitFor(() => doc.querySelectorAll('#ts-results .ts-torrent').length === 3, 'la tabla se repinta');
+  assert.equal(doc.getElementById('ts-name').value, 'The Matrix', 'la consulta se conserva');
+});
+
+test('la cabecera de la tabla ordena por columnas, marca la activa y no consulta de nuevo', async t => {
+  const ui = await boot(t, async () => jsonResponse(basePayload()));
+  const { doc, submit, waitFor, calls } = ui;
+  doc.getElementById('ts-name').value = 'The Matrix';
+  submit();
+  await waitFor(() => doc.querySelectorAll('#ts-results .ts-torrent').length === 3, 'filas pintadas');
+  const firstNames = () => [...doc.querySelectorAll('#ts-results .ts-torrent-name')].map(node => node.textContent);
+  const before = calls.length;
+
+  const seedersBtn = doc.querySelector('.ts-th-btn[data-sort="seeders"]');
+  assert.equal(doc.querySelectorAll('.ts-th-btn').length, 4, 'título, tamaño, seeders y edad son ordenables');
+  seedersBtn.click();
+  assert.equal(doc.getElementById('ts-sort').value, 'seeders');
+  assert.match(firstNames()[0], /English/, 'el release con más seeders va primero');
+  assert.equal(seedersBtn.parentElement.classList.contains('is-sorted'), true);
+  assert.equal(seedersBtn.parentElement.dataset.direction, 'descending');
+  assert.match(seedersBtn.getAttribute('aria-label'), /Seeders \(descendente\)/);
+  assert.equal(seedersBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(calls.length, before, 'ordenar no vuelve a consultar los proveedores');
+
+  seedersBtn.click();
+  assert.equal(doc.getElementById('ts-sort').value, 'default', 'el segundo clic vuelve al orden original');
+  assert.equal(seedersBtn.parentElement.classList.contains('is-sorted'), false);
+  assert.equal(seedersBtn.parentElement.hasAttribute('data-direction'), false);
+
+  const sizeBtn = doc.querySelector('.ts-th-btn[data-sort="size"]');
+  sizeBtn.click();
+  assert.equal(doc.getElementById('ts-sort').value, 'size');
+  sizeBtn.click();
+  assert.equal(doc.getElementById('ts-sort').value, 'size-asc', 'tamaño alterna descendente y ascendente');
+  assert.equal(sizeBtn.parentElement.dataset.direction, 'ascending');
+  assert.match(sizeBtn.getAttribute('aria-label'), /ascendente/);
+
+  const ageBtn = doc.querySelector('.ts-th-btn[data-sort="age"]');
+  ageBtn.click();
+  assert.equal(doc.getElementById('ts-sort').value, 'recent');
+  assert.equal(ageBtn.parentElement.dataset.direction, 'descending');
+});
+
+test('las filas usan píldoras de seeders y leechers y no disfrazan un dato ausente', async t => {
+  const ui = await boot(t, async () => jsonResponse(basePayload()));
+  const { doc, submit, waitFor } = ui;
+  doc.getElementById('ts-name').value = 'The Matrix';
+  submit();
+  await waitFor(() => doc.querySelectorAll('#ts-results .ts-torrent').length === 3, 'filas pintadas');
+  const cards = [...doc.querySelectorAll('#ts-results .ts-torrent')];
+
+  const seeded = cards[0].querySelector('.ts-torrent-cell--seeders .ts-stat');
+  assert.equal(seeded.dataset.health, 'mid', '12 seeders es salud media');
+  assert.equal(seeded.hasAttribute('data-missing'), false);
+  assert.match(seeded.textContent, /12 seeders/);
+
+  const noSeed = cards[1].querySelector('.ts-torrent-cell--seeders .ts-stat');
+  assert.equal(noSeed.dataset.missing, 'true', 'sin dato de seeders se marca como ausente');
+  assert.equal(noSeed.textContent.includes('Sin dato'), true);
+  const noLeech = cards[1].querySelector('.ts-torrent-cell--leechers .ts-stat');
+  assert.equal(noLeech.dataset.missing, 'true');
+  assert.equal(cards[0].querySelector('.ts-torrent-cell--leechers .ts-stat').hasAttribute('data-missing'), false);
+});
+
+test('cada fila ofrece copiar con icono y descargar con icono, sin perder el nombre accesible', async t => {
+  const ui = await boot(t, async () => jsonResponse(basePayload()));
+  const { doc, submit, waitFor, window } = ui;
+  doc.getElementById('ts-name').value = 'The Matrix';
+  submit();
+  await waitFor(() => doc.querySelectorAll('#ts-results .ts-torrent').length === 3, 'filas pintadas');
+
+  const actions = doc.querySelector('#ts-results .ts-torrent .ts-torrent-actions');
+  const copy = actions.querySelector('button.ts-btn--icon');
+  assert.ok(copy, 'el botón de copiar es un botón con icono');
+  assert.ok(copy.querySelector('svg.ts-icon'), 'el icono se dibuja con SVG en línea');
+  assert.match(copy.getAttribute('aria-label'), /^Copiar magnet de /);
+  assert.equal(copy.textContent.trim(), '', 'el icono no deja texto suelto');
+
+  const download = actions.querySelector('a.ts-btn--magnet');
+  assert.ok(download.querySelector('svg.ts-icon'), 'descargar también lleva icono');
+  assert.match(download.textContent, /Descargar/);
+  assert.equal(download.getAttribute('href').startsWith('magnet:?xt=urn:btih:'), true);
+  assert.match(download.getAttribute('aria-label'), /para descargarlo$/);
+
+  // Copiar con Clipboard API marca el botón sin destruir el icono.
+  const copied = [];
+  Object.defineProperty(window, 'isSecureContext', { configurable: true, value: true });
+  Object.defineProperty(window.navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: async text => { copied.push(text); } }
+  });
+  copy.click();
+  await waitFor(() => copy.classList.contains('is-copied'), 'marca de copiado');
+  assert.equal(copied.length, 1);
+  assert.ok(copy.querySelector('svg.ts-icon'), 'el icono sigue ahí');
+});
+
+test('«Limpiar filtros» devuelve chips, orden, texto y filas a su estado inicial', async t => {
+  const ui = await boot(t, async () => jsonResponse(basePayload()));
+  const { doc, submit, waitFor, calls } = ui;
+  doc.getElementById('ts-name').value = 'The Matrix';
+  submit();
+  await waitFor(() => doc.querySelectorAll('#ts-results .ts-torrent').length === 3, 'filas pintadas');
+  const afterSearch = calls.length;
+
+  doc.querySelector('.ts-filter-chip[data-chip="1080p"]').click();
+  doc.querySelector('.ts-th-btn[data-sort="seeders"]').click();
+  assert.equal(doc.getElementById('ts-sort').value, 'seeders');
+  assert.ok([...doc.querySelectorAll('.ts-filter-chip')].some(chip => chip.classList.contains('is-active') && chip.dataset.chip === '1080p'));
+
+  doc.getElementById('ts-filter-clear').click();
+  assert.equal(doc.getElementById('ts-sort').value, 'default', 'el orden vuelve al original');
+  const activeChips = [...doc.querySelectorAll('.ts-filter-chip.is-active')].map(chip => chip.dataset.chip);
+  assert.deepEqual(activeChips, ['all'], 'sólo queda el chip «Todos»');
+  assert.equal(doc.getElementById('ts-filter-quality').value, 'all');
+  assert.equal(doc.getElementById('ts-filter-text').value, '');
+  assert.equal(doc.querySelector('.ts-th-btn[data-sort="seeders"]').parentElement.classList.contains('is-sorted'), false);
+  assert.equal(doc.querySelectorAll('#ts-results .ts-torrent').length, 3, 'vuelven todas las filas');
+  assert.equal(calls.length, afterSearch, 'limpiar filtros no consulta de nuevo');
+});
