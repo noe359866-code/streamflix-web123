@@ -129,6 +129,11 @@ test('getHomeCatalog normaliza TMDB: hero con las 5 primeras de tendencias y sec
   assert.equal(data.sections.popularNetflix.length, 20, 'fila Popular en Netflix desde el discover por proveedor');
   assert.equal(data.sections.popularDisney.length, 20, 'fila Popular en Disney+ desde el discover por proveedor');
   assert.equal(data.sections.popularNetflix[0].type, 'movie');
+  // Cartelera y aclamadas: dos secciones más del catálogo real.
+  assert.equal(data.sections.nowPlaying.length, 20);
+  assert.equal(data.sections.nowPlaying[0].type, 'movie');
+  assert.equal(data.sections.topRatedMovies.length, 20);
+  assert.equal(data.sections.topRatedMovies[0].type, 'movie');
 });
 
 test('la ficha de serie incluye los episodios reales de la temporada pedida', async () => {

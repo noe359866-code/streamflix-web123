@@ -524,6 +524,9 @@
       ['cat-series', sections.topRatedTv, 0],
       ['cat-anime', sections.popularAnime, 0],
       ['cat-proximos', sections.upcoming, 0, true],
+      ['cat-cines', sections.nowPlaying, 0],
+      ['cat-emision', sections.airingNow, 0],
+      ['cat-aclamadas', sections.topRatedMovies, 0],
       ['cat-netflix', sections.popularNetflix, 0],
       ['cat-disneyplus', sections.popularDisney, 0]
     ];

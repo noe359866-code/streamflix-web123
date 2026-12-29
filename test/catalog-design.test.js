@@ -556,9 +556,10 @@ test('la portada es un escaparate: tendencias primero y cada fila con su Ver tod
   const order = [...doc.querySelectorAll('#catalog-rows > .catalog-row')].map(section => section.id);
   assert.deepEqual(order, [
     'cat-tendencias', 'cat-peliculas', 'cat-series', 'cat-anime', 'cat-proximos',
+    'cat-cines', 'cat-emision', 'cat-aclamadas',
     'cat-top10', 'cat-plataformas', 'cat-netflix', 'cat-disneyplus', 'cat-recientes'
   ]);
-  assert.equal(doc.querySelectorAll('#catalog-rows > .catalog-row').length, 10, 'ninguna fila se pierde en el reordenado');
+  assert.equal(doc.querySelectorAll('#catalog-rows > .catalog-row').length, 13, 'ninguna fila se pierde en el reordenado');
 
   // Cada fila editorial enlaza a un catálogo que existe y lo dice igual.
   for (const [id, href] of [
@@ -566,7 +567,10 @@ test('la portada es un escaparate: tendencias primero y cada fila con su Ver tod
     ['cat-peliculas', '/movies'],
     ['cat-series', '/tv'],
     ['cat-anime', '/anime'],
-    ['cat-proximos', '/movies']
+    ['cat-proximos', '/movies'],
+    ['cat-cines', '/movies'],
+    ['cat-emision', '/tv'],
+    ['cat-aclamadas', '/movies']
   ]) {
     const section = doc.getElementById(id);
     const link = section.querySelector('.row-head .row-seeall');

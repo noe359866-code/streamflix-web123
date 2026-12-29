@@ -29,7 +29,10 @@ const SECTION_DEFS = [
   { key: 'popularTv', path: '/tv/popular?language=es-ES&page=1', forcedType: 'tv' },
   { key: 'trendingTv', path: '/trending/tv/day?language=es-ES&page=1', forcedType: 'tv' },
   { key: 'airingNow', path: '/tv/airing_today?language=es-ES&page=1', forcedType: 'tv' },
-  { key: 'popularAnime', path: '/discover/tv?language=es-ES&with_genres=16&with_original_language=ja&sort_by=popularity.desc&page=1', forcedType: 'tv' }
+  { key: 'popularAnime', path: '/discover/tv?language=es-ES&with_genres=16&with_original_language=ja&sort_by=popularity.desc&page=1', forcedType: 'tv' },
+  // Cartelera: lo que está en cines ahora y lo mejor valorado del catálogo.
+  { key: 'nowPlaying', path: '/movie/now_playing?language=es-ES&page=1', forcedType: 'movie' },
+  { key: 'topRatedMovies', path: '/movie/top_rated?language=es-ES&page=1', forcedType: 'movie' }
 ];
 const SECTION_LIMIT = 20;
 
