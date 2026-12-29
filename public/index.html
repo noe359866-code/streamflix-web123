@@ -196,7 +196,7 @@
           <ul class="detail-recommendations-grid" id="detail-recommendations-list"></ul>
         </section>
         <p class="explorer-error" id="detail-page-error" role="alert" hidden></p>
-        <div class="page-hero-actions detail-page-actions"><button class="xp-button" id="detail-retry" type="button" hidden>Reintentar</button><a class="xp-button xp-button--secondary" href="/search">Buscar otra obra</a><a class="xp-button xp-button--secondary detail-search-jump" href="#torrent-search">Buscar torrents</a></div>
+        <div class="page-hero-actions detail-page-actions"><button class="xp-button" id="detail-retry" type="button" hidden>Reintentar</button><a class="xp-button xp-button--secondary" href="/search">Buscar otra obra</a></div>
       </div>
     </section>
 
@@ -434,35 +434,63 @@
           <img class="ts-work-backdrop" id="ts-work-backdrop" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" hidden>
           <div class="ts-work-scrim" aria-hidden="true"></div>
           <div class="ts-work-body">
-            <img class="ts-work-poster" id="ts-work-poster" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" hidden>
-            <div class="ts-work-placeholder" id="ts-work-placeholder" aria-hidden="true">M</div>
-            <!-- Logo del título (TMDb): en las fichas sustituye visualmente
-                 al h2, que queda como nombre accesible. Sin logo, oculto. -->
-            <img class="ts-work-logo" id="ts-work-logo" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" hidden>
-            <p class="section-index">Obra identificada</p>
-            <h2 class="ts-work-title" id="ts-work-title"></h2>
-            <p class="ts-work-meta" id="ts-work-meta"></p>
-            <p class="ts-work-tagline" id="ts-work-tagline" hidden></p>
-            <div class="ts-work-genres" id="ts-work-genres" hidden></div>
-            <p class="ts-work-director" id="ts-work-director" hidden></p>
-            <p class="ts-work-desc" id="ts-work-desc" hidden></p>
-            <!-- Datos de la ficha (duración, idioma, estreno, presupuesto,
-                 recaudación) y logos de producción: torrent-search.js los
-                 rellena sólo con datos reales de TMDb. -->
-            <dl class="ts-work-facts" id="ts-work-facts" hidden></dl>
-            <div class="ts-work-companies" id="ts-work-companies" hidden></div>
-            <div class="ts-cast" id="ts-cast" hidden>
-              <h3 class="ts-cast-title">Reparto principal</h3>
-              <ul class="ts-cast-list" id="ts-cast-list"></ul>
+            <!-- Escenario: el fondo de TMDb a sangre, el póster de OpenPosterDB
+                 en 3D y la ficha corta con la acción principal. -->
+            <div class="ts-work-stage">
+              <div class="ts-work-media" id="ts-work-media">
+                <div class="ts-work-media-card" id="ts-work-media-card">
+                  <img class="ts-work-poster" id="ts-work-poster" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" hidden>
+                  <div class="ts-work-placeholder" id="ts-work-placeholder" aria-hidden="true">M</div>
+                </div>
+              </div>
+              <div class="ts-work-copy">
+                <p class="section-index">Obra identificada</p>
+                <!-- Logo del título (TMDb): en las fichas sustituye visualmente
+                     al h2, que queda como nombre accesible. Sin logo, oculto. -->
+                <img class="ts-work-logo" id="ts-work-logo" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" hidden>
+                <h2 class="ts-work-title" id="ts-work-title"></h2>
+                <p class="ts-work-meta" id="ts-work-meta"></p>
+                <!-- Puntuación de TMDb en anillo: se rellena con la nota real y
+                     desaparece si la API no la publica. -->
+                <div class="ts-work-score" id="ts-work-score" role="img" hidden>
+                  <span class="ts-work-score-ring" aria-hidden="true"><span class="ts-work-score-value" id="ts-work-score-value"></span></span>
+                  <span class="ts-work-score-copy"><span class="ts-work-score-label">TMDb score</span><span class="ts-work-score-votes" id="ts-work-score-votes"></span></span>
+                </div>
+                <p class="ts-work-tagline" id="ts-work-tagline" hidden></p>
+                <div class="ts-work-genres" id="ts-work-genres" hidden></div>
+                <p class="ts-work-director" id="ts-work-director" hidden></p>
+                <!-- Acción principal de la ficha: lleva al buscador de la
+                     propia página sin recargar ni repetir la consulta. -->
+                <div class="ts-work-cta">
+                  <a class="ts-work-cta-primary" href="#torrent-search">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true"><path d="M5 4h14l-7 16L5 4z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+                    <span>Buscar torrents</span>
+                  </a>
+                  <a class="ts-work-cta-secondary" href="#detail-season-panel" id="ts-work-cta-episodes" hidden>Elegir episodio</a>
+                </div>
+              </div>
             </div>
-            <!-- Plataformas donde TMDb la publica en streaming (región ES/MX/US):
-                 torrent-search.js las rellena solo con logos reales; sin datos, oculto. -->
-            <div class="ts-work-providers" id="ts-work-providers" hidden>
-              <span class="ts-work-providers-label">Disponible en</span>
-              <ul class="ts-work-providers-list" id="ts-work-providers-list"></ul>
+            <!-- Datos largos de la ficha: sinopsis, cifras, reparto y plataformas. -->
+            <div class="ts-work-details">
+              <p class="ts-work-desc" id="ts-work-desc" hidden></p>
+              <!-- Datos de la ficha (duración, idioma, estreno, presupuesto,
+                   recaudación) y logos de producción: torrent-search.js los
+                   rellena sólo con datos reales de TMDb. -->
+              <dl class="ts-work-facts" id="ts-work-facts" hidden></dl>
+              <div class="ts-work-companies" id="ts-work-companies" hidden></div>
+              <div class="ts-cast" id="ts-cast" hidden>
+                <h3 class="ts-cast-title">Reparto principal</h3>
+                <ul class="ts-cast-list" id="ts-cast-list"></ul>
+              </div>
+              <!-- Plataformas donde TMDb la publica en streaming (región ES/MX/US):
+                   torrent-search.js las rellena solo con logos reales; sin datos, oculto. -->
+              <div class="ts-work-providers" id="ts-work-providers" hidden>
+                <span class="ts-work-providers-label">Disponible en</span>
+                <ul class="ts-work-providers-list" id="ts-work-providers-list"></ul>
+              </div>
+              <div class="ts-work-ids" id="ts-work-ids"></div>
+              <p class="ts-work-note" id="ts-work-note"></p>
             </div>
-            <div class="ts-work-ids" id="ts-work-ids"></div>
-            <p class="ts-work-note" id="ts-work-note"></p>
           </div>
         </section>
 

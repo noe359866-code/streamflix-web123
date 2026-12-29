@@ -25,11 +25,141 @@ body.is-detail-page .detail-page-intro h1 {
   letter-spacing: -0.04em;
 }
 body.is-detail-page .detail-page-intro .page-lead { max-width: 640px; margin: 0; color: var(--muted); font-size: 14px; }
-/* Con la obra cargada, el titular de espera deja paso a la ficha. */
-/* El titular de espera se oculta visualmente pero sigue nombrando la sección
-   para lectores de pantalla y `aria-labelledby`. */
-body.is-detail-page .detail-page-hero.has-work #detail-page-description,
-body.is-detail-page .detail-page-hero.has-work #detail-page-title {
+/* Con la obra cargada, el bloque de espera deja paso al escenario: el título
+   de verdad es el logo (o el h2 de la ficha) y `aria-labelledby` sigue
+   apuntando al h1, que conserva su texto. */
+body.is-detail-page .detail-page-hero.has-work .detail-page-intro { display: none; }
+
+/* ---------- Escenario cinematográfico ----------
+   El fondo de TMDb ocupa el ancho completo del hero, con el póster de
+   OpenPosterDB adelantado en 3D a la derecha y la ficha corta abajo a la
+   izquierda. Los datos largos pasan a una banda bajo el escenario. */
+body.is-detail-page #ts-work {
+  --stage-h: clamp(520px, 78svh, 800px);
+  position: relative;
+  width: 100vw;
+  margin: 0 calc(50% - 50vw);
+  border: 0;
+  border-radius: 0;
+  background: #05050b;
+  box-shadow: none;
+}
+body.is-detail-page #ts-work-backdrop {
+  inset: 0 0 auto;
+  height: var(--stage-h);
+  opacity: 1;
+  object-position: center 20%;
+  filter: saturate(1.06) contrast(1.03);
+}
+body.is-detail-page #ts-work .ts-work-scrim {
+  inset: 0 0 auto;
+  height: var(--stage-h);
+  background:
+    linear-gradient(90deg, rgba(4, 4, 10, 0.95) 0%, rgba(4, 4, 10, 0.84) 34%, rgba(4, 4, 10, 0.3) 62%, rgba(4, 4, 10, 0.58) 100%),
+    linear-gradient(0deg, var(--bg) 1%, rgba(5, 5, 11, 0.74) 22%, rgba(5, 5, 11, 0.12) 58%, transparent 80%),
+    radial-gradient(120% 90% at 82% 4%, rgba(34, 211, 238, 0.14), transparent 56%);
+}
+body.is-detail-page #ts-work .ts-work-body { padding: 0; }
+body.is-detail-page .ts-work-stage {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(186px, 19vw, 292px);
+  align-items: end;
+  gap: clamp(22px, 4vw, 68px);
+  width: min(1420px, calc(100% - 64px));
+  min-height: var(--stage-h);
+  margin-inline: auto;
+  padding: clamp(84px, 13vh, 152px) 0 clamp(30px, 5vh, 58px);
+}
+body.is-detail-page .ts-work-copy {
+  display: block;
+  grid-column: 1;
+  grid-row: 1;
+  align-self: end;
+  max-width: min(706px, 60vw);
+}
+/* Póster en 3D: perspectiva propia, inclinación base y paralaje por puntero
+   (detail.js mueve --tilt-x/--tilt-y; sin ratón se queda en la base). */
+body.is-detail-page .ts-work-media {
+  position: relative;
+  grid-column: 2;
+  grid-row: 1;
+  align-self: end;
+  justify-self: end;
+  width: 100%;
+  margin: 0;
+  perspective: 1400px;
+}
+body.is-detail-page .ts-work-media-card {
+  position: relative;
+  transform-style: preserve-3d;
+  transform:
+    rotateX(calc(var(--tilt-x, 0) * 1deg))
+    rotateY(calc(-14deg + var(--tilt-y, 0) * 1deg))
+    rotateZ(-1.4deg);
+  transition: transform 180ms linear;
+}
+/* Reflejo suave sobre el póster: refuerza la sensación de volumen. */
+body.is-detail-page .ts-work-media-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-md);
+  background: linear-gradient(118deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.04) 34%, transparent 58%);
+  opacity: 0.5;
+  pointer-events: none;
+}
+/* Sombra de contacto en el suelo del escenario. */
+body.is-detail-page .ts-work-media::before {
+  content: "";
+  position: absolute;
+  right: 6%;
+  bottom: -20px;
+  width: 78%;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(50% 50% at 50% 50%, rgba(0, 0, 0, 0.72), transparent 74%);
+  filter: blur(9px);
+  pointer-events: none;
+}
+body.is-detail-page .ts-work-poster,
+body.is-detail-page .ts-work-placeholder {
+  display: block;
+  width: 100%;
+  margin: 0;
+  aspect-ratio: 2 / 3;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: var(--radius-md);
+  object-fit: cover;
+  box-shadow:
+    0 46px 90px rgba(2, 2, 8, 0.78),
+    0 14px 34px rgba(0, 0, 0, 0.55),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+body.is-detail-page #ts-work-placeholder {
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 44px;
+  font-weight: 850;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body.is-detail-page .ts-work-media-card { animation: tp-float 9s ease-in-out infinite; }
+}
+@keyframes tp-float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -10px; }
+}
+
+body.is-detail-page #ts-work .section-index { margin-bottom: 10px; color: var(--accent-2-soft); }
+body.is-detail-page #ts-work-logo {
+  width: min(430px, 88%);
+  max-height: clamp(76px, 12vh, 132px);
+  margin-bottom: 14px;
+  filter: drop-shadow(0 14px 34px rgba(0, 0, 0, 0.6));
+}
+/* Con logo, el titular de texto queda para lectores de pantalla. */
+body.is-detail-page #ts-work.has-logo .ts-work-title {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -40,42 +170,60 @@ body.is-detail-page .detail-page-hero.has-work #detail-page-title {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
 }
-body.is-detail-page .detail-page-hero.has-work .detail-page-intro { margin-bottom: -4px; }
+body.is-detail-page #ts-work-title {
+  font-size: clamp(1.9rem, 1.1rem + 2.8vw, 3.4rem);
+  text-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+}
+body.is-detail-page #ts-work-meta {
+  gap: 7px;
+  margin-top: 14px;
+  color: var(--text-soft);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+body.is-detail-page #ts-work-meta .ts-meta-chip {
+  padding: 3px 9px;
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+}
+body.is-detail-page #ts-work-tagline {
+  margin-top: 14px;
+  color: var(--text-soft);
+  font-size: clamp(13px, 0.9rem + 0.3vw, 15px);
+  font-style: italic;
+  opacity: 0.92;
+}
+body.is-detail-page #ts-work-genres { margin-top: 16px; }
+body.is-detail-page #ts-work-genres .ts-genre-chip {
+  padding: 6px 13px;
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(9, 9, 18, 0.5);
+  font-size: 11.5px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+body.is-detail-page #ts-work-director { margin-top: 12px; color: var(--text-soft); }
+body.is-detail-page .ts-work-score { margin-top: 18px; gap: 13px; }
+body.is-detail-page .ts-work-score-ring { width: 58px; height: 58px; }
+body.is-detail-page .ts-work-score-value { font-size: 16px; }
+body.is-detail-page .ts-work-score-label { color: var(--muted); font-size: 10px; }
+body.is-detail-page .ts-work-score-votes { color: var(--text); font-size: 12.5px; }
+body.is-detail-page .ts-work-cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+body.is-detail-page .ts-work-cta-primary,
+body.is-detail-page .ts-work-cta-secondary { min-height: 50px; padding: 0 24px; font-size: 13.5px; }
 
-/* La ficha dentro del hero pierde el marco de panel: el fondo real manda. */
-body.is-detail-page #ts-work {
-  margin-top: 0;
-  border-color: transparent;
-  border-radius: var(--radius-lg);
-  background: rgba(6, 6, 13, 0.5);
-  box-shadow: var(--shadow);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+/* Banda de datos largos, bajo el escenario y dentro del ancho de la página. */
+body.is-detail-page .ts-work-details {
+  width: min(1420px, calc(100% - 64px));
+  margin: clamp(18px, 2.4vw, 30px) auto 0;
+  padding-top: clamp(20px, 2.6vw, 30px);
+  border-top: 1px solid var(--line);
 }
-body.is-detail-page #ts-work.has-backdrop { background: rgba(6, 6, 13, 0.32); }
-body.is-detail-page #ts-work-backdrop { opacity: 0.55; }
-body.is-detail-page #ts-work .ts-work-scrim {
-  background:
-    linear-gradient(to right, rgba(6, 6, 13, 0.96) 0%, rgba(6, 6, 13, 0.82) 44%, rgba(6, 6, 13, 0.5) 100%),
-    linear-gradient(to top, rgba(6, 6, 13, 0.98) 2%, rgba(6, 6, 13, 0.2) 52%, transparent 80%);
-}
-body.is-detail-page #ts-work .ts-work-body {
-  grid-template-columns: clamp(150px, 19vw, 236px) minmax(0, 1fr);
-  padding: clamp(20px, 3vw, 36px);
-}
-body.is-detail-page #ts-work-placeholder {
-  display: grid;
-  place-items: center;
-  color: rgba(255, 255, 255, 0.6);
-  font-size: 44px;
-  font-weight: 850;
-}
-body.is-detail-page #ts-work .section-index { color: var(--accent-2-soft); margin-bottom: 6px; }
-body.is-detail-page #ts-work-logo { width: min(400px, 92%); max-height: 120px; }
-body.is-detail-page #ts-work-title { font-size: clamp(1.8rem, 1.1rem + 2.6vw, 3.2rem); }
-body.is-detail-page #ts-work-genres { margin-top: 14px; }
-body.is-detail-page #ts-work-genres .ts-genre-chip { font-size: 11.5px; }
-body.is-detail-page #ts-work-desc { max-width: 74ch; font-size: 14.5px; }
+body.is-detail-page #ts-work-desc { max-width: 82ch; margin-top: 0; font-size: 14.5px; }
 body.is-detail-page #ts-work-facts {
   margin-top: 22px;
   border-color: rgba(255, 255, 255, 0.14);
@@ -92,7 +240,6 @@ body.is-detail-page .detail-page-actions {
   margin-top: 4px;
 }
 body.is-detail-page .detail-page-actions .xp-button { min-height: 44px; padding: 0 20px; font-size: 12.5px; }
-body.is-detail-page .detail-search-jump { border-style: dashed; }
 
 /* ---------- Temporadas y episodios (series y anime) ---------- */
 /* El panel agrupa el selector temporada/episodio y la guía de episodios de
@@ -407,12 +554,26 @@ body.is-detail-page .detail-page-hero:not(.has-work) #ts-work { display: none; }
   body.is-detail-page .ts-episodes-list { grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); }
 }
 @media (max-width: 900px) {
-  body.is-detail-page #ts-work .ts-work-body {
+  /* En el teléfono el escenario se apila: póster arriba, ficha debajo. */
+  body.is-detail-page .ts-work-stage {
     grid-template-columns: 1fr;
-    padding: 18px;
+    align-items: end;
+    gap: 18px;
+    width: calc(100% - 32px);
+    padding: clamp(72px, 12vh, 110px) 0 clamp(26px, 4vh, 40px);
   }
-  body.is-detail-page #ts-work-poster,
-  body.is-detail-page #ts-work-placeholder { grid-row: auto; width: min(140px, 40%); margin-bottom: 6px; }
+  body.is-detail-page .ts-work-media {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+    width: min(148px, 40%);
+    margin-bottom: 4px;
+  }
+  body.is-detail-page .ts-work-copy { grid-column: 1; grid-row: 2; max-width: 100%; }
+  body.is-detail-page .ts-work-media-card {
+    transform: rotateX(0deg) rotateY(-9deg) rotateZ(-1deg);
+  }
+  body.is-detail-page .ts-work-details { width: calc(100% - 32px); }
   body.is-detail-page .ts-episodes-list { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
   body.is-detail-page .detail-season-head { align-items: flex-start; }
 }

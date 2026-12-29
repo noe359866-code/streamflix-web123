@@ -30,6 +30,9 @@
   const workLogo = $('ts-work-logo');
   const workDirector = $('ts-work-director');
   const workDesc = $('ts-work-desc');
+  const workScore = $('ts-work-score');
+  const workScoreValue = $('ts-work-score-value');
+  const workScoreVotes = $('ts-work-score-votes');
   const workFacts = $('ts-work-facts');
   const workCompanies = $('ts-work-companies');
   const workProviders = $('ts-work-providers');
@@ -494,6 +497,13 @@
     if (workFacts) { workFacts.hidden = true; workFacts.replaceChildren(); }
     if (workCompanies) { workCompanies.hidden = true; workCompanies.replaceChildren(); }
     if (workProviders) workProviders.hidden = true;
+    if (workScore) {
+      workScore.hidden = true;
+      workScore.removeAttribute('aria-label');
+      workScore.style.removeProperty('--score');
+    }
+    if (workScoreValue) workScoreValue.textContent = '';
+    if (workScoreVotes) workScoreVotes.textContent = '';
     if (workProvidersList) workProvidersList.replaceChildren();
     if (languageChipsEl) { languageChipsEl.hidden = true; languageChipsEl.replaceChildren(); }
     if (candidatesEl) candidatesEl.hidden = true;
@@ -710,6 +720,24 @@
       const kindClass = part.kind === 'rating' ? ' ts-meta-chip--rating' : part.kind === 'cert' ? ' ts-meta-chip--cert' : '';
       workMeta.appendChild(make('span', `ts-meta-chip${kindClass}`, part.text));
     });
+    // Anillo de puntuación de TMDb (nota + votos reales). Sin nota, se oculta.
+    if (workScore) {
+      const votesText = formatVoteCount(work.voteCount);
+      if (Number.isFinite(rating) && rating > 0) {
+        workScore.hidden = false;
+        workScore.style.setProperty('--score', `${Math.max(0, Math.min(100, rating * 10)).toFixed(1)}%`);
+        if (workScoreValue) workScoreValue.textContent = rating.toFixed(1);
+        if (workScoreVotes) workScoreVotes.textContent = votesText ? `${votesText} votos` : 'Sin votos';
+        workScore.setAttribute('aria-label', `Puntuación de TMDb: ${rating.toFixed(1)} de 10${votesText ? `, ${votesText} votos` : ''}`);
+      } else {
+        workScore.hidden = true;
+        workScore.removeAttribute('aria-label');
+        workScore.style.removeProperty('--score');
+        if (workScoreValue) workScoreValue.textContent = '';
+        if (workScoreVotes) workScoreVotes.textContent = '';
+      }
+    }
+
     const resultsTitle = document.getElementById('ts-results-title');
     if (resultsTitle) {
       // En series/anime el encabezado lleva el código del episodio consultado

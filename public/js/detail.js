@@ -53,6 +53,7 @@
   const episodesEmpty = document.getElementById('ts-episodes-empty');
   const episodesNote = document.getElementById('detail-episodes-note');
   const copyLinkBtn = document.getElementById('detail-copy-link');
+  const heroEpisodesLink = document.getElementById('ts-work-cta-episodes');
   const copyStatus = document.getElementById('detail-copy-status');
   let currentItem = null;
   let currentEpisodes = [];
@@ -98,6 +99,8 @@
     syncSeasonChips(seasonNumber);
     episodePicker.hidden = false;
     if (copyLinkBtn) copyLinkBtn.hidden = false;
+    // Acción secundaria del escenario: baja al panel de temporadas.
+    if (heroEpisodesLink) heroEpisodesLink.hidden = false;
     // La cabecera de resultados muestra el episodio y su duración real: se
     // avisa con un evento para no acoplar los dos módulos.
     try {
@@ -695,6 +698,41 @@
     if (form) form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
   });
 
+  // Póster en 3D: paralaje suave siguiendo el puntero. Se activa sólo con
+  // ratón fino y sin movimiento reducido; en táctil queda la inclinación base.
+  function setupPosterTilt() {
+    const card = document.getElementById('ts-work-media-card');
+    const host = document.getElementById('ts-work');
+    if (!card || !host || typeof window.matchMedia !== 'function') return;
+    if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let frame = 0;
+    let tiltX = 0;
+    let tiltY = 0;
+    const apply = () => {
+      frame = 0;
+      card.style.setProperty('--tilt-x', tiltX.toFixed(2));
+      card.style.setProperty('--tilt-y', tiltY.toFixed(2));
+    };
+    const schedule = () => { if (!frame) frame = window.requestAnimationFrame(apply); };
+    host.addEventListener('pointermove', event => {
+      const rect = card.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const dx = (event.clientX - (rect.left + rect.width / 2)) / rect.width;
+      const dy = (event.clientY - (rect.top + rect.height / 2)) / rect.height;
+      // ±4° en vertical y ±8° en horizontal: se nota sin marear.
+      tiltX = Math.max(-1, Math.min(1, dy)) * -4;
+      tiltY = Math.max(-1, Math.min(1, dx)) * 8;
+      schedule();
+    }, { passive: true });
+    host.addEventListener('pointerleave', () => {
+      tiltX = 0;
+      tiltY = 0;
+      schedule();
+    });
+  }
+
   retry?.addEventListener('click', load);
+  setupPosterTilt();
   load();
 })();

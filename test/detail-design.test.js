@@ -659,3 +659,93 @@ test('episodios y píldoras de temporada son enlaces reales a su URL', async t =
   rows[1].click();
   assert.equal(doc.getElementById('detail-episode').value, '2');
 });
+
+test('la ficha se divide en escenario (póster 3D) y banda de datos', async () => {
+  const html = await htmlPromise;
+  const doc = new JSDOM(html).window.document;
+  const work = doc.getElementById('ts-work');
+
+  // Escenario: póster dentro de la tarjeta 3D, ficha corta a la izquierda.
+  const stage = work.querySelector(':scope > .ts-work-body > .ts-work-stage');
+  assert.ok(stage, 'el escenario existe dentro del cuerpo de la ficha');
+  const media = stage.querySelector('.ts-work-media');
+  assert.ok(media, 'el póster tiene su marco propio');
+  assert.equal(media.querySelector('#ts-work-poster').closest('.ts-work-media-card'), media.firstElementChild, 'el póster vive en la tarjeta con volumen');
+  const copy = stage.querySelector('.ts-work-copy');
+  for (const id of ['ts-work-logo', 'ts-work-title', 'ts-work-meta', 'ts-work-tagline', 'ts-work-genres', 'ts-work-director']) {
+    assert.ok(copy.querySelector(`#${id}`), `${id} queda en la ficha corta`);
+  }
+  assert.equal(copy.querySelector('.ts-work-media'), null, 'el texto no se mezcla con el póster');
+
+  // Datos largos: debajo del escenario, dentro del ancho de la página.
+  const details = work.querySelector(':scope > .ts-work-body > .ts-work-details');
+  for (const id of ['ts-work-desc', 'ts-work-facts', 'ts-cast', 'ts-work-providers', 'ts-work-ids', 'ts-work-note']) {
+    assert.ok(details.querySelector(`#${id}`), `${id} queda en la banda de datos`);
+  }
+  assert.equal(stage.querySelector('#ts-work-desc'), null, 'la sinopsis no se cuela en el escenario');
+
+  // Acción principal y anillo de puntuación.
+  const cta = copy.querySelector('.ts-work-cta a');
+  assert.equal(cta.getAttribute('href'), '#torrent-search');
+  assert.match(cta.textContent, /Buscar torrents/);
+  assert.equal(doc.getElementById('ts-work-cta-episodes').hidden, true, 'sin episodios, sin enlace de episodios');
+  const score = doc.getElementById('ts-work-score');
+  assert.equal(score.hidden, true, 'el anillo espera la nota real');
+  assert.equal(score.getAttribute('role'), 'img');
+});
+
+test('el anillo de puntuación muestra la nota y los votos reales de TMDb', async t => {
+  const { doc, waitFor } = await bootDetail(t);
+  await waitFor(() => !doc.getElementById('ts-work-score').hidden, 'anillo con nota');
+
+  const score = doc.getElementById('ts-work-score');
+  assert.equal(doc.getElementById('ts-work-score-value').textContent, '8.1');
+  assert.equal(doc.getElementById('ts-work-score-votes').textContent, '5 mil votos');
+  assert.match(score.getAttribute('style') || '', /--score:\s*81\.0%/, 'el anillo avanza según la nota');
+  assert.equal(score.getAttribute('aria-label'), 'Puntuación de TMDb: 8.1 de 10, 5 mil votos');
+  // La nota ya no se repite como chip: el anillo es la única fuente visual.
+  assert.ok(doc.querySelector('#ts-work-meta .ts-meta-chip--rating'), 'el dato sigue en el texto accesible de la línea');
+});
+
+test('sin nota publicada el anillo no se queda a medias', async t => {
+  const noRating = { ...item, rating: null, voteCount: null };
+  const { doc, waitFor } = await bootDetail(t, { item: noRating });
+  await waitFor(() => doc.getElementById('ts-work').hidden === false, 'ficha sin nota');
+  assert.equal(doc.getElementById('ts-work-score').hidden, true);
+  assert.equal(doc.getElementById('ts-work-score').hasAttribute('aria-label'), false);
+});
+
+test('las series añaden la acción para elegir episodio en el escenario', async t => {
+  const seriesItem = {
+    ...item, id: 1396, title: 'Breaking Bad', type: 'tv', year: 2008, date: '2008-01-20', recommendations: [], seasonsCount: 2,
+    episodes: [{ number: 1, title: 'Episodio 1', overview: '', stillPath: null, airDate: '2008-01-20', runtimeMinutes: 48, voteAverage: null }]
+  };
+  const { doc, waitFor } = await bootDetail(t, { route: '/torrent/tv/1396?auto=1&season=1&episode=1', item: seriesItem });
+  await waitFor(() => doc.getElementById('ts-work-cta-episodes')?.hidden === false, 'acción de episodios');
+  const link = doc.getElementById('ts-work-cta-episodes');
+  assert.equal(link.getAttribute('href'), '#detail-season-panel');
+  assert.equal(doc.getElementById('detail-season-panel').hidden, false, 'el destino existe y está visible');
+});
+
+test('detail.css compone el escenario a sangre con el póster en 3D', async () => {
+  const css = await readFile(new URL('../public/css/detail.css', import.meta.url), 'utf8');
+  assert.match(css, /body\.is-detail-page #ts-work\s*\{[^}]*width: 100vw;/s, 'el escenario ocupa el ancho completo');
+  assert.match(css, /--stage-h:\s*clamp\(/, 'altura del escenario tokenizada');
+  assert.match(css, /body\.is-detail-page #ts-work-backdrop\s*\{[^}]*height: var\(--stage-h\);/s, 'el fondo de TMDb mide el escenario');
+  assert.match(css, /body\.is-detail-page \.ts-work-media\s*\{[^}]*perspective:/s, 'el póster tiene perspectiva propia');
+  assert.match(css, /body\.is-detail-page \.ts-work-media-card\s*\{[^}]*rotateY\(/s, 'el póster se inclina en 3D');
+  assert.match(css, /@keyframes tp-float/, 'flotación lenta del póster');
+  assert.match(css, /prefers-reduced-motion: no-preference\)\s*\{\s*body\.is-detail-page \.ts-work-media-card/, 'la flotación se apaga con movimiento reducido');
+  assert.match(css, /body\.is-detail-page \.ts-work-details\s*\{[^}]*width: min\(1420px,/s, 'la banda de datos respeta el ancho de la página');
+  assert.match(css, /@media \(max-width: 900px\)[\s\S]*grid-template-columns: 1fr;/, 'en el teléfono el escenario se apila');
+
+  const searchCss = await readFile(new URL('../public/css/torrent-search.css', import.meta.url), 'utf8');
+  assert.match(searchCss, /\.ts-work-score-ring\s*\{[^}]*conic-gradient\(var\(--accent-2\) var\(--score\)/s, 'anillo dibujado con la nota');
+  assert.match(searchCss, /\.ts-work-meta \.ts-meta-chip--rating \{ display: none; \}/, 'la nota no se duplica en la línea');
+  assert.match(searchCss, /\.ts-work-cta \{ display: none; \}/, 'la acción sólo aparece en la ficha de la obra');
+
+  const detailJs = await detailScriptPromise;
+  assert.match(detailJs, /\(hover: hover\) and \(pointer: fine\)/, 'el paralaje pide ratón fino');
+  assert.match(detailJs, /prefers-reduced-motion: reduce/, 'el paralaje respeta el movimiento reducido');
+  assert.match(detailJs, /requestAnimationFrame/, 'el paralaje se limita a un frame por animación');
+});
