@@ -60,7 +60,9 @@ export function resumenMarkdown(report) {
   const detenidoMsg = report.detenido_por_tiempo
     ? `La tanda se detuvo por tiempo (${report.detenido_por_tiempo.aportes_hechos} aportes en ${report.detenido_por_tiempo.minutos} min; quedan ${report.detenido_por_tiempo.pendientes} pendientes para la próxima).`
     : report.detenido_por_presupuesto
-      ? `La tanda se detuvo al llegar al presupuesto de llamadas a la API (${report.detenido_por_presupuesto.llamadas_api}/${report.detenido_por_presupuesto.limite}; quedan ${report.detenido_por_presupuesto.pendientes} pendientes para no provocar 429).`
+      ? report.detenido_por_presupuesto.motivo === 'servidor'
+        ? `La tanda se detuvo porque UMBRA declaró el cupo agotado (quedaban ${report.detenido_por_presupuesto.cupo_restante ?? 0} llamada(s); quedan ${report.detenido_por_presupuesto.pendientes} títulos para la próxima).`
+        : `La tanda se detuvo al llegar al presupuesto de llamadas a la API (${report.detenido_por_presupuesto.llamadas_api}/${report.detenido_por_presupuesto.limite}; quedan ${report.detenido_por_presupuesto.pendientes} pendientes para no provocar 429).`
       : report.detenido_por_el_sitio
         ? `Detenido por el sitio (${limpio(report.detenido_por_el_sitio.motivo, 30)}): ${report.detenido_por_el_sitio.pendientes} título(s) pasan a la próxima tanda.`
         : '';
@@ -70,6 +72,10 @@ export function resumenMarkdown(report) {
     : report.cuota?.llamadas
       ? `API UMBRA: ${report.cuota.llamadas} llamada(s)${ahorros ? ` · ${ahorros} ahorrada(s) por caché` : ''}${report.cuota.pausasRitmo ? ` · ${report.cuota.pausasRitmo} pausa(s) de ritmo` : ''}.`
       : '';
+  const servidor = report.cuota?.servidor;
+  const cupoServidorLinea = servidor?.conocido
+    ? `Cupo que declara UMBRA: ${servidor.restante} llamada(s) restantes${servidor.limite ? ` de ${servidor.limite}` : ''}${report.cuota?.presupuesto_tanda ? ` · presupuesto de esta tanda ${report.cuota.presupuesto_tanda}` : ''}${servidor.reset ? ` · ventana hasta ${limpio(servidor.reset, 30)}` : ''}.`
+    : '';
   const cuello = report.telemetria?.cuello_de_botella;
   const topProv = Array.isArray(report.telemetria?.proveedores_top) ? report.telemetria.proveedores_top.slice(0, 3) : [];
   const lineas = [
@@ -80,6 +86,7 @@ export function resumenMarkdown(report) {
     ...(detenidoMsg ? [detenidoMsg] : []),
     ...(report.esperas_cupo ? [`Se esperó ${report.esperas_cupo.minutos} min a que UMBRA repusiera el cupo.`] : []),
     ...(cuotaLinea ? [cuotaLinea] : []),
+    ...(cupoServidorLinea ? [`${cupoServidorLinea} Reparto: ${Object.entries(report.cuota?.porCategoria || {}).filter(([, n]) => n).map(([cat, n]) => `${cat} ${n}`).join(', ') || 'sin llamadas'}.`] : []),
     ...(report.episodios?.pedidos ? [`Series: ${report.episodios.pedidos} episodio(s) de ${report.episodios.series} serie(s) en esta tanda.`] : []),
     ...(report.audio || []).filter(item => item.consultas || item.apagada).map(({ fuente, consultas, fallos, apagada }) => `${limpio(fuente, 20)}: ${consultas} título(s) consultados${fallos ? `, ${fallos} sin respuesta` : ''}${apagada ? `; se dejó de usar (${limpio(apagada, 60)})` : ''}.`),
     ...(cuello?.consejo || cuello?.detalle || topProv.length ? [`Diagnóstico Pro: ${[cuello?.motivo ? `cuello de botella (${limpio(cuello.motivo, 40)}): ${limpio(cuello.consejo || cuello.detalle, 120)}` : (cuello?.consejo || cuello?.detalle ? limpio(cuello.consejo || cuello.detalle, 120) : ''), topProv.length ? `mejores fuentes = ${topProv.map(p => `${limpio(p.nombre || p.proveedor, 24)} (${Math.round((p.tasaEspanol ?? p.tasa ?? 0) * (p.tasaEspanol <= 1 ? 100 : 1))}% español)`).join(', ')}` : ''].filter(Boolean).join(' · ')}.`] : []), '',

@@ -15,7 +15,7 @@ import { DEFAULT_UMBRA_BASE, normalizeUmbraBase, detectSession, findCsrfToken } 
 import { extraerRateLimit, esRetoCloudflare } from '../addon/umbra-api.js';
 import { crearSesionGuardada, resolverCookieDetallada } from '../addon/umbra-sesion.js';
 import { crearCacheUmbra } from '../addon/umbra-cache.js';
-import { estadoCooldown, formatearEspera } from '../addon/umbra-cuota.js';
+import { cupoDelServidor, estadoCooldown, formatearEspera } from '../addon/umbra-cuota.js';
 import { crearTelemetria } from '../addon/umbra-telemetria.js';
 import { parseQueue } from './umbra-aportar-api.js';
 
@@ -159,6 +159,19 @@ export async function runDoctorUmbra(options = {}) {
   } else {
     anotar('Cupo UMBRA', 'ok', 'sin pausa activa registrada');
   }
+  // Lo que el sitio declaró (`X-RateLimit-*`) y que la próxima tanda usará como
+  // presupuesto: si se agotó, el aportador se salta la ejecución.
+  const cupoServidor = cupoDelServidor(estadoObj, now());
+  if (cupoServidor.conocido) {
+    anotar(
+      'Cupo declarado por UMBRA',
+      cupoServidor.agotado ? 'aviso' : 'ok',
+      `${cupoServidor.restante} llamada(s) restantes${cupoServidor.limite ? ` de ${cupoServidor.limite}` : ''} · reserva ${cupoServidor.reserva} · renueva ${cupoServidor.reset}${cupoServidor.agotado ? ' · la tanda se salta hasta entonces' : ''}`
+    );
+    if (cupoServidor.agotado) recomendaciones.push(`UMBRA declaró el cupo agotado hasta ${cupoServidor.reset}: la próxima tanda se salta sola (o usa UMBRA_FORZAR_TANDA=1).`);
+  } else if (cupoServidor.restante !== null) {
+    anotar('Cupo declarado por UMBRA', 'ok', `${cupoServidor.restante} llamada(s) guardada(s); ${cupoServidor.motivo || 'no se aplica a la próxima tanda'}`);
+  }
 
   // 5. Caché y memoria Pro
   const cache = crearCacheUmbra({ raw: estadoObj.cache, now });
@@ -273,7 +286,7 @@ export async function runDoctorUmbra(options = {}) {
       tiene_cookie_sesion: tieneCookieSesion,
       sesion_guardada: estSesion.sellada ? { ruta: estSesion.ruta, desde: estSesion.desde, dias: estSesion.dias, diasRestantes: estSesion.diasRestantes, porCaducar: estSesion.porCaducar, caducada: estSesion.caducada } : null
     },
-    cupo: cooldown,
+    cupo: { ...cooldown, servidor: cupoServidor },
     cache: statsCache,
     telemetria: resumenTel,
     chequeos,

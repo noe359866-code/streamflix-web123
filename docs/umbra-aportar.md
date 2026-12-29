@@ -226,7 +226,8 @@ torrent).
 | `UMBRA_SOLO_ESPANOL` | `1` | Modo estricto: nada con audio no español se aporta (`0` lo relaja) |
 | `UMBRA_PURGAR_NO_ESPANOL` | `1` en workflows (`0` suelto) | `1` **borra** borradores existentes con audio confirmado no español (solo en el aportador de la API) |
 | `UMBRA_BORRAR_DUPLICADOS` | `1` en workflows (`0` suelto) | `1` **borra** el borrador cuando UMBRA responde que ya tiene ese aporte (solo en el aportador de la API) |
-| `UMBRA_RESPETAR_CUPO` | `1` | Salta la tanda si sigue vigente la espera `Retry-After` de un `429` previo |
+| `UMBRA_RESPETAR_CUPO` | `1` | Salta la tanda si sigue vigente la espera `Retry-After` de un `429` previo o el cupo que declaró el sitio |
+| `UMBRA_RESERVA_CUPO` | 10 % | Llamadas del cupo declarado que la tanda no gasta nunca (mínimo 5) |
 | `UMBRA_MIN_SEEDERS` | `3` | Semillas mínimas |
 | `UMBRA_PERMITIR_SIN_SEEDERS` | `0` | `1` acepta releases sin dato de semillas |
 | `UMBRA_MAX_APORTES` | `1` | 1–3 aportes por ejecución |
@@ -386,4 +387,47 @@ Cada llamada a UMBRA cuenta en el cupo, así que el aportador evita repetirlas:
 - **Ficha de obra** (título, año, IMDb): se guarda en la caché 14 días. Antes cada tanda repetía la ficha y la búsqueda en Cinemeta de cada borrador.
 - **Episodios de series**: `mapSeriesFiles` ahora guarda el catálogo en la caché (antes el runner lo pasaba y nadie lo guardaba, así que la caché nunca se llenaba). La revisión de borradores también la usa.
 - **Duplicados, inspecciones y fuentes sin metadatos**: ya estaban en caché; sin cambios.
+- **Cupo declarado por el sitio.** `X-RateLimit-Remaining` / `X-RateLimit-Reset` se guardan en `.umbra-estado.json` (`cupo_restante`, `cupo_limite`, `cupo_reset`). La tanda siguiente recorta su presupuesto a lo que queda menos una reserva y, si no queda nada y la ventana sigue abierta, se salta sin gastar peticiones. Sin fecha de renovación el dato solo se informa: no se deja de aportar por un valor viejo o mal leído.
+- **Reparto por categoría.** Cada llamada se cuenta en `sesion`, `catalogo`, `inspeccion`, `borradores` o `escritura` según ruta y método: crear o guardar el borrador es escritura, no barrido (antes se contaba en el cubo del barrido y el informe culpaba a la categoría equivocada).
+- **Backoff que de verdad escala.** El cache de «sin torrent» guarda los `intentos`: al segundo fallo el título se aplaza el doble y no vuelve a gastar búsqueda de ficha ni inspección en cada ventana.
 - Los aciertos de caché cuentan como «ahorrados» en el resumen de cupo.
+
+## Auditoría de cupo (29 de diciembre de 2026)
+
+Revisión del gasto real de llamadas a UMBRA, con cuatro defectos corregidos y cubiertos por `test/umbra-cupo.test.js`:
+
+- **Cabeceras ausentes ya no fingen cupo agotado.** `extraerRateLimit` convertía una cabecera que no existe en `remaining: 0` (`Number(null)`), así que el gobernador espaciaba *todas* las peticiones al máximo (1,5 s en vez de los 250 ms configurados) y el informe declaraba `cupoRestante: 0` en cada tanda. Ahora, sin cabecera no hay dato.
+- **El cupo que declara el sitio se guarda y se aplica.** `cupo_restante`, `cupo_limite` y `cupo_reset` viven en `.umbra-estado.json`; la tanda siguiente recorta su presupuesto a lo que queda menos una reserva (`UMBRA_RESERVA_CUPO`) y se salta entera, sin gastar una petición, si la ventana sigue cerrada. `UMBRA_FORZAR_TANDA=1` y `--reanudar-cupo` lo ignoran a propósito.
+- **El reparto por categoría mira el método HTTP.** `POST /api/aportes`, `PUT`/`DELETE /api/aportes/<id>` y `/submit` cuentan como `escritura`; `/duplicados/comprobar` como `inspeccion`; listar y leer los propios aportes, como `borradores`. Antes crear el borrador se apuntaba al cubo del barrido.
+- **El backoff «sin torrent» cuenta los intentos.** El cache guarda `intentos`, de modo que el segundo fallo de un título aplaza el doble; antes el contador no existía y la escalada nunca se activaba.
+
+El resumen del PR y `node scripts/umbra-estado.js` muestran ahora el cupo declarado, el presupuesto de la tanda y el reparto real de las llamadas.
+
+## Auditoría de idiomas (29 de diciembre de 2026)
+
+El aportador «no resolvía» releases cuyo nombre lo decía todo y, a veces, descartaba el torrent. La causa estaba en `addon/languages.js`: cuando el texto libre del release contiene una marca de audio (`audio`, `dub`, `doblaje`, `idioma`…), el detector acepta también códigos ISO de dos letras. Seis de esos códigos son palabras corrientes en español e inglés y se colaban como pista:
+
+| Palabra del título | Código ISO | Se leía como |
+| --- | --- | --- |
+| `El` | `el` | griego |
+| `De` | `de` | alemán |
+| `It` | `it` | italiano |
+| `He` | `he` | hebreo |
+| `Da` | `da` | danés |
+| `No` | `no` | noruego |
+
+Consecuencias reales, antes de la corrección:
+
+- **Descartes por «audio no español».** `El Protegido 2000 1080p … Dual Audio` daba `['griego']`; la puerta final del aporte (`clasificaIdiomas(ids, { completo: true })`) lo leía como idioma conocido y no español, así que el título se omitía y se reintentaba días después. Lo mismo con `It Follows`, `He Never Died`, `Da 5 Bloods` o `De la nada`.
+- **Pistas inventadas en el borrador.** `El Señor de los Anillos 1080p Audio Latino` daba `latino + aleman + griego`: el aporte se enviaba con dos pistas de audio que el release no tiene.
+- **El buscador también filtraba con esos datos.** `rankTorrents` usa las etiquetas de idioma del nombre; un falso «griego» podía rechazar el candidato antes de inspeccionarlo.
+
+La regla ahora: un código de dos letras que además es palabra (`el`, `de`, `it`, `no`, `he`, `da`, `es`…) **sólo cuenta si va pegado a una marca de audio** (`EN audio`, `Audio DE`) o dentro de una etiqueta (`[DE]`, `[IT]`), y nunca detrás de una negación (`Sin audio DE`). En el resto del texto es el artículo, la preposición o el pronombre del título. Los códigos de tres letras (`ESP`, `LAT`, `CAS`, `SPA`…) no cambian.
+
+Queda cubierto por `test/umbra-idiomas-titulos.test.js`: los ocho títulos de la tabla, la clasificación final del aporte, el ranking del buscador y un aporte completo en modo `publicar` que verifica que el borrador declara `['es']` y no una pista de griego.
+
+### `HDRip` ya resuelve el origen
+
+`HDRip` es el nombre que dan los trackers en español a un ripeo 720p/1080p desde streaming: dice que la copia se recodificó, pero no qué servicio la sirvió. Ahora `deducirOrigen` lo declara **`WEBRip`** («capturado o convertido desde streaming», el valor de UMBRA que corresponde) en lugar de dejarlo vacío, que era lo que hacía que estos aportes se omitieran en `auto-publicar`. `deducirProcesado` sigue marcándolos `Encode`.
+
+Siguen sin resolverse a propósito `microHD` y la resolución suelta (`1080p`, `1080p-dual-lat`): pueden salir de un disco o de una emisión y no dicen cuál. Un nombre que mezcla marcas contradictorias (`BluRay HDRip`) también queda vacío.

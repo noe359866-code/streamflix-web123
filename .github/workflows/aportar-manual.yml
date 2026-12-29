@@ -106,6 +106,7 @@ jobs:
           # borrador duplicado automáticamente.
           UMBRA_BORRAR_DUPLICADOS: ${{ vars.UMBRA_BORRAR_DUPLICADOS || '1' }}
           UMBRA_RESPETAR_CUPO: ${{ vars.UMBRA_RESPETAR_CUPO || '1' }}
+          UMBRA_RESERVA_CUPO: ${{ vars.UMBRA_RESERVA_CUPO || '' }}
           # Bases que ya leyeron las pistas de audio de cada torrent. RemuxDB no pide
           # clave; TorrentClaw solo se usa si existe el secreto.
           UMBRA_REMUXDB: ${{ vars.UMBRA_REMUXDB || '1' }}

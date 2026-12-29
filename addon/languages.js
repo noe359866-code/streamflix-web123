@@ -393,12 +393,41 @@ const esReparto = (tokens, i) => tokens[i] === 'cast' && (
   || (tokens[i - 1] === 'cast' && tokens[i + 1] === 'crew')
 );
 
-function scanText(value, { names = false, codes = false } = {}) {
+/**
+ * Códigos ISO de dos letras que también son palabras corrientes: «el» es griego
+ * para la ISO, «no» es noruego, «de» alemán, «it» italiano, «he» hebreo, «da»
+ * danés, «es» español. En el texto suelto de un release casi nunca son la pista:
+ * son el artículo, la preposición o el pronombre del título. Sólo se descartan
+ * ahí: entre corchetes o etiquetas («[DE]», «[IT]») siguen valiendo como código.
+ */
+const BARE_CODE_WORDS = new Set([
+  'el', 'la', 'le', 'les', 'lo', 'los', 'las', 'un', 'una', 'unos', 'unas',
+  'de', 'del', 'al', 'a', 'y', 'o', 'u', 'e', 'en', 'con', 'sin', 'por', 'para',
+  'que', 'no', 'si', 'su', 'sus', 'se', 'es', 'son', 'mi', 'mis', 'tu', 'tus',
+  'te', 'me', 'nos', 'os', 'ha', 'he', 'has', 'han', 'da', 'it',
+  'the', 'an', 'and', 'or', 'of', 'to', 'in', 'on', 'at', 'by', 'is', 'as',
+  'am', 'be', 'do', 'my', 'we', 'us', 'if', 'so', 'up', 'ok', 'all', 'one',
+  'his', 'her', 'him', 'you', 'are', 'was', 'not', 'for', 'with', 'from'
+]);
+// «sin audio DE» no dice que el alemán esté: dice que no está.
+const NEGACION_WORDS = new Set(['no', 'sin', 'not', 'without', 'ni', 'excepto', 'salvo']);
+
+function scanText(value, { names = false, codes = false, soloPalabras = false } = {}) {
   if (!value) return 0;
   const tokens = value.split(' ');
   let flags = 0;
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];
+    // «El Protegido … Dual Audio» no está en griego porque su título empiece por
+    // «El»: el código suelto sólo cuenta si no es una palabra corriente. Se
+    // conserva «EN audio» o «[DE]», y se ignora «sin audio DE».
+    if (soloPalabras && BARE_CODE_WORDS.has(token) && CODE_TOKEN_MAP.has(token)) {
+      const juntoAAudio = (i > 0 && AUDIO_CONTEXT_RE.test(tokens[i - 1]))
+        || AUDIO_CONTEXT_RE.test(tokens[i + 1] || '');
+      const negado = NEGACION_WORDS.has(token)
+        || tokens.slice(Math.max(0, i - 2), i).some(previo => NEGACION_WORDS.has(previo));
+      if (!juntoAAudio || negado) continue;
+    }
     if (names) {
       flags |= NAME_TOKEN_MAP.get(token) || 0;
       if (NAME_PHRASE_STARTS.has(token)) {
@@ -762,7 +791,7 @@ function detectLanguages(name, mediaTitle = '') {
   // `text` conserva las frases partidas por un paréntesis: «Portuguese (Brazil)».
   let flags = scanText(titleKnown ? text : dropUnknownTitle(text), { names: true });
   flags |= scanReleaseCodes(freeText, titleKnown, titleKnown);
-  flags |= scanText(freeText, { codes: AUDIO_CONTEXT_RE.test(freeText) });
+  flags |= scanText(freeText, { codes: AUDIO_CONTEXT_RE.test(freeText), soloPalabras: true });
   flags |= scanText(tags, { names: true, codes: true });
   // «Dublado» solo lo dicen los releases brasileños.
   if (!flags && /\bdublado\b/.test(text)) flags = LANGUAGE_BIT['portugues-br'];

@@ -15,7 +15,7 @@ import {
   readAutoState, readDeferred, readDraftMemory, readSeries, readReplacements
 } from './umbra-aportar-api.js';
 import { crearCacheUmbra } from '../addon/umbra-cache.js';
-import { estadoCooldown, formatearEspera } from '../addon/umbra-cuota.js';
+import { cupoDelServidor, estadoCooldown, formatearEspera } from '../addon/umbra-cuota.js';
 import { crearTelemetria } from '../addon/umbra-telemetria.js';
 
 function leerEstadoObj(texto) {
@@ -47,6 +47,9 @@ export function resumirEstadoUmbra(estadoObj = {}, options = {}) {
   const telemetria = crearTelemetria({ raw: estadoObj.telemetria, now });
   const resumenTel = telemetria.resumen();
   const cupo = estadoCooldown(estadoObj, ahora);
+  // Lo que UMBRA declaró con `X-RateLimit-*`: la tanda siguiente recorta su
+  // presupuesto con este dato (y se salta si no queda nada).
+  const cupoServidor = cupoDelServidor(estadoObj, ahora);
 
   // Clasificar hechas (películas vs series)
   let hechasSeries = 0;
@@ -115,7 +118,7 @@ export function resumirEstadoUmbra(estadoObj = {}, options = {}) {
       vencidos_listos: sinTorrentVencidos,
       motivos: motivosSinTorrent
     },
-    cupo,
+    cupo: { ...cupo, servidor: cupoServidor },
     cache: { ...statsCache, rescates: Object.keys(rescatesRaw).length },
     telemetria: { ...resumenTel, debiles }
   };
@@ -138,6 +141,12 @@ export function formatearEstadoTexto(resumen) {
     resumen.cupo.activo
       ? `- En pausa hasta ${resumen.cupo.hasta} (${formatearEspera(resumen.cupo.restanteMs)} restantes; ${resumen.cupo.motivo})`
       : '- Sin pausa de cupo activa: listo para ejecutar.',
+    ...(resumen.cupo.servidor?.conocido
+      ? [`- UMBRA declaró ${resumen.cupo.servidor.restante} llamada(s) restantes${resumen.cupo.servidor.limite ? ` de ${resumen.cupo.servidor.limite}` : ''}; la ventana se renueva el ${resumen.cupo.servidor.reset}${resumen.cupo.servidor.agotado ? ' (la tanda se salta hasta entonces)' : ''}.`]
+      : []),
+    ...(resumen.cupo.servidor?.restante !== null && !resumen.cupo.servidor?.conocido
+      ? [`- Cupo guardado del sitio: ${resumen.cupo.servidor.restante} llamada(s); ${resumen.cupo.servidor.motivo || 'no se aplica'}.`]
+      : []),
     '',
     '## Caché Pro',
     `- Obras: ${resumen.cache.obras} · Inspecciones: ${resumen.cache.inspecciones} · Duplicados: ${resumen.cache.duplicados} · SinTorrent activos: ${resumen.cache.sinTorrent} · Audio: ${resumen.cache.audio} · Rescates: ${resumen.cache.rescates} (ahorros: ${resumen.cache.aciertos})`,
@@ -177,6 +186,9 @@ export function limpiarSinTorrent(estadoObj = {}) {
 
 export function reanudarCupo(estadoObj = {}) {
   const copia = { ...estadoObj, cupo_hasta: null, cupo_motivo: '' };
+  // También el cupo que el sitio declaró: si era un dato viejo o mal leído,
+  // dejaría la tanda siguiente recortada (o saltada) sin motivo.
+  for (const campo of ['cupo_restante', 'cupo_limite', 'cupo_reset']) delete copia[campo];
   return { estado: copia };
 }
 
