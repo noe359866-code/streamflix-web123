@@ -42,6 +42,9 @@
   const pickerSeason = document.getElementById('detail-season');
   const pickerEpisode = document.getElementById('detail-episode');
   const pickerSeasonSelect = document.getElementById('detail-season-select');
+  const pickerEpisodeSelect = document.getElementById('detail-episode-select');
+  const pickerEpisodeSelectField = document.getElementById('detail-episode-field-select');
+  const pickerEpisodeField = document.getElementById('detail-episode-field');
   const pickerSeasonSelectField = document.getElementById('detail-season-field-select');
   const pickerSeasonField = document.getElementById('detail-season-field');
   const pickerCurrent = document.getElementById('detail-episode-current');
@@ -103,6 +106,9 @@
     if (pickerSeason) pickerSeason.value = String(seasonNumber);
     if (pickerSeasonSelect && !pickerSeasonSelectField?.hidden) pickerSeasonSelect.value = String(seasonNumber);
     if (pickerEpisode) pickerEpisode.value = String(episodeNumber);
+    if (pickerEpisodeSelect && !pickerEpisodeSelectField?.hidden && pickerEpisodeSelect.querySelector(`option[value="${episodeNumber}"]`)) {
+      pickerEpisodeSelect.value = String(episodeNumber);
+    }
     if (pickerCurrent) {
       pickerCurrent.textContent = episodeCaption(seasonNumber, episodeNumber);
     }
@@ -141,6 +147,48 @@
       chip.classList.toggle('is-current', active);
       chip.setAttribute('aria-pressed', active ? 'true' : 'false');
     }
+  }
+
+  /* Episodios como desplegable con su título y fecha («EP 3: Título (28 dic
+     2026)»), igual que la referencia. Si la temporada no trae episodios se
+     mantiene el campo numérico libre. */
+  function renderEpisodeSelect(episodes, current) {
+    if (!pickerEpisodeSelect || !pickerEpisodeSelectField || !pickerEpisodeField) return;
+    const list = Array.isArray(episodes) ? episodes : [];
+    if (!list.length) {
+      pickerEpisodeSelectField.hidden = true;
+      pickerEpisodeField.hidden = false;
+      return;
+    }
+    pickerEpisodeSelect.replaceChildren();
+    for (const raw of list) {
+      const number = Number(raw?.number);
+      if (!Number.isSafeInteger(number) || number <= 0) continue;
+      const title = String(raw?.title || '').trim().slice(0, 60);
+      const dateText = formatEpisodeDate(raw?.airDate);
+      const label = [`EP ${number}`, title ? `: ${title}` : '', dateText ? ` (${dateText})` : ''].join('');
+      const option = document.createElement('option');
+      option.value = String(number);
+      option.textContent = label;
+      pickerEpisodeSelect.appendChild(option);
+    }
+    if (!pickerEpisodeSelect.options.length) {
+      pickerEpisodeSelectField.hidden = true;
+      pickerEpisodeField.hidden = false;
+      return;
+    }
+    pickerEpisodeSelect.value = String(current);
+    if (!pickerEpisodeSelect.value) pickerEpisodeSelect.selectedIndex = 0;
+    pickerEpisodeSelectField.hidden = false;
+    pickerEpisodeField.hidden = true;
+  }
+
+  /* Fecha corta del episodio; una fecha imposible se omite, no se rueda. */
+  function formatEpisodeDate(iso) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso || ''))) return '';
+    const date = new Date(`${iso}T00:00:00Z`);
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== iso) return '';
+    return date.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
   }
 
   /* Temporadas como desplegable «Temporada N», igual que la referencia.
@@ -606,6 +654,7 @@
     // Buscador de episodios sólo cuando la temporada es larga; al cambiar de
     // temporada se parte de una lista completa.
     renderEpisodeJump(episodes);
+    renderEpisodeSelect(episodes, pickerValue(pickerEpisode?.value, currentEpisode || 1));
     if (episodesTools) episodesTools.hidden = rendered <= 6;
     if (episodesSearch) episodesSearch.value = '';
     if (episodesCount) episodesCount.textContent = '';
@@ -746,6 +795,12 @@
   // esa temporada sin tocar el resto de la ficha.
   pickerSeason?.addEventListener('change', () => {
     loadEpisodes(pickerValue(pickerSeason.value, 1));
+  });
+  // Desplegable de episodios: elige el capítulo y relanza su tabla.
+  pickerEpisodeSelect?.addEventListener('change', () => {
+    const episodeNumber = pickerValue(pickerEpisodeSelect.value, 1);
+    if (pickerEpisode) pickerEpisode.value = String(episodeNumber);
+    chooseEpisode(episodeNumber);
   });
   // Desplegable de temporadas: cambia el campo real, recarga los episodios y
   // vuelve al episodio 1 de esa temporada, como el selector de la referencia.

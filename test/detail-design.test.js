@@ -945,3 +945,47 @@ test('sin temporadas publicadas se mantiene el campo numérico libre', async t =
   assert.equal(doc.getElementById('detail-season-field').hidden, false);
   assert.equal(doc.getElementById('detail-season').value, '2');
 });
+
+test('el episodio se elige en un desplegable con título y fecha («EP 3: Título (fecha)»)', async t => {
+  const seriesItem = {
+    ...item, id: 1396, title: 'Breaking Bad', type: 'tv', year: 2008, date: '2008-01-20', recommendations: [],
+    seasonsCount: 1, seasonNumber: 1,
+    episodes: [
+      { number: 1, title: 'Pilot', overview: '', stillPath: null, airDate: '2008-01-20', runtimeMinutes: 58, voteAverage: 8.5 },
+      { number: 2, title: "Cat's in the Bag...", overview: '', stillPath: null, airDate: '2008-01-27', runtimeMinutes: 48, voteAverage: null },
+      { number: 3, title: 'Gray Matter', overview: '', stillPath: null, airDate: '2008-02-31', runtimeMinutes: 48, voteAverage: null }
+    ]
+  };
+  const { doc, calls, waitFor } = await bootDetail(t, {
+    route: '/torrent/tv/1396?auto=1&season=1&episode=1',
+    item: seriesItem
+  });
+  await waitFor(() => !doc.getElementById('detail-episode-field-select').hidden, 'desplegable de episodios');
+
+  const select = doc.getElementById('detail-episode-select');
+  assert.equal(doc.getElementById('detail-episode-field').hidden, true, 'el desplegable sustituye al campo libre');
+  assert.equal(select.options.length, 3);
+  assert.equal(select.options[0].textContent, 'EP 1: Pilot (20 ene 2008)', 'número, título y fecha del episodio');
+  assert.equal(select.options[1].textContent, "EP 2: Cat's in the Bag... (27 ene 2008)");
+  assert.equal(select.options[2].textContent, 'EP 3: Gray Matter', 'una fecha imposible no se inventa');
+  assert.equal(select.value, '1', 'abre en el episodio en curso');
+
+  select.value = '2';
+  select.dispatchEvent(new doc.defaultView.Event('change', { bubbles: true }));
+  await waitFor(() => calls.filter(call => call.pathname === '/api/torrent-search')
+    .some(call => call.searchParams.get('episode') === '2'), 'tabla del episodio 2');
+
+  assert.equal(doc.getElementById('detail-episode').value, '2', 'el campo real sigue sincronizado');
+  assert.equal(doc.querySelector('.ts-episode-row.is-current').dataset.number, '2', 'la lista y la rejilla le siguen');
+  assert.equal(doc.querySelector('.ts-episode-pick.is-current').dataset.number, '2');
+  assert.match(doc.getElementById('detail-episode-current').textContent, /«Cat's in the Bag\.\.\.»/);
+});
+
+test('sin episodios publicados se mantiene el campo numérico de episodio', async t => {
+  const tvItem = { ...item, id: 19538, title: 'Fantástico', type: 'tv', year: 1973, date: '1973-08-05', recommendations: [] };
+  const { doc, waitFor } = await bootDetail(t, { route: '/torrent/tv/19538?auto=1&season=2&episode=5', item: tvItem });
+  await waitFor(() => !doc.getElementById('detail-episode-picker').hidden, 'selector visible');
+  assert.equal(doc.getElementById('detail-episode-field-select').hidden, true);
+  assert.equal(doc.getElementById('detail-episode-field').hidden, false);
+  assert.equal(doc.getElementById('detail-episode').value, '5');
+});

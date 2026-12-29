@@ -284,6 +284,8 @@ body.is-detail-page .detail-episode-field input {
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
+/* El desplegable de episodios puede llevar título largo: se acota. */
+body.is-detail-page #detail-episode-select { max-width: min(100%, 260px); text-overflow: ellipsis; }
 body.is-detail-page .detail-episode-field select {
   width: 86px;
   height: 42px;
