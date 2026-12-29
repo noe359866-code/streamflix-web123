@@ -511,14 +511,21 @@ responden, comprobado en vivo el 29-dic-2026 con `tt0133093`).
 - Cada torrent lleva ahora su `provider` (el id de la fuente: `torrentio`,
   `magnetio`, `knaben`…) y `providers` con todas las fuentes que devolvieron el
   mismo info-hash. La búsqueda devuelve además `stats.providers` con el recuento.
-- El informe los guarda en `fuentes` y el resumen del PR lo resume en una línea:
-  «Fuentes que dieron los torrents: torrentio 4 · freeclaw 2 · knaben 1».
+- El informe los guarda en `fuentes` y el resumen del PR lo resume en dos líneas:
+  «Fuentes que dieron los torrents elegidos: torrentio 4 · freeclaw 2» y «Fuentes
+  que respondieron con torrents (títulos): torrentio 12 · magnetio 3» — esta
+  segunda cuenta lo que devolvió cada fuente **antes** de los filtros de idioma,
+  calidad y cupo, que es lo que distingue «no la consulté» de «la consulté y no
+  trajo nada que sirviera».
 - **Magnetio** fija el español en el propio perfil (`languages=es`) y su servidor
   filtra por audio, pero sus `streams` no lo repiten en el nombre: el filtro
   estricto los descartaba como «idioma sin etiqueta» y la fuente parecía muda.
-  Ahora sus torrents se marcan como «🌐 Español (perfil del addon)»; la
-  verificación de audio real (RemuxDB/TorrentClaw/pistas) sigue mandando, así que
-  una copia que mienta se sigue cayendo.
+  Ahora sus torrents se marcan como «🌐 Español (perfil del addon)» y con
+  `perfilEspanol: true`. La marca no inventa una variante: `audioTracksFrom` sigue
+  dejando el audio en `unknown`, `idiomaClaro` es falso (español sin
+  latino/castellano) y por eso la verificación real (RemuxDB/TorrentClaw/pistas)
+  se intenta siempre; el aporte queda con el aviso de escuchar y elegir variante,
+  y el informe escribe «idioma según perfil del addon», no «según nombre».
 - Con un `MAGNETIO_BASE_URL` propio **sin** `languages=es` no se marca nada: sin
   perfil que declare español no hay nada que dar por dicho.
 

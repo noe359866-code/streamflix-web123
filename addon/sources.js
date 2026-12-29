@@ -665,6 +665,17 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
   // con el vacío real el cliente muestra «sin resultados» en vez de un error 503 reintentable.
   if (diagnostics && typeof diagnostics === 'object') {
     diagnostics.successes = (diagnostics.successes ?? 0) + results.filter(result => result.status === 'fulfilled').length;
+    // Cuántos torrents devolvió cada fuente que respondió, ANTES de los filtros
+    // de idioma/calidad/cupo. Es la única forma de distinguir «no la consulté» de
+    // «la consulté y no trajo nada que sirviera», que era justo la duda con
+    // Torrentio, Magnetio y FreeClaw.
+    const respondieron = {};
+    results.forEach((result, indice) => {
+      if (result.status !== 'fulfilled') return;
+      const cuantos = Array.isArray(result.value) ? result.value.length : 0;
+      if (cuantos > 0) respondieron[pedidos[indice]] = cuantos;
+    });
+    diagnostics.proveedores = respondieron;
   }
   const candidates = [...results.flatMap(result => result.status === 'fulfilled' ? result.value : []), ...await extra];
   // Validación de releases opcional (desactivable con `srrdb: false` en el token): sólo

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { searchWebTorrents } from '../addon/web-torrents.js';
 import { marcarPerfilEspanol, perfilDeclaraEspanol, STREMIO_ADDON_PROVIDERS } from '../addon/providers/stremio-addon.js';
 import { fetchTmdbSpanishTitles, loadTitleCandidates } from '../addon/spanish.js';
-import { findTorrent } from '../scripts/umbra-aportar-api.js';
+import { findTorrent, idiomaSegunDe } from '../scripts/umbra-aportar-api.js';
 
 const json = body => ({ ok: true, status: 200, headers: { get: () => null }, text: async () => JSON.stringify(body), json: async () => body });
 const HASH_TORRENTIO = '1'.repeat(40);
@@ -46,6 +46,9 @@ test('el buscador dice qué fuente trajo cada torrent y cuántos por fuente', as
   assert.equal(porHash.get(HASH_FREECLAW)?.provider, 'freeclaw');
   assert.deepEqual(porHash.get(HASH_TORRENTIO)?.providers, ['torrentio']);
   assert.deepEqual(datos.stats.providers, { torrentio: 1, freeclaw: 1, magnetio: 1 });
+  // `respondieron` cuenta lo que devolvió cada fuente ANTES de los filtros: es lo
+  // que distingue «no se consultó» de «se consultó y no sirvió».
+  assert.deepEqual(datos.stats.respondieron, { torrentio: 1, freeclaw: 1, magnetio: 1 });
   // La etiqueta visible sigue ahí para la ficha.
   assert.equal(porHash.get(HASH_TORRENTIO)?.source, 'Torrentio');
 });
@@ -77,6 +80,9 @@ test('Magnetio no repite el idioma en sus streams: se marca desde su perfil', as
   assert.ok(magnetio, 'sin la marca, el filtro estricto de español lo descartaba');
   assert.ok(magnetio.languages.some(idioma => idioma.id === 'espanol' || idioma.id === 'castellano'),
     `idiomas detectados: ${JSON.stringify(magnetio.languages)}`);
+  assert.equal(magnetio.perfilEspanol, true, 'el informe sabrá que el idioma lo declara el perfil');
+  assert.equal(datos.torrents.find(t => t.infoHash === HASH_FREECLAW)?.perfilEspanol, undefined,
+    'una fuente que sí declara el idioma en el release no lleva la marca');
 });
 
 test('el informe del bot nombra las fuentes que dieron el torrent', async () => {
@@ -88,11 +94,13 @@ test('el informe del bot nombra las fuentes que dieron el torrent', async () => 
     ok: true,
     work: { name: 'Peli', year: 2020, type: 'movie', imdbId: 'tt0133093' },
     torrents: [release('a'.repeat(40), ['torrentio', 'magnetio'])],
-    stats: { succeeded: 3, failed: 0, providers: { torrentio: 1, magnetio: 1 } }
+    stats: { succeeded: 3, failed: 0, providers: { torrentio: 1, magnetio: 1 }, respondieron: { torrentio: 1, magnetio: 1, knaben: 4 } }
   }) });
-  const { fuentes, torrent } = await findTorrent(null, { UMBRA_TITULO: 'Peli', UMBRA_IDIOMAS: 'latino', UMBRA_CALIDADES: '1080p' }, search);
+  const eleccion = await findTorrent(null, { UMBRA_TITULO: 'Peli', UMBRA_IDIOMAS: 'latino', UMBRA_CALIDADES: '1080p' }, search);
+  const { fuentes, torrent } = eleccion;
   assert.deepEqual(fuentes, ['torrentio', 'magnetio']);
   assert.equal(torrent.infoHash, 'a'.repeat(40));
+  assert.deepEqual(eleccion.stats?.respondieron, { torrentio: 1, magnetio: 1, knaben: 4 }, 'la elección lleva el recuento de fuentes');
 });
 
 test('TMDb da los títulos en español cuando IMDb y Wikidata no responden', async () => {
@@ -138,4 +146,39 @@ test('loadTitleCandidates usa TMDb cuando IMDb y Wikidata fallan', async () => {
     if (previo === undefined) delete process.env.TMDB_API_KEY;
     else process.env.TMDB_API_KEY = previo;
   }
+});
+
+test('el idioma declarado por el perfil se informa como tal, no como «nombre»', () => {
+  assert.equal(idiomaSegunDe({ audioSegun: 'RemuxDB' }), 'RemuxDB');
+  assert.equal(idiomaSegunDe({ perfilEspanol: true }), 'perfil del addon');
+  assert.equal(idiomaSegunDe({ name: 'Peli 1080p Latino' }), 'nombre');
+  assert.equal(idiomaSegunDe(null), 'nombre');
+});
+
+test('el resumen del PR enseña las fuentes elegidas y las que respondieron', async () => {
+  const { resumenMarkdown } = await import('../scripts/umbra-resumen.js');
+  const texto = resumenMarkdown({
+    generado: '2026-12-29T13:00:00Z',
+    resultados: [
+      { titulo_pedido: 'Una', enviado: { id: 1 }, torrent: { fuentes: ['torrentio', 'magnetio'], fuentes_stats: { respondieron: { torrentio: 9, magnetio: 2 } } } },
+      { titulo_pedido: 'Otra', omitido: 'sin_fuente', torrent: { fuentes_stats: { respondieron: { torrentio: 4, freeclaw: 1 } } } }
+    ]
+  });
+  assert.match(texto, /Fuentes que dieron los torrents elegidos: magnetio 1 · torrentio 1\./);
+  assert.match(texto, /Fuentes que respondieron con torrents \(títulos\): torrentio 2 · freeclaw 1 · magnetio 1\./);
+});
+
+test('sin la marca del perfil, el modo estricto descarta los torrents de Magnetio', async () => {
+  const { rankTorrents } = await import('../addon/umbra-aportar.js');
+  const datos = JSON.parse((await buscar(fetcherCon())).body);
+  const filtro = { languages: ['castellano', 'latino', 'espanol'], qualities: ['2160p', '1080p'], spanishOnly: true, requireLanguage: true, minSeeders: 3 };
+  const magnetio = datos.torrents.find(t => t.infoHash === HASH_MAGNETIO);
+  assert.ok(magnetio, 'Magnetio devolvió un torrent y el buscador lo conservó');
+  assert.equal(magnetio.providers.includes('magnetio'), true);
+  // Con la marca entra; el mismo torrent sin ella se rechaza por «sin idioma declarado».
+  assert.equal(rankTorrents([magnetio], filtro).chosen.length, 1);
+  const sinMarca = { ...magnetio, languages: magnetio.languages.filter(idioma => idioma.id !== 'espanol' && idioma.id !== 'castellano'), perfilEspanol: undefined };
+  const rechazado = rankTorrents([sinMarca], filtro);
+  assert.equal(rechazado.chosen.length, 0);
+  assert.match(rechazado.rejected[0].reason, /sin idioma declarado|audio no español/);
 });

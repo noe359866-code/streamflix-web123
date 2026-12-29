@@ -125,7 +125,10 @@ export function marcarPerfilEspanol(items, spec, env = process.env) {
     if (!item || typeof item !== 'object') return item;
     const lenguajes = typeof item.languages === 'string' ? item.languages : '';
     if (lenguajes.includes(MARCA_PERFIL_ES)) return item;
-    return { ...item, languages: [lenguajes, MARCA_PERFIL_ES].filter(Boolean).join(' ').slice(0, 240) };
+    // `perfilEspanol` viaja con el torrent para que el informe pueda decir
+    // «idioma según el perfil del addon» y no «según el nombre»: es una
+    // declaración del perfil, no una pista del release.
+    return { ...item, perfilEspanol: true, languages: [lenguajes, MARCA_PERFIL_ES].filter(Boolean).join(' ').slice(0, 240) };
   });
 }
 

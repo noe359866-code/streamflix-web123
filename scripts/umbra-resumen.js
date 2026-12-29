@@ -79,15 +79,30 @@ export function resumenMarkdown(report) {
   // Qué fuentes encontraron de verdad los torrents de esta tanda. Antes el
   // informe no lo decía (`fuentes: []`) y parecía que el bot no consultaba los
   // addons de Stremio (Torrentio, Magnetio, FreeClaw…): esto lo hace visible.
+  const fuentesDe = item => (Array.isArray(item?.fuentes) ? item.fuentes
+    : Array.isArray(item?.torrent?.fuentes) ? item.torrent.fuentes : []);
   const fuentesUsadas = new Map();
+  // Las fuentes que respondieron con torrents, contadas por título: si un addon
+  // responde y todo se cae en los filtros, aquí se ve que sí se consultó.
+  const fuentesRespondieron = new Map();
   for (const item of resultados) {
-    for (const id of (Array.isArray(item.fuentes) ? item.fuentes : [])) {
+    for (const id of fuentesDe(item)) {
       const clave = String(id || '').trim();
       if (clave) fuentesUsadas.set(clave, (fuentesUsadas.get(clave) || 0) + 1);
     }
+    const respondieron = item?.fuentes_stats?.respondieron || item?.torrent?.fuentes_stats?.respondieron;
+    if (!respondieron || typeof respondieron !== 'object') continue;
+    for (const [id, cuantos] of Object.entries(respondieron)) {
+      const clave = String(id || '').trim();
+      if (clave && Number(cuantos) > 0) fuentesRespondieron.set(clave, (fuentesRespondieron.get(clave) || 0) + 1);
+    }
   }
+  const listadoFuentes = mapa => [...mapa].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]))).slice(0, 10);
   const fuentesLinea = fuentesUsadas.size
-    ? `Fuentes que dieron los torrents: ${[...fuentesUsadas].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]))).slice(0, 10).map(([id, n]) => `${limpio(id, 24)} ${n}`).join(' · ')}.`
+    ? `Fuentes que dieron los torrents elegidos: ${listadoFuentes(fuentesUsadas).map(([id, n]) => `${limpio(id, 24)} ${n}`).join(' · ')}.`
+    : '';
+  const respondieronLinea = fuentesRespondieron.size
+    ? `Fuentes que respondieron con torrents (títulos): ${listadoFuentes(fuentesRespondieron).map(([id, n]) => `${limpio(id, 24)} ${n}`).join(' · ')}.`
     : '';
   const cuello = report.telemetria?.cuello_de_botella;
   const topProv = Array.isArray(report.telemetria?.proveedores_top) ? report.telemetria.proveedores_top.slice(0, 3) : [];
@@ -110,6 +125,7 @@ export function resumenMarkdown(report) {
       ? [`Barrido de años antiguos: ${report.auto.anios.map(anio => limpio(String(anio), 4)).join(', ')} (además de los dos últimos, que ya van en el descubrimiento normal).`]
       : []),
     ...(fuentesLinea ? [fuentesLinea] : []),
+    ...(respondieronLinea ? [respondieronLinea] : []),
     ...(report.audio || []).filter(item => item.consultas || item.apagada).map(({ fuente, consultas, fallos, apagada }) => `${limpio(fuente, 20)}: ${consultas} título(s) consultados${fallos ? `, ${fallos} sin respuesta` : ''}${apagada ? `; se dejó de usar (${limpio(apagada, 60)})` : ''}.`),
     ...(cuello?.consejo || cuello?.detalle || topProv.length ? [`Diagnóstico Pro: ${[cuello?.motivo ? `cuello de botella (${limpio(cuello.motivo, 40)}): ${limpio(cuello.consejo || cuello.detalle, 120)}` : (cuello?.consejo || cuello?.detalle ? limpio(cuello.consejo || cuello.detalle, 120) : ''), topProv.length ? `mejores fuentes = ${topProv.map(p => `${limpio(p.nombre || p.proveedor, 24)} (${Math.round((p.tasaEspanol ?? p.tasa ?? 0) * (p.tasaEspanol <= 1 ? 100 : 1))}% español)`).join(', ')}` : ''].filter(Boolean).join(' · ')}.`] : []), '',
     ...(report.error ? [`> **${limpio(report.error, 600)}**`, ''] : []),

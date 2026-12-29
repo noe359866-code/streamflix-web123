@@ -245,11 +245,6 @@ const conIdioma = pistas => (pistas || []).some(pista => pista?.language && pist
 const sinAporte = (motivo, mensaje) => Object.assign(new Error(mensaje), { motivo });
 
 /**
- * Resumen compacto de qué fuentes fallaron en el buscador (para el informe):
- * `succeeded`/`failed` y por fuente el código del fallo y cuántas veces. Los
- * nombres y códigos vienen ya saneados del buscador.
- */
-/**
  * Ids de las fuentes que trajeron un torrent (`torrentio`, `magnetio`, `knaben`…).
  * Los torrents fusionados por info-hash pueden venir de varias; los antiguos, sin
  * `provider`, caen a su etiqueta visible. Sin esto el informe decía `fuentes: []`
@@ -262,6 +257,20 @@ const fuentesDeTorrent = item => {
   return item?.source ? [String(item.source).trim()].filter(Boolean) : [];
 };
 
+/**
+ * De dónde sale el idioma que se declara en el aporte. `perfilEspanol` significa
+ * que el español no lo dice el release: lo declara el perfil del addon
+ * (Magnetio `languages=es`), y el informe debe decirlo así en vez de «nombre».
+ */
+export const idiomaSegunDe = torrent => torrent?.audioSegun
+  || (torrent?.perfilEspanol ? 'perfil del addon' : 'nombre');
+
+/**
+ * Resumen compacto de qué fuentes fallaron y cuáles respondieron con torrents
+ * (para el informe): `succeeded`/`failed`, por fuente el código del fallo y
+ * cuántas veces, y `respondieron` con los torrents que devolvió cada fuente antes
+ * de los filtros. Los nombres y códigos vienen ya saneados del buscador.
+ */
 const fuentesStats = payload => {
   const stats = payload?.stats;
   if (!stats || typeof stats !== 'object') return null;
@@ -276,8 +285,16 @@ const fuentesStats = payload => {
     failed: Number(stats.failed) || 0,
     byCode: stats.byCode && typeof stats.byCode === 'object' ? stats.byCode : {},
     skipped: Array.isArray(stats.skipped) ? stats.skipped.length : Number(stats.skipped) || 0,
-    fuentes: resumen
+    fuentes: resumen,
+    respondieron: Object.fromEntries(Object.entries(stats.respondieron || {})
+      .filter(([, cuantos]) => Number(cuantos) > 0)
+      .map(([fuente, cuantos]) => [String(fuente).replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 40) || 'unknown', Number(cuantos)]))
   };
+};
+/** «con torrents: torrentio 9, magnetio 2» de las fuentes que respondieron. */
+const fuentesConTorrents = stats => {
+  const entradas = Object.entries(stats?.respondieron || {}).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  return entradas.length ? `; con torrents: ${entradas.map(([fuente, cuantos]) => `${fuente} ${cuantos}`).join(', ')}` : '';
 };
 /** «peerflix:UPSTREAM_TIMEOUT×2, torrentio:UPSTREAM_UNAVAILABLE×1» (los 5 más frecuentes). */
 const fuentesDetalle = stats => {
@@ -832,7 +849,7 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
       } catch { /* se sigue con los que ya hay */ }
     }
   }
-  if (mejor) return mejor.eleccion;
+  if (mejor) return { ...mejor.eleccion, stats: fuentesStats(payload) };
   if (encontrados.length && !torrents.length) {
     const cine = encontrados.some(item => esGrabacionDeCine([], item.name));
     throw sinAporte(cine ? 'grabacion_cine' : 'mala_calidad', `Solo hay copias de mala calidad y no se aportan: ${encontrados.length} encontradas (${[...new Set(encontrados.map(mala))].slice(0, 3).join(' · ')}).`);
@@ -843,7 +860,7 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
   if (!torrents.length) {
     const stats = fuentesStats(payload);
     const { succeeded = 0, failed = 0 } = payload.stats || {};
-    throw sinAporte('sin_fuente', `El buscador no devolvió ningún torrent${languages.length ? ` en ${languages.join('/')}` : ''} (fuentes: ${succeeded} respondieron, ${failed} fallaron${fuentesDetalle(stats)}).`);
+    throw sinAporte('sin_fuente', `El buscador no devolvió ningún torrent${languages.length ? ` en ${languages.join('/')}` : ''} (fuentes: ${succeeded} respondieron, ${failed} fallaron${fuentesDetalle(stats)}${fuentesConTorrents(stats)}).`);
   }
   if (exigente) throw sinAporte('sin_fuente', `Ninguno de los ${torrents.length} torrents encontrados dice a la vez su origen y qué español lleva.`);
   const razones = [...new Set(rejected.map(item => item.reason))].slice(0, 4).join(' · ');
@@ -2074,7 +2091,7 @@ export async function runAportarApi({
     // Con la ficha deducida por el año no se envía: el origen se elige al revisarla.
     // Igual con el idioma: UMBRA rechaza el envío si no hay al menos uno.
     let ids = idsDeIdioma(torrent?.languages).filter(conocido);
-    let segun = torrent?.audioSegun || 'nombre';
+    let segun = idiomaSegunDe(torrent);
     // También los magnets a mano: lo que dicen sus archivos se contrasta con
     // lo pedido, y lo no español no se aporta aunque lo pida la cola.
     const pedidos = listIdiomasEnv(env, 'UMBRA_IDIOMAS');
