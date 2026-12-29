@@ -380,6 +380,21 @@ body.is-detail-page .ts-episodes-head {
 }
 body.is-detail-page .ts-episodes-head .ts-episodes-title { margin: 0; }
 body.is-detail-page .ts-episodes-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+/* Bloques de 50 episodios: sólo aparece en temporadas largas. */
+body.is-detail-page .ts-episodes-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+body.is-detail-page .ts-episodes-range-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+body.is-detail-page .ts-episodes-range .ts-btn:disabled { opacity: 0.42; cursor: not-allowed; }
 body.is-detail-page .ts-episodes-search { display: block; }
 body.is-detail-page .ts-episodes-search input {
   width: min(100%, 220px);

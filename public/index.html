@@ -183,6 +183,13 @@
                 <label class="ts-episodes-search"><span class="sr-only">Buscar episodio por número o título</span><input id="ts-episodes-search" type="search" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Buscar episodio…"></label>
                 <p class="ts-episodes-count" id="ts-episodes-count" aria-live="polite"></p>
               </div>
+              <!-- Temporadas largas (anime de cientos de episodios): la lista
+                   se sirve por bloques de 50 en lugar de pintar mil tarjetas. -->
+              <div class="ts-episodes-range" id="ts-episodes-range" hidden>
+                <button type="button" class="ts-btn ts-btn--sm" id="ts-episodes-prev">Anterior</button>
+                <p class="ts-episodes-range-label" id="ts-episodes-range-label" aria-live="polite"></p>
+                <button type="button" class="ts-btn ts-btn--sm" id="ts-episodes-next">Siguiente</button>
+              </div>
             </div>
             <ul class="ts-episodes-list" id="ts-episodes-list" aria-labelledby="ts-episodes-title"></ul>
             <p class="ts-episodes-empty" id="ts-episodes-empty" hidden>Ningún episodio de esta temporada coincide con la búsqueda.</p>

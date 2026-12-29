@@ -51,6 +51,10 @@
   const episodesSearch = document.getElementById('ts-episodes-search');
   const episodesCount = document.getElementById('ts-episodes-count');
   const episodesEmpty = document.getElementById('ts-episodes-empty');
+  const episodesRange = document.getElementById('ts-episodes-range');
+  const episodesRangeLabel = document.getElementById('ts-episodes-range-label');
+  const episodesRangePrev = document.getElementById('ts-episodes-prev');
+  const episodesRangeNext = document.getElementById('ts-episodes-next');
   const episodesNote = document.getElementById('detail-episodes-note');
   const copyLinkBtn = document.getElementById('detail-copy-link');
   const heroEpisodesLink = document.getElementById('ts-work-cta-episodes');
@@ -348,21 +352,61 @@
 
   /* Buscador de episodios de la temporada: filtra por número o por título sin
      pedir nada al servidor. Sólo se muestra cuando la temporada es larga. */
+  /* Temporadas largas: se sirven por bloques de 50 tarjetas. Con 12 episodios
+     el bloque cubre la temporada entera y no aparece ningún control extra. */
+  const EPISODE_RANGE_SIZE = 50;
+  let episodeRangeStart = 0;
+
+  function episodeRows() {
+    return episodesList ? [...episodesList.children] : [];
+  }
+
+  function renderEpisodeRange(total) {
+    if (!episodesRange) return;
+    if (total <= EPISODE_RANGE_SIZE) {
+      episodesRange.hidden = true;
+      return;
+    }
+    episodesRange.hidden = false;
+    const end = Math.min(total, episodeRangeStart + EPISODE_RANGE_SIZE);
+    if (episodesRangeLabel) episodesRangeLabel.textContent = `Episodios ${episodeRangeStart + 1}–${end} de ${total}`;
+    if (episodesRangePrev) episodesRangePrev.disabled = episodeRangeStart <= 0;
+    if (episodesRangeNext) episodesRangeNext.disabled = end >= total;
+  }
+
+  function moveEpisodeRange(direction) {
+    const total = episodeRows().length;
+    if (!total) return;
+    const step = direction * EPISODE_RANGE_SIZE;
+    episodeRangeStart = Math.max(0, Math.min(Math.floor((total - 1) / EPISODE_RANGE_SIZE) * EPISODE_RANGE_SIZE, episodeRangeStart + step));
+    applyEpisodeFilter();
+  }
+
+  /* Una sola decisión de visibilidad: si hay búsqueda manda la búsqueda (en
+     toda la temporada, no solo en el bloque visible); si no, manda el bloque. */
   function applyEpisodeFilter() {
     if (!episodesList) return;
     const query = String(episodesSearch?.value || '').trim().toLowerCase();
     const digits = query.replace(/\D+/g, '');
+    const items = episodeRows();
     let shown = 0;
-    const rows = [...episodesList.querySelectorAll('.ts-episode-row')];
-    for (const row of rows) {
-      const name = String(row.querySelector('.ts-episode-name')?.textContent || '').toLowerCase();
-      const number = String(row.dataset.number || '');
-      const matches = !query || name.includes(query) || (digits.length > 0 && number === digits);
-      if (row.parentElement) row.parentElement.hidden = !matches;
+    items.forEach((li, index) => {
+      const row = li.querySelector('.ts-episode-row');
+      let matches;
+      if (!query) {
+        const inRange = index >= episodeRangeStart && index < episodeRangeStart + EPISODE_RANGE_SIZE;
+        matches = items.length <= EPISODE_RANGE_SIZE ? true : inRange;
+      } else {
+        const name = String(row?.querySelector('.ts-episode-name')?.textContent || '').toLowerCase();
+        const number = String(row?.dataset.number || '');
+        matches = name.includes(query) || (digits.length > 0 && number === digits);
+      }
+      li.hidden = !matches;
       if (matches) shown += 1;
-    }
-    if (episodesCount) episodesCount.textContent = query ? `Mostrando ${shown} de ${rows.length}` : '';
+    });
+    if (episodesCount) episodesCount.textContent = query ? `Mostrando ${shown} de ${items.length}` : '';
     if (episodesEmpty) episodesEmpty.hidden = !query || shown > 0;
+    if (!query) renderEpisodeRange(items.length);
     syncEpisodeTabindex();
   }
 
@@ -478,6 +522,9 @@
     if (episodesCount) episodesCount.textContent = '';
     if (episodesEmpty) episodesEmpty.hidden = true;
     if (episodesNote) episodesNote.hidden = true;
+    // El bloque se abre donde está el episodio en curso; si no, en el primero.
+    const currentIndex = [...episodesList.children].findIndex(li => li.querySelector('.ts-episode-row.is-current'));
+    episodeRangeStart = currentIndex > 0 ? Math.floor(currentIndex / EPISODE_RANGE_SIZE) * EPISODE_RANGE_SIZE : 0;
     applyEpisodeFilter();
     syncEpisodeTabindex();
     episodesBox.hidden = rendered === 0;
@@ -613,6 +660,8 @@
   });
 
   // Filtro local de episodios y navegación con flechas por la cuadrícula.
+  episodesRangePrev?.addEventListener('click', () => moveEpisodeRange(-1));
+  episodesRangeNext?.addEventListener('click', () => moveEpisodeRange(1));
   episodesSearch?.addEventListener('input', applyEpisodeFilter);
   episodesSearch?.addEventListener('keydown', event => {
     if (event.key === 'Escape' && episodesSearch.value) {

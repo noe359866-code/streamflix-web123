@@ -765,3 +765,74 @@ test('«Estrenada» no se repite en la línea: la fecha de estreno ya lo dice', 
   assert.equal(doc.querySelector('#ts-work-meta .ts-meta-chip--status'), null);
   assert.doesNotMatch(doc.getElementById('ts-work-meta').textContent, /Estrenada/);
 });
+
+test('una temporada de cientos de episodios se sirve por bloques de 50', async t => {
+  const episodes = Array.from({ length: 120 }, (_, index) => ({
+    number: index + 1,
+    title: `Episodio ${index + 1}`,
+    overview: '',
+    stillPath: null,
+    airDate: '2020-01-01',
+    runtimeMinutes: 24,
+    voteAverage: null
+  }));
+  const animeItem = {
+    ...item, id: 21, title: 'One Piece', type: 'tv', year: 1999, date: '1999-10-20',
+    recommendations: [], seasonsCount: 1, seasonNumber: 1, episodes
+  };
+  const { doc, window, waitFor } = await bootDetail(t, {
+    route: '/torrent/anime/21?auto=1&season=1&episode=1',
+    item: animeItem
+  });
+  await waitFor(() => !doc.getElementById('ts-episodes').hidden, 'episodios');
+
+  const list = doc.getElementById('ts-episodes-list');
+  const range = doc.getElementById('ts-episodes-range');
+  const label = doc.getElementById('ts-episodes-range-label');
+  const prev = doc.getElementById('ts-episodes-prev');
+  const next = doc.getElementById('ts-episodes-next');
+  const visible = () => [...list.children].filter(li => !li.hidden).length;
+
+  assert.equal(list.children.length, 120, 'la temporada completa queda en la lista');
+  assert.equal(visible(), 50, 'sólo se pinta el primer bloque');
+  assert.equal(range.hidden, false, 'con temporada larga aparece el paginado');
+  assert.equal(label.textContent, 'Episodios 1–50 de 120');
+  assert.equal(prev.disabled, true, 'no hay bloque anterior');
+  assert.equal(next.disabled, false);
+
+  next.click();
+  assert.equal(label.textContent, 'Episodios 51–100 de 120');
+  assert.equal(visible(), 50);
+  next.click();
+  assert.equal(label.textContent, 'Episodios 101–120 de 120');
+  assert.equal(visible(), 20);
+  assert.equal(next.disabled, true, 'no se pasa del final');
+  prev.disabled = false;
+  prev.click();
+  assert.equal(label.textContent, 'Episodios 51–100 de 120');
+
+  // La búsqueda mira la temporada entera, no sólo el bloque abierto.
+  const search = doc.getElementById('ts-episodes-search');
+  search.value = '115';
+  search.dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert.equal(visible(), 1, 'encuentra el episodio 115 aunque esté en otro bloque');
+  assert.equal(doc.getElementById('ts-episodes-count').textContent, 'Mostrando 1 de 120');
+
+  search.value = '';
+  search.dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert.equal(label.textContent, 'Episodios 51–100 de 120', 'al limpiar vuelve al bloque en curso');
+});
+
+test('una temporada corta no muestra paginado de bloques', async t => {
+  const seriesItem = {
+    ...item, id: 1396, title: 'Breaking Bad', type: 'tv', year: 2008, date: '2008-01-20', recommendations: [],
+    seasonsCount: 1, seasonNumber: 1,
+    episodes: [1, 2, 3, 4, 5, 6, 7].map(number => ({
+      number, title: `Episodio ${number}`, overview: '', stillPath: null, airDate: '2008-01-20', runtimeMinutes: 48, voteAverage: null
+    }))
+  };
+  const { doc, waitFor } = await bootDetail(t, { route: '/torrent/tv/1396?auto=1&season=1&episode=1', item: seriesItem });
+  await waitFor(() => !doc.getElementById('ts-episodes').hidden, 'episodios');
+  assert.equal(doc.getElementById('ts-episodes-range').hidden, true);
+  assert.equal([...doc.getElementById('ts-episodes-list').children].filter(li => !li.hidden).length, 7);
+});
