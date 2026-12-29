@@ -545,3 +545,44 @@ test('el respaldo TMDB no duplica la barra antes del archivo de imagen', async t
     'la ruta de TMDB ya trae su propia barra inicial'
   );
 });
+
+test('la portada es un escaparate: tendencias primero y cada fila con su Ver todo', async () => {
+  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  const doc = new JSDOM(html).window.document;
+
+  // Orden editorial: primero lo que se está viendo, después el resto.
+  const order = [...doc.querySelectorAll('#catalog-rows > .catalog-row')].map(section => section.id);
+  assert.deepEqual(order, [
+    'cat-tendencias', 'cat-peliculas', 'cat-series', 'cat-anime', 'cat-proximos',
+    'cat-top10', 'cat-plataformas', 'cat-netflix', 'cat-disneyplus', 'cat-recientes'
+  ]);
+  assert.equal(doc.querySelectorAll('#catalog-rows > .catalog-row').length, 10, 'ninguna fila se pierde en el reordenado');
+
+  // Cada fila editorial enlaza a un catálogo que existe y lo dice igual.
+  for (const [id, href] of [
+    ['cat-tendencias', '/catalog'],
+    ['cat-peliculas', '/movies'],
+    ['cat-series', '/tv'],
+    ['cat-anime', '/anime'],
+    ['cat-proximos', '/movies']
+  ]) {
+    const section = doc.getElementById(id);
+    const link = section.querySelector('.row-head .row-seeall');
+    assert.ok(link, `${id}: Ver todo en la cabecera`);
+    assert.equal(link.textContent.trim(), 'Ver todo');
+    assert.equal(link.getAttribute('href'), href, `${id}: destino real`);
+    assert.equal(section.querySelector('.row-head .row-count') !== null, true, `${id}: conserva el recuento`);
+  }
+});
+
+test('las tarjetas anchas muestran su acción sin pasar el ratón', async () => {
+  const catalogCss = await readFile(new URL('../public/css/catalog.css', import.meta.url), 'utf8');
+  const cta = /\n\.card-cta \{[^}]*\}/s.exec(catalogCss)?.[0] || '';
+  assert.match(cta, /opacity:\s*1;/, 'la acción se ve en reposo');
+  assert.doesNotMatch(cta, /transform:\s*translateY/, 'ya no espera al hover para aparecer');
+  assert.match(catalogCss, /\.card:hover \.card-cta,[\s\S]*?\.card:focus-visible \.card-cta \{ color: #fff; \}/, 'el hover sólo refuerza');
+  const seeall = /\n\.row-seeall \{[^}]*\}/s.exec(catalogCss)?.[0] || '';
+  assert.match(seeall, /border-radius:\s*999px;/, 'Ver todo es una píldora');
+  assert.match(catalogCss, /\.row-seeall::after \{ content: "→";/, 'con flecha, sin imágenes');
+  assert.match(catalogCss, /@media \(hover: none\) \{\s*\.row-seeall \{ min-height: 40px;/, 'objetivo táctil cómodo');
+});

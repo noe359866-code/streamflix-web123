@@ -246,17 +246,65 @@
         </div>
       </div>
       <div class="catalog-rows" id="catalog-rows">
-        <section class="catalog-row" id="cat-recientes" aria-labelledby="cat-recientes-title" hidden>
+        <section class="catalog-row" id="cat-tendencias" aria-labelledby="cat-tendencias-title">
           <div class="row-head">
-            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3.5 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><h2 id="cat-recientes-title">Seguir explorando</h2>
+            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 2c1.2 3.8-2.8 5.4-2.8 8.8a2.8 2.8 0 0 0 5.6 0c0-1-.4-1.9-.4-1.9s2.8 1.6 2.8 4.3A5.2 5.2 0 0 1 12 18.5a5.2 5.2 0 0 1-5.2-5.2C6.8 8.8 10.2 6.9 12 2z"/></svg></span><h2 id="cat-tendencias-title">Tendencias en películas y series</h2>
             <span class="row-count">–</span>
+            <a class="row-seeall" href="/catalog">Ver todo</a>
             <div class="row-arrows">
-              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Seguir explorando hacia atrás">‹</button>
-              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Seguir explorando hacia adelante">›</button>
+              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Tendencias en películas y series hacia atrás">‹</button>
+              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Tendencias en películas y series hacia adelante">›</button>
             </div>
           </div>
-          <p class="row-sub">Lo último que buscaste, guardado solo en este dispositivo.</p>
-          <ul class="row-track recent-track"></ul>
+          <ul class="row-track"></ul>
+        </section>
+        <section class="catalog-row" id="cat-peliculas" aria-labelledby="cat-peliculas-title">
+          <div class="row-head">
+            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M8 5v14l11-7z"/></svg></span><h2 id="cat-peliculas-title">Películas populares</h2>
+            <span class="row-count">–</span>
+            <a class="row-seeall" href="/movies">Ver todo</a>
+            <div class="row-arrows">
+              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Películas populares hacia atrás">‹</button>
+              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Películas populares hacia adelante">›</button>
+            </div>
+          </div>
+          <ul class="row-track"></ul>
+        </section>
+        <section class="catalog-row" id="cat-series" aria-labelledby="cat-series-title">
+          <div class="row-head">
+            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.2 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg></span><h2 id="cat-series-title">Series mejor valoradas</h2>
+            <span class="row-count">–</span>
+            <a class="row-seeall" href="/tv">Ver todo</a>
+            <div class="row-arrows">
+              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Series mejor valoradas hacia atrás">‹</button>
+              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Series mejor valoradas hacia adelante">›</button>
+            </div>
+          </div>
+          <ul class="row-track"></ul>
+        </section>
+        <section class="catalog-row" id="cat-anime" aria-labelledby="cat-anime-title">
+          <div class="row-head">
+            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/><circle cx="18.5" cy="17.5" r="1.5"/></svg></span><h2 id="cat-anime-title">Anime popular</h2>
+            <span class="row-count">–</span>
+            <a class="row-seeall" href="/anime">Ver todo</a>
+            <div class="row-arrows">
+              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Anime popular hacia atrás">‹</button>
+              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Anime popular hacia adelante">›</button>
+            </div>
+          </div>
+          <ul class="row-track"></ul>
+        </section>
+        <section class="catalog-row" id="cat-proximos" aria-labelledby="cat-proximos-title">
+          <div class="row-head">
+            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M7 2v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2V2h-2v2H9V2H7zm-2 6h14v12H5V8z"/></svg></span><h2 id="cat-proximos-title">Próximos estrenos</h2>
+            <span class="row-count">–</span>
+            <a class="row-seeall" href="/movies">Ver todo</a>
+            <div class="row-arrows">
+              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Próximos estrenos hacia atrás">‹</button>
+              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Próximos estrenos hacia adelante">›</button>
+            </div>
+          </div>
+          <ul class="row-track"></ul>
         </section>
         <section class="catalog-row" id="cat-top10" aria-labelledby="cat-top10-title" hidden>
           <div class="row-head">
@@ -314,60 +362,17 @@
           </div>
           <ul class="row-track"></ul>
         </section>
-        <section class="catalog-row" id="cat-tendencias" aria-labelledby="cat-tendencias-title">
+        <section class="catalog-row" id="cat-recientes" aria-labelledby="cat-recientes-title" hidden>
           <div class="row-head">
-            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 2c1.2 3.8-2.8 5.4-2.8 8.8a2.8 2.8 0 0 0 5.6 0c0-1-.4-1.9-.4-1.9s2.8 1.6 2.8 4.3A5.2 5.2 0 0 1 12 18.5a5.2 5.2 0 0 1-5.2-5.2C6.8 8.8 10.2 6.9 12 2z"/></svg></span><h2 id="cat-tendencias-title">Tendencias en películas y series</h2>
+            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3.5 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><h2 id="cat-recientes-title">Seguir explorando</h2>
             <span class="row-count">–</span>
             <div class="row-arrows">
-              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Tendencias en películas y series hacia atrás">‹</button>
-              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Tendencias en películas y series hacia adelante">›</button>
+              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Seguir explorando hacia atrás">‹</button>
+              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Seguir explorando hacia adelante">›</button>
             </div>
           </div>
-          <ul class="row-track"></ul>
-        </section>
-        <section class="catalog-row" id="cat-peliculas" aria-labelledby="cat-peliculas-title">
-          <div class="row-head">
-            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M8 5v14l11-7z"/></svg></span><h2 id="cat-peliculas-title">Películas populares</h2>
-            <span class="row-count">–</span>
-            <div class="row-arrows">
-              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Películas populares hacia atrás">‹</button>
-              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Películas populares hacia adelante">›</button>
-            </div>
-          </div>
-          <ul class="row-track"></ul>
-        </section>
-        <section class="catalog-row" id="cat-series" aria-labelledby="cat-series-title">
-          <div class="row-head">
-            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.2 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg></span><h2 id="cat-series-title">Series mejor valoradas</h2>
-            <span class="row-count">–</span>
-            <div class="row-arrows">
-              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Series mejor valoradas hacia atrás">‹</button>
-              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Series mejor valoradas hacia adelante">›</button>
-            </div>
-          </div>
-          <ul class="row-track"></ul>
-        </section>
-        <section class="catalog-row" id="cat-anime" aria-labelledby="cat-anime-title">
-          <div class="row-head">
-            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/><circle cx="18.5" cy="17.5" r="1.5"/></svg></span><h2 id="cat-anime-title">Anime popular</h2>
-            <span class="row-count">–</span>
-            <div class="row-arrows">
-              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Anime popular hacia atrás">‹</button>
-              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Anime popular hacia adelante">›</button>
-            </div>
-          </div>
-          <ul class="row-track"></ul>
-        </section>
-        <section class="catalog-row" id="cat-proximos" aria-labelledby="cat-proximos-title">
-          <div class="row-head">
-            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M7 2v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2V2h-2v2H9V2H7zm-2 6h14v12H5V8z"/></svg></span><h2 id="cat-proximos-title">Próximos estrenos</h2>
-            <span class="row-count">–</span>
-            <div class="row-arrows">
-              <button class="row-arrow" type="button" data-dir="-1" aria-label="Desplazar Próximos estrenos hacia atrás">‹</button>
-              <button class="row-arrow" type="button" data-dir="1" aria-label="Desplazar Próximos estrenos hacia adelante">›</button>
-            </div>
-          </div>
-          <ul class="row-track"></ul>
+          <p class="row-sub">Lo último que buscaste, guardado solo en este dispositivo.</p>
+          <ul class="row-track recent-track"></ul>
         </section>
       </div>
       <p class="catalog-note">Catálogo en directo desde TMDb (tendencias, películas populares, series mejor valoradas y próximos estrenos), con los más buscados de hoy y tu historial de búsqueda en este dispositivo. Al tocar una tarjeta con identidad TMDb se abre su ficha `/torrent/movie/:id` o `/torrent/tv/:id` y se inicia la búsqueda de torrents; las rutas directas sin esa acción no consultan solas. Sin ID válido se marcan como «ficha no disponible» y no ejecutan ninguna acción. Los controles «Buscar torrents» y el buscador por título siguen funcionando cuando los usas expresamente.</p>
