@@ -191,6 +191,12 @@
                 <button type="button" class="ts-btn ts-btn--sm" id="ts-episodes-next">Siguiente</button>
               </div>
             </div>
+            <!-- Salto rápido de episodio: rejilla de números como en la
+                 referencia, para no recorrer la temporada a scroll. -->
+            <div class="ts-episode-jump" id="ts-episode-jump" hidden>
+              <p class="ts-episode-jump-label">Ir al episodio</p>
+              <div class="ts-episode-jump-grid" id="ts-episode-jump-grid" role="group" aria-label="Elegir episodio de la temporada"></div>
+            </div>
             <ul class="ts-episodes-list" id="ts-episodes-list" aria-labelledby="ts-episodes-title"></ul>
             <p class="ts-episodes-empty" id="ts-episodes-empty" hidden>Ningún episodio de esta temporada coincide con la búsqueda.</p>
           </div>

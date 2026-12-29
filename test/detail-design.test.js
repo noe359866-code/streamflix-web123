@@ -836,3 +836,67 @@ test('una temporada corta no muestra paginado de bloques', async t => {
   assert.equal(doc.getElementById('ts-episodes-range').hidden, true);
   assert.equal([...doc.getElementById('ts-episodes-list').children].filter(li => !li.hidden).length, 7);
 });
+
+test('la rejilla de números elige episodio y lo deja marcado en las dos vistas', async t => {
+  const seriesItem = {
+    ...item, id: 1396, title: 'Breaking Bad', type: 'tv', year: 2008, date: '2008-01-20', recommendations: [],
+    seasonsCount: 1, seasonNumber: 1,
+    episodes: Array.from({ length: 12 }, (_, index) => ({
+      number: index + 1, title: `Episodio ${index + 1}`, overview: '', stillPath: null,
+      airDate: '2008-01-20', runtimeMinutes: 48, voteAverage: null
+    }))
+  };
+  const { doc, calls, waitFor } = await bootDetail(t, {
+    route: '/torrent/tv/1396?auto=1&season=1&episode=1',
+    item: seriesItem
+  });
+  await waitFor(() => !doc.getElementById('ts-episodes').hidden, 'episodios');
+
+  const jump = doc.getElementById('ts-episode-jump');
+  const picks = [...doc.querySelectorAll('.ts-episode-pick')];
+  assert.equal(jump.hidden, false, 'la rejilla de salto está a la vista');
+  assert.deepEqual(picks.map(node => node.textContent), Array.from({ length: 12 }, (_, i) => String(i + 1)));
+  assert.equal(picks.filter(node => node.classList.contains('is-current')).length, 1, 'sólo uno marcado');
+  assert.equal(picks[0].getAttribute('aria-current'), 'true', 'el episodio 1 es el actual');
+  assert.equal(picks[6].getAttribute('aria-current'), null);
+
+  picks[6].click();
+  await waitFor(() => calls.filter(call => call.pathname === '/api/torrent-search')
+    .some(call => call.searchParams.get('episode') === '7'), 'la tabla del episodio 7');
+
+  assert.equal(doc.getElementById('detail-episode').value, '7', 'el selector sigue a la rejilla');
+  assert.equal(picks[6].getAttribute('aria-current'), 'true');
+  assert.equal(picks[0].getAttribute('aria-current'), null, 'el anterior pierde la marca');
+  const row = doc.querySelector('#ts-episodes-list .ts-episode-row[data-number="7"]');
+  assert.equal(row.classList.contains('is-current'), true, 'la lista rica se sincroniza');
+  assert.equal(doc.querySelectorAll('.ts-episode-row.is-current').length, 1);
+});
+
+test('la rejilla de números respeta los bloques de una temporada larga', async t => {
+  const episodes = Array.from({ length: 120 }, (_, index) => ({
+    number: index + 1, title: `Episodio ${index + 1}`, overview: '', stillPath: null,
+    airDate: '2020-01-01', runtimeMinutes: 24, voteAverage: null
+  }));
+  const animeItem = {
+    ...item, id: 21, title: 'One Piece', type: 'tv', year: 1999, date: '1999-10-20',
+    recommendations: [], seasonsCount: 1, seasonNumber: 1, episodes
+  };
+  const { doc, waitFor } = await bootDetail(t, {
+    route: '/torrent/anime/21?auto=1&season=1&episode=1',
+    item: animeItem
+  });
+  await waitFor(() => !doc.getElementById('ts-episodes').hidden, 'episodios');
+
+  const visiblePicks = () => [...doc.querySelectorAll('.ts-episode-pick')].filter(node => !node.hidden).length;
+  assert.equal(visiblePicks(), 50, 'sólo los números del primer bloque');
+  doc.getElementById('ts-episodes-next').click();
+  assert.equal(visiblePicks(), 50);
+  assert.equal(doc.querySelector('.ts-episode-pick[data-number="51"]').hidden, false, 'el bloque abre en el 51');
+  assert.equal(doc.querySelector('.ts-episode-pick[data-number="50"]').hidden, true);
+
+  // Al buscar, la rejilla se aparta: manda la lista de coincidencias.
+  const search = doc.getElementById('ts-episodes-search');
+  search.value = '115';
+  search.dispatchEvent(new doc.defaultView.Event('input', { bubbles: true }));
+  assert.equal(doc.getElementById('ts-episode-jump').hidden, true);
+});

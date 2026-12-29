@@ -379,6 +379,61 @@ body.is-detail-page .ts-episodes-head {
   margin-bottom: 12px;
 }
 body.is-detail-page .ts-episodes-head .ts-episodes-title { margin: 0; }
+/* Salto rápido de episodio: rejilla de números, 4 → 10 columnas. */
+body.is-detail-page .ts-episode-jump { margin-bottom: 14px; }
+body.is-detail-page .ts-episode-jump-label {
+  margin: 0 0 8px;
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+body.is-detail-page .ts-episode-jump-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+body.is-detail-page .ts-episode-pick {
+  display: grid;
+  min-width: 0;
+  height: 40px;
+  place-items: center;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.045);
+  color: var(--text-soft);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  cursor: pointer;
+  transition: color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease), background var(--dur-2) var(--ease);
+}
+body.is-detail-page .ts-episode-pick:hover {
+  border-color: rgba(255, 36, 66, 0.55);
+  background: rgba(255, 36, 66, 0.14);
+  color: #fff;
+}
+body.is-detail-page .ts-episode-pick.is-current {
+  border-color: transparent;
+  background: var(--gradient-action);
+  color: #fff;
+}
+body.is-detail-page .ts-episode-pick:focus-visible {
+  outline: 2px solid var(--accent-soft);
+  outline-offset: 2px;
+}
+@media (min-width: 600px) {
+  body.is-detail-page .ts-episode-jump-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+@media (min-width: 900px) {
+  body.is-detail-page .ts-episode-jump-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+}
+@media (min-width: 1200px) {
+  body.is-detail-page .ts-episode-jump-grid { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+}
 body.is-detail-page .ts-episodes-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 /* Bloques de 50 episodios: sólo aparece en temporadas largas. */
 body.is-detail-page .ts-episodes-range {

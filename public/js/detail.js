@@ -51,6 +51,8 @@
   const episodesSearch = document.getElementById('ts-episodes-search');
   const episodesCount = document.getElementById('ts-episodes-count');
   const episodesEmpty = document.getElementById('ts-episodes-empty');
+  const episodeJump = document.getElementById('ts-episode-jump');
+  const episodeJumpGrid = document.getElementById('ts-episode-jump-grid');
   const episodesRange = document.getElementById('ts-episodes-range');
   const episodesRangeLabel = document.getElementById('ts-episodes-range-label');
   const episodesRangePrev = document.getElementById('ts-episodes-prev');
@@ -361,6 +363,62 @@
     return episodesList ? [...episodesList.children] : [];
   }
 
+  /* Marca el episodio en curso a la vez en la lista rica y en la rejilla de
+     números, para que las dos vistas no se contradigan. */
+  function markCurrentEpisode(number) {
+    episodesList?.querySelectorAll('.ts-episode-row.is-current').forEach(node => {
+      node.classList.remove('is-current');
+      node.removeAttribute('aria-current');
+    });
+    episodeJumpGrid?.querySelectorAll('.ts-episode-pick.is-current').forEach(node => {
+      node.classList.remove('is-current');
+      node.removeAttribute('aria-current');
+    });
+    const row = episodesList?.querySelector(`.ts-episode-row[data-number="${number}"]`);
+    if (row) {
+      row.classList.add('is-current');
+      row.setAttribute('aria-current', 'true');
+    }
+    const pick = episodeJumpGrid?.querySelector(`.ts-episode-pick[data-number="${number}"]`);
+    if (pick) {
+      pick.classList.add('is-current');
+      pick.setAttribute('aria-current', 'true');
+    }
+  }
+
+  /* Elige un episodio: actualiza los selectores y relanza la tabla sin recargar. */
+  function chooseEpisode(number) {
+    if (pickerSeason) pickerSeason.value = String(pickerSeason.value || 1);
+    if (pickerEpisode) pickerEpisode.value = String(number);
+    markCurrentEpisode(String(number));
+    episodePicker?.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  }
+
+  /* Rejilla de números de la temporada: un botón por episodio, como la
+     referencia. Respeta el bloque abierto cuando la temporada es larga. */
+  function renderEpisodeJump(episodes) {
+    if (!episodeJump || !episodeJumpGrid) return;
+    episodeJumpGrid.replaceChildren();
+    const numbers = episodes.map(raw => Number(raw?.number)).filter(n => Number.isSafeInteger(n) && n > 0);
+    if (!type || type !== 'tv' || !numbers.length) {
+      episodeJump.hidden = true;
+      return;
+    }
+    episodeJump.hidden = false;
+    const current = pickerValue(pickerEpisode?.value, 0);
+    for (const number of numbers) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'ts-episode-pick' + (number === current ? ' is-current' : '');
+      button.dataset.number = String(number);
+      button.textContent = String(number);
+      button.setAttribute('aria-label', `Elegir episodio ${number}`);
+      if (number === current) button.setAttribute('aria-current', 'true');
+      button.addEventListener('click', () => chooseEpisode(number));
+      episodeJumpGrid.appendChild(button);
+    }
+  }
+
   function renderEpisodeRange(total) {
     if (!episodesRange) return;
     if (total <= EPISODE_RANGE_SIZE) {
@@ -407,6 +465,17 @@
     if (episodesCount) episodesCount.textContent = query ? `Mostrando ${shown} de ${items.length}` : '';
     if (episodesEmpty) episodesEmpty.hidden = !query || shown > 0;
     if (!query) renderEpisodeRange(items.length);
+    // La rejilla de números sigue el mismo bloque y se retira al buscar: el
+    // buscador ya muestra los episodios que coinciden.
+    if (episodeJumpGrid) {
+      const picks = [...episodeJumpGrid.children];
+      picks.forEach((button, index) => {
+        button.hidden = items.length > EPISODE_RANGE_SIZE && !query
+          ? (index < episodeRangeStart || index >= episodeRangeStart + EPISODE_RANGE_SIZE)
+          : false;
+      });
+      if (episodeJump) episodeJump.hidden = Boolean(query) || !picks.length;
+    }
     syncEpisodeTabindex();
   }
 
@@ -499,14 +568,7 @@
         // Ctrl/cmd/clic central siguen abriendo el enlace en otra pestaña.
         if (!event.ctrlKey && !event.metaKey && !event.shiftKey && event.button === 0) event.preventDefault();
         if (pickerSeason) pickerSeason.value = String(seasonNumber);
-        if (pickerEpisode) pickerEpisode.value = String(number);
-        episodesList.querySelectorAll('.ts-episode-row.is-current').forEach(node => {
-          node.classList.remove('is-current');
-          node.removeAttribute('aria-current');
-        });
-        button.classList.add('is-current');
-        button.setAttribute('aria-current', 'true');
-        episodePicker?.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+        chooseEpisode(number);
       });
       li.appendChild(button);
       episodesList.appendChild(li);
@@ -517,6 +579,7 @@
     }
     // Buscador de episodios sólo cuando la temporada es larga; al cambiar de
     // temporada se parte de una lista completa.
+    renderEpisodeJump(episodes);
     if (episodesTools) episodesTools.hidden = rendered <= 6;
     if (episodesSearch) episodesSearch.value = '';
     if (episodesCount) episodesCount.textContent = '';
