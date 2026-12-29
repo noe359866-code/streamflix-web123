@@ -749,3 +749,19 @@ test('detail.css compone el escenario a sangre con el póster en 3D', async () =
   assert.match(detailJs, /prefers-reduced-motion: reduce/, 'el paralaje respeta el movimiento reducido');
   assert.match(detailJs, /requestAnimationFrame/, 'el paralaje se limita a un frame por animación');
 });
+
+test('la ficha anuncia el estado de una película no estrenada en su propio chip', async t => {
+  const { doc, waitFor } = await bootDetail(t, { item: { ...item, status: 'Post Production' } });
+  await waitFor(() => doc.getElementById('detail-page-title').textContent === item.title, 'metadatos de la ficha');
+  const meta = doc.getElementById('ts-work-meta').textContent;
+  assert.match(meta, /Postproducción/);
+  assert.equal(doc.querySelectorAll('#ts-work-meta .ts-meta-chip--status').length, 1, 'un solo chip de estado');
+  assert.match(meta, /2h 46m/, 'la duración se lee en horas y minutos');
+});
+
+test('«Estrenada» no se repite en la línea: la fecha de estreno ya lo dice', async t => {
+  const { doc, waitFor } = await bootDetail(t, { item: { ...item, status: 'Released' } });
+  await waitFor(() => doc.getElementById('detail-page-title').textContent === item.title, 'metadatos de la ficha');
+  assert.equal(doc.querySelector('#ts-work-meta .ts-meta-chip--status'), null);
+  assert.doesNotMatch(doc.getElementById('ts-work-meta').textContent, /Estrenada/);
+});

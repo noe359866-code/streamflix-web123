@@ -394,6 +394,15 @@
 }
 .ts-meta-chip--rating { border-color: rgba(255, 194, 71, 0.4); background: rgba(255, 194, 71, 0.1); color: #ffd77a; }
 .ts-meta-chip--cert { letter-spacing: 0.06em; }
+/* Estado de una película aún no estrenada: se distingue del año sin gritar. */
+.ts-meta-chip--status {
+  padding: 1px 8px;
+  border: 1px solid rgba(255, 138, 92, 0.42);
+  border-radius: 999px;
+  background: rgba(255, 138, 92, 0.12);
+  color: #ffd3c4;
+  font-weight: 700;
+}
 /* Puntuación de TMDb: anillo cónico con la nota real y su recuento. */
 .ts-work-score {
   display: inline-flex;
