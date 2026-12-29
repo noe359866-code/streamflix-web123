@@ -386,8 +386,8 @@ UMBRA lo aprueba. Si prefieres revisarlos antes, pon la variable del repositorio
 
 ## Funciona solo (Umbra Pro)
 
-No hay nada que configurar ni lista que mantener: dos veces al día
-(**05:00 y 17:00 UTC**) el aportador se despierta y ejecuta el ciclo completo de
+No hay nada que configurar ni lista que mantener: **cada 3 horas**
+(00, 03, 06… 21 UTC) el aportador se despierta y ejecuta el ciclo completo de
 **Umbra Aportador Pro**:
 
 1. **Respeta el cupo y diagnostica el entorno**: si en la tanda anterior UMBRA
@@ -666,7 +666,7 @@ archivo no existe (o `UMBRA_TANDA_ARCHIVO` apunta a otro lado), manda
 
 **Tandas largas: 400 aportes.** `UMBRA_MAX_APORTES` vale por defecto **400** y el
 job tiene 350 minutos. Para no perderlo todo si una tanda se alarga, existe
-`UMBRA_TIEMPO_MAX_MIN` (300): al llegar, se deja de empezar aportes y se informa
+`UMBRA_TIEMPO_MAX_MIN` (300 suelto; **150** en el workflow, que dispara cada 3 h): al llegar, se deja de empezar aportes y se informa
 (`detenido_por_tiempo`) con lo hecho y lo pendiente. Lo ya aportado queda en
 `.umbra-estado.json`, así que la siguiente tanda sigue sin repetir.
 

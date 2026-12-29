@@ -16,9 +16,11 @@ permissions:
   pull-requests: write
 
 on:
-  # Solo: dos veces al día elige títulos por su cuenta y los envía a revisión.
+  # Solo: cada 3 horas elige títulos por su cuenta y los envía a revisión
+  # (00, 03, 06, 09, 12, 15, 18 y 21 UTC). GitHub puede retrasar el disparo unos
+  # minutos si está cargado: la hora exacta no es parte del contrato.
   schedule:
-    - cron: '0 5,17 * * *'
+    - cron: '0 */3 * * *'
   # Al guardar la cola (aportes.txt) en main se ejecuta solo: no hay que pulsar nada.
   push:
     branches: [main]
@@ -35,8 +37,10 @@ jobs:
   aportar:
     name: Aportador UMBRA
     runs-on: ubuntu-latest
-    # Hasta 400 títulos, y las esperas que pida el sitio si se agota el cupo.
-    timeout-minutes: 350
+    # Tope duro del job. La tanda se corta sola antes (UMBRA_TIEMPO_MAX_MIN,
+    # 150 min por defecto) para que quepa entre dos disparos de 3 h sin que la
+    # siguiente quede esperando en la cola del grupo `umbra-aportar`.
+    timeout-minutes: 200
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -165,7 +169,10 @@ jobs:
           # Meta acumulada de aportes ENVIADOS entre tandas: la campaña no se
           # detiene hasta alcanzarla, contando solo los enviados. `0` la desactiva.
           UMBRA_META_ENVIADOS: ${{ vars.UMBRA_META_ENVIADOS || '400' }}
-          UMBRA_TIEMPO_MAX_MIN: ${{ vars.UMBRA_TIEMPO_MAX_MIN || '300' }}
+          # Con una tanda cada 3 h, cada una se corta a las 2 h 30 min: así
+          # siempre termina antes de que la siguiente pida el turno. Subirlo
+          # (p. ej. 300) solo tiene sentido con menos disparos al día.
+          UMBRA_TIEMPO_MAX_MIN: ${{ vars.UMBRA_TIEMPO_MAX_MIN || '150' }}
           UMBRA_MAX_POR_OBRA: ${{ vars.UMBRA_MAX_POR_OBRA || '3' }}
           UMBRA_PACK: ${{ vars.UMBRA_PACK || 'informar' }}
           # Fuentes de addons de Stremio (activas por defecto): `off` las omite sin

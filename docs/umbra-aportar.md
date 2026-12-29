@@ -108,10 +108,16 @@ peticiones y una huella de la cookie nueva.
 
 El workflow `Aportar torrents a UMBRA` (`.github/workflows/aportar-umbra.yml`)
 no pide datos: **Actions → Aportar torrents a UMBRA → Run workflow** y ya está.
-Corre por su cuenta dos veces al día (05:00 y 17:00 UTC) en modo `auto`, que
+Corre por su cuenta **cada 3 horas** (00, 03, 06… 21 UTC) en modo `auto`, que
 elige los títulos de los catálogos populares y crea **borradores** sin publicar.
 Para pedir un título puntual está el workflow aparte
 «Aportar un título concreto (manual)».
+
+Cada tanda se corta a los **150 minutos** (`UMBRA_TIEMPO_MAX_MIN`) para que
+termine antes del siguiente disparo; el grupo de concurrencia `umbra-aportar`
+garantiza que nunca hay dos tandas a la vez. Si UMBRA declara el cupo agotado o
+pide esperar tras un `429`, la tanda siguiente se salta sola sin gastar una
+petición (`UMBRA_RESPETAR_CUPO=1`).
 
 Los modos disponibles (por variable del repositorio `UMBRA_MODO`):
 
