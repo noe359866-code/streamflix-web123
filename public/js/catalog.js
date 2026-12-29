@@ -683,7 +683,51 @@
     meta.appendChild(make('span', 'card-date', year ? String(year) : 'Buscado'));
     card.appendChild(meta);
     li.appendChild(card);
+    li.appendChild(buildRemoveButton(`Quitar ${entry.t} del historial`, () => removeRecent(entry)));
     return li;
+  }
+
+  /* La misma identidad que usa torrent-search.js al guardar el historial:
+     TMDb manda, luego IMDb y, sin IDs, el título normalizado. */
+  const recentKeyOf = item => (item?.tmdb
+    ? `tmdb:${item.type}:${item.tmdb}`
+    : item?.imdb ? `imdb:${item.imdb}` : `name:${String(item?.t || '').toLowerCase()}`);
+
+  /* Quita una obra del historial local y repinta la fila. Sin almacenamiento
+     disponible no hay nada que borrar: la fila sigue como estaba. */
+  function removeRecent(entry) {
+    try {
+      const parsed = JSON.parse(window.localStorage.getItem(RECENT_KEY) || '[]');
+      const list = Array.isArray(parsed) ? parsed : [];
+      const target = recentKeyOf(entry);
+      window.localStorage.setItem(RECENT_KEY, JSON.stringify(
+        list.filter(item => item && typeof item === 'object' && recentKeyOf(item) !== target)
+      ));
+    } catch { /* el historial es opcional */ }
+    renderRecents();
+    try { window.dispatchEvent(new window.CustomEvent('tp:recent-removed', { detail: entry })); } catch { /* sin aviso */ }
+  }
+
+  /* X de la esquina: vive fuera del enlace para no anidar controles dentro de
+     una tarjeta pulsable, y conserva el foco dentro de la fila al borrar. */
+  function buildRemoveButton(label, onRemove) {
+    const button = make('button', 'card-remove', '×');
+    button.type = 'button';
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    button.addEventListener('click', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      const row = button.closest('li');
+      const track = row?.parentElement;
+      const index = track ? [...track.children].indexOf(row) : -1;
+      onRemove();
+      // El foco no se pierde: pasa a la tarjeta que ocupó ese hueco.
+      const cards = track ? [...track.querySelectorAll('.card')] : [];
+      const next = cards[Math.min(Math.max(index, 0), cards.length - 1)];
+      if (next && typeof next.focus === 'function') next.focus();
+    });
+    return button;
   }
 
   /* ---------- Mi lista: obras guardadas en este dispositivo ---------- */
@@ -722,6 +766,10 @@
     meta.appendChild(make('span', 'card-date', entry.year ? String(entry.year) : 'Guardada'));
     card.appendChild(meta);
     li.appendChild(card);
+    li.appendChild(buildRemoveButton(`Quitar ${entry.title} de Mi lista`, () => {
+      try { window.TorrentProWatchlist?.remove?.({ tmdb: entry.tmdb, type: entry.type }); } catch { /* sin almacenamiento */ }
+      renderWatchlist();
+    }));
     return li;
   }
 
@@ -750,12 +798,14 @@
     if (!section || !track) return;
     const entries = readRecents();
     track.replaceChildren();
+    const count = section.querySelector('.row-count');
     if (!entries.length) {
+      // Sin obras el recuento vuelve a su marcador para no anunciar un número viejo.
+      if (count) count.textContent = '–';
       section.hidden = true;
       return;
     }
     entries.forEach(entry => track.appendChild(buildRecentCard(entry)));
-    const count = section.querySelector('.row-count');
     if (count) count.textContent = String(entries.length);
     section.hidden = catalogFilter !== 'all';
     wireRowArrows(section, track);

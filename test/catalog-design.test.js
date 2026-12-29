@@ -51,9 +51,10 @@ function catalogFixture() {
 }
 
 async function boot(t) {
-  const [html, searchScript, catalogScript] = await Promise.all([
+  const [html, searchScript, watchlistScript, catalogScript] = await Promise.all([
     htmlPromise,
     readFile(new URL('../public/js/torrent-search.js', import.meta.url), 'utf8'),
+    readFile(new URL('../public/js/watchlist.js', import.meta.url), 'utf8'),
     readFile(new URL('../public/js/catalog.js', import.meta.url), 'utf8')
   ]);
   const dom = new JSDOM(html, { url: 'https://app.example/', runScripts: 'outside-only', pretendToBeVisual: true });
@@ -78,6 +79,7 @@ async function boot(t) {
     };
   };
   dom.window.eval(searchScript);
+  dom.window.eval(watchlistScript);
   dom.window.eval(catalogScript);
   t.after(() => {
     dom.window.dispatchEvent(new dom.window.Event('pagehide'));
@@ -688,4 +690,57 @@ test('la ficha no publica filas de catálogo vacías: allí el catálogo ni se c
   }
   // Las filas estáticas (Plataformas) siguen a la vista: no dependen del catálogo.
   assert.equal(doc.getElementById('cat-plataformas').hidden, false);
+});
+
+test('la X del historial quita un título y la fila se queda coherente', async t => {
+  const { doc, waitFor } = await boot(t);
+  const store = doc.defaultView.localStorage;
+  store.setItem('tp-recent-works-v1', JSON.stringify([
+    { t: 'Dune: Part Two', type: 'movie', y: 2024, tmdb: 693134, poster: 'https://openposterdb.com/x/tmdb/poster-default/movie-693134.jpg' },
+    { t: 'Breaking Bad', type: 'series', y: 2008, tmdb: 1396 }
+  ]));
+  doc.defaultView.dispatchEvent(new doc.defaultView.CustomEvent('tp:recent'));
+  const section = doc.getElementById('cat-recientes');
+  await waitFor(() => section.hidden === false && section.querySelectorAll('.card').length === 2, 'historial con dos obras');
+
+  const rows = [...section.querySelectorAll('.row-track > li')];
+  const remove = rows[0].querySelector('.card-remove');
+  assert.ok(remove, 'cada tarjeta del historial lleva su X');
+  assert.equal(remove.tagName, 'BUTTON');
+  assert.equal(remove.getAttribute('aria-label'), 'Quitar Dune: Part Two del historial');
+  assert.equal(remove.title, 'Quitar Dune: Part Two del historial');
+  // La X es hermana del enlace, nunca un control dentro de otro control.
+  assert.equal(rows[0].querySelector('a .card-remove'), null);
+  assert.equal(rows[0].querySelector('a')?.getAttribute('href'), '/torrent/movie/693134?auto=1');
+
+  remove.click();
+  await waitFor(() => section.querySelectorAll('.card').length === 1, 'queda una obra');
+  assert.equal(section.querySelector('.row-count').textContent, '1');
+  assert.equal(section.querySelector('.card-title').textContent, 'Breaking Bad');
+  assert.deepEqual(JSON.parse(store.getItem('tp-recent-works-v1')).map(entry => entry.tmdb), [1396]);
+  // El foco no se pierde con el botón: cae en la tarjeta que ocupó el hueco.
+  assert.equal(doc.activeElement, section.querySelector('.card'), 'el foco sigue en la fila');
+
+  section.querySelector('.card-remove').click();
+  await waitFor(() => section.hidden === true, 'sin historial la fila se oculta');
+  assert.equal(section.querySelector('.row-count').textContent, '–');
+  assert.deepEqual(JSON.parse(store.getItem('tp-recent-works-v1')), []);
+});
+
+test('la X de Mi lista quita la obra guardada sin abrir la ficha', async t => {
+  const { doc, waitFor } = await boot(t);
+  const store = doc.defaultView.localStorage;
+  store.setItem('tp:watchlist', JSON.stringify([
+    { tmdb: 603, type: 'movie', title: 'The Matrix', year: 1999, poster: '' },
+    { tmdb: 1396, type: 'series', title: 'Breaking Bad', year: 2008, poster: '' }
+  ]));
+  doc.defaultView.dispatchEvent(new doc.defaultView.StorageEvent('storage', { key: 'tp:watchlist' }));
+  const section = doc.getElementById('cat-milista');
+  await waitFor(() => section.hidden === false && section.querySelectorAll('.card').length === 2, 'Mi lista con dos obras');
+  const remove = section.querySelector('.card-remove');
+  assert.equal(remove.getAttribute('aria-label'), 'Quitar The Matrix de Mi lista');
+  remove.click();
+  await waitFor(() => section.querySelectorAll('.card').length === 1, 'queda una guardada');
+  assert.equal(section.querySelector('.card-title').textContent, 'Breaking Bad');
+  assert.deepEqual(JSON.parse(store.getItem('tp:watchlist')).map(entry => entry.tmdb), [1396]);
 });
