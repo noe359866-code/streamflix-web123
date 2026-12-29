@@ -75,6 +75,7 @@ import { markSrrdbVerified, querySrrdbReleases, srrdbImdbDigits } from './provid
 import { queryXrelReleases } from './providers/xrel.js';
 import { fetchTorznab } from './providers/torznab.js';
 import { debridSearchCandidateLimit, enhanceStreamsWithDebrid } from './debrid.js';
+import { resolveWebOrigin, webSearchUrl } from './web-links.js';
 
 const ANIME_ONLY_PROVIDERS = new Set([
   'animetosho', 'tokyotosho', 'anirena', 'acgrip', 'acgnx', 'frozenlayer',
@@ -727,8 +728,18 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
   if (!hasDebrid || !selected.length) return selected;
   const searchStreams = extraOut.length > selected.length ? extraOut : selected;
   try {
+    // «Ver en la web» con la identidad real de la obra: IMDb manda y el
+    // título queda como respaldo cuando el addon no recibe un ID válido.
+    const webUrl = webSearchUrl({
+      origin: resolveWebOrigin(process.env),
+      type,
+      imdbId: imdb,
+      title: meta?.name,
+      season,
+      episode
+    });
     return await withDeadline(
-      () => enhanceStreamsWithDebrid({ streams: selected, searchStreams, candidates, debrid: config.debrid, fetcher, diagnostics }),
+      () => enhanceStreamsWithDebrid({ streams: selected, searchStreams, candidates, debrid: config.debrid, fetcher, diagnostics, webUrl }),
       15000
     );
   } catch (error) {

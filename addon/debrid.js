@@ -715,7 +715,7 @@ function cachePrioritizedStreams(selected, searchCandidates, cachedHashes) {
  * no ofrecen una sonda previa. Nunca lanza: ante cualquier fallo devuelve
  * los streams tal cual.
  */
-export async function enhanceStreamsWithDebrid({ streams, searchStreams, candidates, debrid, fetcher, diagnostics } = {}) {
+export async function enhanceStreamsWithDebrid({ streams, searchStreams, candidates, debrid, fetcher, diagnostics, webUrl = '' } = {}) {
   const list = Array.isArray(streams) ? streams : [];
   // Defensa en profundidad: aunque la configuración llegue por otra vía, máx. 3 servicios,
   // sin duplicados y solo con credenciales de formato válido.
@@ -802,9 +802,15 @@ export async function enhanceStreamsWithDebrid({ streams, searchStreams, candida
           ? '720p'
           : 'other';
     const sizeLabel = size > 0 ? `💾 ${(size / 1073741824).toFixed(2)} GB` : '';
+    // Un enlace desbloqueado no trae ficha propia en la app: se ofrece la
+    // misma obra en la web para revisar sinopsis, reparto o episodios.
+    const webLink = /^https?:\/\//i.test(String(webUrl || ''))
+      ? `[Ver en la web](${webUrl})`
+      : '';
     return [{
       name: service.name,
       title: [filename, [`☁️ ${service.name} · [${service.tag}+]`, sizeLabel].filter(Boolean).join(' · ')].filter(Boolean).join('\n'),
+      ...(webLink ? { description: webLink } : {}),
       url: result.url,
       behaviorHints: {
         bingeGroup: `magnetar-${service.id}-${resTag}`,

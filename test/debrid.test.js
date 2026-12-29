@@ -625,3 +625,38 @@ test('HTTP: los streams con debrid configurado se sirven no-store y sin la clave
   assert.ok(!withDebrid.body.includes(KEY));
   resetDebridUsageLimiter();
 });
+
+test('un enlace desbloqueado ofrece «Ver en la web» de la obra en la web', async t => {
+  const KEY = 'a'.repeat(32);
+  const fetcher = mockFetcher(url => {
+    if (url.includes('/v4/magnet/upload')) {
+      return jsonResponse({ status: 'success', data: { magnets: [{ id: 5, hash: HASH_A, ready: true, error: null }] } });
+    }
+    if (url.includes('/v4/magnet/files')) {
+      return jsonResponse({ status: 'success', data: { magnets: [{ files: [{ n: 'Example 2020 1080p.mkv', s: 2000, l: 'https://alldebrid.example/link' }] }] } });
+    }
+    if (url.includes('/v4/link/unlock')) {
+      return jsonResponse({ status: 'success', data: { link: 'https://cdn.alldebrid.example/movie.mkv', filename: 'Example 2020 1080p.mkv', filesize: 2000, delayed: false } });
+    }
+    throw new Error(`Ruta inesperada: ${url}`);
+  });
+  const webUrl = 'https://torrent-pro.top/search?type=movie&imdb=tt0133093';
+  const resolved = await enhanceStreamsWithDebrid({
+    streams: [torrentStream(HASH_A)],
+    candidates: [{ hash: HASH_A, name: 'Example 2020 1080p.mkv', size: 2000 }],
+    debrid: [{ service: 'alldebrid', apiKey: KEY }],
+    fetcher,
+    webUrl
+  });
+  assert.equal(resolved[0].url, 'https://cdn.alldebrid.example/movie.mkv');
+  assert.equal(resolved[0].description, `[Ver en la web](${webUrl})`);
+  // Sin URL web válida no se inventa enlace.
+  const plain = await enhanceStreamsWithDebrid({
+    streams: [torrentStream(HASH_A)],
+    candidates: [{ hash: HASH_A, name: 'Example 2020 1080p.mkv', size: 2000 }],
+    debrid: [{ service: 'alldebrid', apiKey: KEY }],
+    fetcher,
+    webUrl: 'javascript:alert(1)'
+  });
+  assert.equal(plain[0].description, undefined);
+});
