@@ -18,7 +18,9 @@ Una **redirección** o un **401** significan sesión cerrada: nada de lo demás
 importa hasta arreglarlo. Según [su página de cookies](https://umbra-lat.org/legal/cookies),
 la sesión dura **7 días como máximo** y su identificador cambia cada cierto
 tiempo: el aportador adopta el nuevo y lo guarda cifrado en la caché de Actions
-para la ejecución siguiente; si no puede, avisa. Cómo copiar la cookie para que dure:
+para la ejecución siguiente; si no puede, avisa. Cuando la sesión muere del todo
+y existen los secretos `UMBRA_USUARIO` y `UMBRA_CLAVE`, inicia sesión con la
+cuenta (`addon/umbra-login.js`), guarda la cookie nueva y repite la tanda una vez. Cómo copiar la cookie para que dure:
 [docs/umbra-aportar.md](umbra-aportar.md#cómo-copiar-la-cookie-tres-formatos-válidos).
 
 Un **429** trae la espera en `Retry-After`, `retry_after_seconds` o las cabeceras `X-RateLimit-Reset` / `X-RateLimit-Remaining` (`extraerRateLimit`). El gobernador de cupo (`addon/umbra-cuota.js`) lee esas cabeceras, aplica ritmo adaptativo entre llamadas (`UMBRA_PACING_MS`, 250 ms por defecto) y limita el presupuesto por tanda (`UMBRA_MAX_LLAMADAS_API`, 220 por defecto) para cortar limpio antes de disparar un 429. Si el sitio responde `429`, respeta y persiste `cupo_hasta` en `.umbra-estado.json`, y la siguiente tanda salta automáticamente sin gastar peticiones mientras la espera siga vigente (`UMBRA_RESPETAR_CUPO=1`; se puede forzar con `UMBRA_FORZAR_TANDA=1`).
@@ -384,8 +386,8 @@ UMBRA lo aprueba. Si prefieres revisarlos antes, pon la variable del repositorio
 
 ## Funciona solo (Umbra Pro)
 
-No hay nada que configurar ni lista que mantener: dos veces al día
-(**05:00 y 17:00 UTC**) el aportador se despierta y ejecuta el ciclo completo de
+No hay nada que configurar ni lista que mantener: **cada 3 horas**
+(00, 03, 06… 21 UTC) el aportador se despierta y ejecuta el ciclo completo de
 **Umbra Aportador Pro**:
 
 1. **Respeta el cupo y diagnostica el entorno**: si en la tanda anterior UMBRA
@@ -505,6 +507,11 @@ tocan). Qué torrents descartó el ranking y por qué queda en
 `report.torrent.fuentes_stats` (`{ succeeded, failed, byCode, skipped, fuentes }`,
 con pares `fuente:CODIGO×n`), y el error `sin_fuente` lo resume en el propio mensaje, p. ej.
 `(fuentes: 2 respondieron, 3 fallaron; peerflix:UPSTREAM_TIMEOUT×2)`.
+Un addon de Stremio que ha perdido su perfil aparece como
+`latinobox:UPSTREAM_UNCONFIGURED×1` (devuelve un aviso sin `infoHash`, no una
+búsqueda vacía) y su puerta lo enfría tras dos fallos, así que no cuesta una
+petición por título: `node scripts/umbra-doctor.js --profundo` dice cuáles están
+en ese estado.
 
 **Fuentes de terceros por variables del repositorio (activas salvo `off`):**
 
@@ -659,7 +666,7 @@ archivo no existe (o `UMBRA_TANDA_ARCHIVO` apunta a otro lado), manda
 
 **Tandas largas: 400 aportes.** `UMBRA_MAX_APORTES` vale por defecto **400** y el
 job tiene 350 minutos. Para no perderlo todo si una tanda se alarga, existe
-`UMBRA_TIEMPO_MAX_MIN` (300): al llegar, se deja de empezar aportes y se informa
+`UMBRA_TIEMPO_MAX_MIN` (300 suelto; **150** en el workflow, que dispara cada 3 h): al llegar, se deja de empezar aportes y se informa
 (`detenido_por_tiempo`) con lo hecho y lo pendiente. Lo ya aportado queda en
 `.umbra-estado.json`, así que la siguiente tanda sigue sin repetir.
 

@@ -16,9 +16,11 @@ permissions:
   pull-requests: write
 
 on:
-  # Solo: dos veces al día elige títulos por su cuenta y los envía a revisión.
+  # Solo: cada 3 horas elige títulos por su cuenta y los envía a revisión
+  # (00, 03, 06, 09, 12, 15, 18 y 21 UTC). GitHub puede retrasar el disparo unos
+  # minutos si está cargado: la hora exacta no es parte del contrato.
   schedule:
-    - cron: '0 5,17 * * *'
+    - cron: '0 */3 * * *'
   # Al guardar la cola (aportes.txt) en main se ejecuta solo: no hay que pulsar nada.
   push:
     branches: [main]
@@ -35,8 +37,10 @@ jobs:
   aportar:
     name: Aportador UMBRA
     runs-on: ubuntu-latest
-    # Hasta 400 títulos, y las esperas que pida el sitio si se agota el cupo.
-    timeout-minutes: 350
+    # Tope duro del job. La tanda se corta sola antes (UMBRA_TIEMPO_MAX_MIN,
+    # 150 min por defecto) para que quepa entre dos disparos de 3 h sin que la
+    # siguiente quede esperando en la cola del grupo `umbra-aportar`.
+    timeout-minutes: 200
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -47,13 +51,28 @@ jobs:
       - name: Instalar dependencias de producción
         run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
-      - name: Comprobar que existe el secreto UMBRA_COOKIE
+      - name: Comprobar la sesión (cookie o cuenta)
         env:
           COOKIE: ${{ secrets.UMBRA_COOKIE }}
+          USUARIO: ${{ secrets.UMBRA_USUARIO }}
+          CLAVE: ${{ secrets.UMBRA_CLAVE }}
         run: |
+          if [ -n "$USUARIO" ] || [ -n "$CLAVE" ]; then
+            echo "::add-mask::$USUARIO"
+            echo "::add-mask::$CLAVE"
+            if [ -n "$USUARIO" ] && [ -n "$CLAVE" ]; then
+              echo "::notice::Cuenta configurada: si la sesión caduca, el aportador inicia sesión solo."
+            else
+              echo "::warning::UMBRA_USUARIO y UMBRA_CLAVE deben estar los dos para renovar la sesión sola."
+            fi
+          fi
           if [ -z "$COOKIE" ]; then
-            echo "::error::Falta el secreto UMBRA_COOKIE. Settings → Secrets and variables → Actions → New repository secret: pega la cabecera Cookie de umbra-lat.org con la sesión iniciada."
-            exit 1
+            if [ -n "$USUARIO" ] && [ -n "$CLAVE" ]; then
+              echo "::notice::Sin UMBRA_COOKIE: se inicia sesión con UMBRA_USUARIO/UMBRA_CLAVE."
+            else
+              echo "::error::Falta el secreto UMBRA_COOKIE (o UMBRA_USUARIO + UMBRA_CLAVE). Settings → Secrets and variables → Actions → New repository secret: pega la cabecera Cookie de umbra-lat.org con la sesión iniciada."
+              exit 1
+            fi
           fi
           echo "::add-mask::$COOKIE"
           # Huella (sha256 recortado) del identificador de sesión: permite
@@ -89,6 +108,8 @@ jobs:
           UMBRA_SESION: .umbra-sesion.json
           UMBRA_ESTADO: .umbra-estado.json
           UMBRA_COOKIE: ${{ secrets.UMBRA_COOKIE }}
+          UMBRA_USUARIO: ${{ secrets.UMBRA_USUARIO }}
+          UMBRA_CLAVE: ${{ secrets.UMBRA_CLAVE }}
           UMBRA_BASE_URL: ${{ vars.UMBRA_BASE_URL }}
           UMBRA_REMUXDB: ${{ vars.UMBRA_REMUXDB || '1' }}
           TORRENTCLAW_API_KEY: ${{ secrets.TORRENTCLAW_API_KEY }}
@@ -98,6 +119,11 @@ jobs:
         env:
           UMBRA_SESION: .umbra-sesion.json
           UMBRA_COOKIE: ${{ secrets.UMBRA_COOKIE }}
+          # Cuenta de UMBRA: si la sesión caduca (7 días), el aportador inicia
+          # sesión con ella, guarda la cookie nueva cifrada y sigue la tanda
+          # (addon/umbra-login.js). Sin estos secretos se comporta como antes.
+          UMBRA_USUARIO: ${{ secrets.UMBRA_USUARIO }}
+          UMBRA_CLAVE: ${{ secrets.UMBRA_CLAVE }}
           # Todo tiene un valor sensato; si algún día quieres cambiarlo, se hace
           # con una variable del repositorio (Settings → Variables), sin tocar
           # este archivo ni rellenar formularios.
@@ -143,7 +169,10 @@ jobs:
           # Meta acumulada de aportes ENVIADOS entre tandas: la campaña no se
           # detiene hasta alcanzarla, contando solo los enviados. `0` la desactiva.
           UMBRA_META_ENVIADOS: ${{ vars.UMBRA_META_ENVIADOS || '400' }}
-          UMBRA_TIEMPO_MAX_MIN: ${{ vars.UMBRA_TIEMPO_MAX_MIN || '300' }}
+          # Con una tanda cada 3 h, cada una se corta a las 2 h 30 min: así
+          # siempre termina antes de que la siguiente pida el turno. Subirlo
+          # (p. ej. 300) solo tiene sentido con menos disparos al día.
+          UMBRA_TIEMPO_MAX_MIN: ${{ vars.UMBRA_TIEMPO_MAX_MIN || '150' }}
           UMBRA_MAX_POR_OBRA: ${{ vars.UMBRA_MAX_POR_OBRA || '3' }}
           UMBRA_PACK: ${{ vars.UMBRA_PACK || 'informar' }}
           # Fuentes de addons de Stremio (activas por defecto): `off` las omite sin

@@ -140,6 +140,54 @@ export function crearSesionGuardada({
 }
 
 /**
+ * Cabeceras `Set-Cookie` de una respuesta, con o sin `getSetCookie`.
+ *
+ * `Headers.getSetCookie()` es la forma correcta (Node 20+, undici), pero no
+ * todos los `fetcher` la exponen: los que solo devuelven `get('set-cookie')`
+ * dejaban pasar todas las renovaciones del sitio sin guardar ninguna.
+ */
+export function setCookiesDe(response) {
+  const headers = response?.headers;
+  if (!headers) return [];
+  if (typeof headers.getSetCookie === 'function') {
+    const lista = headers.getSetCookie();
+    if (Array.isArray(lista) && lista.length) return lista;
+  }
+  if (typeof headers.raw === 'function') {
+    const crudo = headers.raw();
+    const lista = crudo?.['set-cookie'];
+    if (Array.isArray(lista) && lista.length) return lista;
+  }
+  const unica = typeof headers.get === 'function' ? headers.get('set-cookie') : '';
+  // Un `Set-Cookie` suelto no se parte por comas: `Expires` también las lleva.
+  return unica ? [unica] : [];
+}
+
+/**
+ * Adopta las cookies nuevas de una respuesta. Devuelve cuántas cambiaron.
+ *
+ * Por defecto solo **renueva** las que ya venían en el secreto: una respuesta
+ * puede traer cookies de analítica o de visitante y no deben acabar en la
+ * cabecera que se manda a UMBRA (`admitirNuevas: false`). El acceso con la
+ * cuenta sí las admite, porque ahí la cookie de sesión puede ser nueva del todo.
+ *
+ * Una cookie que el sitio borra no es la nueva: guardarla dejaría al bot fuera.
+ */
+export function aplicarSetCookie(response, cookies, { admitirNuevas = false } = {}) {
+  let cambios = 0;
+  for (const linea of setCookiesDe(response)) {
+    const [, name, value] = String(linea).match(/^\s*([^=;\s]+)=([^;]+)/) || [];
+    if (!name || !value) continue;
+    if (/;\s*max-age=(?:0|-\d+)\s*(?:;|$)|;\s*expires=[^;]*\b1970\b/i.test(linea)) continue;
+    if (!admitirNuevas && !cookies.has(name)) continue;
+    if (cookies.get(name) === value) continue;
+    cookies.set(name, value);
+    cambios += 1;
+  }
+  return cambios;
+}
+
+/**
  * Peticiones a UMBRA con la cookie al día: como un navegador, se adopta la que
  * mande el sitio. Solo para UMBRA: el buscador usa el `fetcher` sin cookie.
  */
@@ -149,16 +197,7 @@ export function conSesion(fetcher, cookies, alCambiar = () => {}) {
     const response = await fetcher(url, { ...options, headers: { ...options.headers, Cookie } });
     // Sin sesión también manda una, pero es la de un visitante.
     if (response?.status === 401 || (response?.status >= 300 && response?.status < 400)) return response;
-    let cambio = false;
-    for (const linea of response?.headers?.getSetCookie?.() || []) {
-      const [, name, value] = linea.match(/^\s*([^=;\s]+)=([^;]+)/) || [];
-      if (!cookies.has(name) || cookies.get(name) === value) continue;
-      // Una cookie que se borra no es la nueva: guardarla dejaría al bot fuera.
-      if (/;\s*max-age=(?:0|-\d+)\s*(?:;|$)|;\s*expires=[^;]*\b1970\b/i.test(linea)) continue;
-      cookies.set(name, value);
-      cambio = true;
-    }
-    if (cambio) alCambiar();
+    if (aplicarSetCookie(response, cookies)) alCambiar();
     return response;
   };
 }

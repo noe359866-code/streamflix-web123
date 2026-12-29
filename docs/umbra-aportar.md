@@ -16,7 +16,9 @@ supo mapear.
 El addon desplegado **no participa**: no hay endpoint web, no se guarda ninguna
 cookie en el servidor. La sesión vive en el secreto `UMBRA_COOKIE` de GitHub
 Actions y, si UMBRA cambia su identificador, en la caché de Actions, cifrada con
-una clave que sale de ese secreto.
+una clave que sale de ese secreto. Si además están los secretos `UMBRA_USUARIO` y
+`UMBRA_CLAVE`, el bot **inicia sesión solo** cuando la cookie caduca y guarda la
+nueva (ver [renovación con la cuenta](#renovación-automática-con-la-cuenta-30-de-diciembre-de-2026)).
 
 > Publica únicamente contenido del que tengas derecho a compartir y respeta las
 > normas del tracker (categorías, títulos, duplicados, ratio). El aporte queda a
@@ -27,6 +29,8 @@ una clave que sale de ese secreto.
 - Cuenta en UMBRA con permiso para aportar.
 - Un secreto de repositorio llamado exactamente **`UMBRA_COOKIE`**
   (Settings → Secrets and variables → Actions → New repository secret).
+- Opcionales, para que el bot renueve la sesión sin ti: **`UMBRA_USUARIO`** y
+  **`UMBRA_CLAVE`**, los de esa misma cuenta.
 - Opcionalmente, variables de repositorio `UMBRA_BASE_URL` y
   `UMBRA_APORTAR_PATH` si el sitio cambia de dominio o de ruta.
 
@@ -61,14 +65,59 @@ usas en el navegador, el bot se queda fuera, y por eso conviene la ventana apart
 job responde «la cookie no tiene sesión activa», vuelve a copiarla y actualiza el
 secreto. Para invalidarla, cierra sesión en el sitio.
 
+Con la cuenta configurada (siguiente apartado) ya no hace falta copiarla cada
+semana: el bot entra solo cuando hace falta.
+
+### Renovación automática con la cuenta (30 de diciembre de 2026)
+
+Hasta ahora, cuando la sesión moría de verdad (7 días, o al cerrarla desde otro
+sitio), el aportador solo podía avisar y esperar a que alguien copiara otra
+cookie. Ahora, si existen los secretos **`UMBRA_USUARIO`** y **`UMBRA_CLAVE`**:
+
+1. Al fallar `/aportar` o `/api/sesion`, se abre la pantalla de acceso
+   (`UMBRA_LOGIN_PATH` o `/acceso`, `/login`, `/entrar`…).
+2. Se lee su `<form>` real con el mismo lector que el resto del aportador: no se
+   adivina el endpoint ni los nombres de los campos.
+3. Se rellenan usuario y contraseña conservando todos los campos ocultos (CSRF)
+   y se envía el `POST`.
+4. Se adoptan las cookies nuevas —también las que vienen en la redirección, que
+   es donde suele llegar la de sesión—, se guardan cifradas en `.umbra-sesion.json`
+   y se confirma contra `/api/sesion`.
+5. La tanda se repite una sola vez con la cookie nueva y sigue donde estaba.
+
+Se usa en el aportador (tanda automática y manual) y en el barrido de borradores.
+Si el acceso no es posible, el informe lo dice y se sigue con la cookie de
+`UMBRA_COOKIE`, sin reintentar en cada título:
+
+| Motivo | Qué significa |
+| --- | --- |
+| `sin_credenciales` | Faltan `UMBRA_USUARIO` o `UMBRA_CLAVE`; se comporta como antes |
+| `sin_formulario` | La página de acceso no trae un formulario reconocible (¿cambió el sitio?) |
+| `captcha` | El acceso pide captcha o Cloudflare Turnstile: no se resuelve por código |
+| `credenciales_rechazadas` | El sitio devolvió la pantalla de acceso: revisa usuario y contraseña |
+| `redireccion_externa` | El formulario o el `POST` apuntan a otro origen: no se envían credenciales |
+| `red` | No se pudo hablar con el sitio |
+
+Lo que **no** hace: no guarda ni escribe la contraseña en ningún sitio (viaja en
+el cuerpo del `POST` y se oculta en los logs), no toca el secreto del repositorio,
+no resuelve captchas ni códigos de doble factor, y no envía credenciales fuera de
+`UMBRA_BASE_URL`. El informe solo lleva ruta, nombres de campo, número de
+peticiones y una huella de la cookie nueva.
+
 ## Los tres modos
 
 El workflow `Aportar torrents a UMBRA` (`.github/workflows/aportar-umbra.yml`)
 no pide datos: **Actions → Aportar torrents a UMBRA → Run workflow** y ya está.
-Corre por su cuenta dos veces al día (05:00 y 17:00 UTC) en modo `auto`, que
+Corre por su cuenta **cada 3 horas** (00, 03, 06… 21 UTC) en modo `auto`, que
 elige los títulos de los catálogos populares y crea **borradores** sin publicar.
 Para pedir un título puntual está el workflow aparte
 «Aportar un título concreto (manual)».
+
+Cada tanda se corta a los **150 minutos** (`UMBRA_TIEMPO_MAX_MIN`) para que
+termine antes del siguiente disparo; el grupo de concurrencia `umbra-aportar`
+garantiza que nunca hay dos tandas a la vez. Si UMBRA declara el cupo agotado o
+pide esperar tras un `429`, la tanda siguiente se salta sola sin gastar una
+petición (`UMBRA_RESPETAR_CUPO=1`).
 
 Los modos disponibles (por variable del repositorio `UMBRA_MODO`):
 
@@ -165,6 +214,33 @@ siempre activa `strictSpanish` y separa su caché con `spanish-strict`.
 - `UMBRA_PROVEEDORES` limita el conjunto de fuentes (por defecto, todas las
   torrent del servidor; las fuentes abiertas tipo Internet Archive no entran).
 
+### Fuentes: los doce addons de Stremio
+
+Además de las webs e índices propios, la búsqueda consulta **doce addons de
+Stremio** por IMDb (`GET {base}/stream/{movie|series}/{tt…}.json`): Torrentio,
+Peerflix, TorrentsDB, FreeClaw, Magnetio, Comet, MediaFusion, LatinoBox,
+TorrentClaw, Meteor, Spanish Streams y StremThru Torz. Cada uno tiene su propia
+puerta (caché de 15 min, ritmo de 1,5 s y 150 peticiones/h) y su URL se cambia
+con `<FUENTE>_BASE_URL`; el valor `off` lo apaga. Algunos llevan el perfil en la
+ruta (`MAGNETIO_BASE_URL`, `LATINOBOX_BASE_URL`, `METEOR_BASE_URL`,
+`STREMTHRU_BASE_URL`): si su dueño regenera el perfil, hay que fijar el nuevo.
+
+Un addon sin perfil no responde «cero resultados», sino un **aviso** («no debrid
+service is configured», «cuenta suspendida»…) sin ningún info-hash. Eso se
+detecta como fuente no disponible (`UPSTREAM_UNCONFIGURED` en el informe), no
+como búsqueda vacía, y dos fallos seguidos la dejan en enfriamiento (10 min, 20,
+40, 60) el resto de la ejecución: no cuesta una petición por título. Se recupera
+sola en la tanda siguiente si el dueño arregla el perfil.
+
+Para ver el estado real de cada uno:
+
+```bash
+node scripts/umbra-doctor.js --profundo   # manifiesto + un título canario por addon
+```
+
+Sin `--profundo` solo se pide el manifiesto (barato); con él se comprueba que de
+verdad devuelven torrents con info-hash.
+
 Si el nombre coincide con varias obras, el job **no elige una en silencio**:
 falla, lista las candidatas y pide `UMBRA_ANIO` o `UMBRA_IMDB`.
 
@@ -211,6 +287,8 @@ torrent).
 | --- | --- | --- |
 | `UMBRA_COOKIE` / `UMBRA_COOKIE_FILE` | — | **Obligatoria.** Sesión del sitio en formato cabecera, JSON o Netscape (secreto del workflow o archivo local con permisos `0600`) |
 | `UMBRA_SESION` | — | Archivo donde se guarda, cifrada, la sesión que UMBRA renueva; sin él no se guarda |
+| `UMBRA_USUARIO` / `UMBRA_CLAVE` | — | Cuenta de UMBRA para renovar la cookie cuando la sesión caduca (secretos; sin las dos no se intenta) |
+| `UMBRA_LOGIN_PATH` | `/acceso` y otras | Ruta de la pantalla de acceso, si el sitio la cambia |
 | `UMBRA_MODO` | `descubrir` | `descubrir`, `simulacro` o `publicar` |
 | `UMBRA_BASE_URL` | `https://umbra-lat.org` | Origen HTTPS, sin credenciales, rutas ni parámetros |
 | `UMBRA_APORTAR_PATH` | rutas candidatas | Ruta de la página de aporte (p. ej. `/aportar`) |

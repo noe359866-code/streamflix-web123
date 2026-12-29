@@ -1,3 +1,4 @@
+import { AddonError } from '../errors.js';
 import { objectRows } from '../provider-support.js';
 import { ADULT_RELEASE_TITLE, PUBLIC_TRACKERS, magnetUri, parseSize, safeBytes, safeSeeders, sanitizeTrackers } from '../common.js';
 import { json } from './support.js';
@@ -194,6 +195,26 @@ export function parseStremioStreams(data, source) {
   return items;
 }
 
+/**
+ * Instancias de Stremio que pierden su perfil devuelven 200 con un único stream
+ * de aviso («not configured», «cuenta suspendida»…) sin infoHash. Eso no es una
+ * búsqueda vacía: es una fuente que no puede aportar nada hasta que su dueño la
+ * arregle, y no debe costar una petición por título.
+ */
+const AVISO_INSTANCIA_RE = /(?:not\s+configured|configuration\s+could\s+not\s+be\s+read|unconfigured|no\s+debrid\s+service|suspendid[oa]|bloquead[oa]|cuenta\s+(?:bloqueada|suspendida))/i;
+
+/** Devuelve el aviso de la instancia (sin torrents) o `null` si la respuesta es normal. */
+export function avisoDeInstancia(data) {
+  const streams = Array.isArray(data?.streams) ? data.streams : [];
+  if (!streams.length || streams.some(entry => typeof entry?.infoHash === 'string' && /^[a-f0-9]{40}$/i.test(entry.infoHash.trim()))) return null;
+  for (const entry of objectRows(streams)) {
+    const texto = [entry?.title, entry?.description, entry?.name].filter(Boolean).join(' ');
+    if (!AVISO_INSTANCIA_RE.test(texto)) continue;
+    return cleanText(texto, 160) || 'la instancia no está configurada';
+  }
+  return null;
+}
+
 export async function queryStremioAddon(fetcher, spec, { type, imdb, season, episode }, env = process.env) {
   const base = stremioBase(spec, env);
   if (!base || !['movie', 'series'].includes(type)) return [];
@@ -206,5 +227,14 @@ export async function queryStremioAddon(fetcher, spec, { type, imdb, season, epi
     id = `${imdb}:${s}:${e}`;
   }
   const data = await json(fetcher, `${base}/stream/${type}/${id}.json`);
-  return parseStremioStreams(data, spec.source);
+  const items = parseStremioStreams(data, spec.source);
+  if (!items.length) {
+    const aviso = avisoDeInstancia(data);
+    if (aviso) {
+      // `UPSTREAM_UNCONFIGURED` no inventa torrents: la tanda sigue sin esa fuente
+      // y el cortacircuitos de su puerta la deja en paz el resto de la ejecución.
+      throw new AddonError('UPSTREAM_UNCONFIGURED', `${spec.source} no puede buscar: ${aviso}`, 503);
+    }
+  }
+  return items;
 }

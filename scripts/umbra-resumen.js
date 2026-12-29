@@ -85,6 +85,11 @@ export function resumenMarkdown(report) {
     ...(sinIntentar > 0 ? [`${sinIntentar} título(s) quedaron sin intentar.`] : []),
     ...(detenidoMsg ? [detenidoMsg] : []),
     ...(report.esperas_cupo ? [`Se esperó ${report.esperas_cupo.minutos} min a que UMBRA repusiera el cupo.`] : []),
+    ...(report.sesion_renovada
+      ? [`Sesión de UMBRA: ${report.sesion_renovada.ok
+        ? `renovada con la cuenta (${Number(report.sesion_renovada.peticiones) || 0} petición(es)${report.sesion_renovada.ruta ? ` desde ${limpio(report.sesion_renovada.ruta, 30)}` : ''}); la cookie nueva queda guardada cifrada.`
+        : `no se pudo renovar con la cuenta (${limpio(report.sesion_renovada.motivo || 'sin motivo', 40)}): se siguió con la cookie de UMBRA_COOKIE`}.`]
+      : []),
     ...(cuotaLinea ? [cuotaLinea] : []),
     ...(cupoServidorLinea ? [`${cupoServidorLinea} Reparto: ${Object.entries(report.cuota?.porCategoria || {}).filter(([, n]) => n).map(([cat, n]) => `${cat} ${n}`).join(', ') || 'sin llamadas'}.`] : []),
     ...(report.episodios?.pedidos ? [`Series: ${report.episodios.pedidos} episodio(s) de ${report.episodios.series} serie(s) en esta tanda.`] : []),

@@ -37,6 +37,7 @@ import {
   redactSecrets, safeUrlForReport, sanitizeCookie
 } from '../addon/umbra-aportar.js';
 import { conSesion, crearSesionGuardada, resolverCookieEnv } from '../addon/umbra-sesion.js';
+import { credencialesDe, renovarSesion } from '../addon/umbra-login.js';
 import { getCinemetaCatalog } from '../addon/catalog.js';
 import { LANGUAGE_BADGES, clasificaIdiomas, languagesOf, normalizarIdiomaUmbra } from '../addon/languages.js';
 import { lookupWebTitles, sameWorkTitle, searchWebTorrents, splitNameYear } from '../addon/web-torrents.js';
@@ -111,7 +112,7 @@ const AUDIO_CODES = {
 };
 const SESION_RENOVADA = 'UMBRA ha cambiado el identificador de la sesión durante la ejecución y no se pudo guardar el nuevo. La cookie de UMBRA_COOKIE puede no valer en la próxima: cópiala de nuevo.';
 // Lo de los 7 días y el cambio de identificador lo dice https://umbra-lat.org/legal/cookies
-const SESION_CADUCADA = 'La cookie no tiene sesión activa. UMBRA cierra cada sesión a los 7 días como máximo y cambia su identificador cada cierto tiempo, también cuando la usas en tu navegador. Entra en una ventana de incógnito, copia la cookie en UMBRA_COOKIE y cierra la ventana sin cerrar sesión.';
+const SESION_CADUCADA = 'La cookie no tiene sesión activa. UMBRA cierra cada sesión a los 7 días como máximo y cambia su identificador cada cierto tiempo, también cuando la usas en tu navegador. Con UMBRA_USUARIO y UMBRA_CLAVE el bot entra solo; si no están, entra en una ventana de incógnito, copia la cookie en UMBRA_COOKIE y cierra la ventana sin cerrar sesión.';
 
 const cleanSpace = value => String(value ?? '').replace(/\s+/g, ' ').trim();
 const listEnv = (env, name) => String(env[name] || '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
@@ -1439,7 +1440,9 @@ export async function runAportarApi({
   fetcher = runtimeFetch, env = process.env, writeFile = writeFileSync, log = console.log,
   findTorrentFn = findTorrent, uuid = randomUUID, sleep, cookies = new Map(), barrido: opcionesBarrido = {},
   audio: consultor = crearConsultorAudio({ fetcher, env }), sesion = crearSesionGuardada({ env }),
-  cache = null, cuota = null, liveSession = null
+  cache = null, cuota = null, liveSession = null,
+  // Una sola renovación por tanda: si la cuenta no entra, no se reintenta en cada título.
+  renovadaSesion = false, renovarSesionFn = renovarSesion, renovacion = null
 } = {}) {
   const base = normalizeUmbraBase(String(env.UMBRA_BASE_URL || DEFAULT_UMBRA_BASE).trim());
   if (!base) throw new Error('UMBRA_BASE_URL debe ser un origen HTTPS público, sin credenciales ni rutas (p. ej. https://umbra-lat.org).');
@@ -1450,7 +1453,12 @@ export async function runAportarApi({
   const reportPath = String(env.UMBRA_REPORTE || 'umbra-aportar-api.json');
   const cookieRaw = resolverCookieEnv(env);
   const cookie = sanitizeCookie(cookieRaw, { host: new URL(base).hostname });
-  const secrets = [cookie.header, cookieRaw, String(env.TORRENTCLAW_API_KEY || '').trim(), ...cookie.pairs.map(pair => pair.value)].filter(Boolean);
+  const cuenta = credencialesDe(env);
+  const secrets = [
+    cookie.header, cookieRaw, String(env.TORRENTCLAW_API_KEY || '').trim(), ...cookie.pairs.map(pair => pair.value),
+    // Las credenciales de la cuenta no deben aparecer nunca en un informe ni en un log.
+    cuenta.usuario, cuenta.clave
+  ].filter(Boolean);
   const redact = text => redactSecrets(text, ...secrets, ...cookies.values());
   const report = {
     generado: new Date().toISOString(),
@@ -1468,12 +1476,17 @@ export async function runAportarApi({
         return sesion ? createHash('sha256').update(String(sesion.value)).digest('hex').slice(0, 12) : null;
       })()
     },
-    pasos: []
+    pasos: [],
+    // Si la sesión se renovó con la cuenta (ver `sesionMuerta`), queda aquí: sin
+    // credenciales, solo ruta, campos, peticiones y huella.
+    ...(renovacion ? { sesion_renovada: renovacion } : {})
   };
   const step = (name, detail = {}) => {
     report.pasos.push({ paso: name, ...detail });
     log(`· ${name}${detail.estado ? `: ${detail.estado}` : ''}`);
   };
+  // La tanda que se repite tras iniciar sesión con la cuenta deja constancia.
+  if (renovacion?.ok) step('sesión', { estado: 'renovada con la cuenta' });
   // Si se agotó el cupo, el informe lleva cuánto pide esperar el sitio y el gobernador guarda `cupo_hasta`.
   const motivoDe = error => {
     if (error?.retryAfterMs) {
@@ -1495,7 +1508,25 @@ export async function runAportarApi({
     return { report, exitCode, ...(error ? { error: report.error } : {}) };
   };
 
-  if (!cookie.pairs.length) return finish(1, 'UMBRA_COOKIE está vacío o no tiene pares válidos.', 'sesion');
+  // Sesión muerta: con credenciales de la cuenta se inicia sesión y se repite la
+  // tanda con la cookie nueva (una sola vez). Sin ellas, se informa como antes.
+  const sesionMuerta = async (mensaje, motivo = 'sesion') => {
+    if (renovadaSesion || !cuenta.configuradas) return finish(1, mensaje, motivo);
+    const intento = await renovarSesionFn({ fetcher, cookies, env, base, sesion, userAgent });
+    const resumen = { ...intento.resumen, ok: intento.ok, motivo: intento.motivo || '', detalle: intento.detalle || '' };
+    step('sesión', { estado: intento.ok ? 'renovada con la cuenta' : `no se pudo renovar (${intento.motivo})` });
+    if (!intento.ok) {
+      report.sesion_renovada = resumen;
+      report.avisos = [...(report.avisos || []), `No se pudo iniciar sesión en UMBRA: ${intento.detalle}. Se sigue con la cookie de UMBRA_COOKIE.`];
+      return finish(1, mensaje, motivo);
+    }
+    return runAportarApi({
+      fetcher, env, writeFile, log, findTorrentFn, uuid, sleep, cookies, barrido: opcionesBarrido,
+      audio: consultor, sesion, cache, cuota, liveSession: null, renovadaSesion: true, renovarSesionFn, renovacion: resumen
+    });
+  };
+
+  if (!cookie.pairs.length && !cookies.size) return sesionMuerta('UMBRA_COOKIE está vacío o no tiene pares válidos.', 'sesion');
   // Los títulos de una tanda comparten `cookies`: puede haber cambiado en el anterior.
   if (!cookies.size) {
     for (const { name, value } of cookie.pairs) cookies.set(name, value);
@@ -1581,8 +1612,7 @@ export async function runAportarApi({
         if (!csrf && csrfDesdeApi) csrf = csrfDesdeApi;
         report.sesion = { ...(report.sesion || {}), api };
         if (api !== 200) {
-          return finish(
-            1,
+          return sesionMuerta(
             `${SESION_CADUCADA}${huella ? ` La cookie usada tiene huella ${report.cookie.huella}: si la del secreto UMBRA_COOKIE es otra, no se guardó.` : ''}`,
             'sesion'
           );
@@ -1592,7 +1622,7 @@ export async function runAportarApi({
         step('sesión', { estado: 'la API confirma sesión; se reintenta la página', api });
         report.avisos = [...(report.avisos || []), 'La API confirma sesión válida aunque /aportar no la muestre: se sigue con el token disponible.'];
       }
-      if (!session?.autenticada && !apiConfirmada) return finish(1, `${SESION_CADUCADA}${huella}`, 'sesion');
+      if (!session?.autenticada && !apiConfirmada) return sesionMuerta(`${SESION_CADUCADA}${huella}`, 'sesion');
       if (!csrf) {
         if (apiConfirmada) {
           return finish(1, 'La API confirma sesión válida (200), pero no se encontró el token CSRF en /aportar; el sitio puede haber cambiado la página.', 'sin_csrf');
@@ -2932,6 +2962,20 @@ export async function runAportesEnLote({
         parar = false;
         report.avisos = [...(report.avisos || []), `«${job.titulo || 'un título'}» dio 401 pero /api/sesion confirma la sesión: se sigue con el resto.`];
         log?.(`· ${job.titulo || 'un título'}: 401 puntual, la API confirma sesión; se sigue.`);
+      } else if (!interno.sesion_renovada && credencialesDe(env).configuradas) {
+        // La sesión está muerta de verdad: se inicia sesión con la cuenta y se
+        // sigue con el resto de la tanda en vez de abandonarla.
+        const intento = await renovarSesion({ fetcher, cookies: deps.cookies, env, sesion: deps.sesion });
+        const resumen = { ...intento.resumen, ok: intento.ok, motivo: intento.motivo || '', detalle: intento.detalle || '' };
+        report.sesion_renovada = resumen;
+        interno.sesion_renovada = resumen;
+        if (intento.ok) {
+          parar = false;
+          report.avisos = [...(report.avisos || []), 'La sesión había caducado: se inició sesión con la cuenta y la tanda siguió con la cookie nueva.'];
+          log?.('· sesión renovada con la cuenta; se sigue con el resto.');
+        } else {
+          report.avisos = [...(report.avisos || []), `No se pudo iniciar sesión en UMBRA: ${intento.detalle}.`];
+        }
       }
     }
     const error = result.error ? limpiar(result.error) : null;
@@ -3081,6 +3125,7 @@ Variables principales:
   UMBRA_MODO=auto-publicar|auto|borrador|simulacro|publicar|descubrir|borradores
   UMBRA_TITULO / UMBRA_ANIO / UMBRA_EPISODIO / UMBRA_MAGNET / UMBRA_TORRENT_ARCHIVO
   UMBRA_COOKIE / UMBRA_COOKIE_FILE / UMBRA_SESION / UMBRA_ESTADO / UMBRA_COLA
+  UMBRA_USUARIO / UMBRA_CLAVE / UMBRA_LOGIN_PATH   (renueva la cookie sola al caducar)
   UMBRA_SOLO_ESPANOL=1 / UMBRA_PURGAR_NO_ESPANOL=1 / UMBRA_BORRAR_DUPLICADOS=1
   UMBRA_RESPETAR_CUPO=1 / UMBRA_DESCUBRIR=smart|clasico / UMBRA_CORTE_BORRADORES=1`);
     process.exit(0);

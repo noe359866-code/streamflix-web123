@@ -297,3 +297,22 @@ test('StremThru Torz: perfil P2P, description, audio y fileIdx se conservan sin 
   assert.equal(items[2].fileIdx, 4, 'se conservan archivos distintos del mismo torrent');
   assert.match(items[2].languages, /Castellano/);
 });
+
+test('un addon sin perfil no es una búsqueda vacía: se detecta y se marca como no configurado', async () => {
+  const { avisoDeInstancia } = await import('../addon/providers/stremio-addon.js');
+  const suspendida = { streams: [{ name: 'LatinoBox ⛔ Cuenta Suspendida', title: '⛔ Tu usuario @P2P_5 ha sido bloqueado por el administrador.\n💬 Toca aquí para escribirnos en Comunidad.', externalUrl: 'https://latinobox.daleplay.biz/comunidad' }] };
+  const meteor = { streams: [{ name: 'Meteor - Not configured', description: "No debrid service is configured for this install.\nThis install's configuration could not be read.", externalUrl: 'https://meteorfortheweebs.midnightignite.me/status/video/unconfigured.mp4', behaviorHints: { notWebReady: true } }] };
+  assert.match(avisoDeInstancia(suspendida), /bloqueado/);
+  assert.match(avisoDeInstancia(meteor), /not configured|configuration could not be read/i);
+  assert.equal(avisoDeInstancia({ streams: [] }), null, 'una búsqueda vacía normal no es un aviso');
+  assert.equal(avisoDeInstancia(sample), null, 'con torrents no hay aviso que mirar');
+
+  const fetcher = async raw => Response.json(String(raw).includes('latinobox') ? suspendida : meteor);
+  const error = await queryStremioAddon(fetcher, STREMIO_ADDON_PROVIDERS.latinobox, { type: 'movie', imdb: 'tt1234567' }, {})
+    .then(() => null, err => err);
+  assert.equal(error?.code, 'UPSTREAM_UNCONFIGURED');
+  assert.match(error.message, /LatinoBox/);
+  // Una fuente que responde sin torrents pero sin aviso sigue siendo «sin resultados», no un fallo.
+  const vacio = async () => Response.json({ streams: [] });
+  assert.deepEqual(await queryStremioAddon(vacio, STREMIO_ADDON_PROVIDERS.torrentio, { type: 'movie', imdb: 'tt1234567' }, {}), []);
+});
