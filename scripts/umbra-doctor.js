@@ -14,6 +14,7 @@ import { fetch as runtimeFetch } from 'undici';
 import { DEFAULT_UMBRA_BASE, normalizeUmbraBase, detectSession, findCsrfToken } from '../addon/umbra-aportar.js';
 import { extraerRateLimit, esRetoCloudflare } from '../addon/umbra-api.js';
 import { crearSesionGuardada, resolverCookieDetallada } from '../addon/umbra-sesion.js';
+import { credencialesDe } from '../addon/umbra-login.js';
 import { crearCacheUmbra } from '../addon/umbra-cache.js';
 import { cupoDelServidor, estadoCooldown, formatearEspera } from '../addon/umbra-cuota.js';
 import { crearTelemetria } from '../addon/umbra-telemetria.js';
@@ -145,6 +146,17 @@ export async function runDoctorUmbra(options = {}) {
     sesionDetalle = 'sin UMBRA_COOKIE, UMBRA_COOKIE_FILE ni sesión guardada';
     sesionEstado = 'aviso';
     recomendaciones.push('Define UMBRA_COOKIE (o UMBRA_COOKIE_FILE / UMBRA_SESION_CLAVE + .umbra-sesion.json) para publicar aportes.');
+  }
+  // La cuenta permite renovar la cookie sin copiarla a mano cada 7 días.
+  const cuenta = credencialesDe(env);
+  if (cuenta.configuradas) {
+    sesionDetalle = `${sesionDetalle} · cuenta configurada (renueva sola si caduca)`;
+    anotar('Renovación con la cuenta', 'ok', 'UMBRA_USUARIO y UMBRA_CLAVE están definidos: se inicia sesión sola cuando la cookie caduca');
+  } else {
+    anotar('Renovación con la cuenta', 'aviso', cuenta.faltan.join(' y ') === 'UMBRA_USUARIO y UMBRA_CLAVE'
+      ? 'sin cuenta: cuando la cookie caduque habrá que copiarla a mano'
+      : `faltan ${cuenta.faltan.join(' y ')}: sin las dos no se puede renovar la sesión sola`);
+    recomendaciones.push('Para que el bot renueve la cookie solo, define los secretos UMBRA_USUARIO y UMBRA_CLAVE (Settings → Secrets and variables → Actions).');
   }
   anotar('Credenciales UMBRA', sesionEstado, sesionDetalle);
   if (estSesion.aviso) recomendaciones.push(estSesion.aviso);
@@ -284,6 +296,7 @@ export async function runDoctorUmbra(options = {}) {
     sesion: {
       fuente_cookie: resCookie.fuente,
       tiene_cookie_sesion: tieneCookieSesion,
+      cuenta: { configurada: cuenta.configuradas, faltan: cuenta.faltan },
       sesion_guardada: estSesion.sellada ? { ruta: estSesion.ruta, desde: estSesion.desde, dias: estSesion.dias, diasRestantes: estSesion.diasRestantes, porCaducar: estSesion.porCaducar, caducada: estSesion.caducada } : null
     },
     cupo: { ...cooldown, servidor: cupoServidor },

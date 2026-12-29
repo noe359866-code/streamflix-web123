@@ -60,12 +60,18 @@ jobs:
       - name: Instalar dependencias de producción
         run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
-      - name: Comprobar que existe el secreto UMBRA_COOKIE
+      - name: Comprobar la sesión (cookie o cuenta)
         env:
           COOKIE: ${{ secrets.UMBRA_COOKIE }}
+          USUARIO: ${{ secrets.UMBRA_USUARIO }}
+          CLAVE: ${{ secrets.UMBRA_CLAVE }}
         run: |
-          if [ -z "$COOKIE" ]; then
-            echo "::error::Falta el secreto UMBRA_COOKIE (Settings → Secrets and variables → Actions)."
+          if [ -n "$USUARIO" ] || [ -n "$CLAVE" ]; then
+            echo "::add-mask::$USUARIO"
+            echo "::add-mask::$CLAVE"
+          fi
+          if [ -z "$COOKIE" ] && { [ -z "$USUARIO" ] || [ -z "$CLAVE" ]; }; then
+            echo "::error::Falta UMBRA_COOKIE (o UMBRA_USUARIO + UMBRA_CLAVE) en Settings → Secrets and variables → Actions."
             exit 1
           fi
           echo "::add-mask::$COOKIE"
@@ -84,6 +90,9 @@ jobs:
         env:
           UMBRA_SESION: .umbra-sesion.json
           UMBRA_COOKIE: ${{ secrets.UMBRA_COOKIE }}
+          # Cuenta de UMBRA: renueva la cookie sola si la sesión caduca.
+          UMBRA_USUARIO: ${{ secrets.UMBRA_USUARIO }}
+          UMBRA_CLAVE: ${{ secrets.UMBRA_CLAVE }}
           UMBRA_MODO: ${{ inputs.modo }}
           UMBRA_TITULO: ${{ inputs.titulo }}
           UMBRA_ANIO: ${{ inputs.anio }}

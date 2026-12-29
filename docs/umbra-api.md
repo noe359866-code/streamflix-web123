@@ -18,7 +18,9 @@ Una **redirección** o un **401** significan sesión cerrada: nada de lo demás
 importa hasta arreglarlo. Según [su página de cookies](https://umbra-lat.org/legal/cookies),
 la sesión dura **7 días como máximo** y su identificador cambia cada cierto
 tiempo: el aportador adopta el nuevo y lo guarda cifrado en la caché de Actions
-para la ejecución siguiente; si no puede, avisa. Cómo copiar la cookie para que dure:
+para la ejecución siguiente; si no puede, avisa. Cuando la sesión muere del todo
+y existen los secretos `UMBRA_USUARIO` y `UMBRA_CLAVE`, inicia sesión con la
+cuenta (`addon/umbra-login.js`), guarda la cookie nueva y repite la tanda una vez. Cómo copiar la cookie para que dure:
 [docs/umbra-aportar.md](umbra-aportar.md#cómo-copiar-la-cookie-tres-formatos-válidos).
 
 Un **429** trae la espera en `Retry-After`, `retry_after_seconds` o las cabeceras `X-RateLimit-Reset` / `X-RateLimit-Remaining` (`extraerRateLimit`). El gobernador de cupo (`addon/umbra-cuota.js`) lee esas cabeceras, aplica ritmo adaptativo entre llamadas (`UMBRA_PACING_MS`, 250 ms por defecto) y limita el presupuesto por tanda (`UMBRA_MAX_LLAMADAS_API`, 220 por defecto) para cortar limpio antes de disparar un 429. Si el sitio responde `429`, respeta y persiste `cupo_hasta` en `.umbra-estado.json`, y la siguiente tanda salta automáticamente sin gastar peticiones mientras la espera siga vigente (`UMBRA_RESPETAR_CUPO=1`; se puede forzar con `UMBRA_FORZAR_TANDA=1`).
