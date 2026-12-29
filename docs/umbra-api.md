@@ -507,6 +507,11 @@ tocan). Qué torrents descartó el ranking y por qué queda en
 `report.torrent.fuentes_stats` (`{ succeeded, failed, byCode, skipped, fuentes }`,
 con pares `fuente:CODIGO×n`), y el error `sin_fuente` lo resume en el propio mensaje, p. ej.
 `(fuentes: 2 respondieron, 3 fallaron; peerflix:UPSTREAM_TIMEOUT×2)`.
+Un addon de Stremio que ha perdido su perfil aparece como
+`latinobox:UPSTREAM_UNCONFIGURED×1` (devuelve un aviso sin `infoHash`, no una
+búsqueda vacía) y su puerta lo enfría tras dos fallos, así que no cuesta una
+petición por título: `node scripts/umbra-doctor.js --profundo` dice cuáles están
+en ese estado.
 
 **Fuentes de terceros por variables del repositorio (activas salvo `off`):**
 

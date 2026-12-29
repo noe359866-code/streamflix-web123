@@ -208,6 +208,33 @@ siempre activa `strictSpanish` y separa su caché con `spanish-strict`.
 - `UMBRA_PROVEEDORES` limita el conjunto de fuentes (por defecto, todas las
   torrent del servidor; las fuentes abiertas tipo Internet Archive no entran).
 
+### Fuentes: los doce addons de Stremio
+
+Además de las webs e índices propios, la búsqueda consulta **doce addons de
+Stremio** por IMDb (`GET {base}/stream/{movie|series}/{tt…}.json`): Torrentio,
+Peerflix, TorrentsDB, FreeClaw, Magnetio, Comet, MediaFusion, LatinoBox,
+TorrentClaw, Meteor, Spanish Streams y StremThru Torz. Cada uno tiene su propia
+puerta (caché de 15 min, ritmo de 1,5 s y 150 peticiones/h) y su URL se cambia
+con `<FUENTE>_BASE_URL`; el valor `off` lo apaga. Algunos llevan el perfil en la
+ruta (`MAGNETIO_BASE_URL`, `LATINOBOX_BASE_URL`, `METEOR_BASE_URL`,
+`STREMTHRU_BASE_URL`): si su dueño regenera el perfil, hay que fijar el nuevo.
+
+Un addon sin perfil no responde «cero resultados», sino un **aviso** («no debrid
+service is configured», «cuenta suspendida»…) sin ningún info-hash. Eso se
+detecta como fuente no disponible (`UPSTREAM_UNCONFIGURED` en el informe), no
+como búsqueda vacía, y dos fallos seguidos la dejan en enfriamiento (10 min, 20,
+40, 60) el resto de la ejecución: no cuesta una petición por título. Se recupera
+sola en la tanda siguiente si el dueño arregla el perfil.
+
+Para ver el estado real de cada uno:
+
+```bash
+node scripts/umbra-doctor.js --profundo   # manifiesto + un título canario por addon
+```
+
+Sin `--profundo` solo se pide el manifiesto (barato); con él se comprueba que de
+verdad devuelven torrents con info-hash.
+
 Si el nombre coincide con varias obras, el job **no elige una en silencio**:
 falla, lista las candidatas y pide `UMBRA_ANIO` o `UMBRA_IMDB`.
 

@@ -80,24 +80,31 @@ export const x1337xGate = registerGate('1337x', { ttlMs: 20 * 60_000, emptyTtlMs
 export const tpbGate = registerGate('tpb', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
 // TPB.run entrega el magnet en la tabla HTML de una sola petición.
 export const tpbrunGate = registerGate('tpbrun', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
+// Los addons de Stremio son una petición por título/episodio y de terceros: el
+// cortacircuitos importa más que en una API propia. Con dos fallos seguidos
+// (caído, 5xx, o un perfil que se perdió y solo devuelve su aviso) la fuente
+// queda en enfriamiento creciente —10 min, 20, 40, 60— en vez de gastar una
+// petición por cada título de la tanda.
+const PUERTA_ADDON = Object.freeze({ ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150, failureThreshold: 2, baseBackoffMs: 10 * 60_000, maxBackoffMs: 60 * 60_000 });
+
 // Torrentio y Peerflix son addons de Stremio: una petición por título/episodio.
-export const torrentioGate = registerGate('torrentio', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
-export const peerflixGate = registerGate('peerflix', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
+export const torrentioGate = registerGate('torrentio', PUERTA_ADDON);
+export const peerflixGate = registerGate('peerflix', PUERTA_ADDON);
 // Comet, MediaFusion y LatinoBox: instancias públicas de terceros y rate-limited (por defecto a petición del propietario, 26-dic-2026); ritmo conservador.
-export const cometGate = registerGate('comet', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
-export const mediafusionGate = registerGate('mediafusion', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
-export const latinoboxGate = registerGate('latinobox', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
+export const cometGate = registerGate('comet', PUERTA_ADDON);
+export const mediafusionGate = registerGate('mediafusion', PUERTA_ADDON);
+export const latinoboxGate = registerGate('latinobox', PUERTA_ADDON);
 // TorrentClaw: endpoint público de addon (sin clave); mismo ritmo conservador que el resto de instancias anidadas.
-export const torrentclawGate = registerGate('torrentclaw', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
+export const torrentclawGate = registerGate('torrentclaw', PUERTA_ADDON);
 // Meteor: instancia de terceros con perfil en la ruta; mismo ritmo conservador.
-export const meteorGate = registerGate('meteor', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
+export const meteorGate = registerGate('meteor', PUERTA_ADDON);
 // Spanish Streams: instancia en Beamup de terceros; mismo ritmo conservador.
-export const spanishStreamsGate = registerGate('spanishstreams', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
+export const spanishStreamsGate = registerGate('spanishstreams', PUERTA_ADDON);
 // StremThru Torz: instancia de terceros con perfil P2P en la ruta; ritmo conservador.
-export const stremthruGate = registerGate('stremthru', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
-export const torrentsdbGate = registerGate('torrentsdb', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
-export const freeclawGate = registerGate('freeclaw', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
-export const magnetioGate = registerGate('magnetio', { ttlMs: 15 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 1500, hourlyCap: 150 });
+export const stremthruGate = registerGate('stremthru', PUERTA_ADDON);
+export const torrentsdbGate = registerGate('torrentsdb', PUERTA_ADDON);
+export const freeclawGate = registerGate('freeclaw', PUERTA_ADDON);
+export const magnetioGate = registerGate('magnetio', PUERTA_ADDON);
 // CPASBIEN limita las peticiones consecutivas con HTTP 429: ritmo conservador
 // y cooldown adaptativo, sin convertir el límite en un vacío cacheable.
 export const cpasbienGate = registerGate('cpasbien', { ttlMs: 20 * 60_000, emptyTtlMs: 5 * 60_000, minIntervalMs: 2500, hourlyCap: 120 });

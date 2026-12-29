@@ -537,3 +537,33 @@ test('runAportarApi con UMBRA_BORRAR_DUPLICADOS=1 borra el borrador recién crea
   assert.match(res.report.avisos.join(' '), /duplicado.*se borró automáticamente/i);
 });
 
+
+test('umbra-doctor sondea los addons de Stremio y distingue el perfil perdido del vacío normal', async () => {
+  const fetcher = async raw => {
+    const url = String(raw);
+    if (url.endsWith('/manifest.json')) return jsonResp(200, { version: '9.9.9', resources: [{ name: 'stream' }] });
+    if (url.includes('latinobox')) return jsonResp(200, { streams: [{ name: 'LatinoBox ⛔ Cuenta Suspendida', title: '⛔ Tu usuario ha sido bloqueado por el administrador.', externalUrl: 'https://latinobox.daleplay.biz/comunidad' }] });
+    if (url.includes('meteor')) return jsonResp(200, { streams: [] });
+    return jsonResp(200, { streams: [{ infoHash: 'a'.repeat(40), name: 'ok', title: 'Dune 2021 2160p' }] });
+  };
+  const doc = await runDoctorUmbra({ env: { UMBRA_COOKIE: '__Host-umbra=cookie-1234' }, readFile: () => undefined, fetcher, profundo: true });
+  assert.equal(doc.red.addons.length, 12, 'los doce addons de Stremio entran en la sonda');
+  const porId = Object.fromEntries(doc.red.addons.map(addon => [addon.id, addon]));
+  assert.equal(porId.torrentio.estado, 'ok');
+  assert.equal(porId.torrentio.torrents, 1);
+  assert.equal(porId.torrentio.version, '9.9.9');
+  assert.equal(porId.latinobox.estado, 'aviso');
+  assert.match(porId.latinobox.aviso, /bloqueado/);
+  assert.match(porId.latinobox.detalle, /solo devuelve su aviso/);
+  assert.equal(porId.meteor.estado, 'aviso');
+  assert.equal(porId.meteor.torrents, 0);
+  const texto = formatearDoctorMarkdown(doc);
+  assert.match(texto, /Addons de Stremio/);
+  assert.match(texto, /Addon LatinoBox/);
+  assert.equal(JSON.stringify(doc).includes('cookie-1234'), false);
+
+  // `off` apaga el addon sin consultarlo.
+  const apagado = await runDoctorUmbra({ env: { UMBRA_COOKIE: '__Host-umbra=cookie-1234', TORRENTIO_BASE_URL: 'off' }, readFile: () => undefined, fetcher, profundo: true });
+  assert.equal(apagado.red.addons.find(addon => addon.id === 'torrentio').estado, 'apagado');
+  assert.ok(apagado.red.addons.filter(addon => addon.estado !== 'apagado').every(addon => addon.id !== 'torrentio'));
+});
