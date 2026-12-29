@@ -33,3 +33,19 @@ test('todas las páginas enlazan el manifest', async () => {
     assert.match(html, /<meta name="theme-color" content="#08090c">/, `${name}: color de tema`);
   }
 });
+
+test('el servidor publica el manifest con su tipo MIME correcto', async () => {
+  const { handleRequest } = await import('../server.js');
+  let status = 0;
+  let headers = {};
+  let body;
+  const res = {
+    get headersSent() { return body !== undefined; },
+    writeHead(code, hdrs = {}) { status = code; headers = Object.fromEntries(Object.entries(hdrs).map(([k, v]) => [k.toLowerCase(), v])); },
+    end(chunk) { if (chunk !== undefined) body = String(chunk); }
+  };
+  await handleRequest({ method: 'GET', url: '/site.webmanifest', headers: { host: 'app.example', 'accept-encoding': 'identity' }, socket: { remoteAddress: '8.8.8.8' } }, res);
+  assert.equal(status, 200);
+  assert.match(headers['content-type'], /application\/manifest\+json/);
+  assert.equal(JSON.parse(body).short_name, 'Torrent Pro');
+});
