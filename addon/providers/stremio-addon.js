@@ -103,6 +103,35 @@ export function stremioBase(spec, env = process.env) {
   return validStremioBase(spec.defaultBase);
 }
 
+/**
+ * Perfiles que ya fijan el español en la propia URL del addon (`languages=es`
+ * en Magnetio). El addon filtra en su servidor por audio español, pero sus
+ * `streams` no lo repiten en `name`/`title`: sin esta marca, el filtro estricto
+ * del aportador los descartaba como «idioma sin etiqueta» y Magnetio parecía
+ * una fuente muda. La marca dice de dónde viene la declaración; la
+ * verificación de audio (RemuxDB/TorrentClaw/pistas) sigue mandando después.
+ */
+const PERFIL_ESPANOL_RE = /\blanguages=(?:[^|&]*,)?es(?:[,|&_-]|$)/i;
+const MARCA_PERFIL_ES = '🌐 Español (perfil del addon)';
+
+export function perfilDeclaraEspanol(spec, env = process.env) {
+  const base = stremioBase(spec, env);
+  return base ? PERFIL_ESPANOL_RE.test(base) : false;
+}
+
+export function marcarPerfilEspanol(items, spec, env = process.env) {
+  if (!Array.isArray(items) || !items.length || !perfilDeclaraEspanol(spec, env)) return items;
+  return items.map(item => {
+    if (!item || typeof item !== 'object') return item;
+    const lenguajes = typeof item.languages === 'string' ? item.languages : '';
+    if (lenguajes.includes(MARCA_PERFIL_ES)) return item;
+    // `perfilEspanol` viaja con el torrent para que el informe pueda decir
+    // «idioma según el perfil del addon» y no «según el nombre»: es una
+    // declaración del perfil, no una pista del release.
+    return { ...item, perfilEspanol: true, languages: [lenguajes, MARCA_PERFIL_ES].filter(Boolean).join(' ').slice(0, 240) };
+  });
+}
+
 function cleanText(value, max = 250) {
   return String(value ?? '').replace(/[\u0000-\u001f\u007f\u200b-\u200d\ufeff]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 }

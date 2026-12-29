@@ -15,6 +15,7 @@ import { DEFAULT_UMBRA_BASE, normalizeUmbraBase, detectSession, findCsrfToken } 
 import { extraerRateLimit, esRetoCloudflare } from '../addon/umbra-api.js';
 import { crearSesionGuardada, resolverCookieDetallada } from '../addon/umbra-sesion.js';
 import { credencialesDe } from '../addon/umbra-login.js';
+import { hasTmdbCredentials } from '../addon/platforms.js';
 import { STREMIO_ADDON_PROVIDERS, avisoDeInstancia, stremioBase } from '../addon/providers/stremio-addon.js';
 import { crearCacheUmbra } from '../addon/umbra-cache.js';
 import { cupoDelServidor, estadoCooldown, formatearEspera } from '../addon/umbra-cuota.js';
@@ -165,6 +166,14 @@ export async function runDoctorUmbra(options = {}) {
   }
   anotar('Credenciales UMBRA', sesionEstado, sesionDetalle);
   if (estSesion.aviso) recomendaciones.push(estSesion.aviso);
+
+  // TMDb es opcional: mejora fichas y traduce ID de TMDb a IMDb, pero el
+  // barrido de años del descubrimiento va por Cinemeta y no la necesita.
+  const tmdbConfigurada = hasTmdbCredentials(env);
+  anotar('Credencial TMDb', tmdbConfigurada ? 'ok' : 'aviso', tmdbConfigurada
+    ? 'configurada (fichas completas y TMDb ↔ IMDb)'
+    : 'sin configurar: el catálogo de portada y la búsqueda solo por ID de TMDb no funcionan');
+  if (!tmdbConfigurada) recomendaciones.push('Opcional: añade el secreto TMDB_READ_ACCESS_TOKEN (o TMDB_API_KEY) para fichas completas y buscar por ID de TMDb.');
 
   // 4. Cupo UMBRA
   const cooldown = estadoCooldown(estadoObj, now());
@@ -348,6 +357,7 @@ export async function runDoctorUmbra(options = {}) {
       fuente_cookie: resCookie.fuente,
       tiene_cookie_sesion: tieneCookieSesion,
       cuenta: { configurada: cuenta.configuradas, faltan: cuenta.faltan },
+      tmdb: { configurada: tmdbConfigurada },
       sesion_guardada: estSesion.sellada ? { ruta: estSesion.ruta, desde: estSesion.desde, dias: estSesion.dias, diasRestantes: estSesion.diasRestantes, porCaducar: estSesion.porCaducar, caducada: estSesion.caducada } : null
     },
     cupo: { ...cooldown, servidor: cupoServidor },

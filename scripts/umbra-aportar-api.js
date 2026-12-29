@@ -26,7 +26,7 @@ import { runtimeFetch } from '../addon/compat.js';
 import {
   QUALITY_VALUES, RETO_CLOUDFLARE, apiRequest, buildContributionPayload, buildFiles, checkDuplicate, construirTecnicaCompleta, createDraft, deleteDraft, describePayload,
   draftPayload, esRetoCloudflare, extraerRateLimit, inspectSource, loadWork, mapSeriesFiles, normalizeSource, pickWork, planPack, qualityFromName, releaseTitle, requestKeyDeterminista, searchWorks, selectWork,
-  submitDraft, technicalLabels, updateDraft
+  readDraft, submitDraft, technicalLabels, updateDraft
 } from '../addon/umbra-api.js';
 import { deducirOrigen, deducirProcesado, episodesOf, esGrabacionDeCine, malaCalidad, normalizarOrigen, pesaPoco } from '../addon/umbra-release.js';
 import { comparableTitle } from '../addon/common.js';
@@ -51,6 +51,9 @@ import {
   inspeccionDesdeTorrentLocal, leerTorrentLocal, prepararCandidatosParaInspeccion, puntuarTorrentPro
 } from '../addon/umbra-torrent.js';
 import { borradorEnBackoff, debeCortarPaginacionBorradores, faltantesEnPayload, intentarCompletarOrigen, intentarCompletarResolucion } from '../addon/umbra-borradores.js';
+import { camposRechazados, prepararTecnica, rebajarCampos, vetarCampos } from '../addon/umbra-tecnica.js';
+import { matrizDescarte, mensajeDescarte, resumenDescarte } from '../addon/umbra-descarte.js';
+import { clasificarError, crearPresupuestoErrores, describirErrores, reintentar } from '../addon/umbra-resiliencia.js';
 
 export { pickWork };
 
@@ -245,9 +248,31 @@ const conIdioma = pistas => (pistas || []).some(pista => pista?.language && pist
 const sinAporte = (motivo, mensaje) => Object.assign(new Error(mensaje), { motivo });
 
 /**
- * Resumen compacto de qué fuentes fallaron en el buscador (para el informe):
- * `succeeded`/`failed` y por fuente el código del fallo y cuántas veces. Los
- * nombres y códigos vienen ya saneados del buscador.
+ * Ids de las fuentes que trajeron un torrent (`torrentio`, `magnetio`, `knaben`…).
+ * Los torrents fusionados por info-hash pueden venir de varias; los antiguos, sin
+ * `provider`, caen a su etiqueta visible. Sin esto el informe decía `fuentes: []`
+ * y parecía que el bot no consultaba los addons.
+ */
+const fuentesDeTorrent = item => {
+  const ids = Array.isArray(item?.providers) ? item.providers.map(id => String(id || '').trim()).filter(Boolean) : [];
+  if (ids.length) return ids;
+  if (item?.provider) return [String(item.provider).trim()].filter(Boolean);
+  return item?.source ? [String(item.source).trim()].filter(Boolean) : [];
+};
+
+/**
+ * De dónde sale el idioma que se declara en el aporte. `perfilEspanol` significa
+ * que el español no lo dice el release: lo declara el perfil del addon
+ * (Magnetio `languages=es`), y el informe debe decirlo así en vez de «nombre».
+ */
+export const idiomaSegunDe = torrent => torrent?.audioSegun
+  || (torrent?.perfilEspanol ? 'perfil del addon' : 'nombre');
+
+/**
+ * Resumen compacto de qué fuentes fallaron y cuáles respondieron con torrents
+ * (para el informe): `succeeded`/`failed`, por fuente el código del fallo y
+ * cuántas veces, y `respondieron` con los torrents que devolvió cada fuente antes
+ * de los filtros. Los nombres y códigos vienen ya saneados del buscador.
  */
 const fuentesStats = payload => {
   const stats = payload?.stats;
@@ -263,8 +288,16 @@ const fuentesStats = payload => {
     failed: Number(stats.failed) || 0,
     byCode: stats.byCode && typeof stats.byCode === 'object' ? stats.byCode : {},
     skipped: Array.isArray(stats.skipped) ? stats.skipped.length : Number(stats.skipped) || 0,
-    fuentes: resumen
+    fuentes: resumen,
+    respondieron: Object.fromEntries(Object.entries(stats.respondieron || {})
+      .filter(([, cuantos]) => Number(cuantos) > 0)
+      .map(([fuente, cuantos]) => [String(fuente).replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 40) || 'unknown', Number(cuantos)]))
   };
+};
+/** «con torrents: torrentio 9, magnetio 2» de las fuentes que respondieron. */
+const fuentesConTorrents = stats => {
+  const entradas = Object.entries(stats?.respondieron || {}).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  return entradas.length ? `; con torrents: ${entradas.map(([fuente, cuantos]) => `${fuente} ${cuantos}`).join(', ')}` : '';
 };
 /** «peerflix:UPSTREAM_TIMEOUT×2, torrentio:UPSTREAM_UNAVAILABLE×1» (los 5 más frecuentes). */
 const fuentesDetalle = stats => {
@@ -696,11 +729,48 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
     return validos;
   };
   const encontrados = soloEsta(lista(payload));
-  const pasadas = [
-    { requireLanguage: true, minSeeders, allowUnknownSeeders: false },
-    { requireLanguage: true, minSeeders: 0, allowUnknownSeeders: true, relajado: 'sin mínimo de seeders' },
-    ...(permitirSinIdioma ? [{ requireLanguage: false, minSeeders: 0, allowUnknownSeeders: true, relajado: 'idioma sin confirmar' }] : [])
-  ];
+  // Descarte exhaustivo: se evalúan TODAS las combinaciones de los filtros
+  // relajables (idioma × calidad × seeders) sobre los torrents de la tanda y la
+  // escalera de pasadas sale de las que de verdad aceptarían alguno. Así cada
+  // descarte tiene motivo y no se pierde una copia por probar combinaciones fijas.
+  let ultimaMatriz = null;
+  const pasadasDe = torrents => {
+    const matriz = matrizDescarte(torrents, {
+      idiomas: [...languages],
+      calidades: qualities,
+      minSeeders,
+      spanishOnly: soloEspanol(env),
+      permiteIdiomaLibre: permitirSinIdioma,
+      permiteCalidadLibre: false
+    });
+    ultimaMatriz = matriz;
+    // La pasada estricta va siempre primero, aunque la matriz no vea nada: manda
+    // `rankTorrents`, que conoce matices (variantes, origen) que la matriz resume.
+    const estricta = { requireLanguage: true, minSeeders, allowUnknownSeeders: false, relajado: null };
+    const relajadas = [];
+    const vistos = new Set([`exigido|${minSeeders}`]);
+    for (const fila of matriz.escalera) {
+      if (!fila.relajaciones) continue;
+      // Los seeders solo se relajan hasta el final (0 y desconocidos): los pasos
+      // intermedios no cambian qué se manda y sí complican el informe.
+      if (fila.politica.minSeeders > 0) continue;
+      const clave = `${fila.politica.idioma}|${fila.politica.minSeeders}`;
+      if (vistos.has(clave)) continue;
+      vistos.add(clave);
+      // Texto para el informe: dice exactamente qué se afloja en cada pasada.
+      const texto = fila.politica.idioma === 'cualquiera' ? 'idioma sin confirmar'
+        : fila.politica.idioma === 'espanol' ? 'español sin variante'
+          : 'sin mínimo de seeders';
+      relajadas.push({
+        requireLanguage: fila.politica.idioma !== 'cualquiera',
+        minSeeders: fila.politica.minSeeders,
+        allowUnknownSeeders: fila.politica.permitirSeedersDesconocidos,
+        relajado: texto,
+        aceptaria: fila.acepta
+      });
+    }
+    return [estricta, ...relajadas];
+  };
   // UMBRA no deja enviar un aporte sin origen ni idioma: se prefiere el que dice
   // los dos y, si no lo hay, el que aclara el idioma: su origen aún puede salir en
   // los archivos, y si no sale se prueba una alternativa que sí lo diga.
@@ -720,14 +790,18 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
   const elegir = torrents => {
     let rejected = [];
     let mejor = null;
-    for (const { relajado = null, ...filtro } of pasadas) {
-      // Un release sin idioma confirmado no le gana a otro que sí lo declara.
+    for (const { relajado = null, aceptaria = 0, ...filtro } of pasadasDe(torrents)) {
+      // Con algo que pasa los filtros estrictos no se relaja nada: las pasadas
+      // relajadas solo existen para no dejar la tanda sin aporte.
+      if (mejor && relajado) break;
       if (mejor && !filtro.requireLanguage) break;
       // Sin recorte antes de puntuar: `rankTorrents` ordena por seeders y con
       // `max: 20` un release con pocas semillas pero variante y origen perfectos
       // quedaba fuera antes de que `elegir` pudiera verlo.
       const ranked = rankTorrents(torrents, { languages, qualities, spanishOnly: soloEspanol(env), ...filtro, max: Math.max(torrents.length, 1) });
-      rejected = ranked.rejected;
+      // Los motivos que se informan son los de la pasada estricta: los de una
+      // pasada relajada dicen «idioma no pedido» y confundirían el diagnóstico.
+      if (!mejor) rejected = ranked.rejected;
       const orden = ranked.chosen.map(item => ({ item, nota: notaDe(item), pro: puntuarTorrentPro(item, { exigente }) }))
         .filter(({ nota }) => !exigente || nota >= COMPLETO)
         .sort((a, b) => b.nota - a.nota || semillas(b.item) - semillas(a.item) || origenDe(b.item) - origenDe(a.item) || calidadPts(b.item) - calidadPts(a.item) || b.pro - a.pro);
@@ -738,7 +812,7 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
           torrent: orden[0].item,
           alternativas: orden.slice(1).map(({ item }) => item).sort((a, b) => puntuarTorrentPro(b) - puntuarTorrentPro(a)).slice(0, ALTERNATIVAS),
           candidates: ranked.chosen.length,
-          fuentes: [...new Set(ranked.chosen.map(item => item.provider).filter(Boolean))],
+          fuentes: [...new Set(ranked.chosen.flatMap(fuentesDeTorrent).filter(Boolean))],
           ...(work ? { obra: { titulo: work.name, anio: work.year, tipo: work.type, imdb: work.imdbId, tmdb: work.tmdbId } } : {}),
           filters: {
             languages,
@@ -755,7 +829,7 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
       };
       if (mejor.nota === COMPLETO) break;
     }
-    return { mejor, rejected };
+    return { mejor, rejected, matriz: ultimaMatriz };
   };
 
   const mala = item => porQueEsMala([{ path: String(item.name || '').replaceAll('/', ' '), size_bytes: item.sizeBytes }], { calidad: item.quality, serie: (work?.type || input.type) === 'series' });
@@ -819,7 +893,14 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
       } catch { /* se sigue con los que ya hay */ }
     }
   }
-  if (mejor) return mejor.eleccion;
+  if (mejor) {
+    return {
+      ...mejor.eleccion,
+      stats: fuentesStats(payload),
+      // Por qué se cayeron los demás y qué combinación los habría aceptado.
+      rechazos: resumenDescarte(ultimaMatriz)
+    };
+  }
   if (encontrados.length && !torrents.length) {
     const cine = encontrados.some(item => esGrabacionDeCine([], item.name));
     throw sinAporte(cine ? 'grabacion_cine' : 'mala_calidad', `Solo hay copias de mala calidad y no se aportan: ${encontrados.length} encontradas (${[...new Set(encontrados.map(mala))].slice(0, 3).join(' · ')}).`);
@@ -830,11 +911,16 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
   if (!torrents.length) {
     const stats = fuentesStats(payload);
     const { succeeded = 0, failed = 0 } = payload.stats || {};
-    throw sinAporte('sin_fuente', `El buscador no devolvió ningún torrent${languages.length ? ` en ${languages.join('/')}` : ''} (fuentes: ${succeeded} respondieron, ${failed} fallaron${fuentesDetalle(stats)}).`);
+    throw sinAporte('sin_fuente', `El buscador no devolvió ningún torrent${languages.length ? ` en ${languages.join('/')}` : ''} (fuentes: ${succeeded} respondieron, ${failed} fallaron${fuentesDetalle(stats)}${fuentesConTorrents(stats)}).`);
   }
   if (exigente) throw sinAporte('sin_fuente', `Ninguno de los ${torrents.length} torrents encontrados dice a la vez su origen y qué español lleva.`);
   const razones = [...new Set(rejected.map(item => item.reason))].slice(0, 4).join(' · ');
-  throw sinAporte('sin_fuente', `Ningún torrent encaja (${torrents.length} encontrados): ${razones}.`);
+  const bloqueos = mensajeDescarte(ultimaMatriz);
+  const detalle = [razones, bloqueos].filter(Boolean).join(' · ');
+  throw Object.assign(
+    sinAporte('sin_fuente', `Ningún torrent encaja (${torrents.length} encontrados)${detalle ? `: ${detalle}` : ''}.`),
+    { rechazos: resumenDescarte(ultimaMatriz) }
+  );
 }
 
 /**
@@ -1501,9 +1587,19 @@ export async function runAportarApi({
   };
   // `motivo` marca lo que es una ausencia (sin release, sin ficha, duplicado…) y
   // no una avería: la tanda automática salta ese título en vez de fallar.
+  // Presupuesto de fallos de la tanda: una sesión caducada o un sitio caído no
+  // deben consumir los 150 minutos del cron a base de reintentos.
+  const errores = crearPresupuestoErrores({
+    maxPorClase: { red: intEnv(env, 'UMBRA_MAX_ERRORES_RED', 6), timeout: intEnv(env, 'UMBRA_MAX_ERRORES_TIMEOUT', 5) },
+    maxTotal: intEnv(env, 'UMBRA_MAX_ERRORES', 12)
+  });
   const finish = (exitCode = 0, error = '', motivo = '') => {
     if (error) report.error = redact(error);
     if (motivo) report.motivo = motivo;
+    const resumenErrores = errores.resumen();
+    if (resumenErrores) report.errores = resumenErrores;
+    const descripcion = describirErrores(resumenErrores);
+    if (descripcion) report.avisos = [...(report.avisos || []), `Errores de la tanda: ${descripcion}.`];
     try { writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8'); } catch { /* sin permisos de escritura */ }
     return { report, exitCode, ...(error ? { error: report.error } : {}) };
   };
@@ -1722,11 +1818,15 @@ export async function runAportarApi({
         candidatos: found.candidates,
         filtros: found.filters,
         ...(found.fuentes ? { fuentes: found.fuentes } : {}),
-        ...(found.stats ? { fuentes_stats: found.stats } : {})
+        ...(found.stats ? { fuentes_stats: found.stats } : {}),
+        // Matriz de descarte: qué bloqueó a los demás y qué combinación los aceptaría.
+        ...(found.rechazos ? { rechazos: found.rechazos } : {})
       };
       if (obra?.imdb) imdb = obra.imdb;
       step('torrent', { estado: torrent?.infoHash ? 'elegido' : 'sin info-hash' });
     } catch (error) {
+      // El motivo del descarte también va al informe cuando no hay nada que aportar.
+      if (error?.rechazos) report.torrent = { ...(report.torrent || {}), rechazos: error.rechazos };
       return finish(1, error?.message || 'No se pudo buscar el torrent.', error?.motivo);
     }
   }
@@ -2061,7 +2161,7 @@ export async function runAportarApi({
     // Con la ficha deducida por el año no se envía: el origen se elige al revisarla.
     // Igual con el idioma: UMBRA rechaza el envío si no hay al menos uno.
     let ids = idsDeIdioma(torrent?.languages).filter(conocido);
-    let segun = torrent?.audioSegun || 'nombre';
+    let segun = idiomaSegunDe(torrent);
     // También los magnets a mano: lo que dicen sus archivos se contrasta con
     // lo pedido, y lo no español no se aporta aunque lo pida la cola.
     const pedidos = listIdiomasEnv(env, 'UMBRA_IDIOMAS');
@@ -2115,29 +2215,44 @@ export async function runAportarApi({
     if (porConfirmar) report.avisos = [...(report.avisos || []), 'El audio es español, pero nada dice si es latino o castellano: escúchalo y elígelo en el borrador antes de enviarlo.'];
     const procesadoFinal = cleanSpace(env.UMBRA_PROCESADO) || etiquetas.processing || deducirProcesado(incluidos, torrent.name) || '';
     let payload;
+    // Reconstruye el cuerpo con otra técnica cuando el sitio rechaza un campo.
+    let armarPayload = null;
     try {
       // Técnica completa: además de resolución/origen/procesado, códec, HDR,
       // contenedor, bits y formato/canales de audio salen del nombre (antes se
       // quedaban en `unknown` aunque el release los dijera).
-      payload = buildContributionPayload({
+      // Lo que leyó el sitio (`technical_labels`) manda: solo lo que se dedujo
+      // del nombre pasa por el vocabulario cerrado. Un valor ambiguo va como
+      // `unknown` en vez de provocar un 400 que tira el aporte entero.
+      const armarTecnica = () => construirTecnicaCompleta({
+        labels: etiquetas,
+        resolution: etiquetas.resolution || (torrent?.quality !== 'other' ? torrent?.quality : ''),
+        source: origen,
+        processing: procesadoFinal,
+        incluidos,
+        releaseName: torrent.name,
+        audio,
+        evidence: cleanSpace(env.UMBRA_EVIDENCIA) || ''
+      });
+      const leidosPorElSitio = Object.entries(etiquetas || {})
+        .filter(([, valor]) => valor && String(valor).toLowerCase() !== 'unknown')
+        .map(([campo]) => campo);
+      armarPayload = tecnica => buildContributionPayload({
         workId: target.workId,
         kind: 'version',
         source: normalizeSource(torrent.infoHash),
         files,
         labels: etiquetas,
-        technical: construirTecnicaCompleta({
-          labels: etiquetas,
-          resolution: etiquetas.resolution || (torrent?.quality !== 'other' ? torrent?.quality : ''),
-          source: origen,
-          processing: procesadoFinal,
-          incluidos,
-          releaseName: torrent.name,
-          audio,
-          evidence: cleanSpace(env.UMBRA_EVIDENCIA) || ''
-        }),
+        technical: tecnica,
         notes: cleanSpace(env.UMBRA_NOTAS).slice(0, 4000),
         torrentInspectionId: inspection.inspectionId
       });
+      const preparada = prepararTecnica(armarTecnica(), { conservar: leidosPorElSitio });
+      if (preparada.rebajados.length) {
+        const lista = preparada.rebajados.map(({ campo, antes }) => `${campo} «${antes}»`).join(', ');
+        report.avisos = [...(report.avisos || []), `Sin declarar por vocabulario del sitio: ${lista} (van como «unknown» para que el aporte no se rechace).`];
+      }
+      payload = armarPayload(preparada.technical);
     } catch (error) {
       report.aportes.push({ work_id: target.workId, resultado: `error: ${redact(error?.message || 'cuerpo inválido')}` });
       continue;
@@ -2199,35 +2314,117 @@ export async function runAportarApi({
     }
     if (mode === 'simulacro' || mode === 'descubrir') continue;
 
-    try {
-      let created = null;
-      if (sustituye) {
-        try {
-          created = { contribution: { id: sustituye, ...await updateDraft(umbra, context, sustituye, payload, revisionPrevia) } };
-          entry.sustituye = sustituye;
-        } catch (error) {
-          if (motivoDelSitio(error) || [404, 409].includes(error?.status) || !(error?.status >= 400 && error.status < 500)) throw error;
-          // Si el sitio no deja cambiar la fuente, el torrent bueno va en un aporte nuevo.
-          report.avisos = [...(report.avisos || []), `UMBRA no dejó cambiar el torrent del borrador ${sustituye} (${redact(error.message)}): se crea uno nuevo y ese se puede borrar.`];
+    // Con la ficha deducida solo por el año, o sin saber qué español es, el envío
+    // lo decide una persona.
+    const soloBorrador = mode === 'borrador' || porConfirmar || report.ficha?.coincidencia === 'anio';
+    let created = null;
+    let submitted = null;
+    let fallo = null;
+    // Un 400 de vocabulario no se da por perdido: el campo culpable se rebaja a
+    // `unknown`, se veta para el resto de la tanda y se reintenta (máx. 2 rebajas).
+    for (let ronda = 1; ronda <= 3 && !submitted && !fallo; ronda += 1) {
+      try {
+        if (sustituye && ronda === 1 && !created) {
+          try {
+            created = { contribution: { id: sustituye, ...await updateDraft(umbra, context, sustituye, payload, revisionPrevia) } };
+            entry.sustituye = sustituye;
+          } catch (error) {
+            if (motivoDelSitio(error) || [404, 409].includes(error?.status) || !(error?.status >= 400 && error.status < 500)) throw error;
+            // Si el sitio no deja cambiar la fuente, el torrent bueno va en un aporte nuevo.
+            report.avisos = [...(report.avisos || []), `UMBRA no dejó cambiar el torrent del borrador ${sustituye} (${redact(error.message)}): se crea uno nuevo y ese se puede borrar.`];
+          }
         }
+        // Clave determinista (obra+hash+calidad+audios): si el job muere tras crear
+        // el borrador pero antes de guardar el estado, la tanda siguiente reintenta
+        // con la misma clave y el sitio devuelve el mismo borrador, sin duplicarlo.
+        if (!created) {
+          created = await reintentar(
+            () => createDraft(umbra, context, payload, { requestKey: requestKeyDeterminista(target.workId, torrent.infoHash, calidad, ids) }),
+            {
+              intentos: 2,
+              alReintentar: ({ error }) => {
+                errores.anotar(error, 'crear borrador');
+                report.avisos = [...(report.avisos || []), `Se reintenta crear el borrador: ${redact(error?.message || 'error')}.`];
+              }
+            }
+          );
+        }
+        // Vale tanto el borrador creado como el sustituido con `updateDraft`: el
+        // informe y el estado de la tanda se apoyan en `report.borrador`.
+        if (created && !entry.borrador) {
+          entry.borrador = { id: created.contribution.id, revision: created.contribution.revision };
+          report.borrador = entry.borrador;
+          step('borrador', { estado: `#${created.contribution.id} · revisión ${created.contribution.revision}` });
+        }
+        if (soloBorrador) break;
+        submitted = await reintentar(
+          () => submitDraft(umbra, context, created.contribution.id, created.contribution.revision),
+          {
+            intentos: 2,
+            alReintentar: ({ error }) => {
+              errores.anotar(error, 'envío');
+              report.avisos = [...(report.avisos || []), `Se reintenta el envío del borrador #${created.contribution.id}: ${redact(error?.message || 'error')}.`];
+            }
+          }
+        );
+      } catch (error) {
+        const esValidacion = error?.status === 400 || error?.status === 422;
+        // El idioma no se rebaja: sin él el aporte no se puede enviar, así que
+        // dejarlo en «unknown» cambiaría un 400 por un «falta idioma».
+        const campos = (esValidacion ? camposRechazados(error) : []).filter(campo => campo !== 'audio');
+        // Rebajar y reintentar solo si se sabe qué campo molesta y hay con qué rehacerlo.
+        if (esValidacion && campos.length && ronda < 3 && armarPayload) {
+          const { technical, rebajados } = rebajarCampos(payload.technical, campos);
+          if (rebajados.length) {
+            vetarCampos(campos);
+            payload = armarPayload(technical);
+            entry.rebajados = [...(entry.rebajados || []), ...rebajados];
+            report.avisos = [...(report.avisos || []), `UMBRA rechazó ${rebajados.map(({ campo, antes }) => `${campo} «${antes}»`).join(', ')}: se deja sin declarar y se reintenta.`];
+            step('validación', { estado: `rebajados ${rebajados.map(({ campo }) => campo).join(', ')}` });
+            if (created) {
+              // El borrador que ya existe se actualiza con la técnica rebajada.
+              try {
+                const actualizado = await updateDraft(umbra, context, created.contribution.id, payload, created.contribution.revision);
+                created = { contribution: actualizado };
+                entry.borrador = { id: actualizado.id, revision: actualizado.revision };
+                report.borrador = entry.borrador;
+              } catch (errorActualizar) {
+                errores.anotar(errorActualizar, 'actualizar borrador rebajado');
+              }
+            }
+            continue;
+          }
+        }
+        fallo = error;
       }
-      // Clave determinista (obra+hash+calidad+audios): si el job muere tras crear
-      // el borrador pero antes de guardar el estado, la tanda siguiente reintenta
-      // con la misma clave y el sitio devuelve el mismo borrador, sin duplicarlo.
-      created ||= await createDraft(umbra, context, payload, { requestKey: requestKeyDeterminista(target.workId, torrent.infoHash, calidad, ids) });
-      entry.borrador = { id: created.contribution.id, revision: created.contribution.revision };
-      report.borrador = entry.borrador;
-      step('borrador', { estado: `#${created.contribution.id} · revisión ${created.contribution.revision}` });
-      // Con la ficha deducida solo por el año, o sin saber qué español es, el envío
-      // lo decide una persona.
-      if (mode === 'borrador' || porConfirmar || report.ficha?.coincidencia === 'anio') { entry.resultado = 'borrador guardado sin enviar'; continue; }
-      const submitted = await submitDraft(umbra, context, created.contribution.id, created.contribution.revision);
-      entry.enviado = { id: submitted.id ?? created.contribution.id, estado: submitted.state || 'submitted' };
+    }
+    if (submitted) {
+      entry.enviado = { id: submitted.id ?? created?.contribution?.id ?? null, estado: submitted.state || 'submitted' };
       report.enviado = entry.enviado;
       entry.resultado = 'enviado a revisión';
       step('envío', { estado: entry.enviado.estado });
-    } catch (error) {
+    } else if (!fallo && entry.borrador) {
+      entry.resultado = 'borrador guardado sin enviar';
+    }
+    if (fallo) {
+      const error = fallo;
+      errores.anotar(error, 'aporte');
       const esDup = error?.status === 409 || /duplicad|ya existe/i.test(String(error?.message || ''));
+      // Un 409 tras un envío cuyo resultado se perdió no es un duplicado: el
+      // borrador puede estar ya enviado. Se comprueba antes de borrar nada.
+      if (esDup && entry.borrador?.id && !entry.enviado) {
+        try {
+          const actual = await readDraft(umbra, context, entry.borrador.id);
+          const estado = String(actual?.state || actual?.estado || '').toLowerCase();
+          if (/submit|revision|revisi|enviado|pending|pendiente/.test(estado)) {
+            entry.enviado = { id: entry.borrador.id, estado: estado || 'submitted' };
+            report.enviado = entry.enviado;
+            entry.resultado = 'enviado a revisión (el 409 era un duplicado de sí mismo)';
+            report.avisos = [...(report.avisos || []), `El borrador #${entry.borrador.id} ya estaba enviado: no se borra.`];
+            continue;
+          }
+        } catch { /* si no se puede leer, se sigue con el tratamiento normal */ }
+      }
       if (esDup && borrarDuplicados(env) && entry.borrador?.id && !entry.enviado) {
         try {
           if (await deleteDraft(umbra, context, entry.borrador.id)) {
@@ -2239,13 +2436,26 @@ export async function runAportarApi({
         } catch { /* si no se puede borrar, se informa el error tal cual */ }
       }
       const esValidacion = error?.status === 400 || error?.status === 422;
-      const faltan = esValidacion ? faltantesEnPayload(error?.data || error?.body) : [];
-      const detalleFaltan = faltan.length ? ` (faltan campos: ${faltan.join(', ')})` : '';
-      entry.resultado = `error: ${redact(error?.message || 'fallo')}${detalleFaltan}`;
+      // Qué le falta a NUESTRO cuerpo (no a la respuesta del sitio) y qué campos
+      // rechazó: el informe tiene que decir por qué no entró, no solo «error».
+      const faltan = esValidacion ? faltantesEnPayload(payload) : [];
+      const rechazados = esValidacion ? camposRechazados(error) : [];
+      const detalle = [
+        faltan.length ? `faltan campos: ${faltan.join(', ')}` : '',
+        rechazados.length ? `campos rechazados: ${rechazados.join(', ')}` : '',
+        entry.rebajados?.length ? `ya rebajados: ${entry.rebajados.map(({ campo }) => campo).join(', ')}` : ''
+      ].filter(Boolean).join('; ');
+      entry.resultado = `error: ${redact(error?.message || 'fallo')}${detalle ? ` (${detalle})` : ''}`;
+      entry.error_clase = clasificarError(error).clase;
       report.error = entry.resultado;
       motivo = motivoDe(error) || (esDup ? 'duplicado' : '');
-      // Sin sesión o sin cupo, el resto del lote acabaría igual.
+      // Sin sesión o sin cupo, el resto del lote acabaría igual. Y con el
+      // presupuesto de fallos agotado, se cierra la tanda en orden.
       if (motivoDelSitio(error)) break;
+      if (errores.agotado()) {
+        report.avisos = [...(report.avisos || []), `Se cierra la tanda: ${describirErrores(errores.resumen())}.`];
+        break;
+      }
     }
   }
 
@@ -2801,6 +3011,9 @@ export async function runAportesEnLote({
     report.auto = {
       fuente: modoDescubrir === 'smart' ? 'smart' : 'cinemeta',
       ...(infoSmart ? { torrent_first: infoSmart.torrentFirst, cursores_leidos: infoSmart.cursoresLeidos, descartados_futuros: infoSmart.descartadosFuturos } : {}),
+      // Años antiguos barridos en esta tanda (además de los dos últimos, que ya
+      // cubre la fuente «reciente»). `[]` si UMBRA_ANIOS_POR_TANDA=0.
+      ...(infoSmart?.anios?.length ? { anios: infoSmart.anios } : {}),
       candidatas: candidatas.length,
       ya_hechas: hechas.size,
       aplazadas: aplazadas.size,
@@ -2996,6 +3209,10 @@ export async function runAportesEnLote({
       aporte: interno.aporte ? { ...interno.aporte.imagen, audio: interno.aporte.audio, archivos: interno.aporte.archivos?.incluidos, idioma_segun: interno.aportes?.[0]?.idioma_segun, origen_segun: interno.aportes?.[0]?.origen_segun } : null,
       borrador: interno.borrador || null,
       enviado: interno.enviado || null,
+      // Campos técnicos que UMBRA rechazó y se dejaron sin declarar para poder enviar.
+      ...(interno.aportes?.[0]?.rebajados?.length ? { rebajados: interno.aportes[0].rebajados } : {}),
+      // Fallos clasificados de la tanda (red, sitio, cupo…), para el resumen.
+      ...(interno.errores ? { errores: interno.errores } : {}),
       motivo: interno.motivo || null,
       omitido,
       avisos: interno.avisos || [],

@@ -65,6 +65,9 @@ La allowlist evita que añadir una ruta al router legado la exponga accidentalme
 | Módulo | Responsabilidad interna |
 | --- | --- |
 | `addon/web-torrents.js` | Entrada de búsqueda, resolución de obra, IDs, opciones internas y guarda strict de la web |
+| `addon/umbra-tecnica.js` | Vocabulario cerrado de `technical` (códec, rango dinámico, contenedor, audio, bits): traduce lo inequívoco, deja `unknown` lo ambiguo y rebaja los campos que el sitio rechaza |
+| `addon/umbra-descarte.js` | Descarte exhaustivo: **todas** las combinaciones de idioma × calidad × semillas, motivos completos por torrent y la combinación que los aceptaría |
+| `addon/umbra-resiliencia.js` | Clases de error, reintentos con espera exponencial solo de lo repetible y presupuesto de fallos que cierra la tanda en orden |
 | `addon/index.js` | Fachada del motor y exports usados por búsqueda, Umbra y pruebas |
 | `addon/config.js` | Defaults y validación del motor interno; **no** genera un manifiesto público ni determina `WEB_VERSION` |
 | `addon/sources.js`, `addon/providers/` | Adaptadores y consultas concurrentes con plazos/coalescing |

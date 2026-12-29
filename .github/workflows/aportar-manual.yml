@@ -120,6 +120,10 @@ jobs:
           # clave; TorrentClaw solo se usa si existe el secreto.
           UMBRA_REMUXDB: ${{ vars.UMBRA_REMUXDB || '1' }}
           TORRENTCLAW_API_KEY: ${{ secrets.TORRENTCLAW_API_KEY }}
+          # Credencial de TMDb (opcional): fichas completas y traducción entre ID
+          # de TMDb e IMDb (para pedir un título solo con su ID de TMDb).
+          TMDB_READ_ACCESS_TOKEN: ${{ secrets.TMDB_READ_ACCESS_TOKEN }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           UMBRA_MIN_SEEDERS: ${{ vars.UMBRA_MIN_SEEDERS || '3' }}
           UMBRA_MAX_POR_OBRA: ${{ vars.UMBRA_MAX_POR_OBRA || '3' }}
           UMBRA_ORIGEN_TECNICO: ${{ vars.UMBRA_ORIGEN_TECNICO }}

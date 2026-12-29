@@ -758,6 +758,13 @@ export async function searchWebTorrents(input, fetcher, {
     const succeeded = Number.isInteger(diagnostics.successes) ? diagnostics.successes : 0;
     const skipped = (Array.isArray(diagnostics.skipped) ? diagnostics.skipped : []).map(id => String(id).slice(0, 40)).slice(0, 80);
     const degraded = failures.length > 0;
+    // Cuántos torrents devolvió cada fuente que respondió (antes de filtrar por
+    // idioma/calidad): distingue «no se consultó» de «se consultó y no sirvió».
+    const respondieron = Object.entries(diagnostics.proveedores || {})
+      .filter(([, cuantos]) => Number.isFinite(Number(cuantos)) && Number(cuantos) > 0)
+      .sort((a, b) => Number(b[1]) - Number(a[1]) || String(a[0]).localeCompare(String(b[0])))
+      .slice(0, 40)
+      .reduce((acc, [id, cuantos]) => ({ ...acc, [String(id).slice(0, 40)]: Number(cuantos) }), {});
     if (!torrents.length && degraded && succeeded === 0) {
       const timedOut = failures.some(entry => entry.code === 'UPSTREAM_TIMEOUT');
       return {
@@ -769,7 +776,7 @@ export async function searchWebTorrents(input, fetcher, {
           work,
           torrents: [],
           tmdbLookup,
-          stats: { total: 0, succeeded, failed: failures.length, skipped: skipped.length, degraded: true, byCode, ...languageStats }
+          stats: { total: 0, succeeded, failed: failures.length, skipped: skipped.length, degraded: true, byCode, respondieron, ...languageStats }
         }),
         ttlMs: 0,
         cacheControl: 'no-store',
@@ -777,6 +784,16 @@ export async function searchWebTorrents(input, fetcher, {
       };
     }
     const parcial = degraded || diagnostics.pendiente === true;
+    // Qué fuente encontró cada torrent ya seleccionado. El informe del aportador
+    // y el resumen del PR lo usan para enseñar «torrentio: 3, freeclaw: 2» en vez
+    // de una lista vacía: sin esto no había forma de ver si una fuente se consulta.
+    const porFuente = {};
+    for (const torrent of torrents) {
+      const ids = Array.isArray(torrent.providers) && torrent.providers.length
+        ? torrent.providers
+        : (torrent.provider ? [torrent.provider] : []);
+      for (const id of ids) porFuente[id] = (porFuente[id] || 0) + 1;
+    }
     return {
       status: 200,
       body: JSON.stringify({
@@ -793,6 +810,8 @@ export async function searchWebTorrents(input, fetcher, {
           degraded,
           failures,
           byCode,
+          providers: porFuente,
+          respondieron,
           ...languageStats
         }
       }),

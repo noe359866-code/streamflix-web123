@@ -695,6 +695,41 @@ test('findTorrent acepta UMBRA_MIN_SEEDERS=0 como «sin mínimo»', async () => 
   assert.equal(found.filters.relajado, null, 'antes el 0 se leía como 5 y esto contaba como relajado');
 });
 
+test('findTorrent informa la matriz de descarte: cada motivo y qué combinación los aceptaría', async () => {
+  const { findTorrent } = await import('../scripts/umbra-aportar-api.js');
+  const env = { UMBRA_TITULO: 'Peli', UMBRA_IDIOMAS: 'castellano', UMBRA_MIN_SEEDERS: '5' };
+  const search = async () => ({
+    status: 200,
+    body: JSON.stringify({
+      ok: true,
+      torrents: [
+        { infoHash: 'a'.repeat(40), name: 'Peli.1080p.Castellano', quality: '1080p', seeders: 0, languages: [{ id: 'castellano' }] },
+        { infoHash: 'b'.repeat(40), name: 'Peli.1080p', quality: '1080p', seeders: 20, languages: [] }
+      ]
+    })
+  });
+  const found = await findTorrent(null, env, search);
+  assert.equal(found.torrent.infoHash, 'a'.repeat(40), 'entra el que dice castellano al relajar seeders');
+  assert.equal(found.rechazos.total, 2);
+  assert.equal(found.rechazos.base.acepta, 0, 'con los filtros pedidos no entraba ninguno');
+  assert.equal(found.rechazos.base.fallos.seeders, 1);
+  assert.equal(found.rechazos.base.fallos.sin_idioma, 1);
+  assert.deepEqual(found.rechazos.mejor.combinacion, { idioma: 'exigido', calidad: 'pedidas', seeders: '0' });
+
+  // Sin nada que encaje, el motivo va en el mensaje y los números al informe.
+  const sinIdioma = async () => ({
+    status: 200,
+    body: JSON.stringify({ ok: true, torrents: [{ infoHash: 'c'.repeat(40), name: 'Peli.1080p', quality: '1080p', seeders: 30, languages: [] }] })
+  });
+  await assert.rejects(
+    () => findTorrent(null, env, sinIdioma),
+    error => error.motivo === 'sin_fuente'
+      && /sin idioma declarado/.test(error.message)
+      && error.rechazos.base.fallos.sin_idioma === 1
+      && error.rechazos.mejor === null
+  );
+});
+
 test('findTorrent explica cuando no hay nada', async () => {
   const { findTorrent } = await import('../scripts/umbra-aportar-api.js');
   const vacio = async () => ({ status: 200, body: JSON.stringify({ ok: true, torrents: [{ infoHash: 'e'.repeat(40), name: 'Peli.x', quality: 'other', seeders: 1, languages: [] }] }) });
@@ -1809,6 +1844,60 @@ async function tandaPublicada({ red, torrent = TORRENT.torrent, disco = {}, env 
   });
   return { result, creates: catalogo.creates, estado: JSON.parse(disco['estado.json'] || '{}') };
 }
+
+test('un 400 de vocabulario no pierde el aporte: se rebaja el campo y se reintenta', async () => {
+  const { limpiarVetos, vetosDelSitio } = await import('../addon/umbra-tecnica.js');
+  limpiarVetos();
+  try {
+    const tecnicas = [];
+    const red = ({ pathname }, options = {}) => {
+      if (pathname === '/api/aportes' && options.method === 'POST') {
+        const cuerpo = JSON.parse(options.body);
+        tecnicas.push(cuerpo.technical);
+        // La primera vez el sitio rechaza el rango dinámico; después se acepta.
+        if (tecnicas.length === 1) return respuesta(400, { errors: { dynamic_range: ['selecciona un valor normalizado válido'] } });
+        return respuesta(200, { contribution: { id: 601, revision: 1, state: 'draft' } });
+      }
+      if (pathname === '/api/aportes/601/submit') return respuesta(200, { contribution: { id: 601, state: 'submitted' } });
+      return null;
+    };
+    const { result } = await tandaPublicada({
+      red,
+      torrent: { ...TORRENT.torrent, name: 'Uno.2020.1080p.HDR10.WEB-DL.Latino.mkv' }
+    });
+    assert.equal(result.exitCode, 0, result.error);
+    assert.equal(tecnicas.length, 2, 'se reintenta una vez con el campo rebajado');
+    assert.equal(tecnicas[0].dynamic_range, 'HDR10', 'primero se manda lo que dice el nombre');
+    assert.equal(tecnicas[1].dynamic_range, 'unknown', 'el campo rechazado va sin declarar');
+    assert.equal(tecnicas[1].resolution, '1080p', 'lo que no molestaba se conserva');
+    const aporte = result.report.resultados[0];
+    assert.equal(aporte.enviado.estado, 'submitted');
+    assert.deepEqual(aporte.rebajados, [{ campo: 'dynamic_range', antes: 'HDR10' }]);
+    const avisos = [...(result.report.avisos || []), ...(aporte.avisos || [])];
+    assert.ok(avisos.some(aviso => /dynamic_range/.test(aviso)), `queda dicho en el informe: ${avisos.join(' | ')}`);
+    assert.deepEqual(vetosDelSitio(), ['dynamic_range'], 'el campo se veta para el resto de la tanda');
+  } finally {
+    limpiarVetos();
+  }
+});
+
+test('un 409 al enviar no borra un borrador que ya estaba enviado', async () => {
+  const { limpiarVetos } = await import('../addon/umbra-tecnica.js');
+  limpiarVetos();
+  const hojas = [];
+  const red = ({ pathname }, options = {}) => {
+    if (pathname === '/api/aportes' && options.method === 'POST') return respuesta(200, { contribution: { id: 602, revision: 1, state: 'draft' } });
+    if (pathname === '/api/aportes/602/submit') return respuesta(409, { error: 'Este aporte ya existe' });
+    if (pathname === '/api/aportes/602' && (options.method || 'GET') === 'GET') return respuesta(200, { contribution: { id: 602, revision: 1, state: 'submitted' } });
+    if (pathname === '/api/aportes/602' && options.method === 'DELETE') { hojas.push(pathname); return respuesta(200, {}); }
+    return null;
+  };
+  const { result } = await tandaPublicada({ red });
+  assert.deepEqual(hojas, [], 'no se borra: estaba enviado de verdad');
+  assert.equal(result.report.resultados[0].enviado.estado, 'submitted');
+  const avisos = [...(result.report.avisos || []), ...(result.report.resultados[0].avisos || [])];
+  assert.ok(avisos.some(aviso => /ya estaba enviado/.test(aviso)), avisos.join(' | '));
+});
 
 test('los borradores atrasados se envían, con la cookie, aunque no haya títulos nuevos', async () => {
   const pedidos = [];

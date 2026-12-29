@@ -31,6 +31,10 @@ nueva (ver [renovación con la cuenta](#renovación-automática-con-la-cuenta-30
   (Settings → Secrets and variables → Actions → New repository secret).
 - Opcionales, para que el bot renueve la sesión sin ti: **`UMBRA_USUARIO`** y
   **`UMBRA_CLAVE`**, los de esa misma cuenta.
+- Opcional: **`TMDB_READ_ACCESS_TOKEN`** (o `TMDB_API_KEY`) como *secreto* —no
+  como variable del repositorio, que es pública— para fichas completas y para
+  poder pedir un título solo con su ID de TMDb. El barrido de años y los
+  catálogos de Cinemeta no la necesitan.
 - Opcionalmente, variables de repositorio `UMBRA_BASE_URL` y
   `UMBRA_APORTAR_PATH` si el sitio cambia de dominio o de ruta.
 
@@ -227,6 +231,15 @@ siempre activa `strictSpanish` y separa su caché con `spanish-strict`.
   donde `other` incluye 480p, SD, DVD/HDTV, etc.).
 - **Semillas**: `UMBRA_MIN_SEEDERS` (3 por defecto). Los resultados sin dato de
   semillas se descartan salvo `UMBRA_PERMITIR_SIN_SEEDERS=1`.
+- **Descarte exhaustivo**: no hay tres pasadas fijas. Se evalúa **todas las
+  combinaciones** de los filtros relajables (idioma × calidad × semillas: 27 con
+  el modo estricto) sobre los torrents de la tanda, se cuenta cuántos aceptaría
+  cada una y la escalera de pasadas sale de las que de verdad aceptarían alguno
+  (`addon/umbra-descarte.js`). Cada torrent descartado arrastra **todos** sus
+  motivos, no solo el primero, y el informe (`report.torrent.rechazos`) guarda la
+  combinación pedida, la mejor posible y el recuento por motivo. El mensaje de
+  «ningún torrent encaja» dice qué bloquea y cuántos: «3 sin el español
+  declarado · 2 sin seeders suficientes».
 - **Duplicados**: un solo torrent por info-hash dentro de la misma búsqueda.
 - **Solo español por defecto**: si al buscar no queda ningún release en
   castellano/latino/español, el job lo dice y, si la causa es que no declaran
@@ -303,6 +316,35 @@ puede fijar otra plantilla con `UMBRA_TORRENT_CACHE`, por ejemplo
 no hay campo de magnet, ese aporte se omite y queda anotado (no se inventa un
 torrent).
 
+### Control de errores
+
+`addon/umbra-resiliencia.js` clasifica cada fallo (`red`, `timeout`, `sitio`,
+`sesion`, `cupo`, `validacion`, `duplicado`, `upstream`, `desconocido`) y decide:
+
+- **Reintentar** solo lo repetible —consultar, crear borrador con `request_key`,
+  enviar— con espera exponencial y desfase aleatorio. Un `400` de validación no
+  se repite: se corrige (abajo) o se informa.
+- **Cortar la tanda** con sesión caducada, cupo agotado o presupuesto de fallos
+  consumido, en vez de encadenar timeouts de 180 s hasta el final del cron.
+- **Enviar sin perder el aporte** cuando el sitio rechaza un valor técnico
+  (`dynamic_range`, `video_codec`, `Idioma`…): se rebaja ese campo a `unknown`,
+  se veta para el resto de la tanda y se reintenta. El informe anota
+  `rebajados: [{campo, antes}]`, así que el hueco queda declarado y no silenciado.
+- **No confundir un `409` con un duplicado**: antes de borrar nada se relee el
+  borrador; si ya estaba enviado, cuenta como enviado.
+- **Resumir** los fallos en `report.errores` (`por_clase` + muestra) y en un aviso
+  de la tanda: «3 fallo(s): fallo de red 2 · error del sitio 1».
+
+### Vocabulario técnico
+
+Antes de crear el borrador, `addon/umbra-tecnica.js` deja `technical` dentro del
+vocabulario cerrado del sitio. Lo que leyó el sitio (`technical_labels`) manda y
+no se toca; lo deducido del nombre solo se manda si se traduce a un valor
+inequívoco (`x265` → `HEVC`, `mkv` → `MKV`, `ddp` → `EAC3`). Lo ambiguo
+(`DV.HDR10+`, `HDR` a secas, `HLG`, `XviD`, `Atmos`, `9` bits) va como `unknown`
+y queda dicho en el informe: es la causa de los `400` de `dynamic_range` y
+`video_codec` que perdían aportes.
+
 ## Variables
 
 | Variable | Defecto | Efecto |
@@ -331,9 +373,13 @@ torrent).
 | `UMBRA_MIN_SEEDERS` | `3` | Semillas mínimas |
 | `UMBRA_PERMITIR_SIN_SEEDERS` | `0` | `1` acepta releases sin dato de semillas |
 | `UMBRA_MAX_APORTES` | `1` | 1–3 aportes por ejecución |
+| `UMBRA_MAX_ERRORES` | `12` | Fallos de cualquier clase antes de cerrar la tanda en orden |
+| `UMBRA_MAX_ERRORES_RED` | `6` | Fallos de red tolerados por tanda (`UMBRA_MAX_ERRORES_TIMEOUT`, `5`, para los tiempos agotados) |
 | `UMBRA_CATEGORIA` | vacío | Valor de la categoría del sitio |
 | `UMBRA_DESCRIPCION` | vacío | Texto que se antepone a la sinopsis |
 | `UMBRA_PROVEEDORES` | todas | Lista separada por comas de proveedores del addon |
+| `UMBRA_ANIOS_POR_TANDA` | `3` | Años antiguos que barre el descubrimiento en cada tanda (`0` lo apaga) |
+| `TMDB_READ_ACCESS_TOKEN` / `TMDB_API_KEY` | — | Opcional (secreto): fichas completas y traducción entre ID de TMDb e IMDb. El barrido de años no la necesita |
 | `UMBRA_ADJUNTAR_TORRENT` | `1` | `0` no descarga ni adjunta el `.torrent` |
 | `UMBRA_TORRENT_CACHE` | cachés públicas | Plantilla con `{HASH}` para bajar el `.torrent` |
 | `UMBRA_REPORT_PATH` | `umbra-aportar-report.json` | Ruta del informe |
@@ -441,7 +487,8 @@ El job sale con error (exit 1) si en `publicar` no se publicó ningún aporte.
 | «parece JSON pero no se pudo interpretar» | Copia quedó cortada; exporta de nuevo o usa el formato cabecera |
 | `omitido` por otro origen | El `action` del formulario no es el sitio configurado; revisa `UMBRA_BASE_URL` |
 | `desconocido` | El sitio no confirmó. Revisa el sitio antes de relanzar; no hay reintento automático |
-| «Ningún torrent cumple los filtros» | Baja `UMBRA_MIN_SEEDERS`, amplía `UMBRA_CALIDADES` o revisa `UMBRA_IDIOMAS` |
+| «Ningún torrent cumple los filtros» | Baja `UMBRA_MIN_SEEDERS`, amplía `UMBRA_CALIDADES` o revisa `UMBRA_IDIOMAS`. El mensaje dice cuántos caen por cada motivo y `report.torrent.rechazos` da la matriz completa con la combinación que los aceptaría |
+| «se deja sin declarar y se reintenta» | El sitio rechazó un valor técnico: se rebajó a `unknown` y se reenvió. `report.errores` y `rebajados` dicen qué campo y qué valor |
 | «sin .torrent … se usará el magnet» | Las cachés públicas no tenían ese archivo; si el formulario exige archivo, el aporte se omite |
 
 ## Verificación
@@ -465,6 +512,76 @@ En `UMBRA_DESCUBRIR=smart` (el valor por defecto) los candidatos salen de dos or
 - **Nuvio** (`catalog.nuvio.tv`): catálogos de tendencias, populares, aclamados y de plataformas (Netflix, Disney+, Prime Video) para películas y series, con el mismo cursor por `skip` que Cinemeta. Solo se usan los títulos con ID de IMDb (`tt…`). Los catálogos se buscan por su ID de origen, porque Nuvio los expone con un ID local derivado.
 
 El modo `clasico` sigue usando solo Cinemeta. Los títulos de Nuvio pasan por las mismas comprobaciones de año, idioma, calidad y seeders que el resto.
+
+### Todos los años, no solo los tops (29 de diciembre de 2026)
+
+Hasta ahora el descubrimiento solo veía lo popular: `cm_top`, `cm_featured`,
+animación, los catálogos de Nuvio y los **dos últimos años** de Cinemeta. Una
+película de 1994 entraba únicamente si estaba en un top o si alguien la pedía a
+mano.
+
+Ahora cada tanda barre además **años antiguos** con el catálogo por año de
+Cinemeta (`/year/catalog/{movie|series}/year/genre=<año>.json`, que publica
+cualquier año aunque el manifiesto de Stremio solo ofrezca los últimos 30):
+
+- `UMBRA_ANIOS_POR_TANDA` (3 por defecto) decide **cuántos años** se miran por
+  tanda; `0` lo apaga y deja el descubrimiento como estaba.
+- El rango es `UMBRA_ANIO_MIN`–`UMBRA_ANIO_MAX` (1913–hoy), **sin** los dos
+  últimos años, que ya vienen de la fuente «reciente»: no se piden dos veces.
+- La rotación va por los cursores que ya existían (`movie:cm_year:<año>`): se
+  empieza por los años **nunca visitados**, del más reciente al más antiguo, y
+  cuando un año se agota (su página llega vacía) vuelve al final de la cola con
+  un ciclo más. Así se recorre todo el rango sin repetir y sin configurar nada.
+- Un candidato de año antiguo puntúa por encima de un top genérico (+12) pero
+  por debajo de un estreno (+25) y de Torrent-First (+55): sirve para llenar
+  huecos, no para adelantar a lo que acaba de salir.
+
+El informe lo deja en `report.auto.anios` (p. ej. `[1994, 1998, 2003]`), lo
+imprime en el resumen del PR («Barrido de años antiguos») y cada
+petición a Cinemeta **no** gasta cupo de UMBRA. Si quieres recorrer el catálogo
+más rápido: sube `UMBRA_ANIOS_POR_TANDA` (cada año son dos peticiones: películas
+y series).
+
+### De dónde sale cada torrent (29 de diciembre de 2026)
+
+El informe decía `fuentes: []` en cada aporte: el buscador nunca anotaba **qué**
+addon o web había traído el torrent, así que no había forma de saber si Torrentio,
+Magnetio o FreeClaw se estaban consultando de verdad (sí se consultaban: los tres
+responden, comprobado en vivo el 29-dic-2026 con `tt0133093`).
+
+- Cada torrent lleva ahora su `provider` (el id de la fuente: `torrentio`,
+  `magnetio`, `knaben`…) y `providers` con todas las fuentes que devolvieron el
+  mismo info-hash. La búsqueda devuelve además `stats.providers` con el recuento.
+- El informe los guarda en `fuentes` y el resumen del PR lo resume en dos líneas:
+  «Fuentes que dieron los torrents elegidos: torrentio 4 · freeclaw 2» y «Fuentes
+  que respondieron con torrents (títulos): torrentio 12 · magnetio 3» — esta
+  segunda cuenta lo que devolvió cada fuente **antes** de los filtros de idioma,
+  calidad y cupo, que es lo que distingue «no la consulté» de «la consulté y no
+  trajo nada que sirviera».
+- **Magnetio** fija el español en el propio perfil (`languages=es`) y su servidor
+  filtra por audio, pero sus `streams` no lo repiten en el nombre: el filtro
+  estricto los descartaba como «idioma sin etiqueta» y la fuente parecía muda.
+  Ahora sus torrents se marcan como «🌐 Español (perfil del addon)» y con
+  `perfilEspanol: true`. La marca no inventa una variante: `audioTracksFrom` sigue
+  dejando el audio en `unknown`, `idiomaClaro` es falso (español sin
+  latino/castellano) y por eso la verificación real (RemuxDB/TorrentClaw/pistas)
+  se intenta siempre; el aporte queda con el aviso de escuchar y elegir variante,
+  y el informe escribe «idioma según perfil del addon», no «según nombre».
+- Con un `MAGNETIO_BASE_URL` propio **sin** `languages=es` no se marca nada: sin
+  perfil que declare español no hay nada que dar por dicho.
+
+### Títulos en español cuando IMDb y Wikidata fallan (29 de diciembre de 2026)
+
+El emparejamiento acepta releases con el título localizado («Matrix.1999…Dual-Latino-Castellano»)
+solo si conoce ese título. Los alias salían de IMDb (`/releaseinfo/`) y, si fallaba, de
+Wikidata; en los runners de Actions IMDb suele contestar con su comprobación (202, sin
+títulos) y Wikidata responde 403, así que muchos releases en español se descartaban como
+«otra película» —justo los que traen Torrentio, FreeClaw y Magnetio.
+
+Con la credencial de TMDb configurada hay una tercera vía (`/find` por IMDb y
+`alternative_titles`): se toman los títulos de España y Latinoamérica y se descartan los
+«working title». Sin credencial no se llama a TMDb y todo sigue igual. Los alias se cachean
+24 h por título.
 
 ## Mejoras del aportador por API (26 de diciembre de 2026)
 

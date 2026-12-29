@@ -328,7 +328,7 @@ function itemAgeText(item) {
  * Nunca se adjunta al objeto stream de Stremio.
  */
 function webTorrentDetail(entry, builtStream) {
-  const { infoHash, item, detected, resolution, effectiveSeeders, effectiveLeechers, publishedAt, ageText, effectiveSize, effectiveTotalSize, rawLanguages, allNames, sourceNames, multiAudio, multiLanguage } = entry;
+  const { infoHash, item, detected, resolution, effectiveSeeders, effectiveLeechers, publishedAt, ageText, effectiveSize, effectiveTotalSize, rawLanguages, allNames, sourceNames, providerNames = [], perfilEspanol, multiAudio, multiLanguage } = entry;
   const name = String(item.name || '').slice(0, 300);
   const size = effectiveSize;
   const totalSize = effectiveTotalSize;
@@ -357,6 +357,14 @@ function webTorrentDetail(entry, builtStream) {
     subtitles: subtitleBadges(subtitleContext),
     source: fusedSource ? fusedSource.slice(0, 80) : null,
     sources: sourceNames.length ? [...sourceNames] : (fusedSource ? [fusedSource] : []),
+    // Id de la fuente que encontró el torrent (`torrentio`, `magnetio`, `knaben`…)
+    // y todas las que devolvieron el mismo info-hash. `null` si la fuente no se
+    // identificó (resultados antiguos o de un proveedor sin id).
+    provider: providerNames[0] || cleanSourceLabel(item.provider).toLowerCase() || null,
+    providers: providerNames.length ? [...providerNames] : (cleanSourceLabel(item.provider) ? [cleanSourceLabel(item.provider).toLowerCase()] : []),
+    // El español de este torrent no lo dice el release, lo declara el perfil del
+    // addon (Magnetio `languages=es`). El informe lo usa como «idioma según».
+    ...(perfilEspanol === true ? { perfilEspanol: true } : {}),
     fileIdx: Number.isInteger(builtStream.fileIdx) ? builtStream.fileIdx : null
   };
 }
@@ -535,6 +543,8 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
         spanishAudio: false,
         verificado: Boolean(item.verified),
         sourceNames,
+        providerNames: cleanSourceLabel(item.provider) ? [cleanSourceLabel(item.provider).toLowerCase()] : [],
+        perfilEspanol: item.perfilEspanol === true,
         allNames: [item.name],
         magnets: typeof item.magnet === 'string' && item.magnet ? [item.magnet] : EMPTY_LIST,
         rawLanguages: typeof item.languages === 'string' && item.languages ? [item.languages] : EMPTY_LIST
@@ -554,6 +564,11 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
       existing.allNames.push(item.name);
     }
 
+    const proveedor = cleanSourceLabel(item.provider).toLowerCase();
+    if (proveedor && !existing.providerNames.includes(proveedor) && existing.providerNames.length < 8) {
+      existing.providerNames.push(proveedor);
+    }
+    existing.perfilEspanol ||= item.perfilEspanol === true;
     existing.detected = mergeLanguages(existing.detected, detected);
     existing.verificado ||= Boolean(item.verified);
     existing.multiAudio ||= tracks.multiAudio;
