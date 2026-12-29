@@ -226,3 +226,12 @@ test('el Worker pasa los secretos de env al catálogo sin depender de process.en
   assert.equal(payload.item.id, 693134);
   assert.equal(calls, 1, 'la ficha se obtiene una vez de TMDb');
 });
+
+test('el Worker sirve /sitemap.xml como XML dinámico, no como asset', async () => {
+  const handler = createCloudflareHandler({ assetsFetch: fakeAssets() });
+  const response = await invoke(handler, '/sitemap.xml');
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /application\/xml/);
+  const xml = await response.text();
+  assert.match(xml, /<loc>https:\/\/torrent-pro\.top\/movies<\/loc>/);
+});
