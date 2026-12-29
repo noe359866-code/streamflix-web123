@@ -166,13 +166,26 @@
           <!-- Cambio rápido de temporada: detail.js pinta una píldora por
                temporada publicada en TMDb (sólo si hay más de una). -->
           <div class="detail-season-chips" id="detail-season-chips" role="group" aria-label="Temporadas publicadas" hidden></div>
-          <p class="detail-episode-current" id="detail-episode-current" aria-live="polite"></p>
+          <div class="detail-episode-bar">
+            <p class="detail-episode-current" id="detail-episode-current" aria-live="polite"></p>
+            <button type="button" class="detail-copy-link" id="detail-copy-link" hidden>Copiar enlace del episodio</button>
+            <span class="detail-copy-status" id="detail-copy-status" role="status"></span>
+          </div>
+          <p class="detail-episodes-note" id="detail-episodes-note" role="status" hidden></p>
           <!-- Episodios de la temporada en curso: detail.js los rellena con
                still, número, título, fecha y valoración reales; sin datos
-               publicados, el bloque queda oculto. -->
+               publicados, el bloque queda oculto. Con muchas entregas
+               aparece el buscador de episodios de la temporada. -->
           <div class="ts-episodes" id="ts-episodes" hidden>
-            <h3 class="ts-episodes-title" id="ts-episodes-title">Episodios</h3>
-            <ul class="ts-episodes-list" id="ts-episodes-list"></ul>
+            <div class="ts-episodes-head">
+              <h3 class="ts-episodes-title" id="ts-episodes-title">Episodios</h3>
+              <div class="ts-episodes-tools" id="ts-episodes-tools" hidden>
+                <label class="ts-episodes-search"><span class="sr-only">Buscar episodio por número o título</span><input id="ts-episodes-search" type="search" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Buscar episodio…"></label>
+                <p class="ts-episodes-count" id="ts-episodes-count" aria-live="polite"></p>
+              </div>
+            </div>
+            <ul class="ts-episodes-list" id="ts-episodes-list" aria-labelledby="ts-episodes-title"></ul>
+            <p class="ts-episodes-empty" id="ts-episodes-empty" hidden>Ningún episodio de esta temporada coincide con la búsqueda.</p>
           </div>
         </section>
         <section class="detail-recommendations" id="detail-recommendations" aria-labelledby="detail-recommendations-title" hidden>
@@ -464,7 +477,7 @@
         <div class="ts-results-head" id="ts-results-head" hidden>
           <div class="ts-results-heading">
             <h2 class="ts-results-title" id="ts-results-title" hidden></h2>
-            <p class="ts-count" id="ts-count"></p>
+            <p class="ts-count" id="ts-count" aria-live="polite"></p>
           </div>
           <div class="ts-results-tools">
             <label class="ts-control ts-control--search"><span>Filtrar resultados</span><input class="ts-select ts-filter-input" id="ts-filter-text" type="search" maxlength="80" autocomplete="off" spellcheck="false" placeholder="1080p, 4K, x265…"></label>

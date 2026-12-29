@@ -18,6 +18,16 @@ La web se rediseñó sobre una única identidad, **Aurora**, derivada del propio
 - **Interiores**: cabecera fija en flujo, migas, pestañas de categoría, tarjetas de póster 2:3 y panorámicas 16:9, ficha con póster, datos de TMDb, reparto y recomendaciones 16:9, y resultados de torrents en tarjetas alineadas con la cabecera de siete columnas (nombre, tamaño, seeders, leechers, fuente, edad y acciones).
 - **Accesibilidad y movimiento**: foco visible con cian, enlace «saltar al contenido», etiquetas `sr-only` conservadas, contraste AA en texto y controles, `prefers-reduced-motion` desactiva animaciones y desplazamiento suave, y la barra inferior móvil flota por encima de `env(safe-area-inset-bottom)`.
 
+### Ficha de series y anime
+
+Las rutas `/torrent/tv/:id` y `/torrent/anime/:id` añaden un **panel de temporada** encima del buscador: píldoras `T1…Tn` cuando TMDb publica más de una temporada, selector temporada/episodio sincronizado con la URL (`?season=&episode=&auto=1`), el episodio en curso con su título y fecha reales, y la cuadrícula de episodios de la temporada con píldora `EP n`, miniatura 16:9, duración y nota.
+
+- **Datos reales**: los episodios llegan de `/api/catalog?type=tv&id=…&season=…`; si una temporada no devuelve datos se muestra un aviso y no una cuadrícula vacía, y mientras se consulta se ven esqueletos de carga.
+- **Temporadas largas**: con más de seis entregas aparece un buscador local de episodios (por número o título) con recuento `Mostrando X de N` y aviso de «sin coincidencias»; `Escape` limpia el filtro.
+- **Teclado y enlaces**: cada tarjeta y cada píldora de temporada es un `<a href>` real (se puede abrir en otra pestaña), un clic normal relanza la tabla sin recargar y las flechas, `Inicio` y `Fin` recorren la cuadrícula con un único tabulador por lista. «Copiar enlace del episodio» copia la URL compartible con respaldo para navegadores sin Clipboard API.
+- **Resultados**: la franja superior reúne el título con el código del episodio, el recuento real, el filtro de texto y «Actualizar» —que repite la consulta y queda desactivado mientras hay una búsqueda en curso—. La franja, la cabecera de columnas y el panel se ocultan con el atributo `hidden` desde JS, sin depender de `:has`.
+- **Adaptación**: tramos para 1440+, 1100, 900, 760, 620 y 400 px y móvil en horizontal; dos tarjetas por fila en el teléfono y una en pantallas muy estrechas; objetivos táctiles de 44 px, campos a 16 px para que iOS no amplíe al enfocar y márgenes seguros para muescas (`env(safe-area-inset-*)`, `100svh`).
+
 ## Fuentes integradas
 
 Las fuentes de categorías externas y los candidatos no activados están detallados en [media-sources.md](docs/media-sources.md).

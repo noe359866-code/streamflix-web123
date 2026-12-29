@@ -689,7 +689,12 @@ test('la cabecera de resultados reúne título, recuento, filtro de texto y actu
   assert.equal(doc.querySelector('.ts-table-head').hidden, true, 'sin búsqueda no hay cabecera de columnas');
   doc.getElementById('ts-name').value = 'The Matrix';
   submit();
+  // Mientras la consulta está en curso, «Actualizar» no se puede pulsar.
+  assert.equal(doc.getElementById('ts-refresh').disabled, true, 'actualizar desactivado mientras busca');
+  assert.equal(doc.getElementById('ts-refresh').getAttribute('aria-busy'), 'true');
   await waitFor(() => doc.querySelectorAll('#ts-results .ts-torrent').length === 3, 'resultados pintados');
+  assert.equal(doc.getElementById('ts-refresh').disabled, false, 'actualizar se reactiva al terminar');
+  assert.equal(doc.getElementById('ts-refresh').getAttribute('aria-busy'), 'false');
 
   const head = doc.getElementById('ts-results-head');
   assert.ok(head, 'existe la cabecera de resultados');

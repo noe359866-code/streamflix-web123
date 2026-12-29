@@ -45,6 +45,7 @@
   const countEl = $('ts-count');
   const resultsHead = $('ts-results-head');
   const tableHead = document.querySelector('.ts-table-head');
+  const refreshBtn = $('ts-refresh');
   const textFilterInput = $('ts-filter-text');
   const qualitySel = $('ts-filter-quality');
   const languageSel = $('ts-filter-language');
@@ -170,6 +171,12 @@
     if (submitBtn) {
       submitBtn.disabled = Boolean(on);
       submitBtn.textContent = on ? 'Buscando…' : 'Buscar torrents';
+    }
+    // «Actualizar» no se puede pulsar dos veces seguidas: la búsqueda en
+    // curso lo deja desactivado y anuncia su estado.
+    if (refreshBtn) {
+      refreshBtn.disabled = Boolean(on);
+      refreshBtn.setAttribute('aria-busy', on ? 'true' : 'false');
     }
   }
 
@@ -1774,7 +1781,6 @@
   // «Actualizar» repite la búsqueda actual (misma obra, temporada y
   // episodio) sin recargar la página ni perder la ficha: sirve para pedir
   // listados frescos cuando las fuentes van cambiando.
-  const refreshBtn = $('ts-refresh');
   refreshBtn?.addEventListener('click', () => {
     if (state.busy) return;
     startSearch();

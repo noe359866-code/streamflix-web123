@@ -48,6 +48,14 @@ test('los campos de texto usan 16 px en móvil para no disparar el zoom de iOS',
   assert.match(searchCss, /@media \(max-width: 760px\)[\s\S]*?\.ts-control \.ts-filter-input \{ font-size: 16px; \}/, 'filtro de resultados a 16 px');
 });
 
+test('los controles nuevos del panel (buscador y copiar enlace) también se adaptan', async () => {
+  const detailCss = await read('css/detail.css');
+  assert.match(detailCss, /@media \(max-width: 620px\)[\s\S]*?\.ts-episodes-search input \{ font-size: 16px; \}/, 'buscador de episodios a 16 px');
+  assert.match(detailCss, /@media \(max-width: 620px\)[\s\S]*?\.detail-copy-link \{ flex: 1 1 auto; min-height: 44px; \}/, 'copiar enlace a fila completa en el móvil');
+  assert.match(detailCss, /@media \(hover: none\), \(pointer: coarse\)[\s\S]*?\.detail-copy-link \{ min-height: 44px; \}/, 'copiar enlace táctil de 44 px');
+  assert.match(detailCss, /@media \(max-width: 760px\)[\s\S]*?\.ts-episode-skeleton \{ height: 150px; \}/, 'esqueletos más bajos en tablet');
+});
+
 test('la cuadrícula de episodios pasa de tarjetas anchas a dos columnas y a una', async () => {
   const detailCss = await read('css/detail.css');
   assert.match(detailCss, /repeat\(auto-fill, minmax\(262px, 1fr\)\)/, 'tarjetas grandes en escritorio ancho');
