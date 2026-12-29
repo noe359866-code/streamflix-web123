@@ -402,3 +402,28 @@ Revisión del gasto real de llamadas a UMBRA, con cuatro defectos corregidos y c
 - **El backoff «sin torrent» cuenta los intentos.** El cache guarda `intentos`, de modo que el segundo fallo de un título aplaza el doble; antes el contador no existía y la escalada nunca se activaba.
 
 El resumen del PR y `node scripts/umbra-estado.js` muestran ahora el cupo declarado, el presupuesto de la tanda y el reparto real de las llamadas.
+
+## Auditoría de idiomas (29 de diciembre de 2026)
+
+El aportador «no resolvía» releases cuyo nombre lo decía todo y, a veces, descartaba el torrent. La causa estaba en `addon/languages.js`: cuando el texto libre del release contiene una marca de audio (`audio`, `dub`, `doblaje`, `idioma`…), el detector acepta también códigos ISO de dos letras. Seis de esos códigos son palabras corrientes en español e inglés y se colaban como pista:
+
+| Palabra del título | Código ISO | Se leía como |
+| --- | --- | --- |
+| `El` | `el` | griego |
+| `De` | `de` | alemán |
+| `It` | `it` | italiano |
+| `He` | `he` | hebreo |
+| `Da` | `da` | danés |
+| `No` | `no` | noruego |
+
+Consecuencias reales, antes de la corrección:
+
+- **Descartes por «audio no español».** `El Protegido 2000 1080p … Dual Audio` daba `['griego']`; la puerta final del aporte (`clasificaIdiomas(ids, { completo: true })`) lo leía como idioma conocido y no español, así que el título se omitía y se reintentaba días después. Lo mismo con `It Follows`, `He Never Died`, `Da 5 Bloods` o `De la nada`.
+- **Pistas inventadas en el borrador.** `El Señor de los Anillos 1080p Audio Latino` daba `latino + aleman + griego`: el aporte se enviaba con dos pistas de audio que el release no tiene.
+- **El buscador también filtraba con esos datos.** `rankTorrents` usa las etiquetas de idioma del nombre; un falso «griego» podía rechazar el candidato antes de inspeccionarlo.
+
+La regla ahora: un código de dos letras que además es palabra (`el`, `de`, `it`, `no`, `he`, `da`, `es`…) **sólo cuenta si va pegado a una marca de audio** (`EN audio`, `Audio DE`) o dentro de una etiqueta (`[DE]`, `[IT]`), y nunca detrás de una negación (`Sin audio DE`). En el resto del texto es el artículo, la preposición o el pronombre del título. Los códigos de tres letras (`ESP`, `LAT`, `CAS`, `SPA`…) no cambian.
+
+Queda cubierto por `test/umbra-idiomas-titulos.test.js`: los ocho títulos de la tabla, la clasificación final del aporte, el ranking del buscador y un aporte completo en modo `publicar` que verifica que el borrador declara `['es']` y no una pista de griego.
+
+Lo que **no** se toca a propósito: `HDRip` y `microHD` no dicen de qué fuente salen (puede ser WEB o una emisión), así que `deducirOrigen` sigue devolviendo vacío y el aporte se omite en `auto-publicar` y se reintenta. Inventar `WEBRip` o `Other` sería declarar un origen que el nombre no afirma.
