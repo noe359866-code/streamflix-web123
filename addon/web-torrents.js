@@ -777,6 +777,16 @@ export async function searchWebTorrents(input, fetcher, {
       };
     }
     const parcial = degraded || diagnostics.pendiente === true;
+    // Qué fuente encontró cada torrent ya seleccionado. El informe del aportador
+    // y el resumen del PR lo usan para enseñar «torrentio: 3, freeclaw: 2» en vez
+    // de una lista vacía: sin esto no había forma de ver si una fuente se consulta.
+    const porFuente = {};
+    for (const torrent of torrents) {
+      const ids = Array.isArray(torrent.providers) && torrent.providers.length
+        ? torrent.providers
+        : (torrent.provider ? [torrent.provider] : []);
+      for (const id of ids) porFuente[id] = (porFuente[id] || 0) + 1;
+    }
     return {
       status: 200,
       body: JSON.stringify({
@@ -793,6 +803,7 @@ export async function searchWebTorrents(input, fetcher, {
           degraded,
           failures,
           byCode,
+          providers: porFuente,
           ...languageStats
         }
       }),

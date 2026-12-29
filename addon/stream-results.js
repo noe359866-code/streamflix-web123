@@ -187,7 +187,7 @@ function mergedSwarmSpecs(names) {
 export { safeSeeders };
 
 function buildStream(entry, style) {
-  const { infoHash, item, fileIdx, detected, resolution, effectiveSeeders, effectiveSize, effectiveTotalSize, magnets, sourceNames, multiAudio, multiLanguage } = entry;
+  const { infoHash, item, fileIdx, detected, resolution, effectiveSeeders, effectiveSize, effectiveTotalSize, magnets, sourceNames, providerNames = [], multiAudio, multiLanguage } = entry;
   const size = effectiveSize;
   const totalSize = effectiveTotalSize;
   const seeders = effectiveSeeders;
@@ -328,7 +328,7 @@ function itemAgeText(item) {
  * Nunca se adjunta al objeto stream de Stremio.
  */
 function webTorrentDetail(entry, builtStream) {
-  const { infoHash, item, detected, resolution, effectiveSeeders, effectiveLeechers, publishedAt, ageText, effectiveSize, effectiveTotalSize, rawLanguages, allNames, sourceNames, multiAudio, multiLanguage } = entry;
+  const { infoHash, item, detected, resolution, effectiveSeeders, effectiveLeechers, publishedAt, ageText, effectiveSize, effectiveTotalSize, rawLanguages, allNames, sourceNames, providerNames = [], multiAudio, multiLanguage } = entry;
   const name = String(item.name || '').slice(0, 300);
   const size = effectiveSize;
   const totalSize = effectiveTotalSize;
@@ -357,6 +357,11 @@ function webTorrentDetail(entry, builtStream) {
     subtitles: subtitleBadges(subtitleContext),
     source: fusedSource ? fusedSource.slice(0, 80) : null,
     sources: sourceNames.length ? [...sourceNames] : (fusedSource ? [fusedSource] : []),
+    // Id de la fuente que encontró el torrent (`torrentio`, `magnetio`, `knaben`…)
+    // y todas las que devolvieron el mismo info-hash. `null` si la fuente no se
+    // identificó (resultados antiguos o de un proveedor sin id).
+    provider: providerNames[0] || cleanSourceLabel(item.provider).toLowerCase() || null,
+    providers: providerNames.length ? [...providerNames] : (cleanSourceLabel(item.provider) ? [cleanSourceLabel(item.provider).toLowerCase()] : []),
     fileIdx: Number.isInteger(builtStream.fileIdx) ? builtStream.fileIdx : null
   };
 }
@@ -535,6 +540,7 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
         spanishAudio: false,
         verificado: Boolean(item.verified),
         sourceNames,
+        providerNames: cleanSourceLabel(item.provider) ? [cleanSourceLabel(item.provider).toLowerCase()] : [],
         allNames: [item.name],
         magnets: typeof item.magnet === 'string' && item.magnet ? [item.magnet] : EMPTY_LIST,
         rawLanguages: typeof item.languages === 'string' && item.languages ? [item.languages] : EMPTY_LIST
@@ -554,6 +560,10 @@ export function selectStreams(candidates, { meta, type, season, episode, config,
       existing.allNames.push(item.name);
     }
 
+    const proveedor = cleanSourceLabel(item.provider).toLowerCase();
+    if (proveedor && !existing.providerNames.includes(proveedor) && existing.providerNames.length < 8) {
+      existing.providerNames.push(proveedor);
+    }
     existing.detected = mergeLanguages(existing.detected, detected);
     existing.verificado ||= Boolean(item.verified);
     existing.multiAudio ||= tracks.multiAudio;

@@ -76,6 +76,19 @@ export function resumenMarkdown(report) {
   const cupoServidorLinea = servidor?.conocido
     ? `Cupo que declara UMBRA: ${servidor.restante} llamada(s) restantes${servidor.limite ? ` de ${servidor.limite}` : ''}${report.cuota?.presupuesto_tanda ? ` · presupuesto de esta tanda ${report.cuota.presupuesto_tanda}` : ''}${servidor.reset ? ` · ventana hasta ${limpio(servidor.reset, 30)}` : ''}.`
     : '';
+  // Qué fuentes encontraron de verdad los torrents de esta tanda. Antes el
+  // informe no lo decía (`fuentes: []`) y parecía que el bot no consultaba los
+  // addons de Stremio (Torrentio, Magnetio, FreeClaw…): esto lo hace visible.
+  const fuentesUsadas = new Map();
+  for (const item of resultados) {
+    for (const id of (Array.isArray(item.fuentes) ? item.fuentes : [])) {
+      const clave = String(id || '').trim();
+      if (clave) fuentesUsadas.set(clave, (fuentesUsadas.get(clave) || 0) + 1);
+    }
+  }
+  const fuentesLinea = fuentesUsadas.size
+    ? `Fuentes que dieron los torrents: ${[...fuentesUsadas].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]))).slice(0, 10).map(([id, n]) => `${limpio(id, 24)} ${n}`).join(' · ')}.`
+    : '';
   const cuello = report.telemetria?.cuello_de_botella;
   const topProv = Array.isArray(report.telemetria?.proveedores_top) ? report.telemetria.proveedores_top.slice(0, 3) : [];
   const lineas = [
@@ -96,6 +109,7 @@ export function resumenMarkdown(report) {
     ...(Array.isArray(report.auto?.anios) && report.auto.anios.length
       ? [`Barrido de años antiguos: ${report.auto.anios.map(anio => limpio(String(anio), 4)).join(', ')} (además de los dos últimos, que ya van en el descubrimiento normal).`]
       : []),
+    ...(fuentesLinea ? [fuentesLinea] : []),
     ...(report.audio || []).filter(item => item.consultas || item.apagada).map(({ fuente, consultas, fallos, apagada }) => `${limpio(fuente, 20)}: ${consultas} título(s) consultados${fallos ? `, ${fallos} sin respuesta` : ''}${apagada ? `; se dejó de usar (${limpio(apagada, 60)})` : ''}.`),
     ...(cuello?.consejo || cuello?.detalle || topProv.length ? [`Diagnóstico Pro: ${[cuello?.motivo ? `cuello de botella (${limpio(cuello.motivo, 40)}): ${limpio(cuello.consejo || cuello.detalle, 120)}` : (cuello?.consejo || cuello?.detalle ? limpio(cuello.consejo || cuello.detalle, 120) : ''), topProv.length ? `mejores fuentes = ${topProv.map(p => `${limpio(p.nombre || p.proveedor, 24)} (${Math.round((p.tasaEspanol ?? p.tasa ?? 0) * (p.tasaEspanol <= 1 ? 100 : 1))}% español)`).join(', ')}` : ''].filter(Boolean).join(' · ')}.`] : []), '',
     ...(report.error ? [`> **${limpio(report.error, 600)}**`, ''] : []),

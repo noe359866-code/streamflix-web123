@@ -249,6 +249,19 @@ const sinAporte = (motivo, mensaje) => Object.assign(new Error(mensaje), { motiv
  * `succeeded`/`failed` y por fuente el código del fallo y cuántas veces. Los
  * nombres y códigos vienen ya saneados del buscador.
  */
+/**
+ * Ids de las fuentes que trajeron un torrent (`torrentio`, `magnetio`, `knaben`…).
+ * Los torrents fusionados por info-hash pueden venir de varias; los antiguos, sin
+ * `provider`, caen a su etiqueta visible. Sin esto el informe decía `fuentes: []`
+ * y parecía que el bot no consultaba los addons.
+ */
+const fuentesDeTorrent = item => {
+  const ids = Array.isArray(item?.providers) ? item.providers.map(id => String(id || '').trim()).filter(Boolean) : [];
+  if (ids.length) return ids;
+  if (item?.provider) return [String(item.provider).trim()].filter(Boolean);
+  return item?.source ? [String(item.source).trim()].filter(Boolean) : [];
+};
+
 const fuentesStats = payload => {
   const stats = payload?.stats;
   if (!stats || typeof stats !== 'object') return null;
@@ -738,7 +751,7 @@ export async function findTorrent(fetcher, env, search = searchWebTorrents, audi
           torrent: orden[0].item,
           alternativas: orden.slice(1).map(({ item }) => item).sort((a, b) => puntuarTorrentPro(b) - puntuarTorrentPro(a)).slice(0, ALTERNATIVAS),
           candidates: ranked.chosen.length,
-          fuentes: [...new Set(ranked.chosen.map(item => item.provider).filter(Boolean))],
+          fuentes: [...new Set(ranked.chosen.flatMap(fuentesDeTorrent).filter(Boolean))],
           ...(work ? { obra: { titulo: work.name, anio: work.year, tipo: work.type, imdb: work.imdbId, tmdb: work.tmdbId } } : {}),
           filters: {
             languages,

@@ -11,6 +11,7 @@ import { withMirrorFailover } from './providers/support.js';
 import { readTorrent, selectVideoFile } from './torrent-file.js';
 import { queryCineCalidad } from './cinecalidad.js';
 import { languagesOf } from './languages.js';
+import { hasTmdbCredentials, requestTmdb } from './platforms.js';
 import { esPackDePeliculas } from './release-sanity.js';
 import { pareceOtraSerie } from './series-title.js';
 
@@ -170,6 +171,43 @@ async function fetchWikidataTitles(fetcher, imdb) {
 
 const conTitulos = parsed => Boolean(parsed?.originalTitle || parsed?.spanishTitles?.length);
 
+/**
+ * Títulos en español desde TMDb (`/find` por IMDb y `alternative_titles`).
+ *
+ * Es la tercera vía de `loadTitleCandidates`, después de IMDb y Wikidata. En los
+ * runners de Actions IMDb suele contestar con su comprobación (202, sin títulos)
+ * y Wikidata responde 403 o se agota; sin alias en español, un release llamado
+ * «Matrix.1999…Dual-Latino-Castellano» se descartaba como otra película aunque
+ * viniera de Torrentio o FreeClaw. Solo se usa si hay credencial de TMDb.
+ */
+export async function fetchTmdbSpanishTitles(fetcher, imdb, env = process.env) {
+  if (!/^tt\d{5,12}$/.test(String(imdb || '')) || !hasTmdbCredentials(env)) return null;
+  const encontrado = await requestTmdb(`/find/${imdb}?external_source=imdb_id&language=es-ES`, fetcher, env).catch(() => null);
+  const pelicula = encontrado?.movie_results?.[0];
+  const serie = encontrado?.tv_results?.[0];
+  const tipo = pelicula?.id ? 'movie' : serie?.id ? 'tv' : null;
+  const id = pelicula?.id || serie?.id || null;
+  if (!tipo || !id) return null;
+  const datos = await requestTmdb(`/${tipo}/${id}/alternative_titles`, fetcher, env).catch(() => null);
+  const originalTitle = String(pelicula?.original_title || serie?.original_name || '').trim();
+  const titulos = [];
+  const visto = new Set();
+  for (const fila of Array.isArray(datos?.titles) ? datos.titles.slice(0, 200) : []) {
+    const titulo = String(fila?.title || '').trim();
+    if (titulo.length < 2 || titulo.length > 140) continue;
+    const pais = String(fila?.iso_3166_1 || '').toUpperCase();
+    if (pais && !SPANISH_COUNTRIES.has(pais)) continue;
+    if (/working title|workingtitle/i.test(String(fila?.type || ''))) continue;
+    const clave = normalize(titulo);
+    if (!clave || visto.has(clave)) continue;
+    visto.add(clave);
+    titulos.push(titulo);
+    if (titulos.length >= 6) break;
+  }
+  const spanishTitles = titulos.filter(titulo => normalize(titulo) !== normalize(originalTitle));
+  return spanishTitles.length ? { originalTitle, spanishTitles } : null;
+}
+
 function fetchImdbAkasCoalesced(fetcher, imdb) {
   const url = `https://www.imdb.com/title/${imdb}/releaseinfo/`;
   const task = async () => {
@@ -180,7 +218,13 @@ function fetchImdbAkasCoalesced(fetcher, imdb) {
     if (conTitulos(imdbTitles)) return imdbTitles;
     // IMDb responde a los servidores con una comprobación (202) y sin títulos: sin
     // Wikidata, «La casa de papel» solo se buscaba como «Money Heist».
-    return fetchWikidataTitles(fetcher, imdb);
+    const wikidata = await fetchWikidataTitles(fetcher, imdb).catch(() => null);
+    if (conTitulos(wikidata)) return wikidata;
+    // Tercera vía: TMDb, cuando su credencial está configurada. En los runners
+    // de Actions IMDb y Wikidata suelen fallar a la vez, y sin alias en español
+    // los releases con el título localizado se descartaban como otra obra.
+    const tmdb = await fetchTmdbSpanishTitles(fetcher, imdb).catch(() => null);
+    return conTitulos(tmdb) ? tmdb : (wikidata || imdbTitles);
   };
   if (isLiveFetcher(fetcher)) {
     return waitForAbort(akaCache(imdb, 24 * 3_600_000, 30 * 60_000, task).catch(() => null), getRequestSignal());

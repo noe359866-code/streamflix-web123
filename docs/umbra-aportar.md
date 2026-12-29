@@ -501,6 +501,40 @@ petición a Cinemeta **no** gasta cupo de UMBRA. Si quieres recorrer el catálog
 más rápido: sube `UMBRA_ANIOS_POR_TANDA` (cada año son dos peticiones: películas
 y series).
 
+### De dónde sale cada torrent (29 de diciembre de 2026)
+
+El informe decía `fuentes: []` en cada aporte: el buscador nunca anotaba **qué**
+addon o web había traído el torrent, así que no había forma de saber si Torrentio,
+Magnetio o FreeClaw se estaban consultando de verdad (sí se consultaban: los tres
+responden, comprobado en vivo el 29-dic-2026 con `tt0133093`).
+
+- Cada torrent lleva ahora su `provider` (el id de la fuente: `torrentio`,
+  `magnetio`, `knaben`…) y `providers` con todas las fuentes que devolvieron el
+  mismo info-hash. La búsqueda devuelve además `stats.providers` con el recuento.
+- El informe los guarda en `fuentes` y el resumen del PR lo resume en una línea:
+  «Fuentes que dieron los torrents: torrentio 4 · freeclaw 2 · knaben 1».
+- **Magnetio** fija el español en el propio perfil (`languages=es`) y su servidor
+  filtra por audio, pero sus `streams` no lo repiten en el nombre: el filtro
+  estricto los descartaba como «idioma sin etiqueta» y la fuente parecía muda.
+  Ahora sus torrents se marcan como «🌐 Español (perfil del addon)»; la
+  verificación de audio real (RemuxDB/TorrentClaw/pistas) sigue mandando, así que
+  una copia que mienta se sigue cayendo.
+- Con un `MAGNETIO_BASE_URL` propio **sin** `languages=es` no se marca nada: sin
+  perfil que declare español no hay nada que dar por dicho.
+
+### Títulos en español cuando IMDb y Wikidata fallan (29 de diciembre de 2026)
+
+El emparejamiento acepta releases con el título localizado («Matrix.1999…Dual-Latino-Castellano»)
+solo si conoce ese título. Los alias salían de IMDb (`/releaseinfo/`) y, si fallaba, de
+Wikidata; en los runners de Actions IMDb suele contestar con su comprobación (202, sin
+títulos) y Wikidata responde 403, así que muchos releases en español se descartaban como
+«otra película» —justo los que traen Torrentio, FreeClaw y Magnetio.
+
+Con la credencial de TMDb configurada hay una tercera vía (`/find` por IMDb y
+`alternative_titles`): se toman los títulos de España y Latinoamérica y se descartan los
+«working title». Sin credencial no se llama a TMDb y todo sigue igual. Los alias se cachean
+24 h por título.
+
 ## Mejoras del aportador por API (26 de diciembre de 2026)
 
 - **Clave de idempotencia determinista.** `request_key` se deriva de obra, hash, resolución y audios. Si un job muere tras crear el borrador, el siguiente intento devuelve el mismo borrador en vez de duplicarlo.

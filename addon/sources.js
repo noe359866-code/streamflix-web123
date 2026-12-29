@@ -44,7 +44,7 @@ import { queryX1337x } from './providers/1337x.js';
 import { queryTpb } from './providers/tpb.js';
 import { queryTpbRun } from './providers/tpbrun.js';
 import { queryCpasbien } from './providers/cpasbien.js';
-import { STREMIO_ADDON_PROVIDERS, queryStremioAddon, stremioBase } from './providers/stremio-addon.js';
+import { STREMIO_ADDON_PROVIDERS, marcarPerfilEspanol, queryStremioAddon, stremioBase } from './providers/stremio-addon.js';
 import { queryBtsow } from './btsow.js';
 import { queryTorrentkitty } from './torrentkitty.js';
 import { queryMikan } from './providers/mikan.js';
@@ -200,7 +200,13 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
     },
     magnetio: () => {
       const live = isLiveFetcher(fetcher);
-      const task = () => queryStremioAddon(fetcher, STREMIO_ADDON_PROVIDERS.magnetio, { type, imdb, season, episode });
+      // El perfil por defecto pide español en el servidor de Magnetio, pero sus
+      // streams no lo dicen: `marcarPerfilEspanol` deja constancia de dónde
+      // viene la declaración para que el filtro estricto no los tire.
+      const task = async () => marcarPerfilEspanol(
+        await queryStremioAddon(fetcher, STREMIO_ADDON_PROVIDERS.magnetio, { type, imdb, season, episode }),
+        STREMIO_ADDON_PROVIDERS.magnetio
+      );
       return live ? magnetioGate(`${type}:${imdb}:${season || 0}:${episode || 0}`, task) : task();
     },
     latinobox: () => {
@@ -641,11 +647,18 @@ export async function sources(fetcher, type, imdb, meta, season, episode, config
     return items;
   };
   const extra = Promise.all([porTituloEspanol(), enPacks()]).then(listas => listas.flat());
-  const results = await Promise.allSettled(requested.filter(provider => applicability.get(provider)).map(async p => {
+  const pedidos = requested.filter(provider => applicability.get(provider));
+  const results = await Promise.allSettled(pedidos.map(async p => {
     try {
       const task = providers[p];
       const gate = isLiveFetcher(fetcher) && basicProviderGates[p];
-      return mirarHermanas(await withDeadline(() => gate ? gate(`${type}:${imdb}:${season}:${episode}`, task) : task()));
+      // Cada torrent lleva el id de la fuente que lo encontró: el informe del
+      // aportador y la telemetría pueden decir «torrentio: 12, magnetio: 3» en
+      // vez de una lista vacía, y al fusionar por info-hash se conservan todas.
+      const items = mirarHermanas(await withDeadline(() => gate ? gate(`${type}:${imdb}:${season}:${episode}`, task) : task()));
+      return Array.isArray(items)
+        ? items.map(item => (item && typeof item === 'object' && !item.provider ? { ...item, provider: p } : item))
+        : items;
     } catch (error) { report(p, error); throw error; }
   }));
   // `successes` permite distinguir un vacío real (alguna fuente respondió) de un fallo total:
