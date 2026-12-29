@@ -231,6 +231,15 @@ siempre activa `strictSpanish` y separa su caché con `spanish-strict`.
   donde `other` incluye 480p, SD, DVD/HDTV, etc.).
 - **Semillas**: `UMBRA_MIN_SEEDERS` (3 por defecto). Los resultados sin dato de
   semillas se descartan salvo `UMBRA_PERMITIR_SIN_SEEDERS=1`.
+- **Descarte exhaustivo**: no hay tres pasadas fijas. Se evalúa **todas las
+  combinaciones** de los filtros relajables (idioma × calidad × semillas: 27 con
+  el modo estricto) sobre los torrents de la tanda, se cuenta cuántos aceptaría
+  cada una y la escalera de pasadas sale de las que de verdad aceptarían alguno
+  (`addon/umbra-descarte.js`). Cada torrent descartado arrastra **todos** sus
+  motivos, no solo el primero, y el informe (`report.torrent.rechazos`) guarda la
+  combinación pedida, la mejor posible y el recuento por motivo. El mensaje de
+  «ningún torrent encaja» dice qué bloquea y cuántos: «3 sin el español
+  declarado · 2 sin seeders suficientes».
 - **Duplicados**: un solo torrent por info-hash dentro de la misma búsqueda.
 - **Solo español por defecto**: si al buscar no queda ningún release en
   castellano/latino/español, el job lo dice y, si la causa es que no declaran
@@ -307,6 +316,35 @@ puede fijar otra plantilla con `UMBRA_TORRENT_CACHE`, por ejemplo
 no hay campo de magnet, ese aporte se omite y queda anotado (no se inventa un
 torrent).
 
+### Control de errores
+
+`addon/umbra-resiliencia.js` clasifica cada fallo (`red`, `timeout`, `sitio`,
+`sesion`, `cupo`, `validacion`, `duplicado`, `upstream`, `desconocido`) y decide:
+
+- **Reintentar** solo lo repetible —consultar, crear borrador con `request_key`,
+  enviar— con espera exponencial y desfase aleatorio. Un `400` de validación no
+  se repite: se corrige (abajo) o se informa.
+- **Cortar la tanda** con sesión caducada, cupo agotado o presupuesto de fallos
+  consumido, en vez de encadenar timeouts de 180 s hasta el final del cron.
+- **Enviar sin perder el aporte** cuando el sitio rechaza un valor técnico
+  (`dynamic_range`, `video_codec`, `Idioma`…): se rebaja ese campo a `unknown`,
+  se veta para el resto de la tanda y se reintenta. El informe anota
+  `rebajados: [{campo, antes}]`, así que el hueco queda declarado y no silenciado.
+- **No confundir un `409` con un duplicado**: antes de borrar nada se relee el
+  borrador; si ya estaba enviado, cuenta como enviado.
+- **Resumir** los fallos en `report.errores` (`por_clase` + muestra) y en un aviso
+  de la tanda: «3 fallo(s): fallo de red 2 · error del sitio 1».
+
+### Vocabulario técnico
+
+Antes de crear el borrador, `addon/umbra-tecnica.js` deja `technical` dentro del
+vocabulario cerrado del sitio. Lo que leyó el sitio (`technical_labels`) manda y
+no se toca; lo deducido del nombre solo se manda si se traduce a un valor
+inequívoco (`x265` → `HEVC`, `mkv` → `MKV`, `ddp` → `EAC3`). Lo ambiguo
+(`DV.HDR10+`, `HDR` a secas, `HLG`, `XviD`, `Atmos`, `9` bits) va como `unknown`
+y queda dicho en el informe: es la causa de los `400` de `dynamic_range` y
+`video_codec` que perdían aportes.
+
 ## Variables
 
 | Variable | Defecto | Efecto |
@@ -335,6 +373,8 @@ torrent).
 | `UMBRA_MIN_SEEDERS` | `3` | Semillas mínimas |
 | `UMBRA_PERMITIR_SIN_SEEDERS` | `0` | `1` acepta releases sin dato de semillas |
 | `UMBRA_MAX_APORTES` | `1` | 1–3 aportes por ejecución |
+| `UMBRA_MAX_ERRORES` | `12` | Fallos de cualquier clase antes de cerrar la tanda en orden |
+| `UMBRA_MAX_ERRORES_RED` | `6` | Fallos de red tolerados por tanda (`UMBRA_MAX_ERRORES_TIMEOUT`, `5`, para los tiempos agotados) |
 | `UMBRA_CATEGORIA` | vacío | Valor de la categoría del sitio |
 | `UMBRA_DESCRIPCION` | vacío | Texto que se antepone a la sinopsis |
 | `UMBRA_PROVEEDORES` | todas | Lista separada por comas de proveedores del addon |
@@ -447,7 +487,8 @@ El job sale con error (exit 1) si en `publicar` no se publicó ningún aporte.
 | «parece JSON pero no se pudo interpretar» | Copia quedó cortada; exporta de nuevo o usa el formato cabecera |
 | `omitido` por otro origen | El `action` del formulario no es el sitio configurado; revisa `UMBRA_BASE_URL` |
 | `desconocido` | El sitio no confirmó. Revisa el sitio antes de relanzar; no hay reintento automático |
-| «Ningún torrent cumple los filtros» | Baja `UMBRA_MIN_SEEDERS`, amplía `UMBRA_CALIDADES` o revisa `UMBRA_IDIOMAS` |
+| «Ningún torrent cumple los filtros» | Baja `UMBRA_MIN_SEEDERS`, amplía `UMBRA_CALIDADES` o revisa `UMBRA_IDIOMAS`. El mensaje dice cuántos caen por cada motivo y `report.torrent.rechazos` da la matriz completa con la combinación que los aceptaría |
+| «se deja sin declarar y se reintenta» | El sitio rechazó un valor técnico: se rebajó a `unknown` y se reenvió. `report.errores` y `rebajados` dicen qué campo y qué valor |
 | «sin .torrent … se usará el magnet» | Las cachés públicas no tenían ese archivo; si el formulario exige archivo, el aporte se omite |
 
 ## Verificación

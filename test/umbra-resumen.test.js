@@ -70,3 +70,29 @@ test('el resumen vale para un título suelto y para un informe mínimo', () => {
   assert.match(resumenMarkdown({ modo: 'publicar', ficha: { titulo: 'Dune' }, torrent: { nombre: 'x' }, borrador: { id: 5 }, enviado: { id: 5 } }), /\*\*Dune\*\* — borrador 5/);
   assert.match(resumenMarkdown({ error: 'La cookie no tiene sesión activa.', resultados: [] }), /La cookie no tiene sesión/);
 });
+
+test('el resumen dice qué bloqueó a los descartes y qué habría bastado', () => {
+  const texto = resumenMarkdown({
+    resultados: [
+      titulo('Uno', {
+        motivo: 'sin_fuente', omitido: 'ninguno encaja',
+        rechazos: {
+          total: 5,
+          base: { combinacion: { idioma: 'exigido', calidad: 'pedidas', seeders: 'min' }, acepta: 0, fallos: { seeders: 3, sin_idioma: 2 } },
+          mejor: { combinacion: { idioma: 'exigido', calidad: 'pedidas', seeders: '0' }, acepta: 3 },
+          combinaciones: []
+        },
+        errores: { total: 2, por_clase: { red: 1, sitio: 1 }, muestra: [] }
+      })
+    ]
+  });
+  assert.match(texto, /Descartes en los filtros: sin seeders suficientes 3 · sin idioma declarado 2/);
+  assert.match(texto, /Con sin mínimo de seeders habría entrado 3/);
+  assert.match(texto, /Fallos clasificados: red 1 · sitio 1/);
+});
+
+test('sin descartes ni fallos clasificados no se añaden líneas vacías', () => {
+  const texto = resumenMarkdown({ resultados: [titulo('Uno', { borrador: { id: 5 }, enviado: { id: 5 } })] });
+  assert.doesNotMatch(texto, /Descartes en los filtros/);
+  assert.doesNotMatch(texto, /Fallos clasificados/);
+});

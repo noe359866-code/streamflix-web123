@@ -170,6 +170,11 @@ Reglas que aplica el propio asistente y que el aportador replica:
   procesado que el sitio no reconoce se deducen como dice «Origen y procesado».
   `UMBRA_ORIGEN_TECNICO` y `UMBRA_PROCESADO` mandan sobre ellos.
   `technical_editing` distingue lo que leyó el sitio de lo que se declara a mano.
+- Cada campo de `technical` se valida contra una lista cerrada: si el valor no
+  está en su vocabulario, el sitio responde `400` con «<campo>: selecciona un
+  valor normalizado válido» y el aporte se pierde. El bot lo evita con
+  `addon/umbra-tecnica.js` (tabla de traducciones inequívocas, lo ambiguo va como
+  `unknown`) y, si aun así hay `400`, rebaja el campo culpable y reintenta.
 - Para enviar a revisión exige **resolución, origen y al menos un idioma**.
 - En **series** cada archivo necesita `episodes` (`season`/`episode`) y
   `mapping_confirmed: true`.

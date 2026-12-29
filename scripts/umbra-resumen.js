@@ -104,6 +104,42 @@ export function resumenMarkdown(report) {
   const respondieronLinea = fuentesRespondieron.size
     ? `Fuentes que respondieron con torrents (títulos): ${listadoFuentes(fuentesRespondieron).map(([id, n]) => `${limpio(id, 24)} ${n}`).join(' · ')}.`
     : '';
+  // Descartes dentro de los filtros: suma de motivos y la combinación que los
+  // aceptaría. Sin esto, «ningún torrent encaja» no decía qué sobraba.
+  const MOTIVOS_DESCARTE = {
+    sin_idioma: 'sin idioma declarado', idioma: 'sin el español pedido',
+    calidad: 'fuera de la calidad pedida', seeders: 'sin seeders suficientes'
+  };
+  const bloqueos = new Map();
+  let comboUtil = null;
+  for (const item of resultados) {
+    const rechazo = item?.rechazos || item?.torrent?.rechazos;
+    if (!rechazo) continue;
+    for (const [criterio, cuantos] of Object.entries(rechazo.base?.fallos || {})) {
+      bloqueos.set(criterio, (bloqueos.get(criterio) || 0) + Number(cuantos || 0));
+    }
+    if (!comboUtil && rechazo.mejor) comboUtil = rechazo.mejor;
+  }
+  const RELAJACIONES = {
+    idioma: { espanol: 'español sin variante', cualquiera: 'idioma libre' },
+    calidad: { con_720: 'admitir 720p', cualquiera: 'cualquier calidad' },
+    seeders: { 1: 'mínimo de 1 seeder', 0: 'sin mínimo de seeders' }
+  };
+  const aflojado = comboUtil
+    ? Object.entries(RELAJACIONES).map(([campo, valores]) => valores[comboUtil.combinacion?.[campo]]).filter(Boolean).join(' + ')
+    : '';
+  const descarteLinea = bloqueos.size
+    ? `Descartes en los filtros: ${[...bloqueos].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([criterio, cuantos]) => `${MOTIVOS_DESCARTE[criterio] || limpio(criterio, 24)} ${cuantos}`).join(' · ')}${aflojado ? `. Con ${aflojado} habría entrado ${comboUtil.acepta}` : ''}.`
+    : '';
+  const fallosClase = new Map();
+  for (const item of resultados) {
+    for (const [clase, cuantos] of Object.entries(item?.errores?.por_clase || {})) {
+      fallosClase.set(clase, (fallosClase.get(clase) || 0) + Number(cuantos || 0));
+    }
+  }
+  const erroresLinea = fallosClase.size
+    ? `Fallos clasificados: ${[...fallosClase].sort((a, b) => b[1] - a[1]).map(([clase, cuantos]) => `${limpio(clase, 16)} ${cuantos}`).join(' · ')}.`
+    : '';
   const cuello = report.telemetria?.cuello_de_botella;
   const topProv = Array.isArray(report.telemetria?.proveedores_top) ? report.telemetria.proveedores_top.slice(0, 3) : [];
   const lineas = [
@@ -126,6 +162,8 @@ export function resumenMarkdown(report) {
       : []),
     ...(fuentesLinea ? [fuentesLinea] : []),
     ...(respondieronLinea ? [respondieronLinea] : []),
+    ...(descarteLinea ? [descarteLinea] : []),
+    ...(erroresLinea ? [erroresLinea] : []),
     ...(report.audio || []).filter(item => item.consultas || item.apagada).map(({ fuente, consultas, fallos, apagada }) => `${limpio(fuente, 20)}: ${consultas} título(s) consultados${fallos ? `, ${fallos} sin respuesta` : ''}${apagada ? `; se dejó de usar (${limpio(apagada, 60)})` : ''}.`),
     ...(cuello?.consejo || cuello?.detalle || topProv.length ? [`Diagnóstico Pro: ${[cuello?.motivo ? `cuello de botella (${limpio(cuello.motivo, 40)}): ${limpio(cuello.consejo || cuello.detalle, 120)}` : (cuello?.consejo || cuello?.detalle ? limpio(cuello.consejo || cuello.detalle, 120) : ''), topProv.length ? `mejores fuentes = ${topProv.map(p => `${limpio(p.nombre || p.proveedor, 24)} (${Math.round((p.tasaEspanol ?? p.tasa ?? 0) * (p.tasaEspanol <= 1 ? 100 : 1))}% español)`).join(', ')}` : ''].filter(Boolean).join(' · ')}.`] : []), '',
     ...(report.error ? [`> **${limpio(report.error, 600)}**`, ''] : []),
