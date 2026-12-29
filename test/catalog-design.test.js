@@ -40,7 +40,13 @@ function catalogFixture() {
   ];
   const upcoming = Array.from({ length: 20 }, (_, i) => item(4000 + i, `Próxima ${i + 1}`, 'movie', 7, '2027-01-15'));
   const popularAnime = Array.from({ length: 20 }, (_, i) => item(5000 + i, `Anime ${i + 1}`, 'tv', 8.4, '2026-03-15'));
-  const sections = { trending, popularMovies, topRatedTv, upcoming, popularAnime };
+  const airingNow = [
+    { ...item(21, 'Serie al día Uno', 'tv', 8.1, '2020-01-01'), lastEpisode: { season: 2, episode: 3, airDate: '2026-12-28' } },
+    { ...item(22, 'Serie al día Dos', 'tv', 7.4, '2021-05-05'), lastEpisode: { season: 1, episode: 12, airDate: '2026-12-27' } }
+  ];
+  const nowPlaying = Array.from({ length: 4 }, (_, i) => item(6000 + i, `En cartelera ${i + 1}`, 'movie', 7.2, '2026-12-20'));
+  const topRatedMovies = Array.from({ length: 4 }, (_, i) => item(7000 + i, `Aclamada ${i + 1}`, 'movie', 8.6, '2025-05-10'));
+  const sections = { trending, popularMovies, topRatedTv, upcoming, popularAnime, airingNow, nowPlaying, topRatedMovies };
   return { ok: true, source: 'tmdb', hero: trending.slice(0, 5), sections };
 }
 
@@ -591,4 +597,30 @@ test('las tarjetas anchas muestran su acción sin pasar el ratón', async () => 
   assert.match(seeall, /border-radius:\s*999px;/, 'Ver todo es una píldora');
   assert.match(catalogCss, /\.row-seeall::after \{ content: "→";/, 'con flecha, sin imágenes');
   assert.match(catalogCss, /@media \(hover: none\) \{\s*\.row-seeall \{ min-height: 40px;/, 'objetivo táctil cómodo');
+});
+
+test('Series al día: la tarjeta enseña el último episodio y enlaza a él', async t => {
+  const { doc, waitFor } = await boot(t);
+  await waitFor(() => doc.querySelectorAll('#cat-emision .card').length === 2, 'fila Series al día');
+
+  const [first, second] = [...doc.querySelectorAll('#cat-emision .card')];
+  assert.match(first.textContent, /T2 E3/, 'código de temporada y episodio');
+  assert.match(first.textContent, /28 dic 2026/, 'fecha de emisión del episodio');
+  assert.doesNotMatch(first.textContent, /En cartelera/, 'la tarjeta del episodio no arrastra la fila de cines');
+  assert.equal(
+    first.getAttribute('href'),
+    '/torrent/tv/21?auto=1&season=2&episode=3',
+    'el enlace abre ese episodio, no el primero de la temporada'
+  );
+  assert.equal(second.getAttribute('href'), '/torrent/tv/22?auto=1&season=1&episode=12');
+  assert.equal(doc.querySelector('#cat-emision .row-count').textContent, '2');
+});
+
+test('En cartelera usa la lista de TMDb de cines y aclamadas la de mejor valoradas', async t => {
+  const { doc, waitFor } = await boot(t);
+  await waitFor(() => doc.querySelectorAll('#cat-cines .card').length === 4, 'fila En cines');
+  assert.equal(doc.querySelectorAll('#cat-aclamadas .card').length, 4, 'fila Aclamadas');
+  assert.equal(doc.querySelector('#cat-cines .row-count').textContent, '4');
+  assert.match(doc.querySelector('#cat-cines .card').textContent, /En cartelera/);
+  assert.match(doc.querySelector('#cat-aclamadas .card').textContent, /Aclamada/);
 });

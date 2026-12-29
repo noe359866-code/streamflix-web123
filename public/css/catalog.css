@@ -770,6 +770,8 @@ a.card .card-media::after { opacity: 0.55; }
   text-transform: uppercase;
 }
 .card-release { color: var(--accent-soft); font-size: 10.5px; font-weight: 700; }
+/* «Series al día»: el código del episodio manda en la línea de datos. */
+.card-episode { color: var(--accent-soft); font-weight: 800; letter-spacing: 0.03em; font-variant-numeric: tabular-nums; }
 
 /* Tarjeta panorámica con la información sobre la imagen */
 .card--wide { gap: 0; }

@@ -87,7 +87,10 @@
       backdropUrl: raw.backdropUrl || null,
       overview: String(raw.overview || '').trim().slice(0, 1200),
       wide: Boolean(wide),
-      upcoming: Boolean(options.upcoming)
+      upcoming: Boolean(options.upcoming),
+      lastEpisode: raw.lastEpisode && Number.isSafeInteger(raw.lastEpisode.season) && Number.isSafeInteger(raw.lastEpisode.episode)
+        ? { season: raw.lastEpisode.season, episode: raw.lastEpisode.episode, airDate: raw.lastEpisode.airDate || null }
+        : null
     };
   }
 
@@ -411,7 +414,12 @@
     const href = detailPathFor(item);
     const card = make(href ? 'a' : 'button', `${item.wide ? 'card card--wide' : 'card card--poster'}${href ? '' : ' card--unavailable'}`);
     // Las series/anime abren la tabla de su primer episodio.
-    if (href) card.href = `${href}?auto=1${item.type === 'tv' || item.type === 'series' ? '&season=1&episode=1' : ''}`;
+    const isSeries = item.type === 'tv' || item.type === 'series';
+    // Con último episodio se abre ese; sin él, el primero de la temporada 1.
+    const episodeLink = item.lastEpisode
+      ? `&season=${item.lastEpisode.season}&episode=${item.lastEpisode.episode}`
+      : isSeries ? '&season=1&episode=1' : '';
+    if (href) card.href = `${href}?auto=1${episodeLink}`;
     else {
       card.type = 'button';
       card.disabled = true;
@@ -442,7 +450,14 @@
       const body = make('span', 'card-body');
       const meta = make('span', 'card-meta');
       meta.appendChild(make('span', 'card-typechip', typeLabel(item.type)));
-      meta.appendChild(make('span', 'card-metasep', `• ${item.y} • ${fullDate(item.date)}`));
+      if (item.lastEpisode) {
+        // Fila «Series al día»: el episodio sustituye al año de estreno.
+        meta.appendChild(make('span', 'card-metasep', `• T${item.lastEpisode.season} E${item.lastEpisode.episode}`));
+        const aired = fullDate(item.lastEpisode.airDate);
+        if (aired) meta.appendChild(make('span', 'card-date', aired));
+      } else {
+        meta.appendChild(make('span', 'card-metasep', `• ${item.y} • ${fullDate(item.date)}`));
+      }
       body.appendChild(meta);
       body.appendChild(make('span', 'card-title', item.t));
       const cta = make('span', 'card-cta');
@@ -458,14 +473,21 @@
       card.appendChild(make('span', 'card-title', item.t));
       const meta = make('span', 'card-meta');
       const parts = [];
-      if (item.r != null) {
-        const variant = item.r >= 7 ? 'ok' : item.r >= 5 ? 'warn' : 'bad';
-        parts.push({ text: `★ ${item.r.toFixed(1)}`, cls: `card-score card-score--${variant}` });
+      if (item.lastEpisode) {
+        // Fila «Series al día»: manda el último episodio emitido, no el año.
+        parts.push({ text: `T${item.lastEpisode.season} E${item.lastEpisode.episode}`, cls: 'card-episode' });
+        const aired = fullDate(item.lastEpisode.airDate);
+        if (aired) parts.push({ text: aired, cls: 'card-date' });
+      } else {
+        if (item.r != null) {
+          const variant = item.r >= 7 ? 'ok' : item.r >= 5 ? 'warn' : 'bad';
+          parts.push({ text: `★ ${item.r.toFixed(1)}`, cls: `card-score card-score--${variant}` });
+        }
+        if (item.y) parts.push({ text: String(item.y), cls: 'card-year' });
+        parts.push({ text: typeLabel(item.type), cls: 'card-kind' });
+        const release = item.upcoming ? releaseBadgeText(item.date) : '';
+        if (release) parts.push({ text: release, cls: 'card-release' });
       }
-      if (item.y) parts.push({ text: String(item.y), cls: 'card-year' });
-      parts.push({ text: typeLabel(item.type), cls: 'card-kind' });
-      const release = item.upcoming ? releaseBadgeText(item.date) : '';
-      if (release) parts.push({ text: release, cls: 'card-release' });
       parts.forEach((part, index) => {
         if (index > 0) meta.appendChild(make('span', 'card-metadot', ' · '));
         meta.appendChild(make('span', part.cls, part.text));

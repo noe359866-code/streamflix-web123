@@ -138,6 +138,27 @@ async function fetchHeroDetails(heroItems, { fetcher, env }) {
   }));
 }
 
+/* Últimos episodios emitidos de una lista de series: TMDb no los incluye en
+   las listas, así que se piden las fichas y se lee `last_episode_to_air`.
+   Un fallo por serie deja esa tarjeta sin episodio, nunca rompe la portada. */
+async function fetchLatestEpisodes(items, { fetcher, env }) {
+  await Promise.all(items.map(async item => {
+    item.lastEpisode = null;
+    if (!item || item.type !== 'tv' || !item.id) return;
+    try {
+      const detail = await requestTmdb(`/tv/${item.id}?language=es-ES`, fetcher, env);
+      const last = detail?.last_episode_to_air;
+      const season = Number(last?.season_number);
+      const episode = Number(last?.episode_number);
+      if (!Number.isSafeInteger(season) || season < 0 || !Number.isSafeInteger(episode) || episode < 1) return;
+      const airDate = /^\d{4}-\d{2}-\d{2}$/.test(String(last?.air_date || '')) ? String(last.air_date) : null;
+      item.lastEpisode = { season, episode, airDate };
+    } catch {
+      item.lastEpisode = null;
+    }
+  }));
+}
+
 function normalizeCast(detail) {
   const cast = Array.isArray(detail?.credits?.cast) ? detail.credits.cast : [];
   const people = [];
@@ -592,6 +613,8 @@ export async function getHomeCatalog({ fetcher = runtimeFetch, env = process.env
     } catch { /* degradado a sin filas de plataforma */ }
     const hero = (sections.trending || []).slice(0, 5);
     await fetchHeroDetails(hero, { fetcher, env });
+    // «Series al día»: la fila lleva el último episodio emitido (T2 E3 · fecha).
+    await fetchLatestEpisodes(sections.airingNow || [], { fetcher, env });
     const value = { hero, sections };
     cache = { expiresAt: Date.now() + CACHE_TTL_MS, promise: null, value };
     return value;

@@ -60,6 +60,7 @@ Consecuencias prácticas:
 - [x] Orden editorial de filas y «Ver todo» real por fila
 - [x] CTA visible en tarjetas anchas y «Ver todo» como píldora
 - [x] Estado de estreno y duración legible en la ficha
+- [x] Filas de cartelera: **En cines ahora**, **Series al día** (último episodio `T2 E3` y su fecha) y **Aclamadas**
 - [ ] Densidad de rejilla en `/movies`, `/tv` y `/anime` frente a sus filas de 20
 - [ ] Cabecera interior de catálogo (título, recuento y orden) al estilo de su `post-details-toolbar`
 - [ ] Estado vacío y esqueletos con su ritmo de carga
