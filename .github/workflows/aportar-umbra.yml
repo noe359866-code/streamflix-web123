@@ -19,6 +19,10 @@ on:
   # Solo: cada 3 horas elige títulos por su cuenta y los envía a revisión
   # (00, 03, 06, 09, 12, 15, 18 y 21 UTC). GitHub puede retrasar el disparo unos
   # minutos si está cargado: la hora exacta no es parte del contrato.
+  # El repositorio es público, así que estos runners son gratuitos e ilimitados
+  # (en privado serían ~4.800 min/mes: no caben en la cuota gratuita).
+  # Ojo: GitHub desactiva los `schedule` de un repo público tras 60 días sin
+  # actividad; los runs programados no cuentan como actividad, un push sí.
   schedule:
     - cron: '0 */3 * * *'
   # Al guardar la cola (aportes.txt) en main se ejecuta solo: no hay que pulsar nada.
