@@ -361,6 +361,7 @@ test('la ficha de serie muestra los episodios reales de la temporada y pulsar un
   assert.match(rows[0].querySelector('.ts-episode-still')?.getAttribute('src') || '', /\/t\/p\/w300\/still-pilot\.jpg/);
   assert.match(rows[0].textContent, /2008-01-20 · 58 min · ★ 8\.5/);
   assert.equal(rows[1].querySelector('.ts-episode-still'), null, 'sin still publicado no se inventa imagen');
+  assert.equal(rows[1].classList.contains('ts-episode-row--text'), true, 'sin miniatura la tarjeta reserva el hueco de la píldora');
   assert.equal(rows[1].querySelector('.ts-episode-overview'), null, 'sin sinopsis publicada no se inventa texto');
   assert.match(doc.getElementById('detail-episode-current').textContent, /«Pilot»/, 'el selector nombra el episodio actual con su título real');
   assert.match(doc.getElementById('ts-work-facts').textContent, /Estado.*En emisión/, 'el estado real de la serie va en los datos');
@@ -418,11 +419,13 @@ test('la ficha muestra las plataformas de streaming reales que publica TMDb', as
   assert.equal(logos[1].getAttribute('alt'), 'Disney+');
 });
 
-test('la ficha de película no muestra el selector de episodio', async t => {
+test('la ficha de película no muestra el selector de episodio ni el panel de temporada', async t => {
   const { doc, waitFor } = await bootDetail(t);
   await waitFor(() => doc.getElementById('detail-page-title').textContent === item.title, 'ficha de película');
   assert.equal(doc.getElementById('detail-episode-picker').hidden, true);
   assert.equal(doc.getElementById('ts-episodes').hidden, true, 'las películas no muestran episodios');
+  // El panel se oculta por atributo (JS), no por CSS: funciona en cualquier navegador.
+  assert.equal(doc.getElementById('detail-season-panel').hidden, true, 'sin selector no hay panel de temporada');
 });
 
 test('el panel de temporada agrupa selector y episodios, con la píldora EP n de cada episodio', async t => {

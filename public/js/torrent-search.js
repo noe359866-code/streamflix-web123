@@ -43,6 +43,8 @@
   const candidatesTitle = $('ts-candidates-title');
   const toolbar = $('ts-toolbar');
   const countEl = $('ts-count');
+  const resultsHead = $('ts-results-head');
+  const tableHead = document.querySelector('.ts-table-head');
   const textFilterInput = $('ts-filter-text');
   const qualitySel = $('ts-filter-quality');
   const languageSel = $('ts-filter-language');
@@ -450,6 +452,8 @@
     if (toolbar) toolbar.hidden = true;
     if (resultsEl) resultsEl.replaceChildren();
     if (countEl) countEl.textContent = '';
+    if (resultsHead) resultsHead.hidden = true;
+    if (tableHead) tableHead.hidden = true;
     const resultsTitle = document.getElementById('ts-results-title');
     if (resultsTitle) resultsTitle.hidden = true;
     const recommended = document.getElementById('ts-recommended');
@@ -1337,6 +1341,8 @@
       toolbar.hidden = true;
       resultsEl.replaceChildren();
       if (countEl) countEl.textContent = '';
+      if (resultsHead) resultsHead.hidden = true;
+      if (tableHead) tableHead.hidden = true;
       if (pager) pager.hidden = true;
       return;
     }
@@ -1349,6 +1355,10 @@
     const pageItems = shown.slice(start, start + state.pageSize);
     resultsEl.replaceChildren(...pageItems.map(renderTorrent));
     if (countEl) countEl.textContent = shown.length === total ? `${total} ${total === 1 ? 'torrent' : 'torrents'}` : `Mostrando ${shown.length} de ${total} torrents`;
+    // La franja de cabecera acompaña a la tabla (título, recuento y
+    // herramientas) y desaparece sola cuando no hay filas.
+    if (resultsHead) resultsHead.hidden = false;
+    if (tableHead) tableHead.hidden = false;
     if (filterEmptyEl) filterEmptyEl.hidden = shown.length > 0;
     toolbar.hidden = false;
     renderPager(shown.length, start, pageItems.length, pageCount);

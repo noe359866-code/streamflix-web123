@@ -684,12 +684,16 @@ test('el buscador revela los ID opcionales y etiqueta calidad y salud de seeders
 test('la cabecera de resultados reúne título, recuento, filtro de texto y actualización', async t => {
   const ui = await boot(t, async () => jsonResponse(basePayload()));
   const { doc, calls, submit, waitFor } = ui;
+  // Antes de buscar no hay franja de resultados ni cabecera de columnas.
+  assert.equal(doc.getElementById('ts-results-head').hidden, true, 'sin búsqueda la franja está oculta');
+  assert.equal(doc.querySelector('.ts-table-head').hidden, true, 'sin búsqueda no hay cabecera de columnas');
   doc.getElementById('ts-name').value = 'The Matrix';
   submit();
   await waitFor(() => doc.querySelectorAll('#ts-results .ts-torrent').length === 3, 'resultados pintados');
 
   const head = doc.getElementById('ts-results-head');
   assert.ok(head, 'existe la cabecera de resultados');
+  assert.equal(head.hidden, false, 'con filas la franja se muestra');
   assert.equal(head.contains(doc.getElementById('ts-results-title')), true);
   assert.equal(head.contains(doc.getElementById('ts-count')), true, 'el recuento vive en la cabecera');
   assert.equal(head.contains(doc.getElementById('ts-filter-text')), true, 'el filtro de texto también');

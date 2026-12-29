@@ -46,6 +46,7 @@
   const episodesTitle = document.getElementById('ts-episodes-title');
   const episodesList = document.getElementById('ts-episodes-list');
   const seasonChips = document.getElementById('detail-season-chips');
+  const seasonPanel = document.getElementById('detail-season-panel');
   let currentItem = null;
   let currentEpisodes = [];
   let currentEpisodesSeason = null;
@@ -89,6 +90,10 @@
     }
     syncSeasonChips(seasonNumber);
     episodePicker.hidden = false;
+    // El panel que envuelve selector y episodios se muestra desde aquí, no
+    // por CSS: así depende del estado real (series y anime) y no de que el
+    // navegador soporte selectores avanzados como `:has`.
+    if (seasonPanel) seasonPanel.hidden = false;
   }
 
   /* Píldoras de temporada: una por temporada publicada, con la activa
@@ -323,6 +328,9 @@
       button.setAttribute('aria-label', `Ver torrents del episodio ${number}: ${titleText}`);
       if (number === currentEpisode) button.setAttribute('aria-current', 'true');
       const stillUrl = tmdbImage('w300', raw?.stillPath);
+      // Sin miniatura la tarjeta reserva el hueco de la píldora «EP n»: la
+      // clase la pone el propio JS para no depender de `:has` en el CSS.
+      if (!stillUrl) button.classList.add('ts-episode-row--text');
       if (stillUrl) {
         const still = document.createElement('img');
         still.className = 'ts-episode-still';
@@ -331,7 +339,10 @@
         still.loading = 'lazy';
         still.decoding = 'async';
         still.referrerPolicy = 'no-referrer';
-        still.addEventListener('error', () => { still.hidden = true; });
+        still.addEventListener('error', () => {
+          still.hidden = true;
+          button.classList.add('ts-episode-row--text');
+        });
         button.appendChild(still);
       }
       const body = document.createElement('span');

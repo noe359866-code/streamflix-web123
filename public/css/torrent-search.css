@@ -542,7 +542,9 @@ a.ts-cast-name:hover { color: var(--accent-2-soft); }
   cursor: pointer;
   transition: border-color 180ms var(--ease), background 180ms var(--ease);
 }
-.ts-episode-row:hover { border-color: var(--line-strong); background: rgba(255, 255, 255, 0.06); }
+@media (hover: hover) {
+  .ts-episode-row:hover { border-color: var(--line-strong); background: rgba(255, 255, 255, 0.06); }
+}
 .ts-episode-row.is-current { border-color: rgba(34, 211, 238, 0.6); background: rgba(34, 211, 238, 0.1); }
 .ts-episode-still {
   width: 104px;
@@ -657,13 +659,10 @@ a.ts-cast-name:hover { color: var(--accent-2-soft); }
   margin: clamp(24px, 3.4vw, 34px) 0 0;
   padding-bottom: 14px;
   border-bottom: 1px solid var(--line);
+  scroll-margin-top: calc(var(--header-h) + 12px);
 }
-/* La franja acompaña a la tabla: sin resultados (la barra de filtros está
-   oculta) desaparece; con resultados vacíos por filtros sigue visible para
-   leer el recuento y reajustar la búsqueda. */
-.ts-results-head:has(~ #ts-toolbar[hidden]) { display: none; }
 .ts-results-heading { display: grid; gap: 5px; min-width: 0; }
-.ts-results-title { margin: 0; font-size: clamp(1.2rem, 1rem + 0.7vw, 1.55rem); letter-spacing: -0.01em; }
+.ts-results-title { margin: 0; font-size: clamp(1.2rem, 1rem + 0.7vw, 1.55rem); letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .ts-results-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
 .ts-control--search .ts-filter-input { width: min(100%, 220px); }
 .ts-refresh { border-radius: 999px; }
@@ -691,7 +690,9 @@ a.ts-cast-name:hover { color: var(--accent-2-soft); }
   cursor: pointer;
   transition: color 160ms var(--ease), border-color 160ms var(--ease), background 160ms var(--ease);
 }
-.ts-filter-chip:hover { border-color: var(--line-strong); color: #fff; }
+@media (hover: hover) {
+  .ts-filter-chip:hover { border-color: var(--line-strong); color: #fff; }
+}
 .ts-filter-chip.is-active {
   border-color: transparent;
   background: var(--gradient-action);
@@ -709,7 +710,9 @@ a.ts-cast-name:hover { color: var(--accent-2-soft); }
   font-weight: 650;
   cursor: pointer;
 }
-.ts-language-chip:hover { border-color: var(--line-strong); color: #fff; }
+@media (hover: hover) {
+  .ts-language-chip:hover { border-color: var(--line-strong); color: #fff; }
+}
 .ts-language-chip.is-active {
   border-color: rgba(34, 211, 238, 0.55);
   background: rgba(34, 211, 238, 0.16);
@@ -773,7 +776,6 @@ a.ts-cast-name:hover { color: var(--accent-2-soft); }
 .ts-results { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .ts-results:empty { display: none; }
 /* Sin filas, la cabecera de columnas tampoco aparece. */
-.ts-table-head:has(+ .ts-results:empty) { display: none; }
 .ts-results:not(:empty) { margin-top: 0; }
 .ts-torrent {
   display: grid;
@@ -1031,4 +1033,36 @@ a.ts-cast-name:hover { color: var(--accent-2-soft); }
   .ts-episode-still { width: 84px; height: 50px; }
   .ts-pager { border-radius: var(--radius); }
   .ts-detail-label { flex-basis: 100%; }
+  /* La franja de resultados se apila: título, recuento y herramientas. */
+  .ts-results-head { gap: 10px; }
+  .ts-results-tools { width: 100%; align-items: stretch; }
+  .ts-control--search { flex: 1 1 100%; min-width: 0; }
+  .ts-control--search .ts-filter-input { width: 100%; }
+  /* 16px evita la ampliación automática de iOS al enfocar el filtro. */
+  .ts-control .ts-filter-input { font-size: 16px; }
+  .ts-refresh { min-height: 44px; }
+  .ts-toolbar { padding: 14px; }
+  .ts-episode-name, .ts-episode-meta { overflow-wrap: anywhere; }
+}
+
+/* Teléfonos pequeños: el filtro ocupa su fila y el botón de actualizar
+   comparte fila completa para no dejar un control diminuto al lado. */
+@media (max-width: 420px) {
+  .ts-results-tools { flex-direction: column; align-items: stretch; }
+  .ts-refresh { width: 100%; justify-content: center; }
+  .ts-filter-chips { gap: 5px; }
+  .ts-filter-chip { padding: 7px 12px; font-size: 11.5px; }
+  .ts-toolbar { padding: 12px; gap: 10px; }
+}
+
+/* Pantallas táctiles: controles de 44 px y sin hover pegajoso. */
+@media (hover: none), (pointer: coarse) {
+  .ts-filter-chip,
+  .ts-language-chip,
+  .ts-btn--sm { min-height: 44px; }
+  .ts-filter-chip { padding-block: 9px; }
+  .ts-control .ts-select,
+  .ts-pager-size select { min-height: 44px; }
+  .ts-torrent,
+  .ts-episode-row { -webkit-tap-highlight-color: transparent; }
 }

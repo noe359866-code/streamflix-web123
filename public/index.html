@@ -151,7 +151,7 @@
              detail.js) y la guía de episodios de la temporada en curso, que
              detail.js rellena con datos reales de TMDb. Sólo aparece cuando
              el selector está activo: las películas no lo muestran. -->
-        <section class="detail-season-panel" id="detail-season-panel" aria-labelledby="detail-season-title">
+        <section class="detail-season-panel" id="detail-season-panel" aria-labelledby="detail-season-title" hidden>
           <div class="detail-season-head">
             <div class="detail-season-copy">
               <p class="section-index">TEMPORADAS</p>
@@ -461,7 +461,7 @@
         <!-- Cabecera de resultados: título con la obra y el episodio,
              recuento real de torrents y filtro de texto. Se oculta sola
              mientras la lista está vacía. -->
-        <div class="ts-results-head" id="ts-results-head">
+        <div class="ts-results-head" id="ts-results-head" hidden>
           <div class="ts-results-heading">
             <h2 class="ts-results-title" id="ts-results-title" hidden></h2>
             <p class="ts-count" id="ts-count"></p>
@@ -494,7 +494,7 @@
           <button type="button" class="ts-btn ts-btn--sm ts-filter-clear" id="ts-filter-clear">Limpiar filtros</button>
         </div>
 
-        <div class="ts-table-head" aria-hidden="true"><span>Título / lanzamiento</span><span>Tamaño</span><span>Seeders</span><span>Leechers</span><span>Fuente</span><span>Edad</span><span>Acciones</span></div>
+        <div class="ts-table-head" aria-hidden="true" hidden><span>Título / lanzamiento</span><span>Tamaño</span><span>Seeders</span><span>Leechers</span><span>Fuente</span><span>Edad</span><span>Acciones</span></div>
         <ol class="ts-results" id="ts-results"></ol>
         <div class="ts-pager" id="ts-pager" hidden>
           <span class="ts-pager-range" id="ts-pager-range"></span>
