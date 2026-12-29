@@ -7,6 +7,9 @@ test('reconoce el origen con el valor exacto que admite UMBRA', () => {
     'Loki.S01E01.1080p.DSNP.WEB-DL.DDP5.1.mkv': 'WEB-DL',
     'Peli.2020.1080p.WEB.H264-GRUPO.mkv': 'WEB-DL',
     'Peli 2020 1080p WEBRip x265.mkv': 'WEBRip',
+    'Peli.2020.1080p.HDRip.Latino.mkv': 'WEBRip',
+    'Peli 2020 HD-Rip Castellano.mkv': 'WEBRip',
+    'Peli 2020 720p HDRip x264.mkv': 'WEBRip',
     'Peli.2020.WEB-DLRip.mkv': 'WEBRip',
     'Peli.2020.2160p.UHD.BluRay.REMUX.mkv': 'Blu-ray',
     'Peli.2020.1080p.BRRip.mkv': 'Blu-ray',
@@ -20,7 +23,7 @@ test('reconoce el origen con el valor exacto que admite UMBRA', () => {
 });
 
 test('el origen se queda vacío si el nombre no lo dice o se contradice', () => {
-  for (const nombre of ['Peli.2020.1080p-dual-lat.mkv', "Charlotte's Web (2006) 1080p.mkv", 'Cam (2018) 1080p.mkv', 'Peli.2020.HDRip.mkv']) {
+  for (const nombre of ['Peli.2020.1080p-dual-lat.mkv', "Charlotte's Web (2006) 1080p.mkv", 'Cam (2018) 1080p.mkv', 'Peli.2020.microHD.mkv']) {
     assert.equal(deducirOrigen([nombre]), '', nombre);
   }
   assert.equal(deducirOrigen(['a.WEB-DL.mkv', 'b.BluRay.mkv']), '');

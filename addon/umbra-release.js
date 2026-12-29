@@ -20,8 +20,10 @@ const token = (cuerpo, flags = 'i') => new RegExp(`(?<![a-z0-9])(?:${cuerpo})(?!
 const SEP = '[\\s._-]?';
 const PATRONES_ORIGEN = [
   ['WEB-DL', token(`web${SEP}dl`)],
-  // «WEB-DLRip» parte de un WEB-DL, pero ya está convertido.
-  ['WEBRip', token(`web${SEP}(?:dl${SEP})?rip|web${SEP}cap`)],
+  // «WEB-DLRip» parte de un WEB-DL, pero ya está convertido. «HDRip» es el nombre
+  // que dan los trackers en español a un ripeo 720p/1080p desde streaming: no
+  // identifica el servicio, así que se declara WEBRip y no WEB-DL.
+  ['WEBRip', token(`web${SEP}(?:dl${SEP})?rip|web${SEP}cap|hd${SEP}rip`)],
   // BRRip y BDRip son copias recodificadas de un Blu-ray: el origen es el disco.
   ['Blu-ray', token(`blue?${SEP}ray(?:${SEP}rip)?|b[dr]${SEP}rip|bd${SEP}remux|bdmv|bd(?:25|50|66|100)|uhd${SEP}bd`)],
   // «BD 1080p» o «[BD]», habitual en anime. En minúsculas podría ser cualquier cosa.

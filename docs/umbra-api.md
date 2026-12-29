@@ -181,7 +181,7 @@ el texto exacto. `addon/umbra-release.js` los deduce del nombre.
 | `source` | Qué es | Marcas que se reconocen |
 | --- | --- | --- |
 | `WEB-DL` | descargado de un servicio de streaming | `WEB-DL`, `WEBDL`, `1080p.WEB.H264` |
-| `WEBRip` | capturado o convertido desde streaming | `WEBRip`, `WEB-DLRip`, `WEBCap` |
+| `WEBRip` | capturado o convertido desde streaming | `WEBRip`, `WEB-DLRip`, `WEBCap`, `HDRip`/`HD-Rip` |
 | `Blu-ray` | extraído del disco | `BluRay`, `BDRip`, `BRRip`, `BDRemux`, `BD25`/`BD50`, `[BD]` |
 | `HDTV` | grabado de la televisión | `HDTV`, `PDTV`, `DSR`, `SATRip`, `TVRip`, `DVB` |
 | `DVD` | extraído del disco | `DVDRip`, `DVD5`, `DVD9`, `DVD` |
@@ -194,8 +194,10 @@ el texto exacto. `addon/umbra-release.js` los deduce del nombre.
 
 Se busca en este orden: `UMBRA_ORIGEN_TECNICO`, lo que leyó el sitio, el nombre
 del archivo, sus carpetas y el nombre del torrent. Si nadie lo dice, o unos
-archivos dicen Blu-ray y otros WEB-DL, **no se inventa**: `HDRip` o
-`1080p-dual-lat` no aclaran la fuente. Con el ID de IMDb se pregunta a RemuxDB y a
+archivos dicen Blu-ray y otros WEB-DL, **no se inventa**: `microHD` o
+`1080p-dual-lat` no aclaran la fuente. `HDRip` sí se resuelve como `WEBRip`: es
+el nombre que dan los trackers en español a un ripeo 720p/1080p desde streaming
+(no dice qué servicio, así que no se declara `WEB-DL`). Con el ID de IMDb se pregunta a RemuxDB y a
 TorrentClaw (`addon/umbra-origen.js`), sin descargar vídeo:
 
 1. **Otro nombre del mismo archivo** (mismo info-hash o mismo tamaño exacto) que sí lo diga.

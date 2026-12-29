@@ -426,4 +426,8 @@ La regla ahora: un código de dos letras que además es palabra (`el`, `de`, `it
 
 Queda cubierto por `test/umbra-idiomas-titulos.test.js`: los ocho títulos de la tabla, la clasificación final del aporte, el ranking del buscador y un aporte completo en modo `publicar` que verifica que el borrador declara `['es']` y no una pista de griego.
 
-Lo que **no** se toca a propósito: `HDRip` y `microHD` no dicen de qué fuente salen (puede ser WEB o una emisión), así que `deducirOrigen` sigue devolviendo vacío y el aporte se omite en `auto-publicar` y se reintenta. Inventar `WEBRip` o `Other` sería declarar un origen que el nombre no afirma.
+### `HDRip` ya resuelve el origen
+
+`HDRip` es el nombre que dan los trackers en español a un ripeo 720p/1080p desde streaming: dice que la copia se recodificó, pero no qué servicio la sirvió. Ahora `deducirOrigen` lo declara **`WEBRip`** («capturado o convertido desde streaming», el valor de UMBRA que corresponde) en lugar de dejarlo vacío, que era lo que hacía que estos aportes se omitieran en `auto-publicar`. `deducirProcesado` sigue marcándolos `Encode`.
+
+Siguen sin resolverse a propósito `microHD` y la resolución suelta (`1080p`, `1080p-dual-lat`): pueden salir de un disco o de una emisión y no dicen cuál. Un nombre que mezcla marcas contradictorias (`BluRay HDRip`) también queda vacío.
