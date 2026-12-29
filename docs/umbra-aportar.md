@@ -115,7 +115,29 @@ Para pedir un título puntual está el workflow aparte
 
 Cada tanda se corta a los **150 minutos** (`UMBRA_TIEMPO_MAX_MIN`) para que
 termine antes del siguiente disparo; el grupo de concurrencia `umbra-aportar`
-garantiza que nunca hay dos tandas a la vez. Si UMBRA declara el cupo agotado o
+garantiza que nunca hay dos tandas a la vez.
+
+**Coste.** El repositorio es **público**, y en los repos públicos los runners
+estándar de GitHub (`ubuntu-latest`) son gratuitos e ilimitados: ocho tandas al
+día no gastan minutos ni se facturan ([facturación de
+Actions](https://docs.github.com/en/billing/concepts/product-billing/github-actions)).
+Lo que sí conviene saber:
+
+- Una tanda real dura unos **17–20 min** (medido en los últimos runs), no los
+  150 del tope: el corte por tiempo es el seguro, no lo normal.
+- La cuota de minutos solo existe en repos **privados**: 2.000 min/mes en Free
+  ($12) y 3.000 en Pro/Team ($18). A $0,006/min, ocho tandas de 20 min
+  (~4.800 min/mes) se pasarían de la cuota por unos **17 $/mes**. Si algún día el
+  repositorio pasa a privado: vuelve a dos tandas al día (~1.200 min/mes, cabe en
+  Free) o usa un runner propio, que también es gratis en privado.
+- Límites que no se pagan pero se notan: un job no puede pasar de **6 h**, hay
+  **20 jobs a la vez** como máximo, el cron más frecuente que admite GitHub es
+  de **5 min** y el disparo puede retrasarse unos minutos si hay carga.
+- GitHub **desactiva los `schedule` de un repositorio público tras 60 días sin
+  actividad** (los runs programados no cuentan como actividad; sí un push). Si
+  el bot va a estar solo, conviene tocar el repositorio de vez en cuando.
+- Caché y artefactos: 10 GB de caché por repositorio y 500 MB de artefactos
+  (el informe se guarda 14 días); cada entrada de caché aquí pesa unos pocos KB. Si UMBRA declara el cupo agotado o
 pide esperar tras un `429`, la tanda siguiente se salta sola sin gastar una
 petición (`UMBRA_RESPETAR_CUPO=1`).
 
