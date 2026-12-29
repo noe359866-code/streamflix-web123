@@ -396,6 +396,14 @@
         status.textContent = String(error?.message || 'El catálogo no está disponible.').slice(0, 400);
         status.hidden = false;
       }
+      // Sin datos no se deja el titular de carga ni pastillas que llevan a
+      // otra consulta igualmente fallida: el estado vacío explica qué pasa.
+      if (sectionTitle) sectionTitle.textContent = 'Catálogo no disponible';
+      if (sectionDescription) sectionDescription.textContent = 'El buscador por título sigue funcionando sin catálogo.';
+      if (genresBox) {
+        genresBox.replaceChildren();
+        genresBox.hidden = true;
+      }
     }
   }
   load();
