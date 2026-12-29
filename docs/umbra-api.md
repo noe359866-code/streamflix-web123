@@ -21,7 +21,11 @@ tiempo: el aportador adopta el nuevo y lo guarda cifrado en la caché de Actions
 para la ejecución siguiente; si no puede, avisa. Cómo copiar la cookie para que dure:
 [docs/umbra-aportar.md](umbra-aportar.md#cómo-copiar-la-cookie-tres-formatos-válidos).
 
-Un **429** trae la espera en `Retry-After`, `retry_after_seconds` o las cabeceras `X-RateLimit-Reset` / `X-RateLimit-Remaining` (`extraerRateLimit`). El gobernador de cupo (`addon/umbra-cuota.js`) lee esas cabeceras, aplica ritmo adaptativo entre llamadas (`UMBRA_PACING_MS`, 250 ms por defecto) y limita el presupuesto por tanda (`UMBRA_MAX_LLAMADAS_API`, 220 por defecto) para cortar limpio antes de disparar un 429. Si el sitio responde `429`, respeta y persiste `cupo_hasta` en `.umbra-estado.json`, y la siguiente tanda salta automáticamente sin gastar peticiones mientras la espera siga vigente (`UMBRA_RESPETAR_CUPO=1`; se puede forzar con `UMBRA_FORZAR_TANDA=1`). Dentro de una tanda, el aportador repite hasta 180 s en total por petición y, si el sitio pide más en modo automático, espera ese tiempo y sigue con el mismo título, hasta 4 veces y sin pasar de `UMBRA_TIEMPO_MAX_MIN` (`esperas_cupo` en el informe). Si aun así no se repone, la tanda se detiene y lo que falta queda para la siguiente. Una verificación de Cloudflare la detiene siempre: no se intenta resolver.
+Un **429** trae la espera en `Retry-After`, `retry_after_seconds` o las cabeceras `X-RateLimit-Reset` / `X-RateLimit-Remaining` (`extraerRateLimit`). El gobernador de cupo (`addon/umbra-cuota.js`) lee esas cabeceras, aplica ritmo adaptativo entre llamadas (`UMBRA_PACING_MS`, 250 ms por defecto) y limita el presupuesto por tanda (`UMBRA_MAX_LLAMADAS_API`, 220 por defecto) para cortar limpio antes de disparar un 429. Si el sitio responde `429`, respeta y persiste `cupo_hasta` en `.umbra-estado.json`, y la siguiente tanda salta automáticamente sin gastar peticiones mientras la espera siga vigente (`UMBRA_RESPETAR_CUPO=1`; se puede forzar con `UMBRA_FORZAR_TANDA=1`).
+
+El cupo que el sitio **declara** también cuenta: `cupo_restante`, `cupo_limite` y `cupo_reset` se guardan en `.umbra-estado.json` y la tanda siguiente recorta su presupuesto a lo que queda menos una reserva (`UMBRA_RESERVA_CUPO`, 10 % por defecto). Si la ventana de renovación es creíble (entre ahora y 7 días) y no queda cupo, la tanda **se salta sin gastar una sola petición** hasta `cupo_reset`; con una ventana de minutos se sonda en vez de perder la ejecución. `--reanudar-cupo` borra también estos tres campos.
+
+Cada llamada se apunta en un cubo de presupuesto según **ruta y método** (`categoriaDeLlamada`): `sesion` (`/aportar`, `/api/sesion`), `catalogo` (fichas, opciones, mapeo), `inspeccion` (`/fuente/verificar`, sondeos del trabajo y `/duplicados/comprobar`), `borradores` (listar y leer los propios aportes) y `escritura` (`POST /api/aportes`, `PUT`/`DELETE /api/aportes/<id>`, `/submit`). Antes se clasificaba solo por ruta, así que crear el borrador se contaba como barrido y el informe culpaba a la categoría equivocada. El reparto aparece en `cuota.porCategoria` y en el resumen del PR. Dentro de una tanda, el aportador repite hasta 180 s en total por petición y, si el sitio pide más en modo automático, espera ese tiempo y sigue con el mismo título, hasta 4 veces y sin pasar de `UMBRA_TIEMPO_MAX_MIN` (`esperas_cupo` en el informe). Si aun así no se repone, la tanda se detiene y lo que falta queda para la siguiente. Una verificación de Cloudflare la detiene siempre: no se intenta resolver.
 
 Un corte de red o un **502/503/504** se repite hasta dos veces en las lecturas, las
 comprobaciones y la creación del borrador (con el mismo `request_key`). Guardar
@@ -415,6 +419,11 @@ No hay nada que configurar ni lista que mantener: dos veces al día
 5. **Gobernador de cupo y telemetría continua (`addon/umbra-cuota.js` + `addon/umbra-telemetria.js`)**:
    - espacia llamadas con ritmo adaptativo, lee `X-RateLimit-*` y corta limpio al
      alcanzar `UMBRA_MAX_LLAMADAS_API`;
+   - persiste el cupo declarado por el sitio (`cupo_restante`/`cupo_limite`/`cupo_reset`)
+     y recorta con él el presupuesto de la tanda siguiente, con reserva y salto de
+     tanda cuando la ventana sigue cerrada;
+   - reparte el gasto por categoría leyendo también el método HTTP, para que las
+     escrituras no se cuenten como barrido de borradores;
    - guarda el historial de las últimas 20 tandas, ranking de proveedores, fuentes
      débiles y diagnóstico del cuello de botella en `.umbra-estado.json`;
    - escribe un resumen enriquecido en el PR y en `GITHUB_STEP_SUMMARY` junto al
@@ -443,6 +452,7 @@ automático. Cualquier ajuste fino se hace con **variables del repositorio**
 | `UMBRA_RESPETAR_CUPO` | `1` (salta la tanda si sigue vigente el `Retry-After` de un `429` previo) |
 | `UMBRA_DESCUBRIR` | `smart` (torrent-first + fuentes hispanas + cursores; `clasico` usa solo catálogos populares) |
 | `UMBRA_MAX_LLAMADAS_API` | `220` (presupuesto máximo de llamadas a UMBRA por tanda para evitar 429) |
+| `UMBRA_RESERVA_CUPO` | reserva de llamadas que no se gastan (10 % de `UMBRA_MAX_LLAMADAS_API`, mínimo 5) |
 | `UMBRA_CORTE_BORRADORES` | `1` (corta la paginación de `/api/aportes` cuando ya no hay borradores antiguos) |
 | `UMBRA_REMUXDB` | `1` (`0` = no consultar el audio real en RemuxDB) |
 | `UMBRA_MIN_SEEDERS` | `3` (`0` = sin mínimo) |

@@ -481,7 +481,13 @@ export function extraerRateLimit(headers) {
     }
   }
   const parseIntHeader = name => {
-    const value = Number(get(name));
+    const raw = get(name);
+    // Sin cabecera no hay dato: `Number(null)` es 0 y eso hacía creer al
+    // gobernador que UMBRA había dicho «quedan 0 llamadas» en cada respuesta,
+    // así que espaciaba todas las peticiones al máximo y el informe culpaba a un
+    // cupo agotado que nadie había declarado.
+    if (raw === null || raw === undefined || String(raw).trim() === '') return null;
+    const value = Number(raw);
     return Number.isFinite(value) && value >= 0 ? Math.floor(value) : null;
   };
   const limit = parseIntHeader('x-ratelimit-limit') ?? parseIntHeader('ratelimit-limit');

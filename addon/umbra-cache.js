@@ -167,9 +167,15 @@ export function crearCacheUmbra({ raw = {}, now = Date.now } = {}) {
       }
       return e;
     },
-    setSinTorrent(clave, { motivo = 'sin_fuente', dias = 7 } = {}) {
+    setSinTorrent(clave, { motivo = 'sin_fuente', dias = 7, intentos = null } = {}) {
       const ttl = Math.max(1, Math.min(30, Number(dias) || 7)) * DIA_MS;
-      escribir('sinTorrent', clave, { motivo: String(motivo || 'sin_fuente') }, ttl);
+      // Los intentos se acumulan para que el backoff pueda escalar. Antes no se
+      // guardaban y `intentos` era siempre 1: el título volvía cada 2–7 días a
+      // gastar búsqueda de ficha e inspección aunque ya hubiera fallado cinco veces.
+      const k = String(clave || '').trim();
+      const previos = Number(datos.sinTorrent[k]?.intentos) || 0;
+      const total = Number.isFinite(Number(intentos)) && Number(intentos) > 0 ? Math.floor(Number(intentos)) : previos + 1;
+      escribir('sinTorrent', clave, { motivo: String(motivo || 'sin_fuente'), intentos: Math.min(99, total) }, ttl);
     },
     limpiarSinTorrent(clave) {
       delete datos.sinTorrent[String(clave || '').trim()];

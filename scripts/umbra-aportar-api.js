@@ -41,7 +41,7 @@ import { getCinemetaCatalog } from '../addon/catalog.js';
 import { LANGUAGE_BADGES, clasificaIdiomas, languagesOf, normalizarIdiomaUmbra } from '../addon/languages.js';
 import { lookupWebTitles, sameWorkTitle, searchWebTorrents, splitNameYear } from '../addon/web-torrents.js';
 import { rankTorrents } from '../addon/umbra-aportar.js';
-import { crearGobernadorCuota, debeSaltarPorCooldown, formatearEspera } from '../addon/umbra-cuota.js';
+import { categoriaDeLlamada, crearGobernadorCuota, cupoDelServidor, debeSaltarPorCooldown, formatearEspera } from '../addon/umbra-cuota.js';
 import { crearCacheUmbra, diasBackoffSinTorrent } from '../addon/umbra-cache.js';
 import { crearTelemetria } from '../addon/umbra-telemetria.js';
 import { descubrirCandidatosSmart, leerCursores, serializarCursores } from '../addon/umbra-descubrir.js';
@@ -453,7 +453,8 @@ export function leerEstadoPro(text) {
 
 export function writeAutoState(hechas, aplazadas = new Map(), pendientes = [], {
   revisar = new Set(), bloqueados = {}, series = new Map(), sustituir = [],
-  cache = null, telemetria = null, cursores = null, cupo_hasta = null, cupo_motivo = '', meta = null
+  cache = null, telemetria = null, cursores = null, cupo_hasta = null, cupo_motivo = '', meta = null,
+  cupo_restante = null, cupo_limite = null, cupo_reset = null
 } = {}) {
   const data = {
     actualizado: new Date().toISOString(),
@@ -477,6 +478,14 @@ export function writeAutoState(hechas, aplazadas = new Map(), pendientes = [], {
     data.cupo_hasta = cupo_hasta;
     if (cupo_motivo) data.cupo_motivo = cupo_motivo;
   }
+  // Cupo declarado por el sitio (`X-RateLimit-*`). Se guarda aparte del
+  // `Retry-After` de un 429: el primero recorta el presupuesto, el segundo
+  // pausa la tanda.
+  const hayRestante = cupo_restante !== null && cupo_restante !== undefined && String(cupo_restante).trim() !== '' && Number.isFinite(Number(cupo_restante)) && Number(cupo_restante) >= 0;
+  const hayLimite = cupo_limite !== null && cupo_limite !== undefined && String(cupo_limite).trim() !== '' && Number.isFinite(Number(cupo_limite)) && Number(cupo_limite) > 0;
+  if (hayRestante) data.cupo_restante = Math.floor(Number(cupo_restante));
+  if (hayLimite) data.cupo_limite = Math.floor(Number(cupo_limite));
+  if (cupo_reset) data.cupo_reset = String(cupo_reset);
   return JSON.stringify(data, null, 1);
 }
 
@@ -2344,6 +2353,8 @@ export async function runAportesEnLote({
   const estado = auto ? leer(estadoPath) : '';
   const estadoObj = leerEstadoPro(estado);
   const hechas = readAutoState(estado);
+  // `UMBRA_FORZAR_TANDA=1` ignora la pausa y el cupo que dejó la tanda anterior.
+  const forzarTanda = String(env.UMBRA_FORZAR_TANDA || '') === '1';
   // Borradores que quedaron sin enviar: los del estado y los que apunte el
   // usuario en `.umbra-enviar` (una línea por borrador: `id [revision]`).
   const pendientes = [];
@@ -2367,7 +2378,15 @@ export async function runAportesEnLote({
   const cursores = leerCursores(estadoObj.cursores);
   const estadoCupo = {
     cupo_hasta: estadoObj.cupo_hasta || null,
-    cupo_motivo: String(estadoObj.cupo_motivo || '')
+    cupo_motivo: String(estadoObj.cupo_motivo || ''),
+    // Cupo que UMBRA declaró en la tanda anterior (`X-RateLimit-*`): sin esto
+    // cada ejecución volvía a empezar con sus 220 llamadas y chocaba con el 429.
+    // Al forzar la tanda no se hereda, o el gobernador pararía en el primer título.
+    ...(forzarTanda ? {} : {
+      cupo_restante: estadoObj.cupo_restante ?? null,
+      cupo_limite: estadoObj.cupo_limite ?? null,
+      cupo_reset: estadoObj.cupo_reset || null
+    })
   };
   const liveSession = { verificada: false, csrf: '', senales: [], reportSesion: null };
   let ultimo429InRun = null;
@@ -2383,11 +2402,21 @@ export async function runAportesEnLote({
 
   const dormir = depsSleep => depsSleep || (ms => new Promise(resolve => setTimeout(resolve, ms)));
   const dormirMs = dormir(sleep);
+  // Presupuesto de la tanda: el tope configurado, recortado a lo que el sitio
+  // dijo que queda. Si no queda nada, la tanda se salta sin gastar peticiones.
+  const reservaCupo = intEnv(env, 'UMBRA_RESERVA_CUPO', null, 0);
+  const cupoGuardado = cupoDelServidor(estadoObj, now(), { maxLlamadas: maxLlamadasApi, reserva: reservaCupo });
+  // Forzando la tanda se informa del cupo guardado, pero no se aplica.
+  const cupoServidor = forzarTanda ? { ...cupoGuardado, agotado: false, presupuesto: null } : cupoGuardado;
+  const presupuestoTanda = cupoServidor.presupuesto !== null
+    ? Math.min(maxLlamadasApi, Math.max(10, cupoServidor.presupuesto))
+    : maxLlamadasApi;
   const gobernador = crearGobernadorCuota({
-    maxLlamadas: maxLlamadasApi,
+    maxLlamadas: presupuestoTanda,
     minPausaMs: pacingConfig,
     maxPausaMs: Math.max(pacingConfig * 3, 600),
     state: estadoCupo,
+    reservaServidor: cupoServidor.conocido ? cupoServidor.reserva : null,
     now,
     sleep: dormirMs
   });
@@ -2398,21 +2427,15 @@ export async function runAportesEnLote({
     try { return new URL(normalizeUmbraBase(String(env.UMBRA_BASE_URL || DEFAULT_UMBRA_BASE).trim()) || DEFAULT_UMBRA_BASE).hostname; } catch { return 'umbra-lat.org'; }
   })();
   let llamadasUmbra = 0;
-  const categoriaDeRuta = pathname => {
-    const p = String(pathname || '');
-    if (p === '/aportar' || p === '/api/sesion' || p.includes('/sesion')) return 'sesion';
-    if (p.includes('/fuente/verificar')) return 'inspeccion';
-    if (p.includes('/duplicados') || p === '/api/aportes' || /\/api\/aportes\/\d+/.test(p) && !/submit/.test(p)) return 'borradores';
-    if (/\/submit$/.test(p)) return 'escritura';
-    return 'catalogo';
-  };
   const depsCookies = new Map();
   const depsSesion = sesion || crearSesionGuardada({ env });
   const fetcherGobernado = async (url, options) => {
     let parsed = null;
     try { parsed = new URL(String(url)); } catch { parsed = null; }
     if (!parsed || parsed.hostname !== umbraHost) return fetcher(url, options);
-    const cat = categoriaDeRuta(parsed.pathname);
+    // El método importa: crear un borrador (`POST /api/aportes`) o guardarlo
+    // (`PUT /api/aportes/<id>`) es escritura, no barrido de borradores.
+    const cat = categoriaDeLlamada(parsed.pathname, options?.method || 'GET');
     if (pacingConfig > 0 && llamadasUmbra > 0) await gobernador.esperarTurno(cat);
     llamadasUmbra += 1;
     const response = await fetcher(url, options);
@@ -2458,7 +2481,13 @@ export async function runAportesEnLote({
     if (audio.activas.length) report.audio = audio.resumen();
     const resumenCuota = gobernador.resumen();
     const statsCache = cache.estadisticas();
-    report.cuota = resumenCuota;
+    // De dónde salió el presupuesto de la tanda: el tope configurado o lo que
+    // UMBRA dijo que quedaba (`X-RateLimit-Remaining`/`Reset`).
+    report.cuota = {
+      ...resumenCuota,
+      presupuesto_tanda: presupuestoTanda,
+      ...(cupoServidor.conocido || cupoServidor.restante !== null ? { servidor: cupoServidor } : {})
+    };
     report.cache = statsCache;
     if (auto && !report.cupo?.saltada) {
       const ultima = telemetria.registrarFinTanda({
@@ -2492,6 +2521,9 @@ export async function runAportesEnLote({
         cursores: auto && cursores.size ? serializarCursores(cursores) : null,
         cupo_hasta: usarPro ? (estadoCupo.cupo_hasta || null) : null,
         cupo_motivo: usarPro ? (estadoCupo.cupo_motivo || '') : '',
+        // Lo que el sitio dijo del cupo: la próxima tanda arranca con ese dato
+        // en vez de volver a gastar 220 llamadas que ya no existen.
+        ...(usarPro ? gobernador.serializarServidor() : {}),
         meta: metaActiva ? { enviados: metaEnviadosTotal() } : null
       }));
     } catch { /* el estado es una ayuda, no un requisito */ }
@@ -2499,7 +2531,6 @@ export async function runAportesEnLote({
 
   // Saltar la tanda sin tocar UMBRA si el estado persistido de una ejecución anterior
   // indica un `Retry-After` aún vigente (evita quemar ejecuciones contra un 429 de 22 h).
-  const forzarTanda = String(env.UMBRA_FORZAR_TANDA || '') === '1';
   if (usarPro && auto && String(env.UMBRA_RESPETAR_CUPO ?? '1').trim() !== '0') {
     const chequeoCupo = debeSaltarPorCooldown(estadoObj, now(), { forzar: forzarTanda });
     if (chequeoCupo.saltar) {
@@ -2512,6 +2543,21 @@ export async function runAportesEnLote({
       log?.(`Cupo UMBRA en pausa hasta ${chequeoCupo.cooldown.hasta} (${formatearEspera(chequeoCupo.cooldown.restanteMs)} restantes; ${chequeoCupo.cooldown.motivo}): se salta la tanda sin gastar peticiones.`);
       return finish(0);
     }
+  }
+  // UMBRA ya declaró en la tanda anterior que no le quedan llamadas y su
+  // ventana sigue abierta: se salta sin gastar una sola petición.
+  if (usarPro && auto && cupoServidor.agotado && !forzarTanda && String(env.UMBRA_RESPETAR_CUPO ?? '1').trim() !== '0') {
+    const restanteMs = cupoServidor.hasta ? Math.max(0, Date.parse(cupoServidor.hasta) - now()) : 0;
+    report.cupo = {
+      fuente: 'servidor',
+      pausado_hasta: cupoServidor.hasta,
+      espera_min: restanteMs ? Math.ceil(restanteMs / 60000) : null,
+      restante: cupoServidor.restante,
+      motivo: cupoServidor.motivo,
+      saltada: true
+    };
+    log?.(`Cupo de UMBRA agotado (${cupoServidor.restante} llamada(s) restantes${cupoServidor.hasta ? `; la ventana se renueva el ${cupoServidor.hasta}` : ''}): se salta la tanda sin gastar peticiones.`);
+    return finish(0);
   }
 
   // Meta acumulada ya alcanzada: la campaña termina aquí. Para empezar otra,
@@ -2791,8 +2837,19 @@ export async function runAportesEnLote({
     // cortar por «catalogo» paraba la tanda a ~150/220 con cientos de
     // títulos sin intentar (visto en las tandas del 26-dic-2026).
     if (indice > 0 && !gobernador.hayPresupuesto('escritura')) {
-      report.detenido_por_presupuesto = { aportes_hechos: indice, llamadas_api: gobernador.resumen().llamadas, limite: gobernador.limite, pendientes: tanda.length - indice };
-      log?.(`\nPresupuesto de llamadas a UMBRA alcanzado (${gobernador.resumen().llamadas}/${gobernador.limite}): ${indice} título(s) intentados, ${tanda.length - indice} para la siguiente.`);
+      const resumenCorte = gobernador.resumen();
+      const motivoCorte = gobernador.motivoSinPresupuesto() || 'tanda';
+      report.detenido_por_presupuesto = {
+        motivo: motivoCorte,
+        aportes_hechos: indice,
+        llamadas_api: resumenCorte.llamadas,
+        limite: gobernador.limite,
+        ...(resumenCorte.cupoRestante !== null ? { cupo_restante: resumenCorte.cupoRestante } : {}),
+        pendientes: tanda.length - indice
+      };
+      log?.(motivoCorte === 'servidor'
+        ? `\nCupo declarado por UMBRA agotado (quedan ${resumenCorte.cupoRestante}, reserva ${resumenCorte.reserva_servidor}): ${indice} título(s) intentados, ${tanda.length - indice} para la siguiente.`
+        : `\nPresupuesto de llamadas a UMBRA alcanzado (${resumenCorte.llamadas}/${gobernador.limite}): ${indice} título(s) intentados, ${tanda.length - indice} para la siguiente.`);
       break;
     }
     const etiqueta = job.magnet ? describeMagnet(job.magnet) : { btih: null, nombre: '' };
