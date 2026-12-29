@@ -643,14 +643,37 @@ a.ts-cast-name:hover { color: var(--accent-2-soft); }
 }
 .ts-rec-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 
-/* ---------- Filtros y recuento ---------- */
-.ts-results-title { margin: clamp(28px, 4vw, 40px) 0 14px; font-size: clamp(1.25rem, 1rem + 0.8vw, 1.7rem); }
+/* ---------- Cabecera de resultados ---------- */
+/* Título de la consulta (con el episodio en series y anime), recuento real y
+   herramientas —filtro de texto y actualización— en una sola franja. La
+   franja desaparece cuando no hay filas, para no dejar un hueco huérfano
+   entre la ficha y la tabla. */
+.ts-results-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin: clamp(24px, 3.4vw, 34px) 0 0;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+/* La franja acompaña a la tabla: sin resultados (la barra de filtros está
+   oculta) desaparece; con resultados vacíos por filtros sigue visible para
+   leer el recuento y reajustar la búsqueda. */
+.ts-results-head:has(~ #ts-toolbar[hidden]) { display: none; }
+.ts-results-heading { display: grid; gap: 5px; min-width: 0; }
+.ts-results-title { margin: 0; font-size: clamp(1.2rem, 1rem + 0.7vw, 1.55rem); letter-spacing: -0.01em; }
+.ts-results-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.ts-control--search .ts-filter-input { width: min(100%, 220px); }
+.ts-refresh { border-radius: 999px; }
+.ts-refresh::before { content: "⟳"; margin-right: 7px; font-size: 13px; line-height: 1; }
 .ts-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 12px 14px;
-  margin-top: clamp(20px, 3vw, 28px);
+  margin-top: clamp(14px, 2vw, 18px);
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -692,7 +715,8 @@ a.ts-cast-name:hover { color: var(--accent-2-soft); }
   background: rgba(34, 211, 238, 0.16);
   color: var(--accent-2-soft);
 }
-.ts-count { margin: 0 auto 0 0; color: var(--muted); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.ts-count { margin: 0; color: var(--muted); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.ts-count:empty { display: none; }
 .ts-control { display: grid; gap: 6px; }
 .ts-control > span {
   color: var(--faint);
@@ -984,7 +1008,9 @@ a.ts-cast-name:hover { color: var(--accent-2-soft); }
   .ts-torrent-name { white-space: normal; }
   .ts-torrent-cell--source { grid-column: span 2; }
   .ts-toolbar { gap: 12px; }
-  .ts-count { width: 100%; }
+  .ts-results-head { align-items: flex-start; }
+  .ts-results-tools { width: 100%; }
+  .ts-control--search { flex: 1 1 180px; }
 }
 @media (max-width: 760px) {
   .tsearch-grid { grid-template-columns: 1fr; }

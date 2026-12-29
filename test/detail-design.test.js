@@ -424,3 +424,69 @@ test('la ficha de película no muestra el selector de episodio', async t => {
   assert.equal(doc.getElementById('detail-episode-picker').hidden, true);
   assert.equal(doc.getElementById('ts-episodes').hidden, true, 'las películas no muestran episodios');
 });
+
+test('el panel de temporada agrupa selector y episodios, con la píldora EP n de cada episodio', async t => {
+  const seriesItem = {
+    ...item, id: 1396, title: 'Breaking Bad', type: 'tv', year: 2008, date: '2008-01-20', recommendations: [],
+    status: 'Returning Series', seasonsCount: 5, seasonNumber: 1,
+    episodes: [
+      { number: 1, title: 'Pilot', overview: '', stillPath: '/still-pilot.jpg', airDate: '2008-01-20', runtimeMinutes: 58, voteAverage: 8.5 },
+      { number: 2, title: "Cat's in the Bag...", overview: '', stillPath: null, airDate: '2008-01-27', runtimeMinutes: 48, voteAverage: null },
+      { number: 3, title: 'Gray Matter', overview: '', stillPath: null, airDate: '2008-02-03', runtimeMinutes: 48, voteAverage: null }
+    ]
+  };
+  const { doc, waitFor } = await bootDetail(t, {
+    route: '/torrent/tv/1396?auto=1&season=1&episode=1',
+    item: seriesItem
+  });
+  await waitFor(() => doc.getElementById('ts-episodes') && !doc.getElementById('ts-episodes').hidden, 'episodios del panel');
+
+  const panel = doc.getElementById('detail-season-panel');
+  assert.ok(panel, 'existe el panel de temporada');
+  assert.equal(doc.getElementById('detail-page-hero').contains(panel), true, 'el panel vive en la ficha');
+  assert.equal(panel.contains(doc.getElementById('detail-episode-picker')), true, 'el selector está dentro del panel');
+  assert.equal(panel.contains(doc.getElementById('ts-episodes')), true, 'la guía de episodios también');
+  assert.equal(doc.querySelectorAll('#ts-work #ts-episodes').length, 0, 'la lista no se duplica dentro de la ficha');
+
+  const rows = [...doc.querySelectorAll('#ts-episodes-list .ts-episode-row')];
+  assert.deepEqual(rows.map(row => row.dataset.number), ['1', '2', '3'], 'cada tarjeta lleva el número real del episodio');
+  assert.equal(rows[0].classList.contains('is-current'), true, 'el episodio consultado queda marcado');
+  assert.equal(rows[0].getAttribute('aria-current'), 'true');
+
+  // La cabecera de la ficha resume estado y temporadas reales de la serie.
+  const meta = doc.getElementById('ts-work-meta').textContent;
+  assert.match(meta, /En emisión/, 'el estado de emisión acompaña al título');
+  assert.match(meta, /5 temporadas/, 'el número de temporadas se lee de TMDb');
+});
+
+test('las píldoras de temporada cambian de temporada y episodio con datos reales de TMDb', async t => {
+  const seriesItem = {
+    ...item, id: 1396, title: 'Breaking Bad', type: 'tv', year: 2008, date: '2008-01-20', recommendations: [],
+    status: 'Ended', seasonsCount: 5, seasonNumber: 1,
+    episodes: [{ number: 1, title: 'Pilot', overview: '', stillPath: '/still-pilot.jpg', airDate: '2008-01-20', runtimeMinutes: 58, voteAverage: 8.5 }]
+  };
+  const { doc, calls, waitFor } = await bootDetail(t, {
+    route: '/torrent/tv/1396?auto=1&season=1&episode=1',
+    item: seriesItem
+  });
+  await waitFor(() => doc.getElementById('detail-season-chips') && !doc.getElementById('detail-season-chips').hidden, 'píldoras de temporada');
+
+  const chips = [...doc.querySelectorAll('.detail-season-chip')];
+  assert.deepEqual(chips.map(chip => chip.textContent), ['T1', 'T2', 'T3', 'T4', 'T5'], 'una píldora por temporada publicada');
+  assert.equal(chips[0].getAttribute('aria-pressed'), 'true', 'la temporada en curso queda marcada');
+  assert.equal(chips[1].getAttribute('aria-pressed'), 'false');
+
+  chips[1].click();
+  await waitFor(() => {
+    const catalogCalls = calls.filter(call => call.pathname === '/api/catalog');
+    return catalogCalls.at(-1)?.searchParams.get('season') === '2';
+  }, 'los episodios de la temporada 2');
+  assert.equal(doc.getElementById('detail-season').value, '2');
+  assert.equal(doc.getElementById('detail-episode').value, '1', 'el episodio vuelve al primero de la temporada');
+  assert.equal(chips[1].getAttribute('aria-pressed'), 'true');
+  assert.equal(chips[0].getAttribute('aria-pressed'), 'false');
+  const searchCall = calls.filter(call => call.pathname === '/api/torrent-search').at(-1);
+  assert.equal(searchCall.searchParams.get('season'), '2');
+  assert.equal(searchCall.searchParams.get('episode'), '1');
+  assert.match(doc.defaultView.location.search, /season=2/);
+});

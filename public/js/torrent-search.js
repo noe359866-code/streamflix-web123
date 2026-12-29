@@ -301,6 +301,13 @@
     return Number.isSafeInteger(amount) && amount > 0 ? `$${amount.toLocaleString('en-US')}` : '';
   }
 
+  /* Estado de emisión de TMDb en castellano («Returning Series» → «En
+     emisión»), compartido por la cabecera de la ficha y su tabla técnica. */
+  const STATUS_LABELS = {
+    Released: 'Estrenada', 'Returning Series': 'En emisión', Ended: 'Finalizada',
+    'In Production': 'En producción', Canceled: 'Cancelada', Planned: 'Planeada', Pilot: 'Piloto'
+  };
+
   /* Fecha de estreno de la ficha: «2026-12-25» → «25 dic 2026». */
   function formatReleaseDate(iso) {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
@@ -442,6 +449,7 @@
     if (candidatesEl) candidatesEl.hidden = true;
     if (toolbar) toolbar.hidden = true;
     if (resultsEl) resultsEl.replaceChildren();
+    if (countEl) countEl.textContent = '';
     const resultsTitle = document.getElementById('ts-results-title');
     if (resultsTitle) resultsTitle.hidden = true;
     const recommended = document.getElementById('ts-recommended');
@@ -630,6 +638,16 @@
       parts.push({ text: `★ ${rating.toFixed(1)}/10${votesText ? ` · ${votesText} votos` : ''}`, kind: 'rating' });
     }
     if (Array.isArray(work.languages) && work.languages.length) parts.push({ text: work.languages.join(' · ') });
+    // Series y anime: estado de emisión y temporadas publicadas, los dos
+    // datos que la referencia muestra bajo el título. Se omiten si TMDb no
+    // los tiene; nunca se inventan.
+    if (work.type === 'series') {
+      const statusText = STATUS_LABELS[String(work.status || '').trim()];
+      if (statusText) parts.push({ text: statusText });
+      if (Number.isSafeInteger(work.seasonsCount) && work.seasonsCount > 0) {
+        parts.push({ text: `${work.seasonsCount} ${work.seasonsCount === 1 ? 'temporada' : 'temporadas'}` });
+      }
+    }
     if (work.type === 'series' && Number.isInteger(work.season) && Number.isInteger(work.episode)) {
       parts.push({ text: `T${work.season} · E${work.episode} (S${String(work.season).padStart(2, '0')}E${String(work.episode).padStart(2, '0')})` });
     }
@@ -775,10 +793,6 @@
       const factRelease = formatReleaseDate(work.releaseDate);
       if (factRelease) facts.push(['Estreno', factRelease]);
       // Estado y temporadas como en la meta de la referencia, solo si TMDb los publica.
-      const STATUS_LABELS = {
-        Released: 'Estrenada', 'Returning Series': 'En emisión', Ended: 'Finalizada',
-        'In Production': 'En producción', Canceled: 'Cancelada', Planned: 'Planeada', Pilot: 'Piloto'
-      };
       if (typeof work.status === 'string' && work.status.trim()) {
         facts.push(['Estado', STATUS_LABELS[work.status.trim()] || work.status.trim().slice(0, 40)]);
       }
@@ -1322,6 +1336,7 @@
     if (!total) {
       toolbar.hidden = true;
       resultsEl.replaceChildren();
+      if (countEl) countEl.textContent = '';
       if (pager) pager.hidden = true;
       return;
     }
@@ -1744,6 +1759,15 @@
   textFilterInput?.addEventListener('input', () => {
     state.page = 1;
     renderResults();
+  });
+
+  // «Actualizar» repite la búsqueda actual (misma obra, temporada y
+  // episodio) sin recargar la página ni perder la ficha: sirve para pedir
+  // listados frescos cuando las fuentes van cambiando.
+  const refreshBtn = $('ts-refresh');
+  refreshBtn?.addEventListener('click', () => {
+    if (state.busy) return;
+    startSearch();
   });
 
   pagePrev?.addEventListener('click', () => goToPage(state.page - 1));

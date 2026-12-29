@@ -45,6 +45,7 @@
   const episodesBox = document.getElementById('ts-episodes');
   const episodesTitle = document.getElementById('ts-episodes-title');
   const episodesList = document.getElementById('ts-episodes-list');
+  const seasonChips = document.getElementById('detail-season-chips');
   let currentItem = null;
   let currentEpisodes = [];
   let currentEpisodesSeason = null;
@@ -58,7 +59,9 @@
   // Pie del selector: como la referencia, con el título y la fecha reales del
   // episodio cuando la temporada cargada los publica («EP 1: Cycle One…»).
   function episodeCaption(seasonNumber, episodeNumber) {
-    const base = `Torrents para ${episodeCode(seasonNumber, episodeNumber)} · temporada ${seasonNumber}, episodio ${episodeNumber}`;
+    // El recuento de torrents ya lo da la cabecera de resultados; aquí basta
+    // con identificar temporada, episodio y título, como en el selector.
+    const base = `Temporada ${seasonNumber} · episodio ${episodeNumber} (${episodeCode(seasonNumber, episodeNumber)})`;
     const episode = currentEpisodesSeason === seasonNumber
       ? currentEpisodes.find(item => Number(item?.number) === episodeNumber)
       : null;
@@ -72,7 +75,7 @@
         dateText = ` (${date.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })})`;
       }
     }
-    return `${base}: «${title}»${dateText}.`;
+    return `${base} — «${title}»${dateText}`;
   }
 
   function syncEpisodePicker(seasonValue, episodeValue) {
@@ -84,7 +87,57 @@
     if (pickerCurrent) {
       pickerCurrent.textContent = episodeCaption(seasonNumber, episodeNumber);
     }
+    syncSeasonChips(seasonNumber);
     episodePicker.hidden = false;
+  }
+
+  /* Píldoras de temporada: una por temporada publicada, con la activa
+     marcada. Se pintan sólo cuando TMDb conoce el total y hay más de una. */
+  function syncSeasonChips(seasonNumber) {
+    if (!seasonChips) return;
+    for (const chip of seasonChips.querySelectorAll('.detail-season-chip')) {
+      const active = Number(chip.dataset.season) === seasonNumber;
+      chip.classList.toggle('is-current', active);
+      chip.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+  }
+
+  function renderSeasonChips(item) {
+    if (!seasonChips) return;
+    const total = Number(item?.seasonsCount);
+    seasonChips.replaceChildren();
+    if (type !== 'tv' || !Number.isSafeInteger(total) || total < 2) {
+      seasonChips.hidden = true;
+      return;
+    }
+    const current = pickerValue(pickerSeason?.value, 1);
+    // Un tope de 40 temporadas evita franjas interminables en series eternas;
+    // el campo numérico del selector sigue aceptando cualquier temporada.
+    for (let number = 1; number <= Math.min(total, 40); number++) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'detail-season-chip';
+      chip.dataset.season = String(number);
+      chip.textContent = `T${number}`;
+      chip.setAttribute('aria-label', `Ver los episodios de la temporada ${number}`);
+      chip.setAttribute('aria-pressed', 'false');
+      chip.addEventListener('click', () => {
+        // Se reutiliza el selector real: el episodio vuelve al 1 de la
+        // temporada elegida y el formulario relanza su tabla.
+        if (pickerEpisode) pickerEpisode.value = '1';
+        if (pickerSeason) {
+          pickerSeason.value = String(number);
+          pickerSeason.dispatchEvent(new window.Event('change', { bubbles: true }));
+        } else {
+          loadEpisodes(number);
+        }
+        syncSeasonChips(number);
+        episodePicker?.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+      });
+      seasonChips.appendChild(chip);
+    }
+    seasonChips.hidden = false;
+    syncSeasonChips(current);
   }
 
   if (hero) hero.hidden = false;
@@ -264,6 +317,9 @@
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'ts-episode-row' + (number === currentEpisode ? ' is-current' : '');
+      // El número va también como dato del botón: la cuadrícula de episodios
+      // lo pinta como píldora «EP n» sin duplicar texto en el nodo.
+      button.dataset.number = String(number);
       button.setAttribute('aria-label', `Ver torrents del episodio ${number}: ${titleText}`);
       if (number === currentEpisode) button.setAttribute('aria-current', 'true');
       const stillUrl = tmdbImage('w300', raw?.stillPath);
@@ -424,6 +480,7 @@
       // visible. Sin él conservamos el texto de la intro en lugar de un hero vacío.
       if (hero && workEl && !workEl.hidden) hero.classList.add('has-work');
       if (!workEl || workEl.hidden) renderRecommendations(item.recommendations || []);
+      renderSeasonChips(item);
       renderEpisodes(item);
       if (autoSearch && form) {
         // La pulsación de una tarjeta es la acción que autoriza esta consulta;

@@ -680,3 +680,27 @@ test('el buscador revela los ID opcionales y etiqueta calidad y salud de seeders
   doc.getElementById('ts-filter-clear').click();
   assert.equal(doc.querySelectorAll('#ts-results .ts-torrent').length, 3);
 });
+
+test('la cabecera de resultados reúne título, recuento, filtro de texto y actualización', async t => {
+  const ui = await boot(t, async () => jsonResponse(basePayload()));
+  const { doc, calls, submit, waitFor } = ui;
+  doc.getElementById('ts-name').value = 'The Matrix';
+  submit();
+  await waitFor(() => doc.querySelectorAll('#ts-results .ts-torrent').length === 3, 'resultados pintados');
+
+  const head = doc.getElementById('ts-results-head');
+  assert.ok(head, 'existe la cabecera de resultados');
+  assert.equal(head.contains(doc.getElementById('ts-results-title')), true);
+  assert.equal(head.contains(doc.getElementById('ts-count')), true, 'el recuento vive en la cabecera');
+  assert.equal(head.contains(doc.getElementById('ts-filter-text')), true, 'el filtro de texto también');
+  assert.equal(doc.getElementById('ts-count').textContent, '3 torrents');
+  assert.equal(doc.getElementById('ts-toolbar').contains(doc.getElementById('ts-count')), false, 'la barra de filtros ya no repite el recuento');
+
+  // «Actualizar» repite la búsqueda actual sin recargar la página.
+  const searchCalls = () => calls.filter(call => call.url.pathname === '/api/torrent-search').length;
+  const before = searchCalls();
+  doc.getElementById('ts-refresh').click();
+  await waitFor(() => searchCalls() === before + 1, 'la actualización lanza otra búsqueda');
+  await waitFor(() => doc.querySelectorAll('#ts-results .ts-torrent').length === 3, 'la tabla se repinta');
+  assert.equal(doc.getElementById('ts-name').value, 'The Matrix', 'la consulta se conserva');
+});

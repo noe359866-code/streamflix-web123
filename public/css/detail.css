@@ -94,32 +94,38 @@ body.is-detail-page .detail-page-actions {
 body.is-detail-page .detail-page-actions .xp-button { min-height: 44px; padding: 0 20px; font-size: 12.5px; }
 body.is-detail-page .detail-search-jump { border-style: dashed; }
 
-/* Selector de temporada y episodio */
-body.is-detail-page .detail-episode-picker {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 14px 20px;
-  padding: 16px 20px;
+/* ---------- Temporadas y episodios (series y anime) ---------- */
+/* El panel agrupa el selector temporada/episodio y la guía de episodios de
+   la temporada en curso. Sólo se ve cuando el selector está activo: en las
+   películas queda oculto sin dejar hueco. */
+body.is-detail-page .detail-season-panel {
+  margin-top: clamp(20px, 2.6vw, 28px);
+  padding: clamp(16px, 2.1vw, 22px);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: rgba(255, 255, 255, 0.04);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
 }
-body.is-detail-page .detail-episode-picker-label {
-  margin: 0;
-  color: var(--faint);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+body.is-detail-page .detail-season-panel:not(:has(#detail-episode-picker:not([hidden]))) { display: none; }
+body.is-detail-page .detail-season-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px 22px;
 }
-body.is-detail-page .detail-episode-picker-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+body.is-detail-page .detail-season-copy { display: grid; gap: 3px; }
+body.is-detail-page .detail-season-title {
+  margin: 0;
+  font-size: clamp(1.05rem, 0.95rem + 0.4vw, 1.25rem);
+  letter-spacing: -0.01em;
+}
+body.is-detail-page .detail-episode-picker { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
 body.is-detail-page .detail-episode-field { display: grid; gap: 5px; }
 body.is-detail-page .detail-episode-field span { color: var(--muted); font-size: 10px; font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase; }
 body.is-detail-page .detail-episode-field input {
-  width: 88px;
+  width: 86px;
   height: 42px;
   padding: 0 10px;
   border: 1px solid var(--line);
@@ -137,12 +143,93 @@ body.is-detail-page .detail-episode-field input:focus {
   box-shadow: 0 0 0 4px rgba(124, 92, 255, 0.16);
 }
 body.is-detail-page .detail-episode-picker .xp-button { min-height: 42px; padding: 0 20px; font-size: 12.5px; }
-body.is-detail-page .detail-episode-current { margin: 0 0 0 auto; color: var(--accent-2-soft); font-size: 12px; font-weight: 650; }
+/* Píldoras de temporada bajo la cabecera del panel. */
+body.is-detail-page .detail-season-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+body.is-detail-page .detail-season-chip {
+  padding: 6px 13px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: color 160ms var(--ease), border-color 160ms var(--ease), background 160ms var(--ease);
+}
+body.is-detail-page .detail-season-chip:hover { border-color: var(--line-strong); color: #fff; }
+body.is-detail-page .detail-season-chip.is-current {
+  border-color: transparent;
+  background: var(--gradient-action);
+  color: #fff;
+  box-shadow: 0 8px 20px rgba(96, 63, 220, 0.32);
+}
+
+/* Episodio en curso bajo el selector: su título y sus datos reales. */
+body.is-detail-page .detail-episode-current {
+  display: block;
+  margin: 14px 0 0;
+  color: var(--accent-2-soft);
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.5;
+}
 body.is-detail-page .detail-episode-current:empty { display: none; }
 
-/* Episodios de la temporada */
-body.is-detail-page #ts-episodes { margin-top: clamp(18px, 2.4vw, 26px); }
-body.is-detail-page .ts-episodes-list { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+/* Episodios de la temporada: cuadrícula de tarjetas 16:9 con la píldora
+   «EP n» sobre la miniatura; el episodio en curso se marca en cian. */
+body.is-detail-page #ts-episodes { margin-top: clamp(16px, 2vw, 22px); }
+body.is-detail-page .ts-episodes-list { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+body.is-detail-page .ts-episode-row {
+  position: relative;
+  grid-template-columns: 1fr;
+  align-content: start;
+  align-items: start;
+  gap: 9px;
+  height: 100%;
+  padding: 10px;
+  border-radius: 14px;
+}
+body.is-detail-page .ts-episode-row::before {
+  content: "EP " attr(data-number);
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  padding: 2px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(7, 7, 14, 0.72);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+body.is-detail-page .ts-episode-row.is-current {
+  border-color: rgba(34, 211, 238, 0.55);
+  background: rgba(34, 211, 238, 0.09);
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.3);
+}
+body.is-detail-page .ts-episode-row.is-current::before {
+  border-color: transparent;
+  background: var(--gradient-action);
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(96, 63, 220, 0.4);
+}
+/* Sin miniatura publicada (o si la imagen falla y se oculta), la tarjeta
+   reserva arriba el espacio de la píldora para no pisar el título. */
+body.is-detail-page .ts-episode-row:not(:has(.ts-episode-still:not([hidden]))) { padding-top: 44px; }
+body.is-detail-page .ts-episode-still {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+}
+body.is-detail-page .ts-episode-name { font-size: 13px; }
+body.is-detail-page .ts-episode-overview { -webkit-line-clamp: 3; }
 body.is-detail-page .ts-episodes-title { color: var(--text-soft); letter-spacing: 0.1em; }
 body.is-detail-page .ts-episode-row {
   height: 100%;
@@ -217,16 +304,15 @@ body.is-detail-page .detail-page-hero:not(.has-work) #ts-work { display: none; }
   }
   body.is-detail-page #ts-work-poster,
   body.is-detail-page #ts-work-placeholder { grid-row: auto; width: min(140px, 40%); margin-bottom: 6px; }
-  body.is-detail-page .ts-episodes-list { grid-template-columns: 1fr; }
-  body.is-detail-page .ts-episode-row { grid-template-columns: 108px minmax(0, 1fr); }
-  body.is-detail-page .detail-episode-current { margin-left: 0; width: 100%; }
+  body.is-detail-page .ts-episodes-list { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  body.is-detail-page .detail-season-head { align-items: flex-start; }
 }
 @media (max-width: 620px) {
   body.is-detail-page .detail-page-actions .xp-button { flex: 1 1 auto; }
-  body.is-detail-page .detail-episode-picker { padding: 14px; }
-  body.is-detail-page .detail-episode-picker-fields { width: 100%; }
-  body.is-detail-page .detail-episode-field { flex: 1 1 90px; }
+  body.is-detail-page .detail-episode-picker { width: 100%; }
+  body.is-detail-page .detail-episode-field { flex: 1 1 76px; }
   body.is-detail-page .detail-episode-field input { width: 100%; }
+  body.is-detail-page .detail-episode-picker .xp-button { flex: 1 1 100%; }
+  body.is-detail-page .ts-episodes-list { grid-template-columns: 1fr; }
   body.is-detail-page .detail-recommendations-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  body.is-detail-page .ts-episode-row { grid-template-columns: 92px minmax(0, 1fr); }
 }
